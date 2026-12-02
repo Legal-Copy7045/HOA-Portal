@@ -527,6 +527,13 @@ PROTECTED = {
     # Collection policy timeline and returned checks (0.55.0): staff pages;
     # owners are refused before any lookup.
     "collection_step": ("POST", "lot"),
+    # Go-live (D169): board only; owners are refused before any lookup.
+    "collection_carry_over": ("POST", "lot"),
+    "opening_statements": ("GET", None),
+    "opening_statement_sample": ("GET", None),
+    "opening_statement_resend": ("POST", "account_b"),
+    "double_payments": ("GET", None),
+    "double_payment_check": ("POST", "account_b"),
     "collection_referral_packet": ("GET", "collection"),
     "returned_check": ("GET", None),
     "collection_detail": ("GET", "collection"),
@@ -870,8 +877,9 @@ def test_every_named_url_is_classified():
     assert unclassified == set(), f"Classify these URLs in {__name__}: {sorted(unclassified)}"
 
 
-@pytest.fixture
-def world():
+def build_world():
+    """Owners A and B, the board and a target of every kind (the `world`
+    fixture; also built once per module by core/tests/test_mode_switch_sweep.py)."""
     with (
         mock.patch("accounts.tasks.send_invitation.defer"),
         mock.patch("community.tasks.notify_board.defer"),
@@ -1467,6 +1475,11 @@ def world():
     }
 
 
+@pytest.fixture
+def world():
+    return build_world()
+
+
 def _recovery_for(user):
     from accounts.models import AccountRecovery
 
@@ -1875,9 +1888,11 @@ def test_sysadmin_requests_are_audited_and_shown_to_the_board(client, world):
 
 def test_reset_code_is_shown_once_to_the_approver(client, world):
     from audit.models import AuditEvent
+    from core.tests.test_fresh_registry import _fresh_client
 
     reset_id = world["targets"]["reset"]
     client.force_login(world["board2"])
+    _fresh_client(client)  # D168: approving a sign-in reset asks
     with mock.patch("community.tasks.notify_board.defer"):
         response = client.post(reverse("reset_decide", args=[reset_id, "approve"]))
     assert response.status_code == 200

@@ -1,0 +1,13 @@
+# Go-live, part 2 (owner's go-live plan, 2026-12-01; D169). `match` runs over "<stage>:<check>".
+- feature: "Collections → collection stage carried over from the previous manager (none, reminder, first, second, final, lien or attorney; last notice date; citation to the old company's records): on the register import's optional columns and per home with an opening balance on Collections; board only, own home refused, audited with the lot id and stage, append-only (a correction is a new record with a reason); the timeline and the notice letters continue from it (never a first notice for an owner past it; the next letter waits the notice period after the old notice); with the attorney: flagged, no reminder, notice or step; ends once the old balance is paid or the home is sold; the go-live grace period still holds"
+  since: "0.59"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_carried_stage\\.py::test_"]
+- feature: "Finance overview → Opening statements (also from Paper mail's Paper statements card): one board action, preview with counts and a sample PDF, then each account's opening statement (balance carried over or credit paid ahead, next charge, how to pay with checks only while accepted, the grace line) by email with the PDF to owners who accepted email notice and as one Paper mail statement batch for the others; idempotent, re-send per account explicit, accounts with the attorney left out; audited with counts only; owners and the manager refused"
+  since: "0.59"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_opening_statements\\.py::test_"]
+- feature: "Finance → Possible double payments (n): in the first 60 days after the books start, an owner whose month's payments exceed its charges by about one monthly charge and who paid both through the portal and outside it, or the same amount twice; on Reconcile a statement, Find the difference and the Finance overview; refund link (Disbursements) or Mark checked (append-only, audited with ids); My item for the treasurer; never refunds automatically; board only, own home refused"
+  since: "0.59"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_double_payments\\.py::test_"]

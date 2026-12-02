@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Opening statements · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {% include "ledger/finance_nav.html" %}
+  <div class="page-head"><div><h1>Opening statements</h1><p class="subtitle">Go-live: every owner's first statement from the portal, with the balance carried over, any credit paid ahead, the next charge and how to pay. By email to owners who accepted official notices by email, on paper to everyone else.</p></div></div>
+  <section class="card" data-testid="opening-preview"><h2>Preview</h2>
+    <form method="get" class="inline-form"><label for="day">Day 0 (the balance carried over is as of the end of this day)</label> <input type="date" id="day" name="day" value="{{ day|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"> <button type="submit" class="secondary small">Show</button></form>
+    <p class="small muted">{% if books_start %}The books start on {{ books_start|date:"F j, Y" }}.{% else %}The books have not started yet: day 0 is today unless you choose another day.{% endif %}</p>
+    <dl class="facts" data-testid="opening-counts">
+      <dt>Accounts to send</dt><dd>{{ counts.accounts }}</dd>
+      <dt>Emails (owners who accepted email notice)</dt><dd>{{ counts.emails }}</dd>
+      <dt>Paper letters (to print on Paper mail)</dt><dd>{{ counts.letters }}</dd>
+      <dt>Already sent</dt><dd>{{ counts.already_sent }}</dd>
+      {% if counts.with_attorney %}<dt>Left out: with the attorney</dt><dd>{{ counts.with_attorney }}</dd>{% endif %}
+      {% if counts.nobody_to_send_to %}<dt>Nobody on the deed to send to</dt><dd>{{ counts.nobody_to_send_to }}</dd>{% endif %}
+    </dl>
+    {% if counts.accounts %}
+      <p><a href="{% url 'opening_statement_sample' %}?day={{ day|date:'Y-m-d' }}" data-testid="opening-sample">{% icon "file" %} See a sample statement (PDF)</a></p>
+      <form method="post" data-confirm="Send the opening statements to {{ counts.accounts }} account{{ counts.accounts|pluralize }}: {{ counts.emails }} email{{ counts.emails|pluralize }} and {{ counts.letters }} paper letter{{ counts.letters|pluralize }}? An account already sent is never sent again.">{% csrf_token %}
+        <input type="hidden" name="day" value="{{ day|date:'Y-m-d' }}"><input type="hidden" name="expect" value="{{ fingerprint }}">
+        <div class="form-actions"><button type="submit" data-testid="opening-send">{% icon "send" %} Send opening statements</button></div></form>
+    {% else %}<p class="small">{% icon "check" %} Nothing to send: every account has its opening statement{% if counts.with_attorney %} (except the accounts with the attorney){% endif %}.</p>{% endif %}
+  </section>
+  {% if sent %}<section class="card" data-testid="opening-sent"><h2>Sent</h2>
+    <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Home</th><th>Sent</th><th>Email / paper</th><th></th></tr></thead><tbody>
+    {% for row in sent %}<tr><td class="cell-title">{{ row.lot.label }}</td><td data-label="Sent">{% for s in row.sends %}{{ s.sent_at|date:"M j, Y" }}{% if s.resend %} (again){% endif %}{% if not forloop.last %}<br>{% endif %}{% endfor %}</td><td data-label="Email / paper">{% with s=row.sends|last %}{{ s.emailed }} / {{ s.paper_letters }}{% endwith %}{% if row.email_failed %}<br><span class="badge warning" data-testid="opening-email-failed">{% icon "alert" %} Email failed ({{ row.email_failed }}): send again</span>{% endif %}</td>
+      <td><form method="post" action="{% url 'opening_statement_resend' row.account.pk %}" class="inline-form" data-confirm="Send {{ row.lot.label }}'s opening statement again?">{% csrf_token %}<button type="submit" class="secondary small">Send again</button></form></td></tr>{% endfor %}
+    </tbody></table></div></section>{% endif %}
+{% endblock %}

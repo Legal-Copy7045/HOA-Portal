@@ -175,19 +175,9 @@ def _online_receipts(user, lot_id, since):
     return list(rows[:12])
 
 
-def _my_account_fresh(view):
-    """Opening a monthly or annual auto-pay option needs a fresh password or
-    passkey check, as the automatic payments page did (D46); the rest of My
-    account does not."""
-    from allauth.account.decorators import reauthentication_required
-
-    from payments.hub import wants_fresh_check
-
-    return reauthentication_required(enabled=wants_fresh_check)(view)
-
-
+# Auto-pay set-up and changes need only the signed-in session (D168
+# withdrew D46's password or passkey re-check).
 @login_required
-@_my_account_fresh
 def my_account(request):
     return render_my_account(request)
 
@@ -965,8 +955,24 @@ def collections(request):
             "open_cases": [c for c in cases if c.state != "closed"],
             "closed_cases": [c for c in cases if c.state == "closed"],
             "bucket_labels": list(services.BUCKET_LABELS.values()),
+            # D169: the stage carried over from the previous manager.
+            **_carried_context(request),
         },
     )
+
+
+def _carried_context(request) -> dict:
+    from ledger import carried_stage
+    from ledger.models import CarriedStage
+
+    rows = carried_stage.opening_rows(request.user)
+    if not rows:
+        return {}
+    return {
+        "carried_rows": rows,
+        "carried_choices": CarriedStage.choices,
+        "carried_day": carried_stage.day_zero(),
+    }
 
 
 def _next_letter(case):
@@ -2160,8 +2166,16 @@ def reconcile(request):
             "can_setup_books": policy.can(request.user, "books.setup"),
             "as_of": as_of,
             "rows": rows,
+            # D169: possible double payments in the first 60 days.
+            "double_payments": _double_payment_count(request),
         },
     )
+
+
+def _double_payment_count(request) -> int:
+    from ledger import double_payments
+
+    return double_payments.count_for(request.user)
 
 
 def _mailing_costs(request, case, own_matter: bool) -> dict:

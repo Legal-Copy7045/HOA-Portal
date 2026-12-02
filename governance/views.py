@@ -1,4 +1,3 @@
-from allauth.account.decorators import reauthentication_required
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -677,14 +676,6 @@ def vote_who_voted_csv(request, pk):
     return window.export_who_has_voted(vote, actor=request.user, request=request)
 
 
-def _casting_formal(request, *args, **kwargs) -> bool:
-    """Casting a formal vote needs a recent password or passkey (D24)."""
-    if kwargs.get("action") != "cast":
-        return False
-    vote = Vote.objects.filter(pk=kwargs.get("pk")).only("kind").first()
-    return vote is not None and vote.kind == VoteKind.FORMAL
-
-
 @login_required
 def ballot_link(request, token):
     from governance import ballot_links
@@ -697,7 +688,8 @@ def ballot_link(request, token):
 
 @login_required
 @require_POST
-@reauthentication_required(enabled=lambda r: _casting_formal(r, **r.resolver_match.kwargs))
+# Casting a ballot needs only the signed-in session (D168 withdrew D24/D29's
+# re-authentication); a ballot stays a single-use personal link for members.
 def vote_action(request, pk, action):
     vote = get_object_or_404(Vote, pk=pk)
     if action == "cast":

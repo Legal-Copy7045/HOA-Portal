@@ -72,10 +72,11 @@ def _other_approver_exists(actor) -> bool:
 
 def alone_in_setup_mode(actor, request) -> bool:
     """Setup mode lets this person complete a guarded task alone (D112): a
-    current board member with a fresh second factor (5 minutes at most)."""
+    current board member with a fresh second factor (the security level's
+    window, D168)."""
     from core import setup_mode as mode
 
-    return mode.may_act_alone(actor, request, sensitive=True)
+    return mode.may_act_alone(actor, request)
 
 
 def approves_alone(actor, request=None) -> bool:
@@ -93,9 +94,7 @@ def _check_person(actor, request, spec: Guarded) -> None:
     if request is not None and preview.current_for(request.user) is not None:
         raise HostTaskRefused("Leave the homeowner view first.")
     if spec.fresh and (request is None or not fresh_mfa.is_fresh(request)):
-        raise HostTaskRefused(
-            "Confirm it's you with your passkey or authenticator app first (within 5 minutes)."
-        )
+        raise HostTaskRefused(fresh_mfa.confirm_words(request))
 
 
 def offered_problem(kind: str) -> str:
@@ -325,10 +324,10 @@ def decide(actor, task, decision: str, *, request=None) -> HostTask:
     if spec is None:
         raise HostTaskRefused("Unknown task.")
     demo_mode.refuse_switched(request, error=HostTaskRefused)
-    if request is None or not fresh_mfa.is_fresh(request):
-        raise HostTaskRefused(
-            "Confirm it's you with your passkey or authenticator app first (within 5 minutes)."
-        )
+    # D168: deciding a task that rotates a secret, makes or restores a
+    # recovery kit or removes files needs a fresh check; cancelling never does.
+    if decision != "cancel" and spec.fresh and (request is None or not fresh_mfa.is_fresh(request)):
+        raise HostTaskRefused(fresh_mfa.confirm_words(request))
     if decision == "cancel":
         if getattr(actor, "pk", None) != task.requested_by_id and not (
             task.state == State.SCHEDULED and policy.can(actor, "system.run_task")

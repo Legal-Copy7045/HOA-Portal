@@ -65,7 +65,8 @@
     <h3>Two people (current values)</h3>
     <ul class="list">{% for what, text in rules.second %}<li><div class="grow">{{ what }} <span class="muted small">({{ text }})</span></div></li>{% endfor %}</ul>
     <h3>Fresh passkey</h3>
-    <p class="small">{{ rules.fresh|join:" · " }}. A password or an emailed code never counts.</p>
+    <p class="small muted">Only these destructive or security steps ask you to confirm it's you again with your passkey (or authenticator app), within {{ rules.fresh_window }} of your last check. Everything else needs only your signed-in session. A password or an emailed code never counts.</p>
+    <ul class="list" data-testid="fresh-checked">{% for what in rules.fresh %}<li><div class="grow">{{ what }}</div></li>{% endfor %}</ul>
     <h3>Former owners</h3>
     <p class="small">Read only: {{ rules.former|join:", " }}. Any change they try is refused.</p>
   </div></details>{% endif %}

@@ -280,7 +280,13 @@ def test_all_board_and_committee_members_need_a_login(board, signer1, library_do
         esign.resolve([("person", person_of(owner).pk)])
 
 
-def test_signing_needs_a_fresh_passkey_or_authenticator_check(client, board, signer1, library_doc):
+def test_signing_records_the_fresh_method_or_the_signed_in_session(
+    client, board, signer1, library_doc
+):
+    """D168 (owner, 2026-12-01): signing needs only the signed-in session;
+    a fresh passkey or app check, when there is one, is recorded as the
+    method, else "Signed-in session". A password-only, emailed-code, old or
+    recovery-code entry is never recorded as a second factor."""
     envelope = send(board, library_doc, [signer1])
     slot = envelope.slots.get()
     url = reverse("signature_sign", args=[slot.pk])
@@ -290,35 +296,37 @@ def test_signing_needs_a_fresh_passkey_or_authenticator_check(client, board, sig
         "typed_name": name_of(signer1),
         "fingerprint": envelope.original_sha256,
     }
-    # Signed in with a password only, an emailed code, an old check, a recovery code.
     for session in (
         {"method": "password", "type": "", "age": 0},
         {"method": "code", "type": "", "age": 0},
-        {"method": "mfa", "type": "totp", "age": 600},
+        {"method": "mfa", "type": "totp", "age": 20 * 60},
         {"method": "mfa", "type": "recovery_codes", "age": 0},
     ):
         fresh(client, signer1, kind=session["type"], age=session["age"], method=session["method"])
-        # 0.52.0: without a fresh check the page asks for one first.
-        assert "reauthenticate" in client.get(url)["Location"]
-        client.post(url, post)
-        assert not SignatureEvent.objects.filter(slot=slot, kind=EventKind.SIGNED).exists()
-    with pytest.raises(esign.EsignError, match="passkey or authenticator"):
-        esign.sign(
-            slot,
-            actor=signer1,
-            typed_name=name_of(signer1),
-            consent=True,
-            factor=None,
-            fingerprint=envelope.original_sha256,
-        )
-    fresh(client, signer1)
+        assert client.get(url).status_code == 200  # no prompt first
     client.post(url, post)
     event = SignatureEvent.objects.get(slot=slot, kind=EventKind.SIGNED)
-    assert event.method == "authenticator"
+    assert event.method == "session"
     assert event.consent_version == esign.CONSENT_VERSION
     assert event.typed_name == name_of(signer1)
     assert event.original_sha256 == envelope.original_sha256
     assert event.office_label == "Board member"
+
+
+def test_a_fresh_check_is_recorded_as_the_method(client, board, signer1, library_doc):
+    envelope = send(board, library_doc, [signer1])
+    slot = envelope.slots.get()
+    fresh(client, signer1)
+    client.post(
+        reverse("signature_sign", args=[slot.pk]),
+        {
+            "action": "sign",
+            "consent": "on",
+            "typed_name": name_of(signer1),
+            "fingerprint": envelope.original_sha256,
+        },
+    )
+    assert SignatureEvent.objects.get(slot=slot, kind=EventKind.SIGNED).method == "authenticator"
 
 
 def test_a_passkey_is_recorded_as_the_method(board, signer1, library_doc):
@@ -332,6 +340,31 @@ def test_a_passkey_is_recorded_as_the_method(board, signer1, library_doc):
         fingerprint=envelope.original_sha256,
     )
     assert event.method == "passkey"
+
+
+def test_a_phone_code_session_never_signs(rf, monkeypatch, board, signer1, library_doc):
+    """D164 (0.59.0 claims review, SEC-001): with no fresh passkey or app, a
+    session whose second factor was a phone code is refused; nothing is
+    recorded. A fresh passkey or app in the same session still signs."""
+    from accounts import new_methods
+
+    monkeypatch.setattr(new_methods, "phone_session", lambda request, user: True)
+    envelope = send(board, library_doc, [signer1])
+    slot = envelope.slots.get()
+    request = rf.post("/")
+    request.user = signer1
+    request.session = {}
+    kwargs = {
+        "actor": signer1,
+        "typed_name": name_of(signer1),
+        "consent": True,
+        "fingerprint": envelope.original_sha256,
+        "request": request,
+    }
+    with pytest.raises(esign.EsignError, match="phone code"):
+        esign.sign(slot, factor=None, **kwargs)
+    assert not SignatureEvent.objects.filter(slot=slot, kind=EventKind.SIGNED).exists()
+    assert esign.sign(slot, factor="totp", **kwargs).method == "authenticator"
 
 
 def test_name_consent_and_fingerprint_are_checked(board, signer1, library_doc):
@@ -1029,21 +1062,10 @@ def test_someone_elses_signing_link_says_so_and_lists_your_own(client, board, si
     assert reverse("signature_sign", args=[slot.pk]) in page
 
 
-def test_the_signer_confirms_it_is_them_before_seeing_the_document(
-    client, board, signer1, library_doc
-):
-    # Owner, 0.52.0: the second factor comes first, before the signing page or
-    # the document is shown, not only at the Sign button.
+def test_the_signer_sees_the_document_without_a_fresh_check(client, board, signer1, library_doc):
+    # D168 (owner, 2026-12-01) replaced 0.52.0's check before the page.
     envelope = send(board, library_doc, [signer1])
     slot = envelope.slots.get()
     client.force_login(signer1)
-    for url in (
-        reverse("signature_sign", args=[slot.pk]),
-        reverse("signature_original", args=[envelope.pk]),
-    ):
-        response = client.get(url)
-        assert response.status_code == 302, url
-        assert "reauthenticate" in response["Location"] and "next=" in response["Location"]
-    fresh(client, signer1)
     assert client.get(reverse("signature_sign", args=[slot.pk])).status_code == 200
     assert client.get(reverse("signature_original", args=[envelope.pk])).status_code == 200

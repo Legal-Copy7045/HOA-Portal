@@ -26,7 +26,7 @@
         <p class="help">{{ form.identity_note.help_text }}</p>{% if form.identity_note.errors %}<p class="error">{{ form.identity_note.errors|join:" " }}</p>{% endif %}</div>
       <div class="field"><label for="{{ form.reason.id_for_label }}">{{ form.reason.label }}</label>{{ form.reason }}
         <p class="help">{{ form.reason.help_text }}</p>{% if form.reason.errors %}<p class="error">{{ form.reason.errors|join:" " }}</p>{% endif %}</div>
-      <p class="small muted">You confirmed it's you with your {% if has_passkey %}passkey{% else %}authenticator app{% endif %} in the last 5 minutes; after that you are asked again.</p>
+      <p class="small muted">You confirmed it's you with your {% if has_passkey %}passkey{% else %}authenticator app{% endif %} in the last {{ window_minutes }} minute{{ window_minutes|pluralize }}; after that you are asked again.</p>
       <div class="form-actions"><button type="submit">Propose a shorter wait</button> <a class="btn secondary" href="{% url 'recovery_board' row.pk %}">Cancel</a></div>
     </form>
     {% endif %}

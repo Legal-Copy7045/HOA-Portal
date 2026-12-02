@@ -319,13 +319,13 @@ def test_who_can_words():
 def test_reauth_names_the_server_task_and_offers_cancel(client):
     sysadmin = make_member(roles=[Role.SYSADMIN])
     client.force_login(sysadmin)
-    response = client.get(reverse("server_reboot"))
+    response = client.get(reverse("backup_restore"))
     assert response.status_code == 302
     page = client.get(response["Location"])
     assert page.status_code == 200
     html = page.content.decode()
-    assert "Confirm it&#x27;s you to restart the server" in html or (
-        "Confirm it's you to restart the server" in html
+    assert "Confirm it&#x27;s you to restore from a backup" in html or (
+        "Confirm it's you to restore from a backup" in html
     )
     cancel = re.search(r'<a[^>]*data-testid="reauth-cancel"[^>]*>', html).group(0)
     assert f'href="{reverse("server_tasks")}"' in cancel
@@ -334,7 +334,8 @@ def test_reauth_names_the_server_task_and_offers_cancel(client):
 def test_reauth_purpose_only_from_its_own_table():
     from core import reauth_purpose
 
-    assert reauth_purpose.for_next(reverse("dr_test"))["task"] == "run a disaster recovery test"
+    assert reauth_purpose.for_next(reverse("recovery_kit"))["task"] == "make a recovery kit"
+    assert reauth_purpose.for_next(reverse("dr_test")) is None  # D168: it never asks
     assert reauth_purpose.for_next(reverse("home")) is None
     assert reauth_purpose.for_next("https://evil.example/ops/tasks/restart-server/") is None
     assert reauth_purpose.for_next("//evil.example/ops/tasks/") is None

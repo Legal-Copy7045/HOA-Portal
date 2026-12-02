@@ -46,12 +46,6 @@ def chosen(request) -> tuple[str, int | None]:
     return option, int(home)
 
 
-def wants_fresh_check(request) -> bool:
-    """Automatic-payment set-up opens after a fresh password or passkey check,
-    as its own page did (D46)."""
-    return request.method == "GET" and request.GET.get("option") in AUTOPAY_OPTIONS
-
-
 def _button(option: str, info: dict | None) -> str:
     if option == PAY:
         return "Make a one-time payment"

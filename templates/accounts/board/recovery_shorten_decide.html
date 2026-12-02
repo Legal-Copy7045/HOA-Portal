@@ -18,7 +18,7 @@
       <p class="small muted">{{ refusal }}</p>
     {% elif status == "pending" %}
       <p class="small">Approve only if you trust the check above, or confirmed it yourself. Once approved it can be finished {{ hours }} hour{{ hours|pluralize }} from now; the person and every address on file are told and can still cancel until then. Talk to the person or the proposer first if anything is unclear.</p>
-      <p class="small muted">You confirmed it's you with your {% if has_passkey %}passkey{% else %}authenticator app{% endif %} in the last 5 minutes; after that you are asked again.</p>
+      <p class="small muted">You confirmed it's you with your {% if has_passkey %}passkey{% else %}authenticator app{% endif %} in the last {{ window_minutes }} minute{{ window_minutes|pluralize }}; after that you are asked again.</p>
       <div class="inline-form">
         <form method="post" data-confirm="Approve the shorter wait? It can then be finished in {{ hours }} hour{{ hours|pluralize }}.">{% csrf_token %}<input type="hidden" name="decision" value="approve"><button type="submit">Approve the shorter wait</button></form>
         <form method="post">{% csrf_token %}<input type="hidden" name="decision" value="decline"><button type="submit" class="secondary">Decline</button></form>

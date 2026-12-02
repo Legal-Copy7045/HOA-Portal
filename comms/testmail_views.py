@@ -1,8 +1,8 @@
 """Server tasks -> Testers (D163, owner 2026-12-01).
 
 Test systems only: everywhere else the page is a 404 for everyone. A
-sysadmin with a fresh passkey or authenticator check sees, adds and removes
-the testers (owners, the board, the manager and the auditor are refused).
+sysadmin sees, adds and removes the testers (no fresh second-factor check,
+D168) (owners, the board, the manager and the auditor are refused).
 Audited by count only."""
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 
 from comms import testmail
-from core import fresh_mfa, policy
+from core import policy
 
 
 @login_required
@@ -24,7 +24,6 @@ def testers_page(request):
     return _page(request)
 
 
-@fresh_mfa.required
 def _page(request):
     from comms.models import Tester
 

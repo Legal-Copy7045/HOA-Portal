@@ -11,7 +11,7 @@ from accounts import mfa_reset, services
 from accounts.board_forms import StartResetForm
 from accounts.models import Invitation, MfaReset
 from community.models import Person
-from core import policy
+from core import fresh_mfa, policy
 
 SIGNUPS_TAB = "view=signups"
 
@@ -180,6 +180,8 @@ def reset_start(request, pk):
     if person.user is None or not form.is_valid():
         messages.error(request, "This person has no login, or the form was incomplete.")
         return redirect(back)
+    if not fresh_mfa.is_fresh(request):
+        return fresh_mfa.ask(request, back)
     try:
         mfa_reset.start_reset(
             subject=person.user, actor=request.user, request=request, **form.cleaned_data
@@ -198,6 +200,8 @@ def reset_decide(request, pk, decision):
     pk = int(pk)
     policy.require(request.user, "mfa_reset.approve")
     reset = get_object_or_404(MfaReset.objects.for_user(request.user), pk=pk)
+    if decision == "approve" and not fresh_mfa.is_fresh(request):
+        return fresh_mfa.ask(request, reverse("decisions") + "?kind=second")
     try:
         if decision == "approve":
             code = mfa_reset.approve_reset(reset, actor=request.user, request=request)

@@ -109,7 +109,7 @@ def test_signed_out_visitors_go_to_sign_in(client):
         (None, "password", 0),  # a password alone
         ("code", "mfa", 0),  # an emailed code
         ("recovery_codes", "mfa", 0),
-        ("totp", "mfa", 6 * 60),  # older than five minutes
+        ("totp", "mfa", 16 * 60),  # older than the Medium window (15 minutes)
     ],
 )
 def test_without_a_fresh_second_factor_nothing_is_asked(client, admin, kind, method, age):

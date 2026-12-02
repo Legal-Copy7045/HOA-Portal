@@ -1,5 +1,6 @@
-"""Several board decisions under one confirmation, with the most secure
-method the person has (D124, core/batch_decisions.py, core/fresh_mfa.py)."""
+"""Several board decisions at once (D124, core/batch_decisions.py). Since
+D168 (owner, 2026-12-01) neither the list nor signing, recording votes
+or publishing asks for a fresh second-factor check."""
 
 from __future__ import annotations
 
@@ -34,7 +35,6 @@ def test_one_confirmation_records_each_decision_separately(client, board):  # no
     url = reverse("decisions")
     page = client.get(url).content.decode()
     assert page.count('value="skip" checked') == 3  # nothing chosen by default
-    assert "authenticator app" in page  # the method fresh_mfa will ask for
     choices = {
         f"choice_{decisions[0].pk}": "approve",
         f"choice_{decisions[1].pk}": "object",
@@ -45,12 +45,9 @@ def test_one_confirmation_records_each_decision_separately(client, board):  # no
     assert response.status_code == 302
     page = client.get(response["Location"]).content.decode()
     assert "You are approving 1 and objecting to 1." in page
-    # Not fresh: one prompt, nothing recorded yet.
+    # Not fresh: recorded all the same (D168).
     response = client.post(url, {"action": "confirm"})
-    assert "reauthenticate" in response["Location"]
-    assert not BoardVote.objects.exists()
-    _fresh(client)
-    client.post(url, {"action": "confirm"})
+    assert "reauthenticate" not in response["Location"]
     votes = {v.decision_id: v for v in BoardVote.objects.all()}
     assert set(votes) == {decisions[0].pk, decisions[1].pk}
     assert votes[decisions[0].pk].choice == "approve"
@@ -64,21 +61,16 @@ def test_one_confirmation_records_each_decision_separately(client, board):  # no
     assert [d.pk for d in agenda.awaiting_signature(board[1])] == [decisions[2].pk]
 
 
-def test_the_window_covers_the_next_decisions_then_asks_once_again(client, board):  # noqa: F811
+def test_signing_after_the_window_needs_no_new_check(client, board):  # noqa: F811
     decisions = _three_consents(board)
     client.force_login(board[2])
-    _fresh(client)
-    for d in decisions[:2]:
-        client.post(reverse("agenda_sign", args=[d.item_id]), {"choice": "approve"})
-    assert BoardVote.objects.count() == 2  # one confirmation, two decisions
     session = client.session
-    session[fresh_mfa.SESSION_KEY] = [{"method": "mfa", "type": "totp", "at": time.time() - 600}]
+    session[fresh_mfa.SESSION_KEY] = [{"method": "mfa", "type": "totp", "at": time.time() - 3600}]
     session.save()
-    response = client.post(
-        reverse("agenda_sign", args=[decisions[2].item_id]), {"choice": "approve"}
-    )
-    assert "reauthenticate" in response["Location"]
-    assert BoardVote.objects.count() == 2
+    for d in decisions:
+        response = client.post(reverse("agenda_sign", args=[d.item_id]), {"choice": "approve"})
+        assert "reauthenticate" not in response["Location"]
+    assert BoardVote.objects.filter(fresh_check=False).count() == 3
 
 
 def test_no_implicit_approvals(client, board):  # noqa: F811
@@ -94,12 +86,8 @@ def test_no_implicit_approvals(client, board):  # noqa: F811
         {"action": "review", **{f"choice_{d.pk}": "skip" for d in decisions}},
     )
     assert "nothing is approved by default" in response.content.decode()
-    with pytest.raises(batch_decisions.BatchError):
-        batch_decisions.record_all(
-            [batch_decisions.Decision("board_consent", decisions[0].pk, "approve")],
-            fresh=False,
-            actor=board[1],
-        )
+    with pytest.raises(batch_decisions.BatchError, match="nothing is approved by default"):
+        batch_decisions.record_all([], actor=board[1])
     with pytest.raises(batch_decisions.BatchError, match="reason"):
         batch_decisions.clean([batch_decisions.Decision("board_consent", 1, "object", "")])
     assert not BoardVote.objects.exists()
@@ -115,7 +103,7 @@ def test_a_member_with_only_an_authenticator_app_can_approve(client, board):  # 
     assert BoardVote.objects.filter(person=agenda._person(board[1]), fresh_check=True).exists()
 
 
-def test_recording_votes_and_publishing_ask_for_the_confirmation(client, board):  # noqa: F811
+def test_recording_votes_and_publishing_need_no_fresh_check(client, board):  # noqa: F811
     meeting = _started(_meeting(board[0]))
     item = agenda.add_item(
         title="Fix the fence", meeting=meeting, needs_decision=True, actor=board[0]
@@ -125,16 +113,10 @@ def test_recording_votes_and_publishing_ask_for_the_confirmation(client, board):
     data = {"action": "record_votes", "people": [p.pk for p in eligible]}
     data.update({f"vote_{p.pk}": "approve" for p in eligible})
     response = client.post(reverse("agenda_item", args=[item.pk]), data)
-    assert "reauthenticate" in response["Location"]
-    assert not BoardVote.objects.exists()
-    _fresh(client)
-    client.post(reverse("agenda_item", args=[item.pk]), data)
+    assert "reauthenticate" not in response["Location"]
     assert BoardVote.objects.filter(how="recorded").count() == 3
     governance.set_meeting_status(meeting, "held", actor=board[0])
     client.force_login(board[1])
     response = client.post(reverse("meeting_agenda", args=[meeting.pk]), {"action": "publish"})
-    assert "reauthenticate" in response["Location"]
-    assert not MeetingPublication.objects.exists()
-    _fresh(client)
-    client.post(reverse("meeting_agenda", args=[meeting.pk]), {"action": "publish"})
+    assert "reauthenticate" not in response["Location"]
     assert MeetingPublication.objects.filter(meeting=meeting).exists()

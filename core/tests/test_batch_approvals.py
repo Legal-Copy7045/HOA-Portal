@@ -16,7 +16,6 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import batch_decisions
 from core.policy import SYSTEM
-from governance.tests.test_board_agenda import _fresh
 from ledger import disbursements as disb
 from operations import services as ops
 from operations.demo_files import attach_sample_invoice
@@ -69,7 +68,7 @@ def test_the_approvals_are_listed_for_the_board_member_they_wait_on(w):
     assert batch_decisions.waiting_count(w["b2"]) >= 2
 
 
-def test_one_confirmation_records_each_under_its_own_rules(client, w):
+def test_one_submission_records_each_under_its_own_rules(client, w):
     url = reverse("decisions")
     client.force_login(w["b2"])
     page = client.get(url).content.decode()
@@ -84,10 +83,7 @@ def test_one_confirmation_records_each_under_its_own_rules(client, w):
     review = client.get(response["Location"]).content.decode()
     assert "You are approving 1 and objecting to 1." in review
     response = client.post(url, {"action": "confirm"})
-    assert "reauthenticate" in response["Location"]  # not fresh: nothing recorded
-    assert not InvoiceApproval.objects.exists()
-    _fresh(client)
-    client.post(url, {"action": "confirm"})
+    assert "reauthenticate" not in response["Location"]  # D168: no fresh check
     assert InvoiceApproval.objects.filter(invoice=w["invoice"], approver=w["b2"]).exists()
     assert disb.batch_state(w["batch"]).status == "declined"
     assert AuditEvent.objects.filter(action="disbursement.declined").exists()

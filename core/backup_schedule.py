@@ -220,7 +220,7 @@ def save(*, mode, run_at, local: tuple, offsite: tuple, actor, request=None) -> 
         if lower:
             from core import fresh_mfa
 
-            if request is None or not fresh_mfa.is_fresh(request, sensitive=True):
+            if request is None or not fresh_mfa.is_fresh(request):
                 raise ScheduleError(
                     "Keeping fewer backups than the defaults needs a fresh check: confirm it's "
                     "you with your passkey or authenticator app, then save again."

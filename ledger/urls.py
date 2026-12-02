@@ -6,6 +6,7 @@ from ledger import (
     collect_views,
     controls_views,
     disbursement_views,
+    golive_views,
     investment_views,
     reserve_views,
     views,
@@ -110,6 +111,37 @@ urlpatterns = [
         name="vendor_statement_csv",
     ),
     path("finance/collections/", views.collections, name="collections"),
+    # Go-live (D169): the stage carried over, opening statements, double payments.
+    path(
+        "finance/collections/home/<int:pk>/carried-stage/",
+        golive_views.collection_carry_over,
+        name="collection_carry_over",
+    ),
+    path(
+        "finance/opening-statements/",
+        golive_views.opening_statements_page,
+        name="opening_statements",
+    ),
+    path(
+        "finance/opening-statements/sample.pdf",
+        golive_views.opening_statement_sample,
+        name="opening_statement_sample",
+    ),
+    path(
+        "finance/opening-statements/account/<int:pk>/resend/",
+        golive_views.opening_statement_resend,
+        name="opening_statement_resend",
+    ),
+    path(
+        "finance/double-payments/",
+        golive_views.double_payments_page,
+        name="double_payments",
+    ),
+    path(
+        "finance/double-payments/account/<int:pk>/checked/",
+        golive_views.double_payment_check,
+        name="double_payment_check",
+    ),
     # The collection policy timeline and returned checks (0.55.0).
     path(
         "finance/collections/home/<int:pk>/step/",

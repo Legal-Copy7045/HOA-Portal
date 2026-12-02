@@ -409,8 +409,17 @@ def release_hold(hold: LegalHold, *, reason: str, actor, request=None):
 # --- Two-person disposal -------------------------------------------------------------------
 
 
+def _require_fresh(request) -> None:
+    """Disposing of records (proposing it, and confirming it) needs a fresh
+    passkey or authenticator check (D168)."""
+    from core import fresh_mfa
+
+    fresh_mfa.require(request, error=RetentionError)
+
+
 def propose(version_ids, *, reason: str, actor, request=None, today=None) -> DisposalRequest:
     require(actor, PERMISSION)
+    _require_fresh(request)
     reason = " ".join((reason or "").split())[:300]
     if not reason:
         raise RetentionError("Give a reason (for example the retention schedule's resolution).")
@@ -461,6 +470,8 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
     from core import delayed, setup_mode
 
     require(actor, PERMISSION)
+    if approve:
+        _require_fresh(request)
     note = " ".join((note or "").split())[:300]
     alone = False
     if approve and req.proposed_by_id == getattr(actor, "pk", None):

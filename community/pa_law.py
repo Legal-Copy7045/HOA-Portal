@@ -958,9 +958,8 @@ GUIDES["insurance.second_approval_cents"] = Guide(
 
 # D111: the confirmation window for approvals (board internal control).
 GROUP_NOTES["Security"] = (
-    "Not covered by the Act: how the board confirms who approves is an internal control. The "
-    "security level presets it; sensitive steps (keys, restore, sysadmin, the security level) "
-    "always ask again after 5 minutes at most."
+    "Not covered by the Act: how the board confirms who takes a destructive or security step "
+    "is an internal control. The security level presets it; one window for every such step."
 )
 GUIDES["security.confirm_window_minutes"] = Guide(
     BOARD,

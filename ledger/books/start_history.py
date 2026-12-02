@@ -18,7 +18,7 @@ The evidence is the historic batch (``BooksStartFromHistory``: its id, the
 last month, the per-fund closings, the old start and every old and new
 figure). Two board members (owner, 2026-11-29): one asks
 (``BooksStartRequest``) and a different one confirms
-(``BooksStartDecision``), each with a fresh second factor, at every security
+(``BooksStartDecision``), at every security
 level (an always-two floor, D111); in initial setup mode the asker completes
 it alone, recorded as approved alone (D112). Every refusal is checked again
 at confirmation. Refused once any month is closed (reopening
@@ -52,10 +52,6 @@ from ledger.books.models import (
 )
 
 ACTION = "books.start_from_history"
-FRESH_WORDS = (
-    "Starting the books from the history needs a fresh check: confirm it's you with your "
-    "passkey or authenticator app, then try again."
-)
 FUND_ORDER = (funds.Fund.OPERATING, funds.Fund.RESERVE)
 
 
@@ -314,12 +310,6 @@ def offered() -> bool:
         return False
 
 
-def _fresh(request) -> bool:
-    from core import fresh_mfa
-
-    return request is not None and fresh_mfa.is_fresh(request)
-
-
 URL_NAME = "books_start_from_history"
 
 
@@ -363,7 +353,7 @@ def _lock_books():
 def ask(
     *, expect: str, split: dict[int, int] | None = None, actor, request=None
 ) -> BooksStartRequest:
-    """A board member asks (fresh second factor). It needs a different board
+    """A board member asks. It needs a different board
     member's confirmation at every security level (an always-two floor, like
     reopening a closed month: it moves figures the lock had fixed); in
     initial setup mode the asker completes it alone, recorded as approved
@@ -372,8 +362,6 @@ def ask(
     from core.delayed import name, tell_board
 
     require(actor, ACTION)
-    if not _fresh(request):
-        raise BooksError(FRESH_WORDS)
     alone = setup_mode.may_act_alone(actor, request)
     with transaction.atomic():
         _lock_books()
@@ -427,17 +415,16 @@ def ask(
                 "Books start from history: a second board member is needed",
                 f"{name(actor)} asked to start the books on {view.first_day:%B %-d, %Y} at the "
                 f"{view.last_month:%B %Y} closing balances of historic import {view.batch.pk}. "
-                "Another board member confirms it, with a fresh passkey or authenticator check, "
-                "or declines it.",
+                "Another board member confirms it or declines it.",
                 reverse(URL_NAME),
             )
     return req
 
 
 def confirm(req: BooksStartRequest, *, actor, request=None) -> BooksStartFromHistory:
-    """A board member who did not ask confirms with a fresh second factor;
-    every refusal is checked again now. In setup mode the asker may complete
-    their own request alone."""
+    """A board member who did not ask confirms; every refusal is checked
+    again now. In setup mode the asker may complete their own request
+    alone."""
     from core import setup_mode
 
     require(actor, ACTION)
@@ -448,8 +435,6 @@ def confirm(req: BooksStartRequest, *, actor, request=None) -> BooksStartFromHis
                 setup_mode.refusal("Another board member must confirm a request you made.")
             )
         alone = True
-    if not _fresh(request):
-        raise BooksError(FRESH_WORDS)
     with transaction.atomic():
         _lock_books()
         # An advisory lock, not a row lock: the request is append-only (0.51.0 bug).

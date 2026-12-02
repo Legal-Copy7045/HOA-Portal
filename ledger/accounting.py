@@ -1256,7 +1256,7 @@ def send_courtesy_reminders(*, today=None) -> int:
     a past-due balance. Off unless the board sets the day. Once per lot per
     month; never to the board's legal-notice standard (that is the letters)."""
     from community.models import Ownership
-    from ledger import go_live
+    from ledger import carried_stage, go_live
     from ledger.services import past_due
 
     day = rule("collections.courtesy_reminder_day") or 0
@@ -1273,6 +1273,9 @@ def send_courtesy_reminders(*, today=None) -> int:
             if owed > 0 and go_live.past_due_not_held(lot.pk, today, account=CURRENT) <= 0:
                 continue
             if owed <= 0 or CourtesyReminder.objects.filter(lot=lot, period=period).exists():
+                continue
+            # D169: an account with the attorney gets nothing from the portal.
+            if carried_stage.with_attorney(lot.pk, today):
                 continue
             emails = {
                 o.person.user.email
@@ -1308,11 +1311,15 @@ _TRANSITION_FOR = {
 
 
 def next_letter(case: CollectionCase) -> str | None:
+    from ledger import carried_stage
+
     sent = set(
         CollectionLetter.objects.unscoped("case letters")
         .filter(case=case)
         .values_list("kind", flat=True)
     )
+    # The previous manager's notices count as sent (D169).
+    sent |= set(carried_stage.letters_sent(carried_stage.for_case(case)))
     for kind in SEQUENCE:
         if kind not in sent:
             return kind
@@ -1325,9 +1332,15 @@ def letter_due_on(case: CollectionCase) -> datetime.date | None:
     last = (
         CollectionLetter.objects.unscoped("case letters").filter(case=case).order_by("-id").first()
     )
-    if last is None:
-        return timezone.localdate(case.opened_at)
     days = int(rule("collections.notice_days") or 10)
+    if last is None:
+        from ledger import carried_stage
+
+        carried = carried_stage.for_case(case)
+        if carried_stage.letters_sent(carried):
+            # The notice period runs from the previous manager's last notice.
+            return carried_stage.notice_day(carried) + datetime.timedelta(days=days)
+        return timezone.localdate(case.opened_at)
     return last.generated_on + datetime.timedelta(days=days)
 
 
@@ -1346,6 +1359,10 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
     )
     if case.state in ("closed", "referred"):
         raise AccountingError("This case is closed or referred.")
+    from ledger import carried_stage
+
+    if carried_stage.with_attorney(case.lot_id):
+        raise AccountingError(carried_stage.ATTORNEY_REFUSAL)
     with transaction.atomic():
         # Locked so a double-click cannot record the same letter twice (BUG-013).
         case = CollectionCase.objects.unscoped("letter").select_for_update().get(pk=case.pk)

@@ -154,20 +154,20 @@ def test_one_confirmation_records_each_through_its_own_service(client, w):
     assert batch.metadata["recorded"] == 3
 
 
-def test_a_sensitive_kind_needs_the_five_minute_check(w):
-    out = batch_decisions.record_all(
-        [
-            batch_decisions.Decision("sysadmin_nomination", w["nomination"].pk, "approve"),
-            batch_decisions.Decision("seat_nomination", w["seat"].pk, "approve"),
-        ],
-        fresh=True,
-        actor=w["b2"],
-        request=fresh(w["b2"], age=600),  # 10 minutes: fresh, not for sysadmin
-    )
-    assert [o.ok for o in out] == [False, True]
-    assert "5 minutes" in out[0].message
+def test_a_sensitive_kind_needs_a_fresh_check_on_the_one_clock(w):
+    chosen = [
+        batch_decisions.Decision("sysadmin_nomination", w["nomination"].pk, "approve"),
+        batch_decisions.Decision("seat_nomination", w["seat"].pk, "approve"),
+    ]
+    # 20 minutes old: past the Medium window (15).
+    out = batch_decisions.record_all(chosen, actor=w["b2"], request=fresh(w["b2"], age=1200))
+    assert [o.ok for o in out] == [False, False]
+    assert "passkey or authenticator" in out[0].message
     with system_access("t"):
         assert SysadminNomination.objects.get(pk=w["nomination"].pk).is_open
+    # 10 minutes old: within it, for sysadmin too (no 5-minute cap, D168).
+    out = batch_decisions.record_all(chosen, actor=w["b2"], request=fresh(w["b2"], age=600))
+    assert [o.ok for o in out] == [True, True]
 
 
 def test_sign_in_resets_never_go_into_a_batch(client, w):
@@ -179,6 +179,9 @@ def test_sign_in_resets_never_go_into_a_batch(client, w):
     assert approve in page and "and show code" in page
     assert f"choice_mfa_reset_{w['reset'].pk}" not in page
     assert w["owner"].email in page  # whose authenticators go
+    response = client.post(approve)
+    assert "reauthenticate" in response["Location"]  # D168: a reset asks
+    _fresh(client)
     response = client.post(approve)
     assert response.status_code == 200 and response.context["code"]
     assert AuditEvent.objects.filter(action="mfa_reset.approved").exists()

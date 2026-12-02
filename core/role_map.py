@@ -299,6 +299,9 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "interest.reverse": "Reverse an interest charge",
             "collections.manage": "Work collection cases and letters",
             "collections.refer": "Refer a case to the attorney",
+            "collections.carry_over": "Record the collection stage carried over at go-live",
+            "statements.opening_send": "Send the opening statements at go-live",
+            "payments.double_check": "Review possible double payments after go-live",
             "legal.view": "See legal matters in collections",
             "legal.record": "Record legal matters",
             "legal.post_costs": "Charge legal costs to an owner's account",
@@ -447,6 +450,8 @@ OWN_MATTER_ACTIONS = frozenset(
         "account.approve_change",
         "collections.manage",
         "collections.refer",
+        "collections.carry_over",
+        "payments.double_check",
         "legal.record",
         "legal.post_costs",
         "chargeback.propose",
@@ -505,13 +510,32 @@ PREVIOUS_STEP = {
 # Always needs a second person.
 ALWAYS_SECOND = {
     "seat.manage": "a second board member approves a new seat (after the start-up exception)",
-    "records_retention.manage": "two board members dispose of records",
     "books.basis_change": "a second board member agrees a change of the reporting basis",
     "books.start_from_history": "a second board member confirms starting the books from history",
     "books.journal_approve": "a second board member approves an adjusting journal entry",
     "chargeback.approve": "a second board member approves a charge-back to a home's account",
     "interfund.approve": "a second board member approves a loan between funds",
 }
+
+# Disposing of W-9s and records follows the security level (D111): two board
+# members at High; at Medium and Low one board member, taking effect after a
+# 7-day notice to the board (any board member may cancel).
+DISPOSAL_ACTIONS = {
+    "records_retention.manage": "records",
+    "vendor.w9_dispose": "W-9s",
+}
+
+
+def disposal_words(level: str | None = None) -> str:
+    from core import security_level
+
+    if security_level.disposal_two_people(level):
+        return "two board members dispose of {what} (High security level)"
+    return (
+        "one board member disposes of {what}, taking effect after 7 days' notice to the board "
+        "(any board member may cancel; two board members at High)"
+    )
+
 
 # Two-person thresholds, read from the governing rules as they stand today:
 # action -> (rule key, wording with {amount}).
@@ -532,14 +556,47 @@ THRESHOLD_RULES = {
     "insurance.decide": ("insurance.second_approval_cents", "2nd approver at {amount} or more"),
 }
 
-# A fresh passkey (or authenticator code until a passkey exists) within five
-# minutes (core.fresh_mfa); the views that ask for it are listed here so a test
-# can check they still do.
+# The fresh passkey (or authenticator code until a passkey exists) check
+# (core.fresh_mfa, D168, owner 2026-12-01): asked ONLY for destructive or
+# security-root actions, within the security level's one window (5 minutes
+# at High, 15 at Medium and Low, the board may set 1-30). Everything else
+# (approvals that need a second person, signing, publishing, voting,
+# auto-pay, routine server tasks) needs only the signed-in session; sign-in
+# itself always needs strong authentication. Each entry names the actions
+# behind a policy action that ask; core/tests/test_fresh_registry.py checks
+# this list against core.fresh_mfa.REGISTRY and the code.
 FRESH_MFA_ACTIONS = {
-    "system.manage_keys": "fresh passkey",
-    "system.approve_keys": "fresh passkey",
-    "system.run_task": "fresh passkey",
+    "system.manage_keys": "every key and connection change on Keys and connections (pins and "
+    "switching live payments on included), and showing a key's last four",
+    "system.approve_keys": "approving or refusing a key change, and deciding a server task "
+    "that changes a server secret, the recovery kit, Ubuntu Pro or removes files",
+    "system.run_task": "changing a server secret, making, downloading or restoring a recovery "
+    "kit, restoring a backup, removing the local copies of files, Ubuntu Pro, and keeping "
+    "fewer backups than the defaults (routine tasks never ask)",
+    "records_retention.manage": "proposing or confirming a disposal of records",
+    "vendor.w9_dispose": "proposing or confirming the disposal of a W-9",
+    "security.change_level": "proposing or agreeing to lower the security level",
+    "setup_mode.reenter": "entering initial setup mode again (test server only)",
+    "role.sysadmin.nominate": "nominating a sysadmin",
+    "role.sysadmin.approve": "approving a sysadmin nomination",
+    "seat.manage": "recording, proposing or approving a board seat (an owners' election never "
+    "asks)",
+    "office.manage": "recording an office",
+    "role.arc_reviewer.manage": "granting the ARC reviewer role",
+    "role.auditor.manage": "granting the auditor role",
+    "role.manager.manage": "granting the manager role",
+    "mfa_reset.start": "starting a reset of someone's sign-in methods",
+    "mfa_reset.approve": "approving a reset of someone's sign-in methods",
+    "account_recovery.shorten_propose": "proposing a shorter account recovery wait",
+    "account_recovery.shorten_approve": "approving a shorter account recovery wait",
+    "new_method.confirm": "confirming a passkey or app added from a phone-code session",
+    "features.manage": "switching phone sign-in codes on or off",
 }
+# Self-service steps that ask too (D164, no policy action of their own).
+FRESH_MFA_SELF = (
+    "Adding, confirming or removing the sign-in phone, or an email, on a login that uses "
+    "phone sign-in codes",
+)
 FRESH_MFA_MODULES = ("core/keys_views.py", "core/server_task_views.py")
 
 
@@ -576,18 +633,34 @@ def notes_for(action: str, role: str, thresholds: dict[str, str] | None = None) 
             )
     if action in ALWAYS_SECOND:
         notes.append(Note("second", "2nd person", ALWAYS_SECOND[action].capitalize() + "."))
+    if action in DISPOSAL_ACTIONS:
+        words = disposal_words().format(what=DISPOSAL_ACTIONS[action])
+        short = "2nd person" if words.startswith("two") else "7-day notice"
+        notes.append(Note("second", short, words[0].upper() + words[1:] + "."))
     if action in FRESH_MFA_ACTIONS:
         notes.append(
             Note(
                 "fresh",
-                FRESH_MFA_ACTIONS[action],
-                "A passkey (or authenticator code) used in the last 5 minutes; "
-                "a password or emailed code is not enough.",
+                "fresh passkey",
+                f"A passkey (or authenticator code) used in the last {fresh_window_words()} for "
+                f"{FRESH_MFA_ACTIONS[action]}; a password or emailed code is not enough.",
             )
         )
     if role == policy.FORMER_OWNER:
         notes.append(Note("readonly", "read only", "A former owner can read, never change."))
     return notes
+
+
+def fresh_window_words() -> str:
+    """The one window as it stands today ("15 minutes")."""
+    from core import fresh_mfa
+
+    return fresh_mfa.window_words()
+
+
+def fresh_checked() -> list[str]:
+    """Exactly the actions that ask for a fresh passkey or app check, in words."""
+    return [w[0].upper() + w[1:] for w in FRESH_MFA_ACTIONS.values()] + list(FRESH_MFA_SELF)
 
 
 def current_thresholds() -> dict[str, str]:
@@ -709,8 +782,10 @@ def extra_rules(thresholds: dict[str, str] | None = None) -> dict:
             (LABELS[a], wording.format(amount=thresholds.get(key) or "the amount set in the rules"))
             for a, (key, wording) in THRESHOLD_RULES.items()
         ]
-        + [(LABELS[a], t) for a, t in ALWAYS_SECOND.items()],
-        "fresh": [LABELS[a] for a in FRESH_MFA_ACTIONS],
+        + [(LABELS[a], t) for a, t in ALWAYS_SECOND.items()]
+        + [(LABELS[a], disposal_words().format(what=what)) for a, what in DISPOSAL_ACTIONS.items()],
+        "fresh": fresh_checked(),
+        "fresh_window": fresh_window_words(),
         "former": sorted(
             LABELS[a]
             for a, g in policy.PERMISSIONS.items()

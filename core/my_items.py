@@ -879,6 +879,11 @@ def items_for(user) -> list[Item]:
                     nav="access_review",
                 )
             )
+    if can(user, "payments.double_check"):
+        # D169: possible double payments, for the treasurer.
+        from ledger import double_payments
+
+        out.extend(double_payments.my_items(user, roles))
     if can(user, "payments.manage"):
         out.extend(_online_payment_items(user, roles))
         # Automatic payments above the review limit (D47).

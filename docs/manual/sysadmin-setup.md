@@ -136,7 +136,7 @@ While it is on:
 
 - **One board member with a fresh passkey or authenticator check can complete any step that normally needs a second person**: granting sysadmin, a board seat, a key change, a server secret, a second approval. Each is recorded as "approved alone in setup mode" (append-only, audited).
 - A change that would normally wait for a notice period takes effect at once.
-- **Server tasks that need a second board member** (the server's own secrets, the recovery kit, removing local file copies, detaching Ubuntu Pro) are also completed alone, but only by a board member whose passkey or authenticator check is at most 5 minutes old; the task is recorded as approved alone. Setup mode never lets a sysadmin who is not on the board complete them alone.
+- **Server tasks that need a second board member** (the server's own secrets, the recovery kit, removing local file copies, detaching Ubuntu Pro) are also completed alone, but only by a board member whose passkey or authenticator check is fresh (the security level's window); the task is recorded as approved alone. Setup mode never lets a sysadmin who is not on the board complete them alone.
 - **No real money can move**: Keys and connections refuses live Stripe keys (`sk_live_`, `rk_live_`) and accepts the bank feed only from SimpleFIN's demo bridge (`beta-bridge.simplefin.org`); one-time payments and automatic payment charges with a live key, any payment on the production portal, and disbursement checks in production are refused ("payments that move real money are refused until setup is complete"); **Allow live payments** cannot be saved.
 - **Restore from a recovery kit** works only while setup mode is on: it is meant for a new server (section 8.4).
 - Never waived: own-matter refusals (nobody advances their own home's matter), self-grants, the rule that the manager never decides, the owner recovery wait, restore from a backup, and the owners' vote on a special assessment.
@@ -172,7 +172,7 @@ The money amounts are governing rules: the preset applies until the board record
 
 **Changing it:** raising is one board member, at once. Lowering needs the proposer and a different board member, both with a fresh check, then a 7-day notice any board member may cancel (in setup mode, at once).
 
-**What to choose.** Medium suits a small, volunteer board. Choose High if the board is large enough that a second approver is always available within a day, or if the association handles large sums. Keys and connections, restoring a backup, granting sysadmin and changing the level always ask again after 5 minutes at most, whatever the level.
+**What to choose.** Medium suits a small, volunteer board. Choose High if the board is large enough that a second approver is always available within a day, or if the association handles large sums. The passkey or app check window applies to every step that asks for it (keys, server secrets, restoring a backup, granting a role, lowering the level); there is no shorter separate limit.
 
 ---
 
@@ -185,7 +185,7 @@ The money amounts are governing rules: the preset applies until the board record
 ### 5.1 How every service page works (D93)
 
 1. Open the service. The **Now** card lists each field as Set (here or on the server), with the last four characters of a secret after you **Confirm it's you**, or Not set.
-2. **Confirm it's you**: a passkey (or, without one, an authenticator app code) within the last 5 minutes. A password, an emailed code or a recovery code never counts.
+2. **Confirm it's you**: a passkey (or, without one, an authenticator app code) within the security level's window (5 minutes at High, 15 at Medium and Low). A password, an emailed code or a recovery code never counts.
 3. **Enter new values.** Fill in only what changes; blank secrets keep the saved ones. If you change a server, port, user name or region, you must type the secret again (a saved secret is never sent to a new place).
 4. **Test only** checks the values with the provider without saving (nothing is sent or charged). **Test and save** saves only when the test passes, unless you tick "save anyway" (audited, the board told). Some services must pass (no save anyway).
 5. Keys are encrypted with the server's `CREDENTIALS_KEK`, never shown again, and never written to logs, the audit log, emails, exports or the setup wizard.

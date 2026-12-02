@@ -1,13 +1,15 @@
 """Decision D21 / security review A3: in production a new board seat needs a
 second board member; on the POC one member may record it."""
 
+import time
+
 import pytest
 from django.urls import reverse
 
 from community import services
 from community.models import BoardSeat
 from community.tests.factories import PersonFactory, days_ago, make_member
-from core import my_items, policy
+from core import fresh_mfa, my_items, policy
 from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
@@ -146,7 +148,15 @@ def test_approvals_page_shows_the_proposal(client, board):
     client.force_login(second)
     page = client.get(reverse("approvals"), follow=True).content
     assert nomination.person.display_name.encode() in page
-    client.post(reverse("seat_nomination_decide", args=[nomination.pk, "approve"]))
+    url = reverse("seat_nomination_decide", args=[nomination.pk, "approve"])
+    response = client.post(url)
+    assert "reauthenticate" in response["Location"]  # D168: granting a seat asks
+    nomination.refresh_from_db()
+    assert not nomination.outcome
+    session = client.session
+    session[fresh_mfa.SESSION_KEY] = [{"method": "mfa", "type": "totp", "at": time.time()}]
+    session.save()
+    client.post(url)
     nomination.refresh_from_db()
     assert nomination.outcome == "approved"
     assert policy.can(second, "seat.manage")

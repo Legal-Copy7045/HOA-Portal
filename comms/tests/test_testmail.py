@@ -555,12 +555,12 @@ def test_owners_and_the_board_are_refused(client, test_system, who):
     assert not Tester.objects.exists()
 
 
-def test_a_sysadmin_needs_a_fresh_second_factor(client, test_system, sysadmin):
+def test_a_sysadmin_needs_no_fresh_second_factor(client, test_system, sysadmin):
+    """D168 (owner, 2026-12-01): managing testers is routine."""
     client.force_login(sysadmin)
-    response = client.get(reverse("testers"))
-    assert response.status_code == 302 and "reauthenticate" in response["Location"]
+    assert client.get(reverse("testers")).status_code == 200
     client.post(reverse("testers"), {"action": "add", "email": "x@example.com"})
-    assert not Tester.objects.exists()
+    assert Tester.objects.filter(email="x@example.com").exists()
 
 
 def test_a_sysadmin_adds_and_removes_testers_audited_by_count_only(client, test_system, sysadmin):
@@ -595,13 +595,12 @@ def test_a_sysadmin_adds_and_removes_testers_audited_by_count_only(client, test_
         assert "@" not in str(e.metadata) and "example" not in str(e.metadata)
 
 
-def test_the_service_refuses_without_the_gate_or_a_fresh_check(test_system, sysadmin):
+def test_the_service_refuses_without_the_gate_but_needs_no_fresh_check(test_system, sysadmin):
     stale = SimpleNamespace(user=sysadmin, session={}, META={}, path="/")
-    with pytest.raises(testmail.TesterError):
-        testmail.add(actor=sysadmin, request=stale, email="x@example.com")
+    testmail.add(actor=sysadmin, request=stale, email="x@example.com")  # D168
     test_system.SEED_DEMO_ALLOWED = False
     with pytest.raises(testmail.TesterError, match="only on test systems"):
-        testmail.add(actor=sysadmin, request=stale, email="x@example.com")
+        testmail.add(actor=sysadmin, request=stale, email="y@example.com")
 
 
 def test_server_tasks_and_the_setup_wizard_show_testers_on_test_systems_only(

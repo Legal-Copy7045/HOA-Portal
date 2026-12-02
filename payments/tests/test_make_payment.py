@@ -337,8 +337,7 @@ def test_monthly_and_annual_set_up_from_my_account(client, aw):
     lot = aw["lot"]
     client.force_login(aw["owner"])
     response = _hub(client, lot, "monthly")
-    assert response.status_code == 302 and "reauthenticate" in response["Location"]
-    _fresh(client, aw["owner"])
+    assert response.status_code == 200  # no re-check (D168)
     monthly = _section(_hub(client, lot, "monthly").content.decode(), "autopay-monthly")
     assert 'name="schedule" value="monthly"' in monthly and 'name="annual_month"' not in monthly
     assert (

@@ -647,3 +647,13 @@ def fresh_check_url(request, next_url: str) -> str:
     from accounts.phone_signin import reconfirm_url
 
     return reconfirm_url(request, next_url)
+
+
+def signin_phone_number(user) -> str:
+    """The number this login's sign-in codes go to now (D164), "" if none.
+    For other apps' change notices; never logged."""
+    from accounts.phone_signin import method_of
+
+    with system_access("sign-in phone number"):
+        row = method_of(user) if user is not None else None
+    return row.usable_number() if row is not None else ""

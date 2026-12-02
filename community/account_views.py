@@ -116,30 +116,39 @@ def contact_method_add(request):
 @require_POST
 def contact_method_remove(request, pk):
     method = get_object_or_404(ContactMethod.objects.for_user(request.user), pk=pk)
+    # Someone else's detail (a board member, person.manage): back to their
+    # person page, after a fresh passkey or app check of the board member's.
+    mine = method.person.user_id == request.user.pk
+    back = reverse("my_profile") if mine else reverse("person_detail", args=[method.person_id])
     return _fresh_or(
         request,
         lambda: services.remove_contact_method(method, actor=request.user, request=request),
         "Contact detail removed.",
+        back=back,
     )
 
 
-def _fresh_or(request, fn, ok: str):
+def _fresh_or(request, fn, ok: str, *, back: str = ""):
     """EXP-003: a phone-code login confirms it's them before its emails
-    change; then back to My profile."""
-    from django.urls import reverse
-
+    change; then back to My profile. 0.59.0: a board member changing someone
+    else's details confirms with their passkey or app, then back to ``back``."""
     from accounts.services import fresh_check_url
+    from core import fresh_mfa
 
+    back = back or reverse("my_profile")
     try:
         fn()
+    except services.StaffFreshCheckNeeded as exc:
+        messages.info(request, str(exc))
+        return redirect(fresh_mfa.prompt_url(request, back))
     except services.FreshCheckNeeded as exc:
         messages.info(request, str(exc))
-        return redirect(fresh_check_url(request, reverse("my_profile")))
+        return redirect(fresh_check_url(request, back))
     except services.CommunityError as exc:
         messages.error(request, str(exc))
     else:
         messages.success(request, ok)
-    return redirect("my_profile")
+    return redirect(back)
 
 
 @login_required

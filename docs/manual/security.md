@@ -51,7 +51,7 @@ On a waiting recovery, one board member proposes **Shorten the wait** with a rea
 
 ## Fresh checks
 
-Sensitive steps ask you to **Confirm it's you** with a passkey (or, without one, an authenticator app) within a short window: 5 minutes at High, 15 at Medium and Low (`security.confirm_window_minutes`, 1 to 30). Keys and connections, restoring a backup, granting sysadmin and changing the security level always ask again after 5 minutes at most. A password, an emailed code or a recovery code never counts.
+Only destructive or security steps ask you to **Confirm it's you** again with a passkey (or, without one, an authenticator app): keys and connections, the server's secrets, the recovery kit, restoring a backup, disposing of records, lowering the security level, granting a role, seat or office, and resetting someone's sign-in. The check lasts one window for all of them: 5 minutes at High, 15 at Medium and Low (`security.confirm_window_minutes`, 1 to 30). Ordinary approvals, signing, publishing, voting and auto-pay need only your signed-in session. A password, an emailed code or a recovery code never counts.
 
 ## Two-person rules
 

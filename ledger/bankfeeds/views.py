@@ -4,7 +4,7 @@ every URL here (core/features.py).
 
 * Bank feed: the accounts, each bank connection's status, statement import,
   matching.
-* Bank connections (``bank_connect``, board, fresh sign-in check): which
+* Bank connections (``bank_connect``, board; no re-check, D168): which
   account of which connection (SimpleFIN or a Stripe financial account,
   D148) feeds which association account, by name and last four. An
   association account has one source: one connection's account, or
@@ -18,7 +18,6 @@ from __future__ import annotations
 import datetime
 from functools import wraps
 
-from allauth.account.decorators import reauthentication_required
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
@@ -105,11 +104,11 @@ def _feed_rows() -> list[dict]:
 
 @login_required
 @_requires("bank_feed.connect")
-@reauthentication_required
 def bank_connect(request):
     """Bank connections: refresh a connection's account list (one request)
     and choose which association account each of its accounts feeds. Board
-    only, after a fresh password or passkey check. Never shows a key."""
+    only; no re-check (D168: no key changes here, those are on Keys and
+    connections). Never shows a key."""
     policy.require(request.user, "bank_feed.connect")
     if request.method == "POST":
         action = request.POST.get("action", "")
@@ -222,7 +221,6 @@ def bank_sync(request, pk):
 @login_required
 @require_POST
 @_requires("bank_feed.connect")
-@reauthentication_required
 def bank_disconnect(request, pk):
     policy.require(request.user, "bank_feed.connect")
     conn = _connection(request, pk)

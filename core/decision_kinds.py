@@ -1,15 +1,16 @@
 """The other decisions in "Decisions waiting for you" (D134, core/decisions.py).
 
-Batch kinds (one fresh confirmation for many, each recorded through its own
-service with all its rules):
+Batch kinds (decided together, each recorded through its own service with
+all its rules; only the sensitive ones ask for a fresh check, D168):
 
 * ``seat_nomination``: a proposed board seat (a second board member, never
-  the proposer or the nominee; ``community.services.decide_seat_nomination``);
-* ``sysadmin_nomination``: granting sysadmin (sensitive: a check from the
-  last 5 minutes; ``approve_sysadmin`` / ``decline_sysadmin``);
+  the proposer or the nominee; sensitive: a fresh check;
+  ``community.services.decide_seat_nomination``);
+* ``sysadmin_nomination``: granting sysadmin (sensitive: a fresh check;
+  ``approve_sysadmin`` / ``decline_sysadmin``);
 * ``delayed_agree`` / ``delayed_agree_sensitive``: a delayed change waiting
   for a second board member to agree, or to be cancelled (``core.delayed``;
-  lowering the security level is the sensitive one).
+  lowering the security level and keeping fewer backups are sensitive).
 
 Kinds decided one at a time (``batch=False``), listed with their own button
 or link and never recorded by ``record_all``:
@@ -17,7 +18,7 @@ or link and never recorded by ``record_all``:
 * ``mfa_reset``: a sign-in reset; approving it shows a one-time enrollment
   code to that approver only, so it cannot go into a batch (owner, D134);
 * ``key_change``: a Keys and connections change, confirmed on its own page
-  (a 5-minute check; a Stripe key change also a tick that it was confirmed
+  (a fresh check; a Stripe key change also a tick that it was confirmed
   in person, D135);
 * ``recovery_shorten``: a shorter account recovery wait (D104), decided on
   its page after reading the identity check;
@@ -92,6 +93,7 @@ batch_decisions.register(
     _seat,
     label="Proposed board seats",
     object_word="Decline",
+    sensitive=True,
     needs_reason=False,
 )
 batch_decisions.register(

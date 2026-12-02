@@ -117,17 +117,35 @@ def test_a_number_saved_before_0_48_still_counts_as_a_duplicate():
 
 
 @pytest.mark.django_db
-def test_the_board_adding_a_phone_for_a_person_is_validated():
+def test_the_board_adding_a_phone_for_a_person_is_validated(rf):
+    import time
+
     board = make_member(board=True)
     owner = make_member(lots=[LotFactory()])
     with system_access("t"):
         person = Person.objects.get(user=owner)
+    # Someone else's details need the board member's fresh second factor (0.59.0).
+    request = rf.post("/")
+    request.user = board
+    request.session = {
+        "account_authentication_methods": [{"method": "mfa", "type": "totp", "at": time.time()}]
+    }
     with pytest.raises(services.CommunityError, match="digits only"):
         services.add_contact_method(
-            person, kind="phone", value="215-CALL-NOW", phone_type="home", actor=board
+            person,
+            kind="phone",
+            value="215-CALL-NOW",
+            phone_type="home",
+            actor=board,
+            request=request,
         )
     method = services.add_contact_method(
-        person, kind="phone", value="(610) 555-0199", phone_type="home", actor=board
+        person,
+        kind="phone",
+        value="(610) 555-0199",
+        phone_type="home",
+        actor=board,
+        request=request,
     )
     assert method.value == "+16105550199"
 

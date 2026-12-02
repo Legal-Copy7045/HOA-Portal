@@ -569,9 +569,8 @@ def test_changing_the_basis_needs_two_board_members_at_every_level(w, level):
     assert basis.official_basis(2027) == ACC  # not until a second board member agrees
     with pytest.raises(basis.BasisError, match="different board member"):
         basis.decide(change, agree=True, actor=w.board, request=fresh(w.board))
-    with pytest.raises(basis.BasisError, match="fresh check"):
-        basis.decide(change, agree=True, actor=w.board2, request=stale(w.board2))
-    basis.decide(change, agree=True, actor=w.board2, request=fresh(w.board2))
+    # D168: no fresh check, the second board member is what counts.
+    basis.decide(change, agree=True, actor=w.board2, request=stale(w.board2))
     assert basis.official_basis(2027) == CASH
     assert basis.official_basis(2026) == ACC  # the year under way never changes
     assert AuditEvent.objects.filter(action="books.basis_changed").count() == 1
@@ -589,8 +588,6 @@ def test_the_basis_changes_only_from_the_next_fiscal_year(w):
         _propose(w.board, 2025)
     with pytest.raises(basis.BasisError, match="already on the accrual"):
         _propose(w.board, 2027, ACC)
-    with pytest.raises(basis.BasisError, match="fresh check"):
-        _propose(w.board, request=stale(w.board))
     with pytest.raises(basis.BasisError, match="citation"):
         basis.propose(
             fiscal_year=2027, basis=CASH, citation="", actor=w.board, request=fresh(w.board)
@@ -674,17 +671,7 @@ def test_basis_page_permissions_and_flow(client, w):
     client.force_login(w.board)
     page = client.get(reverse("books_basis")).content.decode()
     assert 'data-testid="basis-years"' in page and 'data-testid="basis-propose"' in page
-    # Without a fresh second factor nothing is proposed.
-    client.post(
-        reverse("books_basis"),
-        {"action": "propose", "fiscal_year": "2027", "basis": CASH, "citation": "Res 1"},
-    )
-    assert not ReportingBasisChange.objects.exists()
-    session = client.session
-    session[fresh_mfa.SESSION_KEY] = [
-        {"method": "mfa", "type": "totp", "at": time.time(), "reauthenticated": True}
-    ]
-    session.save()
+    # No fresh second factor is asked (D168).
     client.post(
         reverse("books_basis"),
         {"action": "propose", "fiscal_year": "2027", "basis": CASH, "citation": "Res 1"},

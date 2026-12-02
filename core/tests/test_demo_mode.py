@@ -384,12 +384,13 @@ def test_actions_are_the_persona_s_and_record_the_real_user(client, w):
         created_at=DemoSeed.objects.get().seeded_at - datetime.timedelta(minutes=1)
     )
     _switch(client, w["board"], w["p_president"])
-    client.post(reverse("sysadmin_nominate", args=[demo_person.pk]))
-    nomination = SysadminNomination.objects.unscoped("t").get(person=demo_person)
-    assert nomination.nominated_by_id == w["p_president"].pk
-    event = (
-        AuditEvent.objects.filter(actor=w["p_president"]).exclude(action="demo.switched").first()
-    )
+    # D168: granting sysadmin asks for a fresh check, which a persona never
+    # has: refused while switched.
+    assert client.post(reverse("sysadmin_nominate", args=[demo_person.pk])).status_code == 403
+    assert not SysadminNomination.objects.unscoped("t").filter(person=demo_person).exists()
+    # An ordinary action is the persona's and records the real user.
+    client.post(reverse("board_agenda"), {"title": "Paint the fence (demo)", "kind": "other"})
+    event = AuditEvent.objects.filter(actor=w["p_president"], action="agenda.item_added").first()
     assert event is not None
     assert event.metadata["demo_switch_by"] == w["board"].pk
     # Outside a switch nothing is added.

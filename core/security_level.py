@@ -16,7 +16,7 @@ vendor activation                              2 board   1 board    1 board
 W-9 and records disposal                       2 board   1 + 7-day notice
 month-end close exception (money)              2nd agrees  the closer's note
 email and Gemini key changes                   2nd within 48 h  24 h notice
-fresh second factor                            5 min     15 min     15 min
+fresh second factor (one clock, D168)       5 min     15 min     15 min
 =============================================  ========  =========  =========
 
 The money thresholds are governing rules: the preset is what applies until
@@ -308,10 +308,9 @@ def change(*, level: str, actor, request=None):
                 f"{LABELS[level]}. It applies at once.",
             )
         return "raised", row
-    if request is None or not fresh_mfa.is_fresh(request, sensitive=True):
+    if request is None or not fresh_mfa.is_fresh(request):
         raise SecurityLevelError(
-            "Lowering the security level needs a fresh check: confirm it's you with your passkey "
-            "or authenticator app, then try again."
+            "Lowering the security level n" + fresh_mfa.confirm_words(request)[len("This n") :]
         )
     if pending_lowering() is not None:
         raise SecurityLevelError("A lowering of the security level is already waiting.")

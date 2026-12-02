@@ -12,6 +12,7 @@ Every public function here:
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import logging
 from collections.abc import Sequence
@@ -649,6 +650,7 @@ def add_contact_method(
     from community.models import ContactProfile, PhoneType
 
     _may_edit_methods(actor, person.pk)
+    by_staff = _refuse_staff_change_without_fresh(actor, person.pk, request)
     value = (value or "").strip()
     if kind == ContactMethodKind.ADDRESS:
         raise CommunityError("Mailing addresses go in the Mailing address for post section.")
@@ -694,9 +696,16 @@ def add_contact_method(
         if kind == ContactMethodKind.PHONE:
             _sync_profile_phone(person.pk)
     _audit(
-        "contact.method_added", actor=actor, request=request, target=person, metadata={"kind": kind}
+        "contact.method_added",
+        actor=actor,
+        request=request,
+        target=person,
+        metadata={"kind": kind, **({"by_staff": True} if by_staff else {})},
     )
-    _contact_change_notice(person.user_id, kind)
+    if by_staff:
+        _staff_change_notice(person, kind, "added", actor=actor, request=request)
+    else:
+        _contact_change_notice(person.user_id, kind)
     return method
 
 
@@ -735,6 +744,7 @@ def remove_contact_method(
     method: ContactMethod, *, actor, request: HttpRequest | None = None
 ) -> None:
     _may_edit_methods(actor, method.person_id)
+    by_staff = _refuse_staff_change_without_fresh(actor, method.person_id, request)
     if method.kind == ContactMethodKind.EMAIL:
         _refuse_stale_email_change(request, method.person.user_id)
     with transaction.atomic(), system_access("remove contact method"):
@@ -748,8 +758,13 @@ def remove_contact_method(
         actor=actor,
         request=request,
         target=method.person,
-        metadata={"kind": method.kind},
+        metadata={"kind": method.kind, **({"by_staff": True} if by_staff else {})},
     )
+    if by_staff:
+        _staff_change_notice(
+            method.person, method.kind, "removed", old=method.value, actor=actor, request=request
+        )
+        return
     _contact_change_notice(
         method.person.user_id,
         method.kind,
@@ -759,6 +774,137 @@ def remove_contact_method(
 
 class FreshCheckNeeded(CommunityError):
     """EXP-003: a phone-code login changes its emails only after a fresh check."""
+
+
+class StaffFreshCheckNeeded(FreshCheckNeeded):
+    """0.59.0: a board member (or anyone but the person) changes someone
+    else's email addresses or phones only with a fresh passkey or
+    authenticator-app check of their own (core/fresh_mfa.py)."""
+
+
+def _refuse_staff_change_without_fresh(actor, person_id: int, request) -> bool:
+    """True when ``actor`` changes someone else's contact details (then only
+    with a fresh second factor in this request's session; refused and
+    audited otherwise). False for the person themselves and for SYSTEM."""
+    if actor is SYSTEM or _person_of(actor) == person_id:
+        return False
+    from core import fresh_mfa
+
+    user = getattr(request, "user", None) if request is not None else None
+    if (
+        user is None
+        or getattr(user, "pk", None) != getattr(actor, "pk", None)
+        or not fresh_mfa.is_fresh(request)
+    ):
+        from audit.models import Outcome
+
+        record_event(
+            "contact.staff_change_refused",
+            actor=_user(actor),
+            request=request,
+            outcome=Outcome.DENIED,
+            metadata={"person_id": person_id, "reason": "not_fresh"},
+            channel=Channel.WEB if request is not None else Channel.CLI,
+        )
+        raise StaffFreshCheckNeeded(
+            "Confirm it's you with your passkey or authenticator app first: nothing was changed."
+        )
+    return True
+
+
+STAFF_CHANGE_WORDS = {
+    (ContactMethodKind.EMAIL, "added"): "an email address was added to your record",
+    (ContactMethodKind.EMAIL, "removed"): "an email address was removed from your record",
+    (ContactMethodKind.PHONE, "added"): "a phone number was added to your record",
+    (ContactMethodKind.PHONE, "removed"): "a phone number was removed from your record",
+}
+
+
+def _staff_change_notice(person: Person, kind: str, change: str, *, old: str = "", actor, request):
+    """0.59.0: someone other than the person changed their email addresses
+    or phones. Every email on file (the new one included) and a removed
+    address hear of it; by text (when texts are set up) a removed number,
+    their opted-in text number and their sign-in phone. The message names
+    who made the change but carries no address or number; the audit has
+    ids and counts only."""
+    from accounts.services import signin_phone_number
+    from comms import sms
+    from comms.notify import send_now
+    from core.site_name import short_name
+
+    with system_access("staff contact change notice"):
+        person = Person.objects.select_related("user").get(pk=person.pk)
+        if person.user_id:
+            emails, text_number = recovery_contacts(person.user)
+            signin_number = signin_phone_number(person.user)
+        else:
+            emails = sorted(
+                {e.strip().lower() for e in [person.email, *_person_emails(person)] if e}
+            )
+            text_number, signin_number = "", ""
+    if kind == ContactMethodKind.EMAIL and old and "@" in old:
+        emails = sorted(set(emails) | {old.strip().lower()})
+    words = STAFF_CHANGE_WORDS.get((kind, change), "your contact details were changed")
+    by = _person_name(actor)
+    when = timezone.localtime().strftime("%B %-d, %Y at %-I:%M %p")
+    if emails:
+        send_now(
+            emails,
+            subject=f"[{short_name()}] Your contact details were changed",
+            body=(
+                f"On {when}, {words} by {by} for the association.\n\n"
+                "If you asked for this, there is nothing to do.\n\n"
+                "If you didn't, contact the board right away.\n\n"
+                f"-- \n{settings.SITE_NAME}"
+            ),
+        )
+    old_phone = ""
+    if kind == ContactMethodKind.PHONE and old:
+        from core import phones
+
+        old_phone = phones.tel(old) or ""
+    numbers = list(dict.fromkeys(n for n in (old_phone, text_number, signin_number) if n))
+    texted = 0
+    if numbers and sms.available() and sms.can_send():
+        body = (
+            f"{settings.SITE_NAME}: {words} by the association. "
+            "If you didn't ask, contact the board."
+        )
+
+        def go():
+            for number in numbers:
+                with contextlib.suppress(sms.SmsError):
+                    sms.provider().send(number, body)
+
+        transaction.on_commit(go)
+        texted = len(numbers)
+    _audit(
+        "contact.staff_change_notice",
+        actor=actor,
+        request=request,
+        target=person,
+        metadata={
+            "person_id": person.pk,
+            "kind": kind,
+            "change": change,
+            "emails": len(emails),
+            "texts": texted,
+        },
+    )
+
+
+def _person_emails(person: Person) -> list[str]:
+    return list(
+        ContactMethod.objects.filter(person=person, kind=ContactMethodKind.EMAIL).values_list(
+            "value", flat=True
+        )
+    )
+
+
+def _person_name(actor) -> str:
+    with system_access("staff contact change notice"):
+        name = Person.objects.filter(user=actor).values_list("display_name", flat=True).first()
+    return name or "a board member"
 
 
 def _refuse_stale_email_change(request, user_id) -> None:
@@ -1173,6 +1319,8 @@ def record_board_seat(
     if term_end is not None and term_end < term_start:
         raise CommunityError("A term cannot end before it starts.")
     _refuse_self_grant(actor, person, "a board seat")
+    if not _elected:  # an owners' election is its own authority
+        _require_fresh(actor, request)
     if seat_needs_second_approval(actor, elected=_elected) and not _second_approval:
         raise CommunityError(
             "A new board seat needs a second board member's approval: propose it instead."
@@ -1276,6 +1424,7 @@ def record_office(
     if office not in Office.values:
         raise CommunityError("Unknown office.")
     _refuse_self_grant(actor, person, "an office")
+    _require_fresh(actor, request)
     with system_access("record_office: seat check"):
         seated = BoardSeat.objects.filter(person=person).active(start_date).exists()
     if settings.OFFICERS_REQUIRE_BOARD_SEAT and not seated:
@@ -1356,6 +1505,7 @@ def grant_role(
     if role == Role.ARC_REVIEWER and appointed_by not in AppointedBy.values:
         raise CommunityError("Record who appointed this ARC member (board or declarant).")
     _refuse_self_grant(actor, person, "a role")
+    _require_fresh(actor, request)
     if actor is not SYSTEM:
         _board_notice("role_granted")
     return _record_role(
@@ -1498,10 +1648,23 @@ def _board_notice(kind: str) -> None:
     transaction.on_commit(lambda: notify_board.defer(kind=kind))
 
 
+def _require_fresh(actor, request) -> None:
+    """Granting sysadmin or any role, seat or office (nominations and their
+    approval included) needs a fresh passkey or authenticator check
+    (D168), asked here so every route asks (the direct approve pages, the
+    Decisions waiting page, the person pages)."""
+    if actor is SYSTEM:
+        return
+    from core import fresh_mfa
+
+    fresh_mfa.require(request, error=CommunityError)
+
+
 def nominate_sysadmin(*, person: Person, actor, request: HttpRequest | None = None):
     from community.models import SysadminNomination
 
     _authorize(actor, "role.sysadmin.nominate")
+    _require_fresh(actor, request)
     _refuse_real_login(person.pk)
     if person.user_id is not None and person.user_id == getattr(actor, "pk", None):
         raise CommunityError("You cannot nominate yourself.")
@@ -1543,7 +1706,7 @@ def approve_sysadmin(nomination, *, actor, request: HttpRequest | None = None):
         if nomination.nominated_by_id == actor.pk:
             # Always two people at every security level (D111); in initial
             # setup mode (D112) one board member with a fresh second factor.
-            if not setup_mode.may_act_alone(actor, request, sensitive=True):
+            if not setup_mode.may_act_alone(actor, request):
                 raise CommunityError(
                     setup_mode.refusal("A different board member must approve your nomination.")
                 )
@@ -1551,6 +1714,7 @@ def approve_sysadmin(nomination, *, actor, request: HttpRequest | None = None):
         _refuse_own_proposal(nomination.nominated_by_id)
         if nomination.person.user_id == actor.pk:
             raise CommunityError("You cannot approve your own nomination.")
+        _require_fresh(actor, request)
         assignment = _record_role(
             person=nomination.person,
             role=Role.SYSADMIN,
@@ -2503,6 +2667,8 @@ def propose_board_seat(
     from community.models import BoardSeatNomination
 
     _authorize(actor, "seat.manage")
+    if not elected:  # an owners' election is its own authority
+        _require_fresh(actor, request)
     if not seat_needs_second_approval(actor, elected=elected):
         return "recorded", record_board_seat(
             _elected=elected,
@@ -2565,6 +2731,7 @@ def decide_seat_nomination(nomination, *, approve: bool, actor, request=None):
                     )
                 setup_mode.record_alone(actor, request, "seat.approve", nomination)
             _refuse_own_proposal(nomination.nominated_by_id)
+            _require_fresh(actor, request)
             seat = record_board_seat(
                 person=nomination.person,
                 seat_type=nomination.seat_type,

@@ -2872,13 +2872,24 @@ def capital_contribution_problem(method: str, check_reference: str = "") -> str:
 
 
 @internal("ledger service")
-def paper_statement_paragraphs(lot: Lot, *, names: str, address: str) -> tuple[list, int]:
+def paper_statement_paragraphs(
+    lot: Lot, *, names: str, address: str, opening_on: datetime.date | None = None
+) -> tuple[list, int]:
     """One home's statement for a paper batch (comms.paper_statements): the
     same statement as the email's PDF (letterhead, amount due, How to pay
     with the mailing address, activity, tear-off slip), addressed to the
-    owners on that letter at the address it is mailed to."""
+    owners on that letter at the address it is mailed to. ``opening_on``:
+    the opening statement from that day (D169)."""
     from ledger import letters
 
+    if opening_on is not None:
+        from ledger import opening_statements
+
+        return letters.statement_paragraphs(
+            lot,
+            recipient=(names, address),
+            opening=opening_statements.intro_paragraphs(lot, opening_on),
+        )
     return letters.statement_paragraphs(lot, recipient=(names, address))
 
 
@@ -2930,3 +2941,15 @@ def check_payment_details(lot) -> dict:
         "remit_lines": facts["remit_lines"],
         "account_number": account,
     }
+
+
+# --- Go-live (D169) --------------------------------------------------------------------
+
+
+def record_carried_stage(lot, **kwargs):
+    """The collection stage carried over from the previous manager, for the
+    register import (community) and the Collections page:
+    ``ledger.carried_stage.record`` (board only, audited, append-only)."""
+    from ledger import carried_stage
+
+    return carried_stage.record(lot, **kwargs)

@@ -333,6 +333,9 @@ SUBPAGES = {
         # Investments (0.54.0): from the Finance overview card.
         "investments",
         "investment_detail",
+        # Go-live (D169): opening statements and possible double payments.
+        "opening_statements",
+        "double_payments",
     ],
 }
 

@@ -14,12 +14,11 @@
     {% if not can_sign %}<p>Your board or committee role has ended, so you can no longer sign this. The board can replace you as signer.</p>
     {% else %}
     <p class="small">{{ consent_text }}</p>
-    {% if not fresh %}<div class="alert info" role="status">{% icon "key" %}<span>Before you sign, confirm it's you with your {% if has_passkey %}passkey{% else %}authenticator app{% endif %} (it lasts 5 minutes). A password or an emailed code is not enough. <a href="{{ confirm_url }}">Confirm it's me</a></span></div>{% endif %}
     <form method="post" autocomplete="off">{% csrf_token %}<input type="hidden" name="fingerprint" value="{{ envelope.original_sha256 }}">
       <label class="checkbox"><input type="checkbox" name="consent" required> {{ consent_label }}</label>
       <div class="field"><label for="id_typed_name">Your full name</label><input id="id_typed_name" name="typed_name" maxlength="150" required placeholder="{{ slot.person.display_name }}"><p class="hint">As the portal has it: {{ slot.person.display_name }}.</p></div>
       <p data-testid="signing-as">You are signing as: <strong>{{ signing_as }}</strong></p>
-      <div class="form-actions"><button type="submit" name="action" value="sign"{% if not fresh %} disabled{% endif %}>Sign</button></div>
+      <div class="form-actions"><button type="submit" name="action" value="sign">Sign</button></div>
     </form>
     {% endif %}
   </section>

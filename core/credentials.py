@@ -1390,7 +1390,7 @@ def save(
     needed, wait, expires = board_terms(
         service, actor, pin_change=pin_change, now=now, values=clean
     )
-    alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request, sensitive=True)
+    alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request)
     # D135: a Stripe key change while no other board member has a second
     # factor follows the one-person rule of D112 (recorded as approved alone).
     sole = (
@@ -1561,7 +1561,7 @@ def needs_board(service: Service, actor) -> bool:
 def fresh_mfa_ok(request) -> bool:
     from core import fresh_mfa
 
-    return fresh_mfa.is_fresh(request, sensitive=True)
+    return fresh_mfa.is_fresh(request)
 
 
 def _other_approver_exists(actor) -> bool:
@@ -1729,7 +1729,7 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
     needed, wait, expires = 0, 0, None
     if not from_server:
         needed, wait, expires = board_terms(service, actor)
-    alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request, sensitive=True)
+    alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request)
     if alone:
         needed, wait, expires = 0, 0, None
     with transaction.atomic():
@@ -1821,7 +1821,7 @@ def _alone_in_setup(actor, change, request) -> bool:
     from core import setup_mode
 
     return getattr(actor, "pk", None) == change.requested_by_id and setup_mode.may_act_alone(
-        actor, request, sensitive=True
+        actor, request
     )
 
 
@@ -1900,15 +1900,14 @@ def decide(actor, change, decision: str, *, request=None, confirmed_in_person: b
             if not confirmed_in_person:
                 raise CredentialError(IN_PERSON_WORDS)
             if request is not None and not fresh_mfa_ok(request):
-                raise CredentialError(
-                    "Confirm it's you with your passkey or authenticator app first (within 5 "
-                    "minutes), then confirm the change."
-                )
+                from core import fresh_mfa
+
+                raise CredentialError(fresh_mfa.confirm_words(request))
     else:
         raise CredentialError("Unknown decision.")
     from core import setup_mode
 
-    alone = decision == "approve" and setup_mode.may_act_alone(actor, request, sensitive=True)
+    alone = decision == "approve" and setup_mode.may_act_alone(actor, request)
     with transaction.atomic():
         row = CredentialDecision.objects.create(change=change, decision=decision, by=actor)
         if alone:

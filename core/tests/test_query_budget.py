@@ -42,6 +42,8 @@ pytestmark = pytest.mark.django_db
 # Board page history (measured): 0.55.0 / 0.56.0 values are in git history;
 # 0.57.0 +1-2 (phone holds, D164); 0.58.0 +2 (welcome-letter setup step) and +1 (the sellers'
 # forwarding-address My items entry, D167).
+# 0.59.0 (D169): board pages read the books' start once (My items' possible
+# double payments for the treasurer).
 BUDGETS = {
     ("owner", "home"): 68,  # 0.56.0: 62, 0.57.0: 66 (D162)
     ("owner", "my_items"): 49,  # 0.55.0: 50, 0.56.0: 47
@@ -53,12 +55,12 @@ BUDGETS = {
     # 0.57.0 review (BUG-001): +1 on board pages, My items asks once whether a
     # new passkey or app of someone with a role waits for a second board
     # member's confirmation (owners pay nothing: no permission, no query).
-    ("board", "home"): 198,  # see history note above BUDGETS
-    ("board", "my_items"): 155,  # see history note above BUDGETS
-    ("board", "my_account"): 181,  # see history note above BUDGETS
-    ("board", "finance_overview"): 201,  # see history note above BUDGETS
-    ("board", "people"): 165,  # see history note above BUDGETS
-    ("board", "my_lot"): 161,  # see history note above BUDGETS
+    ("board", "home"): 199,  # see history note above BUDGETS
+    ("board", "my_items"): 156,  # see history note above BUDGETS
+    ("board", "my_account"): 182,  # see history note above BUDGETS
+    ("board", "finance_overview"): 204,  # see history note above BUDGETS
+    ("board", "people"): 166,  # see history note above BUDGETS
+    ("board", "my_lot"): 162,  # see history note above BUDGETS
     ("manager", "home"): 100,  # 0.56.0: 84, 0.57.0: 98 (D162)
     ("manager", "my_items"): 66,  # 0.55.0: 68, 0.56.0: 64
     ("manager", "finance_overview"): 111,  # 0.55.0: 120, 0.56.0: 109
@@ -66,19 +68,24 @@ BUDGETS = {
     ("sysadmin", "home"): 57,  # 0.55.0: 55, 0.56.0: 55
     ("sysadmin", "my_items"): 32,  # 0.55.0: 30, 0.56.0: 30
     ("sysadmin", "people"): 32,  # 0.55.0: 30, 0.56.0: 30
-    ("board", "lot_list"): 159,  # see history note above BUDGETS
-    ("board", "paper_mail"): 166,  # see history note above BUDGETS
-    ("board", "print_mail_choice"): 155,  # see history note above BUDGETS
-    ("board", "chart_of_accounts"): 194,  # see history note above BUDGETS
+    ("board", "lot_list"): 160,  # see history note above BUDGETS
+    ("board", "paper_mail"): 167,  # see history note above BUDGETS
+    ("board", "print_mail_choice"): 156,  # see history note above BUDGETS
+    ("board", "chart_of_accounts"): 195,  # see history note above BUDGETS
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
-    ("board", "board_agenda"): 188,  # see history note above BUDGETS
-    ("board", "work_orders"): 158,  # see history note above BUDGETS
+    ("board", "board_agenda"): 189,  # see history note above BUDGETS
+    ("board", "work_orders"): 159,  # see history note above BUDGETS
     ("manager", "lot_list"): 70,  # new budget in 0.56.0: 68
     ("manager", "paper_mail"): 77,  # new budget in 0.56.0: 75
     ("manager", "print_mail_choice"): 66,  # new budget in 0.56.0: 64
     ("manager", "chart_of_accounts"): 90,  # new budget in 0.56.0: 88
     ("manager", "board_agenda"): 98,  # new budget in 0.56.0: 96
     ("manager", "work_orders"): 69,  # new budget in 0.56.0: 67
+    # Go-live (D169): new budgets in 0.59.0.
+    ("board", "collections"): 163,
+    ("board", "opening_statements"): 170,
+    ("board", "double_payments"): 158,
+    ("manager", "opening_statements"): 67,  # refused (403), the menu still drawn
 }
 
 
@@ -230,3 +237,22 @@ def test_each_login_has_its_own_entries(community):
 
     _r, seen = _in_request(inner=inner)
     assert seen["owner"] is True and seen["no_mfa"] is False
+
+
+def test_opening_statements_do_not_grow_with_emailed_homes(client, community):
+    """D169: the preview reads every home's email recipients at once
+    (owners on paper are grouped by postal address as on Paper mail)."""
+    from community.models import ContactProfile, Person
+    from core.scoping import system_access
+
+    client.force_login(community["board"])
+    client.get(reverse("opening_statements"))
+    _status, few = _queries(client, "opening_statements")
+    for _ in range(6):
+        user = make_member(lots=[LotFactory()], mfa=False)
+        with system_access("test"):
+            ContactProfile.objects.create(
+                person=Person.objects.get(user=user), electronic_notice_consent=True
+            )
+    _status, more = _queries(client, "opening_statements")
+    assert more <= few + 2

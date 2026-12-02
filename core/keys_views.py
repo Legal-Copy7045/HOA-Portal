@@ -138,7 +138,7 @@ def keys_connections(request):
     changes, the bank connections (D148), and the server-only settings with
     what to do."""
     policy.require(request.user, "system.manage_keys")
-    fresh = fresh_mfa.is_fresh(request, sensitive=True)
+    fresh = fresh_mfa.is_fresh(request)
     from ledger.bankfeeds.models import FeedProvider
 
     return render(
@@ -160,7 +160,7 @@ def keys_connections(request):
             "fresh": fresh,
             "reveal_url": fresh_mfa.prompt_url(request, reverse("keys_connections")),
             "has_passkey": fresh_mfa.has_passkey(request.user),
-            "window_minutes": fresh_mfa.window_seconds(request, sensitive=True) // 60,
+            "window_minutes": fresh_mfa.window_seconds(request) // 60,
             **_method_context(),
         },
     )
@@ -749,7 +749,7 @@ def keys_change(request, pk):
         return _decide(request, change)
     cs = credentials.change_state(change)
     svc = credentials.BY_KEY.get(change.service)
-    fresh = fresh_mfa.is_fresh(request, sensitive=True)
+    fresh = fresh_mfa.is_fresh(request)
     from core import conflicts
     from core.models import CredentialDecision
 

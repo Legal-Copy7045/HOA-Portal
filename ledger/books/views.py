@@ -641,9 +641,7 @@ def financial_statements_pdf(request):
 def books_basis(request):
     """The official reporting basis by fiscal year (D138): who reads the
     statements sees it; board members propose a change for the next fiscal
-    year and a different board member agrees, each with a fresh second
-    factor."""
-    from core import fresh_mfa
+    year and a different board member agrees (no fresh check, D168)."""
     from ledger.books import basis as basis_mod
     from ledger.books.models import ReportingBasisChange
 
@@ -692,8 +690,6 @@ def books_basis(request):
             "descriptions": basis_mod.DESCRIPTIONS,
             "bases": [(b, basis_mod.LABELS[b]) for b in basis_mod.BASES],
             "can_change": policy.can(user, "books.basis_change"),
-            "fresh": fresh_mfa.is_fresh(request),
-            "fresh_url": fresh_mfa.prompt_url(request, reverse("books_basis")),
             "can_agree": pending is not None
             and policy.can(user, "books.basis_change")
             and pending.proposed_by_id != user.pk,
@@ -706,9 +702,8 @@ def books_start_from_history(request):
     """Start the books where the history ends (owner, 2026-11-29): per fund
     and account, the opening balance now, the new one from the last historic
     month's closing and the difference, the old and new start. One board
-    member asks and a different one confirms, each with a fresh second
-    factor (alone in initial setup mode)."""
-    from core import fresh_mfa
+    member asks and a different one confirms (alone in initial setup mode;
+    no fresh check otherwise, D168)."""
     from ledger.books import start_history
     from ledger.books.models import BooksStartRequest
 
@@ -738,8 +733,7 @@ def books_start_from_history(request):
                 else:
                     messages.success(
                         request,
-                        "Asked: another board member confirms it with a fresh passkey or "
-                        "authenticator check. The board has been told.",
+                        "Asked: another board member confirms it. The board has been told.",
                     )
                 return redirect(url)
             req = get_object_or_404(BooksStartRequest, pk=request.POST.get("request") or 0)
@@ -777,8 +771,6 @@ def books_start_from_history(request):
             "plan": plan,
             "waiting": waiting,
             "mine": waiting is not None and waiting.requested_by_id == request.user.pk,
-            "fresh": fresh_mfa.is_fresh(request),
-            "fresh_url": fresh_mfa.prompt_url(request, url),
             "history": start_history.history()[:10],
         },
     )
@@ -997,8 +989,16 @@ def books_workbench(request, pk):
             "filters": filters,
             "can_match": policy.can(request.user, "books.reconcile_match"),
             "close_url": reverse("books_close") + f"?period={key}",
+            # D169: possible double payments in the first 60 days.
+            "double_payments": _double_payments(request),
         },
     )
+
+
+def _double_payments(request) -> int:
+    from ledger import double_payments
+
+    return double_payments.count_for(request.user)
 
 
 def _keep_filters(post) -> str:

@@ -70,31 +70,19 @@ def test_link_stops_when_voting_closes(client, w):
     assert client.get(reverse("ballot_link", args=[token])).status_code == 404
 
 
-def test_casting_needs_a_recent_password_or_passkey(client, w):
-    w["a"].set_password("a long test passphrase")
-    w["a"].save()
-    client.force_login(w["a"])  # a session, but no recent re-authentication
+def test_casting_needs_no_re_authentication(client, w):
+    """D168 (owner, 2026-12-01) withdrew D29's re-authentication: a
+    signed-in member casts with the session alone (sign-in is strong)."""
+    client.force_login(w["a"])  # a session, no recent re-authentication
     lot = elections.lots_actor_may_vote_for(w["e"], w["a"])[0]["lot"]
     cand = elections.ballot_candidates(w["e"]).get()
     response = client.post(
         reverse("election_action", args=[w["e"].pk, "ballot"]),
         {"lot": lot.pk, "candidates": [cand.pk]},
     )
-    assert response.status_code == 302 and "reauthenticate" in response["Location"]
+    assert "reauthenticate" not in response.get("Location", "")
     from governance.models import ElectionParticipation
 
-    assert not ElectionParticipation.objects.filter(election=w["e"]).exists()
-    # With a fresh re-authentication the same post is recorded.
-    session = client.session
-    session["account_authentication_methods_user"] = str(w["a"].pk)
-    session["account_authentication_methods"] = [
-        {"method": "password", "at": timezone.now().timestamp(), "reauthenticated": True}
-    ]
-    session.save()
-    client.post(
-        reverse("election_action", args=[w["e"].pk, "ballot"]),
-        {"lot": lot.pk, "candidates": [cand.pk]},
-    )
     assert ElectionParticipation.objects.filter(election=w["e"]).exists()
 
 

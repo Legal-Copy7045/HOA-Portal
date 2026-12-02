@@ -4,8 +4,8 @@ Production: a sysadmin asks for a masked copy to be sent (SEND typed); a
 board member who did not ask approves or refuses it on the request's own
 page (``host_task_detail``, the D136 approvals); the requester may cancel
 there. The test box: a sysadmin refreshes it from the newest copy (REFRESH
-typed). Every step that changes anything needs a fresh passkey or
-authenticator check. The board and the sysadmins see the page
+typed). No fresh second-factor check (D168: routine server tasks).
+The board and the sysadmins see the page
 (``system.view_tasks``)."""
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
-from core import browser_ops, environment, fresh_mfa, host_tasks, policy, testcopy, testcopy_tasks
+from core import browser_ops, environment, host_tasks, policy, testcopy, testcopy_tasks
 from core.models import HostTask, TestCopyState
 from core.server_task_views import HistoryRow
 
@@ -48,7 +48,6 @@ def test_copy(request):
             "problem": (testcopy_tasks.refresh_ready() if test else testcopy_tasks.send_ready()),
             "box_key_set": bool(testcopy.configured_box_key()),
             "production_key_set": bool(testcopy.configured_production_key()),
-            "fresh": fresh_mfa.is_fresh(request),
             "current": host_tasks.current(),
         },
     )
@@ -56,13 +55,6 @@ def test_copy(request):
 
 def _post(request):
     action = request.POST.get("action", "")
-    if not fresh_mfa.is_fresh(request):
-        messages.info(
-            request,
-            "Confirm it's you again with your passkey or authenticator app: nothing was "
-            "done. The check lasts 5 minutes.",
-        )
-        return redirect(fresh_mfa.prompt_url(request, reverse("test_copy")))
     confirmation = request.POST.get("confirm", "").strip()
     try:
         if action == "request":

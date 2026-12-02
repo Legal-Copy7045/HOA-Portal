@@ -11,6 +11,11 @@ owners)::
 
     lot,street_address,owner_name,owner_email,owner_since,ownership_type
     [owner_phone,mailing_street,mailing_city,mailing_state,mailing_zip]
+    [collection_stage,last_notice_on,collection_citation]
+
+The last three (D169) carry over each home's collection stage with the
+previous manager, cited to its records; they are recorded through
+``ledger.services.record_carried_stage`` (board only, ``collections.carry_over``).
 
 The file holds real personal data. Nothing from it is printed, logged or
 audited except row numbers, column names and counts.
@@ -18,6 +23,7 @@ audited except row numbers, column names and counts.
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import datetime
 import hashlib
@@ -40,7 +46,8 @@ COLUMNS = ["lot", "street_address", "owner_name", "owner_email", "owner_since", 
 REQUIRED = COLUMNS[:5]
 CONTACT_COLUMNS = ["owner_phone", "mailing_street", "mailing_city", "mailing_state", "mailing_zip"]
 MAILING = CONTACT_COLUMNS[1:]
-ALL_COLUMNS = COLUMNS + CONTACT_COLUMNS
+STAGE_COLUMNS = ["collection_stage", "last_notice_on", "collection_citation"]
+ALL_COLUMNS = COLUMNS + CONTACT_COLUMNS + STAGE_COLUMNS
 MAX_ROWS = 2000
 MAX_COLUMNS = 40
 MAX_BYTES = 2_000_000
@@ -96,6 +103,11 @@ class Check:
     own_lots: list[int] = field(default_factory=list)  # lots listing the importer
     people_new: int = 0
     people_matched: int = 0
+    # D169: number -> {"stage", "last_notice_on", "citation"} to record.
+    stages: dict = field(default_factory=dict)
+    # Homes of the importer the file gives a stage: left for another board
+    # member (D65), the rest of the file is imported (BUG-002).
+    own_stages: list[int] = field(default_factory=list)
 
     @property
     def owners(self) -> int:
@@ -114,13 +126,18 @@ class Check:
             "owners": self.owners,
             "people_created": self.people_new,
             "people_matched": self.people_matched,
+            "stages": len(self.stages),
+            "stages_left": len(self.own_stages),
         }
 
     def fingerprint(self) -> str:
         """What the board confirmed, so a register that changed between the
         check and the import is checked again rather than written."""
         c = self.counts()
-        return f"{c['lots_created']}-{c['lots_filled']}-{c['owners']}-{c['people_created']}"
+        return (
+            f"{c['lots_created']}-{c['lots_filled']}-{c['owners']}-{c['people_created']}"
+            f"-{c['stages']}"
+        )
 
 
 # --- Reading -----------------------------------------------------------------------------
@@ -378,6 +395,14 @@ def validate(sheet: Sheet) -> tuple[dict, list[Problem]]:
                     "state": state,
                     "zip": zip_code,
                 }
+        stage_cells = {c: _clean(row.get(c, "")) for c in STAGE_COLUMNS}
+        if any(stage_cells.values()):
+            carried = _stage_of(stage_cells, problem)
+            if carried is not None:
+                before = lots[number].get("stage")
+                if before is not None and before != carried:
+                    problem(f"lot {number} has two different collection stages", "collection_stage")
+                lots[number]["stage"] = carried
         lots[number]["owners"].append(
             {
                 "name": name,
@@ -394,6 +419,44 @@ def validate(sheet: Sheet) -> tuple[dict, list[Problem]]:
         if len(emails) != len(set(emails)):
             problems.append(Problem("the same email is listed twice", lot=number))
     return dict(lots), problems
+
+
+def _stage_of(cells: dict, problem) -> dict | None:
+    """The carried collection stage a row gives (D169), or None after
+    reporting what is wrong."""
+    from ledger.carried_stage import NEEDS_DATE, CarriedStageError, parse_stage
+
+    try:
+        stage = parse_stage(cells["collection_stage"])
+    except CarriedStageError as exc:
+        problem(str(exc), "collection_stage")
+        return None
+    if stage is None:
+        problem(
+            "last_notice_on and collection_citation need a collection_stage", "collection_stage"
+        )
+        return None
+    on = None
+    if cells["last_notice_on"]:
+        try:
+            on = datetime.date.fromisoformat(cells["last_notice_on"])
+        except ValueError:
+            problem("last_notice_on must be YYYY-MM-DD", "last_notice_on")
+            return None
+        if on > timezone.localdate():
+            problem("last_notice_on is in the future", "last_notice_on")
+            return None
+    elif stage in NEEDS_DATE:
+        problem("last_notice_on is needed for this collection_stage", "last_notice_on")
+        return None
+    citation = " ".join(cells["collection_citation"].split())[:200]
+    if not citation:
+        problem(
+            "collection_citation is needed: cite the previous manager's records",
+            "collection_citation",
+        )
+        return None
+    return {"stage": stage, "last_notice_on": on, "citation": citation}
 
 
 def _person_of(actor) -> int | None:
@@ -416,6 +479,8 @@ def check(sheet: Sheet, *, actor=None) -> Check:
     )
     if problems:
         return result
+    from core import conflicts
+
     me = _person_of(actor)
     emails = {o["email"].lower() for lot in lots.values() for o in lot["owners"] if o["email"]}
     with system_access("register import: check"):
@@ -431,6 +496,8 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         )
     planned_new: set[str] = set()
     for number, lot in sorted(lots.items()):
+        if lot.get("stage"):
+            result.stages[number] = lot["stage"]
         current = existing.get(number)
         if current is None:
             result.new_lots.append(number)
@@ -441,12 +508,27 @@ def check(sheet: Sheet, *, actor=None) -> Check:
                     lot=number,
                 )
             )
+        lists_me = me is not None and any(
+            known.get(o["email"].lower()) == me for o in lot["owners"] if o["email"]
+        )
+        # One's own home (the file lists you, or the portal already records
+        # it as yours, D65): its stage is left for another board member,
+        # whether or not the home already has owners (BUG-002).
+        if number in result.stages and (
+            lists_me or (current is not None and conflicts.own_matter(actor, current))
+        ):
+            result.stages.pop(number)
+            result.own_stages.append(number)
+            result.notes.append(
+                Problem(
+                    "is your home: its collection stage is left for another board member",
+                    lot=number,
+                )
+            )
         if current is not None and number in owned:
             result.skip.append(number)
             continue
-        if me is not None and any(
-            known.get(o["email"].lower()) == me for o in lot["owners"] if o["email"]
-        ):
+        if lists_me:
             result.own_lots.append(number)
             continue
         result.fill[number] = lot["owners"]
@@ -475,6 +557,7 @@ def write(result: Check, *, actor, request=None) -> dict:
     if result.problems:
         raise RegisterError("The register has problems; nothing was written.")
     created_people = matched_people = created_lots = 0
+    left: list[int] = []
     with transaction.atomic():
         for number, owners in result.fill.items():
             with system_access("register import: lot"):
@@ -534,11 +617,66 @@ def write(result: Check, *, actor, request=None) -> dict:
                     request=request,
                 )
                 created_lots += 1
+        # D169: the collection stage carried over, through the ledger's
+        # service (board only; nothing recorded twice on a re-import).
+        if result.stages:
+            from core import conflicts
+            from ledger import services as ledger_services
+
+            for number, carried in sorted(result.stages.items()):
+                with system_access("register import: lot"):
+                    lot = Lot.objects.get(number=number)
+                if conflicts.own_matter(actor, lot):
+                    # Became the importer's home since the check: left for
+                    # another board member, never a failed import (BUG-002).
+                    left.append(number)
+                    continue
+                try:
+                    ledger_services.record_carried_stage(
+                        lot,
+                        stage=carried["stage"],
+                        last_notice_on=carried["last_notice_on"],
+                        citation=carried["citation"],
+                        actor=actor,
+                        source="import",
+                        request=request,
+                    )
+                except ValueError as exc:  # CarriedStageError: nothing is written
+                    raise RegisterError(f"lot {number}: {exc}") from exc
+    if left:
+        from core import conflicts
+
+        for number in left:
+            result.stages.pop(number, None)
+            result.own_stages.append(number)
+            with system_access("register import: lot"):
+                lot = Lot.objects.get(number=number)
+            # Audited once the import commits (refuse_own_stages audits the
+            # ones the check found, before the import's transaction).
+            transaction.on_commit(
+                lambda lot=lot: conflicts.audit_refusal(
+                    actor, lot, area="collection", action="carry_over", request=request
+                )
+            )
     counts = result.counts()
     counts.update(
         lots_created=created_lots, people_created=created_people, people_matched=matched_people
     )
     return counts
+
+
+def refuse_own_stages(result: Check, *, actor, request=None) -> None:
+    """Audit the importer's own homes whose stage the import leaves for
+    another board member (D65: an own-matter refusal is always audited).
+    Called before the import's transaction, so a later rollback keeps it."""
+    from core import conflicts
+
+    if not result.own_stages:
+        return
+    with system_access("register import: lot"):
+        lots = list(Lot.objects.filter(number__in=result.own_stages).order_by("number"))
+    for lot in lots:
+        conflicts.audit_refusal(actor, lot, area="collection", action="carry_over", request=request)
 
 
 # --- Uploaded files (the portal) -------------------------------------------------------
@@ -661,6 +799,12 @@ def run_import(record: RegisterImport, *, expect: str, actor, request=None) -> d
 
     require(actor, "ownership.manage")
     require(actor, "person.manage")
+    if record.imported_at is None:
+        # Outside the import's transaction: the own-home refusals stay
+        # audited whatever happens to the import (BUG-002).
+        # A file that cannot be read is refused below with its own message.
+        with contextlib.suppress(RegisterError):
+            refuse_own_stages(check(load(record), actor=actor), actor=actor, request=request)
     with transaction.atomic():
         locked = RegisterImport.objects.select_for_update().get(pk=record.pk)
         if locked.imported_at is not None:
@@ -690,6 +834,7 @@ def run_import(record: RegisterImport, *, expect: str, actor, request=None) -> d
                 "lots_left_alone": counts["lots_left_alone"],
                 "people_matched": counts["people_matched"],
                 "rows": counts["rows"],
+                "stages": counts["stages"],
             },
         )
     return counts
@@ -752,6 +897,9 @@ EXAMPLE_ROWS = [
         "",
         "",
         "",
+        "",
+        "",
+        "",
     ],
     [
         "2",
@@ -765,6 +913,9 @@ EXAMPLE_ROWS = [
         "Exampleton",
         "PA",
         "19000",
+        "first",
+        "2026-10-15",
+        "Example Co. notice log, October 2026",
     ],
 ]
 
@@ -806,6 +957,25 @@ INSTRUCTIONS = [
     ("mailing_city", "Optional", "With mailing_street: the city or town."),
     ("mailing_state", "Optional", "With mailing_street: the two-letter state, e.g. PA."),
     ("mailing_zip", "Optional", "With mailing_street: the 5-digit ZIP code."),
+    (
+        "collection_stage",
+        "Optional",
+        "Only for a home behind with the previous manager: where its collection stood "
+        "there: none, reminder, first, second, final or attorney (a lien or the "
+        "attorney). The portal's notices continue from that stage.",
+    ),
+    (
+        "last_notice_on",
+        "Optional",
+        "With collection_stage: the date of the last notice the previous manager sent, "
+        "YYYY-MM-DD (needed from the first notice on).",
+    ),
+    (
+        "collection_citation",
+        "Optional",
+        "With collection_stage: where it is recorded in the previous manager's records, "
+        "e.g. Old company notice log, October 2026.",
+    ),
 ]
 
 INSTRUCTION_NOTES = [
@@ -851,7 +1021,7 @@ def template_xlsx() -> bytes:
         row[4].number_format = "yyyy-mm-dd"
         for cell in (row[6], row[10]):  # phone and ZIP stay text
             cell.number_format = "@"
-    widths = [6, 26, 32, 28, 12, 15, 15, 22, 16, 13, 11]
+    widths = [6, 26, 32, 28, 12, 15, 15, 22, 16, 13, 11, 16, 14, 36]
     for index, width in enumerate(widths, start=1):
         sheet.column_dimensions[openpyxl.utils.get_column_letter(index)].width = width
     sheet.freeze_panes = "A2"

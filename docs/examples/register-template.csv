@@ -1,3 +1,3 @@
-﻿lot,street_address,owner_name,owner_email,owner_since,ownership_type,owner_phone,mailing_street,mailing_city,mailing_state,mailing_zip
-1,100 Example Lane,EXAMPLE – delete: Pat Sample,pat.sample@example.com,2019-06-14,sole,215-555-0100,,,,
-2,102 Example Lane,EXAMPLE – delete: Sam Sample,,2021-03-02,joint,,PO Box 100,Exampleton,PA,19000
+﻿lot,street_address,owner_name,owner_email,owner_since,ownership_type,owner_phone,mailing_street,mailing_city,mailing_state,mailing_zip,collection_stage,last_notice_on,collection_citation
+1,100 Example Lane,EXAMPLE – delete: Pat Sample,pat.sample@example.com,2019-06-14,sole,215-555-0100,,,,,,,
+2,102 Example Lane,EXAMPLE – delete: Sam Sample,,2021-03-02,joint,,PO Box 100,Exampleton,PA,19000,first,2026-10-15,"Example Co. notice log, October 2026"

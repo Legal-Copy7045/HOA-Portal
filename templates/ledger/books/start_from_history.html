@@ -36,8 +36,7 @@
     </section>
     {% if plan.refusal %}<section class="card" data-testid="start-history-refused"><p><span class="status tone-warning">Not possible now</span> {{ plan.refusal }}</p></section>
     {% elif not waiting %}
-    <p class="small muted">Two board members: you ask, and another board member confirms (in initial setup mode you complete it alone). Each needs a fresh passkey or authenticator check.</p>
-    {% if not fresh %}<p class="small">{% icon "lock" %} <a href="{{ fresh_url }}">Confirm it's you</a> with your passkey or authenticator app first.</p>{% endif %}
+    <p class="small muted">Two board members: you ask, and another board member confirms (in initial setup mode you complete it alone).</p>
     <div class="form-actions"><button type="submit" name="action" value="ask" data-testid="start-history-ask">Ask to start the books on {{ plan.first_day|date:"F j, Y" }}</button></div>
     {% endif %}
   </form>
@@ -49,7 +48,7 @@
       <div><label for="sh-note">Note</label><input id="sh-note" name="note" maxlength="500"></div>
       {% if not mine and not plan.refusal %}<button type="submit" name="action" value="confirm" data-testid="start-history-confirm">Confirm</button>{% endif %}
       <button type="submit" name="action" value="decline" class="danger">{% if mine %}Withdraw{% else %}Decline{% endif %}</button></form>
-    {% if mine %}<p class="small muted">Another board member confirms a request you made.</p>{% elif not fresh %}<p class="small">{% icon "lock" %} <a href="{{ fresh_url }}">Confirm it's you</a> before confirming.</p>{% endif %}
+    {% if mine %}<p class="small muted">Another board member confirms a request you made.</p>{% endif %}
   </section>{% endif %}
 
   {% if history %}<section class="card"><h2>Done before</h2><ul class="list small">{% for r in history %}<li><span class="grow">{{ r.recorded_at|date:"M j, Y" }}: start {% if r.old_start %}{{ r.old_start|date:"M j, Y" }}{% else %}none{% endif %} → {{ r.new_start|date:"M j, Y" }} (as at the end of the day), from historic import {{ r.batch_id }}, {{ r.accounts|length }} account{{ r.accounts|length|pluralize }}{% if r.request.requested_by_id == r.recorded_by_id %}, alone in initial setup mode{% else %}, confirmed by a second board member{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}

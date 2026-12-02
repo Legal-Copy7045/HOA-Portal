@@ -3,7 +3,7 @@
   since: "0.49"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_decisions_page.py::test_(every_kind|the_count_is)", "^manual:decisions waiting for you on a phone"]
-- feature: "Decisions waiting for you: one fresh passkey or authenticator check records each batch choice through its own service and audit (seat, sysadmin, delayed agreement); sensitive kinds need the 5-minute check; sign-in resets keep their own button and show the code once to the approver"
+- feature: "Decisions waiting for you: each batch choice is recorded through its own service and audit with no fresh check (D168); only the sensitive kinds (seat, sysadmin, lowering a security setting) ask for a fresh passkey or authenticator check within the security level's window; sign-in resets keep their own button and show the code once to the approver"
   since: "0.49"
   match: ["^unit:core/tests/test_decisions_page.py::test_(one_confirmation|a_sensitive_kind|sign_in_resets)", "^unit:core/tests/test_batch_approvals.py", "^unit:governance/tests/test_board_agenda_batch.py"]
 - feature: "Decisions waiting for you: own matters show as Recused (never actionable or counted), board only (owners, manager, auditor, sysadmin 403; the manager records nothing), Second approvals and the agenda's old page redirect to it filtered, proposers keep Withdraw and Cancel"

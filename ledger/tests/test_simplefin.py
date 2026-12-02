@@ -424,8 +424,7 @@ def test_accounts_page_is_board_only_after_a_fresh_sign_in(client, w):
             404,
         )
     client.force_login(w["board"])
-    assert client.get(reverse("bank_connect")).status_code == 302  # asks to sign in again
-    _reauth(client, w["board"])
+    assert client.get(reverse("bank_connect")).status_code == 200  # no re-check (D168)
     client.post(reverse("bank_connect"), {"action": "refresh"})
     sf = SimpleFINAccount.objects.get(external_id="ACT-operating")
     client.post(reverse("bank_connect"), {"action": "map", "sf": sf.pk, "target": "new"})

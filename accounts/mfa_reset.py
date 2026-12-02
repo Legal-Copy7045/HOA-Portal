@@ -64,9 +64,19 @@ def open_reset_for(user: User) -> MfaReset | None:
     )
 
 
+def _require_fresh(request) -> None:
+    """Starting and approving a reset of someone's sign-in methods need a
+    fresh passkey or authenticator check (D168), asked here so every
+    route asks."""
+    from core import fresh_mfa
+
+    fresh_mfa.require(request, error=MfaResetError)
+
+
 def start_reset(*, subject: User, verification_method: str, actor, request=None) -> MfaReset:
     require(actor, "mfa_reset.start")
     _refuse_real_login(subject.pk)
+    _require_fresh(request)
     if verification_method not in VerificationMethod.values:
         raise MfaResetError("Choose how you confirmed the person's identity.")
     if subject.pk == actor.pk:
@@ -118,6 +128,7 @@ def approve_reset(reset: MfaReset, *, actor, request=None) -> str:
             alone = True
         if actor.pk == reset.subject_id:
             raise MfaResetError("You cannot approve a reset of your own account.")
+        _require_fresh(request)
         subject = User.objects.select_for_update().get(pk=reset.subject_id)
         Authenticator.objects.filter(user=subject).delete()
         from accounts.phone_signin import remove_for_reset

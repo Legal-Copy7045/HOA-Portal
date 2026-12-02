@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import functools
 
-from allauth.account.decorators import reauthentication_required
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -345,12 +344,11 @@ def _autopay_payer(view):
 
 @login_required
 @_autopay_payer
-@reauthentication_required(enabled=lambda r: r.method == "GET")
 def autopay(request, lot_id):
     """The old automatic payments page: monthly and annual auto-pay are now
     options on My account (Make a Payment, 2026-11-29). Redirects to the
-    option on the schedule in use (monthly when none), after the same fresh
-    password or passkey check."""
+    option on the schedule in use (monthly when none). No re-check: the
+    signed-in session is enough (D168)."""
     from payments import autopay as auto
 
     policy.require(request.user, "payments.pay")
@@ -372,10 +370,9 @@ def _autopay_back(request, lot) -> str:
 
 @login_required
 @_autopay_payer
-@reauthentication_required
 def autopay_start(request, lot_id):
-    """POST: start the set-up on Stripe's hosted page. (A GET, after the
-    password check sends someone back here, returns to the page.)"""
+    """POST: start the set-up on Stripe's hosted page. (A GET returns to the
+    page.)"""
     from payments import autopay as auto
 
     policy.require(request.user, "payments.pay")
@@ -467,7 +464,6 @@ def autopay_cancel(request, lot_id):
 
 @login_required
 @_autopay_payer
-@reauthentication_required
 def autopay_schedule(request, lot_id):
     """POST: the payer switches between monthly and once a year (D47).
     Audited; takes effect from the next charge."""

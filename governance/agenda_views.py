@@ -53,7 +53,8 @@ def _ask_to_confirm(request, back: str):
     messages.info(
         request,
         f"Confirm it's you with your {confirm_with(request.user)}: nothing was recorded yet. "
-        "The check lasts 5 minutes, for every decision you take in that time.",
+        f"The check lasts {fresh_mfa.window_words(request)}, for every decision you take in "
+        "that time.",
     )
     return redirect(fresh_mfa.prompt_url(request, back))
 
@@ -560,9 +561,6 @@ def _item_action(request, item):
             "Saved: check it on the meeting's publish preview.",
         )
     elif action == "record_votes":
-        # A confirmation step: the most secure method the person has.
-        if not fresh_mfa.is_fresh(request):
-            return _ask_to_confirm(request, reverse("agenda_item", args=[item.pk]))
         votes = {pk: post.get(f"vote_{pk}", "") for pk in _ids(post.getlist("people"))}
         _ok(
             request,
@@ -610,18 +608,14 @@ def _item_action(request, item):
 @login_required
 @require_POST
 def agenda_sign(request, pk):
-    """Approve or object to a written consent, after a fresh check with the
-    most secure method the person has (core/fresh_mfa.py: their passkey, or
-    their authenticator app only when they have no passkey; never a
-    password, emailed code or recovery code). The e-signature service plugs
-    in at ``agenda.SIGNING_CHECK``. Who may open the item is checked first,
-    so nobody else is sent to the prompt."""
+    """Approve or object to a written consent: the signed-in session is
+    enough (D168, owner 2026-12-01; sign-in itself is always strong).
+    Whether a fresh passkey or app check was recorded is kept on the vote."""
     item = _item_or_404(request.user, pk)
     policy.require(request.user, "agenda.decide")
     return _sign(request, item)
 
 
-@fresh_mfa.required
 def _sign(request, item):
     decision = agenda._open_consent(item)
     if decision is None:
@@ -686,8 +680,6 @@ def meeting_agenda(request, pk):
                 f"Put {n} item{'s' if n != 1 else ''} on this meeting's agenda.",
             )
         elif action == "publish":
-            if not fresh_mfa.is_fresh(request):
-                return _ask_to_confirm(request, reverse("meeting_agenda", args=[meeting.pk]))
             if _ok(
                 request,
                 lambda: agenda.publish(meeting, actor=user, request=request),

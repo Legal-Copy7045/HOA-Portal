@@ -264,6 +264,16 @@ def paper_homes_count(user) -> int | None:
     return len({g["lot"].pk for g in papermail.who_gets_paper()})
 
 
+def prepare_opening_statements(groups, *, opening_on, actor, request=None):
+    """The go-live opening statements on paper (D169): one statement
+    batch on Paper mail (``comms.paper_statements.prepare_opening``)."""
+    from comms import paper_statements
+
+    return paper_statements.prepare_opening(
+        groups, opening_on=opening_on, actor=actor, request=request
+    )
+
+
 def paper_statements_for_lot(lot_id: int) -> list[dict]:
     """Paper statement batches that included this home (0.55), for the
     board's home account page; the caller checked access to that home."""

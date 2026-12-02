@@ -6,6 +6,36 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.59.0 — 2026-12-01
+
+Action needed: (1) before go-live, enter each home's collection stage carried over from the previous
+manager (Collections, or the new columns in the register import); (2) at go-live, preview and send the
+opening statements from Finance overview.
+
+New
+- Collection stage carried over from the previous manager: per home on Collections or in the register
+  import, with a citation and the last notice date; letters and the timeline continue from that stage,
+  homes with the attorney get no letters (D169).
+- Opening statements: one statement per home at go-live (balance or credit, the next charge, how to
+  pay), emailed to owners who accepted email notice and printed as one Paper mail batch for the rest;
+  a preview first, and a second run sends nothing (D169).
+- Possible double payments: in the first 60 days after the books start, months paid twice (through the
+  portal and outside it, or the same amount twice) are listed for the treasurer with Refund and Mark
+  checked; nothing is refunded automatically (D169).
+
+Changed
+- A fresh passkey or authenticator check is asked again only for destructive or security-root steps
+  (keys and server secrets, the recovery kit, restoring a backup, disposals, lowering the security
+  level, granting roles and seats, resetting someone's sign-in), on one clock set by the security
+  level. Votes, autopay, invoice approvals, e-signing, written consents and routine server tasks no
+  longer ask. The full list is on Who can do what (D168).
+- A board member or staff changing someone else's email or phone needs a fresh check, and the person
+  is told by email (and text when texts are set up), without the address or number.
+- The sellers' notice from Transfer to new owner is an official notice, one message per address.
+
+Fixed
+- The Board/Owner switch test runs per page (faster on more workers).
+
 ## 0.58.0 — 2026-12-01
 
 Action needed: (1) read the new default welcome letter (Letters and certificates, now full width); a

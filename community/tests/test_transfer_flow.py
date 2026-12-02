@@ -897,3 +897,47 @@ def test_two_racing_confirms_with_one_token_record_once(client, w):
         transfer_flow.complete(lot, dict(data), **stale)
     with system_access("test"):
         assert Person.objects.filter(display_name="Avery Buyer").count() == 1
+
+
+def test_the_sellers_notice_is_an_official_notice_and_its_bounce_shows_as_one(
+    client, w, settings, django_capture_on_commit_callbacks
+):
+    """0.59.0: the previous owners' notice is sent as an official notice
+    (``mail_kind(NOTICE)``, one message per address), so a bounce of it is a
+    bounced notice for that person, on their page for the board (D74)."""
+    from comms import bounces
+    from comms.tests.test_bounces import dsn
+
+    settings.EMAIL_BACKEND = "core.email.RedirectingBackend"
+    settings.EMAIL_TRANSPORT_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    settings.EMAIL_REDIRECT_ALL_TO = ""
+    features.set_feature(bounces.FEATURE, True, actor=w["board"])
+    _consent(w["seller_person"])
+    community.add_contact_method(
+        w["seller_person"],
+        kind="email",
+        value="sam.extra@example.org",
+        notices=True,
+        actor=community.SYSTEM,
+    )
+    mail.outbox = []
+    _walk(client, w, owners=[BUYER_EMAIL], capture=django_capture_on_commit_callbacks)
+    notices = [m for m in mail.outbox if "your home's transfer is recorded" in m.subject]
+    assert sorted(m.to[0] for m in notices) == sorted([w["seller"].email, "sam.extra@example.org"])
+    for message in notices:
+        assert len(message.to) == 1  # one recipient each: a bounce names its person
+        assert bounces.read_ref(message.extra_headers["X-Portal-Ref"]).kind == "notice"
+    # Other mail from the flow is not tagged as a notice (the board's copy is board mail).
+    copy = next(m for m in mail.outbox if "Copy: notice to the previous owners" in m.subject)
+    assert bounces.read_ref(copy.extra_headers["X-Portal-Ref"]).kind == "board"
+
+    sent = next(m for m in notices if m.to == [w["seller"].email])
+    parsed = bounces.parse(dsn(sent.extra_headers["X-Portal-Ref"], w["seller"].email))
+    assert bounces.record(parsed) == (1, 1)
+    (row,) = bounces.bouncing(w["seller_person"])
+    assert row["address"] == w["seller"].email and row["mail_kind"] == "Official notice"
+    client.force_login(w["board"])
+    page = client.get(reverse("person_detail", args=[w["seller_person"].pk])).content.decode()
+    assert "Email bouncing" in page and "official notice" in page
+    # The sold home is not theirs any more: no paper copy to it is asked for.
+    assert all(c.lot.pk != w["lot"].pk for c in bounces.paper_copies_needed())

@@ -143,18 +143,6 @@ def history(limit: int = 20) -> list:
 # --- Changing it --------------------------------------------------------------------------------
 
 
-def _fresh(request) -> bool:
-    from core import fresh_mfa
-
-    return request is not None and fresh_mfa.is_fresh(request)
-
-
-FRESH_WORDS = (
-    "Changing the reporting basis needs a fresh check: confirm it's you with your passkey or "
-    "authenticator app, then try again."
-)
-
-
 def _refuse_year(fiscal_year: int) -> None:
     now = periods.fiscal_year_of(timezone.localdate())
     if periods.is_closed_period(periods.year_key(fiscal_year), PeriodKind.YEAR):
@@ -186,8 +174,6 @@ def propose(
     _refuse_year(fiscal_year)
     if basis == official_basis(fiscal_year):
         raise BasisError(f"Fiscal year {fiscal_year} is already on the {LABELS[basis].lower()}.")
-    if not _fresh(request):
-        raise BasisError(FRESH_WORDS)
     alone = setup_mode.may_act_alone(actor, request)
     with transaction.atomic():
         from ledger.models import AccountingSetup
@@ -226,15 +212,13 @@ def propose(
 def decide(
     change: ReportingBasisChange, *, agree: bool, note: str = "", actor, request=None
 ) -> ReportingBasisDecision:
-    """A different board member agrees (fresh second factor), or any board
-    member declines; the proposer declining withdraws it."""
+    """A different board member agrees, or any board member declines; the
+    proposer declining withdraws it (no fresh check, D168)."""
     require(actor, "books.basis_change")
     note = (note or "").strip()[:500]
     if agree:
         if change.proposed_by_id == actor.pk:
             raise BasisError("A different board member must agree to a change you proposed.")
-        if not _fresh(request):
-            raise BasisError(FRESH_WORDS)
         _refuse_year(change.fiscal_year)
     elif change.proposed_by_id != actor.pk and len(note) < 3:
         raise BasisError("Say why the change is declined.")

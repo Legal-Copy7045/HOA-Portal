@@ -46,7 +46,7 @@
               {% endif %}
             {% endif %}
             <fieldset class="choices"><legend>Your choice<span class="required-mark" aria-hidden="true">*</span></legend>{% for o in vote.options.all %}<label class="choice"><input type="radio" name="option" value="{{ o.pk }}" required><span>{{ o.label }}</span></label>{% endfor %}</fieldset>
-            <p class="help">Ballots can't be changed once cast.{% if vote.kind == "formal" %} Casting asks for your password or passkey again.{% endif %}</p>
+            <p class="help">Ballots can't be changed once cast.</p>
             <div class="form-actions"><button type="submit">{% icon "vote" %} Cast ballot</button></div>
           </form>
         </section>

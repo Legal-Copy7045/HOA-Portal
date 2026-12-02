@@ -1,15 +1,21 @@
-"""A fresh second factor for the most sensitive steps (owner's decision,
-D93): saving or removing a key on Keys and connections, showing a key's last
-four characters, and a board member's approval or refusal of a Stripe or
-SimpleFIN change.
+"""A fresh second factor for the destructive and security-root steps only
+(owner's decision D168, 2026-12-01: "we're managing an HOA, not a nuclear
+power plant"). Sign-in itself always needs strong authentication; this check
+is asked again only for the actions listed in :data:`REGISTRY` (keys and
+connections, server secrets, the recovery kit, restoring a backup, disposing
+of or deleting records, lowering the security level, granting a role, seat
+or office, resetting someone's sign-in methods, switching live payments on,
+and the D164 sign-in method changes). Everything else (approvals that need a
+second person, signing, publishing, voting, autopay, routine server tasks)
+asks for nothing more than the signed-in session.
 
 Fresh means allauth recorded a second-factor use in this session within the
-last :func:`window_seconds`: 5 minutes at the High security level
-(``WINDOW_SECONDS``), 15 at Medium and Low (D111): a passkey (WebAuthn), or an
-authenticator-app code for a login that has no passkey yet. A password alone,
-an emailed code (allauth's "code" method) and a recovery code never count.
-Every save, approval and reveal checks again, so after the window the person
-is asked again. The prompt is allauth's own MFA re-authentication page
+last :func:`window_seconds`: one clock, the governing rule
+``security.confirm_window_minutes`` (preset by the security level: 5 minutes
+at High, 15 at Medium and Low; the board may record 1-30). A passkey
+(WebAuthn), or an authenticator-app code for a login that has no passkey yet.
+A password alone, an emailed code (allauth's "code" method) and a recovery
+code never count. The prompt is allauth's own MFA re-authentication page
 (``mfa_reauthenticate_webauthn`` for a passkey, ``mfa_reauthenticate`` for the
 app).
 
@@ -30,8 +36,7 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect
 from django.urls import reverse
 
-WINDOW_SECONDS = 5 * 60  # the High preset, and the cap for sensitive steps (D111)
-SENSITIVE_MAX_SECONDS = 5 * 60
+WINDOW_SECONDS = 5 * 60  # the High preset, used when no rule can be read (D111)
 MIN_MINUTES, MAX_MINUTES = 1, 30  # code floor and ceiling of the setting
 _CACHE_ATTR = "_confirm_window_minutes"
 
@@ -58,12 +63,28 @@ def _minutes(request=None) -> int:
     return minutes
 
 
-def window_seconds(request=None, *, sensitive: bool = False) -> int:
-    """How long a second-factor check stays fresh. ``sensitive`` steps (Keys
-    and connections, restore from a backup, granting sysadmin, changing the
-    security level) never get more than 5 minutes, whatever the setting."""
-    seconds = _minutes(request) * 60
-    return min(seconds, SENSITIVE_MAX_SECONDS) if sensitive else seconds
+def window_seconds(request=None) -> int:
+    """How long a second-factor check stays fresh: one clock for every
+    fresh-checked action (D168; no separate shorter cap)."""
+    return _minutes(request) * 60
+
+
+def window_words(request=None) -> str:
+    """The window in words, for messages ("15 minutes", "1 minute")."""
+    minutes = window_seconds(request) // 60
+    return f"{minutes} minute" + ("" if minutes == 1 else "s")
+
+
+def method_words(user) -> str:
+    return "passkey" if has_passkey(user) else "authenticator app"
+
+
+def confirm_words(request=None) -> str:
+    """The refusal a service raises when the check is not fresh."""
+    return (
+        "This needs a fresh check: confirm it's you with your passkey or authenticator app "
+        f"first (the check lasts {window_words(request)}), then try again."
+    )
 
 
 SESSION_KEY = "account_authentication_methods"
@@ -120,14 +141,14 @@ def _switched(request) -> bool:
     return demo_mode.switched(request)
 
 
-def is_fresh(request, now: float | None = None, *, sensitive: bool = False) -> bool:
-    if _switched(request):
+def is_fresh(request, now: float | None = None) -> bool:
+    if request is None or _switched(request):
         return False
     at = last_factor_at(request)
     if at is None:
         return False
     now = time.time() if now is None else now
-    return 0 <= now - at < window_seconds(request, sensitive=sensitive)
+    return 0 <= now - at < window_seconds(request)
 
 
 def fresh_type(request, now: float | None = None) -> str | None:
@@ -160,26 +181,124 @@ def prompt_url(request, next_url: str) -> str:
 
 def required(view):
     """Decorator: GET and POST need a fresh second factor (after the view's
-    own permission check, which the caller does first). Used by the
-    sensitive pages only (Keys and connections, restore), so the window is
-    at most 5 minutes."""
+    own permission check, which the caller does first). Used by the pages of
+    the fresh-checked actions only (:data:`REGISTRY`); the window is the
+    security level's (one clock)."""
 
     @wraps(view)
     def wrapper(request, *args, **kwargs):
-        if _switched(request):
-            from core import demo_mode
-
-            raise PermissionDenied(demo_mode.SWITCHED_MESSAGE)
-        if not is_fresh(request, sensitive=True):
-            if request.method == "POST":
-                messages.info(
-                    request,
-                    "Confirm it's you again with your "
-                    + ("passkey" if has_passkey(request.user) else "authenticator app")
-                    + ": nothing was saved. The check lasts "
-                    + f"{window_seconds(request, sensitive=True) // 60} minutes.",
-                )
-            return redirect(prompt_url(request, request.get_full_path()))
+        if not is_fresh(request):
+            return ask(request)
         return view(request, *args, **kwargs)
 
     return wrapper
+
+
+def require(request, *, error=PermissionDenied) -> None:
+    """A service's own check (so every route asks, D168): raise
+    ``error`` with words that say how long the check lasts unless this
+    session's second factor is fresh. ``request`` None is trusted server
+    code (a management command, demo seeding, a scheduled job): it has no
+    session and no person at a browser, so there is nothing to ask; every
+    page passes its request."""
+    if request is None:
+        return
+    if _switched(request):
+        from core import demo_mode
+
+        raise error(demo_mode.SWITCHED_MESSAGE)
+    if not is_fresh(request):
+        raise error(confirm_words(request))
+
+
+def ask(request, next_url: str | None = None):
+    """Send the person to the second-factor prompt, then back to
+    ``next_url`` (this page by default). A POST says nothing was saved.
+    Refused outright while demo-switched (no second factor can be fresh)."""
+    if _switched(request):
+        from core import demo_mode
+
+        raise PermissionDenied(demo_mode.SWITCHED_MESSAGE)
+    if request.method == "POST":
+        messages.info(
+            request,
+            f"Confirm it's you again with your {method_words(request.user)}: nothing was saved. "
+            f"The check lasts {window_words(request)}.",
+        )
+    return redirect(prompt_url(request, next_url or request.get_full_path()))
+
+
+# --- The registry (D168) ----------------------------------------------------------------
+# Every function that asks for a fresh second factor, as "module:function"
+# (the top-level function the check sits in). core/tests/test_fresh_registry.py
+# reads the code and fails when a check is added or removed without this list
+# changing with it, so "Who can do what" (core.role_map.FRESH_MFA_ACTIONS)
+# stays true. A page that asks before calling its service is listed with the
+# service. ``DISPLAY_ONLY`` reads whether the check is fresh to show a page
+# (a "Confirm it's you" link, a key's last four, the setup-mode banner).
+REGISTRY: dict[str, str] = {
+    # Keys and connections (D93): one check covers opening a form through saving it.
+    "core.keys_views:_keys_service": "Save, test or remove a service key; switch live payments "
+    "on; Ubuntu Pro",
+    "core.keys_views:_keys_bank_connections": "Add, rename or remove a bank connection",
+    "core.keys_views:_decide": "Approve, refuse or cancel a key change or a pin move",
+    "core.credentials:fresh_mfa_ok": "A Stripe key change confirmed in person (D135)",
+    # Server secrets and the recovery kit (D136); removing files; restoring a backup (D98).
+    "core.browser_ops:_check_person": "Request a server task that changes a server secret, the "
+    "recovery kit, Ubuntu Pro, or removes the local copies of files",
+    "core.browser_ops:decide": "Approve or refuse such a server task (never to cancel)",
+    "core.browser_ops_views:_server_secret": "A server secret's page",  # nosec B105 (a name)
+    "core.browser_ops_views:_decide_or_input": "Decide such a task, or paste its token or key",
+    "core.browser_ops_views:_file_store_page": "Remove the local copies of files",
+    "core.browser_ops_views:_recovery_kit": "Make a recovery kit",
+    "core.browser_ops_views:_recovery_kit_download": "Download a recovery kit",
+    "core.browser_ops_views:_recovery_kit_restore": "Restore from a recovery kit",
+    "core.recovery_kit:take": "Download a recovery kit",
+    "core.server_task_views:_backup_restore": "Restore the live portal from a backup",
+    "core.host_tasks:check_restore": "Restore the live portal from a backup",
+    # Disposing of records.
+    "documents.retention:_require_fresh": "Propose or confirm a disposal of records",
+    "documents.retention_views:disposal_propose": "Propose a disposal of records",
+    "documents.retention_views:disposal_decide": "Confirm a disposal of records",
+    "operations.vendor_onboarding:_require_fresh_dispose": "Propose or confirm a W-9 disposal",
+    "operations.onboarding_views:w9_disposal": "Propose or confirm a W-9 disposal",
+    "core.backup_schedule:save": "Keep fewer backups than the defaults (old ones are deleted)",
+    # The security level and initial setup mode.
+    "core.security_level:change": "Propose lowering the security level",
+    "core.delayed:agree": "Agree to lowering the security level or keeping fewer backups",
+    "core.setup_mode:reenter": "Enter initial setup mode again (test server only)",
+    "core.setup_mode:may_act_alone": "Complete a two-person step alone in initial setup mode "
+    "(the check stands in for the second person, D112)",
+    "core.features:needs_fresh_check": "Switch phone sign-in codes on or off",
+    # Granting sysadmin or any role, seat or office.
+    "community.services:_require_fresh": "Nominate or approve a sysadmin; record, propose or "
+    "approve a board seat; record an office; grant a role",
+    "community.views:_person_action": "Add a seat, office or role on a person's page",
+    "community.views:sysadmin_nominate": "Nominate a sysadmin",
+    "community.views:nomination_decide": "Approve a sysadmin nomination",
+    "community.views:seat_nomination_decide": "Approve a proposed board seat",
+    "core.batch_decisions:record_all": "Decisions waiting: only the sensitive kinds",
+    "core.decisions_views:decisions_page": "Decisions waiting: only when a sensitive kind is "
+    "chosen",
+    # Someone else's sign-in methods.
+    "community.services:_refuse_staff_change_without_fresh": "Add or remove someone else's "
+    "email or phone (the person is told)",
+    "accounts.mfa_reset:_require_fresh": "Start or approve a reset of someone's sign-in methods",
+    "accounts.board_views:reset_start": "Start a reset of someone's sign-in methods",
+    "accounts.board_views:reset_decide": "Approve a reset of someone's sign-in methods",
+    "accounts.recovery_shorten:_check_fresh": "Propose or approve a shorter recovery wait",
+    "accounts.recovery_views:_recovery_shorten": "Propose a shorter recovery wait",
+    "accounts.recovery_views:_recovery_shorten_decide": "Approve a shorter recovery wait",
+    # D164 sign-in method changes (as built).
+    "accounts.new_methods:confirm": "Confirm a passkey or app added from a phone-code session",
+    "accounts.phone_views:new_method_confirmations": "Confirm a passkey or app (its page)",
+    "accounts.phone_signin:fresh": "Phone and email changes on a phone-code login",
+}
+DISPLAY_ONLY: dict[str, str] = {
+    "core.keys_views:keys_connections": "Keys and connections overview (last four, the link)",
+    "core.keys_views:keys_change": "A key change's page (last four, the link)",
+    "core.browser_ops_views:host_task_detail": "A server task's page (the link)",
+    "core.security_views:security_level_page": "Security level page (the link)",
+    "core.security_views:setup_mode_page": "Setup mode page (the link)",
+    "core.setup_mode:banner": "The setup-mode banner",
+}
