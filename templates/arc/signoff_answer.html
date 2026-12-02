@@ -29,6 +29,7 @@
         <div class="form-actions"><button type="submit">Send my acknowledgement</button></div>
         <p class="small muted">Your answer and comments go to the architectural committee, which makes the decision. Neighbors don't approve or deny projects.</p>
       </form></section>
+  {% elif previewing and signoff.state in "pending no_response" and not last %}<section class="card" id="answer" data-testid="preview-answer"><h2>Their acknowledgement</h2><p class="muted">This is where they answer: no objection or object, with comments. A preview is read-only, so nothing can be sent as them.</p></section>
   {% elif last %}<section class="card"><h2>Thank you</h2><p>You answered “{{ last.get_position_display|lower }}” as <span data-testid="signed-as">{{ last.signer_name }}, {{ last.signing_as_display }}</span> on {{ last.signed_on|date:"M j, Y" }}. The committee will take it into account when it reviews the project.</p><p><a href="{% url 'signoffs_mine' %}">Back to neighbor acknowledgements</a></p></section>
   {% else %}<section class="card"><p class="muted">This acknowledgement is no longer open.</p></section>{% endif %}
   <p class="small muted">Questions about this project? {% if contact %}Contact {{ contact }}.{% else %}<a href="{% url 'requests' %}?mine=1">Send a question to the board</a>.{% endif %}</p>

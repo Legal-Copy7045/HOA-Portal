@@ -323,7 +323,16 @@ def signoff_detail(request, pk):
             )
             return redirect("signoff_detail", pk=signoff.pk)
     context = _answer_context(signoff, can_answer=can_answer)
-    context.update({"posted": posted, "error": error})
+    from core.preview import current_for
+
+    context.update(
+        {
+            "posted": posted,
+            "error": error,
+            # View as a person: the page as they see it, without the form.
+            "previewing": current_for(request.user) is not None,
+        }
+    )
     if can_answer:
         context["answering_as"] = signoffs.answering_as(request.user, signoff)
     return render(request, "arc/signoff_answer.html", context)

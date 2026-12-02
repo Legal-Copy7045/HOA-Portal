@@ -246,6 +246,43 @@ def add_signoff_lot(req: ArcRequest, lot: Lot, *, actor, request=None) -> Signof
     return signoff
 
 
+def ask_affected_homes(req: ArcRequest, lots, *, newly_added=(), actor, request=None) -> int:
+    """Owner 2026-12-02: a home recorded as affected is also asked to
+    acknowledge the project, like the plan neighbors. Only community homes
+    with someone on the deed, and never a home already on the list (one the
+    board removed comes back only when it is newly added again). Before the
+    owner requests acknowledgements (draft) it is just put on the list;
+    after that it is asked at once (email, or the printed form for owners
+    without a login). The request stays where it is: acknowledgements never
+    decide a request, and the committee sees the answer when it comes."""
+    _require_arrange(actor, req)
+    newly = {lot.pk for lot in newly_added}
+    lot_ids = [lot.pk for lot in lots if lot.pk != req.lot_id]
+    with system_access("affected homes to acknowledge"):
+        listed = dict(
+            SignoffRequest.objects.filter(arc_request=req, lot_id__in=lot_ids).values_list(
+                "lot_id", "state"
+            )
+        )
+        owned = set(
+            Ownership.objects.active().filter(lot_id__in=lot_ids).values_list("lot_id", flat=True)
+        )
+    added = []
+    for lot in lots:
+        if lot.pk not in lot_ids or lot.pk not in owned:
+            continue
+        state = listed.get(lot.pk)
+        if state is not None and not (state == SignoffState.WITHDRAWN and lot.pk in newly):
+            continue  # already on the list (or removed by the board): no duplicate
+        try:
+            added.append(add_signoff_lot(req, lot, actor=actor, request=request).pk)
+        except SignoffError:
+            continue  # added at the same moment by someone else
+    if added and req.state != ArcState.DRAFT:
+        send_signoffs(req, actor=actor, request=request, only=added)
+    return len(added)
+
+
 def add_signoff_address(
     req: ArcRequest, *, name: str, address: str, email: str = "", actor, request=None
 ) -> SignoffRequest:
@@ -349,12 +386,17 @@ def _owners_of(lot_id: int):
         return list(Ownership.objects.active().filter(lot_id=lot_id).select_related("person__user"))
 
 
-def send_signoffs(req: ArcRequest, *, actor, request=None) -> dict:
+def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
     """Email every waiting neighbor who has a portal login a link to their
     review page. The page needs sign-in: there is no anonymous access to any
     part of the portal (owner's rule, D24). Neighbors without a login, and
     addresses outside the community, use the printed form. Emails carry only
-    the link and the project's address, never the plans or anyone's details."""
+    the link and the project's address, never the plans or anyone's details.
+
+    A home whose owners have no login is still asked (on the printed form):
+    it is marked asked, so its deadline, paper reminders and, once an owner
+    signs in, their My items and "Asked of me" list work as for everyone else
+    (owner 2026-12-02). ``only``: just these sign-off ids (a home added later)."""
     _require_arrange(actor, req)
     base = settings.PORTAL_BASE_URL
     sent = {"portal": 0, "no_contact": 0}
@@ -366,9 +408,9 @@ def send_signoffs(req: ArcRequest, *, actor, request=None) -> dict:
         pending = SignoffRequest.objects.select_for_update(of=("self",)).filter(
             arc_request=req, state=SignoffState.PENDING
         )
+        if only is not None:
+            pending = pending.filter(pk__in=list(only))
         for signoff in pending.select_related("lot"):
-            if signoff.sent_at and signoff.sent_at > recent:
-                continue
             emails = set()
             if signoff.lot_id:
                 for o in _owners_of(signoff.lot_id):
@@ -377,6 +419,10 @@ def send_signoffs(req: ArcRequest, *, actor, request=None) -> dict:
                         emails.add(user.email)
             if not emails:
                 sent["no_contact"] += 1
+                if signoff.lot_id and not signoff.sent_at:
+                    SignoffRequest.objects.filter(pk=signoff.pk).update(sent_at=timezone.now())
+                continue
+            if signoff.sent_at and signoff.sent_at > recent:
                 continue
             link = base + reverse("signoff_detail", args=[signoff.pk])
             for email in emails:
@@ -428,6 +474,10 @@ def signoff_for_token(token: str) -> SignoffRequest | None:
 def may_answer_in_portal(user, signoff: SignoffRequest) -> bool:
     if signoff.state not in ANSWERABLE or not signoff.lot_id or not signoff.sent_at:
         return False
+    from core.preview import current_for
+
+    if current_for(user) is not None:
+        return False  # View as a person is read-only: nothing is answered as them
     if signoff.arc_request.state not in NEIGHBOR_VISIBLE_STATES:
         return False
     if not can(user, "arc.submit"):  # owners on the deed answer for their lot

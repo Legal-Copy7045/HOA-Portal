@@ -848,13 +848,17 @@ def add_owner_files(req: ArcRequest, uploads, *, actor, request, label: str = ""
 AFFECTED_LOTS_STATES = {ArcState.SUBMITTED, ArcState.IN_REVIEW, ArcState.APPEAL}
 
 
-def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> None:
+def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> int:
     """Neighboring lots whose owners must not review this request.
 
     Security review 2026-11 (A2): a reviewer who owned an affected lot could
     clear the list and then decide. Now a recused person can never change it,
     changes are allowed only while the request is open, and once review has
     started lots can only be added (removing one could un-recuse someone).
+
+    Owner 2026-12-02: an affected home with owners is also asked to
+    acknowledge the project (``signoffs.ask_affected_homes``); removing one
+    leaves its acknowledgement on record. Returns how many homes were asked.
     """
     require(actor, "arc.intake")
     _refuse_recused(actor, req, "affected_lots", request)
@@ -873,6 +877,16 @@ def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> None:
                 "Ask the board if one was added by mistake."
             )
         req.affected_lots.set(wanted)
+    from arc.signoffs import ask_affected_homes
+
+    lots = [lot for lot in lots if lot.pk in wanted]
+    asked = ask_affected_homes(
+        req,
+        lots,
+        newly_added=[lot for lot in lots if lot.pk not in current],
+        actor=actor,
+        request=request,
+    )
     record_event(
         "arc.affected_lots_set",
         actor=actor,
@@ -882,8 +896,10 @@ def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> None:
             "count": len(wanted),
             "added": " ".join(sorted(str(n) for n in wanted - current)),
             "removed": " ".join(sorted(str(n) for n in removed)),
+            "asked": asked,
         },
     )
+    return asked
 
 
 def record_position(

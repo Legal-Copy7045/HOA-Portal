@@ -1,0 +1,234 @@
+"""Owner 2026-12-02: a home added as affected on an ARC request is also put
+on the neighbor acknowledgement list and asked; the acknowledgement shows on
+the neighbor's My items and dashboard, and in "View as a person" (read-only),
+never to an unrelated owner. Homes whose owners have no login are asked on
+the printed form and still count as asked."""
+
+import pytest
+from django.core import mail
+from django.urls import reverse
+
+from arc import services as arc
+from arc import signoffs
+from arc.models import ArcState, SignoffRequest, SignoffState
+from audit.models import AuditEvent
+from community import services as community
+from community.models import Person, Role
+from community.tests.factories import LotFactory, days_ago, make_member
+from core.policy import SYSTEM
+from core.scoping import system_access
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def w(settings):
+    settings.PORTAL_BASE_URL = "https://portal.example.com"
+    settings.SEED_DEMO_ALLOWED = True  # View as a person: test systems only
+    settings.DEPLOYMENT_STAGE = "poc"
+    lot, side_lot, far_lot, paper_lot, empty_lot, unrelated_lot = (LotFactory() for _ in range(6))
+    paper_person = community.record_person(display_name="Pat Paper", actor=SYSTEM)
+    community.record_ownership(
+        person=paper_person, lot=paper_lot, start_date=days_ago(400), actor=SYSTEM
+    )
+    return {
+        "lot": lot,
+        "far_lot": far_lot,
+        "paper_lot": paper_lot,
+        "empty_lot": empty_lot,
+        "owner": make_member(lots=[lot]),
+        "side_neighbor": make_member(lots=[side_lot]),
+        "far_owner": make_member(lots=[far_lot]),
+        "paper_person": paper_person,
+        "unrelated": make_member(lots=[unrelated_lot]),
+        "board": make_member(board=True),
+        "manager": make_member(roles=[Role.MANAGER]),
+        "side_lot": side_lot,
+    }
+
+
+def _in_review(w):
+    signoffs.set_neighbors(w["lot"], left=w["side_lot"], actor=w["board"])
+    req = arc.create_request(
+        lot=w["lot"], title="Rear deck", description="12 by 16 ft", actor=w["owner"]
+    )
+    with system_access("t"):
+        SignoffRequest.objects.filter(arc_request=req).update(state=SignoffState.APPROVED)
+    arc.ARC.apply(req, "submit", actor=w["owner"])
+    return arc.ARC.apply(req, "accept", actor=w["manager"])
+
+
+def _rows(req):
+    with system_access("t"):
+        return {s.lot_id: s for s in SignoffRequest.objects.filter(arc_request=req)}
+
+
+def _add(w, req, lots, actor=None, capture=None):
+    with capture(execute=True):
+        return arc.set_affected_lots(req, [w["side_lot"], *lots], actor=actor or w["manager"])
+
+
+def test_adding_an_affected_home_asks_it_and_keeps_the_review_going(
+    w, django_capture_on_commit_callbacks
+):
+    req = _in_review(w)
+    mail.outbox.clear()
+    asked = _add(
+        w,
+        req,
+        [w["far_lot"], w["paper_lot"], w["empty_lot"]],
+        capture=django_capture_on_commit_callbacks,
+    )
+    rows = _rows(req)
+    # Homes with owners are on the list; a home with nobody on the deed is not.
+    assert asked == 2 and w["empty_lot"].pk not in rows
+    far, paper = rows[w["far_lot"].pk], rows[w["paper_lot"].pk]
+    assert far.state == paper.state == SignoffState.PENDING
+    # Asked at once: an email with the signed-in link; the paper home is asked
+    # on the printed form but counts as asked (deadline, My items once signed in).
+    assert far.sent_at is not None and paper.sent_at is not None
+    (message,) = mail.outbox
+    assert message.to == [w["far_owner"].email]
+    assert reverse("signoff_detail", args=[far.pk]) in message.body
+    assert "12 by 16" not in message.body
+    req.refresh_from_db()
+    assert req.state == ArcState.IN_REVIEW  # never back to awaiting acknowledgements
+    event = AuditEvent.objects.filter(action="arc.affected_lots_set").latest("pk")
+    assert event.metadata["asked"] == 2
+    assert AuditEvent.objects.filter(action="arc.signoffs_sent").exists()
+    assert AuditEvent.objects.filter(action="arc.signoff_added").count() == 2
+
+
+def test_no_duplicates_when_saved_again(w, django_capture_on_commit_callbacks):
+    req = _in_review(w)
+    _add(w, req, [w["far_lot"]], capture=django_capture_on_commit_callbacks)
+    mail.outbox.clear()
+    again = _add(w, req, [w["far_lot"]], capture=django_capture_on_commit_callbacks)
+    assert again == 0 and not mail.outbox
+    with system_access("t"):
+        assert SignoffRequest.objects.filter(arc_request=req, lot=w["far_lot"]).count() == 1
+
+
+def test_a_plan_neighbor_the_board_removed_is_not_asked_again_on_a_resave(
+    w, django_capture_on_commit_callbacks
+):
+    req = _in_review(w)
+    with system_access("t"):
+        SignoffRequest.objects.filter(arc_request=req, lot=w["side_lot"]).update(
+            state=SignoffState.WITHDRAWN
+        )
+    assert _add(w, req, [], capture=django_capture_on_commit_callbacks) == 0
+    assert _rows(req)[w["side_lot"].pk].state == SignoffState.WITHDRAWN
+
+
+def test_removing_an_affected_home_keeps_its_acknowledgement(w, django_capture_on_commit_callbacks):
+    signoffs.set_neighbors(w["lot"], left=w["side_lot"], actor=w["board"])
+    req = arc.create_request(lot=w["lot"], title="Shed", description="8 by 10", actor=w["owner"])
+    with system_access("t"):
+        SignoffRequest.objects.filter(arc_request=req).update(state=SignoffState.APPROVED)
+    arc.ARC.apply(req, "submit", actor=w["owner"])  # submitted: removing is allowed
+    _add(w, req, [w["far_lot"]], capture=django_capture_on_commit_callbacks)
+    with django_capture_on_commit_callbacks(execute=True):
+        arc.set_affected_lots(req, [w["side_lot"]], actor=w["manager"])
+    assert _rows(req)[w["far_lot"].pk].state == SignoffState.PENDING
+
+
+def test_only_reviewers_who_may_change_affected_homes(w, django_capture_on_commit_callbacks):
+    from django.core.exceptions import PermissionDenied
+
+    req = _in_review(w)
+    with pytest.raises(PermissionDenied):
+        arc.set_affected_lots(req, [w["far_lot"]], actor=w["unrelated"])
+    assert w["far_lot"].pk not in _rows(req)
+
+
+def test_the_view_says_the_home_was_asked(client, w, django_capture_on_commit_callbacks):
+    req = _in_review(w)
+    client.force_login(w["manager"])
+    with django_capture_on_commit_callbacks(execute=True):
+        response = client.post(
+            reverse("arc_affected", args=[req.pk]),
+            {"lots": f"{w['side_lot'].label}; {w['far_lot'].label}"},
+            follow=True,
+        )
+    assert b"asked to acknowledge" in response.content
+    assert w["far_lot"].pk in _rows(req)
+
+
+# --- Who sees it ---------------------------------------------------------------------------
+
+
+def _ask_far(w, capture):
+    req = _in_review(w)
+    _add(w, req, [w["far_lot"], w["paper_lot"]], capture=capture)
+    return req, _rows(req)
+
+
+def test_the_neighbor_sees_it_on_my_items_and_the_dashboard(
+    client, w, django_capture_on_commit_callbacks
+):
+    _req, rows = _ask_far(w, django_capture_on_commit_callbacks)
+    link = reverse("signoff_detail", args=[rows[w["far_lot"].pk].pk])
+    client.force_login(w["far_owner"])
+    # An owner's My items are on the dashboard; the ARC page's "Asked of me" tab.
+    assert link.encode() in client.get(reverse("home")).content
+    assert link.encode() in client.get(reverse("signoffs_mine")).content
+    page = client.get(link)
+    assert page.status_code == 200 and b"Send my acknowledgement" in page.content
+
+
+def test_an_unrelated_owner_never_sees_it(client, w, django_capture_on_commit_callbacks):
+    _req, rows = _ask_far(w, django_capture_on_commit_callbacks)
+    signoff = rows[w["far_lot"].pk]
+    client.force_login(w["unrelated"])
+    assert b"Rear deck" not in client.get(reverse("home")).content
+    assert b"Rear deck" not in client.get(reverse("signoffs_mine")).content
+    assert client.get(reverse("signoff_detail", args=[signoff.pk])).status_code == 404
+
+
+def test_a_paper_neighbor_who_later_signs_in_sees_it(client, w, django_capture_on_commit_callbacks):
+    from community.tests.factories import UserFactory, enroll_totp
+
+    _req, rows = _ask_far(w, django_capture_on_commit_callbacks)
+    user = UserFactory()
+    enroll_totp(user)
+    community.link_login(w["paper_person"], user, actor=SYSTEM)
+    link = reverse("signoff_detail", args=[rows[w["paper_lot"].pk].pk])
+    client.force_login(user)
+    assert link.encode() in client.get(reverse("home")).content
+
+
+def _view_as(client, viewer, person):
+    client.force_login(viewer)
+    client.post(reverse("person_preview_start", args=[person.pk]))
+
+
+def test_view_as_the_neighbor_shows_it_read_only(client, w, django_capture_on_commit_callbacks):
+    _req, rows = _ask_far(w, django_capture_on_commit_callbacks)
+    for person, lot in (
+        (Person.objects.unscoped("t").get(user=w["far_owner"]), w["far_lot"]),
+        (w["paper_person"], w["paper_lot"]),  # no login: what they would see
+    ):
+        signoff = rows[lot.pk]
+        link = reverse("signoff_detail", args=[signoff.pk])
+        _view_as(client, w["board"], person)
+        assert link.encode() in client.get(reverse("home")).content
+        assert link.encode() in client.get(reverse("signoffs_mine")).content
+        page = client.get(link)
+        assert page.status_code == 200
+        assert b"Send my acknowledgement" not in page.content
+        assert b'data-testid="preview-answer"' in page.content
+        # Nothing can be sent as them.
+        response = client.post(link, {"position": "approved", "signer_name": "Someone"})
+        assert response.status_code == 403
+        signoff.refresh_from_db()
+        assert signoff.state == SignoffState.PENDING
+        client.post(reverse("owner_preview_stop"))
+
+
+def test_view_as_an_unrelated_owner_does_not_show_it(client, w, django_capture_on_commit_callbacks):
+    _req, rows = _ask_far(w, django_capture_on_commit_callbacks)
+    _view_as(client, w["board"], Person.objects.unscoped("t").get(user=w["unrelated"]))
+    assert b"Rear deck" not in client.get(reverse("home")).content
+    link = reverse("signoff_detail", args=[rows[w["far_lot"].pk].pk])
+    assert client.get(link).status_code == 404
