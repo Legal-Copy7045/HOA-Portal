@@ -51,7 +51,7 @@ def calendar(user, q):
             url=e.page_url,
             snippet=snippet(q, e.description, e.location),
             date=e.starts_at,
-            detail="Cancelled" if e.cancelled else "",
+            detail="Canceled" if e.cancelled else "",
         )
         for e in rows
     ]

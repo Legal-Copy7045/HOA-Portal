@@ -43,7 +43,7 @@ class Guide:
 GROUP_NOTES: dict[str, str] = {
     "Invitations": (
         "Not covered by the Act: how the portal invites owners to sign up. Invitations go to the "
-        "email on the owner's record (a printed letter, when switched on, to the postal address "
+        "email on the owner's record (a printed letter, when switched on, to the mailing address "
         "on the record); nobody is required to use the portal."
     ),
     "Releases": (
@@ -163,7 +163,7 @@ GROUP_NOTES: dict[str, str] = {
         f"policy and internal controls. The association keeps its financial records ({ACT} "
         "§ 5316), which include what supports payments to vendors. Federal tax rules (Form W-9, "
         "Form 1099) and Pennsylvania's Home Improvement Consumer Protection Act and Workers' "
-        "Compensation Act are summarised under What the law says; the tax preparer and counsel "
+        "Compensation Act are summarized under What the law says; the tax preparer and counsel "
         "should confirm them."
     ),
     "Owner requests": (
@@ -174,7 +174,7 @@ GROUP_NOTES: dict[str, str] = {
     "Renewals": (
         f"The Act requires the association to carry property insurance on the common "
         f"facilities and commercial general liability insurance, to the extent reasonably "
-        f"available, and to tell owners promptly if it cannot be obtained or is cancelled "
+        f"available, and to tell owners promptly if it cannot be obtained or is canceled "
         f"({ACT} § 5312). The Declaration often adds fidelity (crime) coverage and directors' "
         f"and officers' insurance. Reminder periods are a board decision."
     ),
@@ -318,13 +318,13 @@ GUIDES: dict[str, Guide] = {
     ),
     "arc.signoff_auto_confirm": Guide(
         BOARD,
-        "Not covered by the Act. Neighbor acknowledgements are information for the reviewers; the "
+        "Not covered by the Act. Neighbor acknowledgments are information for the reviewers; the "
         "decision stays with the committee under the Declaration.",
-        "Off: a person checks each acknowledgement read from a scanned form (Board resolution).",
+        "Off: a person checks each acknowledgment read from a scanned form (Board resolution).",
     ),
     "arc.signoff_respond_days": Guide(
         BOARD,
-        "Not covered by the Act. Neighbor acknowledgements inform the reviewers; the review "
+        "Not covered by the Act. Neighbor acknowledgments inform the reviewers; the review "
         "deadlines that bind the committee come from the Declaration.",
         "14 days to respond (Board resolution or ARC guidelines).",
     ),
@@ -340,7 +340,7 @@ GUIDES: dict[str, Guide] = {
     ),
     "arc.signoff_on_no_response": Guide(
         DECLARATION,
-        "Not covered by the Act. Neighbor acknowledgements inform the committee; unless the "
+        "Not covered by the Act. Neighbor acknowledgments inform the committee; unless the "
         "Declaration or the ARC guidelines require every neighbor's answer, a silent neighbor "
         "should not hold up the review deadlines.",
         "proceed (Board resolution); wait only where the Declaration or ARC guidelines say so.",
@@ -450,8 +450,8 @@ GUIDES["notices.electronic_consent_required"] = Guide(
     "Pennsylvania law generally permits notice by electronic means to an owner who has "
     f"consented to it (Uniform Planned Community Act, {ACT} Chapter 54, and the Nonprofit "
     "Corporation Law, 15 Pa.C.S.: have counsel confirm the provisions and the wording). "
-    "Without consent, notices go by post.",
-    "On: owners choose email or post at sign-up; Bylaws notice article, as confirmed by counsel.",
+    "Without consent, notices go by mail.",
+    "On: owners choose email or mail at sign-up; Bylaws notice article, as confirmed by counsel.",
 )
 
 GUIDES["payments.autopay_review_cents"] = Guide(
@@ -737,7 +737,7 @@ GUIDES["renewals.insurance_reminder_days"] = Guide(
     BOARD,
     f"The Act requires property insurance on the common facilities and general liability "
     f"insurance to the extent reasonably available, and prompt notice to owners if coverage "
-    f"cannot be obtained or is cancelled ({ACT} § 5312). It sets no reminder period.",
+    f"cannot be obtained or is canceled ({ACT} § 5312). It sets no reminder period.",
     "60 days: Board resolution 2027-02 (insurance renewals).",
 )
 
@@ -1309,7 +1309,7 @@ GUIDES["invitations.board_nudge_days"] = Guide(
 )
 GUIDES["invitations.letter_days"] = Guide(
     BOARD,
-    "Not covered by the Act. A letter goes to the postal address on the owner's record, the "
+    "Not covered by the Act. A letter goes to the mailing address on the owner's record, the "
     "address official notices use.",
     "30 days: Board roll-out plan, November 2026.",
 )

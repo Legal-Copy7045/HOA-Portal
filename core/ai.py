@@ -125,7 +125,7 @@ PROMPT = (
     "has a reference like SO-12. For every block that has been signed, return: reference, "
     "signer_name (as printed), signed_on (YYYY-MM-DD if a date is written, else empty), "
     "confidence (0-100, how sure you are that the block is signed and of the name), and "
-    "objection_marked (true only if the block has an 'I object' box ticked, as on older "
+    "objection_marked (true only if the block has an 'I object' box checked, as on older "
     "forms, or the neighbor has written that they object; else false). Skip blocks left "
     "blank. Expected blocks: {expected}"
 )

@@ -9,7 +9,7 @@
     <dl class="facts">
       <dt>Asked</dt><dd>{{ started }}</dd>
       <dt>Can be finished from</dt><dd>{{ ready }}{% if row.shortened %} (shortened by two board members; the full {{ row.wait_hours }}-hour wait would have ended {{ original_ready }}){% else %} (a {{ row.wait_hours }}-hour wait){% endif %}</dd>
-      <dt>Status</dt><dd>{% if row.status == "waiting" %}Waiting{% elif row.status == "ready" %}Ready to finish{% elif row.status == "completed" %}Completed; changes locked until {{ lock_until }}{% elif row.status == "cancelled" %}Cancelled{% else %}Expired{% endif %}</dd>
+      <dt>Status</dt><dd>{% if row.status == "waiting" %}Waiting{% elif row.status == "ready" %}Ready to finish{% elif row.status == "completed" %}Completed; changes locked until {{ lock_until }}{% elif row.status == "cancelled" %}Canceled{% else %}Expired{% endif %}</dd>
     </dl>
     <p class="small muted">The person lost their phone or passkey and their recovery codes. They, every email address on file and their text number (if they get texts) were told. If this looks wrong, for example they say they didn't ask, cancel it and talk to them.</p>
     {% if row.is_open %}

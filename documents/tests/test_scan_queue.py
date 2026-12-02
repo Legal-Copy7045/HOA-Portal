@@ -245,14 +245,14 @@ def test_the_sweep_runs_every_ten_minutes():
 def test_waiting_list_reads_in_plain_words(clamd):
     _aged_version(20)
     _attachment()  # owner request photo, unreachable (old row: no reason kept)
-    _attachment("arc.arcrequest", detail=scanning.TIMEOUT, label="Signed acknowledgement form")
+    _attachment("arc.arcrequest", detail=scanning.TIMEOUT, label="Signed acknowledgment form")
     _attachment("compliance.violation", result=ScanResult.UNSCANNED)
     _attachment("arc.arcrequest", result=ScanResult.CLEAN)  # not waiting
     files = scan_queue.waiting_files()
     assert [f.area for f in files] == [
         "Document library",
         "Owner request photo",
-        "ARC neighbor acknowledgement form",
+        "ARC neighbor acknowledgment form",
         "Violation photo",
     ]
     doc, photo, form, violation = files

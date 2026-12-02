@@ -213,7 +213,7 @@ def _clean_value(item: dict, raw) -> object:
         return lines
     value = " ".join(str(raw or "").split())
     if not value:
-        raise LetterError(f"{item['label']}: enter a value, or tick Leave out.")
+        raise LetterError(f"{item['label']}: enter a value, or check Leave out.")
     if len(value) > letter_facts.MAX_VALUE:
         raise LetterError(f"{item['label']}: at most {letter_facts.MAX_VALUE} characters.")
     return value

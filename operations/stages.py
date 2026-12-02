@@ -66,7 +66,7 @@ CAPITAL_PROJECT = track(
         stage("In progress", ProjectState.IN_PROGRESS, who="The board or manager: complete it"),
         stage("Completed", ProjectState.COMPLETED),
     ],
-    [outcome("Cancelled", ProjectState.CANCELLED)],
+    [outcome("Canceled", ProjectState.CANCELLED)],
     visited=lambda project: _event_states(project.events.all()) if project.pk else None,
 )
 
@@ -83,6 +83,6 @@ ONBOARDING_ROUND = track(
         stage("Board review", RoundStatus.SUBMITTED, who="The board: approve, return or decline"),
         stage("Approved", RoundStatus.APPROVED),
     ],
-    [outcome("Declined", RoundStatus.DECLINED), outcome("Cancelled", RoundStatus.CANCELLED)],
+    [outcome("Declined", RoundStatus.DECLINED), outcome("Canceled", RoundStatus.CANCELLED)],
     state=lambda r: r.status,
 )

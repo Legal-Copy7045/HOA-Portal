@@ -147,7 +147,7 @@ def setup_may_end() -> tuple[bool, str]:
     if st["state"] in ("current", "stale", "deferred"):
         return True, ""
     return False, (
-        "Save your recovery kit first (Server tasks, Recovery kit), or tick “I'll do this "
+        "Save your recovery kit first (Server tasks, Recovery kit), or check “I'll do this "
         "later”: System status then keeps reminding until a kit is saved."
     )
 

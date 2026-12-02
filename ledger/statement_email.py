@@ -162,7 +162,7 @@ def _body(account, *, year, month, term, owed, line, may_pay, pay_url) -> str:
         "Your statement is attached (PDF).",
         "",
         f'You get this email because "Email me a statement when the monthly {v["term"]} is '
-        'charged" is ticked on My profile. To stop these emails, untick it there:',
+        'charged" is checked on My profile. To stop these emails, uncheck it there:',
         base + reverse("my_profile"),
         "",
         f"-- \n{settings.SITE_NAME}",

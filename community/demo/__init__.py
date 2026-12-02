@@ -69,7 +69,7 @@ DATASETS = [
         "Blank (empty portal)",
         "Nothing at all: no homes, no owners, no board, no documents, no history; only the "
         "real logins this portal keeps (yours and the other non-demo logins). Settings at "
-        "their defaults, to start with the setup wizard and the register import (tick the "
+        "their defaults, to start with the setup wizard and the register import (check the "
         "box to get a board seat for them).",
         "community.demo.blank",
         has_homes=False,

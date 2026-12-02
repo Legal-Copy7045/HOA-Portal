@@ -152,7 +152,7 @@ def _clean_text(value: str, what: str, limit: int) -> str:
         raise ShortenError(f"Keep {what} under {limit} characters.")
     if _NUMBER_RUN.search(value):
         raise ShortenError(
-            f"Leave numbers out of {what}: never an ID, licence, account or phone number."
+            f"Leave numbers out of {what}: never an ID, license, account or phone number."
         )
     return value
 

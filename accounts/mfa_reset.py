@@ -165,7 +165,7 @@ def cancel_reset(reset: MfaReset, *, actor, request=None) -> MfaReset:
     with transaction.atomic(), system_access("mfa reset"):
         reset = MfaReset.objects.select_for_update().get(pk=reset.pk)
         if reset.status != "awaiting_approval":
-            raise MfaResetError("Only a reset waiting for approval can be cancelled.")
+            raise MfaResetError("Only a reset waiting for approval can be canceled.")
         reset.cancelled_at = timezone.now()
         reset.cancelled_by = actor
         reset.save(update_fields=["cancelled_at", "cancelled_by"])

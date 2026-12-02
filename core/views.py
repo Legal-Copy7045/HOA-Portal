@@ -321,7 +321,7 @@ def _update_action(request, action, review=None):
                 status.scheduled_for = None
                 status.state_changed_at = timezone.now()
                 status.save(update_fields=["state", "scheduled_for", "state_changed_at"])
-                messages.success(request, "Tonight's update is cancelled.")
+                messages.success(request, "Tonight's update is canceled.")
             else:
                 messages.info(request, "No update is scheduled.")
         elif status.state in ("requested", "running"):
@@ -404,7 +404,7 @@ def system_update_review(request):
             return redirect("system_update_review")
         if request.POST.get("confirm_notes") != "yes":
             error = (
-                "Tick the box to say you have read the release notes, then choose when to install."
+                "Check the box to say you have read the release notes, then choose when to install."
             )
         elif request.POST.get("latest_version", "") != rev.latest:
             error = "A newer version was found while you were reading. Read the notes below again."

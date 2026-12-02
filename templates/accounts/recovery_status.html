@@ -16,7 +16,7 @@
   {% if locked_until %}<p class="small muted">Your sign-in was recently recovered, so voting, proxies, contact details, notice and text choices, automatic payments and account change requests are locked until {{ locked_until|date:"l, F j \a\t g:i A" }}.</p>{% endif %}
   {% if past %}
     <h2>Recent requests</h2>
-    <ul class="small">{% for r in past %}<li>{{ r.started_at|date:"M j, Y g:i A" }}: {% if r.status == "cancelled" %}cancelled{% elif r.status == "completed" %}completed{% elif r.status == "expired" %}expired{% else %}waiting{% endif %}</li>{% endfor %}</ul>
+    <ul class="small">{% for r in past %}<li>{{ r.started_at|date:"M j, Y g:i A" }}: {% if r.status == "cancelled" %}canceled{% elif r.status == "completed" %}completed{% elif r.status == "expired" %}expired{% else %}waiting{% endif %}</li>{% endfor %}</ul>
   {% endif %}
   <p class="small muted">If you didn't ask for a recovery, also tell the board. <a href="{% url 'mfa_index' %}">Sign-in and security</a></p>
 {% endblock %}

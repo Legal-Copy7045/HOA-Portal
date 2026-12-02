@@ -287,7 +287,7 @@ def test_board_menu_has_every_section_and_no_retired_entries(client, board):
         "Urgent texts",
         "Onboarding",
         "Roster",
-        "Neighbor acknowledgements",
+        "Neighbor acknowledgments",
         "Lots",
         "Budget",
     ):

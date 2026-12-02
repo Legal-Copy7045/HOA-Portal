@@ -1100,7 +1100,7 @@ def reconcile(
             and po_ids <= set(payouts)
             and ck_ids <= set(checks)
         ):
-            raise AccountingError("Some ticked items are not open on this date.")
+            raise AccountingError("Some checked items are not open on this date.")
         outstanding_dep, outstanding_pay = _outstanding(
             open_items, dep_ids, pay_ids, ret_ids, po_ids, ck_ids
         )

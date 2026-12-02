@@ -4,7 +4,7 @@
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'accounting' %}">Accounting</a> / Bank feed</div>
-  <div class="page-head"><div><h1>Bank feed</h1><p class="subtitle">Lines from the association's bank, from its bank connections (SimpleFIN Bridge, Stripe financial accounts) or from statement files, matched to the deposits and vendor payments in the books. Every source is reconciled the same way. Confirmed matches are ticked for you when you reconcile a statement. Nothing here posts to owner accounts.</p></div>
+  <div class="page-head"><div><h1>Bank feed</h1><p class="subtitle">Lines from the association's bank, from its bank connections (SimpleFIN Bridge, Stripe financial accounts) or from statement files, matched to the deposits and vendor payments in the books. Every source is reconciled the same way. Confirmed matches are checked for you when you reconcile a statement. Nothing here posts to owner accounts.</p></div>
     {% if can_connect %}<div class="actions">{% if simplefin_ready %}<a class="btn" href="{% url 'bank_connect' %}">{% icon "key" %} Bank connections</a>{% else %}<span class="small muted">A bank feed needs a bank connection and its key, entered by a sysadmin on System status, Keys and connections. Until then, import statement files below.</span>{% endif %}</div>{% endif %}</div>
 
   <div class="split">

@@ -149,7 +149,7 @@ def account_recovery_status(request):
             except recovery.RecoveryError as exc:
                 messages.error(request, str(exc))
             else:
-                messages.success(request, "Cancelled. Nothing was changed on your account.")
+                messages.success(request, "Canceled. Nothing was changed on your account.")
         return redirect("account_recovery_status")
     return render(
         request,
@@ -178,7 +178,7 @@ def recovery_board(request, pk):
         except recovery.RecoveryError as exc:
             messages.error(request, str(exc))
         else:
-            messages.success(request, "Recovery cancelled. The person was told by email.")
+            messages.success(request, "Recovery canceled. The person was told by email.")
         return redirect("recovery_board", pk=row.pk)
     from accounts import recovery_shorten as shorten
     from community.services import person_and_homes
@@ -219,8 +219,8 @@ class ShortenForm(forms.Form):
     identity_note = forms.CharField(
         label="What you checked",
         max_length=200,
-        help_text="For example: 'met at the clubhouse, driver's licence photo matched'. No ID, "
-        "licence or phone numbers.",
+        help_text="For example: 'met at the clubhouse, driver's license photo matched'. No ID, "
+        "license or phone numbers.",
     )
     reason = forms.CharField(
         label="Why the wait should be shorter",

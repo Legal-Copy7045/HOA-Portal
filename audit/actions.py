@@ -106,7 +106,7 @@ _SPECS = [
         "hold_id",
         "wait_hours",
     ),
-    _spec("mfa.new_method_cancelled", "New passkey or app cancelled", "type", "hold_id"),
+    _spec("mfa.new_method_cancelled", "New passkey or app canceled", "type", "hold_id"),
     _spec(
         "mfa.new_method_confirmed",
         "New passkey or app confirmed by a second board member",
@@ -149,7 +149,7 @@ _SPECS = [
     ),
     _spec(
         "account_recovery.cancelled",
-        "Account recovery cancelled",
+        "Account recovery canceled",
         "recovery_id",
         "user_id",
         "by",
@@ -314,7 +314,7 @@ _SPECS = [
     ),
     _spec(
         "contact.mailing_address_recorded",
-        "A board member recorded a person's mailing address for post (person page, or a "
+        "A board member recorded a person's mailing address (person page, or a "
         "leaving owner's forwarding address from Transfer to new owner)",
         "person_id",
         "via",
@@ -376,7 +376,7 @@ _SPECS = [
     _spec("role.sysadmin_declined", "Sysadmin nomination declined or withdrawn", "person_id"),
     _spec("mfa_reset.started", "Sign-in reset started", "user_id", "verification_method"),
     _spec("mfa_reset.approved", "Sign-in reset approved", "user_id"),
-    _spec("mfa_reset.cancelled", "Sign-in reset cancelled", "user_id"),
+    _spec("mfa_reset.cancelled", "Sign-in reset canceled", "user_id"),
     _spec("mfa_reset.code_redeemed", "Enrollment code used", "user_id"),
     _spec("mfa_reset.code_failed", "Wrong enrollment code entered", "user_id", "attempts"),
     # sysadmin visibility (D9)
@@ -534,7 +534,7 @@ _SPECS = [
         "number",
         "channel",
     ),
-    _spec("arc.signoffs_lapsed", "Acknowledgement deadline passed", "request_id", "no_response"),
+    _spec("arc.signoffs_lapsed", "Acknowledgment deadline passed", "request_id", "no_response"),
     _spec("arc.scan_reading_requested", "Signed form sent for reading"),
     _spec("arc.scan_reading_done", "Signed form read", "proposals", "automatic"),
     _spec("election.created", "Election created", "seats", "close_set"),
@@ -774,7 +774,7 @@ _SPECS = [
         "notes_available",
         "notes_confirmed",
     ),
-    _spec("system.cancel_schedule", "Scheduled portal update cancelled"),
+    _spec("system.cancel_schedule", "Scheduled portal update canceled"),
     _spec("backup.files_exported", "File store exported (backup)", "count"),
     _spec("backup.files_imported", "File store imported (restore)", "count", "overwrite"),
     _spec("feature.switched", "Feature switched on or off", "feature", "enabled", "people"),
@@ -811,7 +811,7 @@ _SPECS = [
     _spec("preview.owner_stopped", "Preview as owner ended", "lot_id", "person_id"),
     _spec("announcement.published", "Announcement published", "audience", "urgent", "expires"),
     _spec("event.created", "Calendar event created", "audience"),
-    _spec("event.cancelled", "Calendar event cancelled"),
+    _spec("event.cancelled", "Calendar event canceled"),
     _spec("task.created", "Board task created"),
     _spec("task.closed", "Board task closed", "status"),
     _spec("document.created", "Document created", "visibility", "category"),
@@ -892,7 +892,7 @@ _SPECS = [
         "outcome",
     ),
     _spec("mailpiece.checked", "Letter with no USPS scan checked", "mailing_id"),
-    _spec("meeting.status_changed", "Meeting held or cancelled", "status"),
+    _spec("meeting.status_changed", "Meeting held or canceled", "status"),
     _spec("meeting.minutes_attached", "Minutes attached to meeting", "document_id"),
     _spec("meeting.attendance", "Attendance recorded", "person_id", "present"),
     _spec("resolution.recorded", "Resolution or policy recorded", "number", "kind", "supersedes"),
@@ -1061,7 +1061,7 @@ _SPECS = [
     _spec("reservation.requested", "Common area booking requested", "area_id", "lot_id", "state"),
     _spec("reservation.approved", "Common area booking confirmed", "area_id", "lot_id"),
     _spec("reservation.declined", "Common area booking declined", "area_id", "lot_id"),
-    _spec("reservation.cancelled", "Common area booking cancelled", "area_id", "lot_id", "by"),
+    _spec("reservation.cancelled", "Common area booking canceled", "area_id", "lot_id", "by"),
     # Community vendor reviews (D140). Ids and counts only: never a name, a review's words,
     # a reason or a reporter.
     _spec(
@@ -1420,7 +1420,7 @@ _SPECS = [
     ),
     _spec(
         "payments.autopay_cancelled",
-        "Automatic payments cancelled",
+        "Automatic payments canceled",
         "lot_id",
         "account_id",
         "code",
@@ -1634,7 +1634,7 @@ _SPECS = [
         "waits_for_board",
     ),
     # Server set-up from the browser (D136): kinds and decisions only, never a value.
-    _spec("system.task_decided", "Server task approved, refused or cancelled", "kind", "decision"),
+    _spec("system.task_decided", "Server task approved, refused or canceled", "kind", "decision"),
     _spec("system.task_input_given", "Value handed to the server agent (sealed)", "kind", "typed"),
     _spec(
         "system.push_keys_made",
@@ -1711,7 +1711,7 @@ _SPECS = [
     ),
     _spec(
         "system.credential_decided",
-        "Service key change decided by the board or cancelled",
+        "Service key change decided by the board or canceled",
         "service",
         "change_id",
         "decision",
@@ -1841,7 +1841,7 @@ _SPECS = [
         "approvals_needed",
     ),
     _spec("delayed.agreed", "Delayed action agreed by a second board member", "kind", "delayed_id"),
-    _spec("delayed.cancelled", "Delayed action cancelled", "kind", "delayed_id"),
+    _spec("delayed.cancelled", "Delayed action canceled", "kind", "delayed_id"),
     _spec(
         "delayed.applied",
         "Delayed action took effect",
@@ -1913,7 +1913,7 @@ _SPECS = [
     _spec("esign.signed", "Document signed", "envelope_id", "slot_id", "method"),
     _spec("esign.declined", "Signature declined", "envelope_id", "slot_id"),
     _spec("esign.signer_replaced", "Signer replaced", "envelope_id", "slot_id", "replaced_slot_id"),
-    _spec("esign.cancelled", "Signature request cancelled", "envelope_id"),
+    _spec("esign.cancelled", "Signature request canceled", "envelope_id"),
     _spec("esign.reminded", "Signature reminder sent", "envelope_id", "signers"),
     _spec(
         "esign.completed",
@@ -1924,7 +1924,7 @@ _SPECS = [
         "sealed",
     ),
     _spec("esign.document_opened", "Document to sign opened", "envelope_id", "which"),
-    _spec("esign.standing_changed", "Standing acknowledgement changed", "standing_id", "active"),
+    _spec("esign.standing_changed", "Standing acknowledgment changed", "standing_id", "active"),
     _spec("esign.verified", "Signed document checked", "outcome", "envelope_id"),
     _spec("esign.seal_certificate_saved", "Document seal certificate saved", "change_id", "source"),
     # The test box and the masked production copy (D132). Ids, stamps and

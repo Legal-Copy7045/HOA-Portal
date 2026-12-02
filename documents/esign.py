@@ -92,7 +92,7 @@ STATUS_WORDS = {
     OPEN: "Waiting for signatures",
     DECLINED: "Declined by a signer",
     COMPLETED: "Completed",
-    CANCELLED: "Cancelled",
+    CANCELLED: "Canceled",
 }
 SIGNED, READY, WAITING, CLOSED = "signed", "ready", "waiting", "closed"
 SLOT_WORDS = {
@@ -655,7 +655,7 @@ def sign(
                 "or ask the board for a paper copy to sign."
             )
     if not consent:
-        raise EsignError("Tick that you have read the document and agree to sign electronically.")
+        raise EsignError("Check that you have read the document and agree to sign electronically.")
     typed = " ".join((typed_name or "").split())[:150]
     if not typed or _norm(typed) != _norm(slot.person.display_name):
         raise EsignError(
@@ -830,7 +830,7 @@ def cancel(envelope: SignatureEnvelope, *, actor, reason: str, request=None) -> 
     policy.require(actor, "esign.send")
     reason = " ".join((reason or "").split())[:500]
     if not reason:
-        raise EsignError("Say why the envelope is cancelled.")
+        raise EsignError("Say why the envelope is canceled.")
     with transaction.atomic():
         envelope = _locked(envelope)
         st = _open_for_change(envelope)
@@ -851,7 +851,7 @@ def cancel(envelope: SignatureEnvelope, *, actor, reason: str, request=None) -> 
         transaction.on_commit(
             lambda: _mail(
                 waiting,
-                f"Signing cancelled: {_quoted(envelope)} (nothing to sign)",
+                f"Signing canceled: {_quoted(envelope)} (nothing to sign)",
                 "documents/esign/email_cancelled.txt",
                 {"envelope": envelope},
             )
@@ -928,7 +928,7 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
     if SignatureEnvelope.objects.filter(supersedes=envelope).exists():
         raise EsignError("A newer version was already sent.")
     if st.status == CANCELLED:
-        raise EsignError("This envelope was cancelled: send the document again instead.")
+        raise EsignError("This envelope was canceled: send the document again instead.")
     if file is None or (file.name or "").lower().rsplit(".", 1)[-1] != "pdf":
         raise EsignError("Upload the changed document as a PDF.")
     signers = [

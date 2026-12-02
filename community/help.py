@@ -368,7 +368,7 @@ def _paying(request=None) -> list[Section]:
         term_text(
             "When the month's {term} is posted, owners and the contacts who can see the "
             "account get a statement email with the amount due and the statement as a PDF. "
-            "Untick it on My profile if you would rather not. My account always has your "
+            "Uncheck it on My profile if you would rather not. My account always has your "
             "statement and every charge and payment."
         )
     )
@@ -382,7 +382,7 @@ def _paying(request=None) -> list[Section]:
         "own; nothing after the sale is charged to yours."
     )
     selling.items += [
-        "You are told by email if you chose email for official notices, otherwise by post.",
+        "You are told by email if you chose email for official notices, otherwise by mail.",
         "With a portal login you can still sign in afterwards: My history shows your "
         "statements and requests from your time as an owner, read only, and your final "
         "statement to download.",
@@ -403,10 +403,10 @@ def _arc(request=None) -> list[Section]:
     neighbors, neighbors_cite = _rule("arc.signoff_respond_days")
     intro = Section("When you need approval")
     intro.paras.append(
-        "Most changes to the outside of a home (fences, sheds, decks, paint colours, solar "
+        "Most changes to the outside of a home (fences, sheds, decks, paint colors, solar "
         "panels, trees and the like) need the Architectural Review Committee's approval "
         "before work starts. Each kind of project lists what to include: plans, photos, "
-        "colours or a contractor's quote."
+        "colors or a contractor's quote."
     )
     steps = Section("The steps, and what you do at each")
     steps.items.append(
@@ -420,7 +420,7 @@ def _arc(request=None) -> list[Section]:
     if neighbors:
         neighbor_line += f", within {_days(neighbors)}{neighbors_cite}"
     steps.items.append(
-        neighbor_line + ". An acknowledgement never decides the request; the review starts by "
+        neighbor_line + ". An acknowledgment never decides the request; the review starts by "
         "itself once none are waiting."
     )
     steps.items.append(
@@ -469,7 +469,7 @@ def _violations(request=None) -> list[Section]:
     notice.paras.append(
         "If something at a home seems to break the covenants or rules, the board sends the "
         "owners a notice saying what it is and which rule it is under. It appears on My "
-        "violations and, if you chose it, by email or post."
+        "violations and, if you chose it, by email or mail."
     )
     fix = Section("Fixing it")
     if cure:
@@ -934,7 +934,7 @@ PAGE_DESCRIPTIONS = {
     "tasks": "The board's own to-do list and recurring deadlines.",
     "people": "Everyone in the community register, with their roles.",
     "lot_list": "Every home and its owners; sign-ups.",
-    "paper_mail": "Official notices by post for owners who get paper.",
+    "paper_mail": "Official notices by mail for owners who get paper.",
     "work_orders": "Maintenance jobs for vendors.",
     # D145: the work sections' overviews.
     "association_hub": "Every Association page, with what waits on you in each.",

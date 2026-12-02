@@ -653,7 +653,7 @@ def arc_affected(request, pk):
             messages.success(
                 request,
                 f"Affected homes recorded. {asked} home{'' if asked == 1 else 's'} "
-                "added to the neighbor acknowledgements"
+                "added to the neighbor acknowledgments"
                 + (" and asked to acknowledge." if req.state != "draft" else "."),
             )
         else:

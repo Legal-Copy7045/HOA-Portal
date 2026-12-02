@@ -81,7 +81,7 @@ WHY = {
     "Collections": "An owner's overdue account needs the next step.",
     "Vendors": "A vendor cannot be paid or used until this is done.",
     "Renewals": "A contract, license or policy is coming up for renewal.",
-    "Paper mail": "An official notice must still reach an owner by post.",
+    "Paper mail": "An official notice must still reach an owner by mail.",
     "Signatures": "A document waits for your signature.",
     "Voting": "A vote is open and your ballot is not in yet.",
     "Setup": "Something in the association's setup needs a decision.",

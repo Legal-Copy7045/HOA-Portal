@@ -32,7 +32,7 @@ OWNER_MEETING_KINDS = (MeetingKind.ANNUAL, MeetingKind.SPECIAL)
 class MeetingStatus(models.TextChoices):
     SCHEDULED = "scheduled", "Scheduled"
     HELD = "held", "Held"
-    CANCELLED = "cancelled", "Cancelled"
+    CANCELLED = "cancelled", "Canceled"
 
 
 # How long a meeting without an end time is assumed to last (D49).
@@ -96,7 +96,7 @@ class Meeting(models.Model):
         return self.title
 
     def delete(self, *args, **kwargs):
-        raise PermissionError("Meetings are cancelled, not deleted.")
+        raise PermissionError("Meetings are canceled, not deleted.")
 
     @property
     def ends_at_or_default(self):

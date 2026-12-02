@@ -691,7 +691,7 @@ def add_contact_method(
     by_staff = _refuse_staff_change_without_fresh(actor, person.pk, request)
     value = (value or "").strip()
     if kind == ContactMethodKind.ADDRESS:
-        raise CommunityError("Mailing addresses go in the Mailing address for post section.")
+        raise CommunityError("Mailing addresses go in the Mailing address section.")
     if kind not in ContactMethodKind.values or not value or len(value) > 300:
         raise CommunityError("Choose a kind and enter the details.")
     if kind == ContactMethodKind.EMAIL:
@@ -706,7 +706,7 @@ def add_contact_method(
     else:
         value = _valid_phone(value)
         if phone_type not in PhoneType.values and not (actor is SYSTEM and not phone_type):
-            raise CommunityError("Choose Mobile, Home or Work.")
+            raise CommunityError("Choose Cell, Home or Work.")
         notices = False
     with transaction.atomic(), system_access("add contact method"):
         if ContactMethod.objects.filter(person=person).count() >= 10:
@@ -859,7 +859,7 @@ STAFF_CHANGE_WORDS = {
     (ContactMethodKind.PHONE, "added"): "a phone number was added to your record",
     (ContactMethodKind.PHONE, "removed"): "a phone number was removed from your record",
     ("name", "changed"): "your name on the association's records was changed",
-    (ContactMethodKind.ADDRESS, "changed"): "your mailing address for post was changed",
+    (ContactMethodKind.ADDRESS, "changed"): "your mailing address was changed",
 }
 
 
@@ -1335,9 +1335,9 @@ def _address_change_letter(person, lot, address: str, *, actor, request) -> int 
         mailing = papermail.create_mailing(
             actor=actor,
             defaults=papermail.source_defaults(),
-            subject="Your mailing address for post was changed",
+            subject="Your mailing address was changed",
             body=(
-                f"On {when}, your mailing address for post with the association was changed by "
+                f"On {when}, your mailing address with the association was changed by "
                 f"{by} for the association.\n\n"
                 "If you asked for this, there is nothing to do.\n\n"
                 f"If you didn't, please contact {contact} right away."
@@ -2531,7 +2531,7 @@ def _added_person_email(email: str, no_login: bool) -> str:
             raise CommunityError("Enter a valid email address.") from exc
     elif not no_login:
         raise CommunityError(
-            "Enter their email: they sign in with it. If they don't use email, tick"
+            "Enter their email: they sign in with it. If they don't use email, check"
             ' "They don\'t use email".'
         )
     return email

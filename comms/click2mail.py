@@ -146,7 +146,7 @@ STATUS_WORDS = {
     SUBMITTED: "Submitted, waiting to print",
     PRINTING: "Printing",
     MAILED: "Handed to USPS",
-    CANCELLED: "Cancelled",
+    CANCELLED: "Canceled",
     ENTERED: "Scanned by USPS",
     OUT_FOR_DELIVERY: "Out for delivery",
     DELIVERED: "Delivered",

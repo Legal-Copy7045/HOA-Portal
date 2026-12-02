@@ -11,7 +11,7 @@
     {% if is_owner and consent %}
       <p>{% icon "check-circle" %} You already get official notices by email, at {{ user.email }}{% if emails %} and any address below marked for notices{% endif %}. Nothing more to do. Some letters, such as collection notices, are always mailed as well.</p>
     {% elif is_owner %}
-      <p>You came here from a letter we mailed you. If you choose email, official notices (meeting and budget notices, and other notices the governing documents or Pennsylvania law require) come to <strong>{{ user.email }}</strong> instead of by post. It saves the association postage and printing.</p>
+      <p>You came here from a letter we mailed you. If you choose email, official notices (meeting and budget notices, and other notices the governing documents or Pennsylvania law require) come to <strong>{{ user.email }}</strong> instead of by mail. It saves the association postage and printing.</p>
       <p class="small muted">This is your consent to get official notices by email. You can switch back to post here at any time, and a paper copy is always available on request. Some letters, such as collection notices, are always mailed as well.</p>
       <form method="post" action="{% url 'my_profile' %}#notices">{% csrf_token %}<input type="hidden" name="section" value="notices"><input type="hidden" name="choice" value="email">
         <div class="form-actions"><button type="submit">{{ yes_label }}</button></div>
@@ -37,7 +37,7 @@
             <p class="small">{{ notice_text.0 }} They include:</p>
             <ul class="small">{% for k in notice_kinds %}<li>{{ k }}</li>{% endfor %}</ul>
             <p class="small muted">{{ notice_text.1 }} {{ notice_text.2 }}</p>
-            {% if answered %}<p class="small"><span class="badge {% if consent %}tone-success{% else %}tone-neutral{% endif %}">{% if consent %}By email{% else %}By post{% endif %}</span> Chosen {{ profile.consent_changed_at|date:"M j, Y" }}.</p>{% else %}<div class="alert warning">{% icon "alert" %}<span>You haven't chosen yet. Until you do, notices come by post.</span></div>{% endif %}
+            {% if answered %}<p class="small"><span class="badge {% if consent %}tone-success{% else %}tone-neutral{% endif %}">{% if consent %}By email{% else %}By mail{% endif %}</span> Chosen {{ profile.consent_changed_at|date:"M j, Y" }}.</p>{% else %}<div class="alert warning">{% icon "alert" %}<span>You haven't chosen yet. Until you do, notices come by mail.</span></div>{% endif %}
             <form method="post" action="{% url 'my_profile' %}#notices">{% csrf_token %}<input type="hidden" name="section" value="notices">
               <fieldset class="choices"><legend class="sr-only">How to get official notices</legend>
                 <label class="choice"><input type="radio" name="choice" value="email"{% if answered and consent %} checked{% endif %} required> {{ yes_label }}</label>
@@ -58,7 +58,7 @@
           <div class="field"><span class="field-label">Sign-in email</span><div>{{ user.email }}</div><div class="help">You sign in with this. To change your sign-in email, ask the board.</div></div>
           {% if emails %}<ul class="list">{% for m in emails %}<li><div class="grow"><div class="title">{{ m.value }}</div>{% if m.label %}<div class="small muted">{{ m.label }}</div>{% endif %}
               {% if is_owner %}{% if consent %}<form method="post" action="{% url 'contact_method_notices' m.pk %}" class="inline-form">{% csrf_token %}<label class="small"><input type="checkbox" name="notices"{% if m.notices %} checked{% endif %}> Also send official notices here</label><button type="submit" class="secondary small">Save</button></form>
-              {% else %}<div class="small muted">Official notices come by post. Choose email above to send them here too.</div>{% endif %}{% endif %}</div>
+              {% else %}<div class="small muted">Official notices come by mail. Choose email above to send them here too.</div>{% endif %}{% endif %}</div>
             <form method="post" action="{% url 'contact_method_remove' m.pk %}">{% csrf_token %}<button type="submit" class="danger small">Remove</button></form></li>{% endfor %}</ul>{% endif %}
           {% with form=forms.email_add %}
           <details class="panel"{% if form.is_bound %} open{% endif %}><summary>Add another email</summary><div class="panel-body">
@@ -96,8 +96,8 @@
 
         {# 4. Mailing address for post #}
         <div class="reach-section" id="mailing">
-          <h3>Mailing address for post</h3>
-          <p class="small muted">Where paper notices and letters go{% if consent %} (if any are ever sent by post){% endif %}.</p>
+          <h3>Mailing address</h3>
+          <p class="small muted">Where paper notices and letters go{% if consent %} (if any are ever sent by mail){% endif %}.</p>
           {% if post_address %}<p class="small">Post goes to: <strong>{{ post_address|linebreaksbr }}</strong></p>{% endif %}
           {% if address_check %}<div class="alert warning">{% icon "alert" %}<div><strong>Address on file (please check)</strong><div class="small">{{ old_address|linebreaksbr }}</div><div class="small">This was typed in before addresses had separate fields. Please choose below and save, so letters reach you.</div></div></div>{% endif %}
           {% if old_methods %}<ul class="list">{% for m in old_methods %}<li><div class="grow"><div class="title">Address on file (please check)</div><div class="small muted">{{ m.value }}</div></div><form method="post" action="{% url 'contact_method_remove' m.pk %}">{% csrf_token %}<button type="submit" class="danger small">Remove</button></form></li>{% endfor %}</ul>{% endif %}

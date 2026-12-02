@@ -20,11 +20,11 @@
     {% empty %}<tr><td colspan="4">{% include "partials/empty.html" with icon="pencil" title="Nothing waiting for signatures" %}</td></tr>{% endfor %}</tbody>
   </table></div></div>
 
-  {% if ended %}<details class="panel"><summary>Completed and cancelled ({{ ended|length }})</summary><div class="panel-body"><ul class="list">
+  {% if ended %}<details class="panel"><summary>Completed and canceled ({{ ended|length }})</summary><div class="panel-body"><ul class="list">
     {% for r in ended %}<li><a class="grow" href="{% url 'signature_detail' r.envelope.pk %}">{{ r.envelope.title }}</a><span class="small muted">Signing {{ r.envelope.ref }}</span><span class="status tone-{% if r.st.status == 'completed' %}success{% else %}neutral{% endif %}">{{ r.st.words }}</span></li>{% endfor %}
   </ul></div></details>{% endif %}
 
-  <section class="card" data-testid="standing"><h2>Standing acknowledgements</h2>
+  <section class="card" data-testid="standing"><h2>Standing acknowledgments</h2>
     <p class="small muted">Every newly seated board member is asked to sign these when the seat starts (due in 30 days).</p>
     <ul class="list">{% for item in standing %}<li><div class="grow"><a href="{% url 'document_detail' item.document.pk %}">{{ item.document.title }}</a><div class="small muted">{{ item.get_kind_display }}{% if not item.active %} · switched off{% endif %}</div></div>
       {% if can_send %}<form method="post" action="{% url 'signature_standing' %}">{% csrf_token %}<input type="hidden" name="item" value="{{ item.pk }}"><button type="submit" name="action" value="{% if item.active %}off{% else %}on{% endif %}" class="secondary small">{% if item.active %}Switch off{% else %}Switch on{% endif %}</button></form>{% endif %}</li>

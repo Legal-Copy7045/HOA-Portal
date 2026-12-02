@@ -140,7 +140,7 @@ class RoundStatus(models.TextChoices):
     RETURNED = "returned", "Returned to the vendor"
     DECLINED = "declined", "Declined"
     APPROVED = "approved", "Approved"
-    CANCELLED = "cancelled", "Cancelled"
+    CANCELLED = "cancelled", "Canceled"
 
 
 OPEN_ROUND_STATES = (RoundStatus.DRAFT, RoundStatus.SUBMITTED, RoundStatus.RETURNED)
@@ -174,13 +174,13 @@ class OnboardingRound(models.Model):
         return f"onboarding round #{self.pk}"
 
     def delete(self, *args, **kwargs):
-        raise PermissionError("Onboarding rounds are cancelled, not deleted.")
+        raise PermissionError("Onboarding rounds are canceled, not deleted.")
 
 
 class LinkEnd(models.TextChoices):
     SUBMITTED = "submitted", "Used: the vendor submitted"
     REPLACED = "replaced", "Replaced by a newer link"
-    CANCELLED = "cancelled", "Cancelled"
+    CANCELLED = "cancelled", "Canceled"
     EXPIRED = "expired", "Expired"
 
 

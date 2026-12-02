@@ -28,7 +28,7 @@
     <form method="post" class="form-grid">{% csrf_token %}{{ pick }}<div class="form-actions"><button type="submit" name="action" value="add_existing" class="secondary" data-testid="transfer-add-existing">Add</button></div></form>
   </section>
   <section class="card"><h2>Someone new</h2>
-    <p class="small muted">Email is optional. Without one, the invitation is a printed letter{% if not paper_on %} once printed invitations are switched on (Features){% endif %}, and official notices go by post: fill in their mailing address, or leave it blank to use this home's address.</p>
+    <p class="small muted">Email is optional. Without one, the invitation is a printed letter{% if not paper_on %} once printed invitations are switched on (Features){% endif %}, and official notices go by mail: fill in their mailing address, or leave it blank to use this home's address.</p>
     <form method="post" class="form-grid">{% csrf_token %}{{ new }}<div class="form-actions"><button type="submit" name="action" value="add_new" class="secondary" data-testid="transfer-add-new">Add this person</button></div></form>
   </section>
   <form method="post" class="flow-nav">{% csrf_token %}
@@ -53,23 +53,23 @@
   </section>
   <section class="card" data-testid="transfer-tell"><h2>Telling the previous owners</h2>
     {% if plan.sellers %}<label class="choice"><input type="checkbox" name="tell" value="1" checked data-testid="transfer-tell-box"> Tell the previous owners</label>
-    <p class="help">Untick to tell nobody: the choices below are then ignored.</p>
+    <p class="help">Uncheck to tell nobody: the choices below are then ignored.</p>
     <ul class="list">{% for s in plan.sellers %}<li data-testid="transfer-seller"><div class="todo-icon">{% icon "user" %}</div><div class="grow"><div class="title">{{ s.name }}</div>
-      <p class="small muted">How to tell {{ s.name }}: Email, Post or both.</p>
+      <p class="small muted">How to tell {{ s.name }}: Email, Mail or both.</p>
       {% if s.email_address %}<label class="choice"><input type="checkbox" name="email_{{ s.person.pk }}" value="1"{% if s.email %} checked{% endif %} data-testid="transfer-seller-email"> Email to {{ s.email_address }}</label>
-      <p class="help">{% if s.consent %}They chose email for official notices.{% else %}They haven't chosen email for official notices, so Post is ticked too: the posted letter is the official notice and the email a courtesy copy.{% endif %}</p>
-      {% else %}<p class="small muted" data-testid="transfer-seller-no-email">No email on record: Post only.</p>{% endif %}
-      <label class="choice"><input type="checkbox" name="post_{{ s.person.pk }}" value="1"{% if s.post %} checked{% endif %} data-testid="transfer-seller-post"> Post: a letter{% if plan.sale %} with their settlement statement as its following pages (one envelope){% endif %}</label>
-      <div class="field" data-testid="transfer-forward"><label for="forward-{{ s.person.pk }}">Forwarding mailing address for {{ s.name }} <span class="muted">(needed for Post)</span></label>
+      <p class="help">{% if s.consent %}They chose email for official notices.{% else %}They haven't chosen email for official notices, so Mail is checked too: the mailed letter is the official notice and the email a courtesy copy.{% endif %}</p>
+      {% else %}<p class="small muted" data-testid="transfer-seller-no-email">No email on record: Mail only.</p>{% endif %}
+      <label class="choice"><input type="checkbox" name="post_{{ s.person.pk }}" value="1"{% if s.post %} checked{% endif %} data-testid="transfer-seller-post"> Mail: a letter{% if plan.sale %} with their settlement statement as its following pages (one envelope){% endif %}</label>
+      <div class="field" data-testid="transfer-forward"><label for="forward-{{ s.person.pk }}">Forwarding mailing address for {{ s.name }} <span class="muted">(needed for Mail)</span></label>
         <textarea id="forward-{{ s.person.pk }}" name="forward_{{ s.person.pk }}" rows="3" maxlength="420" autocomplete="off">{{ s.forwarding }}</textarea>
         <p class="help">Where they get mail after the sale: street on the first line, then town, state and ZIP. The notice is never mailed to the home being sold.</p></div>
       <label class="choice"><input type="checkbox" name="skip_{{ s.person.pk }}" value="1"{% if s.skip %} checked{% endif %} data-testid="transfer-seller-skip"> Don't tell {{ s.name }}</label>
-      <p class="help">Only when neither Email nor Post is ticked: then {{ s.name }} won't be told, and Confirm asks for this box so it is never by accident.</p></div></li>{% endfor %}</ul>
-    {% if plan.post_service %}<p class="small" data-testid="transfer-post-service">{% if plan.post_service.ready %}Posted letters go to {{ plan.post_service.name }} when you confirm and are sent as First-Class letters{% if plan.post_service.test %} (it is in test mode: it accepts them and mails nothing){% endif %}; the cost estimate is entered as its invoice, as Paper mail's own Send does.{% else %}Posted letters are prepared in Paper mail for you to print and mail{% if plan.post_service.why %} (the print-and-mail service can't send them: {{ plan.post_service.why }}){% endif %}.{% endif %}</p>{% endif %}
-    {% if plan.sale %}<p class="small muted">A short notice with a thank-you: their portal access ends on {{ plan.date|date:"F j, Y" }}, automatic payments have stopped, their balance{% if plan.future %} as of today ({{ plan.as_of|date:"F j, Y" }}; charges posted before the transfer date are still theirs){% else %} on that date{% endif %} (a credit the board refunds, or what is still owed and how to pay it), with their settlement statement (attached to the email, and printed after the posted letter). The board gets a copy as board mail.</p>
+      <p class="help">Only when neither Email nor Mail is checked: then {{ s.name }} won't be told, and Confirm asks for this box so it is never by accident.</p></div></li>{% endfor %}</ul>
+    {% if plan.post_service %}<p class="small" data-testid="transfer-post-service">{% if plan.post_service.ready %}Mailed letters go to {{ plan.post_service.name }} when you confirm and are sent as First-Class letters{% if plan.post_service.test %} (it is in test mode: it accepts them and mails nothing){% endif %}; the cost estimate is entered as its invoice, as Paper mail's own Send does.{% else %}Mailed letters are prepared in Paper mail for you to print and mail{% if plan.post_service.why %} (the print-and-mail service can't send them: {{ plan.post_service.why }}){% endif %}.{% endif %}</p>{% endif %}
+    {% if plan.sale %}<p class="small muted">A short notice with a thank-you: their portal access ends on {{ plan.date|date:"F j, Y" }}, automatic payments have stopped, their balance{% if plan.future %} as of today ({{ plan.as_of|date:"F j, Y" }}; charges posted before the transfer date are still theirs){% else %} on that date{% endif %} (a credit the board refunds, or what is still owed and how to pay it), with their settlement statement (attached to the email, and printed after the mailed letter). The board gets a copy as board mail.</p>
     {% else %}<p class="small muted">A short notice: their name comes off the home on {{ plan.date|date:"F j, Y" }} and the account carries on with the remaining owners. No balance, refund or statement is mentioned. The board gets a copy as board mail.</p>{% endif %}
     {% if plan.agent_email %}<label class="choice"><input type="checkbox" name="agent_copy" value="1" data-testid="transfer-agent-copy"> Send the closing agent a copy ({{ plan.agent_name|default:"closing agent" }}, {{ plan.agent_email }})</label>
-    <p class="small muted">Off unless you tick it: the copy shares the previous owners' balance and settlement statement with the closing agent.</p>{% endif %}
+    <p class="small muted">Off unless you check it: the copy shares the previous owners' balance and settlement statement with the closing agent.</p>{% endif %}
     {% else %}<p class="muted">Nobody leaves the deed.</p>{% endif %}
   </section>
   <div class="flow-nav">

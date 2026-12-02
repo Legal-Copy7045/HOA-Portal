@@ -274,7 +274,7 @@ REGISTRY: dict[str, RuleSpec] = {
         ),
         RuleSpec(
             "arc.signoff_auto_confirm",
-            "Accept neighbor acknowledgements read from scanned forms without a person checking",
+            "Accept neighbor acknowledgments read from scanned forms without a person checking",
             BOOL,
             "false",
             "Architectural review",
@@ -417,7 +417,7 @@ REGISTRY: dict[str, RuleSpec] = {
             TEXT,
             "spouse,trust,estate",
             "Resale",
-            "The kinds of transfer the Declaration exempts. For each sale the board may tick "
+            "The kinds of transfer the Declaration exempts. For each sale the board may check "
             "one with a reason; a second board member approves the exemption.",
             choices=(
                 ("spouse", "To a spouse or former spouse"),
@@ -491,7 +491,7 @@ REGISTRY: dict[str, RuleSpec] = {
             BOOL,
             "true",
             "Notices",
-            "On: new owners choose email or post when they sign up, and owners who have not "
+            "On: new owners choose email or mail when they sign up, and owners who have not "
             "answered see a to-do. Official notices are always emailed only to owners who "
             "agreed; everyone else gets paper. Turning this off only stops asking.",
         ),
@@ -503,9 +503,9 @@ REGISTRY: dict[str, RuleSpec] = {
             TEXT,
             "off",
             "Notices",
-            "Owners on the deed with no portal login, or who chose post for official notices "
+            "Owners on the deed with no portal login, or who chose mail for official notices "
             "and do not get the statement email, get their statement on paper; so does an owner "
-            'who ticked "Also mail me a paper statement" on My profile. The board or manager '
+            'who checked "Also mail me a paper statement" on My profile. The board or manager '
             "prepares the batch on Paper mail (My items says when), prints and mails it. Owners "
             "who get the email never also get paper unless they asked for both.",
             choices=(
@@ -969,7 +969,7 @@ REGISTRY: dict[str, RuleSpec] = {
             DAYS,
             "30",
             "Invitations",
-            "Only with the Printed invitation letters feature. Long enough for the post and a "
+            "Only with the Printed invitation letters feature. Long enough for the mail and a "
             "few days' delay; printing the letter again replaces the code. 7 to 90.",
             maximum=90,
             minimum=7,
@@ -1728,7 +1728,7 @@ GOVCAL_TOPICS: tuple[tuple[str, str, str], ...] = (
     ("tax_return", "Federal tax return (Form 1120-H)", "45"),
     ("tax_1099", "Forms 1099 to vendors", "45"),
     ("pa_annual_report", "PA Department of State annual report", "45"),
-    ("conflict_of_interest", "Board conflict-of-interest acknowledgements", "30"),
+    ("conflict_of_interest", "Board conflict-of-interest acknowledgments", "30"),
     ("records_retention", "Yearly records retention review", "30"),
     # 0.48.0: the three year-end resolutions (minimum, sweep, owner credit).
     ("year_end_reserve", "Year-end reserve review (minimum, sweep, owner credit)", "30"),

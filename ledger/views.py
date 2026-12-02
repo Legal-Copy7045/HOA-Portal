@@ -68,7 +68,7 @@ class PaymentForm(forms.Form):
         required=False,
         label="Apply payment to\u2026",
         widget=forms.CheckboxSelectMultiple,
-        help_text="Leave all unticked to pay the oldest charges first (the application rule).",
+        help_text="Leave all unchecked to pay the oldest charges first (the application rule).",
     )
 
     def __init__(self, *args, open_charges=(), accounts=(), **kwargs):

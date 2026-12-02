@@ -9,7 +9,7 @@
     {% for r in docs.amendments %}<li data-doc-kind="amendment"><div class="grow"><div class="title">Amendment</div><div class="small muted"><a href="{{ r.url }}">{{ r.document.title }}</a>{% if not r.readable %} · {{ r.why }}{% endif %}</div></div>
       <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="docs_action" value="remove"><input type="hidden" name="kind" value="amendment"><input type="hidden" name="document" value="{{ r.document.pk }}"><button type="submit" class="small secondary" aria-label="Take {{ r.document.title }} off the list">Take off the list</button></form></li>{% endfor %}
   </ul>
-  <p class="small muted">Recorded governing documents are public records. An upload is filed in the library's Governing documents folder, which every owner can read, unless you tick Board only; it goes through the library's usual checks and malware scan, and a document already listed gets a new version.</p>
+  <p class="small muted">Recorded governing documents are public records. An upload is filed in the library's Governing documents folder, which every owner can read, unless you check Board only; it goes through the library's usual checks and malware scan, and a document already listed gets a new version.</p>
 </section>
 
 <section class="card setup-group"><h2>Upload a governing document</h2>

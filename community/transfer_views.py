@@ -58,7 +58,7 @@ def _page(request, lot, step: str, context: dict):
 
 def _cancel(request, lot):
     transfer_flow.clear(request, lot)
-    messages.info(request, "Transfer cancelled: nothing was recorded.")
+    messages.info(request, "Transfer canceled: nothing was recorded.")
     return redirect("lot_detail", pk=lot.pk)
 
 

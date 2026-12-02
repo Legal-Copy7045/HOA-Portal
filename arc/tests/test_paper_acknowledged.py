@@ -86,7 +86,7 @@ def test_the_owner_can_still_object_in_the_portal(client, w, django_capture_on_c
     link = reverse("signoff_detail", args=[signoff.pk])
     client.force_login(w["neighbor"])
     page = client.get(link).content.decode()
-    assert 'data-testid="paper-on-record"' in page and "Send my acknowledgement" in page
+    assert 'data-testid="paper-on-record"' in page and "Send my acknowledgment" in page
     # The comment rule still applies to an objection.
     client.post(link, {"position": "objected", "signer_name": "Nina", "comment": ""})
     signoff.refresh_from_db()

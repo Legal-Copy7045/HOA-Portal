@@ -196,10 +196,10 @@ def test_arc_in_review_and_next_actor_with_its_clock():
 
 def test_arc_branches_show_only_when_reached():
     s = strip(_arc("neighbors"))
-    assert ("Neighbor acknowledgements", "current") in labels(s)
+    assert ("Neighbor acknowledgments", "current") in labels(s)
     s = strip(_arc("appeal"))
     assert [i.label for i in s.items][-3:] == ["Decided", "Appeal", "Completed"]
-    assert "Neighbor acknowledgements" not in [i.label for i in s.items]
+    assert "Neighbor acknowledgments" not in [i.label for i in s.items]
 
 
 def test_arc_decided_stage_names_the_decision_and_completed_is_done():
@@ -442,17 +442,38 @@ def test_each_path_in_progress(make, expected, who):
     assert s.next_who == who
 
 
+OLD_ID_WORD = "Cancelled"  # us-english: keep (the stable regression IDs below)
+
+
 @pytest.mark.parametrize(
     ("model", "field", "state", "ended"),
     [
         ("governance.models.RecordsRequest", "state", "denied", "Denied"),
-        ("ledger.models.ResaleRequest", "state", "cancelled", "Cancelled"),
-        ("operations.models.WorkOrder", "state", "cancelled", "Cancelled"),
+        pytest.param(
+            "ledger.models.ResaleRequest",
+            "state",
+            "cancelled",
+            "Canceled",
+            id=f"ledger.models.ResaleRequest-state-cancelled-{OLD_ID_WORD}",
+        ),
+        pytest.param(
+            "operations.models.WorkOrder",
+            "state",
+            "cancelled",
+            "Canceled",
+            id=f"operations.models.WorkOrder-state-cancelled-{OLD_ID_WORD}",
+        ),
         ("operations.models.Invoice", "state", "rejected", "Rejected"),
         ("operations.models.Contract", "state", "discarded", "Discarded"),
         ("compliance.models.Violation", "state", "dismissed", "Dismissed"),
         ("operations.models.OwnerRequest", "state", "withdrawn", "Withdrawn"),
-        ("operations.models_options.CapitalProject", "state", "cancelled", "Cancelled"),
+        pytest.param(
+            "operations.models_options.CapitalProject",
+            "state",
+            "cancelled",
+            "Canceled",
+            id=f"operations.models_options.CapitalProject-state-cancelled-{OLD_ID_WORD}",
+        ),
         ("operations.onboarding_models.OnboardingRound", "status", "declined", "Declined"),
     ],
 )
@@ -517,7 +538,7 @@ def test_derived_paths(monkeypatch):
         "current",
     )
     monkeypatch.setattr(sas, "cancelled_from", lambda sa: 2)
-    assert strip(SpecialAssessment(installments=3), board).items[-1].label == "Cancelled"
+    assert strip(SpecialAssessment(installments=3), board).items[-1].label == "Canceled"
 
     change = CredentialChange(approvals_needed=1, expires_at=timezone.now())
     monkeypatch.setattr(

@@ -363,7 +363,7 @@ class ResaleRequest(ScopedModel):
         return f"Resale #{self.pk}"
 
     def delete(self, *args, **kwargs):
-        raise PermissionError("Resale requests are cancelled, not deleted.")
+        raise PermissionError("Resale requests are canceled, not deleted.")
 
 
 # --- Letter templates (Milestone 4) ------------------------------------------------------

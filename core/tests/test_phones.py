@@ -231,7 +231,7 @@ def test_text_alert_numbers_follow_the_same_rules():
     from comms import sms
 
     assert sms.normalize_number("(215) 555-0100") == E164
-    with pytest.raises(ValidationError, match="mobile number is too short"):
+    with pytest.raises(ValidationError, match="cell number is too short"):
         sms.normalize_number("555-0100")
 
 

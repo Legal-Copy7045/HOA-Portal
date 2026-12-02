@@ -214,7 +214,7 @@ class MfaReset(ScopedModel):
         return "awaiting_approval" if self.request_expires_at > now else "expired"
 
     def delete(self, *args, **kwargs):
-        raise PermissionError("Resets are cancelled, never deleted.")
+        raise PermissionError("Resets are canceled, never deleted.")
 
 
 class AccessReview(AppendOnlyModel):
@@ -352,7 +352,7 @@ class AccountRecovery(ScopedModel):
         return self.completed_at + timedelta(hours=self.lock_hours)
 
     def delete(self, *args, **kwargs):
-        raise PermissionError("Recoveries are cancelled, never deleted.")
+        raise PermissionError("Recoveries are canceled, never deleted.")
 
 
 class IdentityCheck(models.TextChoices):
@@ -360,7 +360,7 @@ class IdentityCheck(models.TextChoices):
     and a short note; never an ID number."""
 
     IN_PERSON = "in_person_photo_id", "In person, with photo ID"
-    VIDEO_CALL = "video_call", "Video call, and I recognised them"
+    VIDEO_CALL = "video_call", "Video call, and I recognized them"
     PHONE_ON_FILE = "phone_on_file", "Phone call I placed to the number on file before the request"
 
 

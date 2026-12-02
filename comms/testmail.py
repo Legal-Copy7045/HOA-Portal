@@ -556,7 +556,7 @@ def wrap_sms(inner):
 # --- The Testers page's service ---------------------------------------------------------
 
 
-PHONE_WORDS = "Enter a mobile number like 610-555-0123, or leave it empty."
+PHONE_WORDS = "Enter a cell number like 610-555-0123, or leave it empty."
 
 
 class TesterError(Exception):
@@ -606,11 +606,9 @@ def _insert(actor, request, *, email: str, label: str = "", phone: str = ""):
         try:
             number = normalize_number(phone)
         except Exception as exc:
-            raise TesterError(
-                "Enter a mobile number like 610-555-0123, or leave it empty."
-            ) from exc
+            raise TesterError("Enter a cell number like 610-555-0123, or leave it empty.") from exc
         if not number:
-            raise TesterError("Enter a mobile number like 610-555-0123, or leave it empty.")
+            raise TesterError("Enter a cell number like 610-555-0123, or leave it empty.")
     row = Tester.objects.create(
         email=email.lower(), label=_one_line(label)[:80], phone=number, added_by=actor
     )

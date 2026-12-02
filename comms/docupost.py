@@ -80,7 +80,7 @@ STATUS_WORDS = {
     "processing": "Being submitted",
     "accepted": "Accepted for printing",
     "failed": "Not sent",
-    "canceled": "Cancelled",
+    "canceled": "Canceled",
     "preparing": "Being printed",
     "in_transit": "In the mail",
     "delivered": "Delivered",

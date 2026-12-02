@@ -25,7 +25,7 @@
       <div class="field"><label><input type="checkbox" name="for_expenses" value="1" checked> An expense account invoices and budget lines can use</label></div>
       <div class="form-actions"><button type="submit">{% for_board "Add account" %}</button></div></form></details>{% endif %}
   <section class="card"><h2>Accounts</h2>
-    <p class="small muted">Numbers start with 1 for assets, 2 for liabilities, 3 for fund balance, 4 for income and 5 to 9 for expenses. An account under another (5310 Postage under 5300 Administration) is totalled with it on the General ledger.</p>
+    <p class="small muted">Numbers start with 1 for assets, 2 for liabilities, 3 for fund balance, 4 for income and 5 to 9 for expenses. An account under another (5310 Postage under 5300 Administration) is totaled with it on the General ledger.</p>
     {% if can_manage %}<form method="post" class="form-actions" data-testid="chart-group" data-confirm="Add the standard expense headings (5000 Operating expenses, 6000 Fees, taxes and adjustments, 7000 Reserve expenditures, 8000 Other expenses) where an account needs one, and put each account without a parent under its heading? Nothing is renumbered and no parent you set changes.">{% csrf_token %}<input type="hidden" name="action" value="group"><button type="submit" class="secondary small">{% for_board "Group under the standard headings" %}</button></form>{% endif %}
     {# WT-020: one folded group per type, so a phone shows five lines, not every account. #}
     <div data-testid="chart-accounts">{% regroup active_rows by a.get_kind_display as kinds %}{% for kind in kinds %}

@@ -82,7 +82,7 @@ def test_without_a_policy_the_topic_says_how(board):  # noqa: F811
     with time_machine.travel(datetime.datetime(2027, 1, 10, 15, tzinfo=datetime.UTC)):
         govcal.sync()
     item = AgendaItem.objects.unscoped("t").get(source_key="govcal:conflict_of_interest")
-    assert "standing acknowledgements" in item.description
+    assert "standing acknowledgments" in item.description
     assert not SignatureEnvelope.objects.exists()
 
 

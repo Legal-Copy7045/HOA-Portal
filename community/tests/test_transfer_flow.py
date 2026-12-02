@@ -1112,7 +1112,7 @@ def test_both_email_and_post(client, w, django_capture_on_commit_callbacks):
     told = _told()
     assert told["email"] == told["paper"] == str(w["seller_person"].pk)
     done = _done(client, w)
-    assert "By email; By post: the letter is ready to print in Paper mail" in done
+    assert "By email; By mail: the letter is ready to print in Paper mail" in done
 
 
 def test_email_only(client, w, django_capture_on_commit_callbacks):
@@ -1160,7 +1160,7 @@ def test_neither_needs_dont_tell(client, w, django_capture_on_commit_callbacks):
     with system_access("test"):
         assert not Ownership.objects.filter(lot=w["lot"], end_date__isnull=False).exists()
     page = client.get(r["Location"]).content.decode()
-    assert "tick Email or Post, or tick" in page
+    assert "check Email or Mail, or check" in page
     # The choices come back as ticked.
     assert f'name="email_{pid}" value="1" checked' not in page
     mail.outbox = []
@@ -1181,7 +1181,11 @@ def test_neither_needs_dont_tell(client, w, django_capture_on_commit_callbacks):
 @pytest.mark.parametrize(
     ("address", "words"),
     [
-        ("", "Post needs their forwarding mailing address"),
+        pytest.param(
+            "",
+            "Mail needs their forwarding mailing address",
+            id="-Post needs their forwarding mailing address",  # us-english: keep (stable ID)
+        ),
         ("5 New Place", "at least the street and the town lines"),
         ("12 Juniper Ct.\nExampletown, PA 19000", "that is the home being sold"),
     ],
@@ -1561,7 +1565,7 @@ def test_a_former_owner_is_never_posted_to_the_sold_home(
     told = [m for m in mail.outbox if "contact details were changed" in m.subject]
     assert w["seller"].email in {to for m in told for to in m.to}
     for message in told:
-        assert "mailing address for post was changed" in message.body
+        assert "mailing address was changed" in message.body
         assert "New Place" not in message.body and "Exampletown" not in message.body
     page = client.get(reverse("person_detail", args=[w["seller_person"].pk])).content.decode()
     assert "5 New Place" in page and 'data-testid="person-mailing"' in page

@@ -279,7 +279,7 @@ def _contract_adopted(contract, resolution, actor, request) -> str:
     # The resolution authorises the contract; its two approvals stay with
     # two different board members on the contract page (dual control).
     number = f"Resolution {resolution.number}" if resolution else "The board's decision"
-    return f"{number} authorises it; two board members approve it on the contract page"
+    return f"{number} authorizes it; two board members approve it on the contract page"
 
 
 register(

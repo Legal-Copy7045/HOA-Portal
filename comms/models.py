@@ -148,7 +148,7 @@ class Event(models.Model):
         return self.title
 
     def delete(self, *args, **kwargs):
-        raise PermissionError("Events are cancelled, not deleted.")
+        raise PermissionError("Events are canceled, not deleted.")
 
     @property
     def answers_close_at(self):

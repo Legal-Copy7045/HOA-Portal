@@ -798,7 +798,7 @@ class ContactMethodKind(models.TextChoices):
 
 
 class PhoneType(models.TextChoices):
-    MOBILE = "mobile", "Mobile"
+    MOBILE = "mobile", "Cell"
     HOME = "home", "Home"
     WORK = "work", "Work"
 
@@ -813,7 +813,7 @@ class ContactMethod(ScopedModel):
     value = models.CharField(max_length=300)
     phone_type = models.CharField(max_length=8, choices=PhoneType.choices, blank=True)
     notices = models.BooleanField(
-        default=False, help_text="Send association notices here too (email) / by post (address)."
+        default=False, help_text="Send association notices here too (email) / by mail (address)."
     )
     created_at = models.DateTimeField(default=timezone.now)
     history = HistoricalRecords()  # D44: removed details stay in the history
@@ -1071,7 +1071,7 @@ class ReservationState(models.TextChoices):
     PENDING = "pending", "Waiting for approval"
     CONFIRMED = "confirmed", "Confirmed"
     DECLINED = "declined", "Declined"
-    CANCELLED = "cancelled", "Cancelled"
+    CANCELLED = "cancelled", "Canceled"
 
 
 OPEN_RESERVATION_STATES = (ReservationState.PENDING, ReservationState.CONFIRMED)
@@ -1098,7 +1098,7 @@ class Reservation(NeverDeleteMixin, ScopedModel):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     decided_at = models.DateTimeField(null=True, blank=True)
-    note = models.TextField(blank=True, help_text="Reason for declining or cancelling.")
+    note = models.TextField(blank=True, help_text="Reason for declining or canceling.")
     history = HistoricalRecords()
 
     objects = ScopedQuerySet.as_manager()

@@ -217,7 +217,7 @@ def create_event(
 def cancel_event(event: Event, *, actor, request=None) -> Event:
     require(actor, "calendar.manage")
     if event.cancelled:
-        raise CommsError("Already cancelled.")
+        raise CommsError("Already canceled.")
     event.cancelled = True
     event.save(update_fields=["cancelled"])
     record_event("event.cancelled", actor=actor, request=request, target=event)

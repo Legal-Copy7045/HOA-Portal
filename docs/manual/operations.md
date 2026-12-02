@@ -23,7 +23,7 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 3. **Contain** with the portal's own tools: rotate a key on Keys and connections (revoke it at the provider first); rotate a server secret on Server tasks; switch a feature off; restore from a backup; Re-apply host security.
 4. **Close** with the cause, the review, follow-ups and the breach assessment (whether personal information was involved; the board contact consults counsel under 73 P.S. § 2301 et seq.).
 
-The full procedure, roles, severities and the Pennsylvania breach notification duties are in [docs/incident-response.md](../incident-response.md). Practise once a year on a test portal with fictional data.
+The full procedure, roles, severities and the Pennsylvania breach notification duties are in [docs/incident-response.md](../incident-response.md). Practice once a year on a test portal with fictional data.
 
 ## Backups and drills
 
@@ -45,7 +45,7 @@ The full procedure, roles, severities and the Pennsylvania breach notification d
 
 ## Updates
 
-System status → **Check now** → **Install now** or **Install tonight**, after reading the release notes and ticking "I've read the release notes for these versions" (D141). Only release tags are installed (D90). Do any "Action needed" steps the notes list. The result is emailed.
+System status → **Check now** → **Install now** or **Install tonight**, after reading the release notes and checking "I've read the release notes for these versions" (D141). Only release tags are installed (D90). Do any "Action needed" steps the notes list. The result is emailed.
 
 ## Demo mode and demo data (test portals only)
 
@@ -57,7 +57,7 @@ Only where the server allows demo data (`SEED_DEMO_ALLOWED` and `DEPLOYMENT_STAG
 - **Fresh start**: 44 homes and owners and a declarant board, nothing else.
 - **Blank**: nothing but the real logins; starts in initial setup mode, for trying the wizard and the register import.
 
-Type RESEED. With "After reseeding, make me a board member and the owner of a demo home" ticked, your login gets a board seat and a share of a demo home.
+Type RESEED. With "After reseeding, make me a board member and the owner of a demo home" checked, your login gets a board seat and a share of a demo home.
 
 **Demo mode** (D97): on a portal seeded with personas, a banner on every page reads "Demo — you are viewing as: ...". A board member or sysadmin chooses a persona and **View as**: the portal is exactly that persona's (menu, scope, recusals, own matters), with your own login underneath; **Back to me** returns. While viewing as a persona, every operations page, sign-in and security pages, Preview as owner, payment and bank-feed set-up and texts are refused ("Choose Back to me first"); a persona never changes a real login. Every switch is audited under your login. The tester's guide is [docs/demo-test-guide.md](../demo-test-guide.md).
 

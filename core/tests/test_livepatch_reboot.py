@@ -221,7 +221,7 @@ def test_restart_the_server_now_and_tonight(client, admin, mailoutbox):
     HostTask.objects.filter(kind="health_check").update(state="succeeded")
     client.post(url, {"action": "cancel"})
     task.refresh_from_db()
-    assert task.state == "refused" and task.summary == "Cancelled."
+    assert task.state == "refused" and task.summary == "Canceled."
     client.post(url, {"when": "now", "confirm": "RESTART"})
     now = HostTask.objects.filter(kind="reboot_server").exclude(pk=task.pk).get()
     assert now.state == "requested" and now.run_after is None

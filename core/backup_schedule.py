@@ -231,7 +231,7 @@ def save(*, mode, run_at, local: tuple, offsite: tuple, actor, request=None) -> 
             if pending_lowering() is not None:
                 raise ScheduleError(
                     "A lower retention is already waiting for the board: it takes effect or is "
-                    "cancelled first."
+                    "canceled first."
                 )
         else:
             _set_counts(s, values)

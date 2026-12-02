@@ -189,7 +189,7 @@ def _require_arrange(actor, req: ArcRequest) -> None:
     if not can_arrange(actor, req):
         raise PermissionDenied("signoff")
     if req.state not in OPEN_FOR_SIGNOFF:
-        raise SignoffError("Acknowledgements can be arranged only while the request is open.")
+        raise SignoffError("Acknowledgments can be arranged only while the request is open.")
 
 
 def prepare_signoffs(req: ArcRequest, *, actor, request=None) -> int:
@@ -406,13 +406,13 @@ def submit_if_acknowledged(req: ArcRequest) -> bool:
             # 0.48.0: the deadline passed without some answers.
             subject = f"[{short_name()}] Your request has gone to the committee"
             text = (
-                f"The deadline for your neighbors' acknowledgements has passed; {silent} "
+                f"The deadline for your neighbors' acknowledgments has passed; {silent} "
                 f"neighbor{'' if silent == 1 else 's'} did not answer and "
                 f"{'is' if silent == 1 else 'are'} recorded as 'no response' (neither for "
                 "nor against). Your architectural request has gone to the committee for review."
             )
         else:
-            subject = f"[{short_name()}] Your neighbors' acknowledgements are in"
+            subject = f"[{short_name()}] Your neighbors' acknowledgments are in"
             text = (
                 "Every neighbor has now acknowledged your architectural request, and it "
                 "has gone to the committee for review."
@@ -485,7 +485,7 @@ def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
             "an exterior project. Before the committee reviews it, each neighbor is asked "
             "to acknowledge it, and may comment or object.\n\n"
             f"Sign in to the portal to review the details and plans, and acknowledge:\n{link}\n\n"
-            "Your acknowledgement and any comments go to the committee, which makes the "
+            "Your acknowledgment and any comments go to the committee, which makes the "
             f"decision. If you did not expect this, you can ignore it.\n\n-- \n{settings.SITE_NAME}"
         )
         send_update({email}, subject=subject, body=body, link=link)
@@ -590,14 +590,14 @@ def respond(
     with transaction.atomic(), system_access("record signoff"):
         locked = SignoffRequest.objects.select_for_update().get(pk=signoff.pk)
         if locked.state == SignoffState.WITHDRAWN:
-            raise SignoffError("This acknowledgement is no longer being asked for.")
+            raise SignoffError("This acknowledgment is no longer being asked for.")
         if channel == SignoffChannel.PORTAL and locked.state not in PORTAL_ANSWERABLE:
             raise SignoffError("This has already been acknowledged.")
         if channel == SignoffChannel.LINK and locked.state not in ANSWERABLE:
             raise SignoffError("This has already been acknowledged.")
         late = locked.state == SignoffState.NO_RESPONSE
         if locked.arc_request.state not in OPEN_FOR_SIGNOFF:
-            raise SignoffError("The request is no longer open for acknowledgements.")
+            raise SignoffError("The request is no longer open for acknowledgments.")
         signed_as = signing_capacity(locked, channel=channel, actor=actor)
         response = SignoffResponse.objects.create(
             **signed_as.fields(),
@@ -1110,7 +1110,7 @@ def _remind(signoff, number: int, by) -> str:
                 {email},
                 subject=f"[{short_name()}] Reminder: please review your neighbor's project",
                 body=(
-                    f"Your neighbor at {where} asked for your acknowledgement of an exterior "
+                    f"Your neighbor at {where} asked for your acknowledgment of an exterior "
                     f"project. Please respond by {when}: sign in to review the plans and "
                     f"answer.\n{link}\n\nIf you do not answer by then, the committee reviews "
                     "it without your answer.\n\n-- \n" + settings.SITE_NAME

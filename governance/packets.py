@@ -506,7 +506,7 @@ def build_packet(
     if variant not in PacketVariant.values:
         raise PacketError("Choose a board packet or an owner packet.")
     if meeting.status == MeetingStatus.CANCELLED:
-        raise PacketError("This meeting was cancelled.")
+        raise PacketError("This meeting was canceled.")
     if variant == PacketVariant.OWNER and meeting.kind == MeetingKind.EXECUTIVE:
         raise PacketError("Executive sessions are board only: build a board packet.")
     ids = {int(i) for i in attachment_ids}

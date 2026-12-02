@@ -51,7 +51,7 @@
               <button type="submit" class="secondary small">Mark minutes approved</button></form>
             {% elif minutes_approval %}<p class="small muted">{% icon "check" %} Minutes approved {{ minutes_approval.approved_on|short_date }}{% if minutes_approval.note %}: {{ minutes_approval.note }}{% endif %}.</p>
             {% elif m.minutes_document_id %}<p class="small muted">Minutes attached. A board member marks them approved, usually at the next meeting.</p>{% endif %}
-          {% else %}<p class="small muted">This meeting was cancelled.</p>{% endif %}
+          {% else %}<p class="small muted">This meeting was canceled.</p>{% endif %}
         {% endif %}
         {% if paper %}<div class="stack" data-testid="paper-notices"><h4>Paper notices</h4>
           {% if paper.paper_mailed %}<p class="small">{% icon "check" %} Paper notices mailed {{ paper.paper_mailed.1.mailed_on|date:"M j, Y" }} to {{ paper.paper_mailed.0.homes_count }} home{{ paper.paper_mailed.0.homes_count|pluralize }}{% if paper.paper_sorted is not None %} — {{ paper.paper_sorted }} sorted for delivery (<a href="{% url 'paper_mail_detail' paper.paper_mailed.0.pk %}#tracking">USPS tracking</a>){% endif %}.</p>

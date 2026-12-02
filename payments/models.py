@@ -474,7 +474,7 @@ class AutopayAttempt(ScopedAppendOnlyModel):
 class AutopayEventKind(models.TextChoices):
     ENROLLED = "enrolled", "Set up"
     REPLACED = "replaced", "Payment method replaced"
-    CANCELLED = "cancelled", "Cancelled"
+    CANCELLED = "cancelled", "Canceled"
     FAILED = "failed", "Payment failed"
     PAUSED = "paused", "Paused"
     # D47: the payer changed the schedule (monthly / once a year, and month).

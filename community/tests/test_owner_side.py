@@ -305,5 +305,5 @@ def test_an_invalid_arc_form_keeps_what_was_typed(client, w):
 def test_badges_use_the_records_own_words(client, w):
     from core.templatetags.portal import status
 
-    assert "Awaiting neighbor acknowledgements" in status("neighbors")
+    assert "Awaiting neighbor acknowledgments" in status("neighbors")
     assert "no objection" in status("approved", "Acknowledged, no objection")

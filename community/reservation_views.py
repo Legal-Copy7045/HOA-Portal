@@ -209,7 +209,7 @@ def reservation_action(request, pk, action):
             done = "Booking declined."
         else:
             reservations.cancel(res, note=note, actor=request.user, request=request)
-            done = "Booking cancelled."
+            done = "Booking canceled."
     except reservations.ReservationError as exc:
         messages.error(request, str(exc))
     else:

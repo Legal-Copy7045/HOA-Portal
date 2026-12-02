@@ -657,7 +657,7 @@ def warnings(imp: StatementImport) -> list[str]:
     for m in month_summary(imp):
         if m["same_as_held"]:
             out.append(
-                f"{m['month']:%B %Y} already has {m['held_count']} line(s) totalling "
+                f"{m['month']:%B %Y} already has {m['held_count']} line(s) totaling "
                 f"{_money(m['held_total'])} for this account, like this file: likely the same "
                 "statement twice."
             )
@@ -946,7 +946,7 @@ def problems(imp: StatementImport) -> list[str]:
     if att is None or not scan_allows_download(current_scan(att)):
         out.append("The file has not passed the malware scan yet; try again in a few minutes.")
     if imp.lines.filter(include=True).exclude(problem="").exists():
-        out.append("A ticked line has a problem (shown beside it): untick it or fix the period.")
+        out.append("A checked line has a problem (shown beside it): uncheck it or fix the period.")
     read_four = (imp.mapping or {}).get("account_last_four") or ""
     if (
         read_four
@@ -990,13 +990,13 @@ def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool 
         warned = warnings(imp)
         if warned and not confirm_warnings:
             raise BankFeedError(
-                "Check the warnings above and tick that you have, then import: " + " ".join(warned)
+                "Check the warnings above and check that you have, then import: " + " ".join(warned)
             )
         lines = list(imp.lines.filter(include=True, problem=""))
         # BUG-010: the preview's flags may be days old; never trust them.
         if any(_closed_problem(x.posted_on) for x in lines):
             raise BankFeedError(
-                "A ticked line is in a month closed since the preview: untick it, or the board "
+                "A checked line is in a month closed since the preview: uncheck it, or the board "
                 "reopens the month first (Month and year close)."
             )
         live = set(

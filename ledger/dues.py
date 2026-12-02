@@ -70,7 +70,7 @@ _spec(
 )
 _spec(
     "ledger.assessment_schedule_cancelled",
-    "Scheduled monthly assessment amount cancelled",
+    "Scheduled monthly assessment amount canceled",
     "rate_id",
     "amount_cents",
     "effective_month",
@@ -468,11 +468,11 @@ def cancel(rate: AssessmentRate, *, reason: str, actor, request=None) -> Assessm
     require(actor, MANAGE)
     reason = (reason or "").strip()
     if not reason:
-        raise DuesError("Say why the scheduled amount is cancelled.")
+        raise DuesError("Say why the scheduled amount is canceled.")
     with transaction.atomic():
         lock(AssessmentRate, rate.pk)
         if AssessmentRateCancel.objects.filter(rate=rate).exists():
-            raise DuesError("That scheduled amount is cancelled already.")
+            raise DuesError("That scheduled amount is canceled already.")
         if rate.effective_month <= this_month():
             raise DuesError(
                 "That amount has started already: set a new amount on Community settings instead."

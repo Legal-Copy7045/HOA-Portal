@@ -6,7 +6,7 @@ What an owner sees and does. Board members see the same pages in **Homeowner Mod
 
 You are invited by the board; there is no open sign-up. The invitation email leads to **Create your account**: choose a password (12 characters or more), add a **passkey** (recommended: your fingerprint, face or screen lock) or an **authenticator app**, and save your **recovery codes**. A password alone never signs you in. Details: [security.md](security.md#signing-in).
 
-After the first sign-in, owners on the deed choose once how to get **official notices**: by email or by post (nothing is pre-selected; D44). You can change it later on My profile.
+After the first sign-in, owners on the deed choose once how to get **official notices**: by email or by mail (nothing is pre-selected; D44). You can change it later on My profile.
 
 **Can't sign in?** Use the link on the sign-in page. It asks what is wrong and leads you to the right step (forgotten password, lost phone, expired setup link, no access to email, locked out).
 
@@ -33,7 +33,7 @@ You see only the entries that apply to you and that the board has switched on. T
 **Where:** My home → **My home**. Your home, the people on your account and changes you asked the board to make.
 
 - **Owners on the deed** and **Other people on the account** (authorized contacts, view-only contacts, tenants).
-- **Ask to add someone**: a contact or tenant. Give their email, or tick "They don't use email" (a record only). Once a board member approves, they get an email invitation.
+- **Ask to add someone**: a contact or tenant. Give their email, or check "They don't use email" (a record only). Once a board member approves, they get an email invitation.
 - **Ask to change the owners on the deed**: **Add an owner** or **Remove an owner** needs the deed date and the recorded deed. The account keeps at least one owner. A sale to new owners is recorded by the board as a transfer. The approver is a board member other than you, and never the person added or removed (D41).
 - **Changes you asked for**, with **Withdraw**.
 
@@ -41,10 +41,10 @@ You see only the entries that apply to you and that the board has switched on. T
 
 **Where:** My home → **My account**.
 
-- **Balance**, **Charges**, **Payments**, **Upcoming charges** and the **Statement** (PDF). A monthly statement email comes once a month (untick it on My profile). **Statement for…** gives a PDF for a whole year (calendar or the association's fiscal year) or the dates you choose, with what was charged, paid and credited in that time, for taxes, escrow or a refinance; it covers only your own time as owner. If you never sign in, or chose post for official notices and do not get the statement email, the association mails your statement; to get a paper statement as well as the email, tick **Also mail me a paper statement** on My profile. Online payments read "Online payment (credit card)", "(debit card)" or "(bank account)"; checks read their check number.
+- **Balance**, **Charges**, **Payments**, **Upcoming charges** and the **Statement** (PDF). A monthly statement email comes once a month (uncheck it on My profile). **Statement for…** gives a PDF for a whole year (calendar or the association's fiscal year) or the dates you choose, with what was charged, paid and credited in that time, for taxes, escrow or a refinance; it covers only your own time as owner. If you never sign in, or chose mail for official notices and do not get the statement email, the association mails your statement; to get a paper statement as well as the email, check **Also mail me a paper statement** on My profile. Online payments read "Online payment (credit card)", "(debit card)" or "(bank account)"; checks read their check number.
 - **How to pay**: by check, payable and mailed to the address shown (write your address on the check), or online.
 - **Make a payment** (when the board has switched online payments on) has up to three buttons: **Make a one-time payment**, and, when automatic payments are on, **Set up monthly auto-pay** and **Set up annual auto-pay** (once set up, the button says whether it is on or paused).
-- **Make a one-time payment**: type an amount (up to what is due, or up to a year of assessments ahead less any credit you already have; the extra is credit for future charges), or open **Pay only some charges** and tick them; **Continue**; then choose the method:
+- **Make a one-time payment**: type an amount (up to what is due, or up to a year of assessments ahead less any credit you already have; the extra is credit for future charges), or open **Pay only some charges** and check them; **Continue**; then choose the method:
   - bank account: no fee (takes a few business days to clear);
   - debit card: no fee;
   - credit card: plus the surcharge shown before you pay (at most 3%).
@@ -61,7 +61,7 @@ You see only the entries that apply to you and that the board has switched on. T
 
 - A question or a problem for the board or the manager. You can reply on the request's thread and attach photos. Stages: Submitted → In progress → Closed.
 - **Ask for records**: to inspect association records (owners).
-- **Ask for a board meeting topic** (owners and authorized contacts; at most 3 waiting per home; tick "keep it private" if it is about your own account). The board puts it on a meeting, declines it with a reason, or answers it.
+- **Ask for a board meeting topic** (owners and authorized contacts; at most 3 waiting per home; check "keep it private" if it is about your own account). The board puts it on a meeting, declines it with a reason, or answers it.
 - **Ask the board** (in Help) opens a new request.
 
 ## Architectural requests and violations
@@ -105,8 +105,8 @@ These are under Vote and meetings, Documents and Community in the owners' menu (
 
 **Where:** the account block at the bottom of the menu → **My profile**.
 
-- **How we reach you**: emails (your sign-in email changes only through the board), phones (adding a phone never signs you up for texts), mailing address for post.
-- **Official notices**: email or post ("Also send official notices here" on an email). Until you choose, notices come by post.
+- **How we reach you**: emails (your sign-in email changes only through the board), phones (adding a phone never signs you up for texts), mailing address.
+- **Official notices**: email or mail ("Also send official notices here" on an email). Until you choose, notices come by mail.
 - **Text alerts** (when switched on): opt in with a code texted to your phone.
 - **Push notifications** (when switched on): per device.
 - **Directory and email updates**: whether you are in the owner directory and what it shows; email updates one by one or a weekly summary (official notices are never held).

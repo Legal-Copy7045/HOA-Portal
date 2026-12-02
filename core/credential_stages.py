@@ -44,7 +44,7 @@ KEY_CHANGE = track(
     ],
     [
         outcome("Refused", c.REFUSED),
-        outcome("Cancelled", c.CANCELLED),
+        outcome("Canceled", c.CANCELLED),
         outcome("Lapsed without approval", c.EXPIRED),
         outcome("Replaced by a newer change", c.SUPERSEDED),
         outcome("Not used: another account", c.OTHER_ACCOUNT),

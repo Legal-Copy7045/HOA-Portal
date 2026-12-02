@@ -172,7 +172,7 @@ def _may_submit(obj, actor):
     if problem:
         return problem
     if _waiting_acknowledgements(obj):
-        return "Request your neighbors' acknowledgements first."
+        return "Request your neighbors' acknowledgments first."
     return None
 
 
@@ -292,7 +292,7 @@ def _resubmit_to_neighbors(obj, actor):
 
 
 def _automatic(obj, actor):
-    return None if actor is SYSTEM else "This happens when the last acknowledgement is in."
+    return None if actor is SYSTEM else "This happens when the last acknowledgment is in."
 
 
 ARC = Workflow(
@@ -316,7 +316,7 @@ ARC = Workflow(
             {ArcState.DRAFT},
             ArcState.NEIGHBORS,
             "arc.submit",
-            "Request neighbor acknowledgements",
+            "Request neighbor acknowledgments",
             guard=_may_request_acknowledgements,
             confirm=(
                 "Email your neighbors and ask them to acknowledge this project? "
@@ -329,7 +329,7 @@ ARC = Workflow(
             {ArcState.NEIGHBORS},
             ArcState.SUBMITTED,
             "arc.submit",
-            "All acknowledgements in: submitted",
+            "All acknowledgments in: submitted",
             guard=_automatic,
             after=_mark_submitted,
         ),
@@ -553,7 +553,7 @@ ARC = Workflow(
                 ),
             ),
             stage(
-                "Neighbor acknowledgements",
+                "Neighbor acknowledgments",
                 ArcState.NEIGHBORS,
                 branch=True,
                 who="The neighbors: acknowledge the project",
@@ -840,7 +840,7 @@ def add_owner_files(req: ArcRequest, uploads, *, actor, request, label: str = ""
             messages.info(
                 request,
                 "The neighbors acknowledged the earlier plans. "
-                "Request their acknowledgements again before you submit.",
+                "Request their acknowledgments again before you submit.",
             )
     return added
 
@@ -1671,7 +1671,7 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
     if answers:
         # D142: each neighbor's name and the address they acknowledged for,
         # as recorded when they signed.
-        body += [("normal", "**Neighbor acknowledgements:**")]
+        body += [("normal", "**Neighbor acknowledgments:**")]
         body += [("small", answer_line(a)) for a in answers]
         body.append(("space", ""))
     if decision.agreed_by:

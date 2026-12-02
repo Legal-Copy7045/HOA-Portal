@@ -102,7 +102,7 @@ WORDS = {
     "check_limit": (
         'Too many wrong codes. Please wait an hour, or use "Can\'t sign in?" on the sign-in page.'
     ),
-    "voip": "That number is an internet phone service. Use a mobile or home phone number.",
+    "voip": "That number is an internet phone service. Use a cell or home phone number.",
     "sim_swap": (
         "Your phone company reports a recent SIM card change on this number, so no code "
         "was sent. If you changed phones, wait a few days or ask the board for help."

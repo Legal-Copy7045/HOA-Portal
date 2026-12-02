@@ -78,7 +78,7 @@ STATUS_WORDS = {
     "printing": "Printing",
     "processed_for_delivery": "Handed to USPS",
     "completed": "Delivered (most likely)",
-    "cancelled": "Cancelled",
+    "cancelled": "Canceled",
     "entered_mail_stream": "Scanned by USPS",
     "out_for_delivery": "Out for delivery",
     "returned_to_sender": "Returned to the association",

@@ -513,7 +513,7 @@ SERVICES: tuple[Service, ...] = (
                 "SMS_TEST_TO",
                 "Send the test text to",
                 TEST_ONLY,
-                "Your own mobile number in +1... form. Used for the test only, never saved.",
+                "Your own cell number in +1... form. Used for the test only, never saved.",
                 required=False,
                 max_length=16,
             ),
@@ -1127,7 +1127,7 @@ STATE_WORDS = {
     SUPERSEDED: "Replaced by a newer change",
     EXPIRED: "Lapsed without approval",
     REFUSED: "Refused by the board",
-    CANCELLED: "Cancelled",
+    CANCELLED: "Canceled",
     OTHER_ACCOUNT: "Not used: its account is not the pinned one",
     STOPS_EMAIL: "Not done: email is sent this way and removing it would stop email",
 }
@@ -1736,7 +1736,7 @@ def save(
             raise CredentialError(
                 f"This key belongs to a different {service.pinned.lower()} than the pinned one, "
                 "so it was refused. Changing the pinned account needs two board members and a "
-                f'{PIN_CHANGE_WAIT_HOURS}-hour wait: tick "Change the pinned account".'
+                f'{PIN_CHANGE_WAIT_HOURS}-hour wait: check "Change the pinned account".'
             )
         elif not account:
             raise CredentialError(
@@ -2237,7 +2237,7 @@ def change_state(change) -> ChangeState:
 
 IN_PERSON_WORDS = (
     "Confirm a Stripe key change only after checking it in person with the sysadmin who made "
-    'it: tick "I confirmed this change in person", then confirm it\'s you.'
+    'it: check "I confirmed this change in person", then confirm it\'s you.'
 )
 
 
@@ -2424,7 +2424,7 @@ def _tell_board_saved(
         body += (
             f" Changing existing {service.label} keys needs one other board member (not "
             f"{_name(actor)}) to confirm it in person with them: check with {_name(actor)} "
-            "face to face or by a call you place to them, then open the change, tick that you "
+            "face to face or by a call you place to them, then open the change, check that you "
             "confirmed it in person and confirm it's you with your passkey or authenticator app. "
             f"It goes live at once on that confirmation; without one it lapses in "
             f"{APPROVAL_HOURS} hours. If you did not expect this, refuse it."

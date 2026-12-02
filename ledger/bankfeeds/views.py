@@ -535,7 +535,7 @@ def bank_match(request):
                 request=request,
             )
             messages.success(
-                request, "Matched. It is ticked for you on the next bank reconciliation."
+                request, "Matched. It is checked for you on the next bank reconciliation."
             )
         else:
             raise Http404
