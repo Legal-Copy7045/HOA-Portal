@@ -2,12 +2,17 @@
 {% load portal %}
 {% block title %}Setup: {{ title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / <a href="{% url 'settings_hub' %}#setup">Community setup</a> / Step {{ number }} of {{ total }}</div>
+  <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / <a href="{% url 'settings_hub' %}#setup">Community setup</a> / {% if active %}Step {{ number }} of {{ total }}{% else %}Switched off{% endif %}</div>
   <div class="setup-progress">
-    <p class="small muted" id="setup-progress-label">Step {{ number }} of {{ total }}{% if run %} · setup run {{ run }}{% endif %}{% if state == "completed" %} · <span class="status tone-success">Done</span>{% elif state == "skipped" %} · <span class="status tone-warning">Skipped</span>{% endif %}</p>
+    <p class="small muted" id="setup-progress-label">{% if active %}Step {{ number }} of {{ total }}{% else %}Not part of setup while switched off{% endif %}{% if run %} · setup run {{ run }}{% endif %}{% if state == "completed" %} · <span class="status tone-success">Done</span>{% elif state == "skipped" %} · <span class="status tone-warning">Skipped</span>{% endif %}</p>
     <progress max="{{ total }}" value="{{ number }}" aria-labelledby="setup-progress-label">Step {{ number }} of {{ total }}</progress>
   </div>
   <div class="page-head"><div><h1>Setup: {{ title }}</h1><p class="subtitle">{{ intro }}</p></div></div>
+  {# Owner 2026-12-02: every step by name, the current one marked; a switched-off feature's step is not listed. #}
+  <nav class="setup-steps" aria-label="Setup steps" data-testid="setup-step-list"><details><summary class="small">All steps ({{ total }})</summary>
+    <ol>{% for item in step_list %}<li{% if item.current %} aria-current="step"{% endif %}><a href="{{ item.url }}">{{ item.title }}</a>{% if item.state == "completed" %} <span class="status tone-success">Done</span>{% elif item.state == "skipped" %} <span class="status tone-warning">Skipped</span>{% endif %}</li>{% endfor %}</ol>
+  </details></nav>
+  {% if not active %}<div class="alert info" role="status" data-testid="setup-step-off">{% icon "info" %}<span>{{ off_features|join:" and " }} {% if off_features|length > 1 %}are{% else %}is{% endif %} switched off, so this step is not part of setup. Switch it on below or on the <a href="{% url 'setup_step' 'features' %}">Features step</a> to set it up.</span></div>{% endif %}
 
   {% include "community/setup/_law.html" %}
   {% if docs %}{% include "community/setup/_documents.html" %}{% endif %}
@@ -54,14 +59,16 @@
       <details class="card setup-group collapsible setup-fold" data-testid="setup-group"{% if group.open %} open{% endif %}><summary><h2>{{ group.title }}</h2>{% if group.attention %}<span class="status tone-warning" data-testid="setup-group-attention">{{ group.attention }} to check</span>{% endif %}<span class="summary-edit">Change</span><span class="setup-fold-values small muted">{{ group.summary }}</span></summary>
       <fieldset class="setup-fold-body"><legend class="sr-only">{{ group.title }}</legend>
         {% for r in group.rules %}<div class="setup-rule" id="rule-{{ r.spec.key }}">
-          <p class="setup-flags">{% if r.needs_attention %}<span class="status tone-warning">Needs a value or citation</span>{% elif r.origin == "pa_law" %}<span class="status tone-info">PA law fallback</span>{% elif r.origin == "default" %}<span class="status tone-neutral">Default</span>{% endif %}{% if r.changed %} <span class="status tone-info">Changed since the last setup</span>{% endif %}</p>
+          <p class="setup-flags">{% if r.needs_attention %}<span class="status tone-warning">{% if r.spec.cited %}Needs a value or citation{% else %}Needs a value{% endif %}</span>{% elif r.origin == "pa_law" %}<span class="status tone-info">PA law fallback</span>{% elif r.origin == "default" %}<span class="status tone-neutral">Default</span>{% endif %}{% if r.changed %} <span class="status tone-info">Changed since the last setup</span>{% endif %}</p>
           {% include "community/setup/_field.html" with f=r.value suffix=r.suffix %}
-          {% if r.help %}<p class="help">{{ r.help }}</p>{% endif %}
-          {% if r.default %}<p class="help">Empty means: {{ r.default }}{% if r.origin == "pa_law" %} ({{ r.guide.fallback_citation }}){% endif %}.</p>{% endif %}
-          {% if r.guide %}<details class="rule-guide"><summary class="small">Usually set in: {{ r.guide.source }} · PA law and an example</summary>
-            <dl class="kv small"><dt>PA law</dt><dd>{{ r.guide.law }}</dd><dt>Example</dt><dd>{{ r.guide.example }}</dd></dl>
+          {% if r.help_short %}<p class="help">{{ r.help_short }}</p>{% endif %}
+          {% if r.default %}<p class="help setup-default" data-default>{% if r.origin == "pa_law" %}Empty means the PA law fallback: {{ r.default }} ({{ r.guide.fallback_citation }}).{% else %}Default: {{ r.default }}.{% if r.origin == "default" %} Left empty it stays unrecorded and Review lists it.{% endif %}{% endif %}</p>
+          {% if r.use_default and r.origin == "default" %}<label class="choice setup-use-default" for="{{ r.use_default.id_for_label }}">{{ r.use_default }} {{ r.use_default.label }}</label>{% endif %}{% endif %}
+          {% if r.help_more or r.guide %}<details class="rule-guide"><summary class="small">More{% if r.guide %}: usually set in {{ r.guide.source }}, PA law and an example{% endif %}</summary>
+            {% if r.help_more %}<p class="small">{{ r.help_more }}</p>{% endif %}
+            {% if r.guide %}<dl class="kv small"><dt>PA law</dt><dd>{{ r.guide.law }}</dd><dt>Example</dt><dd>{{ r.guide.example }}</dd></dl>{% endif %}
           </details>{% endif %}
-          {% include "community/setup/_field.html" with f=r.citation %}
+          {% if r.spec.cited %}{% include "community/setup/_field.html" with f=r.citation %}{% else %}<p class="help" data-operational>A working choice: no citation needed.</p>{% endif %}
           {% if r.proposal %}{% include "community/setup/_proposal.html" with p=r.proposal %}{% endif %}
         </div>{% endfor %}
       </fieldset></details>
@@ -103,7 +110,7 @@
     {% if feature_groups %}{% if step.kind == "features" %}<h2 class="setup-section-title">Optional features</h2>{% endif %}
     {% for group in feature_groups %}
       {# WT-022: one summary line per group of switches; tap to change. #}
-      <details class="card setup-group collapsible setup-fold" data-testid="setup-features-group"><summary><h2>{{ group.title }}</h2><span class="badge">{{ group.on }} of {{ group.rows|length }} on</span><span class="summary-edit">Change</span><span class="setup-fold-values small muted">{{ group.summary }}</span></summary>
+      <details class="card setup-group collapsible setup-fold" data-testid="setup-features-group"{% if step.kind == "features" %} open{% endif %}><summary><h2>{{ group.title }}</h2><span class="badge">{{ group.on }} of {{ group.rows|length }} on</span><span class="summary-edit">Change</span><span class="setup-fold-values small muted">{{ group.summary }}</span></summary>
       <fieldset class="setup-fold-body"><legend class="sr-only">{{ group.title }}</legend>
         <ul class="list setup-features">{% for row in group.rows %}<li>
           <label class="choice" for="feature-{{ row.feature.key }}"><input type="checkbox" id="feature-{{ row.feature.key }}" name="feature__{{ row.feature.key }}" value="on"{% if row.on %} checked{% endif %} aria-describedby="feature-{{ row.feature.key }}-text"> {{ row.feature.label }}</label>

@@ -51,10 +51,33 @@ class Step:
     kind: str = RULES
     groups: tuple[str, ...] = ()
     prefixes: tuple[str, ...] = ()
+    # Rules this step takes by key, whatever their group: an exact key, or a
+    # prefix ending in "." (owner 2026-12-02: a group that mixes topics, such
+    # as "Dues", is split so each setting is on the one step where a person
+    # looks for it). Claimed before any step's groups.
+    keys: tuple[str, ...] = ()
+    # Owner 2026-12-02 ("decide what features you want on, then configure
+    # them"): the step is part of setup only while one of these features is
+    # on. Empty: always part of setup.
+    requires: tuple[str, ...] = ()
+    # A step for the sysadmin at the end (owner 2026-12-02: pure operations
+    # stay out of the board's path): listed and saved like any other, but not
+    # needed to finish setup or to end initial setup mode.
+    optional: bool = False
     catch_all: bool = False
     features: tuple[str, ...] = ()
     # (label, url name, permission) of related pages; shown when allowed.
     links: tuple[tuple[str, str, str], ...] = ()
+
+    def claim_index(self, rule_key: str) -> int | None:
+        """The position in ``keys`` of the first entry that takes this rule."""
+        for i, k in enumerate(self.keys):
+            if rule_key == k or (k.endswith(".") and rule_key.startswith(k)):
+                return i
+        return None
+
+    def claims(self, rule_key: str) -> bool:
+        return self.claim_index(rule_key) is not None
 
 
 STEPS: list[Step] = [
@@ -86,20 +109,84 @@ STEPS: list[Step] = [
         links=(("Open Branding", "branding_settings", "branding.manage"),),
     ),
     Step(
+        "features",
+        "Features",
+        "Decide which optional parts of the portal you want, then set them up: tick each "
+        "one you will use. The later steps follow these choices: a step or a setting for a "
+        "part that is off is left out of setup (switch it on later and its step comes back "
+        "as to do). A switched-off part leaves the menu; its records are kept.",
+        kind=FEATURES,
+    ),
+    Step(
+        "server",
+        "Server and email",
+        "Outgoing email and its provider (SMTP server or SMTP2Go), the bounce mailbox, "
+        "backups, the off-site copy, the payment and bank keys, the vendor document key "
+        "and the USPS tracking login. A sysadmin enters the keys on System status, Keys "
+        "and connections, the off-site copy's keys included; backups themselves run on "
+        "the server (System status, Server tasks). This step shows where things stand.",
+        kind=SERVER,
+    ),
+    Step(
+        "people",
+        "People and access",
+        "Who holds board seats and offices, whether every action can be done by two people "
+        "with two-step sign-in, sysadmins and invitations. Changes are made on the linked "
+        "pages. The roll-out settings say how many invitation emails go out a day, when a "
+        "reminder is offered and when the board is told someone hasn't signed up; printed "
+        "invitation letters for owners with no email or a bouncing one are an optional "
+        "feature. So are sign-in codes by phone for homeowners who find passkeys and apps "
+        "hard: weaker than a passkey or an app (a phone number can be taken over), a few "
+        "cents a code, never for the board or staff, and off until you switch them on.",
+        kind=PEOPLE,
+        groups=("Invitations",),
+        features=("paper_invitations", "phone_signin"),
+    ),
+    # D111/D112: the security level (a preset of the approval amounts and
+    # two-person rules) and initial setup mode, which ends when every step
+    # here is complete.
+    Step(
+        "security",
+        "Security level",
+        "How strict the portal's two-person rules are: High, Medium (the default) or Low. "
+        "Each level is a preset of the approval amounts and of who must agree; the board can "
+        "still record its own amounts on Community settings. Some steps always need two "
+        "people at every level. Raising the level takes effect at once; lowering it needs a "
+        "second board member and 7 days' notice. Initial setup mode, shown here, ends when "
+        "every step of this setup (all but the optional last one) is complete.",
+        kind=SECURITY,
+        groups=("Security",),
+        links=(("Security level", "security_level", "security.view"),),
+    ),
+    Step(
+        "signin",
+        # Not "Sign-in and security": that is each person's own page (WT-005).
+        "Account recovery rules",
+        "How long a self-service account recovery waits before the person can finish it, "
+        "and how long votes, proxies, contact details and automatic payments stay locked "
+        "afterwards. Staff roles always use the two-board-member reset.",
+        groups=("Account recovery",),
+    ),
+    Step(
         "charge",
         "The monthly charge",
         "What your covenants call the regular monthly charge, how much it is, the day it is "
-        "due, and whether the portal posts it on the 1st by itself.",
+        "due, and whether the portal posts it on the 1st by itself. Late fees are the next "
+        "step.",
+        # The rest of the "Dues" group: the late-fee, collection and 1099
+        # rules in it are claimed by key on their own steps.
         groups=("Dues",),
-        prefixes=("charge.", "dues."),
     ),
     Step(
         "late_fees",
-        "Late fees and collections",
-        "When a payment is late, what the late fee is, whether fees post by themselves, "
-        "and the notice periods of the collection letters. Also the invoice approval limit.",
-        groups=("Dues", "Invoices"),
-        links=(("Letters and certificates", "letters_settings", "letters.manage"),),
+        "Late fees",
+        "How many days after the due date a payment counts as late, the late fee for each "
+        "late month, whether late fees post by themselves after that grace period, and "
+        "whether an owner's payment goes to the monthly charge before late fees and other "
+        "charges. Reminders and notices are the next step, Collections.",
+        # "Dues" is named only for its Pennsylvania note; the rules come by key.
+        groups=("Dues",),
+        keys=("late_fee.grace_days", "late_fee.", "ledger.assessments_before_fees"),
     ),
     # The collection policy (0.55.0, ledger/collection_policy.py).
     Step(
@@ -109,144 +196,17 @@ STEPS: list[Step] = [
         "notice, the second notice, the final notice (intent to lien) and a referral to counsel "
         "come due, the smallest past-due amount the policy acts on, and the fee for a check the "
         "bank returns. The portal shows each home's next step and its date; a person clicks "
-        "every step, and nothing is charged without a rule you record here. Also an optional "
-        "go-live grace period: from its first to its last day, balances owed before the "
-        "first day carry no late fees or interest and get no new collection notice.",
-        groups=("Collection policy", "Go-live grace period"),
+        "every step, and nothing is charged without a rule you record here. Also the days a "
+        "delinquency notice gives to bring the account current, the day of the month for a "
+        "courtesy email to owners with a past-due balance, and an optional go-live grace "
+        "period: from its first to its last day, balances owed before the first day carry "
+        "no late fees or interest and get no new collection notice.",
+        groups=("Collection policy", "Go-live grace period", "Dues"),
+        keys=("collections.",),
         links=(
             ("Collections", "collections", "collections.manage"),
             ("Letters and certificates", "letters_settings", "letters.manage"),
         ),
-    ),
-    Step(
-        "surplus",
-        "Surplus and refunds",
-        "What happens to a year's surplus, as your Declaration and Bylaws say: whether it is "
-        "split by what each owner paid or equally per home, whether the credit stays with the "
-        "home or goes with the owner who paid (a seller), and whether the board may pay it by "
-        "check instead of a credit against future charges. Also the amount at which a "
-        "disbursement needs a second board approval.",
-        groups=("Disbursements",),
-        features=("disbursements",),
-    ),
-    # Finance options (D80-D85): each is an optional feature with its rules.
-    Step(
-        "finance_options",
-        "Interest, forecast, legal, projects and claims",
-        "Interest on overdue balances (only if your Declaration allows it), the cash-flow "
-        "forecast's assumptions, whether collection costs and attorney fees can be charged "
-        "to owners, and the amounts at which a capital project, change order or insurance "
-        "settlement needs two board approvals. Also the owners' simple finance view.",
-        groups=(
-            "Interest on overdue balances",
-            "Collections legal",
-            "Cash-flow forecast",
-            "Capital projects",
-            "Insurance claims",
-        ),
-        features=(
-            "overdue_interest",
-            "cashflow_forecast",
-            "collections_legal",
-            "capital_projects",
-            "owner_finance_dashboard",
-            "insurance_claims",
-        ),
-    ),
-    Step(
-        "books",
-        "Books and close",
-        "The association's own books: whether months and years close by themselves when "
-        "everything balances, the close day, the deposit and check limits, the monthly "
-        "reserve contribution and how bank lines are coded, the amount at which a check needs "
-        "two signatures, and the official reporting basis "
-        "(accrual unless the board changes it). Bank accounts, their funds, the categories "
-        "and the basis are set on the linked pages, and so are the accounts owners' charges "
-        "post to (a new install posts other owner charges to 4910 Other owner charges, apart "
-        "from the 4900 Other income category).",
-        groups=("Books and close",),
-        features=("books", "financial_statements"),
-        links=(
-            ("Bank accounts and funds", "books_accounts", "books.setup"),
-            ("Bank categories and rules", "books_coding", "books.view"),
-            ("Month and year close", "books_close", "books.view"),
-            # D138: the official reporting basis by fiscal year (two board members).
-            ("Reporting basis", "books_basis", "statements.view"),
-            # 0.54.0: the one chart of accounts (numbers, names, types, funds,
-            # parents), the same list the budget, invoices and categories use.
-            ("Chart of accounts", "chart_of_accounts", "books.view"),
-            # 0.52.0: the accounts owners' charges post to (Accounting, Setup).
-            ("Accounts for owner charges", "accounting", "accounting.manage"),
-            ("Audit export", "audit_exports", "books.audit_export"),
-            # 0.55.0: who signs on each bank account, and who holds which duty.
-            ("Bank signers", "bank_signers", "signers.view"),
-            ("Duties and controls", "finance_duties", "controls.view"),
-        ),
-    ),
-    # Financial anomaly checks (D106).
-    Step(
-        "anomalies",
-        "Anomaly checks",
-        "The daily financial checks: how far back they look, when two invoices look like "
-        "duplicates, how soon after a payee change a payment is flagged, what counts as an "
-        "unusual amount or a large owner credit, business hours, reversal clusters and check "
-        "number gaps, and whether the board gets an email summary. The checks decide nothing: "
-        "a board member reviews each finding.",
-        groups=("Anomaly checks",),
-        features=("anomaly_checks",),
-        links=(("Anomaly checks", "anomalies", "anomaly.view"),),
-    ),
-    # Historic data (D129) and finance insights (D130): optional.
-    Step(
-        "history",
-        "Bring in history",
-        "Optional: the association's figures from before the portal, from the management "
-        "company's monthly reports, so owners and the board see trends from the start. "
-        "Download the template, upload the package, check the preview and map its "
-        "categories; importing again later adds only new rows. The figures stay apart from "
-        "the books, marked unaudited.",
-        features=("historic_import", "finance_insights"),
-        links=(
-            ("Historic data", "historic_import", "historic.view"),
-            ("How to fill it in", "historic_howto", "historic.view"),
-            # Owner, 2026-11-29: the books' start and openings from the last month.
-            (
-                "Start the books where the history ends",
-                "books_start_from_history",
-                "books.start_from_history",
-            ),
-            ("Finance insights", "finance_insights", "insights.view"),
-        ),
-    ),
-    Step(
-        "vendors",
-        "Vendors",
-        "How vendors are onboarded (D79): the emailed form's link life, the insurance the "
-        "board expects, how long W-9s are kept, which documents each kind of vendor provides "
-        "and the association's vendor terms. Two board members approve every new vendor. "
-        "Vendor tax forms: the W-9 comes with the form (or the board records one received by "
-        "mail), with only the last 4 digits of the vendor's number; a vendor without one gets "
-        'a "Request W-9" item, and in January the 1099 list (threshold on the Dues step, '
-        "card payments and corporations left out) is on the Tax worksheet.",
-        groups=("Vendors",),
-        features=("vendor_onboarding",),
-        links=(
-            ("Vendor requirements and terms", "vendor_requirements", "vendor.onboarding_configure"),
-            ("W-9 retention", "vendor_w9_retention", "vendor.w9_dispose"),
-            ("Year-end 1099 list", "tax_worksheet", "tax.view"),
-        ),
-    ),
-    # Finance gaps (D75-D78).
-    Step(
-        "money_extra",
-        "Special assessments, payment plans and reimbursements",
-        "How a special assessment is split and when the owners must vote on it, whether its "
-        "installments carry late fees; how payment plans treat late fees and missed "
-        "installments; when an expense reimbursement needs a second approval; how next "
-        "year's monthly charge is rounded when the budget is prepared, and the Declaration's "
-        "cap on a yearly increase (above it the owners vote).",
-        groups=("Special assessments", "Payment plans", "Reimbursements", "Budget preparation"),
-        features=("special_assessments", "payment_plans", "reimbursements", "vendor_checks"),
     ),
     Step(
         "payments",
@@ -276,6 +236,159 @@ STEPS: list[Step] = [
             ("Enter PostGrid's monthly bill", "postgrid_bill", "invoice.enter"),
         ),
     ),
+    # Finance gaps (D75-D78).
+    Step(
+        "money_extra",
+        "Special assessments, payment plans and reimbursements",
+        "How a special assessment is split and when the owners must vote on it, whether its "
+        "installments carry late fees; how payment plans treat late fees and missed "
+        "installments; when an expense reimbursement needs a second approval; how next "
+        "year's monthly charge is rounded when the budget is prepared, and the Declaration's "
+        "cap on a yearly increase (above it the owners vote).",
+        groups=("Special assessments", "Payment plans", "Reimbursements", "Budget preparation"),
+        features=("special_assessments", "payment_plans", "reimbursements"),
+    ),
+    Step(
+        "surplus",
+        "Surplus and refunds",
+        "What happens to a year's surplus, as your Declaration and Bylaws say: whether it is "
+        "split by what each owner paid or equally per home, whether the credit stays with the "
+        "home or goes with the owner who paid (a seller), and whether the board may pay it by "
+        "check instead of a credit against future charges, and whether it is paid from the "
+        "reserve fund; at year end, the reserve credit, the operating cash kept back and the "
+        "margin above the reserve minimum. Also the amount at which a disbursement needs a "
+        "second board approval.",
+        groups=("Disbursements",),
+        keys=("books.surplus_from_reserve",),
+        features=("disbursements",),
+        requires=("disbursements",),
+    ),
+    # Finance options (D80-D85): each is an optional feature with its rules.
+    Step(
+        "finance_options",
+        "Interest, forecast, legal, projects and claims",
+        "Interest on overdue balances (only if your Declaration allows it), the cash-flow "
+        "forecast's assumptions, whether collection costs and attorney fees can be charged "
+        "to owners, and the amounts at which a capital project, change order or insurance "
+        "settlement needs two board approvals. Also the owners' simple finance view.",
+        groups=(
+            "Interest on overdue balances",
+            "Collections legal",
+            "Cash-flow forecast",
+            "Capital projects",
+            "Insurance claims",
+        ),
+        features=(
+            "overdue_interest",
+            "cashflow_forecast",
+            "collections_legal",
+            "capital_projects",
+            "owner_finance_dashboard",
+            "insurance_claims",
+        ),
+        requires=(
+            "overdue_interest",
+            "cashflow_forecast",
+            "collections_legal",
+            "capital_projects",
+            "owner_finance_dashboard",
+            "insurance_claims",
+        ),
+    ),
+    Step(
+        "books",
+        "Books and close",
+        "The association's own books: whether months and years close by themselves when "
+        "everything balances, the close day, the deposit and check limits, the monthly "
+        "reserve contribution and how bank lines are coded; paying bills: the amount at which "
+        "an invoice needs two board approvals and a check two signatures, when an invoice "
+        "over its work order's estimate or a contract's missing invoice is flagged, and "
+        "printing checks for approved invoices; the federal tax figures for Form 1120-H; "
+        "and the official reporting basis "
+        "(accrual unless the board changes it). Bank accounts, their funds, the categories "
+        "and the basis are set on the linked pages, and so are the accounts owners' charges "
+        "post to (a new install posts other owner charges to 4910 Other owner charges, apart "
+        "from the 4900 Other income category).",
+        # Invoices: the invoice approval limit sits with the check limit
+        # (approving and paying a bill are one flow); Anomaly checks, later,
+        # flag invoices just under it.
+        groups=("Books and close", "Invoices"),
+        features=("books", "financial_statements", "vendor_checks"),
+        links=(
+            ("Bank accounts and funds", "books_accounts", "books.setup"),
+            ("Bank categories and rules", "books_coding", "books.view"),
+            ("Month and year close", "books_close", "books.view"),
+            # D138: the official reporting basis by fiscal year (two board members).
+            ("Reporting basis", "books_basis", "statements.view"),
+            # 0.54.0: the one chart of accounts (numbers, names, types, funds,
+            # parents), the same list the budget, invoices and categories use.
+            ("Chart of accounts", "chart_of_accounts", "books.view"),
+            # 0.52.0: the accounts owners' charges post to (Accounting, Setup).
+            ("Accounts for owner charges", "accounting", "accounting.manage"),
+            ("Audit export", "audit_exports", "books.audit_export"),
+            # 0.55.0: who signs on each bank account, and who holds which duty.
+            ("Bank signers", "bank_signers", "signers.view"),
+            ("Duties and controls", "finance_duties", "controls.view"),
+        ),
+        requires=("books",),
+    ),
+    # Historic data (D129) and finance insights (D130): optional.
+    Step(
+        "history",
+        "Bring in history",
+        "Optional: the association's figures from before the portal, from the management "
+        "company's monthly reports, so owners and the board see trends from the start. "
+        "Download the template, upload the package, check the preview and map its "
+        "categories; importing again later adds only new rows. The figures stay apart from "
+        "the books, marked unaudited.",
+        features=("historic_import", "finance_insights"),
+        links=(
+            ("Historic data", "historic_import", "historic.view"),
+            ("How to fill it in", "historic_howto", "historic.view"),
+            # Owner, 2026-11-29: the books' start and openings from the last month.
+            (
+                "Start the books where the history ends",
+                "books_start_from_history",
+                "books.start_from_history",
+            ),
+            ("Finance insights", "finance_insights", "insights.view"),
+        ),
+        requires=("historic_import", "finance_insights"),
+    ),
+    # Financial anomaly checks (D106).
+    Step(
+        "anomalies",
+        "Anomaly checks",
+        "The daily financial checks: how far back they look, when two invoices look like "
+        "duplicates, how soon after a payee change a payment is flagged, what counts as an "
+        "unusual amount or a large owner credit, business hours, reversal clusters and check "
+        "number gaps, and whether the board gets an email summary. The checks decide nothing: "
+        "a board member reviews each finding.",
+        groups=("Anomaly checks",),
+        features=("anomaly_checks",),
+        links=(("Anomaly checks", "anomalies", "anomaly.view"),),
+        requires=("anomaly_checks",),
+    ),
+    Step(
+        "vendors",
+        "Vendors",
+        "How vendors are onboarded (D79): the emailed form's link life, the insurance the "
+        "board expects, how long W-9s are kept, which documents each kind of vendor provides "
+        "and the association's vendor terms. Two board members approve every new vendor. "
+        "Vendor tax forms: the W-9 comes with the form (or the board records one received by "
+        "mail), with only the last 4 digits of the vendor's number; a vendor without one gets "
+        'a "Request W-9" item, and in January the 1099 list (card payments and corporations '
+        "left out) is on the Tax worksheet. The 1099 threshold and the expense categories "
+        "reported on Form 1099-MISC instead of 1099-NEC are set here.",
+        groups=("Vendors",),
+        keys=("accounting.1099_threshold_cents", "tax.1099_misc_categories"),
+        features=("vendor_onboarding",),
+        links=(
+            ("Vendor requirements and terms", "vendor_requirements", "vendor.onboarding_configure"),
+            ("W-9 retention", "vendor_w9_retention", "vendor.w9_dispose"),
+            ("Year-end 1099 list", "tax_worksheet", "tax.view"),
+        ),
+    ),
     Step(
         "arc",
         "Architectural review",
@@ -293,6 +406,7 @@ STEPS: list[Step] = [
         "The time owners get to fix a violation and the notice before a hearing.",
         groups=("Violations",),
         features=("violations",),
+        requires=("violations",),
     ),
     Step(
         "common_areas",
@@ -352,13 +466,7 @@ STEPS: list[Step] = [
             ("Review moderation", "vendor_review_moderation", "vendor_review.queue"),
             ("Merge vendors", "vendor_review_merge", "vendor_review.merge"),
         ),
-    ),
-    Step(
-        "privacy",
-        "Privacy and retention",
-        "How long contact details of people who have left are kept.",
-        groups=("Privacy",),
-        links=(("Contact retention", "retention", "retention.manage"),),
+        requires=("vendor_reviews",),
     ),
     Step(
         "records",
@@ -372,78 +480,33 @@ STEPS: list[Step] = [
             ("Renewals", "renewals", "renewals.view"),
             ("Records retention", "records_retention", "records_retention.manage"),
         ),
+        requires=("renewals", "records_retention"),
     ),
     Step(
-        "signin",
-        # Not "Sign-in and security": that is each person's own page (WT-005).
-        "Account recovery rules",
-        "How long a self-service account recovery waits before the person can finish it, "
-        "and how long votes, proxies, contact details and automatic payments stay locked "
-        "afterwards. Staff roles always use the two-board-member reset.",
-        groups=("Account recovery",),
+        "privacy",
+        "Privacy and retention",
+        "How long contact details of people who have left are kept.",
+        groups=("Privacy",),
+        links=(("Contact retention", "retention", "retention.manage"),),
     ),
     Step(
         "monitoring",
-        "Server warnings",
-        "How early the sysadmins are warned that the server's disk is filling up (D74), "
+        "Server warnings (optional, for the sysadmin)",
+        "Optional, and usually the sysadmin's choice: how early the sysadmins are warned "
+        "that the server's disk is filling up (D74), "
         "whether the disaster recovery test runs once a quarter (D137) and how long a "
         "release runs on the test box before production installs it (D132). Everything "
         "else about the server is on the Server and email step.",
         groups=("Server warnings", "Releases"),
-    ),
-    Step(
-        "features",
-        "Features",
-        "Every optional part of the portal, on or off. A switched-off feature leaves the "
-        "menu; its records are kept.",
-        kind=FEATURES,
-    ),
-    # D111/D112: the security level (a preset of the approval amounts and
-    # two-person rules) and initial setup mode, which ends when every step
-    # here is complete.
-    Step(
-        "security",
-        "Security level",
-        "How strict the portal's two-person rules are: High, Medium (the default) or Low. "
-        "Each level is a preset of the approval amounts and of who must agree; the board can "
-        "still record its own amounts on Community settings. Some steps always need two "
-        "people at every level. Raising the level takes effect at once; lowering it needs a "
-        "second board member and 7 days' notice. Initial setup mode, shown here, ends when "
-        "every step of this setup is complete.",
-        kind=SECURITY,
-        groups=("Security",),
-        links=(("Security level", "security_level", "security.view"),),
-    ),
-    Step(
-        "people",
-        "People and access",
-        "Who holds board seats and offices, whether every action can be done by two people "
-        "with two-step sign-in, sysadmins and invitations. Changes are made on the linked "
-        "pages. The roll-out settings say how many invitation emails go out a day, when a "
-        "reminder is offered and when the board is told someone hasn't signed up; printed "
-        "invitation letters for owners with no email or a bouncing one are an optional "
-        "feature. So are sign-in codes by phone for homeowners who find passkeys and apps "
-        "hard: weaker than a passkey or an app (a phone number can be taken over), a few "
-        "cents a code, never for the board or staff, and off until you switch them on.",
-        kind=PEOPLE,
-        groups=("Invitations",),
-        features=("paper_invitations", "phone_signin"),
-    ),
-    Step(
-        "server",
-        "Server and email",
-        "Outgoing email and its provider (SMTP server or SMTP2Go), the bounce mailbox, "
-        "backups, the off-site copy, the payment and bank keys, the vendor document key "
-        "and the USPS tracking login. A sysadmin enters the keys on System status, Keys "
-        "and connections, the off-site copy's keys included; backups themselves run on "
-        "the server (System status, Server tasks). This step shows where things stand.",
-        kind=SERVER,
+        optional=True,
     ),
     Step(
         "review",
         "Review",
-        "Every decision on one page. Anything still at its default or missing a citation "
-        "is flagged; Change takes you back to its step.",
+        "Every decision on one page. Anything still at its default is flagged, and so is a "
+        "setting from your documents, a board resolution or the law that has no citation "
+        "(working choices such as reminder timing need none); Change takes you back to its "
+        "step.",
         kind=REVIEW,
     ),
 ]
@@ -505,16 +568,98 @@ def bank_connection_entries() -> tuple[str, ...]:
 
 KEYS = [s.key for s in STEPS]
 # Steps a run must complete (or skip) before Finish; Review is the finish.
-WORK_STEPS = [k for k in KEYS if k != "review"]
+WORK_STEPS = [k for k in KEYS if k != "review" and not BY_KEY[k].optional]
 
 
-def number(step_key: str) -> int:
-    return KEYS.index(step_key) + 1
+# --- Which steps and settings are part of setup (features) -------------------------------
+# A rule group (or one rule) that only matters while a feature is on: shown,
+# counted and flagged only then (any of the listed features on). A key entry
+# wins over its group's.
+GROUP_FEATURES: dict[str, tuple[str, ...]] = {
+    "Disbursements": ("disbursements",),
+    "Books and close": ("books",),
+    "Anomaly checks": ("anomaly_checks",),
+    "Special assessments": ("special_assessments",),
+    "Payment plans": ("payment_plans",),
+    "Reimbursements": ("reimbursements",),
+    "Interest on overdue balances": ("overdue_interest",),
+    "Collections legal": ("collections_legal",),
+    "Cash-flow forecast": ("cashflow_forecast",),
+    "Capital projects": ("capital_projects",),
+    "Insurance claims": ("insurance_claims",),
+    "Print and mail service": ("print_mail_service",),
+    "Violations": ("violations",),
+    "Vendor reviews": ("vendor_reviews",),
+    "Renewals": ("renewals",),
+    "Document retention": ("records_retention",),
+    "Vendors": ("vendor_onboarding",),
+    "Voting": ("votes", "elections"),
+    "Records": ("records_requests",),
+}
+KEY_FEATURES: dict[str, tuple[str, ...]] = {
+    "payments.credit_card_surcharge_bp": ("online_payments",),
+    "payments.autopay_review_cents": ("autopay",),
+    "invitations.letter_days": ("paper_invitations",),
+    # The year-end tax figures need the books; the 1099 rules do not.
+    "tax.hoa_rate_bp": ("books",),
+    "tax.nonqualifying_accounts": ("books",),
+}
 
 
-def neighbours(step_key: str) -> tuple[str | None, str | None]:
+def _feature_states(states=None) -> dict[str, bool]:
+    if states is not None:
+        return states
+    from core import features
+
+    return features.states()
+
+
+def _any_on(keys: tuple[str, ...], states: dict[str, bool]) -> bool:
+    from core import features
+
+    return any(
+        states.get(k, features.BY_KEY[k].default if k in features.BY_KEY else True) for k in keys
+    )
+
+
+def rule_active(spec, states=None) -> bool:
+    """Whether a rule is part of setup: its feature (if any) is on."""
+    needs = KEY_FEATURES.get(spec.key, GROUP_FEATURES.get(spec.group, ()))
+    return not needs or _any_on(needs, _feature_states(states))
+
+
+def step_active(step_key: str, states=None) -> bool:
+    step = BY_KEY[step_key]
+    return not step.requires or _any_on(step.requires, _feature_states(states))
+
+
+def active_keys(states=None) -> list[str]:
+    """The steps of setup with today's features, in order."""
+    states = _feature_states(states)
+    return [k for k in KEYS if step_active(k, states)]
+
+
+def active_work_steps(states=None) -> list[str]:
+    """The steps a run must complete: part of setup and not optional."""
+    return [k for k in active_keys(states) if k in WORK_STEPS]
+
+
+def number(step_key: str, states=None) -> int:
+    """The step's place among the steps that are part of setup (an inactive
+    step: the place it would take)."""
+    keys = active_keys(states)
+    if step_key in keys:
+        return keys.index(step_key) + 1
+    return sum(1 for k in keys if KEYS.index(k) < KEYS.index(step_key)) + 1
+
+
+def neighbours(step_key: str, states=None) -> tuple[str | None, str | None]:
+    """The previous and next steps that are part of setup."""
+    keys = active_keys(states)
     i = KEYS.index(step_key)
-    return (KEYS[i - 1] if i else None, KEYS[i + 1] if i + 1 < len(KEYS) else None)
+    before = [k for k in keys if KEYS.index(k) < i]
+    after = [k for k in keys if KEYS.index(k) > i]
+    return (before[-1] if before else None, after[0] if after else None)
 
 
 # --- Which rules each step shows ---------------------------------------------------------
@@ -522,13 +667,19 @@ def neighbours(step_key: str) -> tuple[str | None, str | None]:
 
 def assign_rules(registry=None) -> dict[str, list]:
     """Step key -> the RuleSpecs it shows, in the step's group order and then
-    registry order. Every rule lands in exactly one step."""
+    registry order. Every rule lands in exactly one step: the step that claims
+    its key, else the first step naming its group (and prefix), else the
+    catch-all."""
     from community import rules
 
     registry = rules.REGISTRY if registry is None else registry
     catch = next(s for s in STEPS if s.catch_all)
     out: dict[str, list] = {s.key: [] for s in STEPS}
     for spec in registry.values():
+        claimed = [step for step in STEPS if step.claims(spec.key)]
+        if claimed:
+            out[claimed[0].key].append(spec)
+            continue
         for step in STEPS:
             if spec.group in step.groups and (
                 not step.prefixes or spec.key.startswith(step.prefixes)
@@ -539,7 +690,12 @@ def assign_rules(registry=None) -> dict[str, list]:
             out[catch.key].append(spec)
     for step in STEPS:
         order = {g: i for i, g in enumerate(step.groups)}
-        out[step.key].sort(key=lambda s: order.get(s.group, len(order)))
+        out[step.key].sort(
+            key=lambda s, step=step: (
+                order.get(s.group, len(order)),
+                step.claim_index(s.key) or 0,
+            )
+        )
     return out
 
 
@@ -554,7 +710,15 @@ def unmapped_groups(registry=None) -> set[str]:
 
 
 def rules_for(step_key: str) -> list:
+    """Every rule of the step, whatever the features (the guard tests)."""
     return assign_rules()[step_key]
+
+
+def visible_rules(step_key: str, states=None) -> list:
+    """The step's rules that are part of setup: those of switched-off
+    features are left out (not shown, saved or flagged)."""
+    states = _feature_states(states)
+    return [spec for spec in assign_rules()[step_key] if rule_active(spec, states)]
 
 
 # --- Progress ---------------------------------------------------------------------------
@@ -624,9 +788,10 @@ def step_states(run: int | None) -> dict[str, str]:
 
 
 def steps_left(run: int | None) -> int:
-    """Work steps not completed in this run (skipped ones still count)."""
+    """Work steps not completed in this run (skipped ones still count); a
+    step of a switched-off feature is not part of setup and does not count."""
     states = step_states(run)
-    return sum(1 for k in WORK_STEPS if states.get(k) != "completed")
+    return sum(1 for k in active_work_steps() if states.get(k) != "completed")
 
 
 def needs_finishing() -> bool:
@@ -678,7 +843,7 @@ def record_step(step_key: str, *, skipped: bool = False, actor, request=None) ->
     from community.models import SetupStepRecord
 
     policy.require(actor, PERMISSION)
-    if step_key not in WORK_STEPS:
+    if step_key not in KEYS or step_key == "review":
         raise ValueError("Unknown setup step.")
     run = ensure_run(actor=actor, request=request)
     action = SetupStepRecord.Action.SKIPPED if skipped else SetupStepRecord.Action.COMPLETED

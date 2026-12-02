@@ -92,17 +92,26 @@ def test_every_percent_rule_reads_as_a_percent():
             assert value_display(spec, "300") == "3%", spec.key
 
 
-def test_wizard_shows_the_surcharge_as_a_percent_not_basis_points(client, board):
+@pytest.fixture
+def online_payments():
+    """The surcharge is part of setup only while online payments are on
+    (owner 2026-12-02)."""
+    from core import features
+
+    features.set_feature("online_payments", True, actor=SYSTEM)
+
+
+def test_wizard_shows_the_surcharge_as_a_percent_not_basis_points(client, board, online_payments):
     block = rule_block(step(client, "payments"), SURCHARGE)
     assert 'placeholder="3"' in block and 'placeholder="300"' not in block
     assert '<span class="unit" aria-hidden="true">%</span>' in block
-    assert "Empty means: 3%." in block and "Empty means: 300" not in block
+    assert "Default: 3%." in block and "Default: 300" not in block
 
 
-def test_wizard_saves_a_typed_surcharge_in_basis_points(client, board):
+def test_wizard_saves_a_typed_surcharge_in_basis_points(client, board, online_payments):
     from community import setup
 
-    data = {}
+    data = {"feature__online_payments": "on"}
     for spec in setup.rules_for("payments"):
         slug = spec.key.replace(".", "-")
         data[f"{slug}__value"] = ""
@@ -122,7 +131,7 @@ def test_vote_percents_show_a_suffix_and_read_as_percents_in_the_review(client, 
     assert '<span class="unit" aria-hidden="true">%</span>' in block
     assert 'value="51"' in block
     review = step(client, "review")
-    assert re.search(r"Share of votes cast needed to pass</dt><dd>51%", review)
+    assert re.search(r"Share of votes cast needed to pass</dt><dd><span[^>]*>51%</span>", review)
 
 
 def test_community_settings_show_percents(client, board):

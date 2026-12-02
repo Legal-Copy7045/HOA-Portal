@@ -28,7 +28,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 4. Read what initial setup mode allows and choose the security level ([4](#4-initial-setup-mode-and-the-security-level)).
 5. On **Keys and connections**: email first and a test email, then Stripe test keys, the SimpleFIN bank feed, Gemini (key and AI model), off-site backups and their read-only key, the document seal certificate, and any other service you use ([5](#5-keys-and-connections-service-by-service)).
 6. Import the homes and owners, invite a second board member and a second sysadmin ([6](#6-load-the-homes-and-owners-and-invite-a-second-board-member)).
-7. Work through the **Community setup** wizard's 29 steps, Branding included ([7](#7-the-community-setup-wizard-step-by-step)), then invite everyone (Homes and owners → Sign-ups).
+7. Work through the **Community setup** wizard's 30 steps, Branding included ([7](#7-the-community-setup-wizard-step-by-step)), then invite everyone (Homes and owners → Sign-ups).
 8. On **Server tasks**: the backup schedule, **Back up now**, **Check the off-site lock**, a **Restore drill**, the **Disaster recovery test**, and download the **Recovery kit** ([8](#8-server-tasks)).
 9. Check **System status** is green ([9](#9-system-status-and-the-health-checks)).
 10. Let initial setup mode end (every work step of the wizard completed) or end it early ([10](#10-turning-initial-setup-mode-off)).
@@ -438,7 +438,7 @@ For a go-live, use the **Roll-out** (Sign-ups → Roll-out, board only): send in
 
 **How it works.**
 
-- 29 steps. Each rule step shows every setting with its default (greyed) or an "e.g." example, where it usually comes from, **what Pennsylvania and federal law say** about it (with citations and a "confirm with counsel" note), and, after the Governing documents step, the value the portal read from your documents.
+- 30 steps (a step for a part switched off on the Features step is left out). Features come right after Branding: decide what is on, then set it up. Each rule step shows every setting with its default (greyed) or an "e.g." example, where it usually comes from, **what Pennsylvania and federal law say** about it (with citations and a "confirm with counsel" note), and, after the Governing documents step, the value the portal read from your documents.
 - **Save and continue** records the step as completed; **Skip for now** records it as skipped; **Back** goes back. Leave a value empty to keep its default. Money is typed in dollars; percentages with a % after the box.
 - Every value can carry a **citation** (for example "Declaration Art. VI, §6.3"). Some values refuse to save without one (for example "majority" for decisions without a meeting needs the Bylaws section).
 - Saving goes through the same services as Community settings, Letters and certificates and Features, so every change is checked and audited. Progress is append-only.
@@ -475,7 +475,27 @@ Upload the Declaration, the Bylaws, the Rules and Regulations and any amendments
 
 Shows the logo (a default leaf until you upload one) and the sign-in page picture. Upload them on **Open Branding** (Settings → Branding; its tile on the Settings page mentions only the sign-in page picture, but the page holds the logo too): an SVG logo is sanitised; PNG or JPEG is re-saved. The logo appears in the menu, the phone's top bar, emails and the letterhead of every PDF (statements, letters, reports). These are the only files shown without sign-in, so they must hold no personal data. Board members and sysadmins may change branding. Nothing is required here.
 
-### Step 4. The monthly charge
+### Step 4. Features
+
+Every optional part of the portal, on or off, with its description. A switched-off feature leaves the menu and its pages answer "not found"; its records are kept and come back when it is switched on. Some descriptions still say a key is needed "on the server" (Online payments, USPS tracking, Bounced email, Vendor onboarding): the sysadmin enters those keys on Keys and connections. The full list with defaults is in [feature-index.md](feature-index.md#optional-features). Turning on a feature that needs a key (Online payments, Automatic payments, Bank feed, USPS tracking, Bounced email, Vendor onboarding, Push, Texts) shows nothing useful until the sysadmin has entered that key.
+
+### Step 5. Server and email
+
+A status-only summary for the board (the step's introduction still says backups and the off-site copy "stay on the server"; the off-site bucket and its read-only key are entered on Keys and connections, the schedule on Server tasks): outgoing email and its provider, the test email, bounces, backups and the backup schedule, the off-site copy, the disaster recovery test, the recovery kit, Stripe and the bank feed, the vendor document key, USPS, push and texts, file storage, the outbound firewall, provider tests, and every Keys and connections service as Configured or Not configured. A sysadmin fixes anything red as described in sections 5, 8 and 9.
+
+### Step 6. People and access
+
+Board seats, offices, whether every action can be done by at least two people with two-step sign-in, sysadmins, managers, invitations waiting, homes without an owner or an address. Changes are made on the linked pages (Homes and owners, Import homes and owners, People). See section 6.
+
+### Step 7. Security level
+
+See section 4.2. The step also shows initial setup mode.
+
+### Step 8. Account recovery rules
+
+How long a self-service recovery waits (48 hours, at least 48, at most 336), how long votes, proxies, contact details and automatic payments stay locked afterwards (48, at least 24), and how long a recovery still waits after two board members shorten it (2, between 1 and 24). Staff always use the two-board-member reset.
+
+### Step 9. The monthly charge
 
 | Setting | Default | Choose |
 |---|---|---|
@@ -484,22 +504,20 @@ Shows the logo (a default leaf until you upload one) and the sign-in page pictur
 | Day of the month it is due | 1 | As the Declaration or budget resolution says. Automatic payments are charged on this day. |
 | Post the monthly charge automatically on the 1st | No | Yes once the books are right; otherwise a board member posts each month with a button. If an automatic month is missed, the board is emailed and a health check fails. |
 
-### Step 5. Late fees and collections
+### Step 10. Late fees
 
 | Setting | Default | Notes |
 |---|---|---|
 | Late fee per late month | none | From the collection policy. |
 | Post late fees automatically after the grace period | No | Off: the board reviews the late list and posts with a button. Start manual (D21). |
 | Days after the due date before a payment is late | none | The grace period. |
-| Days given in a delinquency notice | 10 | Printed in the notices. |
-| Courtesy email day | blank (none) | A day of the month for a friendly reminder email. |
-| 1099 threshold | $2,000 | Flags vendors on the 1099 worksheet; the treasurer decides. |
 | Apply payments to charges before late fees | No | Off: oldest charge first. |
-| Invoice amount needing two board approvals | security level preset (Medium: $2,500) | The setting's help text reads "two approvals at $500 and over", but until the board records its own amount the security level's preset applies (High $500, Medium $2,500, Low $5,000). Record your own amount with a citation if the board decided one. |
+
+Collection notices and reminders are the next step; the 1099 threshold is on Vendors and the invoice approval limit on Books and close.
+
+### Step 11. Collections (0.55.0)
 
 Letter wording and resale certificate facts are on **Letters and certificates** (linked).
-
-### Step 5a. Collections (0.55.0)
 
 The board's adopted collection policy, each with its citation. Nothing has a default: until the first notice's days are recorded, Collections shows no timeline.
 
@@ -512,14 +530,33 @@ The board's adopted collection policy, each with its citation. Nothing has a def
 | Days past due before referral to counsel | blank | After the final notice's notice period; always the board's decision. |
 | Smallest past-due amount the policy acts on | blank (any) | Below it no step comes due. |
 | Fee for a check the bank returns | blank (no fee) | Charged by "Check returned by the bank" only with a citation. |
+| Days given in a delinquency notice | 10 | Printed in the notices. |
+| Courtesy email day | blank (none) | A day of the month for a friendly reminder email. |
 
 The step shows the Act's lien rule (§ 5315, three years) and the Fair Debt Collection Practices Act and Fair Credit Extension Uniformity Act notes; have counsel review the policy and letters.
 
-### Step 6. Surplus and refunds (feature: Disbursements)
+### Step 12. Online payments and automatic payments (features Online payments, Automatic payments, Bank feed; all off by default)
+
+| Setting | Default | Notes |
+|---|---|---|
+| Credit card surcharge (%) | 3% | Credit cards only, at most 3%, shown before the owner pays; bank and debit card payments never carry a fee. Record it with its citation (board resolution). See section 5.3 for the card-network notice before charging a surcharge live. |
+| Automatic payments above this wait for the board's review | preset (Medium: $1,000) | Surcharge included. |
+
+The step's keys card shows whether Stripe, the bank feed and Allow live payments are set up, and a **Bank connections** row listing each bank connection (its kind, whether its key is set, how many accounts it feeds and its health). Several bank connections can be set up at once (section 5.4): each is added and named by a sysadmin on Keys and connections with its own key. Keys are entered on Keys and connections (section 5), never here. (The step's introduction still says "a sysadmin puts them on the server"; in this release the sysadmin enters them on Keys and connections.)
+
+### Step 13. Statements and notices (features: Push notifications, Urgent text messages)
+
+Whether owners are asked to agree before official notices go to them by email (yes: required for email notices; owners who did not agree get paper, D44). Push and texts are off by default; texts need Twilio (section 5.9), push needs the push keys (section 5.10).
+
+### Step 14. Special assessments, payment plans and reimbursements
+
+Equal shares per home (yes), the total above which owners must vote and the share of votes needed (blank: the board may levy any; set them from the Declaration), late fees on installments (no); payment plans: no late fees while kept (yes), grace before an installment is missed (10 days), days before a plan defaults (30); reimbursement amount needing a second approval (preset); rounding of next year's monthly charge (to whole dollars).
+
+### Step 15. Surplus and refunds (feature: Disbursements)
 
 How a year's surplus is returned (68 Pa.C.S. § 5313 applies unless the Declaration says otherwise; confirm with counsel): split in proportion to what each owner paid (default) or equally per home; the credit stays with the home (default) or goes to the account that paid (a seller); whether shares may be paid by check (default no); the disbursement total needing a second approval (preset); and the year-end reserve rules (propose crediting the reserve above the board's minimum to the homes, default yes; the operating cash floor kept back from the sweep; the margin above the minimum before a credit is proposed, default 10%).
 
-### Step 7. Interest, forecast, legal, projects and claims
+### Step 16. Interest, forecast, legal, projects and claims
 
 Each is an optional feature, off by default (Interest on overdue balances, Cash-flow forecast, Liens and legal collection, Capital projects, Owners' finance summary, Insurance claims). Switch on only what you use.
 
@@ -528,7 +565,7 @@ Each is an optional feature, off by default (Interest on overdue balances, Cash-
 - **Forecast**: expected collection rate (blank: from the last 12 months) and the lowest operating cash before it warns.
 - **Capital projects / insurance claims**: the amount needing two approvals (preset).
 
-### Step 8. Books and close (features: Books, Financial statements)
+### Step 17. Books and close (features: Books, Financial statements)
 
 | Setting | Default |
 |---|---|
@@ -547,92 +584,59 @@ Each is an optional feature, off by default (Interest on overdue balances, Cash-
 
 Then the linked pages (see [finance.md](finance.md#accounting-setup)): **Bank accounts and funds**, **Bank categories and rules**, **Month and year close**, **Reporting basis** (accrual by default, D138), **Expense and income lines**, **Accounts for owner charges** (Accounting setup; a new install posts other owner charges to 4910), **Audit export**.
 
-### Step 9. Anomaly checks (feature on by default, D106)
+The invoice approval limit sits here beside the check limit. Invoice amount needing two board approvals: security level preset (Medium: $2,500). The setting's help text reads "two approvals at $500 and over", but until the board records its own amount the security level's preset applies (High $500, Medium $2,500, Low $5,000). Record your own amount with a citation if the board decided one.
 
-The daily financial checks: look-back period, duplicate-invoice window, how soon after a payee change a payment is flagged, unusual amounts, large owner credits, business hours, reversal clusters, check number gaps, and whether the board gets an email summary. The checks decide nothing; a board member reviews each finding.
-
-### Step 10. Bring in history (optional; features Historic data and Finance insights, D129, D130)
+### Step 18. Bring in history (optional; features Historic data and Finance insights, D129, D130)
 
 Figures from before the portal (the management company's monthly reports), kept apart from the books and marked unaudited. Links: **Historic data**, **How to fill it in**, **Start the books where the history ends** (two board members, an always-two floor), **Finance insights**. See [finance.md](finance.md#historic-data-and-start-the-books-where-the-history-ends).
 
-### Step 11. Vendors (feature: Vendor onboarding, off by default, D79)
+### Step 19. Anomaly checks (feature on by default, D106)
+
+The daily financial checks: look-back period, duplicate-invoice window, how soon after a payee change a payment is flagged, unusual amounts, large owner credits, business hours, reversal clusters, check number gaps, and whether the board gets an email summary. The checks decide nothing; a board member reviews each finding.
+
+### Step 20. Vendors (feature: Vendor onboarding, off by default, D79)
 
 The onboarding link's life (14 days, 1 to 60), the least general liability and auto liability insurance (each $1,000,000 by default), how long W-9s are kept after the last 1099 year (4, at least 3). Links: **Vendor requirements and terms**, **W-9 retention**. Needs the **vendor document key** (section 5.7).
 
-### Step 12. Special assessments, payment plans and reimbursements
+The 1099 threshold ($2,000 by default; flags vendors on the 1099 worksheet, the treasurer decides) and the expense categories reported on Form 1099-MISC instead of 1099-NEC are on this step.
 
-Equal shares per home (yes), the total above which owners must vote and the share of votes needed (blank: the board may levy any; set them from the Declaration), late fees on installments (no); payment plans: no late fees while kept (yes), grace before an installment is missed (10 days), days before a plan defaults (30); reimbursement amount needing a second approval (preset); rounding of next year's monthly charge (to whole dollars).
-
-### Step 13. Online payments and automatic payments (features Online payments, Automatic payments, Bank feed; all off by default)
-
-| Setting | Default | Notes |
-|---|---|---|
-| Credit card surcharge (%) | 3% | Credit cards only, at most 3%, shown before the owner pays; bank and debit card payments never carry a fee. Record it with its citation (board resolution). See section 5.3 for the card-network notice before charging a surcharge live. |
-| Automatic payments above this wait for the board's review | preset (Medium: $1,000) | Surcharge included. |
-
-The step's keys card shows whether Stripe, the bank feed and Allow live payments are set up, and a **Bank connections** row listing each bank connection (its kind, whether its key is set, how many accounts it feeds and its health). Several bank connections can be set up at once (section 5.4): each is added and named by a sysadmin on Keys and connections with its own key. Keys are entered on Keys and connections (section 5), never here. (The step's introduction still says "a sysadmin puts them on the server"; in this release the sysadmin enters them on Keys and connections.)
-
-### Step 14. Statements and notices (features: Push notifications, Urgent text messages)
-
-Whether owners are asked to agree before official notices go to them by email (yes: required for email notices; owners who did not agree get paper, D44). Push and texts are off by default; texts need Twilio (section 5.9), push needs the push keys (section 5.10).
-
-### Step 15. Architectural review
+### Step 21. Architectural review
 
 Days to check a request is complete, days to decide, whether a request is deemed approved if not decided in time, days to appeal (all from the Declaration, each with its citation); neighbor acknowledgements: accept scanned forms read by Gemini without a person checking (no), days neighbors have to respond (14), first and last reminders (7 and 2 days before), and what happens at the deadline (proceed, or wait). Links: **ARC request types (required submittals)**, **Home neighbors**.
 
-### Step 16. Violations
+### Step 22. Violations
 
 Days to cure a violation and the notice before a hearing.
 
-### Step 17. Common areas and bookings (feature: Common area reservations, off by default)
+### Step 23. Common areas and bookings (feature: Common area reservations, off by default)
 
 Add the community's common areas (optional). An area is never deleted: removing it stops it being offered or booked, and is refused while bookings are upcoming. Booking rules per area on **Common area booking rules**.
 
-### Step 18. Owner requests (feature: Help and getting started)
+### Step 24. Owner requests (feature: Help and getting started)
 
 First response target per kind of request (business days; overdue requests are flagged), and how long new owners, contacts and tenants see the getting-started checklist (90 days; 0 turns it off).
 
-### Step 19. Meetings, voting, records and resale (features: Votes, Elections and proxies, Surveys)
+### Step 25. Meetings, voting, records and resale (features: Votes, Elections and proxies, Surveys)
 
 Meeting notice to owners; formal votes: quorum (% of homes), passing share, shortest voting period (7 days), whether the board may close early (no), whether owners see turnout while voting is open (no); how the board decides without a meeting (unanimous written consent, or majority only with the Bylaws section as citation; 15 Pa.C.S. § 5727), how long a written consent stays open (7 days), items decided only at a meeting owners may attend (budget and special assessment by default), executive session topics; which yearly topics the portal puts on the board agenda and how many days ahead (budget preparation 120, budget adoption 60, annual meeting 90, board terms 120, officer appointments 30, reserve review 60, insurance and contract renewals 60, financial review 60, tax return and 1099s 45, PA annual report 45; 0 switches one off); days to answer a records request; resale certificate fee and deadline. This step also shows whether the **document seal certificate** is set (section 5.11).
 
-### Step 20. Community vendor reviews (feature off by default, D140)
+### Step 26. Community vendor reviews (feature off by default, D140)
 
 Whether residents may review businesses they hired, new reviews per person per day (3), photo size (1600 px) and quality (80). The board checks every review before it shows. Links: **Review moderation**, **Merge vendors**.
 
-### Step 21. Privacy and retention
-
-Days after someone leaves before their contact details are cleared (730; 0 never). Link: **Contact retention**.
-
-### Step 22. Renewals and records retention (features Renewals, Records retention)
+### Step 27. Renewals and records retention (features Renewals, Records retention)
 
 Reminders before insurance policies end (60 days), vendors' certificates expire (30) and contract notice deadlines (30); years to keep each kind of document (financial records and contracts 7, forms 3, most others forever), or **Keep every record forever** (no disposal at all). Disposal always needs a proposal and a confirmation, never under a legal hold.
 
-### Step 23. Account recovery rules
+### Step 28. Privacy and retention
 
-How long a self-service recovery waits (48 hours, at least 48, at most 336), how long votes, proxies, contact details and automatic payments stay locked afterwards (48, at least 24), and how long a recovery still waits after two board members shorten it (2, between 1 and 24). Staff always use the two-board-member reset.
+Days after someone leaves before their contact details are cleared (730; 0 never). Link: **Contact retention**.
 
-### Step 24. Server warnings
+### Step 29. Server warnings (optional, for the sysadmin)
 
 How early sysadmins are warned that the disk will fill (60 days, at least 7), and whether the **disaster recovery test** runs once a quarter (yes: keep it on).
 
-### Step 25. Features
-
-Every optional part of the portal, on or off, with its description. A switched-off feature leaves the menu and its pages answer "not found"; its records are kept and come back when it is switched on. Some descriptions still say a key is needed "on the server" (Online payments, USPS tracking, Bounced email, Vendor onboarding): the sysadmin enters those keys on Keys and connections. The full list with defaults is in [feature-index.md](feature-index.md#optional-features). Turning on a feature that needs a key (Online payments, Automatic payments, Bank feed, USPS tracking, Bounced email, Vendor onboarding, Push, Texts) shows nothing useful until the sysadmin has entered that key.
-
-### Step 26. Security level
-
-See section 4.2. The step also shows initial setup mode.
-
-### Step 27. People and access
-
-Board seats, offices, whether every action can be done by at least two people with two-step sign-in, sysadmins, managers, invitations waiting, homes without an owner or an address. Changes are made on the linked pages (Homes and owners, Import homes and owners, People). See section 6.
-
-### Step 28. Server and email
-
-A status-only summary for the board (the step's introduction still says backups and the off-site copy "stay on the server"; the off-site bucket and its read-only key are entered on Keys and connections, the schedule on Server tasks): outgoing email and its provider, the test email, bounces, backups and the backup schedule, the off-site copy, the disaster recovery test, the recovery kit, Stripe and the bank feed, the vendor document key, USPS, push and texts, file storage, the outbound firewall, provider tests, and every Keys and connections service as Configured or Not configured. A sysadmin fixes anything red as described in sections 5, 8 and 9.
-
-### Step 29. Review
+### Step 30. Review
 
 Every decision on one page. Anything still at its default or missing a citation is flagged; **Change** takes you back to its step. Finish here.
 

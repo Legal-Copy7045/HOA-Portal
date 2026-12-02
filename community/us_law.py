@@ -53,6 +53,14 @@ STEP_LAW: dict[str, list[LawNote]] = {
             "Write to the owners on the deed only, state the amount past due, charge nothing the "
             "Declaration does not allow, and apply the same timeline to every home.",
         ),
+        LawNote(
+            "50 U.S.C. § 3901 et seq.",
+            "Servicemembers Civil Relief Act",
+            "Gives servicemembers protections before a default judgment and against some "
+            "enforcement steps.",
+            "Before taking a delinquent account to court, check whether the owner is on active "
+            "duty.",
+        ),
     ],
     "charge": [
         LawNote(
@@ -72,31 +80,6 @@ STEP_LAW: dict[str, list[LawNote]] = {
             "and fines are a lien on the home.",
             "Set a late fee only as the Declaration or a board collection policy allows, and "
             "record that citation.",
-        ),
-        LawNote(
-            "15 U.S.C. § 1692 et seq.",
-            "Fair Debt Collection Practices Act",
-            "Applies to third parties collecting for the association, such as a management "
-            "company or attorney; the association collecting its own assessments is generally "
-            'not a "debt collector".',
-            "If the manager or counsel sends collection letters, their wording and timing must "
-            "follow the Act.",
-        ),
-        LawNote(
-            "50 U.S.C. § 3901 et seq.",
-            "Servicemembers Civil Relief Act",
-            "Gives servicemembers protections before a default judgment and against some "
-            "enforcement steps.",
-            "Before taking a delinquent account to court, check whether the owner is on active "
-            "duty.",
-        ),
-        LawNote(
-            "Internal Revenue Code, Form 1099 reporting",
-            "1099s for vendors",
-            "Payments to some vendors over the year must be reported on a Form 1099; the IRS "
-            "sets and changes the threshold.",
-            "Check the current IRS threshold and set the 1099 rule to match; the portal only "
-            "flags vendors, the treasurer decides.",
         ),
     ],
     "surplus": [

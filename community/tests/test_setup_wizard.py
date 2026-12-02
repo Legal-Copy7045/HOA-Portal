@@ -64,7 +64,12 @@ def test_board_may_open_every_step(client, board):
     for key in setup.KEYS:
         response = client.get(step_url(key))
         assert response.status_code == 200, key
-        assert f"Step {setup.number(key)} of {len(setup.STEPS)}" in response.content.decode()
+        if setup.step_active(key):
+            # Counted among the steps that are part of setup (owner 2026-12-02).
+            total = len(setup.active_keys())
+            assert f"Step {setup.number(key)} of {total}" in response.content.decode()
+        else:
+            assert 'data-testid="setup-step-off"' in response.content.decode(), key
 
 
 def test_people_step_links_straight_to_the_boards_signups(client, board):
@@ -119,8 +124,8 @@ def test_settings_hub_offers_community_setup_to_the_board(client, board):
     assert page.index("Change one thing") < page.index('id="setup"')
     assert 'data-testid="setup-next-step"' in page
     steps = page.split('data-testid="setup-all-steps"', 1)[1].split("</details>", 1)[0]
-    assert "<summary>See all " in steps and f"{len(setup.STEPS)} steps</summary>" in steps
-    for key in setup.KEYS:
+    assert "<summary>See all " in steps and f"{len(setup.active_keys())} steps</summary>" in steps
+    for key in setup.active_keys():
         assert f'href="{step_url(key)}"' in page, key
     assert f'href="{reverse("community_settings")}"' in page
 
@@ -238,9 +243,10 @@ def test_each_rule_shows_its_pa_guidance_and_citation_field(client, board):
 
     for key in ("charge", "late_fees", "arc", "violations", "privacy", "signin", "notices"):
         html = client.get(step_url(key)).content.decode()
-        for spec in setup.rules_for(key):
+        for spec in setup.visible_rules(key):
             slug = spec.key.replace(".", "-")
-            assert f'name="{slug}__citation"' in html, spec.key
+            # Operational settings ask for no citation (owner 2026-12-02).
+            assert (f'name="{slug}__citation"' in html) == spec.cited, spec.key
             g = guide(spec.key)
             if g:
                 assert g.example.replace("'", "&#x27;").replace('"', "&quot;") in html, spec.key
@@ -313,7 +319,7 @@ def test_back_links_to_the_previous_step(client, board):
 def test_progress_bar_and_sticky_actions(client, board):
     html = client.get(step_url("arc")).content.decode()
     n = setup.number("arc")
-    assert f'<progress max="{len(setup.STEPS)}" value="{n}"' in html
+    assert f'<progress max="{len(setup.active_keys())}" value="{n}"' in html
     assert 'class="setup-actions"' in html and "Skip for now" in html
     # Each group is a fieldset with its legend, folded under a summary line (WT-022).
     assert "<fieldset" in html and "<legend" in html
@@ -420,8 +426,12 @@ def test_review_flags_defaults_missing_values_and_citations(client, board):
     services.set_rule(key="arc.appeal_days", value="15", citation="Decl §9.4", actor=SYSTEM)
     html = client.get(step_url("review")).content.decode()
     arc = html.split('id="review-arc"')[1].split("</section>")[0]
-    assert re.search(r"Days to decide a complete ARC request</dt><dd>30 .*No citation", arc)
-    assert re.search(r"appeal an ARC decision</dt><dd>15 <span[^>]*>\(Decl §9.4\)</span></dd>", arc)
+    assert re.search(
+        r"Days to decide a complete ARC request</dt><dd><span[^>]*>30</span> .*No citation", arc
+    )
+    assert re.search(
+        r"appeal an ARC decision</dt><dd><span[^>]*>15</span><span[^>]*>Decl §9.4</span></dd>", arc
+    )
     assert "Not set" in arc  # arc.completeness_days
     charge = html.split('id="review-charge"')[1].split("</section>")[0]
     assert "PA law fallback" in charge  # charge.term
@@ -451,14 +461,13 @@ def test_my_items_until_setup_is_finished(client, board):
     items = _setup_items(board)
     assert len(items) == 1
     # One banner with the rules still missing a citation in it (WT-004).
-    assert items[0].title.startswith(f"Finish community setup: {len(setup.WORK_STEPS)} steps left")
+    left = len(setup.active_work_steps())
+    assert items[0].title.startswith(f"Finish community setup: {left} steps left")
     assert items[0].url == reverse("settings_hub") + "#setup"
     client.post(reverse("setup_start"))
     client.post(step_url("branding"), {"action": "save"})
     client.post(step_url("people"), {"action": "skip"})
-    assert _setup_items(board)[0].title.startswith(
-        f"Finish community setup: {len(setup.WORK_STEPS) - 1} steps left"
-    )
+    assert _setup_items(board)[0].title.startswith(f"Finish community setup: {left - 1} steps left")
     client.post(step_url("review"), {"defer_kit": "on"})
     assert _setup_items(board) == []
     client.post(reverse("setup_start"))  # a rerun is open again
