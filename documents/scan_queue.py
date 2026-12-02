@@ -59,7 +59,11 @@ AREAS = {
     "governance.recordsrequest": "Records request file",
     "community.reviewphoto": "Vendor review photo",
 }
-ARC_FORM_LABELS = ("Signed acknowledgment form", "Signed sign-off form")
+ARC_FORM_LABELS = (  # every label a signed form has carried (0.64.0 review BUG-001)
+    "Signed acknowledgment form",
+    "Signed acknowledgement form",  # us-english: keep (stored value)
+    "Signed sign-off form",
+)
 
 
 @dataclass(frozen=True)

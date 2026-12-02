@@ -27,7 +27,14 @@ from documents.services import DocumentError
 
 SIGNED_FORM = "Signed acknowledgment form"
 # Forms uploaded before the rename keep their old label: never show either to neighbors.
-SIGNED_FORM_LABELS = (SIGNED_FORM, "Signed sign-off form")
+# Every label a signed form has ever carried: the US English pass (0.63.0)
+# renamed "acknowledgement"; forms uploaded before keep their old label and must
+# stay hidden from other neighbors (0.64.0 review BUG-001).
+SIGNED_FORM_LABELS = (
+    SIGNED_FORM,
+    "Signed acknowledgement form",  # us-english: keep (stored value)
+    "Signed sign-off form",
+)  # us-english: keep (stored value)
 
 
 def _arc(request, pk) -> ArcRequest:
