@@ -227,6 +227,42 @@ def test_without_a_service_the_mail_waits_in_paper_mail(w):
     assert "waiting in Paper mail" in row["post"]
 
 
+@pytest.mark.parametrize("period", ["past", "current"])
+def test_a_letter_printed_after_a_sale_names_the_owners_as_at_the_send(w, period):
+    """Review BUG-004 (0.64.0): the enclosed statement names the account's
+    owners as at the send (ids kept on the Paper mail record), never the
+    home's owners when it prints."""
+    key = (
+        (TODAY().replace(day=1) - datetime.timedelta(days=1)).strftime("%Y-%m")
+        if period == "past"
+        else "current"
+    )
+    result = statement_send.send(w["lot"], channel="mail", period=key, actor=w["board"])
+    with system_access("t"):
+        mailing = Mailing.objects.get(pk=result["mailing_id"])
+    spec = mailing.shared_values[papermail.ENCLOSURE]
+    assert spec["people"] and all(isinstance(i, int) for i in spec["people"])
+    buyer = PersonFactory(display_name="Bo Buyer")
+    community.transfer_lot(lot=w["lot"], new_owners=[buyer], transfer_date=TODAY(), actor=SYSTEM)
+    paras, _margin = statement_send.enclosure_paragraphs(spec)
+    text = str(paras)
+    assert "Bo Buyer" not in text
+    assert "Nora Nologin" in text
+    data, _pages = papermail.letters_pdf(mailing, duplex=False)
+    assert "Bo Buyer" not in pdf_text(data)
+
+
+def test_a_letter_prepared_before_the_snapshot_names_the_accounts_own_owners(w):
+    """A spec with no ``people`` (made before 0.64.0) falls back to the
+    account's owners, not the home's owners at print time."""
+    spec = statement_send.enclosure_spec(w["account"], "current", TODAY())
+    spec.pop("people")
+    buyer = PersonFactory(display_name="Bo Buyer")
+    community.transfer_lot(lot=w["lot"], new_owners=[buyer], transfer_date=TODAY(), actor=SYSTEM)
+    text = str(statement_send.enclosure_paragraphs(spec)[0])
+    assert "Bo Buyer" not in text and "Nora Nologin" in text
+
+
 @pytest.fixture
 def service(settings, monkeypatch, w):
     from comms import postgrid

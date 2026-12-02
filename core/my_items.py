@@ -57,6 +57,9 @@ class Item:
     # 0.60.0: a reminder the person may turn off for their own login (a key
     # of accounts.reminders.KEYS; "" for everything else and for board/staff).
     dismiss_key: str = ""
+    # For "owe": the home's lot id, so the dashboard's balance card finds its
+    # own home's item exactly (review BUG-003: never by address text).
+    lot_id: int | None = None
 
     def __post_init__(self):
         if not self.nav:
@@ -1965,6 +1968,7 @@ def _balance_items(user, roles) -> list[Item]:
                 action_url=url,
                 kind="owe",
                 pay_url=_pay_panel_url(lot) if lot.pk in payable else "",
+                lot_id=lot.pk,
             )
         )
     return out

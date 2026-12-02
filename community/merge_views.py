@@ -119,7 +119,12 @@ def person_merge_proposal(request, pk):
             "proposal": proposal,
             "plan": plan,
             "mine": proposal.proposed_by_id == request.user.pk,
-            "refusal": merges.party_refusal(request.user, proposal.duplicate, proposal.keeper),
+            "refusal": merges.party_refusal(
+                request.user,
+                proposal.duplicate,
+                proposal.keeper,
+                merge=merges.proposal_merge(proposal),
+            ),
         },
     )
 
@@ -211,7 +216,7 @@ def person_unmerge(request, pk):
         {
             "merge": merge,
             "refusal": merges.undo_refusal(merge)
-            or merges.party_refusal(request.user, merge.duplicate, merge.keeper),
+            or merges.party_refusal(request.user, merge.duplicate, merge.keeper, merge=merge),
             "moved": _moved_words(merge),
         },
     )

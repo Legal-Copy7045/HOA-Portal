@@ -1061,7 +1061,7 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
     out = []
     for h in homes:
         lot, balance = h["lot"], h["balance"]
-        due = next((i for i in owe if lot.label in i.title), None)
+        due = next((i for i in owe if i.lot_id == lot.pk), None)
         nxt = h.get("next")
         line = ""
         if balance > 0:

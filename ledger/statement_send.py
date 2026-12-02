@@ -140,6 +140,29 @@ def _owner_names(lot_id: int) -> str:
     return _names(names)
 
 
+def _account_owner_ids(account: Account, on: datetime.date) -> list[int]:
+    """The owners on ``account``'s deed on ``on`` (all who were ever on it
+    when nobody was that day), by name: the people a statement is for."""
+    with system_access("statement send: the account's owners"):
+        rows = Ownership.objects.filter(account_id=account.pk)
+        ids = list(rows.active(on).values_list("person_id", flat=True)) or list(
+            rows.values_list("person_id", flat=True)
+        )
+        return list(
+            Person.objects.filter(pk__in=ids)
+            .order_by("display_name", "pk")
+            .values_list("pk", flat=True)
+        )
+
+
+def _names_of(ids) -> str:
+    from community.services import _names
+
+    with system_access("statement send: owner names"):
+        found = dict(Person.objects.filter(pk__in=ids).values_list("pk", "display_name"))
+    return _names([found[i] for i in ids if i in found])
+
+
 def _month_period(account: Account, key: str):
     from ledger import period_statements
 
@@ -166,11 +189,14 @@ def statement_pdf(account: Account, key: str) -> bytes:
 
 
 def enclosure_spec(account: Account, key: str, as_of: datetime.date) -> dict:
+    """Ids only. ``people``: the account's owners as at the send (review
+    BUG-004), so a letter printed after a sale still names them."""
     return {
         "kind": ENCLOSURE_KIND,
         "account": int(account.pk),
         "period": key,
         "as_of": as_of.isoformat(),
+        "people": _account_owner_ids(account, as_of),
     }
 
 
@@ -186,15 +212,21 @@ def enclosure_paragraphs(spec: dict):
         account_id = int(spec["account"])
         key = str(spec.get("period") or CURRENT)
         as_of = datetime.date.fromisoformat(spec["as_of"])
+        people = [int(x) for x in spec.get("people") or []]
     except (KeyError, TypeError, ValueError):
         return None
     with system_access("paper mail: one home's statement"):
         account = Account.objects.filter(pk=account_id).select_related("lot").first()
     if account is None:
         return None
-    names = _owner_names(account.lot_id)
+    # The owners as at the send (review BUG-004); a letter prepared before
+    # 0.64.0 has none stored: the account's own owners then, never the
+    # home's owners at print time.
+    names = _names_of(people or _account_owner_ids(account, as_of))
     if key == CURRENT and account.closed_on is None:
-        paras, _amount = letters.statement_paragraphs(account.lot, as_of=as_of)
+        paras, _amount = letters.statement_paragraphs(
+            account.lot, as_of=as_of, recipient=(names, "")
+        )
         paras = [p for p in paras if p[0] != "address"]
         return paras, letters.STATEMENT_MARGIN
     if key == CURRENT:

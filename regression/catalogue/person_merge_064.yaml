@@ -7,6 +7,9 @@
 - feature: "History (any row referring to the person but contact details, a paper mailing naming it, an audit event about it) or a login needs a second board member: the proposer cannot approve, a party or a co-owner is refused, ownerships keep their deed start, seats end as merged and open on the keeper citing the merge; two records with sign-ins are refused and the login is always kept"
   since: "0.64.0"
   match: ["^unit:community/tests/test_person_merge.py::test_(ownerships_name_changes|a_record_with_a_login|history_needs_a_second|seats_move_as_new|a_party_cannot|both_logins_are_refused|the_manager_and_owners)"]
+- feature: "A board member may not propose, approve or undo a merge of a record that shares their home in any way, duplicate or keeper: an owner on the deed, an authorized or view-only contact, a tenant, someone on a deed account with them (household), or a merge that moved their home's records (review SEC-001)"
+  since: "0.64.0"
+  match: ["^unit:community/tests/test_person_merge_household.py::test_"]
 - feature: "Append-only history stays on the merged record; every merge is an append-only record; an undo follows the merge's rule and moves back exactly what moved by new records; setup mode lets one board member approve alone, never on their own record"
   since: "0.64.0"
   match: ["^unit:community/tests/test_person_merge.py::test_(append_only_history_stays|undo_is_exact|an_at_once_merge_is_undone|setup_mode_lets)"]

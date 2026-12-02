@@ -225,30 +225,57 @@ def needs_second(dup: Person) -> bool:
     return bool(dup.user_id) or bool(history(dup))
 
 
-def _shares_a_home(actor, person: Person) -> bool:
-    with system_access("merge: co-owner check"):
-        lots = set(
-            Ownership.objects.active().filter(person=person).values_list("lot_id", flat=True)
-        )
-    return bool(lots) and conflicts.party_to_lots(actor, lots)
+def _moved_ties(merge) -> tuple[set[int], set[int]]:
+    """(lot ids, account ids) of the ownerships and account memberships a
+    merge moved, both the duplicate's ended rows and the keeper's new ones
+    (an undo moves them back)."""
+    lots: set[int] = set()
+    accounts: set[int] = set()
+    if merge is None:
+        return lots, accounts
+    owner_ids, contact_ids = set(), set()
+    for item in merge.moved or []:
+        ids = {item.get("from"), item.get("to")} - {None}
+        if item.get("kind") == "ownership":
+            owner_ids |= ids
+        elif item.get("kind") == "contact":
+            contact_ids |= ids
+    with system_access("merge: moved homes"):
+        for lot_id, account_id in Ownership.objects.filter(pk__in=owner_ids).values_list(
+            "lot_id", "account_id"
+        ):
+            lots.add(lot_id)
+            if account_id:
+                accounts.add(account_id)
+        for lot_id, account_id in AccountContact.objects.filter(pk__in=contact_ids).values_list(
+            "account__lot_id", "account_id"
+        ):
+            lots.add(lot_id)
+            accounts.add(account_id)
+    return lots, accounts
 
 
-def party_refusal(actor, *people: Person) -> str:
+def party_refusal(actor, *people: Person, merge=None) -> str:
     """Why ``actor`` may not merge these records (one is them, or they share
-    a home with one: own matters, D65), or ""."""
+    a home with one: owner, account contact of any kind, tenant or household,
+    own matters D65), or "". ``merge`` is the merge an undo reverses: the
+    homes it moved count too."""
     if actor is SYSTEM:
         return ""
     mine = roles_for(actor).person_id
     for person in people:
         if mine is not None and mine == person.pk:
             return "This is your own record: another board member merges it."
-        if conflicts.own_matter(actor, person) or _shares_a_home(actor, person):
+        if conflicts.own_matter(actor, person) or conflicts.shares_a_home(actor, person):
             return "You share a home with this person, so another board member merges it."
+    lots, accounts = _moved_ties(merge)
+    if conflicts.party_to_lots(actor, lots) or accounts & conflicts.deed_account_ids(actor):
+        return "This merge moved your own home's records, so another board member undoes it."
     return ""
 
 
-def _refuse_party(actor, request, *people: Person) -> None:
-    words = party_refusal(actor, *people)
+def _refuse_party(actor, request, *people: Person, merge=None) -> None:
+    words = party_refusal(actor, *people, merge=merge)
     if words:
         conflicts.audit_refusal(actor, people[0], area="person_merge", request=request)
         raise MergeError(words)
@@ -321,9 +348,7 @@ def _contact_rows(dup: Person, keeper: Person) -> list[tuple[str, str, str, bool
     dup_mail = _mailing(dp)
     keeper_mail = _mailing(kp)
     if dup_mail or keeper_mail:
-        rows.append(
-            ("Mailing address", keeper_mail, dup_mail, bool(dup_mail and not keeper_mail))
-        )
+        rows.append(("Mailing address", keeper_mail, dup_mail, bool(dup_mail and not keeper_mail)))
     return rows
 
 
@@ -848,7 +873,7 @@ def propose(
     """One board member proposes a merge (or the undo of ``merge``) for a
     second board member."""
     require(actor, PERMISSION, second=False, request=request)
-    _refuse_party(actor, request, dup, keeper)
+    _refuse_party(actor, request, dup, keeper, merge=merge)
     if action == MergeAction.MERGE:
         words = structural_refusal(dup, keeper)
         if words:
@@ -901,12 +926,19 @@ def start_undo(merge: PersonMerge, *, actor, request=None):
         return "proposed", propose(
             MergeAction.UNMERGE, dup, keeper, actor=actor, request=request, merge=merge
         )
-    _refuse_party(actor, request, dup, keeper)
+    _refuse_party(actor, request, dup, keeper, merge=merge)
     words = undo_refusal(merge)
     if words:
         raise MergeError(words)
     _require_fresh(actor, request)
     return "undone", _do_unmerge(merge.pk, actor=actor, request=request, how=MergeHow.AT_ONCE)
+
+
+def proposal_merge(proposal):
+    if proposal.action != MergeAction.UNMERGE or not proposal.merge_id:
+        return None
+    with system_access("decide merge: the merge undone"):
+        return PersonMerge.objects.filter(pk=proposal.merge_id).first()
 
 
 def decide(proposal: PersonMergeProposal, *, decision: str, actor, request=None):
@@ -924,7 +956,7 @@ def decide(proposal: PersonMergeProposal, *, decision: str, actor, request=None)
         if proposal.proposed_by_id != getattr(actor, "pk", None):
             raise MergeError("Only the board member who proposed it can withdraw it.")
     else:
-        _refuse_party(actor, request, dup, keeper)
+        _refuse_party(actor, request, dup, keeper, merge=proposal_merge(proposal))
     alone = False
     if decision == "approve":
         if proposal.proposed_by_id == getattr(actor, "pk", None):
@@ -1003,7 +1035,7 @@ def waiting_for(user) -> list[PersonMergeProposal]:
         .select_related("duplicate", "keeper")
     )
     for row in rows:
-        if not party_refusal(user, row.duplicate, row.keeper):
+        if not party_refusal(user, row.duplicate, row.keeper, merge=proposal_merge(row)):
             out.append(row)
     return out
 

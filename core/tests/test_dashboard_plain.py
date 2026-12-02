@@ -322,7 +322,7 @@ def test_waiting_on_others_on_the_page(client, board, monkeypatch):
 # --- The homeowner home ---------
 
 
-def _owe(amount="$46.00", lot_label="42 Pretend Meadow Lane", days=5):
+def _owe(amount="$46.00", lot_label="42 Pretend Meadow Lane", days=5, lot_id=None):
     return Item(
         "My home",
         f"{amount} due for {lot_label}",
@@ -331,6 +331,7 @@ def _owe(amount="$46.00", lot_label="42 Pretend Meadow Lane", days=5):
         due=_today() + datetime.timedelta(days=days),
         kind="owe",
         pay_url="/finance/my-account/?pay=1",
+        lot_id=lot_id,
     )
 
 
@@ -380,11 +381,15 @@ def test_owner_who_owes_reads_you_owe_with_the_due_date_and_pay_now(client, owne
         lot = Lot.objects.get(street_address="42 Pretend Meadow Lane")
     homes = [{"lot": lot, "balance": 4600, "next": None, "pay_now": "/pay/now/", "pay_ahead": ""}]
     due = _today() + datetime.timedelta(days=5)
-    rows = zones.owner_balances(owner, homes, [_owe(lot_label=lot.label)], today=_today())
+    rows = zones.owner_balances(
+        owner, homes, [_owe(lot_label=lot.label, lot_id=lot.pk)], today=_today()
+    )
     assert rows[0]["headline"] == "You owe $46.00."
     assert rows[0]["line"].startswith(f"It is due {due:%B} {due.day}")
     assert rows[0]["pay_url"] == "/pay/now/" and rows[0]["pay_label"] == "Pay now"
-    late = zones.owner_balances(owner, homes, [_owe(lot_label=lot.label, days=-3)], today=_today())
+    late = zones.owner_balances(
+        owner, homes, [_owe(lot_label=lot.label, days=-3, lot_id=lot.pk)], today=_today()
+    )
     assert late[0]["line"].startswith("It was due ")
     paid = zones.owner_balances(
         owner, [{**homes[0], "balance": 0, "pay_now": ""}], [], today=_today()
@@ -403,6 +408,27 @@ def test_owner_who_owes_reads_you_owe_with_the_due_date_and_pay_now(client, owne
     assert with_next[0]["line"].startswith("Your next payment is $185.00 on January 1")
     for row in (*paid, *credit, *with_next, *rows, *late):
         assert "paid up" not in f"{row['headline']} {row['line']}".lower()
+
+
+def test_each_balance_card_takes_its_own_homes_due_date_not_an_address_match(owner):
+    """Review BUG-003 (0.64.0): "12 Oak" is inside "112 Oak"; the card for
+    12 must not take 112's due date."""
+    short = LotFactory(street_address="12 Pretend Oak Lane")
+    long = LotFactory(street_address="112 Pretend Oak Lane")
+    homes = [
+        {"lot": short, "balance": 4600, "next": None, "pay_now": "", "pay_ahead": ""},
+        {"lot": long, "balance": 4600, "next": None, "pay_now": "", "pay_ahead": ""},
+    ]
+    items = [
+        _owe(lot_label=long.label, days=-30, lot_id=long.pk),  # listed first
+        _owe(lot_label=short.label, days=5, lot_id=short.pk),
+    ]
+    rows = zones.owner_balances(owner, homes, items, today=_today())
+    assert rows[0]["line"].startswith("It is due ")
+    assert rows[1]["line"].startswith("It was due ")
+    # An item with no lot id never lands on a home by its address text.
+    loose = zones.owner_balances(owner, homes[:1], [_owe(lot_label=short.label)], today=_today())
+    assert loose[0]["line"] == ""
 
 
 def test_no_pay_now_for_a_view_only_contact_and_pay_for_an_authorized_one(client, monkeypatch):
@@ -580,3 +606,22 @@ def test_combined_dashboard_draws_both_new_parts(client, board, monkeypatch):
     html = _page(client, board)  # the first dashboard of a session: both zones
     assert 'data-testid="plain-tiles"' in zone(html, "board")
     assert 'data-testid="owner-tasks"' in zone(html, "home")
+
+
+def test_the_owe_item_carries_its_homes_lot_id(monkeypatch):
+    """Review BUG-003: the card matches on this id, so it must be set."""
+    from types import SimpleNamespace
+
+    from core import my_items
+    from core.policy import roles_for
+    from ledger import services as ledger
+
+    short = LotFactory(street_address="12 Pretend Oak Lane")
+    long = LotFactory(street_address="112 Pretend Oak Lane")
+    owner = make_member(lots=[short, long])
+    monkeypatch.setattr(
+        ledger, "owner_statement", lambda lot_id, since: SimpleNamespace(balance=4600)
+    )
+    monkeypatch.setattr(ledger, "amount_due", lambda lot_id: SimpleNamespace(due_on=_today()))
+    items = my_items._balance_items(owner, roles_for(owner))
+    assert {i.lot_id for i in items if i.kind == "owe"} == {short.pk, long.pk}

@@ -223,6 +223,52 @@ def deed_account_ids(actor) -> frozenset[int]:
     return ids
 
 
+def person_ties(person) -> tuple[frozenset[int], frozenset[int]]:
+    """(lot ids, account ids) a Person is tied to as a household member:
+    the lots they are today an owner on the deed or an account contact of
+    any kind (authorized, view-only, tenant) of, and every ownership account
+    they are or ever were on, on the deed or as a contact. Works for a Person
+    with no login (``policy.roles_for`` needs one)."""
+    from community.models import AccountContact, Ownership
+    from core.scoping import system_access
+
+    if person is None or getattr(person, "pk", None) is None:
+        return frozenset(), frozenset()
+    with system_access("own matter: a person's homes"):
+        lots = set(
+            Ownership.objects.active().filter(person=person).values_list("lot_id", flat=True)
+        )
+        lots |= set(
+            AccountContact.objects.active()
+            .filter(person=person)
+            .values_list("account__lot_id", flat=True)
+        )
+        accounts = set(
+            Ownership.objects.filter(person=person, account_id__isnull=False).values_list(
+                "account_id", flat=True
+            )
+        )
+        accounts |= set(
+            AccountContact.objects.filter(person=person).values_list("account_id", flat=True)
+        )
+    return frozenset(lots), frozenset(accounts)
+
+
+def shares_a_home(actor, person) -> bool:
+    """Whether ``actor`` shares a home with ``person`` (own matters, D65):
+    the actor is today a party (owner, account contact of any kind, tenant)
+    of a lot the person is on, or the person is or was on an ownership
+    account the actor is or was on the deed of (the household, D104)."""
+    if actor is policy.SYSTEM or actor is None or person is None:
+        return False
+    if not getattr(actor, "is_authenticated", False):
+        return False
+    lots, accounts = person_ties(person)
+    if party_to_lots(actor, lots):
+        return True
+    return bool(accounts & deed_account_ids(actor))
+
+
 def own_matter(actor, obj, *, hooks: bool = True) -> bool:
     """Whether ``obj`` (a matter, a Lot or a Person) is ``actor``'s own.
     ``hooks=False`` leaves out the model's own rule (for that rule itself)."""

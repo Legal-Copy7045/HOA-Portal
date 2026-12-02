@@ -38,6 +38,15 @@ Changed
 - ARC: "Ask someone outside the community" is removed (owner); earlier outside acknowledgments
   still show and print.
 
+Fixed
+- Merge duplicate people: a board member can no longer propose, approve or undo a merge of a record
+  that shares their home as an authorized or view-only contact, a tenant or a former co-owner on
+  their account, as the duplicate or the record kept (found by the 0.64.0 review).
+- Homeowner home: each home's balance card shows its own due date when one address is part of
+  another ("12 Oak" and "112 Oak") (found by the 0.64.0 review).
+- A mailed statement printed after the home is sold names the owners as at the send, not the new
+  owners (found by the 0.64.0 review).
+
 ## 0.63.0 — 2026-12-02
 
 Action needed: none; it installs by itself (the server makes the new folder on the update, and
