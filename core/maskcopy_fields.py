@@ -255,6 +255,9 @@ FIELDS: dict[str, dict[str, str]] = {
         "reason": TEXT,
         "how": K,
     },
+    # D-MERGE: codes and ids only (what moved, by id and field name).
+    "community.PersonMerge": {"action": K, "how": K, "moved": K},
+    "community.PersonMergeProposal": {"action": K, "outcome": K},
     "community.Account": {"number": K},
     "community.Ownership": {"ownership_type": K},
     "community.BoardSeat": {"seat_type": K, "end_reason": K, "citation": K},

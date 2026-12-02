@@ -156,6 +156,8 @@ ALWAYS_TWO: tuple[str, ...] = (
     "A loan between funds (usually the operating fund borrowing from the reserve), approved by "
     "a board member other than the one who proposed it (ledger.interfund)",
     "Lowering the security level itself",
+    "Merging a person record that has a sign-in or any history, and undoing such a merge, "
+    "approved by a board member other than the proposer (D-MERGE, community.merges)",
     "Buying an investment (a CD, Treasury, money market or brokerage holding) with reserve "
     "money (ledger.investments.decide_purchase)",
     "Keeping fewer backups than the defaults (7 daily, 4 weekly, 12 monthly), then a 48-hour "

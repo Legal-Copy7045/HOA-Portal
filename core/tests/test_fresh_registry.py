@@ -103,6 +103,8 @@ FRESH_ACTIONS = {
     # D170 and EXP-001 (owner 2026-12-02).
     "board_permissions.change",
     "community.manage_rules",
+    # D-MERGE (owner 2026-12-02): merging people records.
+    "person.merge",
 }
 
 

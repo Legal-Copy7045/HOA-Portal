@@ -126,7 +126,8 @@ def similar_people(*, display_name: str, email: str = "", actor) -> list:
     wanted_name = norm(display_name)
     wanted_email = (email or "").strip().lower()
     out = []
-    for person in Person.objects.for_user(actor).only("pk", "display_name", "email"):
+    people = Person.objects.for_user(actor).filter(merged_into__isnull=True)  # D-MERGE
+    for person in people.only("pk", "display_name", "email", "user_id"):
         same_email = wanted_email and (person.email or "").strip().lower() == wanted_email
         same_name = wanted_name and norm(person.display_name) == wanted_name
         if same_email or same_name:

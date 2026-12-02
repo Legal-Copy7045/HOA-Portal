@@ -36,7 +36,8 @@ class TimeZoneWidget(forms.TextInput):
 
 
 def _people(user):
-    return Person.objects.for_user(user).order_by("display_name")
+    # A record merged into another is hidden from pickers (D-MERGE).
+    return Person.objects.for_user(user).filter(merged_into__isnull=True).order_by("display_name")
 
 
 class _PersonLabels:

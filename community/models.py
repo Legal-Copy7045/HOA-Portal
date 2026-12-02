@@ -128,6 +128,18 @@ class Person(NeverDeleteMixin, ScopedModel):
         related_name="person",
     )
     created_at = models.DateTimeField(default=timezone.now)
+    # Merged into another record (D-MERGE, owner 2026-12-02): set and
+    # cleared only by community.merges. A merged record is hidden from lists
+    # and pickers, its page opens the keeper's, and its append-only history
+    # (ledger, votes, signatures, letters, audit) stays on it.
+    merged_into = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="merged_duplicates",
+    )
+    merged_at = models.DateTimeField(null=True, blank=True)
     history = HistoricalRecords()
 
     objects = ScopedQuerySet.as_manager()
@@ -282,6 +294,7 @@ class SeatEndReason(models.TextChoices):
     RESIGNED = "resigned", "Resigned"
     REMOVED = "removed", "Removed"
     REPLACED = "replaced", "Replaced"
+    MERGED = "merged", "Merged into another record"
     OTHER = "other", "Other"
 
 
@@ -1486,3 +1499,94 @@ class WelcomeLetterVersion(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"welcome letter version #{self.pk}"
+
+
+class MergeHow(models.TextChoices):
+    AT_ONCE = "at_once", "At once (no sign-in and no history)"
+    SECOND = "second", "Approved by a second board member"
+    ALONE = "alone", "Approved alone in initial setup mode"
+
+
+class MergeAction(models.TextChoices):
+    MERGE = "merge", "Merge"
+    UNMERGE = "unmerge", "Undo a merge"
+
+
+class PersonMerge(ScopedAppendOnlyModel):
+    """One merge of a duplicate Person into a keeper, or its undo (D-MERGE,
+    owner 2026-12-02). ``moved`` lists exactly what moved, by ids
+    (``[{"kind": ..., "from": id, "to": id}, ...]``, plus contact details
+    copied), so an undo moves back exactly that. Append-only (model,
+    trigger, grants); made only by community.merges."""
+
+    action = models.CharField(max_length=8, choices=MergeAction.choices)
+    duplicate = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="+")
+    keeper = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="+")
+    undoes = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="undone_by"
+    )
+    how = models.CharField(max_length=8, choices=MergeHow.choices)
+    # Whether the merge needed a second board member (its undo follows the
+    # same rule).
+    needs_second = models.BooleanField(default=True)
+    moved = models.JSONField(default=list, blank=True)
+    proposal = models.ForeignKey(
+        "PersonMergeProposal", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    proposed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    done_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    done_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-done_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Person merge #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()  # board pages only (person.merge)
+
+
+class PersonMergeProposal(NeverDeleteMixin, ScopedModel):
+    """A merge (or an undo) one board member proposed, waiting for a second
+    board member (D-MERGE). Decided once: approved, declined or withdrawn."""
+
+    action = models.CharField(max_length=8, choices=MergeAction.choices)
+    duplicate = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="+")
+    keeper = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="+")
+    merge = models.ForeignKey(
+        PersonMerge, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    proposed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    proposed_at = models.DateTimeField(default=timezone.now)
+    outcome = models.CharField(max_length=10, blank=True)  # approved, declined, withdrawn
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    objects = ScopedQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-proposed_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["duplicate"],
+                condition=Q(outcome=""),
+                name="person_merge_one_waiting_per_duplicate",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Person merge proposal #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()  # board pages only (person.merge)

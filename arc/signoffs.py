@@ -296,44 +296,6 @@ def ask_affected_homes(req: ArcRequest, lots, *, newly_added=(), actor, request=
     return len(added)
 
 
-def add_signoff_address(
-    req: ArcRequest, *, name: str, address: str, email: str = "", actor, request=None
-) -> SignoffRequest:
-    """An extra address outside the adjacency list (e.g. across the road)."""
-    _require_arrange(actor, req)
-    name, address = single_line(name)[:200], single_line(address)[:300]
-    email = (email or "").strip()
-    if not address:
-        raise SignoffError("Enter the address.")
-    if email:
-        from django.core.validators import validate_email
-        from django.forms import ValidationError
-
-        try:
-            validate_email(email)
-        except ValidationError as exc:
-            raise SignoffError("Enter a valid email address, or leave it blank.") from exc
-    with system_access("add signoff address"):
-        if SignoffRequest.objects.filter(arc_request=req, lot__isnull=True).count() >= MAX_EXTRA:
-            raise SignoffError("That is the most extra addresses one request can have.")
-        signoff = SignoffRequest.objects.create(
-            arc_request=req,
-            name=name,
-            address=address,
-            email=email,
-            locked=is_board_side(actor, req),
-            created_by=_user(actor),
-        )
-    record_event(
-        "arc.signoff_added",
-        actor=_user(actor),
-        request=request,
-        target=req,
-        metadata={"kind": "address"},
-    )
-    return signoff
-
-
 def _withdraw_waiting(signoffs_qs) -> int:
     """Mark still-waiting sign-offs as no longer asked (never deleted; an
     answered one keeps its state and its responses)."""
@@ -437,9 +399,10 @@ def _owners_of(lot_id: int):
 def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
     """Email every waiting neighbor who has a portal login a link to their
     review page. The page needs sign-in: there is no anonymous access to any
-    part of the portal (owner's rule, D24). Neighbors without a login, and
-    addresses outside the community, use the printed form. Emails carry only
-    the link and the project's address, never the plans or anyone's details.
+    part of the portal (owner's rule, D24). Neighbors without a login (and any
+    outside address asked before that option was removed, D-ARC-OUTSIDE)
+    use the printed form. Emails carry only the link and the project's
+    address, never the plans or anyone's details.
 
     A home whose owners have no login is still asked (on the printed form):
     it is marked asked, so its deadline, paper reminders and, once an owner
@@ -636,7 +599,9 @@ def respond(
 def neighbor_address(signoff: SignoffRequest) -> str:
     """The street line of the neighboring home the acknowledgement was asked
     of (the lot it was sent for, never a home the signer has on file), or of
-    the address typed for someone outside the community."""
+    the address typed for someone outside the community on a request made
+    before that option was removed (D-ARC-OUTSIDE: old rows still show
+    and count)."""
     if signoff.lot_id:
         with system_access("neighbor address"):
             return signoff.lot.label

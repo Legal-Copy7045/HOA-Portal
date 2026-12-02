@@ -6,6 +6,7 @@ from community import (
     branding_views,
     help_views,
     home_picker_views,
+    merge_views,
     name_views,
     profile_views,
     register_views,
@@ -280,6 +281,25 @@ urlpatterns = [
     path("board/people/", views.people, name="people"),
     path("board/people/<int:pk>/", views.person_detail, name="person_detail"),
     path("board/people/<int:pk>/name/", name_views.person_name_change, name="person_name_change"),
+    # Merge duplicate people (D-MERGE, owner 2026-12-02).
+    path("board/people/<int:pk>/merge/", merge_views.person_merge, name="person_merge"),
+    path(
+        "board/people/<int:pk>/merge/confirm/",
+        merge_views.person_merge_confirm,
+        name="person_merge_confirm",
+    ),
+    path("board/people/<int:pk>/merged/", merge_views.person_merged, name="person_merged"),
+    path(
+        "board/people/merge-proposals/<int:pk>/",
+        merge_views.person_merge_proposal,
+        name="person_merge_proposal",
+    ),
+    path(
+        "board/people/merge-proposals/<int:pk>/decide/",
+        merge_views.person_merge_decide,
+        name="person_merge_decide",
+    ),
+    path("board/people/merges/<int:pk>/undo/", merge_views.person_unmerge, name="person_unmerge"),
     path("my-home/owners/<int:pk>/name/", name_views.owner_name_change, name="owner_name_change"),
     path(
         "board/people/<int:pk>/ownerships/", views.person_add_ownership, name="person_add_ownership"

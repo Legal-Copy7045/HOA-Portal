@@ -215,6 +215,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "lot.view_all": "See every home and owner",
             "roster.view": "See the roster with accounts and contact details",
             "person.manage": "Add and edit people",
+            "person.merge": "Merge two records of the same person, or undo a merge",
             "ownership.manage": "Record ownership and sales",
             "seat.manage": "Seat or end a board member",
             "office.manage": "Record offices (president, treasurer...)",
@@ -482,6 +483,7 @@ OWN_MATTER_ACTIONS = frozenset(
         "capital_contribution.decide",
         "special_assessment.levy",
         "vendor_review.moderate",
+        "person.merge",
     }
 )
 # Staff roles for whom the own-matter refusal applies (people with staff powers).
@@ -509,6 +511,7 @@ PREVIOUS_STEP = {
     "capital_project.approve": "not the person who entered it",
     "capital_contribution.decide": "not the board member who recorded the transfer",
     "account_recovery.shorten_approve": "not the board member who proposed it",
+    "person.merge": "not the board member who proposed the merge or its undo",
 }
 
 # Always needs a second person.
@@ -599,6 +602,8 @@ FRESH_MFA_ACTIONS = {
     "features.manage": "switching phone sign-in codes on or off",
     "board_permissions.change": "proposing or agreeing to a change of the board permissions "
     "(which offices may take each board action)",
+    "person.merge": "merging two records of the same person, proposing or approving a merge, "
+    "and undoing one",
 }
 # Self-service steps that ask too (D164, no policy action of their own).
 FRESH_MFA_SELF = (

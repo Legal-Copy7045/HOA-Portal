@@ -106,7 +106,9 @@ def render_committee(request, committee, *, survey_form=None):
             else None,
             "can_work": services.can_work_in_committee(request.user, committee),
             "can_manage": can_manage,
-            "people": Person.objects.for_user(request.user).order_by("display_name")
+            "people": Person.objects.for_user(request.user)
+            .filter(merged_into__isnull=True)
+            .order_by("display_name")
             if can_manage
             else [],
             "roles": CommitteeRole.choices,

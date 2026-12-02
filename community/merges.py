@@ -1,0 +1,1033 @@
+"""Merge duplicate people (D-MERGE, owner 2026-12-02).
+
+The owner's rule: "if there's no login or history, merge immediately (likely
+created a dupe by accident). If it's got history, then second board member."
+
+* **At once**: the duplicate has no sign-in (no login at all, even a locked
+  one) and no history (:func:`history`). One board member with a fresh
+  passkey or authenticator check merges it. Only its contact details can
+  move, since it has nothing else.
+* **Second board member**: anything else. One board member proposes, a
+  different board member approves (both fresh-checked), at every security
+  level (``core.security_level.ALWAYS_TWO``); in initial setup mode one board
+  member with a fresh check completes it alone, recorded as approved alone
+  (D112, ``core.setup_mode``).
+* Never on a record the board member is party to (it is them, or they share
+  a home with either record: own matters, D65), never two records that both
+  have an active sign-in (merging two accounts was never asked for: lock one
+  first), and the record with the sign-in is always the one kept.
+
+What moves to the keeper: open ownerships (with their original deed start,
+so the keeper's era and own-matter checks match), account memberships,
+board seats, offices, roles and committee memberships (ended on the
+duplicate, opened on the keeper "merged from a duplicate record"), open
+account change requests naming the duplicate, and contact details only where
+the keeper has none (the keeper wins; an email address never goes onto a
+record with a sign-in). Everything append-only (ledger, votes, signatures,
+letters, audit) stays on the duplicate, which becomes "merged into" the
+keeper: hidden from lists and pickers, its page opens the keeper's, and its
+history page reads its records.
+
+Every merge and undo is an append-only ``PersonMerge`` listing exactly what
+moved (ids and field names, no personal data), so an undo moves back exactly
+that, by new records. An undo follows the merge's rule. Audited with ids
+only.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+
+from django.apps import apps
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from community.models import (
+    AccountChangeRequest,
+    AccountChangeState,
+    AccountContact,
+    BoardSeat,
+    ContactMethod,
+    ContactMethodKind,
+    ContactProfile,
+    MergeAction,
+    MergeHow,
+    OfficeHolding,
+    Ownership,
+    Person,
+    PersonMerge,
+    PersonMergeProposal,
+    RoleAssignment,
+    SeatEndReason,
+    today,
+)
+from core import conflicts
+from core.policy import SYSTEM, invalidate_roles, require, roles_for
+from core.scoping import system_access
+
+logger = logging.getLogger(__name__)
+
+PERMISSION = "person.merge"
+MERGED_CITATION = "Merged from a duplicate record"
+RESTORED_CITATION = "Restored by undoing a merge"
+# Contact details, copied (not moved) and never history in themselves; the
+# waiting/decided merge proposals are this feature's own bookkeeping.
+NOT_HISTORY = frozenset(
+    {"community.ContactMethod", "community.ContactProfile", "community.PersonMergeProposal"}
+)
+# Audit events about a person that are not history: adding the record and
+# editing its contact details (and this feature's own refusals/proposals).
+AUDIT_NOT_HISTORY = frozenset(
+    {
+        "person.recorded",
+        "person.merge_proposed",
+        "person.merge_decided",
+        "person.merge_refused",
+        "policy.own_matter_refused",
+    }
+)
+MAILING_FIELDS = (
+    "mail_street",
+    "mail_unit",
+    "mail_city",
+    "mail_state",
+    "mail_zip",
+    "mailing_address",
+)
+
+
+class MergeError(ValueError):
+    """A refusal; the message is safe to show."""
+
+
+class MergeFreshCheckNeeded(MergeError):
+    """A fresh passkey or authenticator check is needed first."""
+
+
+# --- Reading ---------------------------------------------------------------------------
+
+
+def _label(model) -> str:
+    return model._meta.label
+
+
+def _person_models():
+    """(model, field name) of every concrete relation to Person outside the
+    contact details: each row is history."""
+    out = []
+    for model in apps.get_models():
+        if model.__name__.startswith("Historical") or _label(model) in NOT_HISTORY:
+            continue
+        for f in model._meta.get_fields():
+            if (
+                getattr(f, "is_relation", False)
+                and getattr(f, "concrete", False)
+                and f.related_model is Person
+            ):
+                out.append((model, f.name))
+    return out
+
+
+def history(person: Person) -> list[tuple[str, int]]:
+    """What makes ``person`` a record "with history" (owner's rule), as
+    (what, how many). Empty means no history. Concretely, any of:
+
+    * a row in any table that refers to the person (every model with a
+      foreign key or many-to-many to Person, found at run time so a new
+      table counts by default): ownerships and account memberships past or
+      present, board seats, offices, roles, committee memberships, nominations,
+      invitations, name changes, ARC requests, owner requests and records
+      requests, violation responses, votes, ballots, proxies, signatures and
+      acknowledgments, check signatures, autopay and payments, emails sent or
+      bounced, letters signed, RSVPs, volunteer sign-ups, reimbursement
+      claims, tasks, an earlier merge, and the record being the keeper of
+      another merge;
+    * a paper mailing that named the person;
+    * an audit event about the person other than adding the record or
+      editing its contact details.
+
+    Contact details (emails, phones, the mailing address) are not history:
+    they are copied to the keeper where it has none.
+    """
+    found: list[tuple[str, int]] = []
+    with system_access("merge: history"):
+        for model, name in _person_models():
+            count = model._base_manager.filter(**{name: person}).count()
+            if count:
+                found.append((str(model._meta.verbose_name_plural), count))
+        mailing = apps.get_model("comms", "Mailing")
+        letters = mailing._base_manager.filter(groups__contains=[{"people": [person.pk]}]).count()
+        if letters:
+            found.append(("paper mailings", letters))
+        event = apps.get_model("audit", "AuditEvent")
+        events = (
+            event._base_manager.filter(
+                Q(target_type="community.person", target_id=str(person.pk))
+                | Q(metadata__person_id=person.pk)
+            )
+            .exclude(action__in=AUDIT_NOT_HISTORY)
+            .exclude(action__startswith="contact.")
+            .count()
+        )
+        if events:
+            found.append(("audit events", events))
+    return found
+
+
+def _has_active_login(person: Person) -> bool:
+    if not person.user_id:
+        return False
+    with system_access("merge: login"):
+        return bool(type(person).objects.filter(pk=person.pk, user__is_active=True).exists())
+
+
+def _get(pk) -> Person:
+    with system_access("merge: person"):
+        return Person.objects.select_related("user").get(pk=pk)
+
+
+def structural_refusal(dup: Person, keeper: Person) -> str:
+    """Why these two records cannot be merged (dup into keeper) at all, or ""."""
+    if dup.pk == keeper.pk:
+        return "Choose a different record: a record cannot be merged into itself."
+    if dup.merged_into_id or keeper.merged_into_id:
+        return "One of these records is already merged into another. Open the kept record."
+    with system_access("merge: chain"):
+        if Person.objects.filter(merged_into=dup).exists():
+            return (
+                "Other records are already merged into this one. Merge the other way: keep "
+                "this record and merge the other one into it."
+            )
+    dup_login, keeper_login = _has_active_login(dup), _has_active_login(keeper)
+    if dup_login and keeper_login:
+        return (
+            "Both records have a sign-in, and merging two accounts is not offered. Ask the "
+            "sysadmin to lock the sign-in that should not be kept, then merge."
+        )
+    if dup_login:
+        return (
+            "The record with the sign-in must be the one kept. Merge the other way: keep "
+            "this record's sign-in and merge the other record into it."
+        )
+    with system_access("merge: waiting"):
+        if PersonMergeProposal.objects.filter(
+            Q(duplicate=dup) | Q(keeper=dup) | Q(duplicate=keeper), outcome=""
+        ).exists():
+            return "A merge of one of these records is already waiting for a second board member."
+    return ""
+
+
+def needs_second(dup: Person) -> bool:
+    """A second board member unless the duplicate has no login at all and no
+    history (the owner's rule)."""
+    return bool(dup.user_id) or bool(history(dup))
+
+
+def _shares_a_home(actor, person: Person) -> bool:
+    with system_access("merge: co-owner check"):
+        lots = set(
+            Ownership.objects.active().filter(person=person).values_list("lot_id", flat=True)
+        )
+    return bool(lots) and conflicts.party_to_lots(actor, lots)
+
+
+def party_refusal(actor, *people: Person) -> str:
+    """Why ``actor`` may not merge these records (one is them, or they share
+    a home with one: own matters, D65), or ""."""
+    if actor is SYSTEM:
+        return ""
+    mine = roles_for(actor).person_id
+    for person in people:
+        if mine is not None and mine == person.pk:
+            return "This is your own record: another board member merges it."
+        if conflicts.own_matter(actor, person) or _shares_a_home(actor, person):
+            return "You share a home with this person, so another board member merges it."
+    return ""
+
+
+def _refuse_party(actor, request, *people: Person) -> None:
+    words = party_refusal(actor, *people)
+    if words:
+        conflicts.audit_refusal(actor, people[0], area="person_merge", request=request)
+        raise MergeError(words)
+
+
+def _refuse(actor, request, dup, keeper, words: str, reason: str) -> None:
+    from audit.services import record_event
+
+    record_event(
+        "person.merge_refused",
+        actor=None if actor is SYSTEM else actor,
+        request=request,
+        outcome="denied",
+        metadata={"duplicate_id": dup.pk, "keeper_id": keeper.pk, "reason": reason},
+    )
+    raise MergeError(words)
+
+
+def _require_fresh(actor, request) -> None:
+    """Every merge step needs a fresh passkey or authenticator check (D168,
+    as for granting a seat or a role). ``request`` None is trusted server
+    code."""
+    if actor is SYSTEM:
+        return
+    from core import fresh_mfa
+
+    fresh_mfa.require(request, error=MergeFreshCheckNeeded)
+
+
+# --- The plan shown before confirming ---------------------------------------------------
+
+
+@dataclass
+class Plan:
+    dup: Person
+    keeper: Person
+    refusal: str = ""
+    needs_second: bool = True
+    history: list = field(default_factory=list)
+    moves: list = field(default_factory=list)  # sentences
+    contacts: list = field(default_factory=list)  # (what, keeper value, duplicate value, copied)
+    stays: list = field(default_factory=list)
+
+
+def _open(qs, end="end_date"):
+    return qs.filter(Q(**{f"{end}__isnull": True}) | Q(**{f"{end}__gt": today()}))
+
+
+def _contact_rows(dup: Person, keeper: Person) -> list[tuple[str, str, str, bool]]:
+    keeper_login = bool(keeper.user_id)
+    rows = [
+        (
+            "Email on the record",
+            keeper.email,
+            dup.email,
+            bool(dup.email and not keeper.email and not keeper_login),
+        )
+    ]
+    with system_access("merge: contacts"):
+        theirs = list(ContactMethod.objects.filter(person=dup).order_by("pk"))
+        mine = {_norm(m.value) for m in ContactMethod.objects.filter(person=keeper)}
+        for m in theirs:
+            if m.kind == ContactMethodKind.EMAIL and keeper_login:
+                copied = False
+            else:
+                copied = _norm(m.value) not in mine
+            rows.append((m.get_kind_display(), "", m.value, copied))
+        kp = ContactProfile.objects.filter(person=keeper).first()
+        dp = ContactProfile.objects.filter(person=dup).first()
+    dup_mail = _mailing(dp)
+    keeper_mail = _mailing(kp)
+    if dup_mail or keeper_mail:
+        rows.append(
+            ("Mailing address for post", keeper_mail, dup_mail, bool(dup_mail and not keeper_mail))
+        )
+    return rows
+
+
+def _mailing(profile) -> str:
+    if profile is None:
+        return ""
+    if profile.mail_street:
+        parts = [profile.mail_street, profile.mail_unit, profile.mail_city, profile.mail_state]
+        return ", ".join(p for p in parts if p) + (
+            f" {profile.mail_zip}" if profile.mail_zip else ""
+        )
+    return (profile.mailing_address or "").strip()
+
+
+def _norm(value: str) -> str:
+    return "".join((value or "").split()).casefold()
+
+
+def plan(dup: Person, keeper: Person, actor=None) -> Plan:
+    """What a merge of ``dup`` into ``keeper`` would do now (for the confirm
+    page; the merge itself works it out again when it runs)."""
+    out = Plan(dup=dup, keeper=keeper)
+    out.refusal = structural_refusal(dup, keeper) or (
+        party_refusal(actor, dup, keeper) if actor is not None else ""
+    )
+    out.history = history(dup)
+    out.needs_second = bool(dup.user_id) or bool(out.history)
+    with system_access("merge: plan"):
+        for o in _open(Ownership.objects.filter(person=dup)).select_related("lot"):
+            out.moves.append(
+                f"Owner of {o.lot.label} (on the deed since {o.start_date:%b %-d, %Y})"
+            )
+        for c in _open(AccountContact.objects.filter(person=dup)).select_related("account__lot"):
+            out.moves.append(f"{c.get_kind_display()} on the account of {c.account.lot.label}")
+        for s in _open(BoardSeat.objects.filter(person=dup), "ended_on"):
+            out.moves.append(f"Board seat ({s.get_seat_type_display()})")
+        for h in _open(OfficeHolding.objects.filter(person=dup)):
+            out.moves.append(f"Office: {h.get_office_display()}")
+        for r in _open(RoleAssignment.objects.filter(person=dup)):
+            out.moves.append(f"Role: {r.get_role_display()}")
+        membership = apps.get_model("governance", "CommitteeMembership")
+        for m in membership.objects.filter(person=dup, end_date__isnull=True).select_related(
+            "committee"
+        ):
+            out.moves.append(f"Committee: {m.committee.name}")
+        waiting = AccountChangeRequest.objects.filter(
+            person=dup, state=AccountChangeState.PENDING
+        ).count()
+        if waiting:
+            out.moves.append(f"{waiting} account change request(s) waiting for the board")
+    out.contacts = _contact_rows(dup, keeper)
+    out.stays = [
+        "Ledger entries, payments and statements",
+        "Votes, ballots, proxies, signatures and acknowledgments",
+        "Letters, emails and paper mail already sent",
+        "Requests already decided, ARC and violation records",
+        "Ended ownerships, seats, offices and roles",
+        "The audit log",
+    ]
+    return out
+
+
+# --- Moving --------------------------------------------------------------------------------
+
+
+def _create(model, **values):
+    return model.objects.create(**values)
+
+
+def _move_items(dup: Person, keeper: Person, actor) -> list[dict]:
+    """End what the duplicate holds and open it on the keeper (inside the
+    caller's transaction). Returns exactly what moved, by ids."""
+    by = None if actor is SYSTEM else actor
+    on = today()
+    moved: list[dict] = []
+    for o in list(_open(Ownership.objects.filter(person=dup)).order_by("pk")):
+        end = max(on, o.start_date)
+        overlap = (
+            Ownership.objects.filter(person=keeper, lot_id=o.lot_id)
+            .filter(Q(end_date__isnull=True) | Q(end_date__gt=o.start_date))
+            .exists()
+        )
+        new = None
+        if not overlap:
+            new = _create(
+                Ownership,
+                person=keeper,
+                lot_id=o.lot_id,
+                account_id=o.account_id,
+                ownership_type=o.ownership_type,
+                start_date=o.start_date,
+                end_date=o.end_date,
+                recorded_by=by,
+            )
+        Ownership.objects.filter(pk=o.pk).update(end_date=end)
+        moved.append(
+            {"kind": "ownership", "from": o.pk, "to": new.pk if new else None, "on": str(end)}
+        )
+    for c in list(_open(AccountContact.objects.filter(person=dup)).order_by("pk")):
+        start = max(on, c.start_date)
+        AccountContact.objects.filter(pk=c.pk).update(end_date=start)
+        overlap = _open(
+            AccountContact.objects.filter(person=keeper, account_id=c.account_id)
+        ).exists()
+        new = None
+        if not overlap:
+            new = _create(
+                AccountContact,
+                account_id=c.account_id,
+                person=keeper,
+                kind=c.kind,
+                start_date=start,
+                end_date=c.end_date,
+                recorded_by=by,
+            )
+        moved.append({"kind": "contact", "from": c.pk, "to": new.pk if new else None})
+    for s in list(_open(BoardSeat.objects.filter(person=dup), "ended_on").order_by("pk")):
+        start = max(on, s.term_start)
+        BoardSeat.objects.filter(pk=s.pk).update(ended_on=start, end_reason=SeatEndReason.MERGED)
+        new = None
+        if not _open(BoardSeat.objects.filter(person=keeper), "ended_on").exists():
+            new = _create(
+                BoardSeat,
+                person=keeper,
+                seat_type=s.seat_type,
+                term_start=start,
+                term_end=s.term_end if s.term_end is None or s.term_end >= start else None,
+                citation=MERGED_CITATION,
+                recorded_by=by,
+            )
+        moved.append({"kind": "seat", "from": s.pk, "to": new.pk if new else None})
+    for h in list(_open(OfficeHolding.objects.filter(person=dup)).order_by("pk")):
+        start = max(on, h.start_date)
+        OfficeHolding.objects.filter(pk=h.pk).update(end_date=start)
+        new = _create(
+            OfficeHolding,
+            person=keeper,
+            office=h.office,
+            start_date=start,
+            end_date=h.end_date,
+            recorded_by=by,
+        )
+        moved.append({"kind": "office", "from": h.pk, "to": new.pk})
+    for r in list(_open(RoleAssignment.objects.filter(person=dup)).order_by("pk")):
+        start = max(on, r.start_date)
+        RoleAssignment.objects.filter(pk=r.pk).update(end_date=start)
+        new = None
+        if not _open(RoleAssignment.objects.filter(person=keeper, role=r.role)).exists():
+            new = _create(
+                RoleAssignment,
+                person=keeper,
+                role=r.role,
+                start_date=start,
+                end_date=r.end_date,
+                appointed_by=r.appointed_by,
+                citation=MERGED_CITATION,
+                granted_by=by,
+            )
+        moved.append({"kind": "role", "from": r.pk, "to": new.pk if new else None})
+    from governance import services as governance
+
+    for old, new in governance.move_memberships_for_merge(
+        from_person_id=dup.pk, to_person_id=keeper.pk, on=on, actor=actor
+    ):
+        moved.append({"kind": "committee", "from": old, "to": new})
+    for req in AccountChangeRequest.objects.filter(person=dup, state=AccountChangeState.PENDING):
+        AccountChangeRequest.objects.filter(pk=req.pk).update(person=keeper)
+        moved.append({"kind": "change_request", "from": req.pk, "to": req.pk})
+    moved.extend(_copy_contacts(dup, keeper))
+    return moved
+
+
+def _copy_contacts(dup: Person, keeper: Person) -> list[dict]:
+    """Contact details only where the keeper has none (the keeper wins). An
+    email address never goes onto a record with a sign-in (it would reach
+    that login's security notices)."""
+    from community.services import _sync_profile_phone
+
+    moved: list[dict] = []
+    if dup.email and not keeper.email and not keeper.user_id:
+        Person.objects.filter(pk=keeper.pk).update(email=dup.email)
+        moved.append({"kind": "person_email"})
+    mine = {_norm(m.value) for m in ContactMethod.objects.filter(person=keeper)}
+    for m in ContactMethod.objects.filter(person=dup).order_by("pk"):
+        if m.kind == ContactMethodKind.EMAIL and keeper.user_id:
+            continue
+        if _norm(m.value) in mine:
+            continue
+        new = ContactMethod.objects.create(
+            person=keeper, kind=m.kind, label=m.label, value=m.value, phone_type=m.phone_type
+        )
+        mine.add(_norm(m.value))
+        moved.append({"kind": "contact_method", "from": m.pk, "to": new.pk})
+    _sync_profile_phone(keeper.pk)
+    dp = ContactProfile.objects.filter(person=dup).first()
+    kp = ContactProfile.objects.filter(person=keeper).first()
+    if _mailing(dp) and not _mailing(kp):
+        if kp is None:
+            kp = ContactProfile.objects.create(person=keeper)
+        before = kp.mail_to_home
+        for name in MAILING_FIELDS:
+            setattr(kp, name, getattr(dp, name))
+        kp.mail_to_home = dp.mail_to_home
+        kp.save(update_fields=[*MAILING_FIELDS, "mail_to_home", "updated_at"])
+        moved.append({"kind": "mailing", "before_to_home": before})
+    return moved
+
+
+def _move_back(merge: PersonMerge, actor) -> list[dict]:
+    """Undo exactly what ``merge`` moved, by new records: what the keeper
+    still holds from the merge goes back to the duplicate; anything since
+    ended or changed on the keeper stays as it is."""
+    by = None if actor is SYSTEM else actor
+    dup, keeper = merge.duplicate, merge.keeper
+    on = today()
+    back: list[dict] = []
+    for item in merge.moved:
+        kind, old, new = item.get("kind"), item.get("from"), item.get("to")
+        if kind == "ownership":
+            o = Ownership.objects.get(pk=old)
+            still = True
+            if new:
+                row = Ownership.objects.get(pk=new)
+                still = row.end_date is None or row.end_date > on
+                if still:
+                    Ownership.objects.filter(pk=new).update(end_date=max(on, row.start_date))
+            else:
+                still = _open(Ownership.objects.filter(person=keeper, lot_id=o.lot_id)).exists()
+            if still:
+                restored = _create(
+                    Ownership,
+                    person=dup,
+                    lot_id=o.lot_id,
+                    account_id=o.account_id,
+                    ownership_type=o.ownership_type,
+                    start_date=max(o.end_date or on, o.start_date),
+                    recorded_by=by,
+                )
+                back.append({"kind": kind, "from": new, "to": restored.pk})
+        elif kind == "contact":
+            c = AccountContact.objects.get(pk=old)
+            if new and not _open(AccountContact.objects.filter(pk=new)).exists():
+                continue
+            if new:
+                row = AccountContact.objects.get(pk=new)
+                AccountContact.objects.filter(pk=new).update(end_date=max(on, row.start_date))
+            start = max(on, c.end_date or on)
+            restored = _create(
+                AccountContact,
+                account_id=c.account_id,
+                person=dup,
+                kind=c.kind,
+                start_date=start,
+                recorded_by=by,
+            )
+            back.append({"kind": kind, "from": new, "to": restored.pk})
+        elif kind == "seat":
+            s = BoardSeat.objects.get(pk=old)
+            if new:
+                if not _open(BoardSeat.objects.filter(pk=new), "ended_on").exists():
+                    continue
+                row = BoardSeat.objects.get(pk=new)
+                BoardSeat.objects.filter(pk=new).update(
+                    ended_on=max(on, row.term_start), end_reason=SeatEndReason.MERGED
+                )
+            restored = _create(
+                BoardSeat,
+                person=dup,
+                seat_type=s.seat_type,
+                term_start=on,
+                term_end=s.term_end if s.term_end is None or s.term_end >= on else None,
+                citation=RESTORED_CITATION,
+                recorded_by=by,
+            )
+            back.append({"kind": kind, "from": new, "to": restored.pk})
+        elif kind == "office":
+            h = OfficeHolding.objects.get(pk=old)
+            if not _open(OfficeHolding.objects.filter(pk=new)).exists():
+                continue
+            row = OfficeHolding.objects.get(pk=new)
+            OfficeHolding.objects.filter(pk=new).update(end_date=max(on, row.start_date))
+            restored = _create(
+                OfficeHolding, person=dup, office=h.office, start_date=on, recorded_by=by
+            )
+            back.append({"kind": kind, "from": new, "to": restored.pk})
+        elif kind == "role":
+            r = RoleAssignment.objects.get(pk=old)
+            if new:
+                if not _open(RoleAssignment.objects.filter(pk=new)).exists():
+                    continue
+                row = RoleAssignment.objects.get(pk=new)
+                RoleAssignment.objects.filter(pk=new).update(end_date=max(on, row.start_date))
+            restored = _create(
+                RoleAssignment,
+                person=dup,
+                role=r.role,
+                start_date=on,
+                appointed_by=r.appointed_by,
+                citation=RESTORED_CITATION,
+                granted_by=by,
+            )
+            back.append({"kind": kind, "from": new, "to": restored.pk})
+        elif kind == "committee":
+            if not new:
+                continue
+            from governance import services as governance
+
+            for was, now in governance.move_memberships_for_merge(
+                from_person_id=keeper.pk,
+                to_person_id=dup.pk,
+                on=on,
+                actor=actor,
+                only_ids=[new],
+            ):
+                back.append({"kind": kind, "from": was, "to": now})
+        elif kind == "change_request":
+            n = AccountChangeRequest.objects.filter(
+                pk=old, person=keeper, state=AccountChangeState.PENDING
+            ).update(person=dup)
+            if n:
+                back.append({"kind": kind, "from": old, "to": old})
+        elif kind == "person_email":
+            n = Person.objects.filter(pk=keeper.pk, email=dup.email).update(email="")
+            if n:
+                back.append({"kind": kind})
+        elif kind == "contact_method":
+            row = ContactMethod.objects.filter(pk=new, person=keeper).first()
+            if row is not None:
+                row.delete()  # through the model: the change history keeps a copy
+                back.append({"kind": kind, "from": new})
+        elif kind == "mailing":
+            dp = ContactProfile.objects.filter(person=dup).first()
+            kp = ContactProfile.objects.filter(person=keeper).first()
+            if kp is not None and dp is not None and _mailing(kp) == _mailing(dp):
+                for name in MAILING_FIELDS:
+                    setattr(kp, name, "")
+                kp.mail_to_home = item.get("before_to_home")
+                kp.save(update_fields=[*MAILING_FIELDS, "mail_to_home", "updated_at"])
+                back.append({"kind": kind})
+    from community.services import _sync_profile_phone
+
+    _sync_profile_phone(keeper.pk)
+    return back
+
+
+# --- Doing ---------------------------------------------------------------------------------
+
+
+def _audit(action, *, actor, request, target, metadata) -> None:
+    from community.services import _audit as community_audit
+
+    community_audit(action, actor=actor, request=request, target=target, metadata=metadata)
+
+
+def _board_notice(kind: str) -> None:
+    from community.services import _board_notice as notice
+
+    notice(kind)
+
+
+def _tell_keeper(keeper: Person, moved: list[dict], actor, request) -> None:
+    """A keeper with a sign-in is told when contact details were added to
+    their record (as for any change by someone else, 0.59.0)."""
+    if not keeper.user_id or not any(
+        m["kind"] in ("contact_method", "mailing", "person_email") for m in moved
+    ):
+        return
+    from community.services import _staff_change_notice
+
+    try:
+        _staff_change_notice(keeper, "merge", "changed", actor=actor, request=request)
+    except Exception as exc:  # the merge stands; only the notice failed
+        logger.warning("merge.keeper_not_told", extra={"exc_type": type(exc).__name__})
+
+
+def _do_merge(dup_pk, keeper_pk, *, actor, request, how, proposal=None) -> PersonMerge:
+    from core.locks import lock
+
+    with transaction.atomic(), system_access("merge people"):
+        lock(Person, *sorted([dup_pk, keeper_pk]))
+        dup, keeper = _get(dup_pk), _get(keeper_pk)
+        words = (
+            structural_refusal(dup, keeper)
+            if proposal is None
+            else _refusal_for_approval(dup, keeper, proposal)
+        )
+        if words:
+            raise MergeError(words)
+        second = needs_second(dup)
+        if how == MergeHow.AT_ONCE and second:
+            raise MergeError(
+                "This record has a sign-in or history now: a second board member must approve "
+                "the merge."
+            )
+        moved = _move_items(dup, keeper, actor)
+        Person.objects.filter(pk=dup.pk).update(merged_into=keeper, merged_at=timezone.now())
+        row = PersonMerge.objects.create(
+            action=MergeAction.MERGE,
+            duplicate=dup,
+            keeper=keeper,
+            how=how,
+            needs_second=second or how != MergeHow.AT_ONCE,
+            moved=moved,
+            proposal=proposal,
+            proposed_by=proposal.proposed_by if proposal else None,
+            done_by=None if actor is SYSTEM else actor,
+        )
+        _audit(
+            "person.merged",
+            actor=actor,
+            request=request,
+            target=dup,
+            metadata={
+                "merge_id": row.pk,
+                "duplicate_id": dup.pk,
+                "keeper_id": keeper.pk,
+                "how": how,
+                "moved": len(moved),
+                **({"proposal_id": proposal.pk} if proposal else {}),
+            },
+        )
+        _board_notice("person_merged")
+    invalidate_roles()
+    _tell_keeper(keeper, moved, actor, request)
+    return row
+
+
+def _refusal_for_approval(dup, keeper, proposal) -> str:
+    """At approval the waiting proposal itself is not a reason to refuse."""
+    if dup.pk == keeper.pk or dup.merged_into_id or keeper.merged_into_id:
+        return "One of these records is already merged into another. Open the kept record."
+    with system_access("merge: chain"):
+        if Person.objects.filter(merged_into=dup).exists():
+            return "Other records were merged into this one since: decline and merge the other way."
+    if _has_active_login(dup):
+        return "The record merged away now has a sign-in: decline, and merge the other way."
+    return ""
+
+
+def _do_unmerge(merge_pk, *, actor, request, how, proposal=None) -> PersonMerge:
+    from core.locks import lock
+
+    with transaction.atomic(), system_access("undo a merge"):
+        lock(PersonMerge, merge_pk)
+        merge = PersonMerge.objects.select_related("duplicate", "keeper").get(pk=merge_pk)
+        words = undo_refusal(merge)
+        if words:
+            raise MergeError(words)
+        lock(Person, *sorted([merge.duplicate_id, merge.keeper_id]))
+        back = _move_back(merge, actor)
+        Person.objects.filter(pk=merge.duplicate_id).update(merged_into=None, merged_at=None)
+        row = PersonMerge.objects.create(
+            action=MergeAction.UNMERGE,
+            duplicate=merge.duplicate,
+            keeper=merge.keeper,
+            undoes=merge,
+            how=how,
+            needs_second=merge.needs_second,
+            moved=back,
+            proposal=proposal,
+            proposed_by=proposal.proposed_by if proposal else None,
+            done_by=None if actor is SYSTEM else actor,
+        )
+        _audit(
+            "person.unmerged",
+            actor=actor,
+            request=request,
+            target=merge.duplicate,
+            metadata={
+                "merge_id": row.pk,
+                "undoes_id": merge.pk,
+                "duplicate_id": merge.duplicate_id,
+                "keeper_id": merge.keeper_id,
+                "how": how,
+                "moved": len(back),
+                **({"proposal_id": proposal.pk} if proposal else {}),
+            },
+        )
+        _board_notice("person_merged")
+    invalidate_roles()
+    return row
+
+
+def undo_refusal(merge: PersonMerge) -> str:
+    if merge.action != MergeAction.MERGE:
+        return "Only a merge can be undone."
+    with system_access("undo: state"):
+        if PersonMerge.objects.filter(undoes=merge).exists():
+            return "This merge has already been undone."
+        dup = Person.objects.get(pk=merge.duplicate_id)
+        keeper = Person.objects.get(pk=merge.keeper_id)
+        if dup.merged_into_id != keeper.pk:
+            return "This record is no longer merged into that one."
+        if keeper.merged_into_id:
+            return "The kept record has since been merged into another: undo that merge first."
+    return ""
+
+
+def merge_now(dup: Person, keeper: Person, *, actor, request=None) -> PersonMerge:
+    """One board member merges a duplicate that has no sign-in and no history."""
+    require(actor, PERMISSION, second=False, request=request)
+    _refuse_party(actor, request, dup, keeper)
+    words = structural_refusal(dup, keeper)
+    if words:
+        _refuse(actor, request, dup, keeper, words, "structure")
+    if needs_second(dup):
+        _refuse(
+            actor,
+            request,
+            dup,
+            keeper,
+            "This record has a sign-in or history: a second board member must approve the merge.",
+            "needs_second",
+        )
+    _require_fresh(actor, request)
+    return _do_merge(dup.pk, keeper.pk, actor=actor, request=request, how=MergeHow.AT_ONCE)
+
+
+def propose(
+    action: str, dup: Person, keeper: Person, *, actor, request=None, merge=None
+) -> PersonMergeProposal:
+    """One board member proposes a merge (or the undo of ``merge``) for a
+    second board member."""
+    require(actor, PERMISSION, second=False, request=request)
+    _refuse_party(actor, request, dup, keeper)
+    if action == MergeAction.MERGE:
+        words = structural_refusal(dup, keeper)
+        if words:
+            _refuse(actor, request, dup, keeper, words, "structure")
+    else:
+        words = undo_refusal(merge)
+        if words:
+            raise MergeError(words)
+        with system_access("undo: waiting"):
+            if PersonMergeProposal.objects.filter(duplicate=dup, outcome="").exists():
+                raise MergeError(
+                    "An undo of this merge is already waiting for a second board member."
+                )
+    _require_fresh(actor, request)
+    with transaction.atomic(), system_access("propose a merge"):
+        proposal = PersonMergeProposal.objects.create(
+            action=action, duplicate=dup, keeper=keeper, merge=merge, proposed_by=actor
+        )
+        _audit(
+            "person.merge_proposed",
+            actor=actor,
+            request=request,
+            target=proposal,
+            metadata={
+                "proposal_id": proposal.pk,
+                "action": action,
+                "duplicate_id": dup.pk,
+                "keeper_id": keeper.pk,
+            },
+        )
+        _board_notice("person_merge_proposed")
+    return proposal
+
+
+def start(dup: Person, keeper: Person, *, actor, request=None):
+    """The confirm page's button: ("merged", PersonMerge) at once when the
+    rule allows, otherwise ("proposed", PersonMergeProposal)."""
+    if needs_second(dup):
+        return "proposed", propose(MergeAction.MERGE, dup, keeper, actor=actor, request=request)
+    return "merged", merge_now(dup, keeper, actor=actor, request=request)
+
+
+def start_undo(merge: PersonMerge, *, actor, request=None):
+    """Undo a merge by the same rule as the merge: at once for a merge made
+    at once, otherwise proposed for a second board member."""
+    require(actor, PERMISSION, second=False, request=request)
+    with system_access("undo: people"):
+        dup, keeper = _get(merge.duplicate_id), _get(merge.keeper_id)
+    if merge.needs_second:
+        return "proposed", propose(
+            MergeAction.UNMERGE, dup, keeper, actor=actor, request=request, merge=merge
+        )
+    _refuse_party(actor, request, dup, keeper)
+    words = undo_refusal(merge)
+    if words:
+        raise MergeError(words)
+    _require_fresh(actor, request)
+    return "undone", _do_unmerge(merge.pk, actor=actor, request=request, how=MergeHow.AT_ONCE)
+
+
+def decide(proposal: PersonMergeProposal, *, decision: str, actor, request=None):
+    """approve (a board member other than the proposer; alone only in
+    initial setup mode), decline (any board member) or withdraw (the
+    proposer). Returns the PersonMerge for an approval, else None."""
+    from audit.services import record_event
+
+    if decision not in ("approve", "decline", "withdraw"):
+        raise MergeError("Choose approve, decline or withdraw.")
+    require(actor, PERMISSION, second=decision == "approve", request=request)
+    with system_access("decide merge: people"):
+        dup, keeper = _get(proposal.duplicate_id), _get(proposal.keeper_id)
+    if decision == "withdraw":
+        if proposal.proposed_by_id != getattr(actor, "pk", None):
+            raise MergeError("Only the board member who proposed it can withdraw it.")
+    else:
+        _refuse_party(actor, request, dup, keeper)
+    alone = False
+    if decision == "approve":
+        if proposal.proposed_by_id == getattr(actor, "pk", None):
+            from core import setup_mode
+
+            if not setup_mode.may_act_alone(actor, request):
+                raise MergeError(
+                    setup_mode.refusal("A different board member must approve your proposal.")
+                )
+            alone = True
+        _require_fresh(actor, request)
+    with transaction.atomic(), system_access("decide merge"):
+        row = PersonMergeProposal.objects.select_for_update().get(pk=proposal.pk)
+        if row.outcome:
+            raise MergeError("This proposal has already been decided.")
+        result = None
+        if decision == "approve":
+            how = MergeHow.ALONE if alone else MergeHow.SECOND
+            if alone:
+                from core import setup_mode
+
+                setup_mode.record_alone(actor, request, "person.merge", row)
+            if row.action == MergeAction.MERGE:
+                result = _do_merge(
+                    row.duplicate_id,
+                    row.keeper_id,
+                    actor=actor,
+                    request=request,
+                    how=how,
+                    proposal=row,
+                )
+            else:
+                result = _do_unmerge(
+                    row.merge_id, actor=actor, request=request, how=how, proposal=row
+                )
+        outcome = {"approve": "approved", "decline": "declined", "withdraw": "withdrawn"}[decision]
+        PersonMergeProposal.objects.filter(pk=row.pk).update(
+            outcome=outcome, decided_by=actor, decided_at=timezone.now()
+        )
+        record_event(
+            "person.merge_decided",
+            actor=actor,
+            request=request,
+            target=row,
+            metadata={"proposal_id": row.pk, "action": row.action, "decision": outcome},
+        )
+    return result
+
+
+# --- For pages ---------------------------------------------------------------------------
+
+
+def candidates(person: Person, actor) -> list[Person]:
+    """Records that may be the same person as ``person`` (the duplicate
+    warning's rule: same email or the same name), for the picker."""
+    from community.services import similar_people
+
+    found = similar_people(display_name=person.display_name, email=person.email, actor=actor)
+    return [p for p in found if p.pk != person.pk]
+
+
+def waiting_for(user) -> list[PersonMergeProposal]:
+    """Proposals waiting for this board member: not their own, not on a
+    record they are party to (My items)."""
+    if not getattr(user, "is_authenticated", False):
+        return []
+    from core import policy
+
+    if not policy.can(user, PERMISSION, second=True):
+        return []
+    out = []
+    rows = (
+        PersonMergeProposal.objects.for_user(user)
+        .filter(outcome="")
+        .exclude(proposed_by=user)
+        .select_related("duplicate", "keeper")
+    )
+    for row in rows:
+        if not party_refusal(user, row.duplicate, row.keeper):
+            out.append(row)
+    return out
+
+
+def merges_of(person: Person) -> list[PersonMerge]:
+    """Merges and undos this record took part in, newest first."""
+    with system_access("merge history"):
+        return list(
+            PersonMerge.objects.filter(Q(duplicate=person) | Q(keeper=person))
+            .select_related("duplicate", "keeper", "done_by__person", "undoes")
+            .order_by("-done_at", "-id")
+        )
+
+
+def open_merge(dup: Person) -> PersonMerge | None:
+    """The merge that made ``dup`` a merged record (not undone)."""
+    if not dup.merged_into_id:
+        return None
+    with system_access("merge: current"):
+        return (
+            PersonMerge.objects.filter(
+                duplicate=dup, keeper_id=dup.merged_into_id, action=MergeAction.MERGE
+            )
+            .filter(undone_by__isnull=True)
+            .order_by("-done_at", "-id")
+            .first()
+        )
