@@ -34,6 +34,12 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def w():
+    # The recorded start (the migration's row) pinned a day back, so these
+    # tests never depend on when the test database was built or on another
+    # test's data (CI order, 0.60.0).
+    from governance.models import DailySummaryRun
+
+    DailySummaryRun.objects.create(start=True, ran_at=timezone.now() - timedelta(days=1))
     lot = LotFactory()
     board = [make_member(board=True, lots=[LotFactory()]) for _ in range(3)]
     co_a = make_member(lots=[lot], email="co.a@example.com")
