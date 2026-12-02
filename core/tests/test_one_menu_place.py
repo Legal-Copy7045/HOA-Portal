@@ -11,13 +11,15 @@ from ledger import finance_overview
 
 
 def _menu_sections() -> dict[str, str]:
-    """url name (no query) -> the section it is listed in; fails on a page
-    listed in two sections."""
+    """url (with its query) -> the section it is listed in; fails on a page
+    listed in two sections. A filtered twin (``?mine=1`` for one's own,
+    ``?manage=1`` for the board's tools) is a different entry, and the menu
+    already draws only one of a pair (D-MENUS)."""
     where: dict[str, str] = {}
     twice = []
     for title, rows in navigation.SECTIONS:
         for row in rows:
-            name = row[1].partition("?")[0]
+            name = row[1]
             if name in where and where[name] != title:
                 twice.append((name, where[name], title))
             where.setdefault(name, title)
