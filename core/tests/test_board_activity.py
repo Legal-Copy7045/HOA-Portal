@@ -139,6 +139,19 @@ def test_a_recused_matter_says_only_that_something_happened(client, w):
     assert "New ARC request: Own fence (12 Activity Lane)" in html
 
 
+def test_search_never_matches_what_a_recused_viewer_cannot_read(client, w):
+    """0.64.0 review EXP-001: the search ran on the full text before masking,
+    so a recused viewer could test words of a hidden row."""
+    html = _get(client, w["board"], "?range=all&q=Own+fence").content.decode()
+    assert "Own fence" not in html.split("<main", 1)[-1].split('value="', 1)[0]
+    assert "Something happened on a matter you are recused from" not in html
+    assert reverse("arc_detail", args=[w["own_arc"].pk]) not in html
+    texts = [r.text for r in activity.feed(w["board"], q="own fence")]
+    assert texts == []
+    # Another board member, not recused, finds it.
+    assert any("Own fence" in r.text for r in activity.feed(w["board2"], q="own fence"))
+
+
 def test_executive_sessions_only_for_those_who_read_board_documents(w):
     from governance.models import Meeting
 

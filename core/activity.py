@@ -441,6 +441,9 @@ def feed(user, *, since=None, until=None, kind: str = "", q: str = "") -> list[R
         rows = [r for r in rows if r.kind == kind]
     q = (q or "").strip().lower()
     if q:
+        # Search only what this person may read: a recused matter is masked
+        # first, so its title or home never decides a match (0.64.0 EXP-001).
+        mark_recused(user, rows)
         rows = [r for r in rows if q in r.text.lower()]
     rows.sort(key=lambda r: r.at, reverse=True)
     return rows
