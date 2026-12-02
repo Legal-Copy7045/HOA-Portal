@@ -139,7 +139,15 @@ def test_at_high_another_board_member_sees_agree(client, b1, b2, high_security_l
 
 
 def test_loosening_proposed_from_the_page_returns_to_its_row(client, b1):
+    import time
+
     client.force_login(b1)
+    # Proposing a loosening asks a fresh check (0.60.0 review, D168 addendum).
+    session = client.session
+    session["account_authentication_methods"] = [
+        {"method": "mfa", "type": "totp", "at": time.time()}
+    ]
+    session.save()
     response = client.post(
         reverse("community_rule_save"), {"key": LIMIT, "value": "4000", "citation": "R1"}
     )
