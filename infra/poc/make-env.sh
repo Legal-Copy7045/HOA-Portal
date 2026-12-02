@@ -86,7 +86,7 @@ PORTAL_BASE_URL=https://${HOSTNAME_PUBLIC}
 SITE_NAME=Oak Creek Farms HOA
 TIME_ZONE=America/New_York
 LOG_LEVEL=INFO
-SECURE_HSTS_SECONDS=3600
+SECURE_HSTS_SECONDS=31536000
 
 AUDIT_HASH_KEY=$(secret 32)
 # Keys and connections (D93): encrypts the service keys entered in the

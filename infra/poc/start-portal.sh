@@ -50,6 +50,12 @@ add_setting() {
     env_add_missing .env "$key" "$value"
   fi
 }
+# HSTS a year on the test site too (owner 2026-12-02): an .env still on the
+# old one-hour default made by make-env.sh is raised; any other value is kept.
+if grep -qx "SECURE_HSTS_SECONDS=3600" .env; then
+  echo "Setting SECURE_HSTS_SECONDS=31536000 in .env (was the old one-hour default)"
+  set_env .env SECURE_HSTS_SECONDS 31536000
+fi
 # Plain `docker compose ...` here uses both compose files (D91), so a hand-run
 # recreate keeps web on the tunnel's edge network.
 ensure_compose_file .env
