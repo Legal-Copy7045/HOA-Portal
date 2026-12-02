@@ -17,6 +17,7 @@ from arc.models import (
     SignoffChannel,
     SignoffProposal,
     SignoffRequest,
+    SignoffState,
 )
 from community.models import Lot
 from core import policy
@@ -145,7 +146,7 @@ def arc_signoff_action(request, pk, action):
             request,
             lambda: signoffs.respond(
                 signoff,
-                position=request.POST.get("position", ""),
+                position=SignoffState.APPROVED,  # paper only acknowledges
                 signer_name=request.POST.get("signer_name", ""),
                 comment=request.POST.get("comment", ""),
                 channel=SignoffChannel.PAPER,
@@ -193,7 +194,6 @@ def arc_signoff_action(request, pk, action):
                 lambda: signoffs.confirm_proposal(
                     proposal,
                     actor=user,
-                    position=request.POST.get("position") or None,
                     signer_name=request.POST.get("signer_name") or None,
                     retarget=target,
                     request=request,

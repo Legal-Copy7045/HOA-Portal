@@ -364,7 +364,6 @@ def test_automatic_confirming_when_the_board_switches_it_on(w, settings):
         lambda w: [
             {
                 "lot": w["paper_lot"],
-                "position": "object",
                 "signer_name": "Pat Paper",
                 "confidence": 92,
             },
@@ -380,7 +379,8 @@ def test_automatic_confirming_when_the_board_switches_it_on(w, settings):
     assert states == {w["paper_lot"].pk: "confirmed", w["portal_lot"].pk: "pending"}
     with system_access("t"):
         auto = SignoffResponse.objects.get(signoff__lot=w["paper_lot"])
-    assert auto.channel == "ai" and auto.position == "objected"
+    # A paper form only acknowledges (owner 2026-12-02).
+    assert auto.channel == "ai" and auto.position == "approved"
 
 
 def test_no_key_means_enter_by_hand(w, settings):
@@ -452,7 +452,7 @@ def test_board_review_waits_for_every_acknowledgement(
     with django_capture_on_commit_callbacks(execute=True):
         signoffs.respond(
             paper_row,
-            position="objected",
+            position="approved",
             signer_name="Pat Paper",
             comment="Too tall",
             channel="paper",

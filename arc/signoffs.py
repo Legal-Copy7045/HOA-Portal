@@ -435,6 +435,12 @@ def may_answer_in_portal(user, signoff: SignoffRequest) -> bool:
     return signoff.lot_id in policy.roles_for(user).owned_lot_ids
 
 
+PAPER_ONLY_ACKNOWLEDGES = (
+    "A signed paper form records only that the neighbor has been told about the "
+    "alteration. A neighbor who objects says so in the owners' portal or to the board."
+)
+
+
 def respond(
     signoff: SignoffRequest,
     *,
@@ -448,9 +454,15 @@ def respond(
     request=None,
 ) -> SignoffResponse:
     """Record an answer. Portal: an owner of that lot. Link: whoever holds the
-    single-use link (the caller checked it). Paper/AI: staff entering it."""
+    single-use link (the caller checked it). Paper/AI: staff entering it.
+
+    A signed paper form records only that the neighbor was told (owner
+    2026-12-02): the printed form has no objection boxes, and a neighbor who
+    objects does so in the owners' portal (or the link) or to the board."""
     if position not in (SignoffState.APPROVED, SignoffState.OBJECTED):
         raise SignoffError("Choose no objection, or object.")
+    if channel in (SignoffChannel.PAPER, SignoffChannel.AI) and position != SignoffState.APPROVED:
+        raise SignoffError(PAPER_ONLY_ACKNOWLEDGES)
     signer_name = single_line(signer_name)[:200]
     if not signer_name:
         raise SignoffError("Type your name to acknowledge.")
@@ -665,23 +677,16 @@ DEFAULT_TYPES = ["Landscape", "Building exterior", "Satellite dish", "Other"]
 LOCATIONS = [("front", "Front"), ("side", "Side"), ("rear", "Rear"), ("other", "Other")]
 
 
-def _box(checked: bool) -> str:
-    return "[X]" if checked else "[  ]"
-
-
-def _blank(value, width=40) -> str:
-    text = str(value) if value else ""
-    return text if text else "_" * width
-
-
 def signoff_form_pdf(req: ArcRequest) -> bytes:
     """The association's alteration request form, prefilled from the request:
     owner and address, dates, contact, type, location, scope, materials, the
     left and right neighbors (and any others) with signature lines, the
-    attachments reminder, the conditions, and the owner's signature."""
+    attachments reminder, the conditions, and the owner's signature. Laid out
+    by ``arc.form_pdf`` (owner 2026-12-02); a neighbor signs to acknowledge,
+    never to object on paper."""
+    from arc import form_pdf
     from arc.models import ArcProjectType
     from community.models import CommunityProfile, ContactProfile
-    from core import pdf
 
     profile = CommunityProfile.get()
     with system_access("alteration form"):
@@ -698,85 +703,11 @@ def signoff_form_pdf(req: ArcRequest) -> bytes:
         for n in LotNeighbor.objects.filter(lot=req.lot):
             sides[n.neighbor_id] = n.side
     names = owner_names([r.lot_id for r in rows if r.lot_id])
-    start = req.planned_start.strftime("%B %-d, %Y") if req.planned_start else ""
-    finish = req.planned_completion.strftime("%B %-d, %Y") if req.planned_completion else ""
     order = {"left": 0, "right": 1}
     rows.sort(key=lambda r: (order.get(sides.get(r.lot_id), 2), r.pk))
     types = [t.name for t in ArcProjectType.objects.filter(active=True)] or DEFAULT_TYPES
     chosen = (req.project_type or "").strip().lower()
-
-    paras = [
-        *pdf.letterhead(profile.legal_name),
-        (
-            "small",
-            profile.arc_form_return_to
-            or "Please return the completed form to the association's management office.",
-        ),
-        ("heading", "ALTERATION REQUEST FORM"),
-        ("small", f"Reference ARC-{req.pk}. Prefilled from the request in the owners' portal."),
-        ("normal", ""),
-        ("normal", f"1.  Name of owner requesting approval: {_blank(applicant.display_name)}"),
-        (
-            "normal",
-            f"     Approximate date to begin alteration: {_blank(start, 20)}",
-        ),
-        (
-            "normal",
-            f"2.  Address of unit where alteration will occur: {req.lot.legal_label}",
-        ),
-        (
-            "normal",
-            f"     Approximate date of completion: {_blank(finish, 20)}",
-        ),
-        (
-            "normal",
-            f"3.  Phone of applicant: {_blank(contact.phone if contact else '', 24)}"
-            f"     Email address: {_blank(email, 30)}",
-        ),
-        (
-            "normal",
-            "4.  Type of alteration:  "
-            + "   ".join(f"{_box(t.lower() == chosen)} {t}" for t in types),
-        ),
-    ]
-    if chosen and chosen not in [t.lower() for t in types]:
-        paras.append(("normal", f"     If other, please explain: {req.project_type}"))
-    paras += [
-        (
-            "normal",
-            "5.  Location (from the nearest unit):  "
-            + "   ".join(f"{_box(req.location == v)} {label}" for v, label in LOCATIONS),
-        ),
-    ]
-    if req.location_detail:
-        paras.append(("normal", f"     {req.location_detail}"))
-    paras += [
-        (
-            "normal",
-            "6.  Scope of alteration (what you are asking to do, with approximate dimensions):",
-        ),
-        ("small", f"     {req.title}. {req.description}"[:1800]),
-        (
-            "normal",
-            "7.  Materials to be used and contractors (materials or shrubs installed or "
-            "removed, and quantities):",
-        ),
-        ("small", f"     {req.materials}"[:1200] if req.materials else "_" * 88),
-        ("normal", ""),
-        (
-            "normal",
-            "8.  Signature of the nearest owners (residing there) to the right and left of "
-            "your home, to show they have been made aware of this alteration "
-            "(not necessary for like-kind replacement requests).",
-        ),
-        (
-            "small",
-            "Note to neighbors: your signature shows you have been notified of this "
-            "proposed alteration. Tick no objection, or that you object. If you object, please "
-            "also contact the management office, or a board or architectural committee "
-            "member, at once.",
-        ),
-    ]
+    neighbors = []
     for row in rows:
         if row.lot_id:
             who = names.get(row.lot_id, "")
@@ -788,46 +719,44 @@ def signoff_form_pdf(req: ArcRequest) -> bytes:
             )
         else:
             heading = "Also asked: " + row.label
-        paras += [("normal", ""), ("normal", heading)]
-        # D142: answers already recorded, each with who signed and the home
-        # they signed for, as stored when they signed.
-        paras += [("small", "     " + answer_line(a)) for a in row.responses.all()]
-        paras += [
-            ("normal", "     [  ] No objection   [  ] I object"),
-            (
-                "normal",
-                "     Name (print): _________________________________   Date: ______________",
-            ),
-            ("normal", "     Signature: _____________________________________"),
-            ("small", f"     Reference: SO-{row.pk}"),
-        ]
+        neighbors.append(
+            {
+                "heading": heading,
+                # D142: answers already recorded, each with who signed and the
+                # home they signed for, as stored when they signed.
+                "recorded": [form_pdf.recorded_line(a) for a in row.responses.all()],
+                "reference": f"Reference: SO-{row.pk}",
+            }
+        )
     if not rows:
-        for side in ("Left", "Right"):
-            paras += [
-                ("normal", ""),
-                ("normal", f"{side} neighbor: name and address _________________________________"),
-                (
-                    "normal",
-                    "     [  ] No objection   [  ] I object      Signature: ______________________",
-                ),
-            ]
-    paras += [
-        ("normal", ""),
-        (
-            "normal",
-            "9.  Additional information: please attach a drawing of the proposed "
-            "alteration, including a site or plot plan, material samples, photographs, "
-            "manufacturer's literature and color chips (if applicable), and two 'before' "
-            "pictures of the area. Files uploaded in the portal are already attached.",
-        ),
-        ("normal", "10. Conditions:"),
-        ("small", profile.arc_form_conditions or DEFAULT_CONDITIONS),
-        ("normal", "Notes: " + "_" * 80),
-        ("normal", ""),
-        ("normal", "_______________________________________          ____________________"),
-        ("normal", "Owner signature                                                   Date"),
-    ]
-    return pdf.render(paras, title=f"ARC-{req.pk} alteration request form")
+        neighbors = [
+            {"heading": f"{side} neighbor: name and address", "recorded": [], "reference": ""}
+            for side in ("Left", "Right")
+        ]
+    return form_pdf.render(
+        {
+            "legal_name": profile.legal_name,
+            "reference": f"ARC-{req.pk}",
+            "return_to": profile.arc_form_return_to
+            or "Please return the completed form to the association's management office.",
+            "owner": applicant.display_name,
+            "start": form_pdf.long_date(req.planned_start),
+            "address": req.lot.legal_label,
+            "finish": form_pdf.long_date(req.planned_completion),
+            "phone": contact.phone if contact else "",
+            "email": email or "",
+            "types": [(t, t.lower() == chosen) for t in types],
+            "other_type": req.project_type
+            if chosen and chosen not in [t.lower() for t in types]
+            else "",
+            "locations": [(label, req.location == v) for v, label in LOCATIONS],
+            "location_detail": req.location_detail or "",
+            "scope": f"{req.title}. {req.description}"[:1800],
+            "materials": (req.materials or "")[:1200],
+            "neighbors": neighbors,
+            "conditions": profile.arc_form_conditions or DEFAULT_CONDITIONS,
+        }
+    )
 
 
 # --- Reading a scanned, signed form ---------------------------------------------------
@@ -860,6 +789,10 @@ def request_reading(req: ArcRequest, attachment_id: int, *, actor, request=None)
     return reading
 
 
+# A proposal's position when the scan shows an objection marked on an older form.
+PROPOSAL_OBJECTION_MARKED = SignoffState.OBJECTED
+
+
 def run_reading(reading: ScanReading) -> int:
     """Read the form with Gemini and store its proposals (worker task)."""
     from core import ai
@@ -889,9 +822,12 @@ def run_reading(reading: ScanReading) -> int:
     auto = bool(rule("arc.signoff_auto_confirm"))
     for item in found:
         signoff = by_ref.get(str(item.get("reference", "")).strip().upper())
-        position = {"approve": SignoffState.APPROVED, "object": SignoffState.OBJECTED}.get(
-            str(item.get("position", "")).lower(), ""
-        )
+        # The form is signed to acknowledge, never to object (owner 2026-12-02).
+        # An older printed form may still carry a ticked "I object": that
+        # proposal is flagged for a person (never confirmed automatically),
+        # and confirming it still records only the acknowledgement.
+        objection = item.get("objection_marked") is True
+        position = PROPOSAL_OBJECTION_MARKED if objection else SignoffState.APPROVED
         proposal = SignoffProposal.objects.create(
             reading=reading,
             signoff=signoff,
@@ -901,7 +837,13 @@ def run_reading(reading: ScanReading) -> int:
             confidence=max(0, min(int(item.get("confidence") or 0), 100)),
         )
         created += 1
-        if auto and signoff and position and proposal.signer_name and proposal.confidence >= 80:
+        if (
+            auto
+            and signoff
+            and not objection
+            and proposal.signer_name
+            and proposal.confidence >= 80
+        ):
             with contextlib.suppress(SignoffError):
                 confirm_proposal(proposal, actor=SYSTEM)
     ScanReading.objects.filter(pk=reading.pk).update(state="done")
@@ -932,7 +874,8 @@ def confirm_proposal(
 ) -> SignoffResponse:
     """A person (or SYSTEM when automatic confirming is on) accepts what the
     reader proposed, optionally correcting it. Recorded as a paper sign-off
-    with the scanned form as evidence."""
+    with the scanned form as evidence: an acknowledgement only, whatever the
+    scan shows (a paper form never records an objection)."""
     if actor is not SYSTEM and not can(actor, "arc.intake"):
         raise PermissionDenied("signoff")
     if actor is not SYSTEM:
@@ -952,7 +895,7 @@ def confirm_proposal(
     reading = proposal.reading
     response = respond(
         proposal.signoff,
-        position=position or proposal.position,
+        position=position or SignoffState.APPROVED,
         signer_name=signer_name or proposal.signer_name,
         channel=SignoffChannel.AI if actor is SYSTEM else SignoffChannel.PAPER,
         actor=actor,
