@@ -724,3 +724,33 @@ def test_a_proposal_that_loosens_a_control_is_not_confirmed_here(board):
     assert not delayed.open_actions(rule_guard.KIND)
     # Confirm all shown leaves it for a person too.
     assert docread.confirm_shown([p.pk], actor=board) == 0
+
+
+def test_in_initial_setup_mode_a_loosening_confirmed_alone_is_saved(board):
+    """D112: in initial setup mode one board member with a fresh check
+    completes a loosening alone, so the documents step saves it (0.60.1
+    review EXP-002)."""
+    import time
+
+    from django.test import RequestFactory
+
+    from community import services
+    from core import setup_mode
+
+    services.set_rule(
+        key="invoice.dual_approval_cents", value="200000", citation="Board resolution", actor=board
+    )
+    if not setup_mode.on():
+        setup_mode.start(reason="fresh install")
+    request = RequestFactory().post("/")
+    request.user = board
+    request.session = {
+        "account_authentication_methods": [{"method": "mfa", "type": "totp", "at": time.time()}]
+    }
+    reading, _ = _read(
+        board, [_item(key="invoice.dual_approval_cents", value="9000.00", confidence=95)]
+    )
+    p = RuleProposal.objects.get(reading=reading)
+    docread.confirm(p, actor=board, request=request)
+    assert GoverningRule.objects.get(key="invoice.dual_approval_cents").value == "900000"
+    assert RuleProposalDecision.objects.filter(proposal=p).exists()

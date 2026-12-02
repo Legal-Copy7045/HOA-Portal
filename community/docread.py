@@ -869,7 +869,7 @@ def confirm(
                 # month (this month while none is in effect).
                 effective_month=_dues_default() if spec.key == "dues.monthly_cents" else None,
             )
-            if not isinstance(saved, GoverningRule):
+            if not isinstance(saved, GoverningRule) and not _applied(saved):
                 # A loosening waits (D168 addendum): nothing was recorded, so
                 # neither is the decision; the proposal stays to act on
                 # (0.60.1, full-check review BUG-002).
@@ -922,6 +922,18 @@ def reject(proposal, *, actor, request=None):
 def high_confidence(proposal) -> bool:
     """Eligible for "Confirm all shown": confident and its quote found."""
     return proposal.confidence >= HIGH_CONFIDENCE and proposal.quote_verified
+
+
+def _applied(action) -> bool:
+    """A loosening applied at once: in initial setup mode one board member
+    with a fresh check completes it alone (D112, recorded as approved
+    alone)."""
+    from core import delayed
+
+    try:
+        return delayed.state(action).state == delayed.APPLIED
+    except Exception:  # not a waiting change: treat as not saved
+        return False
 
 
 def confirm_shown(ids, *, actor, request=None) -> int:

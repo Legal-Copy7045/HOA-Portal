@@ -189,3 +189,28 @@ def test_invoice_payment_must_be_positive(w, amount):
 @pytest.fixture(autouse=True)
 def _at_high_security_level(high_security_level):
     """These tests describe the High security level's rules (D111)."""
+
+
+def test_rejecting_follows_a_narrowed_invoice_approval(w):
+    """D170 (0.60.1 review BUG-001): rejecting is one board member's
+    decision, so a narrowing of invoice.approve applies to it."""
+    from community.models import Office, OfficeHolding
+    from community.tests.factories import days_ago
+    from core import board_matrix, policy
+    from core.models import BoardPermissionMatrix
+    from core.scoping import system_access
+
+    treasurer = make_member(board=True)
+    with system_access("test: an office"):
+        OfficeHolding.objects.create(
+            person=treasurer.person, office=Office.TREASURER, start_date=days_ago(30)
+        )
+    policy.invalidate_roles()
+    BoardPermissionMatrix.objects.create(narrowed={"invoice.approve": ["treasurer"]})
+    inv = invoice(w, 10000)
+    with pytest.raises(board_matrix.NarrowedError):
+        services.reject(inv, note="Not ours", actor=w["b1"])  # a director
+    inv.refresh_from_db()
+    assert inv.state != "rejected"
+    inv = services.reject(inv, note="Not ours", actor=treasurer)
+    assert inv.state == "rejected"

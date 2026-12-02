@@ -447,7 +447,16 @@ def change_state(project: CapitalProject, action: str, *, actor, note: str = "",
     sources, target, permission, note_required = TRANSITIONS[action]
     # D170 (0.60.1 review BUG-001): one board member's step, never a second
     # approval, so a narrowing of the permission applies.
-    require(actor, permission, matter=project, second=False)
+    from core.workflow import waiting_since
+
+    require(
+        actor,
+        permission,
+        matter=project,
+        since=waiting_since(project),
+        second=False,
+        request=request,
+    )
     if note_required and not note.strip():
         raise ProjectError("Please add a note explaining this step.")
     with transaction.atomic():

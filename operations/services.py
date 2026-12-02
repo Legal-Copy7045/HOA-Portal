@@ -792,6 +792,18 @@ def approve(invoice: Invoice, *, note: str = "", actor, request=None) -> Invoice
 
 
 def reject(invoice: Invoice, *, note: str, actor, request=None) -> Invoice:
+    from core.workflow import waiting_since
+
+    # D170 (0.60.1 review BUG-001): rejecting is one board member's decision,
+    # never a second approval, so a narrowing of invoice.approve applies.
+    require(
+        actor,
+        "invoice.approve",
+        matter=invoice,
+        since=waiting_since(invoice),
+        second=False,
+        request=request,
+    )
     with transaction.atomic():
         InvoiceApproval.objects.create(
             invoice=invoice,

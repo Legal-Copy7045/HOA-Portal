@@ -22,6 +22,12 @@ Fixed
 - Setup wizard, governing documents: confirming a value that loosens a control is no longer shown
   as "Saved" while nothing took effect; it stays waiting, with a note to change it on Community
   settings (where another board member agrees or the board gets notice).
+- Rejecting an invoice follows a narrowing of invoice approval (D170); closing, reopening and
+  cancelling also get the waited-days fallback.
+- In initial setup mode, a loosening confirmed from the governing-documents step by one board member
+  with a fresh check is saved (recorded as approved alone), as on Community settings.
+- Two sessions saving a first sign-in phone at the same moment: the second is treated as a change
+  and needs the fresh check.
 - The security reference now says a first sign-in phone needs no extra check (D164 addendum).
 
 ## 0.60.0 — 2026-12-02

@@ -308,7 +308,11 @@ def change_state(claim: InsuranceClaim, action: str, *, actor, note: str = "", r
     sources, target, permission, _label, note_required = TRANSITIONS[action]
     # D170 (0.60.1 review BUG-001): one board member's step, never a second
     # approval, so a narrowing of the permission applies.
-    require(actor, permission, matter=claim, second=False)
+    from core.workflow import waiting_since
+
+    require(
+        actor, permission, matter=claim, since=waiting_since(claim), second=False, request=request
+    )
     if note_required and not note.strip():
         raise ClaimError("Please add a note explaining this step.")
     with transaction.atomic():
