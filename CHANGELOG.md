@@ -6,6 +6,18 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.63.0 — 2026-12-02
+
+Action needed: none; it installs by itself (the server makes the new folder on the update, and
+the server's agent fills it within a minute).
+
+Security
+- The saved Ubuntu Pro token is handed to the server only for the server agent's own key: the
+  agent now also writes its key on the server where only the background worker can read it, and
+  the worker refuses (nothing handed over, the sysadmins emailed, the audit log and incident
+  timeline told) when the key in the database is a different one. The web server can no longer
+  change that key in the database at all (0.61.0 review EXP-001; it was on the backlog).
+
 ## 0.62.0 — 2026-12-02
 
 Action needed: to see the demo neighbors, reseed the demo data from Server tasks after installing.

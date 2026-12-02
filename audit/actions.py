@@ -720,6 +720,9 @@ _SPECS = [
     ),
     _spec("system.test_email_sent", "Test email sent", "ok"),
     _spec("system.host_alert", "Host security alert emailed", "kind", "lines", "sent"),
+    # EXP-001 (0.63.0): the worker refused to seal for an agent key in the
+    # database that is not the one the agent wrote on the host. No key material.
+    _spec("system.agent_key_mismatch", "Agent key in the database refused", "purpose"),
     # Bounced email (D74): counts and ids only, never an address.
     _spec(
         "comms.bounces_read",

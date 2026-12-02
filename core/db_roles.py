@@ -57,6 +57,21 @@ def no_delete_tables() -> frozenset[str]:
     return frozenset(_NO_DELETE_TABLES)
 
 
+# Columns only the server's agent (the owner role) writes: the app role may
+# update every other column of the table but not these, and may not delete
+# the row (a deleted row could be inserted again with a value of web's
+# choosing). The agent's public key, which the worker seals the Ubuntu Pro
+# token to (0.61.0 review EXP-001; the worker also checks it against the
+# agent's own file on the host, core.agent_seal.seal_pinned).
+_AGENT_ONLY_COLUMNS: dict[str, frozenset[str]] = {
+    "core_updatestatus": frozenset({"agent_public_key"}),
+}
+
+
+def agent_only_columns() -> dict[str, frozenset[str]]:
+    return dict(_AGENT_ONLY_COLUMNS)
+
+
 def append_only_tables() -> frozenset[str]:
     """Every concrete AppendOnlyModel table, plus any registered explicitly."""
     from django.apps import apps
@@ -122,6 +137,33 @@ def apply_runtime_grants(using: str = "default") -> bool:
                 sql.Identifier(table), role_id
             )
         )
+    for table, kept in sorted(_AGENT_ONLY_COLUMNS.items()):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT column_name FROM information_schema.columns"
+                " WHERE table_schema = current_schema() AND table_name = %s"
+                " ORDER BY ordinal_position",
+                [table],
+            )
+            columns = [row[0] for row in cursor.fetchall()]
+        if not columns:
+            continue
+        # A table-wide REVOKE also takes back every column grant; then UPDATE
+        # on each other column only.
+        statements.append(
+            sql.SQL("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE {} FROM {}").format(
+                sql.Identifier(table), role_id
+            )
+        )
+        others = [c for c in columns if c not in kept]
+        if others:
+            statements.append(
+                sql.SQL("GRANT UPDATE ({}) ON TABLE {} TO {}").format(
+                    sql.SQL(", ").join(sql.Identifier(c) for c in others),
+                    sql.Identifier(table),
+                    role_id,
+                )
+            )
     with connection.cursor() as cursor:
         for statement in statements:
             cursor.execute(statement.as_string(cursor.connection))

@@ -48,6 +48,9 @@ APP_HOME="$(getent passwd "$APP_USER" | cut -d: -f6)"
 KEY_FILE="${HOA_BACKUP_KEY:-/root/hoa-backup.key}"
 STATE_DIR=/var/lib/hoa-host-security
 mkdir -p "$STATE_DIR"; chmod 700 "$STATE_DIR"
+# The worker's read-only view of the agent's public key (EXP-001, 0.63.0);
+# the agent writes the file each minute (host-tasks.sh publish_agent_key).
+install -d -m 755 /var/lib/hoa-portal/agent-pub
 export DEBIAN_FRONTEND=noninteractive
 
 echo "==> 1. Automatic security updates"

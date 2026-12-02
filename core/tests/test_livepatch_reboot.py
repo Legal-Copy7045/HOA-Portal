@@ -68,9 +68,12 @@ def admin():
 
 
 @pytest.fixture
-def agent_key(tmp_path):
+def agent_key(tmp_path, settings):
     key_file = tmp_path / "agent-key.pem"
     pem = ss.keygen(str(key_file))
+    # The same key as the agent writes it on the host for the worker (EXP-001).
+    (tmp_path / "agent-key.pub").write_text(pem)
+    settings.AGENT_PUBLIC_KEY_FILE = str(tmp_path / "agent-key.pub")
     UpdateStatus.objects.update_or_create(
         pk=1, defaults={"agent_public_key": pem, "agent_seen_at": timezone.now()}
     )
