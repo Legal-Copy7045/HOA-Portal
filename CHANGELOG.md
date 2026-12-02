@@ -34,6 +34,7 @@ Fixed
   shows it too, read-only.
 - History lists (a request's History card and its whole history) use the full width: titles no
   longer wrap word by word and long file names break only when they run out of room.
+- A downloaded tool file that went into 0.61.0 by mistake is removed (it never ran on the server).
 
 ## 0.61.0 — 2026-12-02
 
