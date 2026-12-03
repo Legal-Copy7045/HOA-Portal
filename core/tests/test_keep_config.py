@@ -66,6 +66,10 @@ def test_configuration_points_only_at_configuration_or_logins():
             if not f.is_relation:
                 continue
             target = f.related_model._meta.label
+            cleared = keep_config.ACTIVITY_FIELDS.get(label, {})
+            if f.name in cleared:  # exported empty: never points at reset data
+                assert cleared[f.name] is None, (label, f.name)
+                continue
             assert target == "accounts.User" or target in config[: position + 1], (label, f.name)
 
 
@@ -524,3 +528,22 @@ def test_a_demo_connection_never_calls_the_bank(world, monkeypatch):
     )
     assert feed.sync_all() == 0
     assert calls == []
+
+
+def test_a_tester_added_from_people_is_kept_without_the_person(world):
+    """0.65.0 integration: a tester the board added from People (0.63.0) names a
+    Person, who is community data and reset; the row comes back without the link."""
+    with system_access("test"):
+        person = Person.objects.get(user=world["admin"])
+    Tester.objects.create(email="from.people@portal-test.invalid", from_people=True, person=person)
+    data = json.loads(keep_config.dumps(keep_config.export_data()))
+    rows = next(t["rows"] for t in data["tables"] if t["model"] == "comms.Tester")
+    assert {r["fields"]["email"] for r in rows} == {
+        "tester.one@portal-test.invalid",
+        "from.people@portal-test.invalid",
+    }
+    assert all(r["fields"]["person"] is None for r in rows)
+    _wipe([label for label, _ in keep_config.CONFIG_MODELS], users=[world["demo"].pk])
+    keep_config.import_data(data)
+    kept = Tester.objects.get(email="from.people@portal-test.invalid")
+    assert kept.from_people and kept.person_id is None

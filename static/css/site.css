@@ -2003,7 +2003,7 @@ details.rollout-recipients { margin-top: .75rem; }
 .setup-needs-list { margin: .5rem 0 0; padding-left: 1.2rem; }
 .setup-needs-list li { padding: .15rem 0; }
 .setup-review-list { margin: .75rem 0 0; }
-.setup-review-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .25rem 1.5rem; padding: .45rem 0; border-top: 1px solid var(--line-2); }
+.setup-review-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem 1.5rem; padding: .45rem 0; border-top: 1px solid var(--line-2); }
 .setup-review-row:first-child { border-top: 0; }
 .setup-review-row dt { font-weight: 500; color: var(--ink-2); margin: 0; }
 .setup-review-row dd { margin: 0; text-align: right; overflow-wrap: anywhere; }

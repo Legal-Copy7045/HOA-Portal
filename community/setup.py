@@ -111,7 +111,7 @@ STEPS: list[Step] = [
     Step(
         "features",
         "Features",
-        "Decide which optional parts of the portal you want, then set them up: tick each "
+        "Decide which optional parts of the portal you want, then set them up: check each "
         "one you will use. The later steps follow these choices: a step or a setting for a "
         "part that is off is left out of setup (switch it on later and its step comes back "
         "as to do). A switched-off part leaves the menu; its records are kept.",

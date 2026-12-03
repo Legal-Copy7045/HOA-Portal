@@ -126,6 +126,9 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
 ACTIVITY_FIELDS = {
     "ledger.BankAccountSetup": {"opening_balance_cents": None},
     "ledger.AccountingSetup": {"opening_cash_cents": 0, "opening_cash_on": None},
+    # A tester the board added from People (0.63.0) names that person, who is
+    # community data: the row is kept (same address) without the link.
+    "comms.Tester": {"person": None},
     # A kept bank account is never fed by a bank into the new (demo) data: it
     # comes back as a statement-file account, and a board member links it to
     # a bank connection's account again, on purpose (map_account).
