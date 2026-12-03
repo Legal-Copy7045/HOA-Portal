@@ -18,6 +18,16 @@ from core.policy import SYSTEM
 pytestmark = pytest.mark.django_db
 
 
+@pytest.fixture(autouse=True)
+def _migration_categories():
+    """The books' standard categories come from a migration; a serialized-
+    rollback test that ran earlier on the same worker flushes them (the
+    project's pattern: ledger.books.funds.ensure_default_categories)."""
+    from ledger.books import funds
+
+    funds.ensure_default_categories()
+
+
 def test_fill_rule_keeps_a_configured_value():
     services.set_rule(key="late_fee.cents", value="900", citation="Declaration §6.3", actor=SYSTEM)
     assert demo.fill_rule("late_fee.cents", "600", "DEMO - replace") is False
