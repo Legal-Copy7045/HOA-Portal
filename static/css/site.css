@@ -171,6 +171,8 @@ a.title:hover { color: var(--green-700); text-decoration: underline; }
 .btn.secondary:hover, button.secondary:hover { background: var(--surface-2); color: var(--ink); border-color: var(--ink-2); }
 :where(button[type=submit]).danger, button.danger, .btn.danger { background: var(--surface); color: var(--danger); border-color: var(--danger-line); }
 .btn.danger:hover, button.danger:hover { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+.btn.btn-large { min-height: 52px; padding: .6rem 1.5rem; font-size: 1.1rem; }
+.ask-board { text-align: center; }
 .btn.small, button.small { min-height: 44px; padding: .3rem .75rem; font-size: .9rem; }
 button.link { background: none; border: 0; padding: 0; color: var(--green-700); text-decoration: underline; cursor: pointer; font: inherit; min-height: 0; }
 button[disabled], .btn[aria-disabled="true"] { pointer-events: none;  opacity: .55; cursor: not-allowed; }
@@ -626,7 +628,6 @@ fieldset.choices legend { padding: 0; margin-bottom: .4rem; }
 .checklist-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .checklist-actions form.inline { margin: 0; }
 .checklist-progress { width: 100%; height: .6rem; margin-bottom: .75rem; accent-color: var(--green-700); }
-.guide-section h3 { margin-bottom: .25rem; }
 @media (max-width: 640px) { .checklist-actions { width: 100%; } .checklist-actions .btn, .checklist-actions button { min-height: 44px; } }
 .search-results mark { background: var(--warning-bg); color: inherit; padding: 0 .1em; border-radius: 3px; }
 .search-snippet { color: var(--ink-2); overflow-wrap: anywhere; margin-top: .15rem; }

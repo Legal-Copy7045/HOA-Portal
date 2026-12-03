@@ -126,19 +126,8 @@ def lot_list(request):
         return _roster(request)
     can_signups = policy.can(request.user, "invite.send")
     if view == "signups" and can_signups:
-        # Invitations and sign-ups, as a tab (WT-002); the board only.
-        from accounts.board_views import signups_context
-
-        return render(
-            request,
-            "community/lot_list.html",
-            {
-                **signups_context(request),
-                "signups_view": True,
-                "can_roster": policy.can(request.user, "roster.view"),
-                "can_signups": True,
-            },
-        )
+        # The old Sign-ups tab: one page, Invitations, since 0.69.0.
+        return redirect("rollout")
     lots = sorted(Lot.objects.for_user(request.user), key=lambda lot: lot.sort_key)
     current = Ownership.objects.for_user(request.user).active().select_related("person")
     owners: dict[int, list] = {}

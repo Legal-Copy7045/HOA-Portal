@@ -50,12 +50,12 @@ STATUS_LABELS = {
     "invited": "Invited",
     "opened": "Opened the invitation",
     "expired": "Invitation expired",
-    "no_authenticator": "Password set, no passkey or app yet",
+    "no_authenticator": "Started signing up, no passkey or app yet",
     "signed_up": "Signed up",
-    "backup_set": "Signed up, backup sign-in set",
-    "bounced": "Email bounces",
+    "backup_set": "Signed up, with a backup way in",
+    "bounced": "Email does not arrive",
     "no_email": "No email on record",
-    "login_off": "Login switched off",
+    "login_off": "Sign-in switched off",
 }
 STATUS_TONES = {
     "not_invited": "warning",
@@ -511,7 +511,7 @@ def stale_person_ids(days: int | None = None, now=None) -> list[int]:
 
 def stale_title(n: int, days: int) -> str:
     verb = "hasn't" if n == 1 else "haven't"
-    return f"Roll-out: {n} owner{'' if n == 1 else 's'} {verb} signed up after {days} days"
+    return f"Invitations: {n} owner{'' if n == 1 else 's'} {verb} signed up after {days} days"
 
 
 def board_items(user) -> list:
@@ -527,18 +527,19 @@ def board_items(user) -> list:
         return []
     return [
         Item(
-            "People",
+            "Invitations",
             stale_title(n, days),
             "Send a gentle reminder, or print a letter for those with no working email",
             reverse("rollout") + "?status=stale",
             "info",
+            nav="rollout",
         )
     ]
 
 
 def weekly_board_nudge(now=None) -> int:
     """The Monday board email (held for a digest by members who chose one):
-    the count only, and a link to the roll-out. Returns the count."""
+    the count only, and a link to Invitations. Returns the count."""
     from comms.notify import mail_board
     from community.services import board_emails
 
@@ -547,8 +548,8 @@ def weekly_board_nudge(now=None) -> int:
     if not n:
         return 0
     body = (
-        f"{stale_title(n, days)[len('Roll-out: ') :]}.\n\n"
-        "From the roll-out you can send them a gentle reminder (a new link; the old one "
+        f"{stale_title(n, days)[len('Invitations: ') :]}.\n\n"
+        "From Invitations you can send them a gentle reminder (a new link; the old one "
         "stops working) or print a letter with a sign-up code for owners whose email is "
         "missing or bouncing.\n\n"
         f"{settings.PORTAL_BASE_URL}{reverse('rollout')}?status=stale\n\n"

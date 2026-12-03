@@ -401,13 +401,13 @@ def test_board_is_told_who_has_not_signed_up(_defer, board):
     people = [_owner(f"Slow {i} (demo)", f"slow{i}@example.com") for i in range(2)]
     for p in people:
         services.create_invitation(person=p, actor=board)
-    assert not [i for i in items_for(board) if i.title.startswith("Roll-out:")]
+    assert not [i for i in items_for(board) if i.title.startswith("Invitations:")]
     with system_access("t"):
         Invitation.objects.update(created_at=timezone.now() - datetime.timedelta(days=15))
     titles = [i.title for i in items_for(board)]
-    assert "Roll-out: 2 owners haven't signed up after 14 days" in titles
+    assert "Invitations: 2 owners haven't signed up after 14 days" in titles
     owner = make_member(lots=[LotFactory()])
-    assert not [i for i in items_for(owner) if i.title.startswith("Roll-out:")]
+    assert not [i for i in items_for(owner) if i.title.startswith("Invitations:")]
 
     mail.outbox.clear()
     assert rollout.weekly_board_nudge() == 2
@@ -460,7 +460,7 @@ def test_no_owner_sees_or_changes_anyone_elses_status(_defer, client, board, pap
     # My items of an owner never carry the roll-out line.
     from core.my_items import items_for
 
-    assert not [i for i in items_for(owner) if "Roll-out" in i.title]
+    assert not [i for i in items_for(owner) if "Invitations" in i.title]
 
 
 def test_page_shows_counts_and_filters(client, board):

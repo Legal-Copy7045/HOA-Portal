@@ -1108,3 +1108,7 @@
   check: "On Decisions waiting for you with many rows, the Submit my decisions bar stays at the bottom of the screen while scrolling, on a desktop and on a phone above the tab bar (0.68.0)."
   steps: "Sign in as a board member with several waiting decisions; scroll the page on a desktop browser and on a phone."
   last: "not done yet"
+- key: menus invitations and help read well on a phone (0.69.0)
+  check: "On a phone (390 px) and a laptop, each role's menu is short and plain: an owner sees Home change requests and Violation notices under My home; the board sees Invitations, People and Records requests under Association with no '... overview' rows; the manager's and auditor's Community group is folded; Invitations reads top to bottom (Add a person, invite many, invite one, who has signed up) without sideways scrolling; Help ends with a large Ask the board button and is a short page."
+  steps: "Demo portal: sign in as an owner, board member, manager, auditor and sysadmin; open the menu on each device; open Invitations, Help and Getting started."
+  last: "not done yet"

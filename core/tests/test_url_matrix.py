@@ -1964,9 +1964,10 @@ def test_board_pages_load(client, world):
     client.force_login(world["board"])
     # The old Board overview sends bookmarks to My items (streamlining).
     assert client.get(reverse("board_home"))["Location"] == reverse("my_items")
-    # Sign-ups are a view of Homes and owners for the board (WT-002).
-    signups = reverse("lot_list") + "?view=signups"
-    assert client.get(reverse("invitations"))["Location"] == signups
+    # Invitations is one page for the board (0.69.0); the old addresses redirect.
+    signups = reverse("rollout")
+    assert client.get(reverse("invitations"))["Location"].startswith(signups)
+    assert client.get(reverse("lot_list") + "?view=signups")["Location"] == signups
     assert client.get(signups).status_code == 200
     assert client.get(reverse("approvals"))["Location"] == reverse("decisions") + "?kind=second"
     for name in (

@@ -13,12 +13,11 @@ from accounts.models import Invitation, MfaReset
 from community.models import Person
 from core import fresh_mfa, policy
 
-SIGNUPS_TAB = "view=signups"
-
 
 def signups_url() -> str:
-    """The board's sign-ups: a tab of Homes and owners (WT-002)."""
-    return f"{reverse('lot_list')}?{SIGNUPS_TAB}"
+    """The board's Invitations page (0.69.0: Roll-out, Sign-ups and the old
+    Invitations page are one), at "Who has signed up"."""
+    return f"{reverse('rollout')}#who-signed-up"
 
 
 def _back_to_list(user) -> str:
@@ -81,9 +80,9 @@ def signups_context(request) -> dict:
 
 @login_required
 def invitations(request):
-    """Invitations. The board's sign-ups live on Homes and owners
-    (``lot_list?view=signups``, WT-002), so a board member is sent there;
-    the bulk buttons and the letters download still post and link here.
+    """Invitations. The board's page is the Invitations page at /board/rollout/
+    (0.69.0), so a board member is sent there; the old bulk buttons and the
+    letters download still post and link here.
     A sysadmin sees only the invitations with re-send and revoke, never the
     register of owners (decision D9)."""
     from documents.attachments import pdf_response
@@ -105,7 +104,7 @@ def invitations(request):
             messages.info(
                 request,
                 f"Today's limit of {rollout.daily_cap()} invitation emails is reached; the "
-                "rest can go tomorrow from the Roll-out.",
+                "rest can go tomorrow from Invitations.",
             )
         return redirect(signups_url())
     if request.GET.get("letters") == "1":
