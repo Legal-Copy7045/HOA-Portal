@@ -61,7 +61,9 @@ def test_a_paper_form_is_acknowledged_not_no_objection(
     assert event.metadata["position"] == "acknowledged" and event.metadata["channel"] == "paper"
     client.force_login(w["board"])
     page = client.get(reverse("arc_detail", args=[w["req"].pk])).content.decode()
-    assert 'data-testid="paper-acknowledged"' in page and "0 no objection" in page
+    assert 'data-testid="paper-acknowledged"' in page and "1 acknowledged on paper" in page
+    # WD-HOME-027: a count of zero is not listed.
+    assert "0 no objection" not in page and "0 object" not in page
 
 
 def test_paper_answers_count_as_answered(w, django_capture_on_commit_callbacks):

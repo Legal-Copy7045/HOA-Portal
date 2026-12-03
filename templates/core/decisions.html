@@ -1,9 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Decisions waiting for you · {{ SITE_NAME }}  {% if mine %}<section class="card" data-testid="decisions-mine"><h2>Your proposals waiting for another board member</h2>
-    <ul class="list">{% for m in mine %}<li><span class="grow">{{ m.title }}</span><form method="post" action="{{ m.url }}" class="inline" data-confirm="{{ m.confirm }}">{% csrf_token %}<button type="submit" class="secondary small">{{ m.button }}</button></form></li>{% endfor %}</ul>
-  </section>{% endif %}
-{% endblock %}
+{% block title %}Decisions waiting for you · {{ SITE_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'my_items' %}">My items</a> / Decisions waiting for you</div>
   <div class="page-head"><div><h1>Decisions waiting for you</h1>
@@ -17,8 +14,8 @@
   {% if single %}<section class="card" data-testid="decisions-single"><h2>Decided one at a time</h2>
     <p class="small muted">These are never part of a batch: approving a sign-in reset shows a one-time code to you only, and the others are confirmed on their own page.</p>
     <ul class="list">{% for o in single %}{% ifchanged o.label %}<li class="section-head"><strong>{{ o.label }}</strong></li>{% endifchanged %}<li data-testid="decision-single-{{ o.kind }}"><div class="grow"><div class="title">{{ o.title }}</div><div class="small muted">{{ o.detail }}</div></div>
-      {% if o.kind == "mfa_reset" %}<form method="post" action="{% url 'reset_decide' o.target_id 'approve' %}" class="inline" data-confirm="Approve this sign-in reset? It removes all of their passkeys and authenticator apps and signs them out everywhere. The one-time code is shown to you once. You're acting for the association.">{% csrf_token %}<button type="submit" class="small">{% for_board "Approve" %} and show code</button></form>
-      <form method="post" action="{% url 'reset_decide' o.target_id 'cancel' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Cancel</button></form>
+      {% if o.kind == "mfa_reset" %}<div class="row-actions"><form method="post" action="{% url 'reset_decide' o.target_id 'approve' %}" class="inline" data-confirm="Approve this sign-in reset? It removes all of their passkeys and authenticator apps and signs them out everywhere. The one-time code is shown to you once. You're acting for the association.">{% csrf_token %}<button type="submit" class="small">{% for_board "Approve" %} and show code</button></form>
+      <form method="post" action="{% url 'reset_decide' o.target_id 'cancel' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Cancel</button></form></div>
       {% else %}<a class="btn small" href="{% if o.action_url %}{{ o.action_url }}{% else %}{{ o.url }}{% endif %}">Open to decide</a>{% endif %}</li>{% endfor %}</ul>
   </section>{% endif %}
   {% if rows or others %}<form method="post" action="{{ here }}" class="stack" data-testid="batch-form">{% csrf_token %}<input type="hidden" name="action" value="review">
@@ -48,6 +45,6 @@
     <ul class="list">{% for r in recused %}<li data-testid="recused-{{ r.kind }}"><div class="grow"><div class="title">{{ r.title }}</div><div class="small muted">{{ r.label }} · {{ r.reason }}</div></div><span class="badge">Recused</span></li>{% endfor %}</ul>
   </section>{% endif %}
   {% if mine %}<section class="card" data-testid="decisions-mine"><h2>Your proposals waiting for another board member</h2>
-    <ul class="list">{% for m in mine %}<li><span class="grow">{{ m.title }}</span><form method="post" action="{{ m.url }}" class="inline" data-confirm="{{ m.button }} this? Nothing else is changed.">{% csrf_token %}<button type="submit" class="secondary small">{{ m.button }}</button></form></li>{% endfor %}</ul>
+    <ul class="list">{% for m in mine %}<li><span class="grow">{{ m.title }}</span><form method="post" action="{{ m.url }}" class="inline" data-confirm="{% if m.confirm %}{{ m.confirm }}{% else %}{{ m.button }} this? Nothing else is changed.{% endif %}">{% csrf_token %}<button type="submit" class="secondary small">{{ m.button }}</button></form></li>{% endfor %}</ul>
   </section>{% endif %}
 {% endblock %}
