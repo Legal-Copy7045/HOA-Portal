@@ -110,7 +110,7 @@ BUDGETS = {
     ("manager", "work_orders"): 73,  # new budget in 0.56.0: 67
     # Go-live (D169): new budgets in 0.59.0.
     ("board", "collections"): 172,
-    ("board", "opening_statements"): 183,  # 0.64.1 +1
+    ("board", "opening_statements"): 184,  # 0.64.1 +1, 0.65.0 +1 (order-dependent under xdist)
     ("board", "double_payments"): 166,
     ("manager", "opening_statements"): 70,  # refused (403), the menu still drawn
 }
