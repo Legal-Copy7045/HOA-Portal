@@ -482,7 +482,7 @@ def test_a_failure_cancels_what_was_submitted_and_records_nothing(c):
     c["c2m"].fail_job_after = 1
     with pytest.raises(print_mail.PrintMailError) as exc:
         print_mail.send(mailing, actor=c["board"], category=c["postage"])
-    assert "cancelled" in str(exc.value) and "Nothing was recorded" in str(exc.value)
+    assert "canceled" in str(exc.value) and "Nothing was recorded" in str(exc.value)
     assert "address" in str(exc.value)
     assert any(x["path"].endswith("/cancel") for x in c["c2m"].calls)
     assert not ProviderMailing.objects.unscoped("t").exists()

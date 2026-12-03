@@ -305,7 +305,7 @@ def test_a_failure_cancels_what_was_accepted_and_records_nothing(w):
     w["fake"].fail_letter_after = 1
     with pytest.raises(print_mail.PrintMailError) as exc:
         print_mail.send(mailing, actor=w["board"], category=w["postage"])
-    assert "cancelled" in str(exc.value) and "Nothing was recorded" in str(exc.value)
+    assert "canceled" in str(exc.value) and "Nothing was recorded" in str(exc.value)
     assert any(c["method"] == "DELETE" for c in w["fake"].calls)
     assert not ProviderMailing.objects.unscoped("t").exists()
     assert not MailingEvent.objects.unscoped("t").filter(mailing=mailing).exists()
