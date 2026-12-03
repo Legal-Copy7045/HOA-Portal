@@ -2083,6 +2083,11 @@ def nav_counts(user, request=None) -> dict[str, int]:
     ("my_items"). Computed once per page by core.navigation."""
     counts: dict[str, int] = {}
     items = items_for_request(request) if request is not None else items_for(user)
+    # Each view counts only its own items (b067, WD-HOME-017/WD-BOARD-001):
+    # in a mode, the menu (its entries, its My items badge and the phone tab
+    # bar's) counts that mode's side only, the same figure as its segment of
+    # the switch, its dashboard zone and My items opened from the menu.
+    items = on_side(items, view_side(request) if request is not None else "")
     for it in items:
         if it.nav:
             counts[it.nav] = counts.get(it.nav, 0) + 1
@@ -2099,6 +2104,30 @@ def nav_counts(user, request=None) -> dict[str, int]:
 
 
 SOON_DAYS = 2
+SIDES = (HOME, BOARD_SIDE)
+
+
+def view_side(request) -> str:
+    """The side whose items this request's counts show: the current mode's
+    ("home" or "board") for board and staff who can switch (D116), "" for
+    everyone else (one list). Presentation only: never a permission."""
+    from core import navigation
+
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated:
+        return ""
+    groups = policy.roles_for(user).groups
+    if not navigation.has_toggle(groups):
+        return ""
+    mode = navigation.current_mode(request, groups)
+    return HOME if mode == navigation.HOME_MODE else BOARD_SIDE
+
+
+def on_side(items: list[Item], side: str) -> list[Item]:
+    """The items of one side ("home" or "board"); every item for ""."""
+    if side not in SIDES:
+        return list(items)
+    return [i for i in items if (i.side == HOME) == (side == HOME)]
 
 
 def side_stats(request) -> dict[str, dict[str, int]]:

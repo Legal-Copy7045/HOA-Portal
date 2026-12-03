@@ -4,11 +4,32 @@ machines, governance/window.py). States only: never who chose what."""
 from core.workflow import outcome, stage, track
 from governance.models import ElectionState, VoteStatus
 
+
+def _owners_vote(obj, viewer) -> str:
+    """ "Owners: vote" for the people it speaks to: the owners who cast a
+    ballot and the board and manager who follow the turnout. Contacts and
+    tenants, who read but do not vote, get no "Next" line addressed to
+    someone else (b067, WD-HOME-009); the page tells them why there is no
+    ballot."""
+    if viewer is None or not voter_or_staff(obj, viewer):
+        return ""
+    return "Owners: vote"
+
+
+def voter_or_staff(obj, viewer) -> bool:
+    """Whether the vote or election speaks to this person as a voter (an
+    owner; a proxy holder must be an owner or on the board, so holds one of
+    these too) or as the board and manager who run and follow it."""
+    from core.policy import can
+
+    return any(can(viewer, p) for p in ("vote.cast", "vote.turnout", "vote.manage"))
+
+
 VOTE = track(
     "governance.vote",
     [
         stage("Draft", VoteStatus.DRAFT, who="The board: open the vote"),
-        stage("Voting open", VoteStatus.OPEN, who="Owners: vote"),
+        stage("Voting open", VoteStatus.OPEN, who=_owners_vote),
         stage("Closed", VoteStatus.CLOSED),
     ],
     state=lambda vote: vote.status,
@@ -23,7 +44,7 @@ ELECTION = track(
             ElectionState.NOMINATIONS,
             who="The board: open voting once nominations are in",
         ),
-        stage("Voting open", ElectionState.VOTING, who="Owners: vote"),
+        stage("Voting open", ElectionState.VOTING, who=_owners_vote),
         stage("Voting closed", ElectionState.CLOSED, who="The board: certify the results"),
         stage("Results certified", ElectionState.CERTIFIED),
     ],

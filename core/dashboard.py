@@ -221,6 +221,8 @@ def group_links(items, part_key: str) -> list[dict]:
     from core.my_items import counts
 
     base = reverse("my_items")
+    if part_key in ("home", "board"):
+        base += f"?side={part_key}"  # the part's own list (b067)
     return [
         # Set-up warnings are My items' first group, "Setup" (owner, 2026-12-02).
         {**c, "url": f"{base}#area-{part_key}-{slugify(c['area'])}"}
