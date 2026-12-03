@@ -56,7 +56,9 @@ def _agenda_who(item, viewer) -> str:
     from governance.models_agenda import AgendaState
 
     if item.state == AgendaState.PROPOSED:
-        return "The board: send it for approval"
+        if item.meeting_id is not None:
+            return "The board: take it up at the meeting"
+        return "The board: send it for written consent or put it on a meeting"
     if item.state in (AgendaState.SENT, AgendaState.VOTING):
         return "The board: vote" if item.meeting_id is None else "The board: at the meeting"
     if item.state == AgendaState.ADOPTED:

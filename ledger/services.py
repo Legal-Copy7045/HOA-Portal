@@ -1661,7 +1661,12 @@ COLLECTION = Workflow(
             stage(
                 "Payment plan", "payment_plan", branch=True, who="The owner: pay the installments"
             ),
-            stage("Referred to counsel", "referred", branch=True, who="Counsel"),
+            stage(
+                "Referred to counsel",
+                "referred",
+                branch=True,
+                who="Counsel: pursue it; the board closes it once paid or resolved",
+            ),
             stage("Closed", "closed"),
         ],
         due=lambda obj: obj.follow_up_on,

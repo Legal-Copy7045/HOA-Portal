@@ -1090,3 +1090,7 @@
   check: "On the test site with the update agent stopped (by the person managing the test VM), a demo sysadmin's dashboard lists each failing check with one sentence of what it affects and one button; Backups and Background worker point to Repair. Server tasks shows one notice with Repair the update agent (or Open Repair), every Start and Back up now greyed out with the reason; Back up now's confirm button is off; Disaster recovery test shows the reason and no TEST form when off-site backups are not set up. After the agent is back, the buttons return. Checked on a 390 px phone too."
   steps: "Test site (POC), fictional data; a demo sysadmin; the agent stopped and started again on the test VM by whoever manages it."
   last: "not done yet"
+- key: where you are in a process (0.68.0)
+  check: "On a phone and a desktop, the ARC review queue's Needs action list and Waiting on column, a skipped step's 'Skipped: not needed' under the stage strip, the budget page's stage strip, and a homeowner's request page (the 'We have your request' line and the small Withdraw link) read clearly and fit without sideways scrolling."
+  steps: "Sign in as the manager, open ARC review queue, a work order and the FY budget; sign in as an owner with an open request and open it on a phone."
+  last: "not done yet"

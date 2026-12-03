@@ -2,6 +2,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db.models import F
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -236,12 +237,22 @@ def arc_list(request):
     rows = ArcRequest.objects.for_user(request.user).select_related("lot")
     if mine and can_view_all:
         rows = own_records(rows, request.user)
+    # WD-BOARD-028: the review queue opens on what needs action, soonest
+    # decision first, with who each one waits on; closed ones under a filter.
+    action = not mine and request.GET.get("show", "action") == "action"
     rows, tools = filter_list(
         request,
         rows,
         date_field="created_at",
         open_states=OPEN_STATES,
     )
+    if not mine:
+        tools["action_filter"] = True
+    if action:
+        rows = rows.filter(state__in=services.NEEDS_ACTION).order_by(
+            F("review_due_on").asc(nulls_last=True), "created_at"
+        )
+        tools["show"] = "action"
     if wants_csv(request) and can_view_all and not mine:
         return csv_response(
             request,
@@ -263,6 +274,9 @@ def arc_list(request):
         )
     page = paginate(request, rows)
     rows = page.object_list
+    if not mine:
+        for r in rows:
+            r.waiting_on = services.waiting_on(r)
     return render(
         request,
         "arc/list.html",
@@ -294,7 +308,7 @@ DONE_MESSAGES = {
     ),
     "withdraw": "Your request has been withdrawn.",
     "appeal": "Your appeal has been sent to the board.",
-    "accept": "Marked complete. The review clock has started.",
+    "accept": "Marked complete. The committee's review period has started.",
     "return_incomplete": "Returned to the owner as incomplete, with your note.",
     "complete": "The project is marked as complete.",
 }

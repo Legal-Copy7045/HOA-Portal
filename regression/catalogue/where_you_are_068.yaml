@@ -1,0 +1,23 @@
+# Knowing where you are in a process (0.68.0 walkthrough fixes: WD-BOARD-011/016/028/029/030/033/038,
+# WD-HOME-004 wording, WD-HOME-020/021, WP-HOME-020/021, WP-BOARD-026). `match` runs over "<stage>:<check>".
+- feature: "ARC completeness check: 'Next:' names one role (the manager when one serves, else the committee, else the board) and reads 'You: ...' for that role; only that role gets the My items to-do, worded 'Confirm the application has everything; this starts the N-day review period (citation)' from the configured rule; the committee and board keep the permission"
+  since: "0.68.0"
+  match: ["^unit:core/tests/test_where_you_are_068.py::test_(completeness_check|without_a_manager|review_period_wording)"]
+- feature: "ARC review queue opens on Needs action (no drafts, no closed), soonest decision first, with a Waiting on column (manager, committee, owner, township permit, board); Open, Closed and All as tabs; the owner's own list unchanged"
+  since: "0.68.0"
+  match: ["^unit:core/tests/test_where_you_are_068.py::test_(review_queue_defaults|waiting_on_words)"]
+- feature: "Stage tracker: a step passed without being needed reads 'Skipped: not needed'; a case with counsel says what counsel and the board do next; no follow-up date box on a finished work order, violation or collection case"
+  since: "0.68.0"
+  match: ["^unit:core/tests/test_where_you_are_068.py::test_(a_skipped_stage|counsel_stage|follow_up_date_hides)"]
+- feature: "Board agenda stage in words: 'Waiting for a meeting' or 'On the agenda for <date>'"
+  since: "0.68.0"
+  match: ["^unit:core/tests/test_where_you_are_068.py::test_agenda_stage_says"]
+- feature: "Requests for the person who raised them: one status ('Waiting for the manager', 'Answered Dec 5, waiting for you', 'Waiting for you'), no due date once answered, a plain 'We have your request; the manager answers by <date>' line, Withdraw as a quiet link, and no staff-only own-matter note (kept for a board member on their own request)"
+  since: "0.68.0"
+  match: ["^unit:core/tests/test_where_you_are_068.py::test_(request_status_for|my_requests_shows_one|requester_page_plain|board_member_on_own_request)"]
+- feature: "Budget page stage tracker (Draft, Board approval, Adopted, Owners notified) with the next action on top; no Variance column for a year not started"
+  since: "0.68.0"
+  match: ["^unit:core/tests/test_where_you_are_068.py::test_budget_stepper"]
+- feature: "Prepare versus decide: the manager's contract renewals say 'Prepare for the board' (the board's say 'Decide'); nobody is listed under Waiting on someone else for their own role (manager or treasurer on the budget, the committee on ARC reviews, the treasurer on the close)"
+  since: "0.68.0"
+  match: ["^unit:core/tests/test_where_you_are_068.py::test_(manager_prepares|manager_is_not_shown)"]

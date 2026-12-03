@@ -24,6 +24,15 @@ from core.scoping import own_records, system_access
 BALLOT = "ballot"
 
 
+# The states where a staff follow-up date no longer means anything (the
+# matter is finished): not in My items, and not on the page (WD-BOARD-033).
+FOLLOW_UP_ENDED = {
+    "violation": ("cured", "dismissed", "closed"),
+    "collection": ("closed",),
+    "work_order": ("completed", "closed", "cancelled"),
+}
+
+
 @dataclass
 class Item:
     area: str
@@ -557,14 +566,21 @@ def items_for(user) -> list[Item]:
             )
             if board_votes:
                 referred = [r for r in batch if r.state != "submitted"]
-            for r in (r for r in batch if r.state == "submitted"):
+            # WD-BOARD-029: the completeness check is one role's to-do (the
+            # manager when one serves); the others with the permission may
+            # still take it on the page, and see who it is waiting on there.
+            from arc.services import does_intake, intake_task
+
+            submitted = [r for r in batch if r.state == "submitted"]
+            task = intake_task() if submitted and does_intake(user) else ""
+            for r in submitted if task else ():
                 if is_recused(user, r):
                     continue
                 out.append(
                     Item(
                         "Architectural review",
                         f"Request #{r.pk} · {r.title}",
-                        "Check it is complete to start the review clock",
+                        task,
                         reverse("arc_detail", args=[r.pk]),
                         "info",
                     )
@@ -646,9 +662,7 @@ def items_for(user) -> list[Item]:
         from compliance.models import Violation
 
         v = Violation.objects.for_user(user)
-        for x in v.filter(follow_up_on__lte=today).exclude(
-            state__in=["cured", "dismissed", "closed"]
-        ):
+        for x in v.filter(follow_up_on__lte=today).exclude(state__in=FOLLOW_UP_ENDED["violation"]):
             if own(x):
                 continue
             out.append(
@@ -727,7 +741,7 @@ def items_for(user) -> list[Item]:
         for c in (
             CollectionCase.objects.for_user(user)
             .filter(follow_up_on__lte=today)
-            .exclude(state="closed")
+            .exclude(state__in=FOLLOW_UP_ENDED["collection"])
             .select_related("lot")
         ):
             if own(c):
@@ -756,7 +770,7 @@ def items_for(user) -> list[Item]:
         from operations.models import WorkOrder
 
         for w in WorkOrder.objects.filter(follow_up_on__lte=today).exclude(
-            state__in=["closed", "cancelled"]
+            state__in=FOLLOW_UP_ENDED["work_order"]
         ):
             out.append(
                 Item(
