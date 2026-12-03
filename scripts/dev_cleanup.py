@@ -20,11 +20,14 @@ from __future__ import annotations
 import argparse
 import os
 import pathlib
+import re
 import subprocess  # nosec B404
 import sys
 from urllib.parse import urlparse
 
 ALWAYS_KEEP_DBS = {"postgres", "template0", "template1", "hoa"}
+# Only plain names are ever dropped, so a name can never carry SQL (EXP-001, 0.67.0).
+PLAIN_NAME = re.compile(r"^[a-z0-9_]+$")
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", ""}
 
 

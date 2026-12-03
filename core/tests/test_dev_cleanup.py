@@ -28,3 +28,8 @@ def test_an_empty_keep_word_keeps_nothing_extra():
 def test_the_routine_is_written_down_for_every_release():
     text = (_PATH.parents[1] / "docs" / "claude" / "development.md").read_text()
     assert "scripts/dev_cleanup.py --apply" in text
+
+
+def test_a_name_that_is_not_plain_is_never_dropped():
+    names = ['x" ; drop database "hoa', "Hoa_Mixed", "hoa_old"]
+    assert dev_cleanup.databases_to_drop(names, []) == ["hoa_old"]
