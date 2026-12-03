@@ -27,10 +27,15 @@ connections (pinned to one account and a second board member, D93/D148),
 the worker-only secrets web never opens (D-KEYS), keys the portal makes
 itself (vendor document key, seal certificate, push keys), and the server's
 own settings (file store, off-site backups, test box, live payments). On
-import, keys go through ``core.credentials.save`` like a typed key: sealed
-with the new server's keys, audited by name, the board told, and a second
-board member's approval where the rules ask for one (in initial setup mode
-one board member with a fresh check completes it, D112).
+import, keys go through the same provider test Keys and connections runs on
+a typed key (and on choosing the email sending method); a key that fails
+its test or can't be tested here is not saved, and the result names it to
+enter by hand (SEC-001). A key that passes goes through
+``core.credentials.save`` like a typed key: sealed with the new server's
+keys, audited by name, the board told, and a second board member's approval
+where the rules ask for one (in initial setup mode one board member with a
+fresh check completes it, D112). Whoever holds the file and its passphrase
+can read the keys in it, so only the sysadmin may include them.
 
 Import
 ------
@@ -763,6 +768,8 @@ class ImportResult:
     waiting: int = 0  # changes that wait for a second board member or a notice
     keys: list[str] = field(default_factory=list)  # service labels saved
     keys_skipped: list[str] = field(default_factory=list)  # labels, with why on the page
+    # Not saved: the provider test failed or could not run here (SEC-001).
+    keys_failed: list[str] = field(default_factory=list)
     security_level: str = ""
 
 
@@ -834,6 +841,7 @@ def import_file(*, actor, raw: bytes, passphrase: str, request=None) -> ImportRe
                 waiting=result.waiting,
                 keys=len(result.keys),
                 keys_skipped=len(result.keys_skipped),
+                keys_failed=len(result.keys_failed),
             )
             _tell_board(
                 "A configuration was imported into the portal",
@@ -854,6 +862,30 @@ def import_file(*, actor, raw: bytes, passphrase: str, request=None) -> ImportRe
         _audit("config.import_refused", actor, request, "denied", reason="service")
         words = str(exc) if isinstance(exc, errors) else "You may not change one of these settings."
         raise ConfigTransferError(f"Nothing was imported: {words}") from exc
+    return result
+
+
+@sensitive_variables("values")
+def _test_key(service_key: str, values: dict, *, actor, request):
+    """The provider test Keys and connections runs on a typed key, on the
+    imported values (it also covers choosing the email sending method:
+    the method is tested with these settings). Audited like a test there
+    (service, outcome and code only). A key whose test needs the worker
+    (a secret web can't open) counts as not tested."""
+    from audit.services import record_event
+    from core import credential_checks
+
+    if credential_checks.needs_worker(service_key, values):
+        result = credential_checks.failed("not_tested", "It can't be tested here.")
+    else:
+        result = credential_checks.run(service_key, values)
+    record_event(
+        "system.credential_tested",
+        actor=actor,
+        request=request,
+        outcome="success" if result.ok else "failure",
+        metadata={"service": service_key, "ok": result.ok, "code": result.code},
+    )
     return result
 
 
@@ -916,10 +948,15 @@ def _apply(payload: dict, *, actor, request) -> ImportResult:
         if credentials.portal_names(service.key):
             result.keys_skipped.append(service.label)  # the one saved here is kept
             continue
+        test = _test_key(service.key, dict(entry["values"]), actor=actor, request=request)
+        if not test.ok:
+            result.keys_failed.append(service.label)  # entered by hand, tested there
+            continue
         change = credentials.save(
             actor,
             service.key,
             dict(entry["values"]),
+            test=test,
             use_for_sending=entry["use_for_sending"],
             request=request,
         )

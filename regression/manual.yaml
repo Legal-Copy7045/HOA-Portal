@@ -1050,3 +1050,7 @@
   check: "On the POC, a demo board member suspends a real (kept) tester's login; after Settings -> Demo data reseeds, Suspended logins still lists it as suspended with 'Carried over from before the demo reset' and a Lift button; an emergency suspension of a kept staff login shows the same time to lift by itself as before the reseed and lifts then; lifting it lets the tester sign in again."
   steps: "Test site (POC), fictional data; a real tester login kept across reseeds; a demo board member with a passkey; Settings -> Demo data."
   last: "not done yet"
+- key: an emergency suspension can't lock out the whole board
+  check: "On the test site with three demo board members with passkeys and a demo sysadmin: the sysadmin suspends two board members from Suspended logins; suspending the third is refused in plain words (nobody could confirm or lift it) and nothing changes. A board member lifts one suspension; the sysadmin trying to suspend that same board member again at once is told to wait (another board member can do it); a board member can. A login switched off on the server shows 'Switched off' on the person page with no Suspend login button."
+  steps: "Test site (POC), fictional data; three demo board members and a demo sysadmin with passkeys; a demo login switched off on the server by the sysadmin's break-glass procedure."
+  last: "not done yet"

@@ -24,3 +24,6 @@
 - feature: "Cloudflare production edge (D-EDGE): --production turns Bot Fight Mode on and widens the sign-in rate limit to every code and password page, for the production zone only; the test site's /healthz bypass is made only beside its known Access app"
   since: "0.65.0"
   match: ["^unit:core/tests/test_cloudflare_edge.py::test_(production_turns|bot_fight_mode_and|an_unreadable_bot|the_test_sites_healthz|no_bypass_beside)"]
+- feature: "0.65.0 review BUG-003: the first sealing run, like every run, seals only up to keys seen a settle time earlier (2 minutes when none is given), so a row still being saved is never sealed past and later reported as inserted"
+  since: "0.65.0"
+  match: ["^unit:core/tests/test_record_chain.py::test_(the_first_run_never_seals_past|no_settle_given_means)"]

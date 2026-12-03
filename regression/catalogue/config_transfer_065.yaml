@@ -12,3 +12,6 @@
 - feature: "Import refused, audited and nothing changed: an install that is not blank (also on a POST), a second import, a wrong passphrase, a changed byte or header (one plain error), a newer release or format, other KDF costs or shapes, an oversized file, an unknown field or a bad value"
   since: "0.65.0"
   match: ["^unit:community/tests/test_config_transfer.py::test_(import_is_refused|a_second_import|a_wrong_passphrase|a_file_from_a_newer|a_newer_format|an_oversized|an_unknown_field)"]
+- feature: "0.65.0 claims review SEC-001: each imported service key passes the same provider test as a typed key (audited, service and outcome only); a key that fails or can't be tested here is not saved, the sending method is not switched, and the result names it to enter by hand on Keys and connections"
+  since: "0.65.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(an_imported_key_is_tested|a_key_that_fails_or_cannot|a_key_whose_test_needs_the_worker)"]

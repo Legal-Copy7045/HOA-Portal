@@ -6,7 +6,7 @@
   <div class="page-head"><div><h1>Export configuration</h1>
     <p class="subtitle">Save this community's settings in a file locked with a passphrase, to start a new, empty portal the same way (for example, set it up on a test portal, then start the live one from it). The board is told each time.</p></div></div>
   <section class="card"><h2>What the file holds</h2>
-    <ul>{% for line in contents %}<li>{{ line }}</li>{% endfor %}{% if keys_allowed %}<li>If you tick the box below: the keys of {{ key_services|join:", " }}, as saved on Keys and connections</li>{% endif %}</ul>
+    <ul>{% for line in contents %}<li>{{ line }}</li>{% endfor %}{% if keys_allowed %}<li>If you check the box below: the keys of {{ key_services|join:", " }}, as saved on Keys and connections</li>{% endif %}</ul>
     <h3>Never in the file</h3>
     <ul>{% for line in not_contents %}<li>{{ line }}</li>{% endfor %}</ul>
   </section>
@@ -15,7 +15,7 @@
     {% include "partials/form_errors.html" %}
     {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|first }}</span></div>{% endif %}
     <form method="post" autocomplete="off">{% csrf_token %}
-      {% for f in form %}{% if f.name == "include_keys" %}<div class="field"><label class="check">{{ f }} {{ f.label }}</label><p class="small muted">Anyone with the file and its passphrase can read these keys. Leave it unticked unless the new portal needs them.</p></div>{% else %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<p class="small muted">{{ f.help_text }}</p>{% endif %}{% if f.errors %}<p class="error">{{ f.errors|first }}</p>{% endif %}</div>{% endif %}{% endfor %}
+      {% for f in form %}{% if f.name == "include_keys" %}<div class="field"><label class="check">{{ f }} {{ f.label }}</label><p class="small muted">Anyone with the file and its passphrase can read these keys. Leave it unchecked unless the new portal needs them.</p></div>{% else %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<p class="small muted">{{ f.help_text }}</p>{% endif %}{% if f.errors %}<p class="error">{{ f.errors|first }}</p>{% endif %}</div>{% endif %}{% endfor %}
       <div class="form-actions"><button type="submit">{% icon "download" %} Export</button><a class="btn secondary" href="{% url 'settings_hub' %}">Cancel</a></div>
     </form>{% endif %}
   </section>

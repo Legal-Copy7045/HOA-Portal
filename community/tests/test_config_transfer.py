@@ -53,6 +53,22 @@ def _fresh_client(client, user):
     session.save()
 
 
+@pytest.fixture(autouse=True)
+def provider_tests(monkeypatch):
+    """Imported keys go through the provider test (SEC-001): mocked, never
+    the network. ``calls`` records each test; ``result`` is what it says."""
+    from core import credential_checks
+
+    state = {"calls": [], "result": credential_checks.passed("Test passed.")}
+
+    def run(service_key, values):
+        state["calls"].append((service_key, sorted(values)))
+        return state["result"]
+
+    monkeypatch.setattr(credential_checks, "run", run)
+    return state
+
+
 @pytest.fixture
 def officer():
     """The first officer of a fresh install: board seat and sysadmin, no home."""
@@ -446,3 +462,64 @@ def test_import_through_the_page_continues_the_wizard(client, officer):
     assert PASSPHRASE not in json.dumps(event.metadata)
     hub = client.get(reverse("settings_hub"))
     assert b'data-testid="setup-import"' not in hub.content
+
+
+# --- Imported keys are tested like typed ones (SEC-001) ------------------------------------
+
+
+def test_an_imported_key_is_tested_like_a_typed_one(officer, provider_tests):
+    text = _exported(officer)["text"]
+    provider_tests["calls"].clear()
+    result = ct.import_file(
+        actor=officer, raw=text.encode(), passphrase=PASSPHRASE, request=_req(officer)
+    )
+    assert provider_tests["calls"] == [
+        ("smtp2go", ["DEFAULT_FROM_EMAIL", "SMTP2GO_API_KEY", "SMTP2GO_REGION"])
+    ]
+    assert result.keys == ["Email through SMTP2Go"] and result.keys_failed == []
+    tested = AuditEvent.objects.filter(action="system.credential_tested").latest("id")
+    assert tested.actor_id == officer.pk
+    assert tested.metadata == {"service": "smtp2go", "ok": True, "code": "ok"}
+    assert SMTP2GO_KEY not in json.dumps(tested.metadata)
+
+
+@pytest.mark.parametrize("code", ["auth", "error"])
+def test_a_key_that_fails_or_cannot_run_its_test_is_not_saved_and_is_named(
+    officer, provider_tests, code
+):
+    from core import credential_checks
+
+    text = _exported(officer)["text"]
+    provider_tests["result"] = credential_checks.failed(code, "The provider refused the key.")
+    result = ct.import_file(
+        actor=officer, raw=text.encode(), passphrase=PASSPHRASE, request=_req(officer)
+    )
+    credentials.forget()
+    assert result.keys == [] and result.keys_failed == ["Email through SMTP2Go"]
+    assert credentials.source("SMTP2GO_API_KEY") != "portal"  # nothing saved
+    assert credentials.get("EMAIL_PROVIDER") != "smtp2go"  # sending method not switched
+    event = AuditEvent.objects.get(action="config.imported")
+    assert event.metadata["keys"] == 0 and event.metadata["keys_failed"] == 1
+    failed = AuditEvent.objects.filter(action="system.credential_tested").latest("id")
+    assert failed.outcome == "failure" and failed.metadata["code"] == code
+    from community.config_views import _done_words
+
+    words = _done_words(result)
+    assert (
+        "Email through SMTP2Go" in words and "enter them by hand on Keys and connections" in words
+    )
+
+
+def test_a_key_whose_test_needs_the_worker_counts_as_not_tested(
+    officer, provider_tests, monkeypatch
+):
+    from core import credential_checks
+
+    text = _exported(officer)["text"]
+    monkeypatch.setattr(credential_checks, "needs_worker", lambda key, values: ["X"])
+    provider_tests["calls"].clear()
+    result = ct.import_file(
+        actor=officer, raw=text.encode(), passphrase=PASSPHRASE, request=_req(officer)
+    )
+    assert provider_tests["calls"] == []
+    assert result.keys == [] and result.keys_failed == ["Email through SMTP2Go"]

@@ -188,6 +188,11 @@ def _done_words(result) -> str:
             f" Not taken from the file (enter them on Keys and connections): "
             f"{', '.join(result.keys_skipped)}."
         )
+    if result.keys_failed:
+        words += (
+            " Not saved, because their test failed or could not run (enter them by hand on "
+            f"Keys and connections): {', '.join(result.keys_failed)}."
+        )
     if result.waiting:
         words += f" {result.waiting} change{'s' if result.waiting != 1 else ''} wait for the board."
     return words + " Now go through each step and check it."

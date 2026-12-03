@@ -9,7 +9,8 @@ adds an entry here.
 ## 0.65.0 — 2026-12-03
 
 Action needed: none by hand. The first start after the update adds the file store's setup key
-to `.env` and turns versioning on; the first night seals every existing record. Community setup's
+to `.env` and turns versioning on; the first hourly run marks the existing records and the next
+one seals them. Community setup's
 steps are in a new order (Features right after Branding); answers already given are kept.
 
 Added
@@ -99,7 +100,32 @@ Security
   never kept. A kept bank account comes back as a statement-file account until a board member
   links it again (D-RESEED).
 
+- Suspending a login (security review of 0.65.0, for the owner to review in D-SUSPEND): a login
+  already switched off on the server can't be suspended any more (its Login card says "Switched
+  off" with no Suspend button), and lifting a suspension, by a board member or by itself after 24
+  hours, switches on only a login that suspension switched off; before, suspending and lifting
+  could switch a server-locked login back on. An emergency suspension is refused if no other
+  board member with a passkey or app would be left to confirm or lift it, so one sysadmin or
+  board member can't lock the whole board out; and for 7 days after an emergency suspension ends
+  the same person can't emergency-suspend that login again (another board member can). Refusals
+  are audited.
+- Configuration import: each service key from the file is tested with its provider first, like a
+  key typed on Keys and connections; a key that fails or can't be tested is not saved and the
+  result names it to enter by hand. The security notes now say plainly that the passphrase-locked
+  configuration export is the one export that can hold service keys, and only the sysadmin's.
+
 Fixed
+- A suspension carried over a demo reseed keeps who made it when that login is kept, so they
+  still can't confirm their own emergency suspension; when that person isn't kept, two board
+  members confirm it (and at the High level two lift it).
+- Records integrity: the first sealing run no longer seals up to the newest record at once; like
+  every later run it waits until records have settled, so a record still being saved is never
+  reported later as added among sealed ones.
+- Outside watcher: two sites down at once are now checked together in one 25-minute window, so
+  both get their "Site down" issue in the same run instead of the second being cut off by the
+  job's time limit.
+- The security notes said casting a vote needs a fresh sign-in check; since D168 it doesn't (the
+  sign-in with a second factor is the check).
 - A demo reseed keeps a suspended login suspended in a way the pages understand: one new record
   by the portal ("Carried over from before the demo reset") restores the suspension with its
   reason, an unconfirmed emergency suspension keeps its time to lift by itself, and a removed
