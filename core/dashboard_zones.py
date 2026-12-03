@@ -1112,16 +1112,17 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
 
 
 def owner_banner(steps: Week, *, today: datetime.date | None = None) -> dict | None:
-    """The top of "For you to do" (owner 2026-12-03, mockup approved): the
-    most urgent of the person's own items, preferring one other than the
-    balance (which has its own card) and the Getting started row, with about
+    """The top of "For you to do" (owner 2026-12-03, mockup approved): money
+    owed always comes first (owner 2026-12-03); otherwise the most urgent of
+    the person's own items other than the Getting started row, with about
     how long it takes and its one button; else simply the first step."""
     today = today or timezone.localdate()
     every = list(steps.rows) + list(steps.more)
-    rows = [r for r in every if r.item.kind not in ("owe", "checklist")]
     if not every:
         return None
-    r = rows[0] if rows else every[0]
+    owed = [r for r in every if r.item.kind == "owe"]
+    rows = [r for r in every if r.item.kind != "checklist"]
+    r = owed[0] if owed else (rows[0] if rows else every[0])
     item = r.item
     voting = item.area == "Voting" or item.kind in (BALLOT, BALLOT_GROUP)
     when = ""

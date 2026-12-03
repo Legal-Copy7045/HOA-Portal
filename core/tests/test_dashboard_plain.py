@@ -380,6 +380,30 @@ def test_owner_home_reads_balance_then_what_you_need_then_five_tasks(client, own
     assert f'href="{reverse("my_profile")}#reach"' in tasks
 
 
+def test_money_owed_is_always_the_top_step(client, owner, monkeypatch):
+    """Owner 2026-12-03: money owed is always number one in For you to do,
+    even when a vote closes sooner; the vote becomes a row under it."""
+    vote = Item(
+        "Voting",
+        "Vote on the 2027 budget",
+        "x",
+        "/voting/1/",
+        side="home",
+        kind="ballot",
+        due=_today() + datetime.timedelta(days=1),
+        action_label="Vote",
+        action_url="/voting/1/",
+    )
+    _items(monkeypatch, [vote, _owe(days=20)])
+    card = _part(_page(client, owner), "what-you-need")
+    banner = card.split('data-testid="owner-banner"', 1)[1].split('<ol class="owner-todo-rows">')[0]
+    assert "Pay $46.00" in banner and ">Pay now</a>" in banner
+    assert "Vote on the 2027 budget" not in banner
+    rows = card.split('<ol class="owner-todo-rows">', 1)[1]
+    assert "Vote on the 2027 budget" in rows
+    assert card.count("Pay $46.00") == 1
+
+
 def test_owner_home_shows_three_rows_under_the_top_step_then_see_all(client, owner, monkeypatch):
     items = [
         Item("My home", f"Thing {n}", "x", f"/thing/{n}/", side="home", kind=f"k{n}")
