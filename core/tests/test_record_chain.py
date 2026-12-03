@@ -58,7 +58,7 @@ def _owner_sql(table: str, statement: str, params=()):
 
 
 def _seal(**kw):
-    return record_chain.seal_all(settle=None, tables=kw.pop("tables", TABLES), **kw)
+    return record_chain.seal_all(settle=record_chain.NO_WAIT, tables=kw.pop("tables", TABLES), **kw)
 
 
 def _verify(**kw):
@@ -152,7 +152,7 @@ def test_every_append_only_table_is_chained_except_the_chains_own():
     assert set(append_only_tables()) - record_chain.OWN_TABLES == tables
     # Every one of them can be sealed and verified (types, keys, history tables).
     _events(1)
-    record_chain.seal_all(settle=None)
+    record_chain.seal_all(settle=record_chain.NO_WAIT)
     report = record_chain.verify(use_offsite=False)
     assert report.ok, report.problems
 
@@ -167,7 +167,12 @@ def test_a_row_still_in_flight_waits_for_the_next_run(monkeypatch):
 
     _events(2)
     t0 = timezone.now()
-    record_chain.seal_all(tables=TABLES, now=t0)  # the first run seals what is there
+    # The first run seals nothing (BUG-003): it only takes the mark...
+    assert record_chain.seal_all(tables=TABLES, now=t0)["rows"] == 0
+    assert not ChainSeal.objects.filter(chain=AUDIT).exists()
+    # ...and a run SETTLE later seals what was there then.
+    t0 = t0 + record_chain.SETTLE
+    record_chain.seal_all(tables=TABLES, now=t0)
     first = ChainSeal.objects.get(chain=AUDIT)
     _events(2)
     # Too soon after the last look: nothing more, the mark keeps its age.
@@ -183,6 +188,59 @@ def test_a_row_still_in_flight_waits_for_the_next_run(monkeypatch):
     record_chain.seal_all(tables=TABLES, now=later + record_chain.SETTLE)
     second = ChainSeal.objects.get(chain=AUDIT, seq=2)
     assert second.from_pk == first.to_pk and second.to_pk == mark.observed_max
+    assert _verify().ok
+
+
+def test_the_first_run_never_seals_past_a_row_still_being_saved():
+    """BUG-003: the first run used to seal up to the highest key at once, so
+    a row whose transaction was still open (a lower key, committed a moment
+    later) was then reported as inserted among sealed ones. Now the first
+    run, like every run, seals only what it saw a settle time before."""
+    import datetime
+
+    from django.utils import timezone
+
+    events = _events(3)
+    late = events[1].pk
+    # The middle key is taken but not committed yet: held aside, then saved.
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "CREATE TEMP TABLE held_row AS SELECT * FROM audit_auditevent WHERE id = %s", [late]
+        )
+    _owner_sql(AUDIT, "DELETE FROM audit_auditevent WHERE id = %s", [late])
+    t0 = timezone.now()
+    assert record_chain.seal_all(tables=TABLES, now=t0)["rows"] == 0
+    assert not ChainSeal.objects.filter(chain=AUDIT).exists()
+    with connection.cursor() as cursor:
+        cursor.execute("INSERT INTO audit_auditevent SELECT * FROM held_row")
+        cursor.execute("DROP TABLE held_row")
+    # A run sooner than the settle time still waits.
+    record_chain.seal_all(tables=TABLES, now=t0 + datetime.timedelta(minutes=1))
+    assert not ChainSeal.objects.filter(chain=AUDIT).exists()
+    record_chain.seal_all(tables=TABLES, now=t0 + record_chain.SETTLE)
+    seal = ChainSeal.objects.get(chain=AUDIT)
+    assert seal.to_pk >= events[2].pk and seal.row_count >= 3
+    report = _verify()
+    assert report.ok, report.problems
+
+
+def test_no_settle_given_means_two_minutes_never_none():
+    """BUG-003: a caller that gives no settle time (a new chain run) still
+    waits: two minutes, never seal-what-is-there."""
+    import datetime
+
+    from django.utils import timezone
+
+    _events(2)
+    t0 = timezone.now()
+    assert datetime.timedelta(minutes=2) == record_chain.MIN_SETTLE
+
+    def run(at):
+        return record_chain.seal_all(settle=None, tables=TABLES, now=at)["rows"]
+
+    assert run(t0) == 0
+    assert run(t0 + datetime.timedelta(minutes=1)) == 0
+    assert run(t0 + record_chain.MIN_SETTLE) >= 2
     assert _verify().ok
 
 
@@ -420,6 +478,7 @@ def test_a_mismatch_is_audited_timelined_and_emailed_never_repaired(
     sysadmin, django_capture_on_commit_callbacks
 ):
     events = _events(2)
+    _seal()
     record_chain.nightly()
     assert ChainVerification.objects.get().ok
     assert ChainAnchor.objects.count() == 1
@@ -483,6 +542,7 @@ def test_a_failed_result_fails_the_health_check():
 
 def test_the_command_verifies_and_fails_on_a_mismatch(sysadmin):
     events = _events(2)
+    _seal()  # the command's own sealing run seals only settled records (BUG-003)
     out = StringIO()
     call_command("verify_record_chain", "--no-offsite", stdout=out)
     assert "All records match" in out.getvalue()
@@ -496,7 +556,7 @@ def test_the_command_verifies_and_fails_on_a_mismatch(sysadmin):
 
 def test_start_record_chain_command_starts_a_new_run():
     _events(1)
-    record_chain.seal_all(settle=None)
+    record_chain.seal_all(settle=record_chain.NO_WAIT)
     out = StringIO()
     call_command("start_record_chain", "--reason", "restore", stdout=out)
     assert ChainEpoch.objects.order_by("-id").first().reason == "restore"
@@ -530,7 +590,7 @@ def test_an_emptied_chain_beside_older_off_site_anchors_is_announced(
         "core_chainepoch",
     ):
         _owner_sql(table, f'DELETE FROM "{table}"')  # nosec B608 - test table names, not input
-    record_chain.seal_all(settle=None)
+    record_chain.seal_all(settle=record_chain.NO_WAIT)
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
         assert record_chain.notice_new_epoch() is True

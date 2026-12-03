@@ -118,14 +118,14 @@ def test_a_healthy_host_needs_nothing():
 
 def test_a_failure_that_lasts_the_whole_window_opens_one_issue():
     gh = FakeGitHub()
-    out = watcher.run(["a.example.org"], gh, check=lambda h: False, wait=lambda h, c: True)
+    out = watcher.run(["a.example.org"], gh, check=lambda h: False, wait=lambda h, c: set(h))
     assert out == {"a.example.org": "alerted"}
     assert gh.opened == ["Site down: a.example.org"]
 
 
 def test_a_brief_failure_opens_nothing():
     gh = FakeGitHub()
-    out = watcher.run(["a.example.org"], gh, check=lambda h: False, wait=lambda h, c: False)
+    out = watcher.run(["a.example.org"], gh, check=lambda h: False, wait=lambda h, c: set())
     assert out == {"a.example.org": "brief failure"} and not gh.opened
 
 
@@ -151,21 +151,62 @@ def test_the_wait_stops_as_soon_as_the_host_answers_and_alerts_only_after_the_wi
     answers = iter([False, False, True])
     assert (
         watcher.down_for_whole_window(
-            "a.example.org", lambda h: next(answers), sleep=sleep, now=lambda: clock["t"]
+            ["a.example.org"], lambda h: next(answers), sleep=sleep, now=lambda: clock["t"]
         )
-        is False
+        == set()
     )
     assert clock["t"] == 3 * watcher.INTERVAL_SECONDS
     clock["t"] = 0.0
     calls = []
     assert watcher.down_for_whole_window(
-        "a.example.org",
+        ["a.example.org"],
         lambda h: calls.append(h) or False,
         sleep=sleep,
         now=lambda: clock["t"],
-    )
+    ) == {"a.example.org"}
     assert clock["t"] >= watcher.ALERT_MINUTES * 60
     assert len(calls) == watcher.ALERT_MINUTES * 60 // watcher.INTERVAL_SECONDS
+
+
+def test_two_hosts_down_share_one_window_and_both_are_reported():
+    """BUG-005: failing hosts are rechecked together, so two hosts down at
+    once take one 25-minute window (well inside the job's timeout), not two,
+    and both get an issue in the same run."""
+    clock = {"t": 0.0}
+
+    def sleep(seconds):
+        clock["t"] += seconds
+
+    def wait(hosts, check):
+        return watcher.down_for_whole_window(hosts, check, sleep=sleep, now=lambda: clock["t"])
+
+    gh = FakeGitHub()
+    hosts = ["a.example.org", "b.example.org", "c.example.org"]
+    out = watcher.run(hosts, gh, check=lambda h: h == "c.example.org", wait=wait)
+    assert out == {"a.example.org": "alerted", "b.example.org": "alerted", "c.example.org": "up"}
+    assert gh.opened == ["Site down: a.example.org", "Site down: b.example.org"]
+    # One window for both, inside the job's timeout.
+    (job,) = _wf()["jobs"].values()
+    assert watcher.ALERT_MINUTES * 60 <= clock["t"] < (watcher.ALERT_MINUTES + 1) * 60
+    assert clock["t"] < job["timeout-minutes"] * 60
+
+
+def test_one_host_back_during_the_window_drops_out_and_the_other_is_reported():
+    clock = {"t": 0.0}
+    rounds = {"n": 0}
+
+    def sleep(seconds):
+        clock["t"] += seconds
+        rounds["n"] += 1
+
+    def check(host):
+        # b answers from the third round of rechecks on; a never does.
+        return host == "b.example.org" and rounds["n"] >= 3
+
+    down = watcher.down_for_whole_window(
+        ["a.example.org", "b.example.org"], check, sleep=sleep, now=lambda: clock["t"]
+    )
+    assert down == {"a.example.org"}
 
 
 def test_a_redirect_is_not_healthy(monkeypatch):

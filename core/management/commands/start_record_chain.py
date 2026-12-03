@@ -4,7 +4,8 @@
 
 A restored database is older than the latest off-site anchors, so the
 nightly check reports the records sealed after the backup as missing until a
-new run starts. The new run seals every record afresh; the board and the
+new run starts. The new run seals every record afresh (from the next hourly
+sealing run: a run never seals records younger than its settle time); the board and the
 sysadmins are emailed about it at the next check (a new run that nobody
 expected is a warning sign). ``restore-portal.sh`` runs this itself.
 """
@@ -29,5 +30,6 @@ class Command(BaseCommand):
         sealed = record_chain.seal_all(settle=None)
         self.stdout.write(
             f"New record chain run started ({opts['reason']}): {sealed['rows']} record(s) "
-            f"sealed in {sealed['tables']} table(s)."
+            f"sealed in {sealed['tables']} table(s) now; the rest are sealed by the next "
+            "hourly run."
         )

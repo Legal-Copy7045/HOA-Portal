@@ -3,8 +3,10 @@
 Every 10 minutes, from GitHub's own runners (never the server's), GET
 https://<host>/healthz for each host in the repository variable WATCH_HOSTS.
 A host counts as down only after it has failed every check for ALERT_MINUTES
-(25) in a row: a run that finds a host failing keeps checking it once a
-minute, and stops waiting the moment it answers. Then it opens one issue,
+(25) in a row: a run that finds hosts failing keeps checking all of them
+together once a minute (in parallel, one window for every failing host, so
+two hosts down at once are both reported within the run and the job's
+timeout), and stops waiting for a host the moment it answers. Then it opens one issue,
 "Site down: <host>" with the `watcher` label, which GitHub emails to the
 repository's watchers. When the host answers again, a later run comments and
 closes the issue. A host that already has an open issue is checked once, with
@@ -21,6 +23,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
 DEFAULT_HOSTS = "portal-dev.oakcreekhoa.com"
@@ -66,22 +69,33 @@ def healthy(host: str, timeout: float = 20) -> bool:
         return False
 
 
+def _check_all(hosts: list[str], check: Callable[[str], bool]) -> dict[str, bool]:
+    """Check every host at once (each check has its own timeout)."""
+    if len(hosts) <= 1:
+        return {h: check(h) for h in hosts}
+    with ThreadPoolExecutor(max_workers=min(len(hosts), 8)) as pool:
+        return dict(zip(hosts, pool.map(check, hosts), strict=True))
+
+
 def down_for_whole_window(
-    host: str,
+    hosts: list[str],
     check: Callable[[str], bool],
     *,
     minutes: int = ALERT_MINUTES,
     interval: float = INTERVAL_SECONDS,
     sleep: Callable[[float], None] = time.sleep,
     now: Callable[[], float] = time.monotonic,
-) -> bool:
-    """Keep checking a failing host for `minutes`; False as soon as it answers."""
+) -> set[str]:
+    """Keep checking the failing hosts, all together once a minute, for one
+    window of `minutes`; a host drops out as soon as it answers. Returns the
+    hosts that failed every check (down for the whole window)."""
+    failing = list(hosts)
     deadline = now() + minutes * 60
-    while now() < deadline:
+    while failing and now() < deadline:
         sleep(interval)
-        if check(host):
-            return False
-    return True
+        answers = _check_all(failing, check)
+        failing = [h for h in failing if not answers[h]]
+    return set(failing)
 
 
 class GitHub:
@@ -139,11 +153,13 @@ def run(
     hosts: list[str],
     github,
     check: Callable[[str], bool] = healthy,
-    wait: Callable[[str, Callable[[str], bool]], bool] = down_for_whole_window,
+    wait: Callable[[list[str], Callable[[str], bool]], set[str]] = down_for_whole_window,
 ) -> dict[str, str]:
     """One watcher run; returns each host's outcome (for the log and tests)."""
     open_issues = github.open_issues()
     outcome: dict[str, str] = {}
+    new_failures: list[str] = []
+    since = _stamp()
     for host in hosts:
         title = TITLE.format(host=host)
         number = open_issues.get(title)
@@ -159,19 +175,22 @@ def run(
         if number is not None:
             outcome[host] = "still down"  # already reported: no waiting, no new email
             continue
-        since = _stamp()
-        if not wait(host, check):
+        new_failures.append(host)
+    # One window for every newly failing host, checked together (BUG-005).
+    down = wait(new_failures, check) if new_failures else set()
+    for host in new_failures:
+        if host not in down:
             outcome[host] = "brief failure"
             continue
         github.open_issue(
-            title,
+            TITLE.format(host=host),
             f"https://{host}/healthz has not answered since {since} "
             f"({ALERT_MINUTES} minutes of failed checks from GitHub's runners, once a "
             "minute).\n\nThis issue closes by itself when the site answers again. "
             "See docs/runbook.md for what to check on the server.",
         )
         outcome[host] = "alerted"
-    return outcome
+    return {h: outcome[h] for h in hosts}
 
 
 def main() -> int:

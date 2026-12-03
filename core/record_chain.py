@@ -12,10 +12,12 @@ history. This module makes such a rewrite *detectable*:
   Each step is an append-only ``ChainSeal`` (the key range or key list it
   covers, how many rows, the columns hashed, the previous and the new head).
   Tables with an increasing integer key are sealed by key range up to the
-  highest key the *previous* run saw (``ChainWatermark``), so a row whose
-  transaction was still open then is never skipped; tables keyed otherwise
-  (random UUIDs, a one-to-one key) are sealed by the list of keys not sealed
-  yet. Existing rows are sealed by the first run.
+  highest key the *previous* run saw at least a settle time before
+  (``ChainWatermark``), so a row whose transaction was still open then is
+  never skipped; tables keyed otherwise (random UUIDs, a one-to-one key) are
+  sealed by the list of keys not sealed yet. The first run seals nothing of
+  a sequential table: it only takes the mark, and the next run (after the
+  settle time) seals what was there (BUG-003).
 * **Anchoring** (the worker, nightly, after a clean verification;
   ``anchor``). Every chain's head (table, step, last key, count, head hash)
   is kept in an append-only ``ChainAnchor`` and, where the off-site backup
@@ -72,6 +74,10 @@ ANCHOR_FORMAT = "hoa-record-chain-anchor/1"
 # A sequential chain seals only rows its previous run saw at least this long
 # ago (the job runs hourly; a transaction is never open this long).
 SETTLE = datetime.timedelta(minutes=10)
+# The settle time when a caller gives none (``settle=None``): every run waits
+# at least this long, the first one too (BUG-003). Only a test passes zero.
+MIN_SETTLE = datetime.timedelta(minutes=2)
+NO_WAIT = datetime.timedelta(0)  # tests only: seal what is there
 # Verification older than this fails the health check.
 STALE_HOURS = 36
 _MAX_PROBLEMS = 50
@@ -276,11 +282,13 @@ def _seq_bounds(info: TableInfo, epoch: str, last, *, settle, now) -> tuple[int,
         )
         highest = cursor.fetchone()[0] or 0
     mark = ChainWatermark.objects.filter(epoch=epoch, chain=info.table).first()
-    if last is None and mark is None:
-        upto = highest  # the first run seals what is there
-    elif not settle:
-        upto = highest
+    if settle is None:
+        settle = MIN_SETTLE
+    if settle <= NO_WAIT:
+        upto = highest  # tests only
     elif mark is None:
+        # The first look (the first run too, BUG-003): seal nothing yet, take
+        # the mark; a key a transaction still open now holds is sealed later.
         upto = start
     elif now - mark.observed_at >= settle:
         upto = max(start, mark.observed_max)

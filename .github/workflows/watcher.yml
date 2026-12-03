@@ -23,7 +23,7 @@ concurrency:
 jobs:
   watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 40  # up to 25 minutes of waiting on a failing host, plus the checks
+    timeout-minutes: 40  # one 25-minute window for all failing hosts together, plus the checks
     permissions:
       contents: read
       issues: write
