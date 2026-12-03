@@ -342,9 +342,11 @@ def _paying(request=None) -> list[Section]:
     from payments.services import checks_accepted
 
     if checks_accepted(request):
+        # "also" only beside online payment (0.67.0, WP-HOME-001).
         ways.paras.append(
-            "You can also pay by check: your statement says who to make it out to and where "
-            "to send it."
+            ("You can also pay by check" if online_payments_enabled(request) else "Pay by check")
+            + ": How to pay on My account and your statement say who to make it out to and "
+            "where to send it."
         )
     from payments.autopay import autopay_enabled, review_cents
 

@@ -267,3 +267,17 @@ def test_money_part_unchanged_without_filled_months():
     ctx = {"fiscal_year": 2026, "surplus": 5, "spend": []}
     assert insights.align_with_progress(ctx, {"ledger_months": []})["surplus"] == 5
     assert insights.align_with_progress(ctx, None)["surplus"] == 5
+
+
+def test_paying_help_says_also_only_beside_online_payment(monkeypatch):
+    from community import help as helpdocs
+    from payments import services as pay
+
+    def text():
+        return " ".join(p for s in helpdocs._paying() for p in s.paras)
+
+    monkeypatch.setattr(pay, "checks_accepted", lambda request=None: True)
+    monkeypatch.setattr(pay, "online_payments_enabled", lambda request=None: False)
+    assert "Pay by check: How to pay on My account" in text() and "also pay" not in text()
+    monkeypatch.setattr(pay, "online_payments_enabled", lambda request=None: True)
+    assert "You can also pay by check" in text()
