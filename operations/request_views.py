@@ -226,6 +226,13 @@ def request_detail(request, pk):
     own = conflicts.page_context(request.user, req, services.OWNER_REQUEST)
     staff = policy.can(request.user, "request.manage") and not own["own_matter"]
     acc = threads.access("request", req, request.user)
+    actions = services.OWNER_REQUEST.available(req, request.user)
+    # WD-HOME-020: the requester reads what happens next in plain words, and
+    # Withdraw is a quiet link at the bottom, not a red button by a note box.
+    withdraw = None
+    if not staff:
+        withdraw = next((t for t in actions if t.action == "withdraw"), None)
+        actions = [t for t in actions if t.action != "withdraw"]
     return render(
         request,
         "operations/request_detail.html",
@@ -233,7 +240,10 @@ def request_detail(request, pk):
             **own,
             "obj": req,
             "staff": staff,
-            "actions": services.OWNER_REQUEST.available(req, request.user),
+            "actions": actions,
+            "withdraw": withdraw,
+            "requester_next": "" if staff else services.requester_next(req),
+            "owner_status": "" if staff else services.owner_statuses([req])[req.pk],
             "history": services.OWNER_REQUEST.history(req),
             "action_url_name": "request_action",
             "thread_kind": "request",

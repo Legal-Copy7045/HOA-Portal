@@ -445,12 +445,16 @@ def follow_up_form(context, kind, obj):
         "collection": "collections.manage",
         "work_order": "workorder.manage",
     }
+    from core.my_items import FOLLOW_UP_ENDED
+
     user = context["user"]
     return {
         "kind": kind,
         "obj": obj,
-        # Own matters (D65): no staff follow-up date on one's own home's matter.
-        "allowed": conflicts.acting_as_staff(user, obj, perms[kind]),
+        # Own matters (D65): no staff follow-up date on one's own home's matter;
+        # none once the matter is finished (WD-BOARD-033).
+        "allowed": conflicts.acting_as_staff(user, obj, perms[kind])
+        and getattr(obj, "state", "") not in FOLLOW_UP_ENDED[kind],
         "csrf_token": context.get("csrf_token"),
     }
 

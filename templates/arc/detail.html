@@ -33,7 +33,7 @@
           {% if checklist.send and checklist.send.action == "request_acknowledgements" %}<form method="post" action="{% url 'arc_action' obj.pk 'request_acknowledgements' %}">{% csrf_token %}<button type="submit">{% icon "mail" %} Send to my neighbors</button></form>{% endif %}
         {% else %}<div class="small muted">No neighbors need to be asked.</div>{% endif %}</div></li>
       <li><span class="check" aria-hidden="true">4</span><div class="grow"><div class="title">Submit to the committee</div>
-        {% if checklist.send and checklist.send.action == "submit" %}<div class="small muted">The committee checks it is complete, then reviews it. We'll email you when there's a decision.</div><form method="post" action="{% url 'arc_action' obj.pk 'submit' %}">{% csrf_token %}<button type="submit">Submit for review</button></form>
+        {% if checklist.send and checklist.send.action == "submit" %}<div class="small muted">It is checked for everything it needs, then the committee reviews it. We'll email you when there's a decision.</div><form method="post" action="{% url 'arc_action' obj.pk 'submit' %}">{% csrf_token %}<button type="submit">Submit for review</button></form>
         {% elif checklist.neighbors_waiting %}<div class="small muted">This happens automatically once your neighbors have responded.</div>
         {% else %}<button type="button" class="btn" disabled aria-describedby="send-why">Submit for review</button><p class="help" id="send-why">{{ checklist.blocked_reason|default:"Not possible right now." }}</p>{% endif %}</div></li>
     </ol>

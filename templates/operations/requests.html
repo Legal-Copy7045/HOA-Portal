@@ -46,7 +46,7 @@
           <td class="muted-sm" data-label="Kind">{{ r.kind_label }}</td>
           {% if combined.homes %}<td data-label="Home">{{ r.home }}</td>{% endif %}
           <td class="nowrap" data-label="Date">{{ r.date|short_date|default:"—" }}</td>
-          <td class="nowrap" data-label="{{ r.due_label }}">{% if r.due_label == "Answered" %}<span class="muted small">answered</span>{% elif r.due %}{{ r.due|short_date }}{% if r.overdue %} <span class="badge tone-danger">overdue</span>{% endif %}{% else %}—{% endif %}</td>
+          <td class="nowrap" data-label="{{ r.due_label }}">{% if r.due %}{{ r.due|short_date }}{% if r.overdue %} <span class="badge tone-danger">overdue</span>{% endif %}{% else %}—{% endif %}</td>
           <td>{% status r.state r.state_label %}</td></tr>{% endfor %}</tbody>
       </table></div>
       {% include "partials/pager.html" %}
@@ -57,7 +57,7 @@
         <tbody>{% for r in page.object_list %}<tr class="row-link">
           {% if staff %}<td class="muted-sm" data-label="#">{{ r.pk }}</td>{% endif %}<td class="cell-title"><a class="row-main" href="{% url 'request_detail' r.pk %}">{{ r.subject }}</a></td><td class="muted-sm">{{ r.get_request_type_display }}</td>
           {% if staff %}<td data-label="Home">{{ r.lot.label }}</td><td data-label="Assigned">{{ r.assignee.display_name|default:"—" }}</td>{% endif %}
-          <td class="nowrap" data-label="Respond by">{% if r.first_response_at %}<span class="muted small">answered</span>{% elif r.respond_by %}{{ r.respond_by|date:"M j, Y" }}{% if r.is_overdue %} <span class="badge tone-danger">overdue</span>{% endif %}{% else %}—{% endif %}</td>
+          <td class="nowrap" data-label="Respond by">{% if r.first_response_at %}<span class="muted small">Answered {{ r.first_response_at|short_date }}</span>{% elif r.respond_by %}{{ r.respond_by|date:"M j, Y" }}{% if r.is_overdue %} <span class="badge tone-danger">overdue</span>{% endif %}{% else %}—{% endif %}</td>
           <td>{% status r.state r.get_state_display %}</td></tr>{% endfor %}</tbody>
       </table></div>
       {% include "partials/pager.html" %}

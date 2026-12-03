@@ -456,6 +456,10 @@ def stages_for(obj) -> Stages | None:
     return STAGES.get(meta.label_lower) if meta is not None else None
 
 
+# The words under a stage the item went past without needing (WD-BOARD-033).
+SKIPPED = "Skipped: not needed"
+
+
 @dataclass
 class StageView:
     label: str
@@ -543,7 +547,9 @@ def strip(obj, viewer=None) -> Strip | None:
             status = "earlier"
         else:
             status = "future"
-        detail = "Earlier" if status == "earlier" else ""
+        # A step the item went past without needing (WD-BOARD-033): say so,
+        # not only strike it through.
+        detail = {"earlier": "Earlier", "skipped": SKIPPED}.get(status, "")
         if i == at and len(s.states) > 1:
             label = path.labels.get(current)
             if label is None:

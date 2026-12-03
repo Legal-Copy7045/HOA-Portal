@@ -286,21 +286,32 @@ def my_items(user, today=None) -> list:
 
     if not policy.can(user, "renewals.record"):
         return []
+    # WD-BOARD-016: a contract's renewal is the board's to decide; staff who
+    # record renewals but never decide (the manager) prepare it for the board.
+    decides = policy.can(user, "renewals.decide")
     out = []
     for r in due(today):
         verb = {
             POLICY: "Renew the policy or record the next term",
             VENDOR: "Ask the vendor for a new certificate",
-            CONTRACT: "Board decision: renew, cancel or let it end",
+            CONTRACT: (
+                "Decide: renew, cancel or let it end"
+                if decides
+                else "Prepare for the board: the terms and any quotes, so the board can "
+                "renew, cancel or let it end"
+            ),
         }[r.kind]
         when = "was" if r.expired else "is"
+        tone = "danger" if r.expired else "warning"
+        if r.kind == CONTRACT and not decides:
+            tone = "info"
         out.append(
             Item(
                 "Renewals",
                 f"{r.title}: {r.what.lower()} {short_date(r.deadline)}",
                 f"{verb} (deadline {when} {short_date(r.deadline)})",
                 r.url,
-                "danger" if r.expired else "warning",
+                tone,
                 r.deadline,
                 nav="renewals",
                 icon="shield",

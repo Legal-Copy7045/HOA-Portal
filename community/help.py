@@ -426,10 +426,10 @@ def _arc(request=None) -> list[Section]:
         "itself once none are waiting."
     )
     steps.items.append(
-        "Checked for completeness: the board checks the request has everything it needs"
+        "Checked for completeness: the request is checked for everything it needs"
         + (f", within {_days(complete)}{complete_cite}" if complete else "")
-        + ". If something is missing you are asked for it, and the review clock starts once "
-        "it is complete."
+        + ". If something is missing you are asked for it, and the committee's review period "
+        "starts once it is complete."
     )
     review_line = f"{labels['in_review']}: the committee decides"
     if review:

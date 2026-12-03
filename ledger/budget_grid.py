@@ -111,11 +111,15 @@ def lines(report: dict, today: datetime.date) -> dict:
         texts += [c["planned_text"] for c in cells] + [c["actual_text"] for c in cells]
         budget_texts += [format_cents(r["planned_total"]), format_cents(r["actual_total"])]
         variance_texts.append(format_cents(r["variance"]))
+    # WD-BOARD-038: a year not started yet has nothing to compare, so no
+    # variance column (it only repeated the budget as a negative).
+    started = any(reached)
     return {
         "month_labels": [_month_label(y, m) for y, m in months],
         "quarter_labels": [_quarter_label(months, q) for q in range(4)],
         "rows": rows,
-        "need": need_class(texts, [budget_texts, variance_texts]),
+        "started": started,
+        "need": need_class(texts, [budget_texts, variance_texts] if started else [budget_texts]),
     }
 
 

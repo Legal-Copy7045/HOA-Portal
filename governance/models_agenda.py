@@ -153,6 +153,21 @@ class AgendaItem(ScopedModel):
     def tag_list(self) -> list[str]:
         return [t for t in self.tags.split(",") if t]
 
+    @property
+    def stage_label(self) -> str:
+        """The stage in plain words (WD-BOARD-030): a proposed item is "On the
+        agenda for Dec 13" once on a meeting, else "Waiting for a meeting";
+        the other states keep their own label."""
+        if self.state == AgendaState.PROPOSED:
+            if self.meeting_id is None:
+                return "Waiting for a meeting"
+            from django.utils import timezone
+
+            from core.dates import short_date
+
+            return f"On the agenda for {short_date(timezone.localtime(self.meeting.starts_at))}"
+        return self.get_state_display()
+
 
 class DecisionPath(models.TextChoices):
     CONSENT = "consent", "Decided without a meeting (written consent)"

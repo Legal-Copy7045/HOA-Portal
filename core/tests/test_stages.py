@@ -142,6 +142,7 @@ PAGES = {
     "operations.onboardinground": "operations/onboarding/vendor.html",
     "governance.agendaitem": "governance/agenda/item.html",
     "governance.presidentsletter": "governance/presidents_letter.html",
+    "ledger.budget": "ledger/budget_detail.html",
 }
 
 

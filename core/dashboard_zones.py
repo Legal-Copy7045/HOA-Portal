@@ -940,8 +940,15 @@ def waiting_on_others(user, items, *, today: datetime.date | None = None) -> lis
     today = today or timezone.localdate()
     mine = {i.url.split("?", 1)[0] for i in items}
     out: list[dict] = []
+    # WD-BOARD-016: nobody is shown as waiting on themselves (the treasurer
+    # on the treasurer, the committee on the committee, the manager on the
+    # treasurer and manager).
+    roles = policy.roles_for(user)
+    treasurer = "treasurer" in roles.offices
+    reviewer = policy.ARC_REVIEWER in roles.groups
+    drafter = treasurer or policy.MANAGER in roles.groups
 
-    if policy.can(user, "books.view") and features.enabled("books"):
+    if policy.can(user, "books.view") and features.enabled("books") and not treasurer:
         from ledger.books import close
 
         for run_ in close.open_runs()[:2]:
@@ -958,7 +965,7 @@ def waiting_on_others(user, items, *, today: datetime.date | None = None) -> lis
                 }
             )
 
-    if policy.can(user, "arc.view_all"):
+    if policy.can(user, "arc.view_all") and not reviewer:
         from arc.models import ArcRequest
 
         reviews = list(
@@ -985,7 +992,7 @@ def waiting_on_others(user, items, *, today: datetime.date | None = None) -> lis
                 }
             )
 
-    if policy.can(user, "finance.view"):
+    if policy.can(user, "finance.view") and not drafter:
         from ledger.models import Budget, BudgetStatus
 
         draft = Budget.objects.filter(status=BudgetStatus.DRAFT, fiscal_year__gte=today.year)
