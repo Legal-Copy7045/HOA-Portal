@@ -648,6 +648,7 @@ def system_status(request):
             "key_changes": _key_changes(),
             "providers": _providers(),
             "incidents": _open_incidents(request.user),
+            "record_chain": _record_chain_card(),
             **_browser_ops_context(request),
             "environment": environment.summary(),
             "test_copy": _test_copy_state(),
@@ -671,6 +672,17 @@ def _providers() -> list:
         return provider_checks.overview()
     except Exception:  # the page never fails on this panel
         return []
+
+
+def _record_chain_card() -> dict | None:
+    """Records integrity (D-CHAIN): the last verification and anchor, in
+    operations words (table names, counts, times; never a value)."""
+    try:
+        from core import record_chain
+
+        return record_chain.overview()
+    except Exception:  # the page never fails on this panel
+        return None
 
 
 def _open_incidents(user) -> list:

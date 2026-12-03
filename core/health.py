@@ -471,6 +471,13 @@ def _reboot_required():
     return True, detail
 
 
+def _record_chain():
+    """The records integrity chain's last verification (D-CHAIN)."""
+    from core import record_chain
+
+    return record_chain.health()
+
+
 def _dr_test():
     """The quarterly disaster recovery test (D137, core/dr_test.py)."""
     from core import dr_test
@@ -492,6 +499,7 @@ CHECKS = [
     ("bounce_mailbox", "Bounce mailbox", _bounce_mailbox),
     ("backups", "Backups", _backups),
     ("dr_test", "Disaster recovery test", _dr_test),
+    ("record_chain", "Records integrity", _record_chain),
     ("memory", "Server memory", _memory),
     ("tunnel_network", "Tunnel network", _tunnel_network),
     ("egress_firewall", "Outbound firewall", _egress_firewall),

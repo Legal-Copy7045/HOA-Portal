@@ -109,6 +109,8 @@ S3_ENDPOINT_URL=http://seaweedfs:8333
 S3_BUCKET=hoa-private
 S3_ACCESS_KEY_ID=$(secret 10)
 S3_SECRET_ACCESS_KEY=$(secret 24)
+S3_ADMIN_ACCESS_KEY_ID=$(secret 10)
+S3_ADMIN_SECRET_ACCESS_KEY=$(secret 24)
 S3_REGION=us-east-1
 
 # Email: fill in the mail server on System status -> Keys and connections

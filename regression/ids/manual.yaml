@@ -3,6 +3,7 @@
 # highest issued: MAN-265
 # highest issued: MAN-13300
 # highest issued: MAN-249
+# highest issued: MAN-267
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -258,3 +259,6 @@ MAN-264: "postgrid letter to a street-only home"
 MAN-265: "owner to-do list above the task buttons on a phone"
 MAN-13300: "setup wizard order, features first and the printed review"
 MAN-249: "reseed keeps stripe keys and testers"
+MAN-265: "records integrity on the poc"
+MAN-266: "file store versioning on the poc"
+MAN-267: "worker hardening on the poc"

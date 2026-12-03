@@ -106,6 +106,10 @@ UPDATE core_updatestatus
    SET state = 'idle', scheduled_for = NULL, message = 'Reset by a restore from a backup.'
  WHERE state IN ('requested', 'running', 'scheduled');
 SQL
+  # D-CHAIN: the restored records are older than the off-site anchors, so a
+  # new records integrity run starts (the board and sysadmins are emailed).
+  echo "==> Starting a new records integrity chain run"
+  manage_owner start_record_chain --reason restore >/dev/null || return 1
   echo "==> Putting the backup's files back (files already in the store are kept)"
   in_archive="$(decrypt <"$dir/files.tar.enc" | tar -tvf - | { grep -c '^-' || true; })" || return 1
   out="$(decrypt <"$dir/files.tar.enc" \

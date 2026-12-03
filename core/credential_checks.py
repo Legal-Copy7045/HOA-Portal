@@ -1090,7 +1090,30 @@ def _file_store_r2() -> TestResult:
         credentials.get("R2_SECRET_ACCESS_KEY"),
     )
     problem = _bucket_round_trip(client, credentials.get("R2_FILES_BUCKET"))
-    return problem or passed("The bucket was listed, and a probe written, read and deleted.")
+    return (
+        problem
+        or _object_only(client)
+        or passed(
+            "The bucket was listed, and a probe written, read and deleted. The key cannot "
+            "manage buckets."
+        )
+    )
+
+
+def _object_only(client) -> TestResult | None:
+    """D-STORE: the portal's file key must be an object key for its one
+    bucket (R2: Object Read & Write, applied to this bucket only), never one
+    that can manage the account's buckets. Listing the account's buckets is
+    refused to such a key; if it works, the key is too strong."""
+    try:
+        client.list_buckets()
+    except Exception:  # refused, as it should be
+        return None
+    return failed(
+        "too_broad",
+        "This key can manage the account's buckets. Make an R2 API token with Object Read "
+        "& Write, applied to this bucket only, and save that instead.",
+    )
 
 
 def _sms() -> TestResult:

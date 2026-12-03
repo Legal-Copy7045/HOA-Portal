@@ -70,6 +70,10 @@ env_ensure_secret .env CREDENTIALS_WEB_KEK 32
 # copies. Harmless where unused.
 env_ensure_secret .env TEST_COPY_SEED 32
 env_ensure_secret .env MASKCOPY_SIGNING_SEED 32
+# D-STORE: the local file store's setup key (create-bucket only; web and
+# worker keep the object-only key). A server from before 0.65.0 gets one here.
+env_ensure_secret .env S3_ADMIN_ACCESS_KEY_ID 16
+env_ensure_secret .env S3_ADMIN_SECRET_ACCESS_KEY 24
 if grep -q '^DEPLOYMENT_STAGE=poc' .env; then
   add_setting BOARD_SEAT_SECOND_APPROVAL false
 fi

@@ -1,0 +1,26 @@
+# Outside review of 0.64.0: hardening built in 0.65.0 (D-CHAIN, D-STORE, D-RLS, D-EDGE).
+# `match` runs over "<stage>:<check>".
+- feature: "Records integrity: every append-only table sealed into a SHA-256 hash chain (key ranges up to the previous run's watermark, key lists for other keys); verification passes on untouched records; every append-only table but the chain's own is chained"
+  since: "0.65.0"
+  match: ["^unit:core/tests/test_record_chain.py::test_(sealing_links|nothing_new|every_append_only_table|a_row_still_in_flight|tables_keyed_out_of_order)"]
+- feature: "Records integrity detects what the database owner could do: a row changed with its triggers off, a deleted row, a row inserted among sealed ones, a broken link between steps, seals recomputed to match (caught by the local and the off-site anchors), a removed tail with its seals"
+  since: "0.65.0"
+  match: ["^unit:core/tests/test_record_chain.py::test_(a_row_changed|a_deleted_row|a_row_inserted|a_broken_link|seals_recomputed|a_removed_tail)"]
+- feature: "The daily anchor holds hashes and counts only, is written off-site under the bucket lock with the worker's key, kept locally without a bucket, and a refusal is reported"
+  since: "0.65.0"
+  match: ["^unit:core/tests/test_record_chain.py::test_(the_anchor_holds|without_an_off_site|an_unreachable_bucket)"]
+- feature: "The runtime role cannot change or remove seals, anchors, chain runs or results (triggers, grants, model)"
+  since: "0.65.0"
+  match: ["^unit:core/tests/test_record_chain.py::test_(the_runtime_role_cannot|seals_and_results_cannot)", "^unit:core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected\\[core\\.Chain"]
+- feature: "A mismatch is audited, put on the incident timeline and emailed to the board and sysadmins, never repaired and never anchored; a new chain run is announced once; the health check and System status card show the result; verify_record_chain and start_record_chain; the masked copy drops the chain tables"
+  since: "0.65.0"
+  match: ["^unit:core/tests/test_record_chain.py::test_(a_mismatch_is|a_new_chain_run|the_health_check|a_failed_result|the_command_verifies|start_record_chain|the_masked_copy)", "^manual:records integrity on the poc"]
+- feature: "File store key narrowed (D-STORE): the app's SeaweedFS identity reads, writes and lists its own bucket only; the admin key reaches only the store and create-bucket, which turns versioning on; server scripts make the admin key; an R2 key that can manage buckets fails its test"
+  since: "0.65.0"
+  match: ["^unit:core/tests/test_store_and_worker_hardening.py::test_(the_app_key|without_an_admin|only_the_setup|the_setup_step|server_scripts|an_r2_key)", "^manual:file store versioning on the poc"]
+- feature: "Worker hardening (D-RLS): read-only, no capabilities, no new privileges, the unprivileged user named, /tmp without set-uid files or devices, a process limit, no port and no edge network; the production overlay changes none of it"
+  since: "0.65.0"
+  match: ["^unit:core/tests/test_store_and_worker_hardening.py::test_(the_worker_is|web_is_at_least)", "^manual:worker hardening on the poc"]
+- feature: "Cloudflare production edge (D-EDGE): --production turns Bot Fight Mode on and widens the sign-in rate limit to every code and password page, for the production zone only; the test site's /healthz bypass is made only beside its known Access app"
+  since: "0.65.0"
+  match: ["^unit:core/tests/test_cloudflare_edge.py::test_(production_turns|bot_fight_mode_and|an_unreadable_bot|the_test_sites_healthz|no_bypass_beside)"]
