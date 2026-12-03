@@ -155,3 +155,62 @@ def test_commands_refuse_unless_demo_allowed(world, settings):
         call_command("keep_logins", "export", "--out", "-")
     with pytest.raises(keep_logins.KeepLoginsError):
         keep_logins.import_data({"format": 1, "users": []})
+
+
+# --- Security holds and cool-downs survive a reseed (D-RESEED) ----------------------------
+
+
+def test_security_holds_and_lockouts_are_kept(world):
+    import datetime
+
+    from django.core.cache import cache
+    from django.db import connection
+    from django.utils import timezone
+
+    from accounts.models import AccountRecovery, AuthenticatorHold, PhoneCodeEvent, PhoneSignIn
+
+    admin = world["admin"]
+    now = timezone.now()
+    passkey = Authenticator.objects.get(user=admin, type="webauthn")
+    AuthenticatorHold.objects.create(
+        user=admin,
+        authenticator=passkey,
+        kind="webauthn",
+        active_from=now + datetime.timedelta(hours=20),
+    )
+    PhoneSignIn.objects.create(
+        user=admin, number="+15555550100", usable_from=now + datetime.timedelta(hours=10)
+    )
+    PhoneCodeEvent.objects.create(
+        user=admin, kind=PhoneCodeEvent._meta.get_field("kind").choices[0][0]
+    )
+    AccountRecovery.objects.create(
+        subject=admin,
+        wait_hours=72,
+        lock_hours=48,
+        ready_at=now - datetime.timedelta(hours=2),
+        expires_at=now + datetime.timedelta(days=7),
+        completed_at=now - datetime.timedelta(hours=1),
+    )
+    cache.set("axes-test-lockout", 5, 600)  # a sign-in lockout, as stored
+    cache.set("gone", 1, -1)  # expired: not carried
+
+    data = _moved(keep_logins.export_data())
+    with connection.cursor() as cursor:
+        cursor.execute("DELETE FROM hoa_cache")
+    keep_logins.import_data(data)
+
+    user = User.objects.get(pk=admin.pk + SHIFT)
+    new_passkey = Authenticator.objects.get(user=user, type="webauthn")
+    hold = AuthenticatorHold.objects.unscoped("t").get(authenticator=new_passkey)
+    assert hold.active_from > now  # still held: never lifted by a reseed
+    phone = PhoneSignIn.objects.unscoped("t").get(user=user)
+    assert phone.usable_from > now
+    assert PhoneCodeEvent.objects.unscoped("t").filter(user=user).count() == 1
+    from accounts import recovery
+
+    assert recovery.locked_until(user) is not None
+    assert cache.get("axes-test-lockout") == 5
+    assert cache.get("gone") is None
+    # Nothing personal in the cache copy beyond what the cache itself held.
+    assert all(set(r) == {"key", "value", "expires"} for r in data["cache"])

@@ -12,16 +12,16 @@ import datetime
 
 from django.utils import timezone
 
-from core.policy import SYSTEM
 from core.scoping import system_access
 
 DEMO = "DEMO - replace"
 
 
 def seed() -> str:
+    from community import demo
     from community.models import BoardSeat, Lot
     from community.rules import rule
-    from core import conflicts, features
+    from core import conflicts
     from ledger import anomalies, reserve_minimum
     from ledger import services as ledger
     from operations import services as ops
@@ -33,7 +33,7 @@ def seed() -> str:
         lots = list(Lot.objects.order_by("number"))
     if len(board) < 2 or not lots:
         return "Anomaly demo skipped (needs two board logins)."
-    features.set_feature(anomalies.FEATURE, True, actor=SYSTEM)
+    demo.default_feature(anomalies.FEATURE)  # the board's choice wins (D-RESEED)
     vendor = Vendor.objects.filter(active=True).order_by("id").first()
     category = ExpenseCategory.objects.filter(active=True).order_by("id").first()
     today = timezone.localdate()

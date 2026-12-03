@@ -3,6 +3,7 @@
     python manage.py seed_demo                          # oak_creek, the full demo
     python manage.py seed_demo --dataset fresh_start    # just handed over, no history
     python manage.py seed_demo --list-datasets          # names, one per line
+    python manage.py seed_demo --dataset blank --kept-config   # by a reseed (D-RESEED)
 
 Everything is invented (names end in "(demo)", emails use example.com).
 Refuses unless SEED_DEMO_ALLOWED=true (production settings force it off
@@ -31,12 +32,18 @@ class Command(BaseCommand):
             help=f"Which demo community to create (default {demo.DEFAULT}).",
         )
         parser.add_argument(
+            "--kept-config",
+            action="store_true",
+            help="A reseed kept the configuration (keep_config import): leave the security "
+            "level and setup mode as they are; settings are filled only where unset.",
+        )
+        parser.add_argument(
             "--list-datasets",
             action="store_true",
             help="Print the dataset names, one per line, and stop.",
         )
 
-    def handle(self, *args, dataset, list_datasets, **opts):
+    def handle(self, *args, dataset, list_datasets, kept_config=False, **opts):
         if list_datasets:
             for name in demo.names():
                 self.stdout.write(name)
@@ -46,7 +53,11 @@ class Command(BaseCommand):
         with system_access("seed_demo"):
             if Lot.objects.exists():
                 raise CommandError("Lots already exist; seed_demo only fills an empty register.")
-        result = demo.seed(dataset)
+        if kept_config:
+            with demo.kept_config():
+                result = demo.seed(dataset)
+        else:
+            result = demo.seed(dataset)
         _record(dataset)
         self.stdout.write(self.style.SUCCESS(result.summary))
         if result.logins:

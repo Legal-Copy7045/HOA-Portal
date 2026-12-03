@@ -180,8 +180,21 @@ def _not_configured(source):
     return SimpleFINError("not_configured")
 
 
+DEMO_WORDS = (
+    "This is a demo connection: it never reads a bank. To read a real account, add a bank "
+    "connection and link the account on Bank connections."
+)
+
+
+def _refuse_demo(source) -> None:
+    """A demo dataset's connection never calls a provider (D-RESEED)."""
+    if source is not None and getattr(source, "demo", False):
+        raise BankFeedError(DEMO_WORDS)
+
+
 def _fetch(source, secret, **kw):
     """One read of the connection's provider, as a ``simplefin.Snapshot``."""
+    _refuse_demo(source)
     if source is not None and source.provider == FeedProvider.STRIPE_FA:
         kw.pop("end", None)
         return stripe_fa.fetch(secret, **kw)
@@ -227,6 +240,7 @@ def refresh_accounts(source: FeedConnection | None = None, *, actor, request=Non
     """Ask the connection which accounts it holds (balances only, one request)."""
     require(actor, "bank_feed.connect")
     source = _source(source)
+    _refuse_demo(source)
     url = access_url(source)
     if not url:
         raise _not_configured(source)
@@ -446,6 +460,7 @@ def sync(conn=None, *, actor, request=None, source: FeedConnection | None = None
 
 
 def _sync_one(source: FeedConnection, *, actor, request=None) -> dict:
+    _refuse_demo(source)
     conns = list(mapped(source))
     if not conns:
         raise BankFeedError("No association account is fed by this connection yet.")
@@ -553,7 +568,7 @@ def sync_all() -> int:
     _connections().ensure_first_simplefin()
     done = 0
     since = timezone.now() - datetime.timedelta(hours=RESYNC_HOURS)
-    for source in _connections().live().order_by("id"):
+    for source in _connections().live().filter(demo=False).order_by("id"):
         if not configured(source) or not mapped(source).exists():
             continue
         if _fetches(source).filter(kind=FetchKind.SYNC, ok=True, at__gte=since).exists():

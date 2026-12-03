@@ -37,11 +37,23 @@ AGENT_STALE = datetime.timedelta(minutes=5)
 
 # Reseeding (D53): the word typed to confirm, and what the person is told.
 RESEED_WORD = "RESEED"
-RESEED_CONFIRM_TEXT = (
-    "Everything in the portal is replaced by fictional data. A backup is taken first. "
-    "Real logins (yours and other non-demo logins) are kept. The portal is unavailable "
-    "for about a minute."
+# A reseed keeps the configuration and resets the data (D-RESEED, core/keep_config.py).
+RESEED_KEPT = (
+    "Kept: real logins (yours and other non-demo logins) with their sign-in holds, the "
+    "keys in use on Keys and connections, the Testers list, community and letter settings, "
+    "governing rules, optional features, the security level and setup mode, the books' "
+    "structure (chart of accounts, bank accounts and their funds, categories and coding "
+    "rules) and the server settings (backup schedule, file storage)."
 )
+RESEED_RESET = (
+    "Replaced by fictional data: homes, people, owner accounts and payments (the demo sets "
+    "its own monthly charge), the books' entries and opening balances, requests, ARC, "
+    "violations, votes, meetings, documents and files, and the activity log. Key changes "
+    "and other changes still waiting for the board are dropped (propose them again), and "
+    "bank accounts read from a bank must be linked again on Bank connections."
+)
+RESEED_TIME = "It takes about 10\u201320 minutes; the portal is unavailable meanwhile."
+RESEED_CONFIRM_TEXT = f"{RESEED_RESET} {RESEED_KEPT} A backup is taken first. {RESEED_TIME}"
 
 
 # Restarting the portal (D91): started only from its own confirmation page
@@ -156,9 +168,10 @@ TASKS = [
     TaskSpec(
         Kind.RESEED_DEMO,
         "Reseed with demo data",
-        "Replaces everything in the portal with a fictional demo dataset, after taking a "
-        "backup. Real logins are kept. Only on a demo or test portal; started from "
-        "Settings -> Demo data.",
+        "Replaces the community's data with a fictional demo dataset, after taking a "
+        "backup. Real logins and the configuration (saved keys, Testers, settings) are "
+        "kept. About 10\u201320 minutes; the portal is unavailable meanwhile. Only on a demo "
+        "or test portal; started from Settings -> Demo data.",
         RESEED_CONFIRM_TEXT,
         demo_only=True,
     ),

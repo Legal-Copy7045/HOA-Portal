@@ -20,9 +20,12 @@ def seed() -> SeedResult:
     # Nothing to create: the reseed emptied the database and put the real
     # logins back before this runs. Like a fresh install, it starts in
     # initial setup mode (D112) until the setup wizard is complete.
+    from community import demo
     from core import setup_mode
 
-    setup_mode.start(reason="blank dataset")
+    if not demo.config_kept():  # a reseed keeps the setup mode state (D-RESEED)
+        setup_mode.start(reason="blank dataset")
+    demo.default_chart()  # a chart of accounts unless one was kept (D-RESEED)
     return SeedResult(
         summary=(
             "Blank portal: no homes, owners, board or history; settings at their defaults. "

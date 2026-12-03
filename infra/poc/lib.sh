@@ -386,6 +386,26 @@ reseed_allowed() {
   return 0
 }
 
+# save_private <file> <command...>: the command's output into <file>, readable
+# by its owner only (mode 600) from the first byte (a reseed's kept logins and
+# configuration, D53, D-RESEED). Fails if the command fails or writes nothing.
+save_private() {
+  local out="$1"
+  shift
+  ( umask 077; "$@" >"$out" )
+  chmod 600 "$out"
+  [ -s "$out" ]
+}
+
+# shred_private <file...>: overwrite and remove each file that exists; never fails.
+shred_private() {
+  local f
+  for f in "$@"; do
+    if [ -f "$f" ]; then shred -u "$f" 2>/dev/null || rm -f "$f"; fi
+  done
+  return 0
+}
+
 # --- Restore from a backup (D98) -----------------------------------------------
 
 # backup_stamp_ok <stamp>: backup.sh's folder name (YYYY-MM-DDTHHMMZ), nothing else.

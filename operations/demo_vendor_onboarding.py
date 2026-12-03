@@ -22,8 +22,6 @@ import datetime
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 
-from core.policy import SYSTEM
-
 
 def _fake_pdf(kind: str, vendor_name: str) -> SimpleUploadedFile:
     from core import pdf
@@ -77,13 +75,13 @@ def _answers(name: str, entity: str, coi_expires: datetime.date, **extra) -> dic
 
 def seed(board: list) -> str:
     """Create the demo onboarding states. ``board``: demo board logins."""
-    from core import features
+    from community import demo
     from operations import vendor_crypto
     from operations import vendor_onboarding as vo
 
     if not vendor_crypto.configured() or len(board) < 3:
         return "Vendor onboarding demo skipped (no vendor document key or fewer than 3 board)."
-    features.set_feature(vo.FEATURE, True, actor=SYSTEM)
+    demo.default_feature(vo.FEATURE)  # the board's choice wins (D-RESEED)
     inviter, b2, b3 = board[0], board[1], board[2]
     today = timezone.localdate()
     next_year = today + datetime.timedelta(days=365)
