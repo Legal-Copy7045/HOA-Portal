@@ -228,7 +228,7 @@ def test_former_owner_sees_their_credit_read_only_in_my_history(client, w, books
     _charge(w, 700, "Buyer key", ago(5))  # after the sale: never shown to the seller
     client.force_login(w["owner"])
     page = client.get(reverse("my_history")).content.decode()
-    assert "Balance when you sold" in page and "-$90.00" in page
+    assert "Balance at sale" in page and "-$90.00" in page
     assert "Buyer key" not in page
     assert client.get(reverse("my_account")).status_code == 403  # read-only: My history only
     client.force_login(buyer)

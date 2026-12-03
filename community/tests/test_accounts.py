@@ -339,7 +339,9 @@ def test_my_history_has_running_balance_statement_and_whom_to_ask(client, sold):
     html = client.get(reverse("my_history")).content.decode()
     assert '<th class="num">Balance</th>' in html and "$12.00" in html
     assert reverse("my_history_statement_pdf", args=[0]) in html
-    assert "Questions about this balance?" in html and "treasurer@example.org" in html
+    # No phone number on the page (owner 2026-12-03): Ask the board instead.
+    assert "Questions about this balance?" in html and "treasurer@example.org" not in html
+    assert "555-0100" not in html and 'data-testid="ask-about-past-account"' in html
     assert "PO Box 12" in html
     # Read-only: contact details only, no form and no links into current pages.
     section = html[html.index('data-testid="balance-questions"') :]

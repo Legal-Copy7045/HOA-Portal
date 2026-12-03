@@ -144,6 +144,7 @@ def pdf(*, lot, account, name: str, period: Period, clipped_from: Period | None 
         statement=statement(lot.pk, account.pk, period),
         totals=True,
         note=note,
+        portal=True,
     )
 
 

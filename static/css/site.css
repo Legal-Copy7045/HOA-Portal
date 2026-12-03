@@ -406,6 +406,12 @@ details:not(.panel) > summary { cursor: pointer; color: var(--green-700); font-w
 .card-head .balance { text-align: right; }
 .balance.is-due .amount-big { color: var(--warning); }
 .balance.is-clear .amount-big { color: var(--green-700); }
+/* 0.67.0: a former owner's three balances (WD-HOME-015) and the "Why?" under a plain charge line (WP-HOME-003). */
+.history-balances { margin: 0; display: grid; gap: .15rem; }
+.history-balances > div { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+.history-balances dd { margin: 0; font-variant-numeric: tabular-nums; }
+details.why { margin-top: .15rem; }
+details.why > summary { cursor: pointer; color: var(--muted, inherit); }
 details.row-menu > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .3rem .8rem; border: 1px solid var(--danger-line); border-radius: 8px; background: var(--surface); color: var(--danger); font-weight: 600; font-size: .9rem; }
 details.row-menu > summary:hover { background: var(--danger-bg); border-color: var(--danger); }
 details.row-menu summary::-webkit-details-marker { display: none; }

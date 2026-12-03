@@ -78,22 +78,7 @@ def home(request):
     # with one side or on the combined dashboard; My items' own numbers.
     side = dash["variant"] if dash.get("parts") and dash["variant"] != "combined" else "all"
     dash["head"] = (dash.get("need") or {}).get(side)
-    # A former owner's dashboard says how to reach the association (0.55.0
-    # walkthrough WT-035: no next step). The sign-in help contact is the
-    # association's own public contact, else the letters' contact line.
-    contact = ""
-    if (
-        policy.can(request.user, "history.view_own")
-        and not dash.get("owner")
-        and not dash.get("staff")
-    ):
-        from community.models import CommunityProfile
-
-        profile = CommunityProfile.get()
-        contact = profile.signin_help_contact or profile.letter_contact
-    return render(
-        request, "home.html", {"dash": dash, "greeting": greeting, "association_contact": contact}
-    )
+    return render(request, "home.html", {"dash": dash, "greeting": greeting})
 
 
 def _update_status():

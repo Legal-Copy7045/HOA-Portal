@@ -60,6 +60,11 @@ class Item:
     # For "owe": the home's lot id, so the dashboard's balance card finds its
     # own home's item exactly (review BUG-003: never by address text).
     lot_id: int | None = None
+    # For "owe" when it cannot be paid online here (0.67.0, WD-HOME-001): how
+    # to pay instead, in one plain sentence ("Mail a check to ..."), and the
+    # payment slips to send with it ("" when checks are not accepted).
+    pay_note: str = ""
+    slips_url: str = ""
 
     def __post_init__(self):
         if not self.nav:
@@ -1964,14 +1969,19 @@ def _balance_items(user, roles) -> list[Item]:
     """A balance due on one of my accounts, with the amount and since when.
     The date is My account's (open items: the oldest charge still open on
     the account, BUG-006) and the button's amount is what the payment page
-    quotes for it (BUG-008)."""
+    quotes for it (BUG-008). Only for someone who pays the account (an owner
+    or authorized contact): a view-only contact is not asked to pay
+    (WD-HOME-012); the dashboard shows them the balance for information.
+    Where online payment is not available the step says how to pay by check
+    instead (WD-HOME-001)."""
     from community.models import Lot
     from core.money import format_cents
     from ledger.services import amount_due, owner_statement
 
     out = []
     payable = _payable_online(user)
-    for lot in Lot.objects.for_user(user).filter(pk__in=roles.account_lot_ids).order_by("number"):
+    payers = payer_lot_ids(user, roles)
+    for lot in Lot.objects.for_user(user).filter(pk__in=payers).order_by("number"):
         since = roles.lot_since.get(lot.pk)
         statement = owner_statement(lot.pk, since)
         if statement.balance <= 0:
@@ -1981,7 +1991,12 @@ def _balance_items(user, roles) -> list[Item]:
         # since it (review BUG-005).
         upcoming = oldest is not None and oldest > timezone.localdate()
         when = f" · due {'by' if upcoming else 'since'} {short_date(oldest)}" if oldest else ""
-        label, url = _pay_shortcut(user, lot) if lot.pk in payable else ("", "")
+        offline = {}
+        if lot.pk in payable:
+            label, url = _pay_shortcut(user, lot)
+        else:
+            offline = offline_payment(lot)
+            label, url = offline["label"], offline["url"]
         out.append(
             Item(
                 "My home",
@@ -1997,9 +2012,53 @@ def _balance_items(user, roles) -> list[Item]:
                 kind="owe",
                 pay_url=_pay_panel_url(lot) if lot.pk in payable else "",
                 lot_id=lot.pk,
+                pay_note=offline.get("note", ""),
+                slips_url=offline.get("slips_url", ""),
             )
         )
     return out
+
+
+def payer_lot_ids(user, roles=None) -> frozenset[int]:
+    """The account lots this person pays (owners on the deed and authorized
+    contacts, ``payments.pay``), online or not: never a view-only contact's
+    lot. Presentation only (who is asked to pay); paying online itself is
+    checked by ``payments.checkout.require_can_pay``."""
+    if not policy.can(user, "payments.pay"):
+        return frozenset()
+    roles = roles or policy.roles_for(user)
+    return (roles.owned_lot_ids | roles.authorized_lot_ids) & roles.account_lot_ids
+
+
+def offline_payment(lot) -> dict:
+    """How to pay this home's balance while online payment is not available
+    (off, not set up, or not for this login): by check to the mailing address
+    in Community settings, with the payment slips; else ask the board. Never
+    "takes about 3 minutes" (WD-HOME-001, WP-HOME-001)."""
+    from community.models import CommunityProfile
+    from payments.services import checks_accepted
+
+    how = reverse("my_account") + f"#how-to-pay-{lot.pk}"
+    if not checks_accepted():
+        return {
+            "label": "Ask how to pay",
+            "url": reverse("ask_board") + "?about=billing",
+            "note": "Online payment is not available. Ask the board how to pay.",
+            "slips_url": "",
+        }
+    profile = CommunityProfile.get()
+    remit = ", ".join(line.strip() for line in profile.remit_to.splitlines() if line.strip())
+    payee = profile.legal_name.strip()
+    if remit:
+        note = "Pay by check" + (f" to {payee}" if payee else "") + f", mailed to {remit}."
+    else:
+        note = "Pay by check. My account says where to send it."
+    return {
+        "label": "Pay by check",
+        "url": how,
+        "note": note,
+        "slips_url": reverse("my_payment_slips", args=[lot.pk]),
+    }
 
 
 def _pay_panel_url(lot) -> str:

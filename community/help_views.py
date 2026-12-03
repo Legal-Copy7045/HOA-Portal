@@ -229,12 +229,23 @@ def ask_board(request):
         from community.services import board_members_public
 
         board = board_members_public(actor=user)
+    former = policy.FORMER_OWNER in roles.groups
+    mail_to = []
+    if former:
+        # Former owners write to the association's mailing address (no phone
+        # number on any page, owner 2026-12-03).
+        from community.models import CommunityProfile
+
+        profile = CommunityProfile.get()
+        mail_to = [profile.legal_name.strip()] if profile.legal_name.strip() else []
+        mail_to += [line.strip() for line in profile.remit_to.splitlines() if line.strip()]
     return render(
         request,
         "community/ask_board.html",
         {
             "view_only": policy.VIEW_ONLY in roles.groups,
-            "former": policy.FORMER_OWNER in roles.groups,
+            "former": former,
+            "mail_to": mail_to,
             "staff": staff,
             "board": board,
             "help_on": helpdocs.enabled(request) and policy.can(user, "help.view"),

@@ -1289,6 +1289,16 @@ def owner_open_charges(charges) -> list:
     (board pages keep the reference)."""
     import dataclasses
 
+    from ledger import owner_words
+
+    # Late interest and late fees in plain words (0.67.0, WP-HOME-003).
+    plain = owner_words.plain([c.entry for c in charges])
+    charges = [
+        dataclasses.replace(c, title=plain[c.entry.pk][0], why=plain[c.entry.pk][1])
+        if c.entry.pk in plain
+        else c
+        for c in charges
+    ]
     pays = [p for c in charges for p in c.payments]
     if not pays:
         return list(charges)
@@ -1450,6 +1460,9 @@ class StatementRow:
     charge_cents: int
     payment_cents: int
     balance_cents: int
+    # The posted words behind plain ones (0.67.0, WP-HOME-003): an interest
+    # or late fee line's calculation and citation, shown under "Why?".
+    why: str = ""
 
 
 def statement_rows(statement: OwnerStatement) -> list[StatementRow]:
@@ -1459,11 +1472,14 @@ def statement_rows(statement: OwnerStatement) -> list[StatementRow]:
     rows = []
     if statement.brought_forward:
         rows.append(StatementRow(None, "Balance brought forward", 0, 0, running))
-    notes = moved_notes(statement.entries)
+    from ledger import owner_words
+
+    notes = owner_moved_notes(statement.entries)
     words = owner_entry_text(statement.entries)
+    plain = owner_words.plain(statement.entries)
     for e in statement.entries:
         running += e.amount_cents
-        text = words.get(e.pk, e.description)
+        text, why = plain.get(e.pk, (words.get(e.pk, e.description), ""))
         rows.append(
             StatementRow(
                 e.posted_on,
@@ -1471,9 +1487,22 @@ def statement_rows(statement: OwnerStatement) -> list[StatementRow]:
                 max(e.amount_cents, 0),
                 max(-e.amount_cents, 0),
                 running,
+                why,
             )
         )
     return rows
+
+
+def owner_moved_notes(entries) -> dict[int, str]:
+    """``moved_notes`` as owners read them (0.67.0, WP-HOME-024): "moved to
+    this account on Dec 3", never the other account's internal number."""
+    from core.dates import short_date
+
+    return {
+        e.pk: f"moved to this account on {short_date(e.created_at)}"
+        for e in entries
+        if getattr(e, "moved_from_id", None)
+    }
 
 
 @internal("ledger service")

@@ -1,0 +1,26 @@
+# 0.67.0 walkthrough fixes: money and paying (owner decisions 2026-12-03).
+# `match` runs over "<stage>:<check>".
+- feature: "Dashboard pay step tells the truth: with online payment not available it says Pay by check with the mailing address and the payment slip, never 'takes about 3 minutes'; checks not accepted asks the board; online payment keeps Pay now (WD-HOME-001, WP-HOME-001)"
+  since: "0.67"
+  match: ["^unit:core/tests/test_dashboard_pay_067.py::test_(offline_pay_step|offline_with_checks|online_payment_keeps)", "^manual:dashboard pay by check when online payment is off"]
+- feature: "View-only contacts read 'Balance on this home (for your information)' with no Pay button and no You owe step; authorized contacts are still asked to pay; another home's balance never reaches the card (WD-HOME-012, WP-HOME-011)"
+  since: "0.67"
+  match: ["^unit:core/tests/test_dashboard_pay_067.py::test_(view_only_contact|authorized_contact|another_homes_balance|payer_lot_ids)"]
+- feature: "The amount owed has one route on the homeowner dashboard: no See my balance button and no second See my account beside the pay step (WP-HOME-004)"
+  since: "0.67"
+  match: ["^unit:core/tests/test_dashboard_pay_067.py::test_offline_pay_step", "^unit:core/tests/test_dashboard_plain.py::test_owner_home_reads_balance_then"]
+- feature: "My account: amount due, PDF buttons and How to pay first, then open charges; the statement newest first with the last three months open and the rest behind Show full year (WD-HOME-002, WP-HOME-002)"
+  since: "0.67"
+  match: ["^unit:ledger/tests/test_money_067.py::test_(my_account_puts_how_to_pay|statement_is_newest_first|statement_parts_split)", "^manual:my account on a phone puts how to pay first"]
+- feature: "Late interest and late fee lines in plain words ('Late interest on the Oct 4 charge') with the posted calculation and Declaration citation under Why?; statement lines say 'moved to this account' without another account's number (WP-HOME-003, WP-HOME-024)"
+  since: "0.67"
+  match: ["^unit:ledger/tests/test_money_067.py::test_(interest_and_late_fee|plain_words_name)", "^unit:ledger/tests/test_fixres_moves.py::test_moves_give_the_board"]
+- feature: "Former owner My history: Balance at sale, Later changes and Balance now as three labelled lines, later entries on the old account explained in words, a true subtitle, Ask the board instead of a phone number (WD-HOME-015, WP-HOME-024, WD-HOME-016, WP-HOME-016)"
+  since: "0.67"
+  match: ["^unit:ledger/tests/test_money_067.py::test_former_owner_(history_has_three|dashboard_and_ask_board)", "^unit:community/tests/test_accounts.py::test_my_history_has_running_balance"]
+- feature: "No phone number on portal pages and portal statement PDFs: questions go to Ask the board; the copy printed for the post keeps the board's contact line (owner 2026-12-03)"
+  since: "0.67"
+  match: ["^unit:ledger/tests/test_money_067.py::test_(portal_statement_pdfs|former_owner_dashboard_and_ask_board)", "^unit:core/tests/test_dashboard_plain.py::test_no_contact_line"]
+- feature: "Budget and money reads one set of figures: when the budget table fills months from the portal ledger, the operating surplus, In plain words and the spending bars use the table's figures; bar labels drop a trailing note or end on a whole word (WD-HOME-022, WP-HOME-017)"
+  since: "0.67"
+  match: ["^unit:ledger/tests/test_money_067.py::test_(money_part_reads|money_part_unchanged|chart_labels_fit)", "^manual:budget and money figures agree"]

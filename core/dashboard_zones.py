@@ -547,11 +547,14 @@ def _as_step(row: WeekRow, today: datetime.date, ticks) -> None:
         amount, _sep, home = item.title.partition(" due for ")
         row.title, row.detail = f"Pay {amount}", home
         row.words = due_words(item.due, today, owe=True)
-        # WP-014: straight to the Make a payment panel when it can be paid online.
-        url = item.pay_url or item.action_url
-        # "Pay" straight to the payment panel when it can be paid online
-        # (owner, 2026-12-02); "See account" only when it cannot.
-        row.label, row.url = ("Pay", url) if url else ("See account", item.url)
+        # WP-014: "Pay" straight to the Make a payment panel when it can be
+        # paid online (owner, 2026-12-02); else how to pay instead, "Pay by
+        # check" (0.67.0, WD-HOME-001), never a promise it cannot keep.
+        if item.pay_url:
+            row.label, row.url = "Pay", item.pay_url
+        else:
+            row.label = item.action_label or "See account"
+            row.url = item.action_url or item.url
         _tag(row)
         return
     row.title, row.detail = item.title, item.detail
@@ -1055,16 +1058,33 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
     online (never a view-only contact) and only while online payments are on.
     ``homes`` are ``your_homes`` (scoped)."""
     from core.money import format_cents
+    from core.my_items import payer_lot_ids
+    from ledger.services import amount_due
 
     today = today or timezone.localdate()
     owe = [i for i in items if i.kind == "owe"]
+    payers = payer_lot_ids(user)
+    # Account lots this person only looks at (view-only contacts).
+    looks = policy.roles_for(user).account_lot_ids - payers
     out = []
     for h in homes:
         lot, balance = h["lot"], h["balance"]
         due = next((i for i in owe if i.lot_id == lot.pk), None)
         nxt = h.get("next")
         line = ""
-        if balance > 0:
+        # The step under the card ("For you to do") carries the one pay
+        # button (0.67.0, WP-HOME-004: the amount owed has one route).
+        step = due is not None
+        if balance > 0 and lot.pk in looks:
+            # A view-only contact (WD-HOME-012): the balance for information,
+            # never "You owe" or a Pay button; the owners pay it.
+            headline = f"Balance on this home (for your information): {format_cents(balance)}."
+            when = amount_due(lot.pk).due_on
+            if when:
+                line = f"It {'was' if when < today else 'is'} due {_long_date(when, today)}."
+            line += (" " if line else "") + "The owners pay it."
+            tone, url = "info", ""
+        elif balance > 0:
             headline = f"You owe {format_cents(balance)}."
             when = due.due if due and due.due else None
             if when and when < today:
@@ -1072,6 +1092,14 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
             elif when:
                 line = f"It is due {_long_date(when, today)}."
             tone, url = "warning", h.get("pay_now")
+            if not url and due is not None:
+                # Online payment not available (WD-HOME-001): say so plainly;
+                # how to pay is on the step below.
+                line += (" " if line else "") + (
+                    "Online payment isn't available, so pay by check."
+                    if due.action_label == "Pay by check"
+                    else "Online payment isn't available."
+                )
         else:
             headline = (
                 f"{format_cents(-balance)} credit"
@@ -1079,6 +1107,7 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
                 else f"{format_cents(0)}: nothing due."
             )
             tone, url = "success", h.get("pay_ahead")
+            step = False
         if nxt is not None:
             line += (" " if line else "") + (
                 f"Your next payment is {format_cents(nxt.amount_cents)}"
@@ -1103,7 +1132,9 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
                 "tone": tone,
                 "pay_url": url or "",
                 "pay_label": "Pay now",
-                "account_url": reverse("my_account"),
+                # No second route to My account beside the step's button.
+                "account_url": "" if step else reverse("my_account"),
+                "account_label": "See the account" if lot.pk in looks else "See my account",
                 "requests": requests,
                 "requests_url": reverse("requests") + "?mine=1" if requests else "",
             }
@@ -1134,13 +1165,20 @@ def owner_banner(steps: Week, *, today: datetime.date | None = None) -> dict | N
             when = f"{word} {item.due:%A}, {_long_date(item.due, today)}."
     minutes = item_guide.minutes_words(estimate(item))
     label = {"Vote": "Vote now", "Pay": "Pay now"}.get(r.label, r.label)
+    takes = f"It takes {minutes[0].lower()}{minutes[1:]}."
+    offline = item.kind == "owe" and not item.pay_url
+    if offline:
+        # Not payable online here (0.67.0, WD-HOME-001): how to pay by check
+        # instead of how long an online payment takes.
+        takes = getattr(item, "pay_note", "") or ""
     return {
         "title": r.title,
         # Money owed names its home (an owner of two homes sees which).
         "detail": r.detail if item.kind == "owe" else "",
         "when": when,
-        "takes": f"It takes {minutes[0].lower()}{minutes[1:]}.",
-        "minutes": minutes,
+        "takes": takes,
+        "minutes": "" if offline else minutes,
+        "slips_url": getattr(item, "slips_url", "") if offline else "",
         "label": label,
         "url": r.url,
         # The step it shows, so the rows under it list only the rest

@@ -93,7 +93,9 @@ def test_every_figure_of_both_old_pages_is_on_the_one_page(client, w, query):
     # Where our money stands: tiles, the operating result's working, the
     # spending by category with fund subtotals, the reserve over time and
     # the year-by-year table.
-    ctx = insights.owner_view(fiscal_year=fy)
+    # The money part reads the budget table's figures where the table
+    # filled months from the portal ledger (0.67.0, WD-HOME-022).
+    ctx = insights.align_with_progress(insights.owner_view(fiscal_year=fy), progress)
     assert 'data-testid="money-part"' in page and 'id="money"' in page
     assert _money(ctx["funds"].operating) in page and _money(ctx["funds"].reserve) in page
     working = ctx["working"]
