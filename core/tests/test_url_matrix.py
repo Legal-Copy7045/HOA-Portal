@@ -973,6 +973,7 @@ def build_world():
             "vendor_onboarding",
             "vendor_reviews",  # D140
             "paper_invitations",  # 0.55
+            "inbox",  # association inbox, 0.70.0
         ):
             FeatureSetting.objects.create(key=key, enabled=True)
         lot_a, lot_b = (
