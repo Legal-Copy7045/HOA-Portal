@@ -406,6 +406,12 @@ details:not(.panel) > summary { cursor: pointer; color: var(--green-700); font-w
 .card-head .balance { text-align: right; }
 .balance.is-due .amount-big { color: var(--warning); }
 .balance.is-clear .amount-big { color: var(--green-700); }
+/* 0.67.0: a former owner's three balances (WD-HOME-015) and the "Why?" under a plain charge line (WP-HOME-003). */
+.history-balances { margin: 0; display: grid; gap: .15rem; }
+.history-balances > div { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+.history-balances dd { margin: 0; font-variant-numeric: tabular-nums; }
+details.why { margin-top: .15rem; }
+details.why > summary { cursor: pointer; color: var(--muted, inherit); }
 details.row-menu > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .3rem .8rem; border: 1px solid var(--danger-line); border-radius: 8px; background: var(--surface); color: var(--danger); font-weight: 600; font-size: .9rem; }
 details.row-menu > summary:hover { background: var(--danger-bg); border-color: var(--danger); }
 details.row-menu summary::-webkit-details-marker { display: none; }
@@ -2024,3 +2030,32 @@ details.rollout-recipients { margin-top: .75rem; }
   .setup-review-sections > .setup-review + .setup-review { break-before: auto; }
   .setup-review-head .btn { display: none !important; }
 }
+/* ---------- Phone layout fixes (walkthrough 0.66.1: WP-HOME-018, WP-BOARD-001/-002/-019/-027, WP-HOME-015) ----------
+   A list row whose text sits beside a badge or buttons: on a phone the text
+   keeps at least 12rem (or the whole row) and whatever does not fit beside it
+   goes to the next line, so the text is never squeezed to a word or a letter
+   per line (the neighbor acknowledgments and the sign-in reset card). */
+@media (max-width: 640px) {
+  .list > li:has(> .grow) { flex-wrap: wrap; row-gap: .4rem; }
+  .list > li > .grow { min-width: min(12rem, 100%); overflow-wrap: anywhere; }
+  .list > li > .status, .list > li > .badge { white-space: normal; max-width: 100%; }
+  .list > li > .row-actions { flex: 1 1 100%; }
+}
+.row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.row-actions > form { margin: 0; }
+/* Neighbor acknowledgments (WD-HOME-027): name and address, then the outcome
+   badge with its date and how it came in on one short line, then who signed. */
+.signoff-rows .title { overflow-wrap: anywhere; }
+.signoff-outcome { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; margin: .2rem 0 .1rem; }
+.signoff-outcome .status { white-space: normal; }
+/* Small text controls are 44 px tap targets on a phone wherever they sit (Dismiss,
+   See all steps, the open-requests line); explained finance words grow their tap
+   area with padding that a negative margin takes back, so the text and the line
+   spacing stay as they are and the hover tint covers only the word. */
+@media (max-width: 640px) {
+  .step-links a, .step-links button.link, .need-text .step-links button.link, a.owner-balance-line {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+  a.owner-balance-line { align-self: flex-start; justify-content: flex-start; }
+  .explain-term { display: inline-block; padding: 10px 3px; margin: -10px -3px; min-width: 40px; background-clip: content-box; }
+}
+/* ---------- end phone layout fixes ---------- */

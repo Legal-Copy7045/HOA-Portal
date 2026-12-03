@@ -6,6 +6,31 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.67.0 — 2026-12-03
+
+Fixes from the fresh-eyes walkthrough of 0.66.1: money, phone layout, who can vote and counts, and the board's own pages.
+
+### Changed
+- Paying: the dashboard's pay card says "pay by check" when online payment is off, with the payee, mailing address and payment slip; view-only contacts see a home's balance for their information with no Pay button; the amount owed shows once.
+- My account puts the amount due and how to pay first; the statement lists the newest line first and shows about three months, with the rest behind Show full year; interest and late fee lines read "Late interest on the <date> charge" with a Why? link.
+- A former owner's history shows its balance in three plain lines and offers "Ask about my past account".
+- No page shows a phone number to call; questions go through the portal.
+- Budget and money: the tiles, the plain-words sentences and the spending bars give the same figures as the budget table.
+- Votes and elections: contacts and others who can see a vote but not cast it are told so in a sentence, are not told to vote, and those votes are not counted in what waits for them. Who may vote is unchanged.
+- "Waiting for you" means one thing: the menu badge, the dashboard and My items agree for every role. The committee member's switch names its two sides with their own counts.
+- Month close: when the books aren't set up, one "Set up the books first" banner replaces the list of checks that cannot run; late fees read as one summary with Post all and a fold for each home.
+- When the server's update agent is silent, Server tasks, Back up now and the disaster recovery test say why their buttons are off and offer the one fix that fits; the dashboard's failing checks each give one sentence and one button.
+- Security level and Keys and connections speak plain words: internal code names and decision numbers are gone from every page, the email method in use has one status, and "Confirm it's you" pages name the change being confirmed.
+- A meeting's page keeps the mode a board member arrived in.
+
+### Fixed
+- Phone: neighbor acknowledgment cards and the sign-in reset card no longer squeeze to one word or letter per line (every list row on a phone keeps room for its text); Record payments' buttons sit under the last check instead of covering it, and the amount fields say "Amount"; Dismiss, See all steps and the dotted finance words are at least 40 px to tap.
+- Decisions waiting for you: the page title no longer carries a stray copy of a section; "identity checked: in person".
+- Security review (0.67.0): a late interest line names its charges by today's grace period only when that rule has not changed since the line was posted, otherwise it reads "Late interest on overdue charges" with the posted calculation under Why? (BUG-001); only the newest interest lines are worked out on each page, so a long history stays fast (BUG-002); the reserve transfer stays out of the operating expenses' subtotal on Budget and money (BUG-003).
+
+### Development
+- `scripts/dev_cleanup.py` removes old worktrees and test databases after each release (owner, 2026-12-03), so the build machine's disk and Postgres recovery stay small. It drops only plainly named local databases (EXP-001), saves uncommitted work as binary-safe patches that never overwrite each other, and leaves any worktree changed in the last half hour alone (BUG-004).
+
 ## 0.66.1 — 2026-12-03
 
 ### Fixed

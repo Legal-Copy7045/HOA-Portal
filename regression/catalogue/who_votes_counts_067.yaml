@@ -1,0 +1,14 @@
+# Who can vote, and counts that agree (walkthrough 0.66.1: WD-HOME-009, WP-HOME-019, WD-HOME-003,
+# WD-BOARD-001, WP-BOARD-005, WD-HOME-017, WP-HOME-014). `match` runs over "<stage>:<check>".
+- feature: "Account and view-only contacts reading an open formal vote or an election are told 'Only the owners on the deed vote on this. You can read it but not vote.', get no 'Next: Owners: vote' line and no ballot; owners, the board and the manager keep the line (and owners the ballot); who may vote is unchanged; their Votes and surveys list marks those rows 'Only owners vote: you can read it' and never counts them as waiting"
+  since: "0.67.0"
+  match: ["^unit:governance/tests/test_b067_who_votes.py::test_(contacts_read|owners_and_the_board_keep|the_manager_follows|who_may_vote_is_unchanged|formal_votes_are_never_waiting)", "^manual:a contact reads a formal vote and an election"]
+- feature: "One 'waiting for you' for votes: the Votes and surveys badge, the dashboard's row 'Votes and surveys: N waiting for you' and the Votes and surveys page's 'N of the open ones are waiting for you' (each such row says Waiting for your ballot or answer) are one number; 'Open N' stays the count of everything open"
+  since: "0.67.0"
+  match: ["^unit:governance/tests/test_b067_who_votes.py::test_owner_counts_agree"]
+- feature: "Each mode counts only its own items: for board and staff who switch, the menu's My items badge (and every menu entry's count) is the current mode's side, the same as its switch segment and its dashboard zone; the zone's 'See all N' / 'All N in My items' opens My items for that side with the same total; My items offers '<Board|Committee|Staff> work (N)', 'Your home (N)' and 'Both (N)'; a manager with no home keeps one list and one number; owners' and contacts' 'For you to do' counts every item"
+  since: "0.67.0"
+  match: ["^unit:core/tests/test_b067_waiting_counts.py::test_(board_member_every_count|my_items_offers|switching_on_a_one_sided|manager_with_no_home|owner_and_contact_dashboard|the_mode_never_changes)", "^manual:counts agree for a board member and a committee member"]
+- feature: "An ARC committee member's switch reads 'Committee work N / My home N' (Committee Mode); board and staff keep 'Board' or 'Staff' / 'Owner'"
+  since: "0.67.0"
+  match: ["^unit:core/tests/test_b067_waiting_counts.py::test_(committee_member_switch|board_and_staff_labels)"]

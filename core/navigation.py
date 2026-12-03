@@ -1174,6 +1174,20 @@ EQUIVALENT_PAGES = {
 }
 
 
+COMMITTEE = "Committee"
+
+
+def mode_name(groups: frozenset[str]) -> str:
+    """The name of the work mode (D116): "Board" for a board member,
+    "Committee" for an ARC reviewer who is neither on the board nor staff (an
+    owner volunteer: work_label "ARC"; b067, WD-HOME-017), "Staff" otherwise."""
+    if policy.BOARD in groups:
+        return "Board"
+    if work_label(groups) == "ARC":
+        return COMMITTEE
+    return "Staff"
+
+
 def has_modes(groups: frozenset[str]) -> bool:
     """People with a board or staff role (board, manager, ARC reviewer,
     auditor, sysadmin) are drawn in a mode; owners and committee members never."""
@@ -1231,6 +1245,11 @@ def side_of(name: str, get, path: str, own: bool | None) -> str | None:
     when the view did not say."""
     if not name:
         return None
+    if name == "my_items":
+        # My items for one side (b067: a dashboard zone's "See all N") is drawn
+        # in that side's mode; without ?side= it is shared.
+        asked = get("side")
+        return asked if asked in (BOARD_MODE, HOME_MODE) else None
     board, home = _side_tables()
     key = _page_key(name, get)
     if key in board:
@@ -1244,6 +1263,8 @@ def side_of(name: str, get, path: str, own: bool | None) -> str | None:
     # the viewer's own matter is the homeowner's page, someone else's matter
     # is opened acting for the association. Without the view's word the
     # remembered mode applies.
+    if name in NEUTRAL_PAGES:
+        return None  # keeps the remembered mode (WD-BOARD-022)
     under = BOARD_MODE if name in BOARD_ONLY_PAGES else _hangs_under(path)
     if own is True and under:
         return HOME_MODE
@@ -1264,6 +1285,10 @@ def page_side(request) -> str | None:
 # Detail pages under these list pages stay neutral: a vote, an election or a
 # survey is cast and read in Homeowner Mode and managed in Board Mode (D116).
 NEUTRAL_PREFIXES = ("votes", "elections", "surveys")
+# A meeting's page and its packet are read by owners and run by the board:
+# they keep the mode the person arrived in, so a board member coming from the
+# board's pages stays in Board Mode (WD-BOARD-022, 0.67.0).
+NEUTRAL_PAGES = frozenset({"meeting_detail", "meeting_packet"})
 # Board pages reached from My items and the dashboard rather than the menu.
 BOARD_ONLY_PAGES = frozenset({"approvals", "decisions", "vendor_review_vendor_edit"})
 
@@ -1449,6 +1474,8 @@ def switch_target(request, mode: str, next_url: str, drawn_side: str = "") -> st
             side = None
     if side is None or side == mode:
         return next_url
+    if name == "my_items":
+        return f"{reverse('my_items')}?side={mode}"  # the other side's list (b067)
     equivalent = EQUIVALENT_PAGES.get(name, {}).get(mode)
     if equivalent:
         return reverse(equivalent)
@@ -1532,7 +1559,7 @@ def build(request) -> dict:
     staff = bool(roles.groups & STAFF_GROUPS)
     mode = current_mode(request, roles.groups)
     toggle = has_toggle(roles.groups)
-    label = "Board" if policy.BOARD in roles.groups else "Staff"
+    label = mode_name(roles.groups)
     mode_info = None
     if toggle:
         # Homeowner Mode draws what an owner sees; Board Mode the work sections
@@ -1546,6 +1573,11 @@ def build(request) -> dict:
             "toggle": True,
             "current": mode,
             "board_label": label,
+            # The words on the switch (b067, WD-HOME-017/WP-HOME-014): "Board"
+            # or "Staff" / "Owner" (owner 2026-11-30); an ARC committee member
+            # reads "Committee work" / "My home", each count beside its words.
+            "board_words": f"{label} work" if label == COMMITTEE else label,
+            "home_words": "My home" if label == COMMITTEE else "Owner",
             # One definition of "waiting" (WD-003, WP-001): the items in My
             # items that need this person, split by side (my_items.side_stats).
             # The two segments add up to My items' count; the dashboard's

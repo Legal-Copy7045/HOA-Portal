@@ -17,21 +17,64 @@ from __future__ import annotations
 
 from django.urls import Resolver404, resolve, reverse
 
-# URL name -> (what the person is about to do, where Cancel goes).
-PURPOSES: dict[str, tuple[str, str]] = {
-    "backup_restore": ("restore from a backup", "server_tasks"),
-    "file_store": ("remove the local copies of files", "server_tasks"),
-    "recovery_kit": ("make a recovery kit", "server_tasks"),
-    "recovery_kit_download": ("download the recovery kit", "server_tasks"),
-    "recovery_kit_restore": ("restore from the recovery kit", "server_tasks"),
-    "server_secret": ("change a server secret", "server_tasks"),
-    "host_task_detail": ("answer a server task", "server_tasks"),
+# URL name -> (what the person is about to do, where Cancel goes, what
+# happens next: WD-BOARD, 0.67.0 "Confirm it's you" names the change and the
+# next step on its first line).
+PURPOSES: dict[str, tuple[str, str, str]] = {
+    "backup_restore": (
+        "restore from a backup",
+        "server_tasks",
+        "Next you choose the backup and type RESTORE; nothing is restored before that.",
+    ),
+    "file_store": (
+        "remove the local copies of files",
+        "server_tasks",
+        "Next the page says what is removed and you confirm; nothing is removed until you "
+        "confirm and any approval it needs is given.",
+    ),
+    "recovery_kit": (
+        "make a recovery kit",
+        "server_tasks",
+        "Next the page makes the kit for you to download once and keep in the password manager.",
+    ),
+    "recovery_kit_download": (
+        "download the recovery kit",
+        "server_tasks",
+        "Next the download starts; keep the file in the password manager.",
+    ),
+    "recovery_kit_restore": (
+        "restore from the recovery kit",
+        "server_tasks",
+        "Next you choose the kit file; nothing changes before you confirm.",
+    ),
+    "server_secret": (
+        "change a server secret",
+        "server_tasks",
+        "Next the page says what the change does and you type a word to confirm it. Nothing "
+        "changes until you confirm there and any approval it needs is given.",
+    ),
+    "host_task_detail": (
+        "answer a server task",
+        "server_tasks",
+        "Next the task opens again where you left it.",
+    ),
 }
 
 
+def _server_secret_task(kwargs: dict) -> str:
+    """The named change of a server secret's page ("rotate the database
+    passwords"), from the fixed table of guarded tasks, never the address."""
+    from core.guarded_tasks import GUARDED
+
+    spec = GUARDED.get(kwargs.get("kind") or "")
+    if spec is None:
+        return ""
+    return spec.label[:1].lower() + spec.label[1:]
+
+
 def for_next(next_url: str | None) -> dict | None:
-    """{"task": ..., "cancel_url": ...} for a ``next`` address of a page in
-    the table, else None (allauth's own page wording stays)."""
+    """{"task", "title", "then", "cancel_url"} for a ``next`` address of a page
+    in the table, else None (allauth's own page wording stays)."""
     if not next_url or not next_url.startswith("/") or next_url.startswith("//"):
         return None
     path = next_url.split("?", 1)[0].split("#", 1)[0]
@@ -42,5 +85,12 @@ def for_next(next_url: str | None) -> dict | None:
     found = PURPOSES.get(match.url_name or "")
     if found is None:
         return None
-    task, cancel = found
-    return {"task": task, "cancel_url": reverse(cancel)}
+    task, cancel, then = found
+    if match.url_name == "server_secret":
+        task = _server_secret_task(match.kwargs) or task
+    return {
+        "task": task,
+        "title": task[:1].upper() + task[1:],
+        "then": then,
+        "cancel_url": reverse(cancel),
+    }

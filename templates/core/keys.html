@@ -4,20 +4,22 @@
 {% block content %}
   <div class="crumbs"><a href="{% url 'system_status' %}">System status</a> / Keys and connections</div>
   <div class="page-head"><div><h1>Keys and connections</h1>
-    <p class="subtitle">Whether each service the portal uses is set up. Open one to see who set it and when, test it or change it (decision D93).</p></div></div>
+    <p class="subtitle">Whether each service the portal uses is set up. Open one to see who set it and when, test it or change it.</p></div></div>
   <p class="small" data-testid="keys-config-export">To start another portal with these settings, <a href="{% url 'config_export' %}">export the configuration</a> (the email, texting, printing and document-reading keys can go in it, locked with a passphrase).</p>
-  {% if not kek %}<div class="alert danger" role="alert">{% icon "alert" %}<span><strong>Nothing can be saved here yet.</strong> The web server's key-encryption keys (CREDENTIALS_WEB_KEK, and CREDENTIALS_PUBLIC_KEY made from CREDENTIALS_KEK) are missing. They are created on the server automatically: use <a href="{% url 'system_restart' %}">Restart the portal</a>, or ask whoever manages the server.</span></div>{% endif %}
+  {% if not kek %}<div class="alert danger" role="alert" data-testid="keys-kek-missing">{% icon "alert" %}<div><p><strong>Nothing can be saved here yet.</strong> The server's keys that lock what is saved on this page are missing. Restarting the portal creates them; if they are still missing afterwards, ask whoever manages the server.</p>
+    <p><a class="btn small" href="{% url 'system_restart' %}">Restart the portal</a></p>
+    <details><summary class="small">Details</summary><p class="small muted">Missing on the server: CREDENTIALS_WEB_KEK, and CREDENTIALS_PUBLIC_KEY, which is made from CREDENTIALS_KEK.</p></details></div></div>{% endif %}
   {% if setup_mode_banner %}<div class="alert warning" role="note" data-testid="keys-setup-mode">{% icon "alert" %}<span><strong>Initial setup mode is on, so no real money can move:</strong> live Stripe keys (sk_live_, rk_live_) are refused here, only test keys (rk_test_); for the bank feed only SimpleFIN's demo bridge (beta-bridge.simplefin.org) is accepted. Enter the live keys after setup mode ends. <a href="{% url 'setup_mode' %}">About setup mode</a></span></div>{% endif %}
   {% if not has_passkey %}<div class="alert warning" role="note">{% icon "alert" %}<span>Add a passkey to your login (My profile → Sign-in methods): changes here then need it, which a fake sign-in page cannot copy. Until then your authenticator app is accepted.</span></div>{% endif %}
   <section class="card" id="services" data-testid="keys-services"><h2>Services</h2>
     <div class="table-wrap"><table class="table keys-table stack-sm">
       <thead><tr><th scope="col">Service</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead>
       <tbody>{% for info in services %}<tr id="keys-{{ info.service.key }}" data-key-service="{{ info.service.key }}">
-        <th scope="row"><a href="{% url 'keys_service' info.service.key %}">{{ info.service.label }}</a>{% if info.service.method and info.service.method == sending_method %} <span class="status tone-success">Sending email</span>{% endif %}</th>
-        <td data-label="Status"><span class="status tone-{% if info.unreadable %}danger{% elif info.configured or info.on_server_only %}success{% else %}neutral{% endif %}">{% if info.unreadable %}Can't be read{% elif info.on_server_only %}Set up on the server{% elif info.configured %}Configured{% else %}Not configured{% endif %}</span>{% if info.pending %} <span class="status tone-warning">Change waiting</span>{% endif %}{% if info.last_test and not info.last_test.test_ok %} <span class="status tone-warning">Last test failed</span>{% endif %}</td>
+        <th scope="row"><a href="{% url 'keys_service' info.service.key %}">{{ info.service.label }}</a></th>
+        {# WD-BOARD-026: one status per service; the email method in use says so in its own status, set up or not. #}
+        {% if info.service.method and info.service.method == sending_method %}<td data-label="Status">{% if sending_ready %}<span class="status tone-success" data-testid="email-sending">Sending email</span>{% else %}<span class="status tone-danger" data-testid="email-not-ready">Chosen for email, not set up: email can't go out</span>{% endif %}{% else %}<td data-label="Status"><span class="status tone-{% if info.unreadable %}danger{% elif info.configured or info.on_server_only %}success{% else %}neutral{% endif %}">{% if info.unreadable %}Can't be read{% elif info.on_server_only %}Set up on the server{% elif info.configured %}Configured{% else %}Not configured{% endif %}</span>{% endif %}{% if info.pending %} <span class="status tone-warning">Change waiting</span>{% endif %}{% if info.last_test and not info.last_test.test_ok %} <span class="status tone-warning">Last test failed</span>{% endif %}</td>
         <td class="num"><a class="btn secondary small" href="{% url 'keys_service' info.service.key %}" aria-label="Open {{ info.service.label }}">Open</a></td>
       </tr>{% endfor %}</tbody></table></div>
-    {% if not sending_ready %}<p class="small" data-testid="email-not-ready"><span class="status tone-danger">Email can't go out</span> The chosen way of sending, {{ sending_label }}, is not set up.</p>{% endif %}
   </section>
 
   <section class="card" id="bank-connections" data-testid="bank-connections"><h2>Bank connections</h2>

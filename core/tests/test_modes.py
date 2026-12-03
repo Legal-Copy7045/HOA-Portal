@@ -59,22 +59,24 @@ def test_committee_members_without_a_staff_role_have_no_switch_and_keep_survey_t
 
 
 @pytest.mark.parametrize(
-    ("kwargs", "label"),
+    ("kwargs", "label", "home"),
     [
-        ({"board": True}, "Board"),
-        ({"roles": [Role.MANAGER]}, "Staff"),
-        ({"roles": [Role.AUDITOR]}, "Staff"),
-        ({"roles": [Role.SYSADMIN]}, "Staff"),
-        ({"roles": [Role.ARC_REVIEWER]}, "Staff"),
+        ({"board": True}, "Board", "Owner"),
+        ({"roles": [Role.MANAGER]}, "Staff", "Owner"),
+        ({"roles": [Role.AUDITOR]}, "Staff", "Owner"),
+        ({"roles": [Role.SYSADMIN]}, "Staff", "Owner"),
+        # b067 (WD-HOME-017, WP-HOME-014): an ARC committee member who is
+        # neither on the board nor staff reads "Committee work" / "My home".
+        ({"roles": [Role.ARC_REVIEWER]}, "Committee work", "My home"),
     ],
 )
-def test_every_board_or_staff_role_gets_the_switch_with_its_label(client, kwargs, label):
+def test_every_board_or_staff_role_gets_the_switch_with_its_label(client, kwargs, label, home):
     client.force_login(make_member(lots=[LotFactory()], **kwargs))
     html = client.get(reverse("home")).content.decode()
     assert SWITCH in html and 'role="radiogroup"' in html
     # Owner 2026-11-30: the slim pill reads "Board" (or "Staff") / "Owner".
     assert f'<span class="mode-seg-label">{label}</span>' in html
-    assert '<span class="mode-seg-label">Owner</span>' in html
+    assert f'<span class="mode-seg-label">{home}</span>' in html
     assert 'role="status" aria-live="polite"' in html
 
 

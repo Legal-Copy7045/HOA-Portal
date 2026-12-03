@@ -372,8 +372,12 @@ def test_owner_home_reads_balance_then_what_you_need_then_five_tasks(client, own
     balance = _part(html, "owner-balance")
     assert "$0.00: nothing due." in balance and "paid up" not in html
     tasks = _part(html, "owner-tasks")
-    for key in ("balance", "arc", "decisions", "contact", "help"):
+    for key in ("arc", "decisions", "contact", "help"):
         assert f'data-testid="owner-task-{key}"' in tasks
+    # 0.67.0 (WP-HOME-004): the balance card is the one route to the
+    # account; no "See my balance" button repeating it.
+    assert 'data-testid="owner-task-balance"' not in tasks
+    assert 'data-testid="owner-see-account"' in balance
     assert "Architectural Review Committee" in tasks  # the desktop subtitle
     assert f'href="{reverse("arc_list")}?mine=1&amp;new=1#new-request"' in tasks
     assert f'href="{reverse("resolutions")}"' in tasks and f'href="{reverse("help")}"' in tasks

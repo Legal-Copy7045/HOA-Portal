@@ -210,9 +210,16 @@ def _rows(html: str, key: str) -> int:
 
 
 def _assert_counts_match(client, user):
+    # b067: in a mode the menu badge and My items count the mode's side, the
+    # same number as that segment of the switch; "Both" lists the two sides.
     html = _get(client, user, reverse("my_items"))
     board, home = _pill(html, "board"), _pill(html, "home")
-    assert _badge(html) == board + home
+    mode = re.search(r'data-ui-mode="(board|home)"', html).group(1)
+    here = board if mode == "board" else home
+    assert _badge(html) == here
+    assert html.count('<li class="todo">') == here
+    html = _get(client, user, reverse("my_items") + "?side=all")
+    assert (_pill(html, "board"), _pill(html, "home")) == (board, home)
     for key, pill in (("board", board), ("home", home)):
         assert _header(html, key) == pill, key
         assert _rows(html, key) == pill, key

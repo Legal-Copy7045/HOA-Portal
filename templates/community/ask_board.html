@@ -12,7 +12,8 @@
       <p>You can follow the requests on the account you're a contact for, but only its owners and authorized contacts can ask the board. Ask one of them to raise it, or ask them to have the board make you an authorized contact.</p>
       <p><a class="btn secondary" href="{% url 'requests' %}?mine=1">The account's requests</a></p>
     {% elif former %}
-      <p>Your login is read-only now that you no longer own a home here. Your old requests are on <a href="{% url 'my_history' %}">My history</a>. For anything else, write to the association at the address on your last statement.</p>
+      <p>Your login is read-only now that you no longer own a home here. Your old account and requests are on <a href="{% url 'my_history' %}">My history</a>. For a question about your past account, write to the association{% if mail_to %} at:{% else %} at the address on your last statement.{% endif %}</p>
+      {% if mail_to %}<address data-testid="former-mail-to">{% for line in mail_to %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</address>{% endif %}
     {% else %}
       <p>Your login can't raise requests. If you think it should, tell a board member.</p>
     {% endif %}

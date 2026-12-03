@@ -6,7 +6,7 @@
   <tbody>
   {% if open_before %}<tr><td class="cell-title">From before your ownership</td><td></td><td class="num"></td><td class="num" data-label="Open">{{ open_before|cents }}</td><td><span class="status tone-warning">Open</span></td></tr>{% endif %}
   {% for c in open_charges %}<tr>
-    <td class="cell-title"><div><strong>{{ c.title }}</strong></div><div class="small muted">{{ c.label }}</div>
+    <td class="cell-title"><div><strong>{{ c.title }}</strong></div>{% if c.why %}<details class="why" data-testid="why"><summary class="small">Why?</summary><span class="small muted">{{ c.why }}</span></details>{% endif %}<div class="small muted">{{ c.label }}</div>
       {% if c.payments %}<details class="applied"><summary class="small">Payments applied ({{ c.payments|length }})</summary>
         <ul class="small">{% for p in c.payments %}<li>{{ p.posted_on|short_date }} · {{ p.description }}{% if p.reference %} ({{ p.reference }}){% endif %}: {{ p.amount_cents|cents }}</li>{% endfor %}</ul>
       </details>{% endif %}</td>

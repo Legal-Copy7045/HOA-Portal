@@ -1,0 +1,21 @@
+# Phone layout fixes from the 0.66.1 walkthrough (WP-HOME-018, WP-BOARD-001/-002/-015/-019/-027, WP-HOME-015, WD-HOME-027). `match` runs over "<stage>:<check>".
+- feature: "A list row's text keeps at least 12rem (or the whole row) on a phone and badges or buttons that do not fit beside it go to the next line, so no row is squeezed to a word or a letter per line (neighbor acknowledgments, the sign-in reset card)"
+  since: "0.67"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walkthrough_067_phone\\.py::test_a_list_rows_text_keeps_its_width", "^walkthrough:.*phone: /arc/.* nothing runs off screen", "^walkthrough:.*phone: /board/decisions/ nothing runs off screen"]
+- feature: "Neighbor acknowledgments: one card per neighbor (name and address; the outcome badge with its date and, when it says something new, how it came in; who signed and in what capacity), only non-zero counts in the summary"
+  since: "0.67"
+  docs: docs/claude/governance.md
+  match: ["^unit:core/tests/test_walkthrough_067_phone\\.py::test_(each_neighbor_is_one_card|a_portal_answer_names_how|another_owner_still_cannot)", "^unit:arc/tests/test_paper_acknowledged\\.py::test_a_paper_form_is_acknowledged"]
+- feature: "Decisions waiting for you: a sign-in reset card shows its title and details full width with Approve and Cancel under them; the page title is plain text"
+  since: "0.67"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walkthrough_067_phone\\.py::test_(the_sign_in_reset_card|only_the_board_opens_decisions)"]
+- feature: "Record payments: the Record these payments and Add another row buttons sit at the end of the form (never floating over the check rows) and the amount fields' placeholder is 'Amount'"
+  since: "0.67"
+  docs: docs/claude/finance.md
+  match: ["^unit:core/tests/test_walkthrough_067_phone\\.py::test_(record_payments_buttons|an_owner_cannot_open_record_payments)", "^walkthrough:.*phone: /finance/ledger/record-payments/ tap targets"]
+- feature: "Phone tap targets: Dismiss and See all steps (every dashboard variant), the open-requests line and the dotted finance words are at least 40 px (the words by padding a negative margin takes back, so the text does not move)"
+  since: "0.67"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walkthrough_067_phone\\.py::test_(small_text_controls|explained_words|every_page_clears)", "^walkthrough:.*phone: / tap targets", "^walkthrough:.*phone: /my-account/ tap targets", "^walkthrough:.*phone: /finance/.* tap targets", "^walkthrough:.*phone: /budget/ tap targets"]

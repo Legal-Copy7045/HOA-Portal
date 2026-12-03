@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-286
+# highest issued: MAN-294
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -270,3 +270,11 @@ MAN-283: "export the configuration and start a new portal from it"
 MAN-284: "a suspended login stays suspended across a demo reseed with Lift offered"
 MAN-285: "an emergency suspension can't lock out the whole board"
 MAN-286: "the configuration file brings the chart of accounts and the bank accounts"
+MAN-287: "dashboard pay by check when online payment is off"
+MAN-288: "my account on a phone puts how to pay first"
+MAN-289: "budget and money figures agree"
+MAN-290: "phone rows and finance words read and tap well"
+MAN-291: "a contact reads a formal vote and an election"
+MAN-292: "counts agree for a board member and a committee member"
+MAN-293: "month close reads plainly before the books are set up and with late fees due"
+MAN-294: "server tasks say the one fix while the server's agent is silent"

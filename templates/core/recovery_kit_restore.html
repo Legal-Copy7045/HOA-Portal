@@ -5,7 +5,7 @@
   <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Restore from a recovery kit</div>
   <div class="page-head"><div><h1>Restore from a recovery kit</h1>
     <p class="subtitle">On a new server, before restoring a backup: the server opens the kit with its passphrase and puts the backup key and the key-encryption key in place. The portal never opens the kit; the passphrase is sealed for the server's own key and never stored.</p></div></div>
-  {% if agent_warning %}<div class="alert warning" role="alert">{% icon "alert" %}<span><strong>Tasks will not run right now.</strong> The server's agent has not reported in the last few minutes; see <a href="{% url 'system_repair' %}">Repair</a>.</span></div>{% endif %}
+  {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}
   {% if not seal_ready %}<div class="alert warning" role="alert">{% icon "alert" %}<span>The server's agent has not published its key yet, so the passphrase cannot be handed to it. Wait a minute after the install, then try again.</span></div>{% endif %}
   <section class="card"><h2>What happens</h2>
     <div class="alert warning" role="note">{% icon "alert" %}<span>{{ spec.effect }}</span></div>

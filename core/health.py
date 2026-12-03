@@ -201,7 +201,7 @@ def _backups():
 
     local = age("backup_local")
     if local is None:
-        return False, "No backup has run yet (Admin → Server tasks → Back up now)"
+        return False, "No backup has run yet"
     if local > BACKUP_STALE_HOURS:
         return False, f"Last backup {local} hours ago"
     if not offsite.configured():
@@ -221,7 +221,7 @@ def _backups():
     if production and drill_late:
         return False, (
             f"{detail}: a restore drill is needed at least every {RESTORE_DRILL_STALE_DAYS} "
-            "days in production (Admin → Server tasks → Restore drill)"
+            "days in production"
         )
     if drill_late:
         detail += f". Not production-ready: no restore drill in {RESTORE_DRILL_STALE_DAYS} days"

@@ -71,6 +71,11 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
 - **One machine, bounded.** At most two builders and one integration run tests at a time; each uses
   its own database names, set inline (never a shared env script); run `run.py` with the project's
   virtualenv Python.
+- **Clean up after every release** (owner, 2026-12-03). Once the release tag is confirmed, and before
+  the next release's builders start, run `python3 scripts/dev_cleanup.py --apply` (with `--keep <word>`
+  for anything still in use): it removes old worktrees and drops old test databases, saving uncommitted
+  changes as patches first. Leftovers filled the disk and made Postgres take minutes to recover after a
+  container restart, which lost running test jobs.
 - **Simulations are off the release path** (owner, 2026-11-29). The accelerated simulation (D102), its
   smoke test and the adversarial finance simulation never gate a release: not in pull-request CI, not in
   `run.py check` or the gate (`SIM_SMOKE=0` unless set), and not in a `workflow_dispatch` run unless its

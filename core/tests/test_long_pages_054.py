@@ -115,7 +115,8 @@ def test_my_items_same_items_for_each_role(client, w):
     """Grouping changes no one's items: the page lists exactly items_for()."""
     for who in ("board", "manager"):
         expected = my_items.items_for(w[who])
-        html = _html(client, w[who], reverse("my_items"))
+        # b067: one side at a time by default; "Both" lists every item.
+        html = _html(client, w[who], reverse("my_items") + "?side=all")
         for item in expected:
             if item.area != "Setup":
                 assert item.title.replace("'", "&#x27;") in html or item.title in html

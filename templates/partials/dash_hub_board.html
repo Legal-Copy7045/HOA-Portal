@@ -14,7 +14,7 @@
     <ol class="need-list">{% for r in w.rows %}{% include "partials/need_card.html" with ticks=w.ticks %}{% endfor %}</ol>
     {% if w.ticks %}</form>{% endif %}
   {% elif w.total %}{# Never "all caught up" beside a count (owner, 2026-12-02). #}
-    <p data-testid="steps-elsewhere">{{ w.total }} thing{{ w.total|pluralize }} wait{{ w.total|pluralize:"s," }} for you.{% if dash.can_open_queue %} <a href="{% url 'my_items' %}">Open My items</a>{% endif %}</p>
+    <p data-testid="steps-elsewhere">{{ w.total }} thing{{ w.total|pluralize }} wait{{ w.total|pluralize:"s," }} for you.{% if dash.can_open_queue %} <a href="{% my_items_url "board" %}">Open My items</a>{% endif %}</p>
   {% else %}
     <p class="hub-ok" data-testid="caught-up">{% icon "check-circle" %} You're all caught up</p>
   {% endif %}
@@ -23,7 +23,7 @@
       {% if w.ticks %}<span class="hub-batch-text">Check several approvals and confirm once with your passkey</span><button type="submit" class="btn secondary small" form="hub-batch" data-testid="approve-ticked">Approve checked <span data-batch-count>(0)</span></button>{% endif %}
       {% if dash.decisions is not None %}<a class="small" href="{% url 'decisions' %}" data-testid="dash-decisions-link">Decisions waiting for you ({{ dash.decisions }})</a>{% endif %}
   </div>{% endif %}
-  {% if dash.can_open_queue and w.total %}<a class="see-all-link" href="{% url 'my_items' %}" data-testid="next-steps-all">All {{ w.total }} in My items {% icon "arrow-right" %}</a>{% endif %}
+  {% if dash.can_open_queue and w.total %}<a class="see-all-link" href="{% my_items_url "board" %}" data-testid="next-steps-all">All {{ w.total }} in My items {% icon "arrow-right" %}</a>{% endif %}
 </section>
 <div class="plain-aside">
   <section class="card hub-card" id="waiting" aria-labelledby="waiting-h" data-testid="waiting-on-others">

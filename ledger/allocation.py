@@ -551,6 +551,9 @@ class ChargeView:
     reversed: bool = False
     # What a board-approved write-off closed on it (0.55.0).
     written_off_cents: int = 0
+    # Owners' pages (0.67.0, WP-HOME-003): the posted words behind a plain
+    # title (an interest or late fee charge's calculation and citation).
+    why: str = ""
 
     @property
     def status(self) -> str:

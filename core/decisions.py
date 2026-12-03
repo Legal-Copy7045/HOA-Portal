@@ -148,7 +148,7 @@ def _name_resets(rows, viewer) -> None:
         row["title"] = f"Sign-in reset for {display_name(reset.subject)}"
         row["detail"] = (
             f"{reset.subject.email} · {homes} · Started by {display_name(reset.started_by)} on "
-            f"{reset.started_at:%b %-d} · identity checked by "
+            f"{reset.started_at:%b %-d} · identity checked: "
             f"{reset.get_verification_method_display().lower()}"
         )
 

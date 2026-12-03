@@ -569,6 +569,39 @@ def my_history_statement_pdf(request, index):
     )
 
 
+def _later_lines(statement, end) -> list[str]:
+    """The entries on a former owner's dormant account from after the sale,
+    each in one plain sentence (0.67.0, WP-HOME-024): "Your $45.00 payment
+    of Nov 3 was applied to your old account on Dec 3." No account numbers."""
+    from core.dates import short_date
+    from core.money import format_cents
+    from ledger.services import owner_entry_text
+
+    if end is None:
+        return []
+    later = [e for e in statement.entries if e.posted_on >= end]
+    words = owner_entry_text(later)
+    out = []
+    for e in later:
+        amount = format_cents(abs(e.amount_cents))
+        what = "payment" if e.amount_cents < 0 else "charge"
+        moved = getattr(e, "moved_from_id", None)
+        if e.kind == "refund":
+            out.append(f"The association refunded {amount} to you on {short_date(e.posted_on)}.")
+        elif moved:
+            out.append(
+                f"Your {amount} {what} of {short_date(e.posted_on)} was applied to your old"
+                f" account on {short_date(e.created_at)}."
+            )
+        else:
+            text = words.get(e.pk, e.description)
+            out.append(
+                f"A {amount} {what} ({text}) was recorded on your old account on"
+                f" {short_date(e.posted_on)}, after the sale."
+            )
+    return out
+
+
 @login_required
 def my_history(request):
     """Former owners: their own records from their time, read-only."""
@@ -605,6 +638,12 @@ def my_history(request):
         period["checks"] = checks_for_account(
             account.pk if account else None, before=None if dormant else end
         )
+        # Three labelled lines and the later entries in words (0.67.0,
+        # WD-HOME-015, WP-HOME-024): balance at sale, later changes on the
+        # old account, balance now; never another account's number.
+        period["balance_now"] = period["statement"].balance
+        period["later_cents"] = period["balance_now"] - period["sold_balance"]
+        period["later_lines"] = _later_lines(period["statement"], end) if dormant else []
         periods.append(period)
     from django.db.models import Q
 
@@ -619,7 +658,8 @@ def my_history(request):
         "community/my_history.html",
         {
             "periods": periods,
-            # Whom to ask about an old balance: contact details only (WT-010).
+            # Where checks go for an old balance (WT-010); no phone number on
+            # the page (owner 2026-12-03): questions go to Ask the board.
             "questions": balance_questions(),
             "requests": OwnerRequest.objects.for_user(request.user)
             .filter(era)

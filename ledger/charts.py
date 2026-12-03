@@ -211,6 +211,25 @@ def line_chart(
     return mark_safe(head + "".join(parts) + tail)  # noqa: S308  # nosec B308 B703
 
 
+LABEL_CHARS = 30
+
+
+def short_label(text: str, limit: int = LABEL_CHARS) -> str:
+    """A bar's label that fits beside it (0.67.0, WD-HOME-022): a trailing
+    "(...)" is dropped first ("Reserve contribution (to the reserve fund)"
+    reads "Reserve contribution"), then whole words with an ellipsis; never
+    cut mid-word. The full label stays in the bar's tooltip."""
+    text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    if text.endswith(")") and " (" in text:
+        text = text[: text.rindex(" (")]
+        if len(text) <= limit:
+            return text
+    cut = text[: limit - 1].rsplit(" ", 1)[0] or text[: limit - 1]
+    return cut.rstrip(" ,;:-") + "\u2026"
+
+
 def budget_bars(rows: list[dict], *, title: str, desc: str) -> SafeString:
     """One horizontal bar per category: spent so far against the year's
     budget, with a marker at the budget for the time of year. ``rows``:
@@ -240,12 +259,12 @@ def budget_bars(rows: list[dict], *, title: str, desc: str) -> SafeString:
         bar_x = zero + min(0, actual) * scale
         parts.append(
             f'<text class="label" x="{label_w - 8}" y="{top + 15}" text-anchor="end">'
-            f"{escape(r['label'][:32])}</text>"
+            f"{escape(short_label(r['label']))}</text>"
             f'<rect class="track" x="{zero:.1f}" y="{top + 4}" '
             f'width="{(r["annual"] or 0) * scale:.1f}" height="14"/>'
             f'<rect class="{"c-over" if r.get("over") else "c-out"}" x="{bar_x:.1f}" '
             f'y="{top + 4}" width="{abs(actual) * scale:.1f}" height="14">'
-            f"<title>{escape(r['label'][:32])}: {escape(short_money(actual))}</title></rect>"
+            f"<title>{escape(r['label'][:200])}: {escape(short_money(actual))}</title></rect>"
             f'<text class="tick" x="{label_w + plot_w + 6}" y="{top + 15}">'
             f"{escape(short_money(actual))}</text>"
         )

@@ -1058,3 +1058,35 @@
   check: "On the test site with three demo board members with passkeys and a demo sysadmin: the sysadmin suspends two board members from Suspended logins; suspending the third is refused in plain words (nobody could confirm or lift it) and nothing changes. A board member lifts one suspension; the sysadmin trying to suspend that same board member again at once is told to wait (another board member can do it); a board member can. A login switched off on the server shows 'Switched off' on the person page with no Suspend login button."
   steps: "Test site (POC), fictional data; three demo board members and a demo sysadmin with passkeys; a demo login switched off on the server by the sysadmin's break-glass procedure."
   last: "not done yet"
+- key: dashboard pay by check when online payment is off
+  check: "On the test site with fictional data and online payments off, a demo owner who owes sees on the dashboard 'You owe $X.' with 'Online payment isn't available, so pay by check.' and, under For you to do, 'Pay $X' with the check's payee and mailing address, a 'Payment slip to send with your check (PDF)' link and a Pay by check button to How to pay on My account; nowhere 'It takes about 3 minutes'; no See my balance button. A demo view-only contact of a home that owes reads 'Balance on this home (for your information)' with no Pay button. With online payments on (test keys), the owner sees Pay now and the time it takes as before. Check on a 390 px phone too."
+  steps: "Test site (POC), fictional data; Settings -> Features to switch online payments off and on; demo owner, view-only and authorized contact logins."
+  last: "not done yet"
+- key: my account on a phone puts how to pay first
+  check: "On a 390 px phone a demo owner who owes opens My account: the amount due, the PDF buttons and How to pay (check payee and address, or Make a payment) come before Open charges; the statement lists the newest line first, shows about three months, and Show full year opens the earlier lines; an interest or late fee line reads 'Late interest on the <date> charge' or 'Late fee on the <date> charge' and Why? opens the calculation and Declaration section."
+  steps: "Test site (POC), demo data with interest and late fees posted; demo owner login on a phone or a 390 px browser window."
+  last: "not done yet"
+- key: budget and money figures agree
+  check: "On the test site with the books not started, a demo owner opens Budget and money: the Operating surplus tile, the In plain words sentences and the Spending by category bars give the same money in, money out and per-line spending as the Budget and actual table; no bar label is cut mid-word."
+  steps: "Test site (POC), demo data where the books have not started; demo owner login; Budget and money."
+  last: "not done yet"
+- key: phone rows and finance words read and tap well
+  check: "On a real phone (about 390 px wide), a design request with two neighbor acknowledgments shows each neighbor as one card (name and address, then the outcome with its date, then who signed), never a column of single words; Decisions waiting for you shows a sign-in reset's title on one line with Approve and Cancel under it; on Record payments the two buttons are under the last check row and scrolling never hides a row behind them; tapping a dotted finance word (operating fund, prepaid) with a thumb opens its explanation at the first try and the line spacing around it looks the same as on a computer; the last button on a long page can be tapped above the bottom bar, also on a phone with a home indicator."
+  steps: "Local demo or POC with fictional data; a phone (iPhone with a home indicator and an Android phone); demo board member and demo owner logins."
+  last: "not done yet"
+- key: a contact reads a formal vote and an election
+  check: "Signed in as the demo authorized contact and the demo view-only contact, open a formal vote and an election that are open: under the rules box each says 'Only the owners on the deed vote on this. You can read it but not vote.' and there is no 'Next: Owners: vote' line; the Votes and surveys list marks those rows 'Only owners vote: you can read it'; the menu badge counts only a survey they can answer. The demo owner sees the ballot and the Next line as before. Desktop and a 390 px phone."
+  steps: "Local demo or POC with fictional data; demo personas authorized contact, view-only contact and owner; Votes and surveys."
+  last: "not done yet"
+- key: counts agree for a board member and a committee member
+  check: "Demo board member in Board Mode: the Board segment of the switch, the menu's My items badge, the dashboard's Need you count and 'All N in My items' are one number, and that link opens My items listing N rows ('Board work (N)' selected); in Homeowner Mode the same holds with the Owner segment and 'See all N'. Demo ARC committee member: the switch reads 'Committee work N | My home M'; each mode's badge, dashboard count and See all list agree. Owner: the dashboard row reads 'Votes and surveys: N waiting for you' and Votes and surveys says 'N of the open ones are waiting for you' beside Open M. Desktop and a 390 px phone (the compact switch in the top bar)."
+  steps: "Local demo or POC with fictional data; demo personas board member, ARC committee member and owner; switch modes from the pill at the top of the menu."
+  last: "not done yet"
+- key: month close reads plainly before the books are set up and with late fees due
+  check: "On the test site with fictional data and the books not set up, a demo board member opens Finance -> Month and year close: one yellow 'Set up the books first' banner with the steps and a Set up the books button, the heading says the month can't close yet, no 'Not checked yet' rows and no exception count; the late-fee check shows one line (homes and total), what posting does and Post all, with the homes and their Waive boxes only after opening Review late fees, each reading 'Late fee due: $X'. The manager sees the same list with no buttons and a line saying it is a board decision. Checked on a 390 px phone too."
+  steps: "Test site (POC), fictional data; a demo board member and the demo manager; Finance -> Month and year close."
+  last: "not done yet"
+- key: server tasks say the one fix while the server's agent is silent
+  check: "On the test site with the update agent stopped (by the person managing the test VM), a demo sysadmin's dashboard lists each failing check with one sentence of what it affects and one button; Backups and Background worker point to Repair. Server tasks shows one notice with Repair the update agent (or Open Repair), every Start and Back up now greyed out with the reason; Back up now's confirm button is off; Disaster recovery test shows the reason and no TEST form when off-site backups are not set up. After the agent is back, the buttons return. Checked on a 390 px phone too."
+  steps: "Test site (POC), fictional data; a demo sysadmin; the agent stopped and started again on the test VM by whoever manages it."
+  last: "not done yet"

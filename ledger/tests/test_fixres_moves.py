@@ -132,10 +132,12 @@ def test_moves_give_the_board_an_item_and_mark_the_copies(client, w, books):
     page = client.get(reverse("lot_ledger", args=[w["lot"].pk])).content.decode()
     assert 'id="moved"' in page
     assert f"Moved from account {seller_account.number} on" in page
-    # The owner's statement line says where it came from.
+    # The owner's statement line says it moved, in words, without the other
+    # account's internal number (0.67.0, WP-HOME-024).
     client.force_login(buyer)
     page = client.get(reverse("my_account")).content.decode()
-    assert f"Moved from account {seller_account.number} on" in page
+    assert "moved to this account on" in page
+    assert f"Moved from account {seller_account.number}" not in page
     # An owner can't mark it checked; the board can, once.
     url = reverse("lot_ledger_action", args=[w["lot"].pk, "movechecked"])
     assert client.post(url, {"notice": notice.pk}).status_code in (403, 404)

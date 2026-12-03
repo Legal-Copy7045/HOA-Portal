@@ -36,6 +36,7 @@ from governance.models import (
     VoteKind,
     VoteStatus,
 )
+from governance.stages import voter_or_staff
 
 TYPES = ("votes", "elections", "surveys")
 _OWNER_MEETINGS = (MeetingKind.ANNUAL, MeetingKind.SPECIAL)
@@ -238,6 +239,11 @@ def _shown(request) -> dict[str, bool]:
     }
 
 
+# Row words (b067): what waits for this person, and what they only read.
+WAITING_BALLOT = "Waiting for your ballot"
+OWNERS_ONLY = "Only owners vote: you can read it"
+
+
 def _vote_row(v: Vote, user) -> dict:
     voted = services.my_ballots(v, user)
     meta = ["Informal poll (from before polls became surveys)"] if v.kind != VoteKind.FORMAL else []
@@ -255,8 +261,17 @@ def _vote_row(v: Vote, user) -> dict:
             if v.secret
             else f"You voted on {timezone.localtime(voted[0].cast_at):%b %-d, %Y}"
         )
+    waiting = False
+    if v.status == VoteStatus.OPEN:
+        if services.ballot_choices_for(v, user)["can_vote"]:
+            # The same test as My items' ballot row (b067: "waiting for you").
+            meta.append(WAITING_BALLOT)
+            waiting = True
+        elif not voter_or_staff(v, user):
+            meta.append(OWNERS_ONLY)
     return {
         "type": "votes",
+        "waiting": waiting,
         "icon": "vote",
         "title": v.title,
         "url": reverse("vote_detail", args=[v.pk]),
@@ -280,11 +295,16 @@ def _election_row(e: Election, user) -> dict:
             meta.append(f"opens {window.when(e.voting_opens_at)}")
         meta.append(f"vote by {window.when(e.voting_closes_at)}")
     if can_vote:
-        meta.append("Your ballot is open")
+        meta.append(WAITING_BALLOT)
     elif voted:
         meta.append("Your ballot was recorded")
+    elif e.state in (ElectionState.NOMINATIONS, ElectionState.VOTING) and not voter_or_staff(
+        e, user
+    ):
+        meta.append(OWNERS_ONLY)
     return {
         "type": "elections",
+        "waiting": can_vote,
         "icon": "users",
         "title": e.title,
         "url": reverse("election_detail", args=[e.pk]),
@@ -312,10 +332,13 @@ def _survey_row(s, user) -> dict:
         meta.append("anonymous")
     if responded:
         meta.append(f"You answered on {responded:%b %-d, %Y}")
-    elif s.phase == "open" and surveys.can_respond(s, user):
+    waiting = False
+    if not responded and s.phase == "open" and surveys.can_respond(s, user):
         meta.append("Waiting for your answer")
+        waiting = True
     return {
         "type": "surveys",
+        "waiting": waiting,
         "icon": "list",
         "title": s.title,
         "url": reverse("survey_detail", args=[s.pk]),
@@ -327,6 +350,19 @@ def _survey_row(s, user) -> dict:
         else ("open" if s.phase in ("open", "scheduled") else "past"),
         "when": s.created_at,
     }
+
+
+def voting_waiting(request) -> int:
+    """How many open votes, elections and surveys wait for this person's
+    ballot or answer: My items' homeowner-side Voting rows, the list that
+    the menu badge and the dashboard's "Votes and surveys" row count (b067)."""
+    from core import my_items
+
+    return sum(
+        1
+        for i in my_items.items_for_request(request)
+        if i.nav == "voting" and i.side == my_items.HOME
+    )
 
 
 def _short(value) -> str:
@@ -440,6 +476,10 @@ def render_voting(
         # A board member in Homeowner Mode is pointed to Board Mode for creating.
         "manage_hint": owner_view and (policy.can(user, "vote.manage") or surveys.can_manage(user)),
         "open_count": sum(1 for r in all_rows if r["bucket"] == "open"),
+        # "Waiting for you" (b067, WD-HOME-003): the open ones that wait for
+        # this person's ballot or answer, the same number as the menu badge
+        # and the dashboard's "Votes and surveys" row (core.my_items).
+        "waiting_count": voting_waiting(request) if not manage else 0,
         "draft_count": sum(1 for r in all_rows if r["bucket"] == "draft"),
         "can_draft": can_draft,
         "bucket": bucket,

@@ -12,9 +12,13 @@
   {# One line of jump links instead of a tile per group (WT-011). #}
   {# Ordered by part for someone with a home and board work (WT-003). #}
   {# D100: overdue only, as a filter on the same page. #}
+  {# b067: one side at a time for board and staff who switch modes; the current side's count is the menu badge's. #}
+  {% if side_links|length > 1 %}<nav class="filters" aria-label="Whose items" data-testid="my-items-sides">{% for s in side_links %}
+    <a href="{% url 'my_items' %}?side={{ s.key }}"{% if s.key == side and not only_overdue %} aria-current="true"{% endif %} data-testid="my-items-side-{{ s.key }}">{{ s.label }} ({{ s.n }})</a>{% endfor %}
+  </nav>{% endif %}
   {% if overdue_count or only_overdue %}<nav class="filters" aria-label="Which items" data-testid="my-items-filter">
-    <a href="{% url 'my_items' %}"{% if not only_overdue %} aria-current="true"{% endif %}>All ({{ total }})</a>
-    <a href="{% url 'my_items' %}?show=overdue"{% if only_overdue %} aria-current="true"{% endif %}>Overdue ({{ overdue_count }})</a>
+    <a href="{% url 'my_items' %}{% if side_q %}?{{ side_q }}{% endif %}"{% if not only_overdue %} aria-current="true"{% endif %}>All ({{ total }})</a>
+    <a href="{% url 'my_items' %}?show=overdue{% if side_q %}&amp;{{ side_q }}{% endif %}"{% if only_overdue %} aria-current="true"{% endif %}>Overdue ({{ overdue_count }})</a>
   </nav>{% endif %}
   {% if counts|length > 1 %}<nav class="jump-links small" aria-label="Groups on this page" data-testid="my-items-summary">{% for p in parts %}{% if split %}<span class="jump-part">{% if p.key == "board" %}{{ nav.work_label }} work{% else %}{{ p.title }}{% endif %}:</span> {% endif %}{% for g in p.groups %}<a href="#{{ g.id }}">{{ g.kind }} {{ g.count }}{% if g.overdue %} <span class="status tone-danger">{{ g.overdue }} overdue</span>{% endif %}</a>{% if not forloop.last %} · {% endif %}{% endfor %}{% if not forloop.last %}<br>{% endif %}{% endfor %}</nav>{% endif %}
   {% for p in parts %}
