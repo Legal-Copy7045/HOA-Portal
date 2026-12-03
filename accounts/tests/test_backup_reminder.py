@@ -108,9 +108,11 @@ def test_board_member_cannot_dismiss(client, w):
     item = next(i for i in my_items.items_for(board) if i.title == TITLE)
     assert item.dismiss_key == ""
     client.force_login(board)
-    for name in ("my_items", "home"):
-        page = client.get(reverse(name)).content.decode()
-        assert TITLE in page and DISMISS not in page, name
+    # b067: My items lists one side at a time for a board member; the
+    # reminder is on the home side (Sign-in and security), so it is read there.
+    for url in (reverse("my_items") + "?side=home", reverse("my_items") + "?side=all", "/"):
+        page = client.get(url).content.decode()
+        assert TITLE in page and DISMISS not in page, url
     assert client.post(DISMISS, {"next": "/"}).status_code == 403
     assert not ReminderDismissal.objects.filter(user=board).exists()
     with pytest.raises(PermissionError):

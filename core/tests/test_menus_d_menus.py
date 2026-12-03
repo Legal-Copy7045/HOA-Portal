@@ -401,7 +401,8 @@ def test_what_you_need_to_do_groups_ballots_and_shows_three(client, monkeypatch)
     # Overdue first: the top step.
     top = card.split('data-testid="owner-banner"', 1)[1].split("<ol", 1)[0]
     assert "Late notice" in top
-    assert "Votes and surveys: 3 open" in card
+    # b067 (WD-HOME-003): "waiting for you", not "open" (the Votes page's word for all).
+    assert "Votes and surveys: 3 waiting for you" in card
     assert f'href="{reverse("voting")}"' in card
     assert "Vote: fence" not in card and "Survey: pool" not in card
     # The counts still count every item: 8, and "See all 8".
@@ -420,7 +421,8 @@ def test_see_all_goes_to_my_items_for_who_may_open_it(client, monkeypatch):
     html = _get(client, board, mode="home").content.decode()
     card = html.split('data-testid="what-you-need"', 1)[1].split("</section>", 1)[0]
     assert card.count('data-testid="home-step"') == 3
-    assert f'href="{reverse("my_items")}" data-testid="home-steps-all">See all 8' in card
+    # b067: See all opens the home side's list, with the same total.
+    assert f'href="{reverse("my_items")}?side=home" data-testid="home-steps-all">See all 8' in card
     assert 'data-testid="home-step-more"' not in card
 
 

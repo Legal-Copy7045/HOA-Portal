@@ -97,13 +97,17 @@ def test_every_count_comes_from_side_stats_and_they_agree(client, board, monkeyp
     assert _count(html, "mode-count-home") == home_n
     assert f"{board_n} need you" in zone(html, "board")
     assert f"{home_n} need you" in zone(html, "home")
-    # My items' badge in the menu is the sum of the two segments.
-    assert f'>{board_n + home_n}<span class="sr-only"> waiting on you' in html
+    # My items' badge in the menu counts the current mode's side, the same
+    # number as that segment of the switch (b067: each view counts its own).
+    assert f'>{board_n}<span class="sr-only"> waiting on you' in html
     # In Board Mode the chip and the notice count the home side; in Homeowner
     # Mode the board side, with the same numbers.
     switch(client, "board")
     html = client.get(reverse("my_items")).content.decode()
     assert _count(html, "mode-dot") == home_n
+    assert _count(html, "part-board-count") == board_n
+    # My items lists the mode's side; both sides together, with the same counts.
+    html = client.get(reverse("my_items") + "?side=all").content.decode()
     assert _count(html, "part-board-count") == board_n
     assert _count(html, "part-home-count") == home_n
     switch(client, "home")

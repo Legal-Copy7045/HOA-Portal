@@ -135,7 +135,8 @@ def test_own_claim_waits_in_my_items_without_a_menu_bubble(client, board):
     claims = rb.claimant_items(board)
     assert len(claims) == 1 and claims[0].nav == ""
     client.force_login(board)
-    page = client.get(reverse("my_items")).content.decode()
+    # b067: My items lists one side at a time for a board member; "Both" has it.
+    page = client.get(reverse("my_items") + "?side=all").content.decode()
     assert "Your reimbursement of" in page
     # Expense claims are board work, never on My account (owner side).
     page = client.get(reverse("my_account")).content.decode()
