@@ -990,3 +990,16 @@
   check: "With the homes' town line set in Community settings (fresh_start or oak_creek demo: Exampletown, PA 00000), a Paper mail letter to one demo home is accepted by PostGrid in test mode with the street and town line as the recipient; with the town line emptied, Paper mail says to add the town, state and ZIP for the homes in Community settings. The home's page and lists still show the street alone."
   steps: "POC, fictional data; PostGrid test key as in 'postgrid test letter'; board: Community settings -> Town, state and ZIP for the homes; Paper mail -> new letter to one demo home -> Send through PostGrid; PostGrid dashboard (test mode)."
   last: "not done yet"
+- key: records integrity on the poc
+  check: "On the test site after the update: the next morning System status shows Records integrity 'All records match' with a table and record count and 'off-site anchors: compared with N' (or 'none yet' the first night), and the off-site bucket holds backups/record-chain/<run>/<stamp>.json (hashes and counts only: no names, emails or addresses when opened). `docker compose exec worker python manage.py verify_record_chain` prints 'All records match'. Then, on a throwaway restore-drill copy only (never the live database), change one audit row as the owner role with its triggers switched off and run the command there: it exits with 'Mismatch', names the table and step, and a 'Records integrity check found a mismatch' email reaches the sysadmin's inbox (the copy's mail goes to the test inbox)."
+  steps: "POC, fictional data; the off-site bucket configured; a sysadmin login; shell access for the command; the throwaway copy from the restore drill for the tamper step."
+  last: "not done yet"
+- key: file store versioning on the poc
+  check: "On the test site after the update: .env holds S3_ADMIN_ACCESS_KEY_ID and S3_ADMIN_SECRET_ACCESS_KEY (made by start-portal.sh); `docker compose logs create-bucket` says versioning is on and earlier versions are kept 30 days; `docker compose exec web env` and `docker compose exec worker env` show no S3_ADMIN_ variable; uploading a document, replacing it and deleting it works in the portal; with the app's key (S3_ACCESS_KEY_ID) an attempt to create another bucket or change the bucket's versioning is refused (AccessDenied)."
+  steps: "POC on the local SeaweedFS store (COMPOSE_PROFILES=local-store), fictional files; shell access for compose and a boto3 or aws-cli call from inside the web container."
+  last: "not done yet"
+- key: worker hardening on the poc
+  check: "On the test site after the update: `docker inspect` of the worker shows ReadonlyRootfs true, CapDrop ALL, no-new-privileges, User 10001:10001, PidsLimit 256 and /tmp as a tmpfs with nosuid,nodev; System status shows the background worker beating; a backup, a provider test, a Turn on object lock (or a Test of a saved worker-only key) and a masked copy send (production only) finish without a file-system error in `docker compose logs worker`."
+  steps: "POC, fictional data; shell access for docker inspect and logs; a sysadmin login for the portal steps."
+  last: "not done yet"
+

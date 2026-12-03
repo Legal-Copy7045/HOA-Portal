@@ -126,11 +126,12 @@ account takeover.
 ## 4. Accepted residual risks
 
 - **File store permissions:** the app's file-store key can still create its bucket ("Admin" on that one bucket). The store's internal ports are reachable only from the app's own containers.
-- **Image updates:** cloudflared follows its latest release (D13), and base images are pinned by version tag, not digest. Dependabot proposes updates.
+  - **Update 0.65.0 (D-STORE): narrowed.** On the local SeaweedFS store web and worker now hold a key with Read, Write and List on their one bucket only (no Admin: it cannot create or delete buckets or change their settings); a separate admin key, held only by the one-shot `create-bucket` setup step, creates the bucket and turns **versioning** on (a replaced or deleted file keeps its earlier version, removed by the store after 30 days). On Cloudflare R2 the Keys and connections test now refuses a file-store key that can manage the account's buckets (the help asks for an Object Read & Write token applied to that bucket only). **Still open, with reasons:** (1) the app's key must delete objects (people remove files; demo reseeds and Move files back clean up), and on SeaweedFS the same Write permission deletes a specific earlier version, so versioning protects against mistakes and plain overwrites, not against someone holding the app's key who targets the versions; (2) Cloudflare R2 has no object versioning; its bucket lock rules would also stop the portal's own legitimate deletions, so they are not used for the files bucket (the nightly off-site backups are the recovery path for files on R2); (3) an object lock with retention on the files bucket was not adopted for the same reason and because every removed file would occupy the disk for the whole retention. Details: docs/decisions.md D-STORE.
+- ~~**Image updates:** cloudflared follows its latest release (D13), and base images are pinned by version tag, not digest. Dependabot proposes updates.~~ **Superseded** by X7 (section 8): every image, cloudflared included, is pinned to a version and digest and updated only through Dependabot pull requests that CI tests.
 - **POC installer:** the Debian image download is checked against a checksum file from the same server, without a signature check.
 - **Break-glass attribution:** `--actor` is typed by whoever has shell access, so it relies on their honesty (D9).
 - **HSTS:** the POC uses a short HSTS time without subdomains. Turn both up before production (runbook checklist). (0.62.0: the POC now has a year; subdomains stay off.)
-- **Malware scanning** is still off on the POC. To turn it on: run a ClamAV container, set `DOCUMENT_SCANNER=clamd` and `DOCUMENT_REQUIRE_CLEAN_SCAN=true`, then run `rescan_files`.
+- ~~**Malware scanning** is still off on the POC. To turn it on: run a ClamAV container, set `DOCUMENT_SCANNER=clamd` and `DOCUMENT_REQUIRE_CLEAN_SCAN=true`, then run `rescan_files`.~~ **Superseded** by X1 (section 8): ClamAV runs on the POC and in production, and `core/settings/production.py` refuses to start with any other scanner or with downloads of unscanned files allowed; `start-portal.sh` switches an old `.env` from `none` to `clamd` and rescans.
 
 ## 5. Second iteration: re-audit of the fixes
 
@@ -215,3 +216,14 @@ Goal: every login ends up with a strong second factor (passkey or authenticator 
 ### Note for the concurrent recovery work
 
 A forgotten-password or self-service recovery flow must not open the setup window, and must not count an emailed code or link as a factor. A login with no passkey or app that resets its password and signs in is still signed out (IE-3 records it). The board's setup link (IE-1) is only for logins that never enrolled.
+
+## 10. Outside review of 0.64.0: hardening built in 0.65.0
+
+The owner approved these items from an outside security review of 0.64.0 (2026-12-03).
+
+- **History rewritten by the database owner or root went undetected.** Append-only records were protected against the portal's own role (model, trigger, grants), not against the owner role, a superuser or root. **Fixed (detection), D-CHAIN:** every append-only table is a SHA-256 hash chain sealed hourly by the worker; the heads are anchored nightly in the database and, under the bucket lock, in the off-site bucket; a nightly verification (and `verify_record_chain` on demand) recomputes every chain and compares it with the seals and every off-site anchor. A changed, deleted or inserted record, a broken step or a missing tail is audited, put on the incident timeline and emailed to the board and the sysadmins, and shown on System status; nothing is repaired automatically. *Residual:* someone with root can still rewrite records sealed after the last off-site anchor (at most a day) together with their seals, and can start a new chain run, which is announced to the board and the sysadmins; without an off-site bucket the anchors are only in the database.
+- **The app's file-store key administers its bucket.** Narrowed on SeaweedFS, checked on R2, versioning on SeaweedFS (D-STORE; see section 4 for what remains).
+- **Worker hardening.** The worker (the highest-value container by design, D-KEYS) runs read-only, without capabilities, without new privileges and as the image's unprivileged user, with an explicit user, a `nosuid,nodev` /tmp (its only writable path) and a process limit (D-RLS).
+- **No Postgres row-level security per home.** Accepted, D-RLS.
+- **Cloudflare edge for production.** Managed WAF rules, Bot Fight Mode and a sign-in rate limit, as code for the production zone (`infra/cloudflare/apply.py`, dry run by default; D-EDGE).
+- **Documentation.** `docs/security-review/02-architecture.md` no longer says web holds `CREDENTIALS_KEK` (D-KEYS); stale residual-risk lines above are marked superseded.
