@@ -384,37 +384,43 @@ def _ballots_and_more():
     ]
 
 
+def _two_more():
+    return [
+        Item("My home", "Renew your pool pass", "x", "/pool/", side="home"),
+        Item("My home", "Confirm your mailing address", "x", "/mail/", side="home"),
+    ]
+
+
 def test_what_you_need_to_do_groups_ballots_and_shows_three(client, monkeypatch):
     owner = make_member(lots=[LotFactory()])
-    monkeypatch.setattr(my_items, "items_for", lambda user: _ballots_and_more())
+    monkeypatch.setattr(my_items, "items_for", lambda user: _ballots_and_more() + _two_more())
     html = _get(client, owner).content.decode()
     card = html.split('data-testid="what-you-need"', 1)[1].split("</section>", 1)[0]
+    # Owner 2026-12-03: For you to do's top step, then three rows.
     assert card.count('data-testid="home-step"') == 3
-    # Overdue first.
-    first = card.split('data-testid="home-step"')[1].split("</li>", 1)[0]
-    assert "Late notice" in first
+    # Overdue first: the top step.
+    top = card.split('data-testid="owner-banner"', 1)[1].split("<ol", 1)[0]
+    assert "Late notice" in top
     assert "Votes and surveys: 3 open" in card
     assert f'href="{reverse("voting")}"' in card
     assert "Vote: fence" not in card and "Survey: pool" not in card
-    # The counts still count every item: 6, and "See all 6" to My items.
-    assert re.search(
-        r'data-testid="what-you-need-count"><span class="sr-only">Waiting: </span>6<', card
-    )
-    assert "(6 to do)" in html  # plain-language home (D-PLAIN): the More fold's count
+    # The counts still count every item: 8, and "See all 8".
+    assert re.search(r'data-testid="what-you-need-count">8<', card)
+    assert "to do)" not in html and 'data-testid="owner-more"' not in html
     # An owner has no My items: the rest unfolds in place, so every counted
     # item is listed.
-    assert 'data-testid="home-steps-all">See all 6</summary>' in card
-    # Four rows stand for the six items: three up front, one behind See all.
-    assert card.count('data-testid="home-step-more"') == 1
+    assert 'data-testid="home-steps-all">See all 8</summary>' in card
+    # Six rows stand for the eight items: the top, three, two behind See all.
+    assert card.count('data-testid="home-step-more"') == 2
 
 
 def test_see_all_goes_to_my_items_for_who_may_open_it(client, monkeypatch):
     board = make_member(board=True, lots=[LotFactory()])
-    monkeypatch.setattr(my_items, "items_for", lambda user: _ballots_and_more())
+    monkeypatch.setattr(my_items, "items_for", lambda user: _ballots_and_more() + _two_more())
     html = _get(client, board, mode="home").content.decode()
     card = html.split('data-testid="what-you-need"', 1)[1].split("</section>", 1)[0]
     assert card.count('data-testid="home-step"') == 3
-    assert f'href="{reverse("my_items")}" data-testid="home-steps-all">See all 6' in card
+    assert f'href="{reverse("my_items")}" data-testid="home-steps-all">See all 8' in card
     assert 'data-testid="home-step-more"' not in card
 
 
@@ -426,8 +432,10 @@ def test_no_see_all_when_the_rows_stand_for_every_item(client, monkeypatch):
     monkeypatch.setattr(my_items, "items_for", lambda user: list(items))
     card = _get(client, owner).content.decode().split('data-testid="what-you-need"', 1)[1]
     card = card.split("</section>", 1)[0]
-    assert card.count('data-testid="home-step"') == 2
-    assert 'data-testid="home-steps-all"' not in card  # 2 rows stand for all 4
+    # Owner 2026-12-03: the top step and one row stand for all 4.
+    assert card.count('data-testid="owner-banner"') == 1
+    assert card.count('data-testid="home-step"') == 1
+    assert 'data-testid="home-steps-all"' not in card
 
 
 def test_one_ballot_keeps_its_own_row():

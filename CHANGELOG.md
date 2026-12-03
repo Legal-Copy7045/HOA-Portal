@@ -6,6 +6,22 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.64.2 — 2026-12-03
+
+Changed
+- Homeowner home (owner, 2026-12-03, mockup approved): one "For you to do" card sits above the
+  task buttons and only appears when something is waiting. The most important thing is on top
+  with when it is due, about how long it takes and one button; the next few follow as lighter
+  rows with "Open", then "See all". Nothing waiting: no card at all.
+- Homeowner home: the "More" fold is gone. Its Your home card repeated the balance card (open
+  requests now show on the balance card) and its quick actions repeated the task buttons; the
+  president's letter now sits above Coming up.
+
+Fixed
+- Getting started: the payment options on the auto-pay step and the tiles on the tour step now
+  open through the guided steps, so the page shows "You are setting up your account" and Back to
+  setting up. Only the options offered on that step open; anything else is not found.
+
 ## 0.64.1 — 2026-12-03
 
 Action needed: in Community settings (or the setup wizard's first step), type the town, state and

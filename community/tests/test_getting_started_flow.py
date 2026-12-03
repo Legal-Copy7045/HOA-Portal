@@ -162,7 +162,11 @@ def test_the_payments_step_shows_what_is_owed_and_the_three_options(client, w):
         page = client.get(_step_url("autopay")).content.decode()
     assert 'data-testid="flow-payments"' in page
     assert "Make a payment" in page and "Monthly auto-pay" in page and "Annual auto-pay" in page
-    assert "option=pay&amp;home=" in page
+    # Through the flow (owner report 2026-12-03), so the way back shows there.
+    lot = w["lot"].pk
+    for option in ("pay", "monthly", "annual"):
+        assert f'href="{reverse("getting_started_go", args=["autopay"])}?to={option}-{lot}"' in page
+    assert "option=pay&amp;home=" not in page
     assert "2 Bravo Way" not in page  # only this person's own homes
 
 
@@ -249,6 +253,98 @@ def test_next_to_a_flow_step_is_followed(client, w):
             {"section": "mailing", "where": "home", "state": "PA"},
         )
     assert response["Location"] == _step_url("contact")
+
+
+# --- Every link on a step screen goes through the flow (owner report 2026-12-03) ----------------
+
+
+def _autopay_page(client, user):
+    with mock.patch("payments.autopay.autopay_enabled", return_value=True):
+        client.force_login(user)
+        return client.get(_step_url("autopay")).content.decode()
+
+
+@pytest.mark.parametrize("option", ["pay", "monthly", "annual"])
+def test_a_payment_option_opens_with_the_way_back(client, w, option):
+    from payments import hub
+
+    _autopay_page(client, w["owner"])
+    lot = w["lot"].pk
+    with mock.patch("payments.autopay.autopay_enabled", return_value=True):
+        response = client.get(
+            reverse("getting_started_go", args=["autopay"]) + f"?to={option}-{lot}"
+        )
+    assert response.status_code == 302
+    url = hub.option_url(lot, getattr(hub, option.upper()))
+    base, _, fragment = url.partition("#")
+    assert response["Location"].startswith(base + "&next=")
+    assert response["Location"].endswith("#" + fragment)
+    assert client.session[checklist.FLOW_SESSION] == _step_url("autopay")
+    page = client.get(reverse("my_account")).content.decode()
+    assert 'data-testid="flow-return"' in page and _step_url("autopay") in page
+
+
+def test_a_tour_tile_opens_with_the_way_back(client, w):
+    client.force_login(w["owner"])
+    page = client.get(_step_url("tour")).content.decode()
+    go = reverse("getting_started_go", args=["tour"])
+    assert f'href="{go}?to=documents"' in page
+    response = client.get(go + "?to=documents")
+    assert response.status_code == 302
+    assert response["Location"].startswith(reverse("documents") + "?next=")
+    page = client.get(reverse("documents")).content.decode()
+    assert 'data-testid="flow-return"' in page and _step_url("tour") in page
+
+
+@pytest.mark.parametrize(
+    "choice",
+    ["https://evil.example/", "/admin/", "documents?x=1", "pay-x", "monthly-", "", "my_account "],
+    ids=["absolute-url", "path", "query", "bad-home", "no-home", "empty", "trailing-space"],
+)
+def test_an_unknown_choice_is_not_found(client, w, choice):
+    client.force_login(w["owner"])
+    for key in ("autopay", "tour"):
+        response = client.get(reverse("getting_started_go", args=[key]), {"to": choice})
+        assert response.status_code == 404
+    assert checklist.FLOW_SESSION not in client.session
+
+
+def test_another_homes_payment_option_is_not_found(client, w):
+    """Cross-owner: owner A cannot open owner B's home's option through the flow."""
+    from community.models import Lot
+    from core.scoping import system_access
+
+    with system_access("test"):
+        lot_b = Lot.objects.get(street_address="2 Bravo Way")
+    client.force_login(w["owner"])
+    with mock.patch("payments.autopay.autopay_enabled", return_value=True):
+        for option in ("pay", "monthly", "annual"):
+            response = client.get(
+                reverse("getting_started_go", args=["autopay"]), {"to": f"{option}-{lot_b.pk}"}
+            )
+            assert response.status_code == 404
+    # A tour tile is not a payment option either (choices are per step).
+    assert (
+        client.get(reverse("getting_started_go", args=["autopay"]), {"to": "documents"}).status_code
+        == 404
+    )
+
+
+def test_every_link_on_every_step_screen_goes_through_the_flow(client, w):
+    """Inside the step card, every link is the step's own go link or a flow
+    page; the flow's own Back / Skip and the crumbs stay flow navigation."""
+    import re
+
+    go_prefix = reverse("getting_started_go", args=["x"]).rsplit("x", 1)[0]
+    for who in ("owner", "board", "tenant", "authorized"):
+        user = w[who]
+        with mock.patch("payments.autopay.autopay_enabled", return_value=True):
+            client.force_login(user)
+            for key in _keys(user):
+                page = client.get(_step_url(key)).content.decode()
+                card = page.split(f'data-testid="flow-step-{key}"', 1)[1].split("</section>", 1)[0]
+                for href in re.findall(r'<a [^>]*href="([^"]+)"', card):
+                    assert href.startswith(go_prefix) or href.startswith(FLOW), (who, key, href)
 
 
 # --- Help is the one guidance entry ----------------------------------------------------------

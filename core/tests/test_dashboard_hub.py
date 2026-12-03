@@ -252,27 +252,34 @@ def test_homeowner_hub_says_hello_with_the_home_and_what_to_do(client, owner, mo
     html = _page(client, owner)
     assert "<h1>Hello, " in html
     assert "Your home: 153 Pretend Hollow Court" in html
-    assert "(2 to do)" in html  # the More fold holds every item
+    # Owner 2026-12-03 (mockup approved): For you to do above the task
+    # buttons; the top step is the one that is not the balance (the balance
+    # card has Pay now), money owed follows as a row with Pay.
+    assert "to do)" not in html and 'data-testid="owner-more"' not in html
+    order = [
+        html.index(f'data-testid="{t}"')
+        for t in ("owner-balance", "what-you-need", "owner-tasks", "home-coming")
+    ]
+    assert order == sorted(order)
     todo = _card(html, "what-you-need")
-    assert todo.index("Pay $46.00") < todo.index("Your ARC request needs changes")
+    assert todo.index("Your ARC request needs changes") < todo.index("Pay $46.00")
     assert "Past due since" in todo
     assert 'href="/finance/my-account/?pay=1"' in todo and 'data-testid="pay-now"' in todo
     assert _count(html, "what-you-need-count") == 2
-    order = [html.index(f'data-testid="{t}"') for t in ("what-you-need", "home-balances")]
-    assert order == sorted(order) and 'data-testid="home-coming"' in html
-    home = _card(html, "home-balances")
-    assert "<span>Balance</span>" in home and reverse("my_lot") in home
+    # The Your home card is gone; the balance card carries the balance.
+    assert 'data-testid="home-balances"' not in html and 'data-testid="owner-balance"' in html
     # Owners never get the board's parts.
     assert 'data-testid="next-steps"' not in html and 'data-testid="money-glance"' not in html
 
 
-def test_homeowner_with_nothing_to_do_is_all_caught_up(client, owner, monkeypatch):
+def test_homeowner_with_nothing_to_do_gets_no_to_do_card(client, owner, monkeypatch):
+    # Owner 2026-12-03: What you need to do only when something waits; no "all caught up".
     _items(monkeypatch, [])
     html = _page(client, owner)
-    todo = _card(html, "what-you-need")
-    assert "You're all caught up" in todo and 'data-testid="what-you-need-count"' not in html
+    assert 'data-testid="what-you-need"' not in html and "caught up" not in html
+    assert 'data-testid="what-you-need-count"' not in html
     assert "things to do" not in html
-    assert "$0.00" in _card(html, "home-balances")
+    assert "$0.00: nothing due." in _card(html, "owner-balance")
 
 
 def test_your_home_shows_the_balance_next_charge_and_open_requests(client, owner):
@@ -290,9 +297,11 @@ def test_your_home_shows_the_balance_next_charge_and_open_requests(client, owner
         lot=lot, request_type="general", subject="Gutter", description="?", actor=owner
     )
     html = _page(client, owner)
-    home = _card(html, "home-balances")
-    assert "$46.00 due" in home
-    assert "Open requests · 1 (Gutter, submitted)" in home
+    # Owner 2026-12-03: the Your home card is gone; its lines are on the balance card.
+    home = _card(html, "owner-balance")
+    assert "You owe $46.00." in home
+    assert "1 open request (Gutter, submitted)." in home
+    assert f'href="{reverse("requests")}?mine=1"' in home
 
 
 def test_owner_a_never_sees_owner_bs_home_or_items(client, owner):
@@ -331,8 +340,8 @@ def test_a_board_member_in_homeowner_mode_sees_only_their_own_requests(client, b
         lot=lot, request_type="general", subject="Neighbor gutter", description="?", actor=other
     )
     html = _page(client, board, mode="home")
-    assert "Neighbor gutter" not in _card(html, "home-balances")
-    assert "7 Neighbor Way" not in _card(html, "home-balances")
+    assert "Neighbor gutter" not in html and "7 Neighbor Way" not in html
+    assert "open request" not in _card(html, "owner-balance")
 
 
 # --- One definition of waiting (D116) -------------------------------------------------------
@@ -353,7 +362,7 @@ def test_every_hub_count_equals_my_items_and_the_switch(client, board, monkeypat
     assert _count(html, "tile-needs-count") == board_n
     assert _count(html, "next-steps-count") == board_n
     html = _page(client, board, mode="home")
-    assert f"({home_n} to do)" in html
+    assert _count(html, "what-you-need-count") == home_n
 
 
 # --- Phone layout ------------------------------------------------------------------------------

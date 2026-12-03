@@ -365,6 +365,9 @@ def build(user, request=None) -> dict:
     week_rows = getattr(data.get("week"), "rows", [])
     home_steps = (data.get("home") or {}).get("steps")
     home_rows = getattr(home_steps, "rows", []) + getattr(home_steps, "more", [])
+    banner = (data.get("home") or {}).get("banner")
+    if banner:  # For you to do's top step (owner 2026-12-03) is drawn too
+        home_rows = [banner["row"], *home_rows]
     # Where the Getting started row is drawn (its Dismiss form goes there once).
     data["checklist_in_home"] = any(r.item.kind == CHECKLIST_KIND for r in home_rows)
     data["checklist_in_week"] = not data["checklist_in_home"] and any(
@@ -459,11 +462,27 @@ def _zones(data, user, roles, items, request) -> None:
             "address": ", ".join(h["lot"].label for h in homes),
         }
         # The homeowner home (owner, 2026-12-02): the balance first in plain
-        # words, at most one thing for you, five large task buttons.
+        # words, then (owner 2026-12-03, mockup approved) one "For you to do"
+        # card: the most urgent step on top, the next ones as lighter rows,
+        # then the five large task buttons.
         data["home"]["balances"] = zones.owner_balances(user, homes, items)
         data["home"]["banner"] = zones.owner_banner(data["home"]["steps"])
         data["home"]["tasks"] = zones.owner_tasks(user, request=request)
-        _first_steps(data["home"]["steps"])
+        _after_banner(data["home"]["steps"], data["home"]["banner"])
+
+
+def _after_banner(steps, banner) -> None:
+    """For you to do (owner 2026-12-03): the top step is not listed again
+    under it; the next three rows follow, the rest behind "See all N". N
+    (``total``) still counts every waiting item, the top one included."""
+    if not banner:
+        _first_steps(steps)
+        return
+    row = banner["row"]
+    steps.rows = [r for r in steps.rows if r is not row]
+    steps.more = [r for r in steps.more if r is not row]
+    _first_steps(steps)
+    steps.shown += row.stands_for
 
 
 def _first_steps(steps) -> None:

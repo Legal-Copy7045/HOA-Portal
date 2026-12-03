@@ -130,10 +130,17 @@ def test_balance_todo_has_pay_x_straight_to_the_payment_page(client, w):
     page = client.get(reverse("home")).content.decode()
     # D162: the step reads "Pay $150.00" with one Pay now button, to the Make a
     # payment panel when there is one (WP-014), else straight to the payment page.
+    # Owner 2026-12-03: the only step is For you to do's top step.
     step = page.split('data-testid="what-you-need"')[1].split("</section>")[0]
     assert "Pay $150.00" in step
     target = (item.pay_url or item.action_url).replace("&", "&amp;")
-    assert re.search(rf'href="{re.escape(target)}"[^>]*data-testid="pay-now">Pay</a>', step)
+    # A row of For you to do (the whole row is the Pay link), or its top step.
+    row = re.search(rf'href="{re.escape(target)}" data-testid="pay-now">(.*?)</a>', step, re.S)
+    top = re.search(
+        rf'href="{re.escape(target)}" data-testid="owner-banner-action" data-primary>Pay now</a>',
+        step,
+    )
+    assert top or (row and '<span class="owner-todo-open">Pay ' in row.group(1))
 
 
 def test_no_pay_shortcut_when_online_payments_are_off(w):

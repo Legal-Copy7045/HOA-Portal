@@ -68,18 +68,27 @@ def test_the_getting_started_step_is_a_row_with_its_count(client, monkeypatch):
     card = _section(html, "what-you-need")
     assert 'data-testid="caught-up"' not in card
     assert 'data-testid="what-you-need-count"' in card
-    assert card.count('data-testid="home-step"') == 1
+    # Owner 2026-12-03: the only step is For you to do's top step, with its
+    # See all steps and Dismiss links.
+    assert card.count('data-testid="owner-banner"') == 1
+    assert card.count('data-testid="home-step"') == 0
     assert "Continue" in card and 'data-testid="checklist-links"' in card
     # The separate Finish setting up card is not drawn beside it.
     assert 'id="getting-started"' not in html
-    assert "(1 to do)" in html  # plain-language home (D-PLAIN): the More fold's count
+    # Owner 2026-12-03: the card sits above the task buttons; More has no count.
+    assert "to do)" not in html
 
 
 def test_never_all_caught_up_beside_a_count():
-    for name in ("dash_hub_home.html", "dash_hub_board.html"):
-        text = Path("templates/partials", name).read_text()
-        before = text.split('data-testid="caught-up"')[0]
-        assert "steps-elsewhere" in before, name
+    text = Path("templates/partials/dash_hub_board.html").read_text()
+    assert "steps-elsewhere" in text.split('data-testid="caught-up"')[0]
+    # The homeowner home (owner 2026-12-03): no caught-up line at all; the card
+    # is drawn only with a count, and rows or the steps-elsewhere line fill it.
+    home = Path("templates/partials/dash_hub_home.html").read_text()
+    assert 'data-testid="caught-up"' not in home and "caught up</p>" not in home
+    card = home.split('id="todos"')[0].rsplit("\n", 1)[1]
+    assert card.startswith("{% if s.total %}<section")
+    assert "steps-elsewhere" in home
 
 
 # --- 2. Coming up once ----------------------------------------------------------------------
@@ -313,12 +322,14 @@ def test_one_solid_button_per_list_and_a_tag_per_step(client, monkeypatch):
     monkeypatch.setattr(my_items, "items_for", lambda user: list(items))
     card = _section(_get(client, owner), "what-you-need")
     assert card.count("data-primary") == 1
-    assert card.count('data-testid="step-tag"') == 3
-    # The overdue step leads, with a red tag, never a red button.
-    first = card.split('data-testid="home-step"')[1]
-    assert "Vote: chickens" in first.split("</li>")[0]
-    assert "step-tag tone-danger" in first and "data-primary" in first
-    assert "btn small step-action danger" not in card
+    # Owner 2026-12-03: the overdue step leads as the top step with the one
+    # solid button and when it was due; the rest are rows with a tag each.
+    top = card.split('data-testid="owner-banner"', 1)[1].split("</div>\n  ", 1)[0]
+    assert "Vote: chickens" in card.split('data-testid="owner-banner"', 1)[1].split("<ol", 1)[0]
+    assert "It was due" in card.split("<ol", 1)[0] and top
+    assert card.count('data-testid="step-tag"') == 2
+    assert "Vote: chickens" not in card.split("<ol", 1)[1]
+    assert "btn danger" not in card and "step-action danger" not in card
 
 
 def test_step_tags_share_one_width_and_shrink_on_phones():
@@ -372,10 +383,13 @@ def test_every_step_has_a_tag_and_owed_money_says_pay(client, monkeypatch):
     ]
     monkeypatch.setattr(my_items, "items_for", lambda user: list(items))
     card = _section(_get(client, owner), "what-you-need")
-    # D-MENUS: three rows up front, the fourth behind See all 4 (an owner).
+    # Owner 2026-12-03: the top step, then the other three as rows with a tag each.
+    assert card.count('data-testid="owner-banner"') == 1
     rows = re.split(r'data-testid="home-step(?:-more)?"', card)[1:]
-    assert len(rows) == 4 and all('data-testid="step-tag"' in r.split("</li>")[0] for r in rows)
-    assert 'href="/finance/my-account/?pay=1"' in card and 'data-testid="pay-now">Pay</a>' in card
+    assert len(rows) == 3 and all('data-testid="step-tag"' in r.split("</li>")[0] for r in rows)
+    assert 'href="/finance/my-account/?pay=1" data-testid="pay-now">' in card
+    pay = card.split('data-testid="pay-now">', 1)[1].split("</a>", 1)[0]
+    assert '<span class="owner-todo-open">Pay ' in pay
 
 
 # --- One source for the year against its budget (owner, 2026-12-02) -----------------------

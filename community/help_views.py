@@ -298,8 +298,31 @@ def _tour(user) -> list[dict]:
     ):
         if policy.can(user, perm):
             url = reverse(name) + ("?mine=1" if name == "requests" else "")
-            tiles.append({"label": label, "url": url, "icon": icon, "text": text})
+            tiles.append({"key": name, "label": label, "url": url, "icon": icon, "text": text})
     return tiles
+
+
+def _flow_choices(user, request, key: str) -> dict[str, str]:
+    """The extra links a step screen offers (the autopay step's payment
+    options per home, the tour step's tiles), by choice name, recomputed
+    from what this person may open now. ``getting_started_go`` opens only
+    an exact match, so the flow never redirects to an address it was given
+    (owner report 2026-12-03: these links skipped the way back)."""
+    if key == "autopay":
+        return {
+            f"{option}-{p['lot'].pk}": p[option]
+            for p in _payments_extra(user, request)
+            for option in ("pay", "monthly", "annual")
+        }
+    if key == "tour":
+        return {t["key"]: t["url"] for t in _tour(user)}
+    return {}
+
+
+def _go_url(key: str, choice: str) -> str:
+    from django.utils.http import urlencode
+
+    return reverse("getting_started_go", args=[key]) + "?" + urlencode({"to": choice})
 
 
 @login_required
@@ -363,8 +386,22 @@ def getting_started_step(request, key):
             if nxt
             else reverse("getting_started_flow") + "?end=1",
             "go_url": reverse("getting_started_go", args=[step.key]),
-            "payments": _payments_extra(request.user, request) if key == "autopay" else [],
-            "tour": _tour(request.user) if key == "tour" else [],
+            # Every link on the step screen opens through the flow, so the
+            # page shows "You are setting up your account" and the way back.
+            "payments": [
+                {
+                    **p,
+                    **{
+                        option: _go_url(key, f"{option}-{p['lot'].pk}")
+                        for option in ("pay", "monthly", "annual")
+                    },
+                }
+                for p in (_payments_extra(request.user, request) if key == "autopay" else [])
+            ],
+            "tour": [
+                {**t, "url": _go_url(key, t["key"])}
+                for t in (_tour(request.user) if key == "tour" else [])
+            ],
         },
     )
 
@@ -372,16 +409,23 @@ def getting_started_step(request, key):
 @login_required
 def getting_started_go(request, key):
     """Open a step's own page from the flow: remember the step to come back
-    to (a path built here) and pass it as ``?next=``."""
+    to (a path built here) and pass it as ``?next=``. ``?to=`` names one of
+    the step screen's extra links (``_flow_choices``); anything else is 404."""
     found = _flow_or_404(request)
     index = checklist.position(found, key)
     if index is None:
         raise Http404
     step = found.steps[index]
+    target = step.url
+    choice = request.GET.get("to")
+    if choice is not None:
+        target = _flow_choices(request.user, request, step.key).get(choice)
+        if target is None:
+            raise Http404
     back = checklist.step_url(step.key)
     checklist.remember_return(request, back)
     if step.key in checklist.SEEN:
         checklist.act(request.user, f"seen_{step.key}", request)
     elif step.action == "open_board":
         checklist.act(request.user, "open_board", request)
-    return redirect(checklist.with_next(step.url, back))
+    return redirect(checklist.with_next(target, back))

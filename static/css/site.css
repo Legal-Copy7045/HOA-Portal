@@ -1891,6 +1891,23 @@ details.rollout-recipients { margin-top: .75rem; }
 .owner-task-go { flex: none; align-self: center; color: var(--muted); }
 .owner-coming { margin: 0; }
 .owner-home > .owner-coming > .card { font-size: 1rem; }
+/* For you to do (owner 2026-12-03, mockup approved): one yellow-bordered card;
+   the top step on yellow, the next ones on white as whole-row links, each a
+   little lighter than the one before. */
+.owner-home > .owner-todo { padding: 0; overflow: hidden; border-color: var(--warning-line); font-size: 1rem; }
+.owner-todo-head { margin: 0; padding: .9rem 1.4rem .5rem; font-size: 1.2rem; background: var(--warning-bg); }
+.owner-todo > .owner-banner { border: 0; border-radius: 0; padding-top: .2rem; font-size: 1.1rem; }
+.owner-todo-rows { list-style: none; margin: 0; padding: 0; }
+.owner-todo-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 1rem; padding: 0 1.4rem; border-top: 1px solid var(--line); }
+.owner-todo-rows > .owner-todo-row:nth-child(2) { opacity: .85; }
+.owner-todo-rows > .owner-todo-row:nth-child(n+3) { opacity: .7; }
+.owner-todo-link { flex: 1 1 16rem; min-width: 0; display: flex; align-items: center; gap: .8rem; min-height: 56px; box-sizing: border-box; padding: .5rem 0; color: var(--ink); text-decoration: none; }
+.owner-todo-link:hover .step-title, .owner-todo-link:focus-visible .step-title { text-decoration: underline; }
+.owner-todo-link .step-text { display: flex; flex-direction: column; }
+.owner-todo-link .step-detail { font-size: .9rem; color: var(--muted); }
+.owner-todo-open { flex: none; display: inline-flex; align-items: center; gap: .25rem; color: var(--green-700); font-weight: 600; }
+.owner-todo-all { padding: 0 1.4rem .6rem; border-top: 1px solid var(--line); }
+.owner-todo .steps-more .owner-todo-row { padding: 0; }
 @media (max-width: 900px) { .plain-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .plain-tile b { font-size: 1.8rem; } }
 @media (max-width: 640px) {
   .plain-tiles { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
@@ -1907,6 +1924,10 @@ details.rollout-recipients { margin-top: .75rem; }
   .owner-banner { flex-direction: column; align-items: stretch; padding: 1rem; }
   .owner-banner .grow, .owner-balance .grow { flex: none; }
   .owner-banner .btn { width: 100%; }
+  .owner-todo-head { padding: .8rem 1rem .4rem; }
+  .owner-todo-row, .owner-todo-all { padding-left: 1rem; padding-right: 1rem; }
+  .owner-todo-link { flex-basis: 100%; }
+  .owner-todo-link .step-tag { width: auto; white-space: nowrap; }
   .owner-tasks h2 { font-size: 1.25rem; }
   .owner-task-grid { grid-template-columns: minmax(0, 1fr); gap: .6rem; }
   .owner-task, .owner-task-grid > li.wide .owner-task { min-height: 76px; align-items: center; padding: .8rem 1rem; gap: .8rem; }
