@@ -51,8 +51,9 @@ const report = (check, ok, detail = '') =>
   await page.goto(base + '/accounts/login/');
   await Promise.all([page.waitForNavigation({ timeout: 15000 }), page.click('#passkey_login')]);
   const final = new URL(page.url()).pathname;
+  // The dashboard greets by first name since 0.64.0 ("Hello, Passkey" / "Welcome back, Passkey").
   const greeting = await page.textContent('h1').catch(() => '');
-  report('signs in with the passkey alone', final === '/' && /Passkey Tester/.test(greeting), final);
+  report('signs in with the passkey alone', final === '/' && /Passkey/.test(greeting), final);
   report('no console errors during passkey flows', errors.length === 0, errors.join(' | '));
   await browser.close();
 })().catch((e) => { report('flow completed', false, e.message.split('\n')[0]); process.exit(1); });
