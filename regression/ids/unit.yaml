@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-13570
+# highest issued: UNIT-13571
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -11498,3 +11498,4 @@ UNIT-13567: "community/tests/test_config_transfer.py::test_the_file_name_rule_is
 UNIT-13568: "community/tests/test_config_transfer.py::test_a_sysadmin_only_export_leaves_the_books_out"
 UNIT-13569: "community/tests/test_config_transfer.py::test_a_file_without_books_imports_when_the_books_here_are_in_use"
 UNIT-13570: "community/tests/test_config_transfer.py::test_imports_are_serialised_and_checked_again_under_the_lock"
+UNIT-13571: "community/tests/test_config_transfer.py::test_a_last_four_of_another_shape_is_left_blank_not_refused"

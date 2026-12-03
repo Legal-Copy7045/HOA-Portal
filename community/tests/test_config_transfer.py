@@ -1209,3 +1209,15 @@ def test_imports_are_serialised_and_checked_again_under_the_lock(officer, monkey
     assert AuditEvent.objects.filter(
         action="config.import_refused", metadata__reason="not_blank"
     ).exists()
+
+
+def test_a_last_four_of_another_shape_is_left_blank_not_refused():
+    """A connected bank can report a last four that is not four digits; the
+    file carries it only when it is exactly four digits, so such an account
+    never stops an export."""
+    from ledger import books_config
+
+    assert books_config._export_last_four("4321") == "4321"
+    assert books_config._export_last_four(" 4321 ") == "4321"
+    for odd in ("", None, "321", "x4321", "43210", "ab12"):
+        assert books_config._export_last_four(odd) == ""

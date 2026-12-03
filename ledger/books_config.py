@@ -83,6 +83,11 @@ _KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 _LAST_FOUR_RE = re.compile(r"^[0-9]{4}$")
 
 
+def _export_last_four(value) -> str:
+    value = (value or "").strip()
+    return value if _LAST_FOUR_RE.match(value) else ""
+
+
 def mapping_keys() -> frozenset[str]:
     """The owner-account lines of the account mapping this version knows."""
     from ledger.models import DEFAULT_GL, AccountingSetup
@@ -263,7 +268,9 @@ def collect() -> dict:
         {
             "name": s.connection.display_name,
             "institution": s.connection.institution_name or "",
-            "last_four": s.connection.account_last_four or "",
+            # Display only: carried when it is exactly four digits, else left
+            # blank (a connected bank can report another shape).
+            "last_four": _export_last_four(s.connection.account_last_four),
             "fund": s.fund,
             "account": number_of(s.gl_account),
             "primary": bool(s.is_primary),
