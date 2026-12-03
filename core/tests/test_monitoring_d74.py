@@ -44,6 +44,17 @@ def _job(task, status, *, attempts=0, scheduled_at=None, events=()):
     return job_id
 
 
+@pytest.fixture(autouse=True)
+def _empty_queue():
+    """Start each test from an empty queue: a job another test's code queued
+    (and committed) in the same whole-suite run would otherwise count here
+    (0.64.0: a waiting-jobs count of 3 instead of 2 in one suite order).
+    Rolled back with the test."""
+    with connection.cursor() as cur:
+        cur.execute("DELETE FROM procrastinate_events")
+        cur.execute("DELETE FROM procrastinate_jobs")
+
+
 def _ago(**kw):
     return timezone.now() - datetime.timedelta(**kw)
 
