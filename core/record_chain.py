@@ -493,6 +493,20 @@ def offsite_anchors(epoch: str) -> list[dict]:
     return out
 
 
+def other_offsite_runs(epoch: str) -> list[str]:
+    """Chain runs other than this one with anchors in the off-site bucket."""
+    from core import offsite
+
+    client = offsite._reader()
+    prefix = f"{offsite.PREFIX}{OFFSITE_FOLDER}"
+    try:
+        found = client.list_objects_v2(Bucket=offsite.bucket(), Prefix=prefix, Delimiter="/")
+    except Exception as exc:
+        raise offsite.OffsiteError(f"Off-site listing failed: {offsite._code(exc)}") from exc
+    runs = [p["Prefix"][len(prefix) :].strip("/") for p in found.get("CommonPrefixes", [])]
+    return sorted(r for r in runs if r and r != epoch)
+
+
 # --- verification -----------------------------------------------------------------------
 
 
@@ -736,13 +750,27 @@ def notice_new_epoch() -> bool:
     since the last verification (a restore, a reseed, or someone starting a
     new run to hide a rewrite). Returns whether it did."""
     from audit.services import record_event
-    from core import ops_timeline
+    from core import offsite, ops_timeline
     from core.models import ChainVerification, OpsEventKind
 
     epoch = current_epoch()
-    last = ChainVerification.objects.exclude(epoch="").order_by("-ran_at", "-id").first()
-    if epoch is None or last is None or last.epoch == epoch.epoch:
+    if epoch is None:
         return False
+    last = ChainVerification.objects.exclude(epoch="").order_by("-ran_at", "-id").first()
+    if last is not None:
+        if last.epoch == epoch.epoch:
+            return False
+    else:
+        # A database without any earlier result (new, reseeded, or with the
+        # chain's tables emptied): announced when the off-site bucket holds
+        # anchors of another run.
+        if not offsite.configured():
+            return False
+        try:
+            if not other_offsite_runs(epoch.epoch):
+                return False
+        except offsite.OffsiteError:
+            return False
     with transaction.atomic():
         record_event("system.record_chain_restarted_seen", metadata={"reason": epoch.reason})
         _email(

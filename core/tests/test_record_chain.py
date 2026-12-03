@@ -81,6 +81,16 @@ class FakeBucket:
     def get_object(self, Bucket, Key):
         return {"Body": io.BytesIO(self.objects[Key])}
 
+    def list_objects_v2(self, Bucket, Prefix, Delimiter=""):
+        runs = sorted(
+            {
+                Prefix + k[len(Prefix) :].split("/", 1)[0] + "/"
+                for k in self.objects
+                if k.startswith(Prefix)
+            }
+        )
+        return {"CommonPrefixes": [{"Prefix": r} for r in runs]}
+
     def get_paginator(self, name):
         bucket = self
 
@@ -192,16 +202,16 @@ def test_tables_keyed_out_of_order_are_sealed_by_key_list(uuid_table):
     seal = ChainSeal.objects.get(chain=uuid_table)
     assert seal.mode == "set" and len(seal.pks) == 2 and seal.from_pk is None
     with connection.cursor() as cursor:
-        cursor.execute(f"INSERT INTO {uuid_table} VALUES (gen_random_uuid(), 'three')")
+        cursor.execute(f"INSERT INTO {uuid_table} VALUES (gen_random_uuid(), 'three')")  # nosec B608 - test table names, not input
     _seal(tables=[uuid_table])
     assert ChainSeal.objects.get(chain=uuid_table, seq=2).pks.__len__() == 1
     assert _verify(tables=[uuid_table]).ok
     with connection.cursor() as cursor:
-        cursor.execute(f"UPDATE {uuid_table} SET word = 'TWO' WHERE word = 'two'")
+        cursor.execute(f"UPDATE {uuid_table} SET word = 'TWO' WHERE word = 'two'")  # nosec B608 - test table names, not input
     report = _verify(tables=[uuid_table])
     assert not report.ok and "changed" in report.problems[0]
     with connection.cursor() as cursor:
-        cursor.execute(f"DELETE FROM {uuid_table} WHERE word = 'three'")
+        cursor.execute(f"DELETE FROM {uuid_table} WHERE word = 'three'")  # nosec B608 - test table names, not input
     report = _verify(tables=[uuid_table])
     assert any("gone" in p for p in report.problems)
 
@@ -245,7 +255,7 @@ def test_a_row_inserted_among_sealed_ones_is_detected():
     cols = ", ".join(f'"{c}"' for c in others)
     _owner_sql(
         AUDIT,
-        f"INSERT INTO audit_auditevent (id, {cols}) SELECT %s, {cols} FROM audit_auditevent"
+        f"INSERT INTO audit_auditevent (id, {cols}) SELECT %s, {cols} FROM audit_auditevent"  # nosec B608 - test table names, not input
         " WHERE id = %s",
         [gap, first.pk],
     )
@@ -503,3 +513,25 @@ def test_the_masked_copy_drops_the_chain_tables():
         "core.ChainVerification",
     ):
         assert label in F.DROPPED and label in F.DROP_ORDER
+
+
+def test_an_emptied_chain_beside_older_off_site_anchors_is_announced(
+    bucket, sysadmin, django_capture_on_commit_callbacks
+):
+    """The chain's own tables emptied (or a demo reseed): nothing local to
+    compare with, but the off-site bucket still holds the earlier run."""
+    _events(1)
+    record_chain.nightly()
+    assert any(k.startswith("backups/record-chain/") for k in bucket.objects)
+    for table in (
+        "core_chainverification",
+        "core_chainanchor",
+        "core_chainseal",
+        "core_chainepoch",
+    ):
+        _owner_sql(table, f'DELETE FROM "{table}"')  # nosec B608 - test table names, not input
+    record_chain.seal_all(settle=None)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        assert record_chain.notice_new_epoch() is True
+    assert any("started again" in m.subject for m in mail.outbox)
