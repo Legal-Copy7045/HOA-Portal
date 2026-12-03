@@ -1084,6 +1084,17 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
                 f"Your next payment is {format_cents(nxt.amount_cents)}"
                 f" on {_long_date(nxt.due_on, today)}."
             )
+            if getattr(nxt, "covered_by_credit", False):
+                line += " Your credit covers it."
+        # The Your home card under More is gone (owner 2026-12-03); its open
+        # requests line moved here, linked to My requests.
+        n = h.get("requests") or 0
+        requests = ""
+        if n:
+            requests = f"{n} open request{'' if n == 1 else 's'}"
+            if h.get("request_text"):
+                requests += f" ({h['request_text']})"
+            requests += "."
         out.append(
             {
                 "lot": lot,
@@ -1093,20 +1104,24 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
                 "pay_url": url or "",
                 "pay_label": "Pay now",
                 "account_url": reverse("my_account"),
+                "requests": requests,
+                "requests_url": reverse("requests") + "?mine=1" if requests else "",
             }
         )
     return out
 
 
 def owner_banner(steps: Week, *, today: datetime.date | None = None) -> dict | None:
-    """At most one "thing for you": the most urgent of the person's own
-    items other than the balance (which has its own card), with about how
-    long it takes and its one button."""
+    """The top of "For you to do" (owner 2026-12-03, mockup approved): the
+    most urgent of the person's own items, preferring one other than the
+    balance (which has its own card) and the Getting started row, with about
+    how long it takes and its one button; else simply the first step."""
     today = today or timezone.localdate()
-    rows = [r for r in list(steps.rows) + list(steps.more) if r.item.kind != "owe"]
-    if not rows:
+    every = list(steps.rows) + list(steps.more)
+    rows = [r for r in every if r.item.kind not in ("owe", "checklist")]
+    if not every:
         return None
-    r = rows[0]
+    r = rows[0] if rows else every[0]
     item = r.item
     voting = item.area == "Voting" or item.kind in (BALLOT, BALLOT_GROUP)
     when = ""
@@ -1120,12 +1135,17 @@ def owner_banner(steps: Week, *, today: datetime.date | None = None) -> dict | N
     label = {"Vote": "Vote now", "Pay": "Pay now"}.get(r.label, r.label)
     return {
         "title": r.title,
+        # Money owed names its home (an owner of two homes sees which).
+        "detail": r.detail if item.kind == "owe" else "",
         "when": when,
         "takes": f"It takes {minutes[0].lower()}{minutes[1:]}.",
         "minutes": minutes,
         "label": label,
         "url": r.url,
-        "more": len(rows) - 1 + (steps.total - steps.shown if steps.total > steps.shown else 0),
+        # The step it shows, so the rows under it list only the rest
+        # (owner 2026-12-03: one card, never the same step twice).
+        "row": r,
+        "checklist": item.kind == "checklist",
     }
 
 

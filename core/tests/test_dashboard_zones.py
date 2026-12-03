@@ -306,12 +306,14 @@ def test_owner_page_puts_money_owed_first_and_draws_no_empty_panels(client, w, m
     _items(monkeypatch, [need, owe])
     html = _page(client, w["owner"])
     todo = html.split('data-testid="what-you-need"')[1].split("</section>")[0]
-    assert todo.index("Pay $150.00") < todo.index("Cast your ballot")
+    # Owner 2026-12-03: the top step is the ballot (the balance card has Pay
+    # now); money owed follows as a row with its Pay link.
+    assert todo.index("Cast your ballot") < todo.index("Pay $150.00")
     assert 'data-testid="pay-now"' in todo and 'href="/pay/"' in todo
-    # Nothing at all: no Pay now, the friendly empty state.
+    # Nothing at all: no Pay now and no to-do card (owner 2026-12-03).
     _items(monkeypatch, [])
     html = _page(client, w["owner"])
-    assert 'data-testid="pay-now"' not in html and "You're all caught up" in html
+    assert 'data-testid="pay-now"' not in html and 'data-testid="what-you-need"' not in html
 
 
 def test_getting_started_comes_after_what_needs_the_owner(client, w, monkeypatch):
@@ -369,12 +371,13 @@ def test_week_counts_come_from_my_items(w, monkeypatch):
 
 
 def test_owner_home_zone_has_one_your_home_heading(client, w):
-    # One mode chosen: its hub without the zone band (0.57.0, D162); the
-    # hub's own "Your home" card is the one heading of that name.
+    # One mode chosen: its hub without the zone band (0.57.0, D162). The
+    # hub's own "Your home" card is gone too (owner 2026-12-03: it repeated
+    # the balance card), so no heading of that name is drawn twice.
     html = _page(client, w["board"], mode="home")
     zone = html.split('class="dash-zone dash-zone-home zone-plain"')[1]
     assert "zone-band" not in zone
-    assert zone.count(">Your home</h2>") == 1
+    assert zone.count(">Your home</h2>") == 0
     assert "dash-part-title" not in zone and 'id="part-home-h"' not in zone
     assert 'class="zone-body zone-stack"' in zone
 

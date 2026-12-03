@@ -415,11 +415,12 @@ def test_what_you_owe_has_a_pay_now_to_the_make_a_payment_panel(client, monkeypa
     monkeypatch.setattr(my_items, "items_for", lambda user: [owe])
     client.force_login(owner)
     html = client.get(reverse("home")).content.decode()
-    # D162: the money owed is the first step of What you need to do.
+    # D162: the money owed is the first step; owner 2026-12-03: For you to
+    # do's top step when it is the only one.
     card = html.split('data-testid="what-you-need"', 1)[1].split("</section>", 1)[0]
-    button = re.search(r'<a class="btn[^"]*"[^>]*data-testid="pay-now"[^>]*>', card).group(0)
-    assert f'href="{url}"'.replace("&", "&amp;") in button
-    assert ">Pay</a>" in card  # Pay straight to the panel (owner, 2026-12-02)
+    button = re.search(r'<a class="btn[^"]*"[^>]*data-testid="owner-banner-action"[^>]*>', card)
+    assert f'href="{url}"'.replace("&", "&amp;") in button.group(0)
+    assert ">Pay now</a>" in card  # straight to the panel (owner, 2026-12-02)
     assert url.endswith("#" + hub.anchor(lot.pk)) and "option=pay" in url
 
 

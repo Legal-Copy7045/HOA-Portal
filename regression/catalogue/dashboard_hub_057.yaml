@@ -12,7 +12,7 @@
   since: "0.57"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_dashboard_hub.py::test_money_"]
-- feature: "Homeowner Mode's dashboard: Hello with the home's address and how many things to do; What you need to do (money owed first with Pay now, every item for an owner), Your home (balance, next charge, Pay ahead, open requests, scoped), Coming up (meetings, votes closing, installments); a friendly all caught up when nothing waits; owner A never sees owner B's home, balance or requests"
+- feature: "Homeowner Mode's dashboard: Hello with the home's address and how many things to do; What you need to do (money owed first with Pay now, every item for an owner; since 0.64.2 For you to do), Your home (balance, next charge, Pay ahead, open requests, scoped; since 0.64.2 on the balance card), Coming up (meetings, votes closing, installments); no to-do card when nothing waits (owner 2026-12-03); owner A never sees owner B's home, balance or requests"
   since: "0.57"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_dashboard_hub.py::test_homeowner_", "^unit:core/tests/test_dashboard_hub.py::test_your_home_", "^unit:core/tests/test_dashboard_hub.py::test_owner_a_never_sees", "^unit:core/tests/test_dashboard_hub.py::test_a_board_member_in_homeowner_mode"]

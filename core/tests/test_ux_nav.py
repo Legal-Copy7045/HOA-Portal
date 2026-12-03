@@ -284,12 +284,15 @@ def test_dashboard_todos_come_before_tiles_and_use_mine(client, w):
     client.force_login(w["board"])
     client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
     html = client.get(reverse("home")).content.decode()
-    # A board member with a home: Homeowner Mode's hub, to-dos before the home (D162).
-    assert html.index('data-testid="what-you-need"') < html.index('data-testid="home-balances"')
-    assert f'href="{reverse("arc_list")}?mine=1"' in html
+    # A board member with a home: Homeowner Mode's hub; owner 2026-12-03: For
+    # you to do (when something waits) after the balance, before the buttons.
+    if 'data-testid="what-you-need"' in html:
+        assert html.index('data-testid="what-you-need"') < html.index('data-testid="owner-tasks"')
+    assert 'data-testid="home-balances"' not in html
+    # Owner 2026-12-03: the ARC task button (the quick actions are gone).
+    assert f'href="{reverse("arc_list")}?mine=1&amp;new=1#new-request"' in html
     # D-MENUS: one's violations are a chip of My requests (the menu's entry).
     assert f'href="{reverse("requests")}?mine=1"' in html
-    assert "My ARC requests" in html  # the quick action
 
 
 def test_dashboard_todo_row_is_one_link(client, w):
@@ -297,11 +300,15 @@ def test_dashboard_todo_row_is_one_link(client, w):
     compliance.VIOLATION.apply(v, "send_notice", actor=w["board"])
     client.force_login(w["owner"])
     html = client.get(reverse("home")).content.decode()
-    # D162: one step, one button (the title is text), named by the step.
-    row = re.search(r'<li class="hub-step[^"]*" data-testid="home-step">(.*?)</li>', html, re.S)
-    row = row.group(1)
-    assert row.count("<a ") == 1 and 'aria-label="Open"' not in html
-    assert "Notice: Trash and recycling" in row and "Cure by" not in html
+    # D162: one step, one link, named by the step. Owner 2026-12-03: For you
+    # to do's top step (one button) or one of its rows (the row is the link).
+    card = html.split('data-testid="what-you-need"', 1)[1].split("</section>", 1)[0]
+    top = card.split('data-testid="owner-banner"', 1)[1].split("\n  </div>", 1)[0]
+    rows = re.findall(
+        r'<li class="owner-todo-row[^"]*" data-testid="home-step[^"]*">(.*?)</li>', card, re.S
+    )
+    step = next(p for p in [top, *rows] if "Notice: Trash and recycling" in p)
+    assert step.count("<a ") == 1 and 'aria-label="Open"' not in html and "Cure by" not in html
 
 
 def test_balance_todo_shows_amount_and_due_date(client, w):
@@ -318,9 +325,17 @@ def test_balance_todo_shows_amount_and_due_date(client, w):
     client.force_login(w["owner"])
     html = client.get(reverse("home")).content.decode()
     # D162: "Pay $123.45", the home under it and "Past due since <date>" as the
-    # row's tag on What you need to do (0.60.0 approved dashboard).
-    assert f'Pay $123.45</strong><span class="step-detail keep">{w["lot_a"].label}' in html
-    assert "Past due since" in html
+    # row's tag; owner 2026-12-03: a row of For you to do (the top step is the
+    # one that is not the balance), or its top step with when it was due.
+    label = w["lot_a"].label
+    assert (
+        f'Pay $123.45</strong><span class="step-detail">{label}' in html
+        and "Past due since" in html
+    ) or (
+        "<strong>Pay $123.45</strong>" in html
+        and f'data-testid="owner-banner-detail">{label}' in html
+        and "It was due" in html
+    )
     item = next(i for i in my_items.items_for(w["owner"]) if i.nav == "my_account")
     assert item.due == timezone.localdate() - datetime.timedelta(days=40)
 

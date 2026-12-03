@@ -1,0 +1,14 @@
+# Homeowner home: For you to do above the task buttons, no More fold; Getting started's extra links through the flow (owner 2026-12-03, 0.64.2).
+# `match` runs over "<stage>:<check>".
+- feature: "Homeowner home: one For you to do · N card after the balance and above What would you like to do?, only when something waits (no card and no all caught up line otherwise); the most urgent step on top with when, about how long and one button, the next three as lighter whole-row links, See all N; never the same step twice; an owner never sees another home's steps; fits a 390 px phone"
+  since: "0.64.2"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_dashboard_plain\\.py::test_owner_home_", "^unit:core/tests/test_dashboard_plain\\.py::test_owner_never_sees_another_homes_steps", "^unit:core/tests/test_dashboard_hub\\.py::test_homeowner_", "^unit:core/tests/test_ux_060\\.py::test_never_all_caught_up", "^manual:owner to-do list above the task buttons on a phone"]
+- feature: "Homeowner home has no More fold: the balance card carries the next payment, Pay ahead and open requests (linked to My requests); the president's letter sits above Coming up"
+  since: "0.64.2"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_dashboard_hub\\.py::test_your_home_shows", "^unit:core/tests/test_dashboard_plain\\.py::test_owner_home_has_no_more", "^unit:governance/tests/test_presidents_letter\\.py::"]
+- feature: "Getting started: every link on a step screen opens through the flow (the auto-pay step's payment options per home, the tour step's tiles), so the page shows the way back; only an exact choice offered on that step opens, another home's option or any other value is 404"
+  since: "0.64.2"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:community/tests/test_getting_started_flow\\.py::test_(a_payment_option_opens|a_tour_tile_opens|an_unknown_choice|another_homes_payment_option|every_link_on_every_step|the_payments_step_shows)"]

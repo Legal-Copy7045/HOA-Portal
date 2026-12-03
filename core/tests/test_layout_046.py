@@ -217,9 +217,12 @@ def test_board_dashboard_order(client, w, monkeypatch):
         # One line for staff: no copy of the steps (they are My items' too).
         part = html.split('id="getting-started"')[1].split("</section>")[0]
         assert 'class="list checklist"' not in part
-    # The balances are the hub's Your home card, before the closed More (D162).
+    # The balances are the balance card at the top of the home (owner
+    # 2026-12-03: the Your home card is gone), before any closed More.
     home = _html(client, w["board"], reverse("home"), mode="home")
-    assert home.index('data-testid="home-balances"') < home.index('data-testid="more-home"')
+    assert 'data-testid="home-balances"' not in home
+    if 'data-testid="more-home"' in home:
+        assert home.index('data-testid="owner-balance"') < home.index('data-testid="more-home"')
 
 
 def test_groups_link_to_their_card_on_my_items(w, monkeypatch):
@@ -243,11 +246,16 @@ def test_staff_without_a_home_get_the_top_five(client, w, monkeypatch):
 
 
 def test_quick_actions_do_not_repeat_the_menu(client, w):
-    html = _html(client, w["owner"], reverse("home"))
-    quick = html.split('id="quick-actions"')[1].split("</nav>")[0]
+    from core import dashboard, policy
+
+    quick = [q["label"] for q in dashboard.quick_actions(w["owner"], policy.roles_for(w["owner"]))]
     for label in ("My profile", "Sign-in and security", "Governing documents"):
         assert label not in quick, label
     assert "Ask the board a question" in quick and "My ARC requests" in quick
+    # The homeowner home draws none (owner 2026-12-03): the task buttons do it.
+    html = _html(client, w["owner"], reverse("home"))
+    assert 'id="quick-actions"' not in html
+    assert 'data-testid="owner-task-arc"' in html and 'data-testid="owner-task-help"' in html
 
 
 def test_sysadmin_dashboard_has_a_fix_button_per_failing_check(client, w):

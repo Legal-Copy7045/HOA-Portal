@@ -291,11 +291,11 @@ def test_auditor_and_sysadmin_get_shortcuts_instead_of_an_empty_card(client, w):
 def test_quick_actions_sit_right_under_the_to_dos(client, w):
     client.force_login(w["owner"])
     html = client.get(reverse("home")).content.decode()
-    # The approved dashboard (2026-12-02): the hub (to-dos, Your home, Coming up,
-    # Latest news) and then the quick actions.
-    assert html.index('id="todos"') < html.index('id="quick-actions"')
-    if "Latest news" in html:
-        assert html.index("Latest news") < html.index('id="quick-actions"')
+    # Owner 2026-12-03: the homeowner home has no Quick actions (they repeated
+    # the task buttons); For you to do, when drawn, sits above the buttons.
+    assert 'id="quick-actions"' not in html
+    if 'id="todos"' in html:
+        assert html.index('id="todos"') < html.index('data-testid="owner-tasks"')
     assert "?mine=1&amp;new=1#new-request" in html
 
 

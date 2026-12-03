@@ -1,21 +1,34 @@
-{% load portal %}{# Homeowner Mode's guided hub (owner decision 2026-12-01; the approved dashboard 2026-12-02): What you need to do (the person's own My items, most urgent first, a tag and one button each, one solid button), Your home (balance, Pay $X when due and payable online, next charge with Pay ahead, open requests; scoped), Coming up (date chips: their meetings, events and votes closing), Latest news. #}
+{% load portal %}{# Homeowner Mode's guided hub (owner decision 2026-12-01; the approved dashboard 2026-12-02; owner 2026-12-03, mockup approved): the balance card (balance, Pay now, next payment, open requests; scoped), For you to do (the person's own My items, the most urgent on top with one button, the next ones as lighter rows), the five task buttons, the president's letter, Coming up (date chips: their meetings, events and votes closing), Latest news. No More fold: the Your home card and Quick actions repeated the balance card and the task buttons. #}
 {% with h=dash.home s=dash.home.steps %}
-{# Plain-language home (owner, 2026-12-02, mockups approved): the balance first in plain words with Pay now (only for someone who may pay online), at most one thing for you with about how long it takes, five large task buttons (each only where the role may open its page and its feature is on), then Coming up and Latest news. No phone or contact line (owner review, 2026-12-02). Everything else, unchanged, is under More. #}
+{# Plain-language home (owner, 2026-12-02, mockups approved): the balance first in plain words with Pay now (only for someone who may pay online), then For you to do only when something waits (owner 2026-12-03), five large task buttons (each only where the role may open its page and its feature is on), then Coming up and Latest news. No phone or contact line (owner review, 2026-12-02). #}
 <div class="owner-home" data-testid="owner-home">
 {% for b in h.balances %}
 <section class="card owner-balance tone-{{ b.tone }}" aria-label="Your balance{% if h.balances|length > 1 %}: {{ b.lot.label }}{% endif %}" data-testid="owner-balance">
   <span class="owner-balance-mark" aria-hidden="true">{% if b.tone == "success" %}{% icon "check" %}{% else %}{% icon "wallet" %}{% endif %}</span>
-  <div class="grow"><strong class="owner-balance-head" data-testid="owner-balance-head">{{ b.headline }}</strong>{% if h.balances|length > 1 %}<span class="owner-balance-lot">{{ b.lot.label }}</span>{% endif %}{% if b.line %}<span class="owner-balance-line">{{ b.line }}</span>{% endif %}</div>
+  <div class="grow"><strong class="owner-balance-head" data-testid="owner-balance-head">{{ b.headline }}</strong>{% if h.balances|length > 1 %}<span class="owner-balance-lot">{{ b.lot.label }}</span>{% endif %}{% if b.line %}<span class="owner-balance-line">{{ b.line }}</span>{% endif %}{% if b.requests %}<a class="owner-balance-line" href="{{ b.requests_url }}" data-testid="owner-requests">{{ b.requests }}</a>{% endif %}</div>
   {% if b.pay_url %}<a class="btn owner-big-btn" href="{{ b.pay_url }}" data-testid="owner-pay-now">{{ b.pay_label }}</a>{% else %}<a class="btn secondary owner-big-btn" href="{{ b.account_url }}" data-testid="owner-see-account">See my account</a>{% endif %}
 </section>
 {% endfor %}
-{% if h.banner %}<section class="owner-banner" aria-label="One thing for you" data-testid="owner-banner">
-  <div class="grow"><strong>{{ h.banner.title }}</strong><span class="owner-banner-line">{% if h.banner.when %}{{ h.banner.when }} {% endif %}{{ h.banner.takes }}</span></div>
-  <a class="btn secondary owner-big-btn" href="{{ h.banner.url }}" data-testid="owner-banner-action">{{ h.banner.label }}</a>
+{# For you to do (owner 2026-12-03, mockup approved): one yellow-bordered card, drawn only when something waits (no "all caught up" line). N counts every waiting item. On top, on yellow, the most urgent step with when, about how long and its one button; under it on white the next three as lighter rows ("Open"), then See all N (My items for those who may open it, else unfolded here; owners have no My items). #}
+{% if s.total %}<section class="card owner-todo" id="todos" aria-labelledby="what-you-need-h" data-testid="what-you-need">
+  <h2 id="what-you-need-h" class="owner-todo-head">For you to do <span aria-hidden="true">·</span> <span class="sr-only">waiting: </span><span data-testid="what-you-need-count">{{ s.total }}</span></h2>
+  {% if h.banner %}<div class="owner-banner" data-testid="owner-banner">
+    <div class="grow"><strong>{{ h.banner.title }}</strong>{% if h.banner.detail %}<span class="owner-banner-line" data-testid="owner-banner-detail">{{ h.banner.detail }}</span>{% endif %}<span class="owner-banner-line">{% if h.banner.when %}{{ h.banner.when }} {% endif %}{{ h.banner.takes }}</span>{% if h.banner.checklist %}<span class="step-links" data-testid="checklist-links"><a href="{% url 'getting_started' %}">See all steps</a> · <button type="submit" form="checklist-dismiss" name="action" value="hide_all" class="link">Dismiss</button></span>{% endif %}</div>
+    <a class="btn owner-big-btn" href="{{ h.banner.url }}" data-testid="owner-banner-action" data-primary>{{ h.banner.label }}</a>
+  </div>{% endif %}
+  {% if s.rows %}<ol class="owner-todo-rows">{% for r in s.rows %}{% include "partials/owner_todo_row.html" with testid="home-step" %}{% endfor %}</ol>{% endif %}
+  {% if s.total > s.shown %}<div class="owner-todo-all">{% if dash.can_open_queue %}<a class="see-all-link" href="{% url 'my_items' %}" data-testid="home-steps-all">See all {{ s.total }} {% icon "arrow-right" %}</a>{% elif s.more %}<details class="steps-more" data-testid="home-steps-more"><summary class="see-all-link" data-testid="home-steps-all">See all {{ s.total }}</summary><ol class="owner-todo-rows">{% for r in s.more %}{% include "partials/owner_todo_row.html" with testid="home-step-more" %}{% endfor %}</ol></details>{% elif not h.banner and not s.rows %}{# Never "all caught up" beside a count (owner, 2026-12-02). #}<p data-testid="steps-elsewhere">{{ s.total }} thing{{ s.total|pluralize }} wait{{ s.total|pluralize:"s," }} for you.</p>{% endif %}</div>{% endif %}
 </section>{% endif %}
+{% if dash.checklist_in_home %}<form method="post" action="{% url 'getting_started' %}" id="checklist-dismiss" class="inline" hidden>{% csrf_token %}</form>{% endif %}
 {% if h.tasks %}<section class="owner-tasks" aria-labelledby="owner-tasks-h" data-testid="owner-tasks">
   <h2 id="owner-tasks-h">What would you like to do?</h2>
   <nav aria-label="Main tasks"><ul class="owner-task-grid">{% for t in h.tasks %}<li{% if t.wide %} class="wide"{% endif %}><a class="owner-task" href="{{ t.url }}" data-testid="owner-task-{{ t.key }}"><span class="owner-task-icon">{% icon t.icon %}</span><span class="grow owner-task-text"><strong>{{ t.title }}</strong><span class="sub hide-narrow">{{ t.sub }}</span><span class="sub show-narrow">{{ t.sub_short }}</span></span><span class="owner-task-go show-narrow">{% icon "arrow-right" %}</span></a></li>{% endfor %}</ul></nav>
+</section>{% endif %}
+{# The president's letter sits above Coming up (owner 2026-12-03: no More fold on the homeowner home). #}
+{% if h.letter %}<section class="card hub-card" id="presidents-letter" data-testid="dash-letter">
+  <div class="card-head"><h2>{{ h.letter.title }}</h2><a href="{{ h.letter.url }}" class="small">Read the letter</a></div>
+  <p class="small muted">{{ h.letter.signature }} · {{ h.letter.signed_on|short_date }}</p>
+  {% if h.letter.excerpt %}<p>{{ h.letter.excerpt }}</p>{% endif %}
 </section>{% endif %}
 {# Coming up and Latest news stay on the home, below the five buttons (owner, 2026-12-02 review of the screenshots); urgent news keeps its Urgent styling. #}
 <div class="hub-grid owner-coming">
@@ -28,42 +41,4 @@
 {% include "partials/dash_news.html" with news=dash.latest_news_home zone="home" %}
 </div>
 </div>
-<details class="dash-more owner-more" id="owner-more" data-testid="owner-more"><summary>More: everything for your home{% if s.total %} ({{ s.total }} to do){% endif %}</summary>
-<div class="zone-stack">
-<section class="card hub-card hub-steps" id="todos" aria-labelledby="what-you-need-h" data-testid="what-you-need">
-  <div class="card-head"><h2 id="what-you-need-h">What you need to do</h2>{% if s.total %}<span class="count-pill" data-testid="what-you-need-count"><span class="sr-only">Waiting: </span>{{ s.total }}</span>{% endif %}</div>
-  {% if s.rows %}
-    <ol class="hub-list">{% for r in s.rows %}{% include "partials/hub_step.html" with testid="home-step" ticks=False %}{% endfor %}</ol>
-    {# D-MENUS: three rows at most; a grouped row (Votes and surveys: N open) stands for its N items (s.shown); the rest behind See all N: My items for those who may open it, else unfolded here (owners have no My items). #}
-    {% if s.total > s.shown %}{% if dash.can_open_queue %}<a class="see-all-link" href="{% url 'my_items' %}" data-testid="home-steps-all">See all {{ s.total }} {% icon "arrow-right" %}</a>{% elif s.more %}<details class="steps-more" data-testid="home-steps-more"><summary class="see-all-link" data-testid="home-steps-all">See all {{ s.total }}</summary><ol class="hub-list">{% for r in s.more %}{% include "partials/hub_step.html" with testid="home-step-more" ticks=False %}{% endfor %}</ol></details>{% endif %}{% endif %}
-  {% elif s.total %}{# Never "all caught up" beside a count (owner, 2026-12-02). #}
-    <p data-testid="steps-elsewhere">{{ s.total }} thing{{ s.total|pluralize }} wait{{ s.total|pluralize:"s," }} for you.{% if dash.can_open_queue %} <a href="{% url 'my_items' %}">Open My items</a>{% endif %}</p>
-  {% else %}
-    <p class="hub-ok" data-testid="caught-up">You're all caught up {% icon "check" %}</p>
-  {% endif %}
-</section>
-{% if dash.checklist_in_home %}<form method="post" action="{% url 'getting_started' %}" id="checklist-dismiss" class="inline" hidden>{% csrf_token %}</form>{% endif %}
-{% if h.homes %}<div class="hub-grid">
-  {% if h.homes %}<section class="card hub-card" id="your-home" aria-labelledby="your-home-h" data-testid="home-balances">
-    <h2 id="your-home-h">Your home{{ h.homes|length|pluralize }}</h2>
-    {% for x in h.homes %}
-      {% if h.homes|length > 1 %}<h3 class="hub-sub">{{ x.lot.label }}</h3>{% endif %}
-      <ul class="hub-rows">
-        <li class="hub-kv"><span>Balance</span><strong{% if x.balance > 0 %} class="due"{% endif %} data-testid="home-balance">{% if x.balance > 0 %}{{ x.balance|cents }} due{% elif x.balance < 0 %}{{ x.balance|cents|cut:"-" }} credit{% else %}$0.00{% endif %}</strong></li>
-        {% if x.pay_now %}<li class="hub-pay"><a class="btn small" href="{{ x.pay_now }}" data-testid="home-pay-now">Pay {{ x.balance|cents }}</a></li>{% endif %}
-        {% if x.next %}<li class="hub-kv"><span class="grow">{{ x.next_label }} · {{ x.next.amount_cents|cents }} on {{ x.next_when }}{% if x.next.covered_by_credit %} (your credit covers it){% endif %}</span>{% if x.pay_ahead %}<a href="{{ x.pay_ahead }}" data-testid="pay-ahead">Pay ahead</a>{% endif %}</li>{% endif %}
-        {% if x.requests %}<li>Open requests · {{ x.requests }}{% if x.request_text %} ({{ x.request_text }}){% endif %}</li>{% endif %}
-      </ul>
-    {% endfor %}
-    <a class="see-all-link" href="{% url 'my_lot' %}">My home {% icon "arrow-right" %}</a>
-  </section>{% endif %}
-</div>{% endif %}
-{% if h.letter %}<section class="card hub-card" id="presidents-letter" data-testid="dash-letter">
-  <div class="card-head"><h2>{{ h.letter.title }}</h2><a href="{{ h.letter.url }}" class="small">Read the letter</a></div>
-  <p class="small muted">{{ h.letter.signature }} · {{ h.letter.signed_on|short_date }}</p>
-  {% if h.letter.excerpt %}<p>{{ h.letter.excerpt }}</p>{% endif %}
-</section>{% endif %}
-{% if dash.variant == "home" %}{% include "partials/dash_quick.html" %}{% endif %}
-</div>
-</details>
 {% endwith %}

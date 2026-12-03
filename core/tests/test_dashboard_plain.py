@@ -335,7 +335,9 @@ def _owe(amount="$46.00", lot_label="42 Pretend Meadow Lane", days=5, lot_id=Non
     )
 
 
-def test_owner_home_reads_balance_then_one_thing_then_five_tasks(client, owner, monkeypatch):
+def test_owner_home_reads_balance_then_what_you_need_then_five_tasks(client, owner, monkeypatch):
+    """Owner 2026-12-03 (mockup approved): one For you to do card above the
+    task buttons, the most urgent step on top, the rest as lighter rows."""
     vote = Item(
         "Voting",
         "Vote on the 2027 budget",
@@ -352,13 +354,21 @@ def test_owner_home_reads_balance_then_one_thing_then_five_tasks(client, owner, 
     html = _page(client, owner)
     assert "<h1>Hello, Pat</h1>" in html and "Your home: 42 Pretend Meadow Lane" in html
     order = [
-        html.index(f'data-testid="{t}"') for t in ("owner-balance", "owner-banner", "owner-tasks")
+        html.index(f'data-testid="{t}"')
+        for t in ("owner-balance", "what-you-need", "owner-banner", "home-step", "owner-tasks")
     ]
     assert order == sorted(order)
-    assert html.count('data-testid="owner-banner"') == 1  # at most one thing for you
-    banner = _part(html, "owner-banner")
+    card = _part(html, "what-you-need")
+    assert "For you to do" in card and _count(html, "what-you-need-count") == 2
+    banner = card.split('data-testid="owner-banner"', 1)[1].split('<ol class="owner-todo-rows">')[0]
     assert "Vote on the 2027 budget" in banner and "Voting closes " in banner
     assert "It takes about 2 minutes." in banner and ">Vote now</a>" in banner
+    # Never the same step twice; the rest are plain rows with Open.
+    assert card.count("Vote on the 2027 budget") == 1
+    rows = card.split('<ol class="owner-todo-rows">', 1)[1]
+    assert "Your ARC request needs changes" in rows and "Open" in rows
+    assert card.count("data-primary") == 1  # one solid button: the top step's
+    assert 'data-testid="home-steps-all"' not in card  # nothing more to see
     balance = _part(html, "owner-balance")
     assert "$0.00: nothing due." in balance and "paid up" not in html
     tasks = _part(html, "owner-tasks")
@@ -368,12 +378,69 @@ def test_owner_home_reads_balance_then_one_thing_then_five_tasks(client, owner, 
     assert f'href="{reverse("arc_list")}?mine=1&amp;new=1#new-request"' in tasks
     assert f'href="{reverse("resolutions")}"' in tasks and f'href="{reverse("help")}"' in tasks
     assert f'href="{reverse("my_profile")}#reach"' in tasks
-    # Everything else is kept under More (folding never drops an item).
-    more = html.split('data-testid="owner-more"')[1]
-    assert (
-        "Your ARC request needs changes" in more
-        and "<details" in html.split('data-testid="owner-more"')[0][-200:]
+
+
+def test_owner_home_shows_three_rows_under_the_top_step_then_see_all(client, owner, monkeypatch):
+    items = [
+        Item("My home", f"Thing {n}", "x", f"/thing/{n}/", side="home", kind=f"k{n}")
+        for n in range(1, 7)
+    ]
+    _items(monkeypatch, items)
+    card = _part(_page(client, owner), "what-you-need")
+    assert ">6</span>" in card  # N counts every waiting item, the top one too
+    assert card.count('data-testid="home-step"') == 3
+    assert card.count('data-testid="home-step-more"') == 2
+    assert 'data-testid="home-steps-all">See all 6</summary>' in card
+    titles = re.findall(r"(Thing \d)", card)
+    assert sorted(titles) == [f"Thing {n}" for n in range(1, 7)]  # each once
+
+
+def test_owner_home_with_nothing_waiting_has_no_to_do_card(client, owner, monkeypatch):
+    """Owner 2026-12-03: only shown when something waits; no "all caught up"."""
+    _items(monkeypatch, [])
+    html = _page(client, owner)
+    assert 'data-testid="what-you-need"' not in html and 'id="todos"' not in html
+    assert "caught up" not in html and 'data-testid="caught-up"' not in html
+    assert 'data-testid="owner-banner"' not in html and "For you to do" not in html
+    assert 'data-testid="owner-tasks"' in html and 'data-testid="owner-balance"' in html
+
+
+def test_owner_home_has_no_more_fold_your_home_card_or_quick_actions(client, owner, monkeypatch):
+    """Owner 2026-12-03: More repeated the balance card and the task buttons;
+    the open requests line moved to the balance card, linked to My requests."""
+    from operations import services as ops
+
+    with system_access("test"):
+        lot = Lot.objects.get(street_address="42 Pretend Meadow Lane")
+    ops.submit_request(
+        lot=lot, request_type="general", subject="Gutter", description="?", actor=owner
     )
+    _items(monkeypatch, [])
+    html = _page(client, owner)
+    assert 'data-testid="owner-more"' not in html and "More: everything" not in html
+    assert 'data-testid="home-balances"' not in html and 'id="quick-actions"' not in html
+    balance = _part(html, "owner-balance")
+    assert "1 open request (Gutter, submitted)." in balance
+    assert f'href="{reverse("requests")}?mine=1" data-testid="owner-requests"' in balance
+
+
+def test_owner_never_sees_another_homes_steps_on_the_home(client, owner):
+    """Cross-owner: owner B's waiting steps never reach owner A's home."""
+    from core.policy import SYSTEM
+    from ledger import services as ledger
+
+    other = make_member(lots=[LotFactory(street_address="9 Other Owner Row")])
+    with system_access("test"):
+        lot_b = Lot.objects.get(street_address="9 Other Owner Row")
+    ledger.post_charge(
+        lot=lot_b, kind="other_charge", amount_cents=98700, description="Fine", actor=SYSTEM
+    )
+    html_b = _page(client, other)
+    assert "9 Other Owner Row" in html_b and "$987.00" in html_b
+    html = _page(client, owner)
+    assert "9 Other Owner Row" not in html and "$987.00" not in html
+    if 'data-testid="what-you-need"' in html:
+        assert "Other Owner" not in _part(html, "what-you-need")
 
 
 def test_owner_who_owes_reads_you_owe_with_the_due_date_and_pay_now(client, owner, monkeypatch):

@@ -465,17 +465,17 @@ def test_each_mode_shows_only_its_zone(client, board):
     html = client.get(reverse("home")).content.decode()
     assert 'id="zone-board"' in html and 'id="zone-home"' not in html
     # Latest news is on both hubs (owner, 2026-12-02), never the home zone's cards.
-    assert 'data-testid="home-balances"' not in html
+    assert 'data-testid="owner-balance"' not in html
     switch(client, "home")
     html = client.get(reverse("home")).content.decode()
     assert 'id="zone-home"' in html and 'id="zone-board"' not in html
-    assert 'data-testid="home-balances"' in html and 'id="finance-glance"' not in html
+    assert 'data-testid="owner-balance"' in html and 'id="finance-glance"' not in html
 
 
 def test_the_balance_shows_an_amount_never_paid_up(client, board):
     switch(client, "home")
     html = client.get(reverse("home")).content.decode()
-    assert 'data-testid="home-balances"' in html
+    assert 'data-testid="owner-balance"' in html  # owner 2026-12-03: the balance card
     assert "$0.00" in html and "paid up" not in html
 
 
