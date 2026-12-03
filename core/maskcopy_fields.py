@@ -128,6 +128,13 @@ DROPPED: frozenset[str] = frozenset(
         "accounts.PhoneCodeEvent",
         # BUG-001: holds on new passkeys and apps (their authenticators are dropped).
         "accounts.AuthenticatorHold",
+        # D-CHAIN: production's record chain (seals, anchors, results); the
+        # copy was rewritten by the masker, so the test box starts its own.
+        "core.ChainEpoch",
+        "core.ChainSeal",
+        "core.ChainWatermark",
+        "core.ChainAnchor",
+        "core.ChainVerification",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -156,6 +163,11 @@ DROP_ORDER: tuple[str, ...] = (
     "comms.Tester",
     "governance.PendingSecretChoice",
     "accounts.PhoneCodeEvent",
+    "core.ChainEpoch",
+    "core.ChainSeal",
+    "core.ChainWatermark",
+    "core.ChainAnchor",
+    "core.ChainVerification",
 )
 
 K = KEEP

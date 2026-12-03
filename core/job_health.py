@@ -69,6 +69,8 @@ WORDS = {
     "offsite_lock_on": "Turning on the off-site bucket's object lock",
     "bank_feed_run": "A bank feed refresh or sync asked for on the bank pages",
     "seal_pro_token": "Handing the Ubuntu Pro token to the server",
+    "record_chain_seal": "Sealing new records into the records integrity chain",
+    "record_chain_nightly": "The nightly records integrity check and its off-site anchor",
 }
 
 
