@@ -101,7 +101,8 @@ def test_overview_reads_as_four_questions_first(client, board):
         "How the year is going",
     ]
     html = response.content.decode()
-    order = [html.index(f">{t}</h2>") for t in titles]
+    # b068: the accounting word may follow the plain heading in brackets.
+    order = [html.index(f">{t}") for t in titles]
     assert order == sorted(order)
     # Short plain sentences under each, no accounting words on the headings.
     for g in response.context["groups"]:

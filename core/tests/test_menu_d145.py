@@ -17,7 +17,7 @@ pytestmark = pytest.mark.django_db
 
 # Every sidebar entry of 0.53.0's work sections: (label, url name, permission).
 OLD_WORK_ENTRIES = [
-    ("Requests", "requests", "request.manage"),
+    ("Owner questions and problems", "requests", "request.manage"),
     ("Architectural review", "arc_list", "arc.view_all"),
     ("Violations", "violations", "violation.view_all"),
     ("Records requests", "records_requests", "records_request.manage"),
@@ -76,7 +76,7 @@ def test_the_board_sidebar_groups(client, board):
     }
     assert got == {
         "Association": [
-            "Requests",
+            "Owner questions and problems",
             "ARC review queue",
             "Violations",
             "Tasks and deadlines",
@@ -171,7 +171,11 @@ def test_overviews_list_every_page_with_counts_and_the_bubble_is_their_sum(
     html = page.content.decode()
     assert "<h1>Association overview</h1>" in html
     tiles = {link["label"]: link["count"] for link in page.context["links"]}
-    assert tiles["People"] == 1 and tiles["Requests"] == 1 and tiles["Paper mail"] == 1
+    assert (
+        tiles["People"] == 1
+        and tiles["Owner questions and problems"] == 1
+        and tiles["Paper mail"] == 1
+    )
     assert sum(tiles.values()) == overview["count"]
     assert html.count('data-testid="tile-count"') == 3
 
@@ -260,7 +264,7 @@ def test_phone_bar_per_role(client, board):
     assert labels["view_only"] == ["Dashboard", "My account", "Votes"]
     assert labels["arc_reviewer"] == ["Dashboard", "My items", "ARC"]
     # Everyone else keeps today's bar.
-    assert labels["manager"] == ["Dashboard", "My items", "Requests"]
+    assert labels["manager"] == ["Dashboard", "My items", "Owner questions and problems"]
     assert labels["auditor"] == ["Dashboard", "Reports", "Accounting"]
     assert labels["tenant"][0] == "Dashboard"
     assert [t["label"] for t in _tabs(client, board, "board")] == [

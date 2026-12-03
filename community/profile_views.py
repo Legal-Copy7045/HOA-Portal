@@ -79,7 +79,14 @@ class ProfileForm(djforms.Form):
         "statement as well as the email.",
     )
 
-    def __init__(self, *args, board_member: bool = False, owner: bool = False, **kwargs):
+    def __init__(
+        self,
+        *args,
+        board_member: bool = False,
+        owner: bool = False,
+        account: bool = True,
+        **kwargs,
+    ):
         from community.terms import term_text
 
         super().__init__(*args, **kwargs)
@@ -87,8 +94,16 @@ class ProfileForm(djforms.Form):
             del self.fields["board_email_mode"]
         if not owner:
             del self.fields["statement_paper"]
-        field = self.fields["statement_emails"]
-        field.label = term_text(field.label)
+            # The owner directory lists current owners only (b068, WD-HOME-023):
+            # nobody else is offered a choice that does nothing for them.
+            for name in ("in_directory", "directory_show_email", "directory_show_phone"):
+                del self.fields[name]
+        if not account:
+            # A tenant has no account, so no statement (b068, WD-HOME-023).
+            del self.fields["statement_emails"]
+        else:
+            field = self.fields["statement_emails"]
+            field.label = term_text(field.label)
 
 
 class NoticeChoiceForm(djforms.Form):
@@ -176,6 +191,16 @@ class MailingForm(djforms.Form):
 SECTIONS = ("notices", "email_add", "phone_add", "mailing", "prefs")
 
 
+def _has_account(user) -> bool:
+    """An owner or account contact (a tenant has no account, b068)."""
+    return bool(policy.roles_for(user).groups & policy.ACCOUNT_VIEWERS)
+
+
+def _tenant_only(user) -> bool:
+    groups = policy.roles_for(user).groups
+    return policy.TENANT in groups and not groups & policy.ACCOUNT_VIEWERS
+
+
 def _is_owner(person) -> bool:
     if person is None:
         return False
@@ -223,6 +248,7 @@ def my_profile(request):
             initial=initial,
             board_member=services.has_board_work(user),
             owner=_is_owner(person),
+            account=_has_account(user),
         ),
     }
     if section:
@@ -326,6 +352,12 @@ def _context(request, person, profile, forms) -> dict:
         "address_check": bool(person) and services.needs_address_check(person.pk),
         "home_address": _home_address(person),
         "bouncing": _bouncing(person),
+        # Only what applies to this person (b068, WD-HOME-023): the official
+        # notices line is not drawn for a tenant, the finance words choice
+        # only for someone who can open a page that explains them.
+        "show_notices": owner or not _tenant_only(user),
+        "show_finance_words": policy.can(user, "budget.view_owner")
+        or policy.can(user, "finance.view"),
         # Arrived by the short link on a mailed letter (owner 2026-12-02).
         "from_letter": request.GET.get("from") == FROM_LETTER,
     }

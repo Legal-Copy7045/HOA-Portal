@@ -1,0 +1,45 @@
+# Wording fixes from the 0.67.0 walkthrough (b068): saying what each person can do. `match` runs over "<stage>:<check>".
+- feature: "A tenant's dashboard says 'Tenant at <address>', a survey's button is 'Answer survey' (never 'Vote now'), Getting started names only the tenant's own places (no My account, no billing) and Help's What's where leaves out ARC requests, violations and the owner directory"
+  since: "0.68"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walkthrough_068_words\\.py::test_(a_tenant|getting_started_names|help_for_a_tenant|a_tenants_dashboard)"]
+- feature: "My profile shows only what applies: the owner directory only to owners, the statement email only to people with an account, the official notices line not to tenants, Explain finance words only to people who can open a page that explains them"
+  since: "0.68"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walkthrough_068_words\\.py::test_(profile_for|a_tenant_saving)"]
+- feature: "The menu header reads '<short name> portal' with the person's roles under it for everyone, never 'Owner portal'"
+  since: "0.68"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walkthrough_068_words\\.py::test_the_menu_names_the_community_portal"]
+- feature: "A formal vote states its frozen quorum and pass rules in one sentence worked out as the count does; a demo citation reads as demo data; a proxy is explained once on each page; a one-seat ballot says 'Choose one person'"
+  since: "0.68"
+  docs: docs/claude/governance.md
+  match: ["^unit:core/tests/test_walkthrough_068_words\\.py::test_(rules_sentence|vote_page_states|one_seat_ballot)"]
+- feature: "Finance overview: each section heading's accounting word in brackets after the plain words, and every card one line on when a volunteer needs the page"
+  since: "0.68"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walkthrough_068_words\\.py::test_(every_finance_card|finance_overview_puts)"]
+- feature: "Setup work items have short titles and one plain verb button (Continue setup, Add a second approver, Appoint a reviewer); insurance claim deadlines say what to do"
+  since: "0.68"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walkthrough_068_words\\.py::test_thin_coverage", "^unit:arc/tests/test_reviewer_coverage\\.py", "^unit:community/tests/test_setup_wizard\\.py"]
+- feature: "One name for home changes: 'Home change requests (ARC)' (heading, tiles, crumbs) with 'Start a home change request'; the board's Requests is 'Owner questions and problems' (menu, heading, crumbs, hub tile), the URLs unchanged"
+  since: "0.68"
+  docs: docs/glossary.md
+  match: ["^unit:core/tests/test_walkthrough_068_words\\.py::test_(owner_home_change|board_requests_page)", "^unit:core/tests/test_ux_nav\\.py::test_nav_labels_match_page_headings"]
+- feature: "Resolutions read 'Passed: N for, N against, N abstained' and link the one they replace; 'Clear the new badge' says what it does; the calendar keeps 'Cancel my RSVP' (answers Not going) apart from the board's 'Cancel this event'"
+  since: "0.68"
+  docs: docs/claude/governance.md
+  match: ["^unit:core/tests/test_walkthrough_068_words\\.py::test_(resolutions_say|calendar_separates|cancel_my_rsvp)"]
+- feature: "Duties and controls says what Board permissions says about offices, with how many actions are narrowed now, and its did-both banner links Assign the other side for the board"
+  since: "0.68"
+  docs: docs/claude/finance.md
+  match: ["^unit:core/tests/test_walkthrough_068_words\\.py::test_duties_page_says"]
+- feature: "A person without a login has Send invitation and the login status at the top of their page (board only)"
+  since: "0.68"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walkthrough_068_words\\.py::test_(send_invitation_is_at_the_top|no_invite_button)"]
+- feature: "A meeting page has Send notice, Open agenda and Build packet at the top for whoever may use them; the packet builder ticks the agenda's own documents (public items only for the owner packet) and has a search"
+  since: "0.68"
+  docs: docs/claude/governance.md
+  match: ["^unit:core/tests/test_walkthrough_068_words\\.py::test_(meeting_page_has_the_three|packet_builder_ticks)"]

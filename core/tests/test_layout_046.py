@@ -165,7 +165,7 @@ def test_account_links_are_two_by_two_44px_buttons_on_phones():
 
 def test_arc_menu_label_fits_one_line_and_matches_the_heading(client, w):
     html = _html(client, w["owner"], reverse("arc_list") + "?mine=1")
-    assert "<h1>My ARC requests</h1>" in html
+    assert "<h1>Home change requests (ARC)</h1>" in html
     assert f'href="{reverse("arc_list")}?mine=1"' in html
     assert "Architectural Review Committee (ARC)" in html  # ARC explained once
 
@@ -253,7 +253,7 @@ def test_quick_actions_do_not_repeat_the_menu(client, w):
     quick = [q["label"] for q in dashboard.quick_actions(w["owner"], policy.roles_for(w["owner"]))]
     for label in ("My profile", "Sign-in and security", "Governing documents"):
         assert label not in quick, label
-    assert "Ask the board" in quick and "My ARC requests" in quick
+    assert "Ask the board" in quick and "Home change requests (ARC)" in quick
     # The homeowner home draws none (owner 2026-12-03): the task buttons do it.
     html = _html(client, w["owner"], reverse("home"))
     assert 'id="quick-actions"' not in html

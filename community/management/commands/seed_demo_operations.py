@@ -472,7 +472,7 @@ class Command(BaseCommand):
             (
                 "Architectural review",
                 "Do I need approval for a fence? (demo)",
-                "Yes. Apply under My ARC requests before work starts.",
+                "Yes. Apply under Home change requests (ARC) before work starts.",
             ),
             (
                 "Assessments",

@@ -462,12 +462,14 @@ def test_my_items_until_setup_is_finished(client, board):
     assert len(items) == 1
     # One banner with the rules still missing a citation in it (WT-004).
     left = len(setup.active_work_steps())
-    assert items[0].title.startswith(f"Finish community setup: {left} steps left")
+    assert items[0].title == "Finish community setup"
+    assert items[0].detail.startswith(f"{left} steps left")
+    assert items[0].action_label == "Continue setup"
     assert items[0].url == reverse("settings_hub") + "#setup"
     client.post(reverse("setup_start"))
     client.post(step_url("branding"), {"action": "save"})
     client.post(step_url("people"), {"action": "skip"})
-    assert _setup_items(board)[0].title.startswith(f"Finish community setup: {left - 1} steps left")
+    assert _setup_items(board)[0].detail.startswith(f"{left - 1} steps left")
     client.post(step_url("review"), {"defer_kit": "on"})
     assert _setup_items(board) == []
     client.post(reverse("setup_start"))  # a rerun is open again

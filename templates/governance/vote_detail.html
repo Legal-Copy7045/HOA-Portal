@@ -25,7 +25,7 @@
   {% if vote.extended_at %}<p class="small">{% icon "clock" %} Deadline extended on {{ vote.extended_at|date:"M j, Y" }}: {{ vote.extension_reason }}</p>{% endif %}
   {% if vote.status == "closed" and vote.closed_at_deadline %}<p class="small muted">Closed automatically at the deadline.</p>{% elif vote.status == "closed" and vote.early_close_reason %}<p class="small muted">Closed early by the board: {{ vote.early_close_reason }}</p>{% endif %}
   {% if window_not_started %}<div class="alert info">{% icon "calendar" %}<span>Voting opens {{ vote.opens_at|date:"F j, Y g:i A" }} and closes {{ vote.closes_at|date:"F j, Y g:i A" }}.</span></div>{% endif %}
-  {% if vote.kind == "formal" %}<div class="alert info">{% icon "vote" %}<span>Formal vote: the result is binding, one ballot per home.{% if vote.rules_citation %} Rules applied: quorum {{ vote.quorum_percent }}%, pass {{ vote.pass_percent }}% ({{ vote.rules_citation }}).{% endif %}</span></div>{% endif %}
+  {% if vote.kind == "formal" %}<div class="alert info" data-testid="vote-rules">{% icon "vote" %}<span>Formal vote: the result is binding, one ballot per home.{% if vote.rules_sentence %} {{ vote.rules_sentence }}{% if vote.rules_source %} <span class="small muted">(From {{ vote.rules_source }}.)</span>{% endif %}{% endif %}</span></div>{% endif %}
   <div class="split">
     <div>
       {% if vote.description %}<section class="card prose">{{ vote.description|linebreaks }}</section>{% endif %}
@@ -53,7 +53,7 @@
         </section>
       {% endif %}
       {% if reads_only %}<section class="card" data-testid="reads-only"><p class="muted">Only the owners on the deed vote on this. You can read it but not vote.</p></section>{% endif %}
-      {% for m in proxy_meetings %}<p class="small">Owners vote at {{ m.title }}, {{ m.starts_at|date:"F j, Y" }}. Can't attend? <a href="{% url 'meeting_detail' m.pk %}#proxy">Give a proxy</a></p>{% endfor %}
+      {% if proxy_meetings %}<div class="small" data-testid="proxy-note"><p>A proxy is a board member or another owner you name to vote for your home at a meeting you can't attend.</p>{% for m in proxy_meetings %}<p>Owners vote at {{ m.title }}, {{ m.starts_at|date:"F j, Y" }}. <a href="{% url 'meeting_detail' m.pk %}#proxy">Give a proxy for this meeting</a></p>{% endfor %}</div>{% endif %}
       {% include "governance/_turnout.html" %}
       {% if results %}
         <section class="card"><h2>Results</h2>

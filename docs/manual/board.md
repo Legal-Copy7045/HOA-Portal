@@ -82,7 +82,7 @@ Owners read the archive at Documents → Resolutions and policies → **Board me
 
 ## Records requests
 
-Owners ask to inspect association records (My requests → Ask for records). **Where:** Board Mode → Association → **Requests** → the **Records requests** tab (board and manager; D144). Someone who may see only records requests has its own Records requests entry. Stages: Submitted → In progress → Fulfilled ("The board: acknowledge the request", then "provide the records"). Deadline: `records.response_days`. Feature: Records requests.
+Owners ask to inspect association records (My requests → Ask for records). **Where:** Board Mode → Association → **Owner questions and problems** → the **Records requests** tab (board and manager; D144). Someone who may see only records requests has its own Records requests entry. Stages: Submitted → In progress → Fulfilled ("The board: acknowledge the request", then "provide the records"). Deadline: `records.response_days`. Feature: Records requests.
 
 ## Communications
 
@@ -151,7 +151,7 @@ PDFs are made on demand and never stored; the audit log keeps counts only.
 
 ## Owner requests, violations and tasks
 
-- **Owner requests**: Board Mode → Association → **Requests** → the **Questions and problems** tab (board and manager; one count for both tabs, D144). Stages Submitted → In progress → Closed; first-response targets per kind (wizard: Owner requests). A request can become a work order.
+- **Owner requests**: Board Mode → Association → **Owner questions and problems** → the **Questions and problems** tab (board and manager; one count for both tabs, D144). Stages Submitted → In progress → Closed; first-response targets per kind (wizard: Owner requests). A request can become a work order.
 - **Violations**: Association → **Violations**. Reported → Notice sent → Owner responded → Hearing → Decided (cured or upheld) → Closed. The manager records; **only the board decides** ("Mark cured" too). Rules: `violation.cure_days`, `violation.hearing_notice_days`.
 - **Tasks and deadlines**: Association → **Tasks and deadlines**, with Recurring deadlines (filing and renewal reminders).
 - **Resale certificates**: Finance overview → Resale certificates (board and manager): Requested → Being prepared → Issued.

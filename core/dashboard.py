@@ -166,7 +166,7 @@ def quick_actions(user, roles) -> list[dict]:
     if roles.groups & policy.ACCOUNT_VIEWERS and _can(roles.groups, "arc.submit"):
         out.append(
             {
-                "label": "My ARC requests",
+                "label": "Home change requests (ARC)",
                 "url": reverse("arc_list") + "?mine=1",
                 "icon": "pencil",
             }
@@ -504,6 +504,9 @@ def _zones(data, user, roles, items, request) -> None:
             "coming": zones.home_coming(user),
             "letter": data.get("letter"),
             "address": ", ".join(h["lot"].label for h in homes),
+            # b068 (WP-HOME-012): a tenant has no account, so no "Your home";
+            # the greeting says whose house this is for them instead.
+            "tenant_at": _tenant_at(roles),
         }
         # The homeowner home (owner, 2026-12-02): the balance first in plain
         # words, then (owner 2026-12-03, mockup approved) one "For you to do"
@@ -540,3 +543,18 @@ def _first_steps(steps) -> None:
     steps.more = steps.rows[HOME_STEPS_LIMIT:]
     steps.rows = steps.rows[:HOME_STEPS_LIMIT]
     steps.shown = sum(r.stands_for for r in steps.rows)
+
+
+def _tenant_at(roles) -> str:
+    """ "Tenant at 104 Fictional Lane" for someone who is only a tenant here
+    (addresses are public to every member, D96); "" for anyone else."""
+    if policy.TENANT not in roles.groups or roles.groups & policy.ACCOUNT_VIEWERS:
+        return ""
+    if not roles.tenant_lot_ids:
+        return ""
+    from community.models import Lot
+    from core.scoping import system_access
+
+    with system_access("dashboard: the tenant's own home address"):
+        lots = sorted(Lot.objects.filter(pk__in=roles.tenant_lot_ids), key=lambda x: x.sort_key)
+    return "Tenant at " + ", ".join(lot.label for lot in lots)

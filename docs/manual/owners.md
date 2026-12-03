@@ -66,7 +66,7 @@ You see only the entries that apply to you and that the board has switched on. T
 
 ## Architectural requests and violations
 
-- **My requests → ARC** (My ARC requests): apply for exterior changes and track decisions; **Asked of me**: neighbors' projects you are asked to acknowledge. See [arc.md](arc.md).
+- **My requests → ARC** (Home change requests (ARC)): apply for exterior changes and track decisions; **Asked of me**: neighbors' projects you are asked to acknowledge. See [arc.md](arc.md).
 - Two committee members must agree before a request is decided; the decision letter names them. If the committee **sends your request back for changes**, you get an email; open the request to read their comments, revise it (your earlier versions are kept), add plans or photos if needed and press **Send it again**. The review clock is paused meanwhile. Not sent again within 90 days (or your Declaration's period), it closes as withdrawn. A request sent back is not denied and has nothing to appeal.
 - **My requests → Violations** (My violations): notices about your home, the time to fix it, your response, a hearing. Respond on the violation's page.
 

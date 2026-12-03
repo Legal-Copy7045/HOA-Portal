@@ -19,7 +19,7 @@
   {% include "ledger/_investment_tile.html" %}
   {% for g in groups %}
     <section class="finance-group" id="fo-{{ g.key }}" aria-labelledby="fg-{{ forloop.counter }}" data-testid="finance-section">
-      <details class="collapsible finance-fold" open data-collapse-narrow><summary><h2 id="fg-{{ forloop.counter }}">{{ g.title }}</h2>{% if g.waiting %}<span class="badge-count" data-testid="section-count">{{ g.waiting }}<span class="sr-only"> waiting on you</span></span>{% endif %}{% if g.sentence %}<span class="finance-sentence" data-testid="finance-sentence">{{ g.sentence }}</span>{% endif %}</summary>
+      <details class="collapsible finance-fold" open data-collapse-narrow><summary><h2 id="fg-{{ forloop.counter }}">{{ g.title }}{% if g.term %} <span class="finance-term" data-testid="finance-term">({{ g.term }})</span>{% endif %}</h2>{% if g.waiting %}<span class="badge-count" data-testid="section-count">{{ g.waiting }}<span class="sr-only"> waiting on you</span></span>{% endif %}{% if g.sentence %}<span class="finance-sentence" data-testid="finance-sentence">{{ g.sentence }}</span>{% endif %}</summary>
       <p class="small muted finance-intro">{{ g.intro }}</p>
       {% if g.figure_count %}<div class="grid finance-figures fig-cols-{{ g.fig_cols }}{% if g.is_bank %} fund-cards{% endif %}" data-testid="{% if g.is_bank %}bank-tiles{% else %}finance-figures{% endif %}" data-figures="{{ g.figure_count }}">
         {% if g.is_bank %}
@@ -30,7 +30,7 @@
       </div>{% endif %}
       {% if g.is_bank %}{% include "ledger/_fund_total.html" %}{% endif %}
       {% if g.cards or g.title == "What we owe" and claims_url %}<ul class="finance-links" data-testid="finance-links">
-        {% for c in g.cards %}<li><a class="finance-card" href="{{ c.url }}" data-testid="finance-card">{% icon c.icon %}<span class="fl-text"><strong>{{ c.label }}</strong><span class="fl-status">{{ c.status }}</span></span>{% if c.count %}<span class="badge-count" data-testid="card-count">{{ c.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</a></li>{% endfor %}
+        {% for c in g.cards %}<li><a class="finance-card" href="{{ c.url }}" data-testid="finance-card">{% icon c.icon %}<span class="fl-text"><strong>{{ c.label }}</strong>{% if c.when %}<span class="fl-when" data-testid="finance-when">{{ c.when }}</span>{% endif %}<span class="fl-status">{{ c.status }}</span></span>{% if c.count %}<span class="badge-count" data-testid="card-count">{{ c.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</a></li>{% endfor %}
         {% if g.title == "What we owe" and claims_url %}<li><a class="finance-card" href="{{ claims_url }}?mine=1" data-testid="my-reimbursements-link">{% icon "receipt" %}<span class="fl-text"><strong>My reimbursements</strong><span class="fl-status">Your own expense claims.</span></span></a></li>{% endif %}
       </ul>{% endif %}
       </details>

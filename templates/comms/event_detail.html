@@ -18,7 +18,9 @@
     <div class="card-head"><h2>RSVP</h2>
       <span class="small muted">{% if is_open %}Answers close {{ e.answers_close_at|date:"D M j, g:i A" }}{% else %}Answers closed{% endif %}</span></div>
     <p><strong>Going {{ counts.going }}</strong>{% if counts.guests %} (plus {{ counts.guests }} guest{{ counts.guests|pluralize }}){% endif %} · Maybe {{ counts.maybe }} · Not going {{ counts.not_going }}{% if e.rsvp_cap %} · {{ counts.places_left }} of {{ e.rsvp_cap }} place{{ e.rsvp_cap|pluralize }} left{% endif %}</p>
-    {% if mine %}<p>Your answer: {% status mine.answer mine.get_answer_display %}{% if mine.guests %} with {{ mine.guests }} guest{{ mine.guests|pluralize }}{% endif %}</p>{% endif %}
+    {% if mine %}<p>Your answer: {% status mine.answer mine.get_answer_display %}{% if mine.guests %} with {{ mine.guests }} guest{{ mine.guests|pluralize }}{% endif %}</p>
+      {# b068 (WD-BOARD-034): cancelling one's own RSVP is its own button, never the board's "Cancel this event". #}
+      {% if can_answer and is_open and mine.answer != "not_going" %}<form method="post" action="{% url 'event_rsvp' e.pk %}#rsvp" class="inline" data-confirm="Cancel your RSVP? Your answer becomes Not going; you can answer again until answers close.">{% csrf_token %}<input type="hidden" name="answer" value="not_going"><button type="submit" class="secondary small" data-testid="cancel-my-rsvp">Cancel my RSVP</button></form>{% endif %}{% endif %}
     {% if can_answer and is_open %}
       <form method="post" action="{% url 'event_rsvp' e.pk %}#rsvp" class="form-grid">{% csrf_token %}
         {% include "partials/form_errors.html" with form=rsvp_form %}
