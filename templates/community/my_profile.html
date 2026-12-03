@@ -2,7 +2,7 @@
 {% load static portal app_alerts %}
 {% block title %}My profile · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>My profile</h1><p class="subtitle">How the association reaches you, and your directory and email choices.</p>{% if person %}<div class="meta"><span>{% icon "user" %}{{ person.display_name }}</span><span>{% icon "mail" %}{{ user.email }}</span></div>{% endif %}</div>
+  <div class="page-head"><div><h1>My profile</h1><p class="subtitle">How the association reaches you, and your {% if form.in_directory %}directory and {% endif %}email choices.</p>{% if person %}<div class="meta"><span>{% icon "user" %}{{ person.display_name }}</span><span>{% icon "mail" %}{{ user.email }}</span></div>{% endif %}</div>
     <div class="actions"><a class="btn secondary" href="{% url 'mfa_index' %}">{% icon "lock" %} Sign-in and security</a></div></div>
   {% if from_letter %}
   {# Arrived by the short link printed on a mailed letter (owner 2026-12-02): the email option first. #}
@@ -27,8 +27,8 @@
       <section class="card reach" id="reach">
         <h2>How we reach you</h2>
 
-        {# 1. Official notices: email or post (D44) #}
-        <div class="reach-section" id="notices">
+        {# 1. Official notices: email or post (D44); not drawn for a tenant (b068) #}
+        {% if show_notices %}<div class="reach-section" id="notices">
           <h3>Official notices</h3>
           {% if is_owner %}
             {% with form=forms.notices %}
@@ -49,7 +49,7 @@
           {% else %}
             <p class="small muted">Official notices go to the owners on the deed.</p>
           {% endif %}
-        </div>
+        </div>{% endif %}
 
         {# 2. Email #}
         <div class="reach-section" id="email">
@@ -122,17 +122,17 @@
       </section>
 
       <section class="card" id="choices">
-        <h2>Directory and email updates</h2>
+        <h2>{% if form.in_directory %}Directory and email updates{% else %}Email updates{% endif %}</h2>
         {% include "partials/form_errors.html" %}
         <form method="post" action="{% url 'my_profile' %}#choices" class="profile-form">{% csrf_token %}<input type="hidden" name="section" value="prefs">
-          <fieldset><legend>Owner directory</legend>
+          {% if form.in_directory %}<fieldset><legend>Owner directory</legend>
             <label class="choice" for="{{ form.in_directory.auto_id }}">{{ form.in_directory }} {{ form.in_directory.label }}</label>
             <div class="help" id="id_in_directory_help">{{ form.in_directory.help_text }}</div>
             <fieldset class="nested"><legend>If you're listed, also show</legend>
               <label class="choice" for="{{ form.directory_show_email.auto_id }}">{{ form.directory_show_email }} {{ form.directory_show_email.label }}</label>
               <label class="choice" for="{{ form.directory_show_phone.auto_id }}">{{ form.directory_show_phone }} {{ form.directory_show_phone.label }}</label>
             </fieldset>
-          </fieldset>
+          </fieldset>{% endif %}
           <fieldset><legend>Email updates</legend>
             <p class="small">{{ form.weekly_digest.label }}:</p>
             {% for radio in form.weekly_digest %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
@@ -140,8 +140,8 @@
             {% if form.board_email_mode %}<p class="small" id="board-emails">{{ form.board_email_mode.label }}:</p>
             {% for radio in form.board_email_mode %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
             <div class="help" id="id_board_email_mode_help">{{ form.board_email_mode.help_text }}</div>{% endif %}
-            <label class="choice" for="{{ form.statement_emails.auto_id }}">{{ form.statement_emails }} {{ form.statement_emails.label }}</label>
-            <div class="help" id="id_statement_emails_help">{{ form.statement_emails.help_text }}</div>
+            {% if form.statement_emails %}<label class="choice" for="{{ form.statement_emails.auto_id }}">{{ form.statement_emails }} {{ form.statement_emails.label }}</label>
+            <div class="help" id="id_statement_emails_help">{{ form.statement_emails.help_text }}</div>{% endif %}
             {% if form.statement_paper %}<label class="choice" for="{{ form.statement_paper.auto_id }}">{{ form.statement_paper }} {{ form.statement_paper.label }}</label>
             <div class="help" id="id_statement_paper_help">{{ form.statement_paper.help_text }}</div>{% endif %}
           </fieldset>
@@ -152,7 +152,7 @@
     </div>
     <aside>
       {% app_alerts_panel %}
-      <section class="card" id="explain-words" data-testid="explain-words-card"><h3>Finance words</h3><p class="small muted">Words like "reconciled" or "reserve fund" on the finance pages are explained when you point at them or tap them.</p>{% explain_toggle always=True %}</section>
+      {% if show_finance_words %}<section class="card" id="explain-words" data-testid="explain-words-card"><h3>Finance words</h3><p class="small muted">Words like "reconciled" or "reserve fund" on the finance pages are explained when you point at them or tap them.</p>{% explain_toggle always=True %}</section>{% endif %}
       <section class="card"><h3>Your data</h3><p class="small muted">A file with everything the portal holds about you (for your records).</p><a class="btn secondary" href="{% url 'export_my_data' %}">{% icon "download" %} Download my data</a></section></aside>
   </div>
 {% endblock %}

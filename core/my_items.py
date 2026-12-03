@@ -1109,11 +1109,15 @@ def items_for(user) -> list[Item]:
             out.append(
                 Item(
                     "Setup",
-                    "Finish community setup: " + ", ".join(parts),
-                    "Settings",
+                    # A short title, the counts under it, one plain verb
+                    # (b068, WP-BOARD-007).
+                    "Finish community setup",
+                    "; ".join(parts).capitalize() + ".",
                     reverse("settings_hub") + "#setup",
                     "warning",
                     nav="settings_hub",
+                    action_label="Continue setup",
+                    action_url=reverse("settings_hub") + "#setup",
                 )
             )
         elif missing:
@@ -1132,12 +1136,14 @@ def items_for(user) -> list[Item]:
             out.append(
                 Item(
                     "Setup",
-                    "Fewer than two people with two-step sign-in can act",
-                    f"{len(thin)} action{'' if len(thin) == 1 else 's'}: invite another"
-                    " board member",
+                    "Some board steps need a second person",
+                    f"{len(thin)} action{'' if len(thin) == 1 else 's'} need a second board"
+                    " member who signs in with a passkey or authenticator app.",
                     reverse("my_items") + "#coverage",
                     "warning",
                     nav="my_items",
+                    action_label="Add a second approver",
+                    action_url=reverse("people"),
                 )
             )
     # ARC coverage (backlog, 0.47.0 simulation): an open request that fewer
@@ -1151,8 +1157,7 @@ def items_for(user) -> list[Item]:
             out.append(
                 Item(
                     "Setup",
-                    f"Too few ARC reviewers may decide architectural request #{req.pk}:"
-                    " appoint another reviewer",
+                    f"Appoint another ARC reviewer for request #{req.pk}",
                     f"{eligible} reviewer{'' if eligible == 1 else 's'} not recused,"
                     f" {need} matching decision{'' if need == 1 else 's'} required. Reviewers"
                     " who applied or own or live at the home or a neighboring one are recused."
@@ -1160,7 +1165,7 @@ def items_for(user) -> list[Item]:
                     reverse("arc_detail", args=[req.pk]),
                     "warning",
                     nav="my_items",
-                    action_label="People",
+                    action_label="Appoint a reviewer",
                     action_url=reverse("people"),
                 )
             )
@@ -1429,6 +1434,9 @@ def items_for(user) -> list[Item]:
                     nav="voting",
                     icon="list",
                     side=HOME,
+                    # A survey is answered, never voted (b068, WD-HOME-013).
+                    action_label="Answer survey",
+                    action_url=reverse("survey_detail", args=[survey.pk]),
                     # One row with the others on the dashboard (D-MENUS).
                     kind=BALLOT,
                 )

@@ -406,6 +406,54 @@ INTROS = {
     PLANS: "Saving for the future, projects, insurance, and the year-end papers.",
 }
 
+# The accounting word for a section, in brackets after its plain heading
+# (b068, WD-BOARD-005: plain words first, the term the accountant uses second).
+TERMS = {
+    OWED_TO_US: "receivables",
+    WE_OWE: "payables",
+    YEAR: "budget against actual",
+    BOOKS: "bookkeeping",
+}
+# One plain line per card on when a volunteer needs the page (b068,
+# WD-BOARD-005, WP-BOARD-019), keyed by URL name and anchor; a new card adds
+# its line (ledger/tests test_every_finance_card_says_when_it_is_needed).
+WHEN = {
+    "books_accounts": "When you want each bank account's balance and which fund it belongs to.",
+    "bank_feed": "When the bank's own lines need checking or sorting.",
+    "accounting": "When the books and the bank statement must agree (reconciling).",
+    "ledger_home": "When one home's charges or payments need a look or a correction.",
+    "collections": "When a home is far behind and letters or next steps are due.",
+    "payment_plans": "When an owner asks to pay what they owe in installments.",
+    "special_assessments": "When the owners must pay a one-time extra charge.",
+    "online_payments": "When an online or automatic payment failed or needs a review.",
+    "interest": "When overdue balances should be charged interest.",
+    "opening_statements": "Once, when the portal starts: the first statement to every home.",
+    "double_payments": "When an owner may have paid the same charge twice.",
+    "resales": "When a home is being sold and the buyer needs a certificate.",
+    "invoices": "When a vendor's bill comes in and must be approved before it is paid.",
+    "reimbursements": "When a volunteer paid for something and should be paid back.",
+    "vendor_checks": "When a paper check to a vendor is written, signed or mailed.",
+    "disbursements": "When money goes out to many homes at once, such as refunds.",
+    "budgets": "When next year's budget is drafted, or this year's is checked.",
+    "financial_statements": "When the board or owners need the official monthly reports.",
+    "cashflow": "When you want to know if there is enough cash for the coming months.",
+    "finance_insights": "When you want trends: spending by category and year by year.",
+    "reports": "When someone asks for a list or a total: who owes, what was paid.",
+    "books_close": "Once a month: check the month and lock it so it stays as reported.",
+    "books_coding": "When bank lines need a category, or a rule to sort them.",
+    "anomalies": "When the daily checks found something unusual to look at.",
+    "bank_signers": "When someone joins or leaves the bank's list of signers.",
+    "finance_duties": "When you want to know who may enter, approve, sign or check money.",
+    "historic_import": "When older years' figures are brought in from the old system.",
+    "reserve_plan": "When planning how much to save for big repairs (the reserves).",
+    "investments": "When reserve money is put in CDs or other savings.",
+    "capital_projects": "When a big repair or project is planned and paid for.",
+    "insurance_claims": "When something is damaged and a claim is made.",
+    "financial_statements#package": "Once a year: the papers for the accountant or auditor.",
+    "tax_worksheet": "Once a year: the association's tax return figures.",
+    "audit_exports": "When the auditor asks for the books in one download.",
+}
+
 # Every finance component. A later component adds a card here (and, without a
 # menu entry of its own, its URL name to navigation.SUBPAGES["finance_overview"]).
 CARDS: tuple[Card, ...] = (
@@ -758,6 +806,7 @@ def build(request) -> dict:
                 "url": reverse(card.url_name) + card.anchor,
                 "icon": card.icon,
                 "status": card.figure(ctx),
+                "when": WHEN.get(card.url_name + card.anchor, ""),
                 "count": card_count(card, counts),
                 # A card whose page has its own menu entry says so: it is a
                 # shortcut, not a second place (WT-002, WT-003, D100).
@@ -788,6 +837,7 @@ def build(request) -> dict:
                 "title": g,
                 "key": g.lower().replace(",", "").replace(" ", "-"),
                 "intro": INTROS[g],
+                "term": TERMS.get(g, ""),
                 "sentence": summary.get("sentence", ""),
                 "tiles": summary.get("tiles", []),
                 "working": summary.get("working"),

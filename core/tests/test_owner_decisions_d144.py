@@ -42,7 +42,7 @@ def test_one_requests_entry_with_one_combined_count(client, role, monkeypatch):
     if role == "board":
         client.force_login(user)
         client.post(reverse("ui_mode"), {"mode": "board", "next": "/"})
-    item = _entry(client, user, "Requests")
+    item = _entry(client, user, "Owner questions and problems")
     assert item is not None and item["url"] == reverse("requests")
     assert item["count"] == 5
     assert _entry(client, user, "Records requests") is None
@@ -70,7 +70,7 @@ def test_the_two_tabs_and_each_list_keeps_its_page(client):
     current = [
         i["label"] for s in response.context["nav"]["sections"] for i in s["items"] if i["current"]
     ]
-    assert current == ["Requests"]
+    assert current == ["Owner questions and problems"]
 
 
 def test_owners_see_no_tabs_and_keep_their_own_requests(client):

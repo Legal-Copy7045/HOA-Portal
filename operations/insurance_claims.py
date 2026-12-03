@@ -557,6 +557,13 @@ def record_proceeds(
 
 # --- My items --------------------------------------------------------------------------------
 
+# A claim deadline as a plain step (b068, WP-BOARD-007): what to do, not the
+# insurer's term.
+TODO_TITLES = {
+    "Proof of loss due": "Send the insurer the proof of loss",
+    "Appeal deadline": "Decide whether to appeal the denial",
+}
+
 
 def my_items(user) -> list:
     from django.urls import reverse
@@ -575,7 +582,8 @@ def my_items(user) -> list:
                     out.append(
                         Item(
                             "Finance overview",
-                            f"{label}: claim {claim.claim_number or '#' + str(claim.pk)}",
+                            f"{TODO_TITLES.get(label, label)} (claim "
+                            f"{claim.claim_number or '#' + str(claim.pk)})",
                             f"{policy_label(claim)} · {label.lower()} {short_date(due)}",
                             reverse("insurance_claim_detail", args=[claim.pk]),
                             "danger" if due < today else "warning",

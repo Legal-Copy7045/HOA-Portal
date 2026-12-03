@@ -108,4 +108,12 @@ def bank_signers(request):
 @login_required
 def finance_duties(request):
     policy.require(request.user, "controls.view")
-    return render(request, "ledger/finance_duties.html", duties.build())
+    from core import board_matrix
+
+    # b068 (WD-BOARD-037): the page says the same as Board permissions about
+    # what offices allow, with how many actions the board has narrowed now.
+    return render(
+        request,
+        "ledger/finance_duties.html",
+        {**duties.build(), "narrowed_count": len(board_matrix.current(request.user))},
+    )

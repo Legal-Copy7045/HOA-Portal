@@ -53,7 +53,7 @@ def _invoice(manager, number="PP-102", vendor="Pond Pros"):
 def test_owner_arc_area_has_one_name(client, w):
     client.force_login(w["owner"])
     html = client.get(reverse("my_lot")).content.decode()
-    assert "My ARC requests" in html
+    assert "Home change requests (ARC)" in html
     assert "Home improvement approvals" not in html
 
 
@@ -148,7 +148,7 @@ def test_hub_children_have_a_way_back(client, w, name, parent):
 def test_neighbor_acknowledgements_crumb_leads_to_my_arc_requests(client, w):
     client.force_login(w["owner"])
     html = client.get(reverse("signoffs_mine")).content.decode()
-    assert f'href="{reverse("arc_list")}?mine=1">My ARC requests</a>' in html
+    assert f'href="{reverse("arc_list")}?mine=1">Home change requests (ARC)</a>' in html
 
 
 def test_community_settings_has_an_index_and_folding_sections(client, w):

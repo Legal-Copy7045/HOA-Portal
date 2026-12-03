@@ -31,6 +31,6 @@
 - feature: "Month and year close shows a check's first five exceptions and folds the rest with every form kept and unique field ids; the setup review folds steps with nothing flagged"
   since: "0.46"
   match: ["^unit:core/tests/test_layout_046.py::test_(close_shows_five|setup_review_folds)"]
-- feature: "Naming and placement: My ARC requests, the tenant's Surveys sentence, the setup count naming the review, Finance overview shortcuts marked, Community and Capital projects linked, My history without empty cards; new controls are 44 px"
+- feature: "Naming and placement: Home change requests (ARC), the tenant's Surveys sentence, the setup count naming the review, Finance overview shortcuts marked, Community and Capital projects linked, My history without empty cards; new controls are 44 px"
   since: "0.46"
   match: ["^unit:core/tests/test_layout_046.py::test_(arc_menu_label|finance_cards_with_a_menu_entry|setup_count_names|former_owner_history_shows_no_empty|new_controls_are_44px)", "^unit:core/tests/test_ux_nav.py::test_feature_switches_still_gate_hubs_and_voting"]

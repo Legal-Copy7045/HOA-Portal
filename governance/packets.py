@@ -138,6 +138,24 @@ def approved_minutes(meeting: Meeting) -> Document | None:
     return doc
 
 
+def agenda_document_ids(meeting: Meeting, *, owners: bool) -> set[int]:
+    """The documents attached to this meeting's agenda items (not withdrawn),
+    which the packet builder ticks to start with (b068, WD-BOARD-023). For
+    the owner packet only public items' documents; the form's own choices
+    then keep only what the builder may attach to that packet."""
+    from governance.models_agenda import AgendaItem, AgendaState
+
+    with system_access("packet: the agenda's documents"):
+        items = AgendaItem.objects.filter(meeting=meeting).exclude(state=AgendaState.WITHDRAWN)
+        if owners:
+            items = items.filter(private=False)
+        return set(
+            AgendaItem.documents.through.objects.filter(agendaitem__in=items).values_list(
+                "document_id", flat=True
+            )
+        )
+
+
 def default_draft_minutes(user, meeting: Meeting) -> Document | None:
     previous = previous_meeting(meeting)
     choices = minutes_choices(user)

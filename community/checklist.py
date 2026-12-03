@@ -250,7 +250,7 @@ def steps(user, request=None) -> list[Step]:
                 (K.CONFIRMED, "statements") in marks
                 or not on
                 or _audited(user, ("profile.updated",), has_key="in_directory"),
-                "Email choices",
+                "Email updates",
                 action="confirm_statements",
                 action_label="Keep these",
             )
@@ -266,7 +266,7 @@ def steps(user, request=None) -> list[Step]:
                 reverse("my_profile") + "#choices",
                 (K.CONFIRMED, "notifications") in marks
                 or _audited(user, ("profile.updated",), has_key="in_directory"),
-                "Email choices",
+                "Email updates",
                 action="confirm_notifications",
                 action_label="Keep these",
             )
@@ -316,8 +316,14 @@ def steps(user, request=None) -> list[Step]:
         Step(
             "ask",
             "Know how to ask the board",
-            "Questions, billing queries and problems go to the board as a request, with "
-            "replies on the portal and by email.",
+            (
+                "Questions, billing queries and problems go to the board as a request, with "
+                "replies on the portal and by email."
+                if g & policy.ACCOUNT_VIEWERS or policy.BOARD in g
+                # A tenant has no bill to query (b068, WD-HOME-013).
+                else "Questions and problems go to the board as a request, with replies on "
+                "the portal and by email."
+            ),
             reverse("ask_board"),
             (K.OPENED, "ask") in marks or _has_asked(user),
             "Ask the board",
@@ -332,8 +338,7 @@ def steps(user, request=None) -> list[Step]:
         Step(
             "tour",
             "Where things are",
-            "Four places you will use most: My account, requests to the board, voting and "
-            "documents.",
+            _places(user),
             reverse("help") + "#whats-where",
             (K.OPENED, "tour") in marks,
             "Help",
@@ -342,6 +347,26 @@ def steps(user, request=None) -> list[Step]:
         )
     )
     return out
+
+
+NUMBER_WORDS = {1: "One place", 2: "Two places", 3: "Three places", 4: "Four places"}
+
+
+def _places(user) -> str:
+    """The tour step's line, naming only the pages this person has (b068,
+    WP-HOME-022: a tenant has no My account and answers surveys)."""
+    places = []
+    if policy.can(user, "ledger.view_own"):
+        places.append("My account")
+    places.append("requests to the board")
+    if policy.can(user, "vote.cast") or policy.can(user, "vote.view"):
+        places.append("votes and surveys")
+    elif policy.can(user, "survey.respond"):
+        places.append("surveys")
+    if policy.can(user, "document.view_owner"):
+        places.append("documents")
+    listed = places[0] if len(places) == 1 else ", ".join(places[:-1]) + " and " + places[-1]
+    return f"{NUMBER_WORDS[len(places)]} you will use most: {listed}."
 
 
 def _board_steps(user, marks) -> list[Step]:

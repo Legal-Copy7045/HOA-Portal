@@ -22,7 +22,7 @@
     <form method="post" action="{% url 'surveys' %}" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=survey_form %}{{ survey_form }}<div class="form-actions"><button type="submit">Create draft</button></div></form></div></details>{% endif %}
 
   {% if proxy_meetings %}<section class="card" aria-labelledby="proxy-head"><h2 id="proxy-head">Give a proxy</h2>
-    <p class="small muted">Can't attend a coming owners' meeting? A proxy lets someone you trust vote for your home there.</p>
+    <p class="small muted">A proxy is a board member or another owner you name to vote for your home at a meeting you can't attend.</p>
     <ul class="list">{% for p in proxy_meetings %}<li>
       <div class="date-chip"><span>{{ p.meeting.starts_at|date:"M" }}</span><strong>{{ p.meeting.starts_at|date:"j" }}</strong></div>
       <div class="grow"><a class="title" href="{% url 'meeting_detail' p.meeting.pk %}">{{ p.meeting.title }}</a><div class="small muted">{{ p.meeting.starts_at|date:"D M j, Y g:i A" }}{% if p.given %} · You gave a proxy{% endif %}</div></div>

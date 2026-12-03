@@ -104,7 +104,7 @@ def board():
 MY_HOME = [
     "My home",
     "My account",
-    # D-MENUS (owner 2026-12-02): My ARC requests and My violations are part
+    # D-MENUS (owner 2026-12-02): Home change requests (ARC) and My violations are part
     # of My requests (filter chips); records requests are a section of it.
     "My requests",
 ]
@@ -157,7 +157,7 @@ MAINTENANCE = ["Work orders", "Vendors", "Contracts"]
 # D145: People, Paper mail, Signatures and Records requests are on the
 # Association overview.
 ASSOCIATION = [
-    "Requests",
+    "Owner questions and problems",
     "ARC review queue",
     "Violations",
     "Tasks and deadlines",
@@ -399,8 +399,9 @@ def test_two_person_coverage_warning_stays_visible_to_the_board(client, board):
     assert "Show which" in page
     assert 'id="area-' not in page.split('id="coverage"')[0]  # first, above every list
     home = client.get(reverse("home")).content.decode()
-    assert "Fewer than two people with two-step sign-in can act" in home
-    assert reverse("my_items") + "#coverage" in home
+    # b068 (WP-BOARD-007): a short title and one plain verb.
+    assert "Some board steps need a second person" in home
+    assert "Add a second approver" in home
 
 
 def test_coverage_warning_gone_when_two_people_can_act(client, board):
@@ -421,7 +422,7 @@ def test_past_term_seat_and_missing_rules_alerts_top_my_items(client, board):
         name = Person.objects.get(user=other).display_name
     assert f"{name}&#x27;s board term has ended" in page
     # One setup banner holds the rules missing a citation (WT-004).
-    assert "Finish community setup: " in page and "2 rules missing a value or citation" in page
+    assert "Finish community setup" in page and "2 rules missing a value or citation" in page
     # 0.60.0 (approved dashboard, counts equal rows): setup warnings are rows of
     # their own Setup group, the first group on the page.
     setup = page.split('id="area-board-setup"')[1].split("</ul>")[0]

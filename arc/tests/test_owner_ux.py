@@ -144,7 +144,7 @@ def test_edit_page_refused_after_submit(client, w):
 def test_owner_list_has_the_form_first_and_no_filters(client, w):
     client.force_login(w["owner"])
     page = client.get(reverse("arc_list")).content.decode()
-    assert "Ask for approval of a project" in page
+    assert "Start a home change request" in page
     assert page.index('id="new-request"') < page.index("<table")
     assert "Filter the list" not in page
     # Kind of project first, with its guidance; US spelling.
@@ -203,7 +203,7 @@ def test_draft_checklist_with_submit_inside_and_no_note_box(client, w):
     assert "Note for Submit for review" not in page
     assert 'accept="image/*,application/pdf" multiple' in page
     # The breadcrumb leads back to the owner's own list.
-    assert f'href="{reverse("arc_list")}?mine=1">My ARC requests' in page
+    assert f'href="{reverse("arc_list")}?mine=1">Home change requests (ARC)' in page
 
 
 def test_checklist_sends_to_neighbors_when_there_are_some(client, w):

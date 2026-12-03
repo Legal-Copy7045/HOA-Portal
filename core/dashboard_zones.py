@@ -234,17 +234,23 @@ def ballot_group(ballots):
     from core.my_items import Item
 
     dues = [i.due for i in ballots if i.due]
+    # Only surveys (a tenant's, b068 WD-HOME-013): answered, never voted.
+    surveys_only = all(i.action_label == "Answer survey" for i in ballots)
     return Item(
         "Voting",
-        f"Votes and surveys: {len(ballots)} waiting for you",
-        "Your ballot or answer is waiting in each",
+        f"Surveys: {len(ballots)} waiting for you"
+        if surveys_only
+        else f"Votes and surveys: {len(ballots)} waiting for you",
+        "Your answer is waiting in each"
+        if surveys_only
+        else "Your ballot or answer is waiting in each",
         reverse("voting"),
         "info",
         min(dues) if dues else None,
         nav="voting",
         icon="vote",
         side=ballots[0].side,
-        action_label="Vote",
+        action_label="Answer surveys" if surveys_only else "Vote",
         action_url=reverse("voting"),
         kind=BALLOT_GROUP,
     )
@@ -1217,7 +1223,7 @@ def owner_tasks(user, *, request=None) -> list[dict]:
         tasks.append(
             {
                 "key": "arc",
-                "title": "Ask to change my home (ARC)",
+                "title": "Start a home change request (ARC)",
                 "sub": "A fence, shed, paint color, tree or other outside change, reviewed by"
                 " the Architectural Review Committee",
                 "sub_short": "Fence, shed, paint, trees",
