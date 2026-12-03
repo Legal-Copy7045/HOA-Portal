@@ -221,12 +221,20 @@ def _copies(certified: bool, receipt: bool) -> list[tuple[str, str]]:
 
 
 def sender_address() -> postgrid.Address | None:
+    """The return address: the letterhead's lines, else the remit-to
+    address (Letters and certificates), whichever reads as a US address."""
     name, lines = papermail.return_lines()
-    body = lines[1:] if len(lines) > 1 else lines
-    for end in range(len(body), 0, -1):
-        found = postgrid.parse_address(name, body[max(0, end - 3) : end], company=True)
-        if found:
-            return found
+    candidates = [lines[1:] if len(lines) > 1 else lines]
+    profile = papermail.profile()
+    remit = [x.strip() for x in (profile.remit_to or "").splitlines() if x.strip()]
+    if remit:
+        candidates.append(remit)
+    for body in candidates:
+        for end in range(len(body), 0, -1):
+            for start in range(max(0, end - 3), end):
+                found = postgrid.parse_address(name, body[start:end], company=True)
+                if found:
+                    return found
     return None
 
 

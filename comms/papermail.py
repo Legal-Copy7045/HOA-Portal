@@ -878,6 +878,11 @@ def letters(mailing: Mailing) -> list[dict]:
     return _letters(mailing)
 
 
+def profile():
+    """The community profile (name, letterhead, remit-to)."""
+    return _profile()
+
+
 def return_lines() -> tuple[str, list[str]]:
     """(the association's name, its return address lines)."""
     profile = _profile()

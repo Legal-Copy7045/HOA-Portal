@@ -85,6 +85,37 @@ def test_without_a_manager_the_committee_checks_completeness(w):
     assert _intake_items(w["board"]) == []
 
 
+def test_a_recused_manager_passes_the_completeness_check_to_the_committee():
+    # integ 0.68.0: the manager is a party to this home (D65), so the step
+    # is the committee's on this request, and still the manager's elsewhere.
+    lot = LotFactory()
+    community.set_rule(key="arc.review_days", value="45", citation="Declaration §9.3", actor=SYSTEM)
+    owner = make_member(lots=[lot])
+    manager = make_member(roles=[Role.MANAGER], lots=[lot])
+    reviewer = make_member(roles=[Role.ARC_REVIEWER])
+    board = make_member(board=True)
+    own = arc.ARC.apply(
+        arc.create_request(lot=lot, title="Shed", description="x", actor=owner),
+        "submit",
+        actor=owner,
+    )
+    other_lot = LotFactory()
+    other_owner = make_member(lots=[other_lot])
+    other = arc.ARC.apply(
+        arc.create_request(lot=other_lot, title="Deck", description="x", actor=other_owner),
+        "submit",
+        actor=other_owner,
+    )
+    assert arc.intake_role(own) == policy.ARC_REVIEWER
+    assert arc.intake_role(other) == policy.MANAGER
+    assert strip(own, board).next_who.startswith("The committee: ")
+    assert not strip(own, manager).next_who.startswith("You")
+    assert arc.waiting_on(own) == "The committee"
+    titles = [i.title for i in _intake_items(manager)]
+    assert titles == [f"Request #{other.pk} · Deck"]
+    assert [i.title for i in _intake_items(reviewer)] == [f"Request #{own.pk} · Shed"]
+
+
 def test_review_period_wording_uses_the_configured_period(w):
     assert arc.review_period_words() == "the 45-day review period (Declaration §9.3)"
     community.set_rule(key="arc.review_days", value="30", citation="Bylaws §4", actor=SYSTEM)

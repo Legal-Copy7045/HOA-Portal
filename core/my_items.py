@@ -572,9 +572,9 @@ def items_for(user) -> list[Item]:
             from arc.services import does_intake, intake_task
 
             submitted = [r for r in batch if r.state == "submitted"]
-            task = intake_task() if submitted and does_intake(user) else ""
-            for r in submitted if task else ():
-                if is_recused(user, r):
+            task = intake_task() if submitted else ""
+            for r in submitted:
+                if is_recused(user, r) or not does_intake(user, r):
                     continue
                 out.append(
                     Item(

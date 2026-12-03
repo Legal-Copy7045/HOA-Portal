@@ -51,3 +51,36 @@ def test_an_owners_unreadable_address_points_to_the_owner(w):  # noqa: F811
     problems = _home_problems(print_mail.plan(mailing), lot)
     assert len(problems) == 1
     assert "change the owner's mailing address on their page" in problems[0]
+
+
+def test_an_owner_address_that_is_the_homes_street_uses_the_town_line(w):  # noqa: F811
+    # Owner 2026-12-03: an older address typed as the home's street alone.
+    lot, owner, mailing = _street_only_mailing(w)
+    CommunityProfile.objects.filter(pk=1).update(home_town_line="Exampletown, PA 00000")
+    with system_access("t"):
+        ContactProfile.objects.create(person=owner.person, mailing_address=STREET)
+    plan = print_mail.plan(mailing)
+    assert _home_problems(plan, lot) == []
+    assert [p.lot for p in plan.pieces] and all(p.lot == lot for p in plan.pieces)
+
+
+def test_an_owner_address_on_one_line_is_read(w):  # noqa: F811
+    lot, owner, mailing = _street_only_mailing(w)
+    with system_access("t"):
+        ContactProfile.objects.create(
+            person=owner.person, mailing_address="9 Faraway Lane, Othertown, pa 00001"
+        )
+    assert _home_problems(print_mail.plan(mailing), lot) == []
+
+
+def test_the_return_address_falls_back_to_the_remit_to_address(w):  # noqa: F811
+    CommunityProfile.objects.filter(pk=1).update(
+        letterhead="Example Creek HOA\nA community of 44 homes\n(000) 555-0100",
+        remit_to="PO Box 12\nExampletown, PA 00000",
+    )
+    found = print_mail.sender_address()
+    assert found is not None and (found.line1, found.city, found.state) == (
+        "PO Box 12",
+        "Exampletown",
+        "PA",
+    )

@@ -309,40 +309,50 @@ INTAKE_WORDS = {"manager": "The manager", "arc_reviewer": "The committee", "boar
 INTAKE_STEP = "confirm the application has everything"
 
 
-def intake_role() -> str:
-    """The role (core.policy group) whose to-do the completeness check is."""
+def intake_role(req: ArcRequest | None = None) -> str:
+    """The role (core.policy group) whose to-do the completeness check is.
+    For one request, a role every holder of which is recused on it is passed
+    over (the manager, then the committee, then the board), so the step never
+    waits on someone who may not take it (D65)."""
     from community.models import RoleAssignment
     from core import policy, request_cache
 
-    def read():
+    def holders():
         with system_access("arc: who checks completeness"):
-            held = set(
+            rows = (
                 RoleAssignment.objects.active()
                 .filter(
                     role__in=[policy.MANAGER, policy.ARC_REVIEWER],
                     person__user__isnull=False,
                     person__user__is_active=True,
                 )
-                .values_list("role", flat=True)
+                .select_related("person__user")
             )
-        for role in (policy.MANAGER, policy.ARC_REVIEWER):
-            if role in held:
-                return role
-        return policy.BOARD
+            out: dict[str, list] = {}
+            for row in rows:
+                out.setdefault(row.role, []).append(row.person.user)
+            return out
 
-    return request_cache.remember("arc.intake_role", read)
+    held = request_cache.remember("arc.intake_holders", holders)
+    for role in (policy.MANAGER, policy.ARC_REVIEWER):
+        users = held.get(role, [])
+        if req is not None:
+            users = [u for u in users if not is_recused(u, req)]
+        if users:
+            return role
+    return policy.BOARD
 
 
-def does_intake(user) -> bool:
+def does_intake(user, req: ArcRequest | None = None) -> bool:
     """Whether the completeness check is this person's to-do (they hold the
     acting role and the permission). Never a permission itself."""
-    return can(user, "arc.intake") and intake_role() in roles_for(user).groups
+    return can(user, "arc.intake") and intake_role(req) in roles_for(user).groups
 
 
 def _intake_who(obj, viewer) -> str:
-    if viewer is not None and does_intake(viewer):
+    if viewer is not None and does_intake(viewer, obj) and not is_recused(viewer, obj):
         return f"You: {INTAKE_STEP}"
-    return f"{INTAKE_WORDS.get(intake_role(), 'The committee')}: {INTAKE_STEP}"
+    return f"{INTAKE_WORDS.get(intake_role(obj), 'The committee')}: {INTAKE_STEP}"
 
 
 def review_period_words() -> str:
@@ -364,7 +374,7 @@ def waiting_on(req: ArcRequest) -> str:
     """Who the request is waiting on, in role words (the queue's column)."""
     state = req.state
     if state == ArcState.SUBMITTED:
-        return INTAKE_WORDS.get(intake_role(), "The committee")
+        return INTAKE_WORDS.get(intake_role(req), "The committee")
     if state in (ArcState.IN_REVIEW, ArcState.APPEAL) and req.referred_stage:
         return "The board (at its meeting)"
     return WAITING_WORDS.get(state, "")
