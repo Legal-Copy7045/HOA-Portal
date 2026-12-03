@@ -193,12 +193,13 @@ def test_board_dashboard_summarises_my_items_instead_of_copying_it(client, w, mo
     more = html.split('data-testid="more-board"')[1]
     shown = re.findall(r"Board item \d+", more)
     assert len(shown) == 3 and len(set(shown)) == 3  # the top three, once each
-    assert "Showing 3 of 12 · See all in My items" in html
+    # b067: "See all N" names the total and opens that side's own list.
+    assert "Showing 3 of 12 · See all 12" in html
+    assert f'href="{reverse("my_items")}?side=board"' in html
     home = _html(client, w["board"], reverse("home"), mode="home")  # the dashboard follows the mode
     assert len(re.findall(r"Home item \d+", home.split('data-testid="more-home"')[1])) == 3
-    assert "Showing 3 of 5 · See all in My items" in home
-    html += home
-    assert html.count(f'href="{reverse("my_items")}"') >= 2
+    assert "Showing 3 of 5 · See all 5" in home
+    assert f'href="{reverse("my_items")}?side=home"' in home
 
 
 def test_board_dashboard_order(client, w, monkeypatch):
@@ -231,8 +232,9 @@ def test_groups_link_to_their_card_on_my_items(w, monkeypatch):
     _many_items(monkeypatch, board=2, overdue=2)
     links = dashboard.group_links(my_items.items_for(w["board"]), "board")
     assert {g["area"]: g["url"] for g in links} == {
-        "Invoices": reverse("my_items") + "#area-board-invoices",
-        "Work orders": reverse("my_items") + "#area-board-work-orders",
+        # b067: the board side's own list, where the card is.
+        "Invoices": reverse("my_items") + "?side=board#area-board-invoices",
+        "Work orders": reverse("my_items") + "?side=board#area-board-work-orders",
     }
     assert {g["area"]: g["overdue"] for g in links}["Work orders"] == 2
 

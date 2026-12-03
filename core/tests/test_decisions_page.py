@@ -244,8 +244,12 @@ def test_dashboard_this_week_my_items_and_the_switch_read_the_decisions_list(cli
     mode = nav["mode_info"]
     assert mode["board_count"] == stats[my_items.BOARD_SIDE]["n"]
     assert mode["home_count"] == stats[my_items.HOME]["n"]
+    every = my_items.items_for_request(response.wsgi_request)
+    assert len(every) == mode["board_count"] + mode["home_count"]
+    # The menu's My items badge counts the current mode's side (b067), the
+    # same number as that segment of the switch.
     total = my_items.nav_counts(b3, response.wsgi_request)["my_items"]
-    assert total == mode["board_count"] + mode["home_count"]
+    assert total == mode[f"{mode['current']}_count"]
     # The Decisions page itself: the same number, recused items not counted.
     response = client.get(reverse("decisions"))
     assert response.context["total"] == waiting

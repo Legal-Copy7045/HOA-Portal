@@ -204,7 +204,10 @@ def test_dashboard_never_drops_a_legal_deadline_and_says_how_many(w):
     html = render_to_string(
         "partials/dash_parts.html", {"dash": {"parts": parts}, "nav": {"work_label": "Board"}}
     )
-    assert f"Showing {dashboard.PART_LIMIT} of 10 · See all in My items" in html
+    # The legal deadline is drawn, and the line says how many there are
+    # (b067: "See all N", the total of the list it opens).
+    assert "Records request #1" in html
+    assert f"Showing {dashboard.PART_LIMIT} of 10 · See all 10" in html
 
 
 def test_priority_puts_overdue_then_legal_then_dated_first():
