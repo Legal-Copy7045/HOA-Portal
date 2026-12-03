@@ -257,7 +257,9 @@ def test_a_mass_mailing_reaches_only_allowed_addresses(test_system, people):
     for address in to[:5]:
         send_mail("One each", "B", None, [address])
     assert set(_recipients()) <= _allowed()
-    assert "and 29 others" in mail.outbox[0].subject
+    assert mail.outbox[0].subject == "[TEST] Bulk"  # owner 2026-12-03: prefix only
+    banner = mail.outbox[0].body.split("-" * 60)[0]
+    assert banner.count("\n  - ") == 30  # the banner still lists all 30 it was for
 
 
 def test_a_tampered_route_is_refused_at_the_last_check(test_system, people):
