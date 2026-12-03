@@ -10,22 +10,23 @@
   <div class="split">
     <div>
       <section class="card prose">{{ obj.description|linebreaks }}{% if obj.common_area %}<p class="small muted">Common area: {{ obj.common_area }}</p>{% endif %}</section>
+      {% include "partials/workflow.html" with obj=obj no_history=True %}
       {% thread_panel "request" obj %}
-      {% include "partials/workflow.html" with obj=obj %}
+      {% include "partials/workflow.html" with obj=obj actions=None blocked_steps=None %}
     </div>
     <aside>
-      {% if photos or can_add_photos %}<section class="card"><h3>Photos</h3>
-        {% if photos %}<ul class="list files">{% for f in photos %}{% url 'request_file' obj.pk f.pk as file_url %}<li>{% if f.thumbnail %}<a href="{{ file_url }}" class="thumb"><img src="{{ file_url }}?view=thumb" alt="" loading="lazy" width="56" height="56"></a>{% else %}{% icon "file" %}{% endif %}<div class="grow"><a href="{{ file_url }}">{{ f.original_filename }}</a><div class="small muted">{{ f.uploaded_at|date:"M j, Y" }}</div></div></li>{% endfor %}</ul>{% else %}<p class="muted small">None yet.</p>{% endif %}
-        {% if can_add_photos %}<form method="post" action="{% url 'request_attach' obj.pk %}" enctype="multipart/form-data">{% csrf_token %}<label for="rq-add">Add photos</label><input id="rq-add" type="file" name="photos" accept="image/*,application/pdf" multiple required><div class="form-actions"><button type="submit" class="secondary small">Add</button></div></form>{% endif %}
-      </section>{% endif %}
       {% if staff %}
-        <section class="card"><h3>Assigned to</h3>
+        <section class="card" data-testid="request-assign"><h3>Assigned to</h3>
           <form method="post" action="{% url 'request_assign' obj.pk %}">{% csrf_token %}
             <select name="person" aria-label="Assignee"><option value="">Nobody yet</option>{% for p in assignees %}<option value="{{ p.pk }}"{% if p.pk == obj.assignee_id %} selected{% endif %}>{{ p.display_name }}</option>{% endfor %}</select>
             <div class="form-actions"><button type="submit" class="secondary small">Assign</button></div></form>
         </section>
         {% if obj.sla_citation %}<section class="card"><h3>Response target</h3><p class="small muted">{{ obj.sla_citation }}</p></section>{% endif %}
       {% endif %}
+      {% if photos or can_add_photos %}<section class="card"><h3>Photos</h3>
+        {% if photos %}<ul class="list files">{% for f in photos %}{% url 'request_file' obj.pk f.pk as file_url %}<li>{% if f.thumbnail %}<a href="{{ file_url }}" class="thumb"><img src="{{ file_url }}?view=thumb" alt="" loading="lazy" width="56" height="56"></a>{% else %}{% icon "file" %}{% endif %}<div class="grow"><a href="{{ file_url }}">{{ f.original_filename }}</a><div class="small muted">{{ f.uploaded_at|date:"M j, Y" }}</div></div></li>{% endfor %}</ul>{% else %}<p class="muted small">None yet.</p>{% endif %}
+        {% if can_add_photos %}<form method="post" action="{% url 'request_attach' obj.pk %}" enctype="multipart/form-data">{% csrf_token %}<label for="rq-add">Add photos</label><input id="rq-add" type="file" name="photos" accept="image/*,application/pdf" multiple required><div class="form-actions"><button type="submit" class="secondary small">Add</button></div></form>{% endif %}
+      </section>{% endif %}
       {% if obj.work_order %}<section class="card"><h3>Work order</h3><p>{% if can_see_work_order %}<a href="{% url 'work_order_detail' obj.work_order_id %}">Work order #{{ obj.work_order_id }}</a>{% else %}A work order has been raised.{% endif %} {% status obj.work_order.state obj.work_order.get_state_display %}</p></section>
       {% elif can_make_work_order %}<section class="card"><h3>Work order</h3><form method="post" action="{% url 'request_work_order' obj.pk %}">{% csrf_token %}<button type="submit" class="secondary">{% icon "wrench" %} Create a work order</button></form></section>{% endif %}
     </aside>

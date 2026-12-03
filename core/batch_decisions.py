@@ -159,6 +159,9 @@ def waiting(user, *, exclude=("board_consent",), items=None) -> list[dict]:
                 "needs_reason": spec.needs_reason,
                 "action_label": item.action_label,
                 "action_url": item.action_url,
+                # WD-BOARD-008: the due date in each row.
+                "due": item.due,
+                "overdue": item.overdue,
             }
         )
     return out

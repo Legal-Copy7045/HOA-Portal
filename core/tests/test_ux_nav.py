@@ -543,7 +543,10 @@ def test_workflow_buttons_have_labels_and_specific_confirmations(client, w):
     html = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
     assert "Withdraw this request? The review stops." in html
     assert 'placeholder="Note (optional)"' not in html
-    assert re.search(r'<label for="wf-note-withdraw"', html)
+    # WD-BOARD-019 (0.68.0): one labelled note for every step, each step its
+    # own button posting to its own address.
+    assert re.search(r'<label for="wf-note"', html)
+    assert reverse("arc_action", args=[req.pk, "withdraw"]) in html
     assert "ARC-" not in html
 
 

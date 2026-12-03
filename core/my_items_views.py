@@ -183,9 +183,5 @@ def my_items_page(request):
             "side_counts": {k: v["n"] for k, v in stats.items()},
             "overdue_count": overdue_count,
             "only_overdue": only_overdue,
-            # Which actions fewer than two people can take (board only).
-            "thin": policy.thinly_covered_actions()
-            if policy.can(request.user, "community.manage_rules")
-            else {},
         },
     )

@@ -488,6 +488,7 @@ def _zones(data, user, roles, items, request) -> None:
         data["activity_url"] = reverse("board_activity") if activity.may_open(user) else ""
         data["ahead"] = zones.week_ahead(user, items)
         data["glance"] = zones.money_glance(user)
+        data["health"] = zones.association_health(user)
     if roles.groups & policy.ACCOUNT_VIEWERS or roles.groups & policy.RESIDENTS:
         side = HOME if both else None
         homes = zones.your_homes(user, (data.get("owner") or {}).get("accounts", []))

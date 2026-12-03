@@ -235,8 +235,10 @@ function portalMoneyPreview() {
 function portalButtonConfirm() {
   "use strict";
   document.addEventListener("submit", function (e) {
+    var form = e.target;
     var button = e.submitter;
     var message = button && button.getAttribute && button.getAttribute("data-confirm");
+    if (!form.getAttribute) return;
     // data-confirm-extra (on the form, or on the chosen home's option) adds
     // a sentence, e.g. that a ballot counts for the whole home (0.60.0).
     var extra = form.getAttribute("data-confirm-extra") || "";

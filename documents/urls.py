@@ -28,6 +28,7 @@ urlpatterns = [
     path("renewals/policies/<int:pk>/", renewal_views.policy_detail, name="renewal_policy"),
     path("renewals/vendors/<int:pk>/", renewal_views.vendor_detail, name="renewal_vendor"),
     path("renewals/contracts/<int:pk>/", renewal_views.contract_detail, name="renewal_contract"),
+    path("renewals/set-aside/", renewal_views.renewal_set_aside, name="renewal_set_aside"),
     path(
         "renewals/contracts/<int:pk>/decide/",
         renewal_views.contract_decide,

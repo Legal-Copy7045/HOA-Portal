@@ -51,7 +51,9 @@ from documents.models import (
     RenewalChoice,
     RenewalDecision,
     RenewalReminder,
+    RenewalSetAside,
     RenewalType,
+    SetAsideAction,
     VendorCertificate,
     Visibility,
 )
@@ -92,19 +94,46 @@ class Renewal:
     today: datetime.date
     term_ends_on: datetime.date | None = None  # contracts
     decision: RenewalDecision | None = None
+    # WD-BOARD-001 (0.68.0): the latest "handled" or "snooze" for this
+    # deadline, if any (RenewalSetAside).
+    set_aside: RenewalSetAside | None = None
 
     @property
     def days_left(self) -> int:
         return (self.deadline - self.today).days
 
     @property
+    def handled(self) -> bool:
+        return self.set_aside is not None and self.set_aside.action == SetAsideAction.HANDLED
+
+    @property
+    def snoozed(self) -> bool:
+        return (
+            self.set_aside is not None
+            and self.set_aside.action == SetAsideAction.SNOOZE
+            and self.set_aside.until > self.today
+        )
+
+    @property
     def expired(self) -> bool:
-        return self.decision is None and self.deadline < self.today
+        return self.decision is None and not self.handled and self.deadline < self.today
 
     @property
     def due(self) -> bool:
-        """In the reminder window (or past the deadline) and not settled."""
-        return self.decision is None and self.days_left <= self.days
+        """In the reminder window (or past the deadline) and not settled,
+        handled or snoozed."""
+        return (
+            self.decision is None
+            and not self.handled
+            and not self.snoozed
+            and self.days_left <= self.days
+        )
+
+    @property
+    def may_set_aside(self) -> bool:
+        """Past its deadline (or due) and not settled: it can be marked
+        handled or snoozed."""
+        return self.decision is None and not self.handled and self.days_left <= self.days
 
     @property
     def tone(self) -> str:
@@ -116,6 +145,12 @@ class Renewal:
     def status(self) -> str:
         if self.decision is not None:
             return f"Decided: {self.decision.get_decision_display().lower()}"
+        if self.handled:
+            return "Handled"
+        if self.snoozed:
+            from core.dates import short_date
+
+            return f"Snoozed until {short_date(self.set_aside.until)}"
         if self.expired:
             return "Expired" if self.kind != CONTRACT else "Deadline passed"
         if self.days_left == 0:
@@ -243,7 +278,81 @@ def tracked(today: datetime.date | None = None) -> list[Renewal]:
     today = today or timezone.localdate()
     with system_access("renewals: tracked items"):
         items = _policies(today) + _vendors(today) + _contracts(today)
+        latest: dict = {}
+        for row in RenewalSetAside.objects.order_by("at", "id"):
+            latest[(row.kind, row.object_id, row.deadline)] = row
+    for r in items:
+        r.set_aside = latest.get((r.kind, r.obj.pk, r.deadline))
     return sorted(items, key=lambda r: (r.decision is not None, r.deadline, r.title))
+
+
+SNOOZE_DAYS = (30, 60, 90)
+
+
+def set_aside(
+    kind: str,
+    object_id: int,
+    deadline: datetime.date,
+    *,
+    action: str,
+    note: str = "",
+    days: int | None = None,
+    actor,
+    request=None,
+) -> RenewalSetAside:
+    """WD-BOARD-001 (0.68.0): mark a due renewal handled (dealt with outside
+    the portal; a note says how) or snooze it for 30, 60 or 90 days, so it
+    stops filling My items and the reminder emails. Board or manager
+    (``renewals.record``); a contract term marked handled is the board's
+    (``renewals.decide``), as its decision is. Append-only, audited."""
+    require(actor, "renewals.record")
+    if action not in SetAsideAction.values:
+        raise RenewalError("Choose handled or snooze.")
+    if action == SetAsideAction.HANDLED and kind == CONTRACT:
+        require(actor, "renewals.decide")
+    item = next(
+        (
+            r
+            for r in tracked()
+            if r.kind == kind and r.obj.pk == object_id and r.deadline == deadline
+        ),
+        None,
+    )
+    if item is None or not item.may_set_aside:
+        raise RenewalError("This renewal is not waiting any more.")
+    note = " ".join((note or "").split())[:300]
+    until = None
+    if action == SetAsideAction.HANDLED:
+        if not note:
+            raise RenewalError("Add a note saying how it was handled.")
+    else:
+        if days not in SNOOZE_DAYS:
+            raise RenewalError("Snooze for 30, 60 or 90 days.")
+        until = timezone.localdate() + datetime.timedelta(days=days)
+    with transaction.atomic():
+        row = RenewalSetAside.objects.create(
+            kind=kind,
+            object_id=object_id,
+            deadline=deadline,
+            action=action,
+            until=until,
+            note=note,
+            by=actor,
+        )
+        record_event(
+            "renewals.set_aside",
+            actor=_actor(actor),
+            request=request,
+            target=row,
+            metadata={
+                "kind": kind,
+                "object_id": object_id,
+                "deadline": deadline.isoformat(),
+                "action": action,
+                "until": until.isoformat() if until else "",
+            },
+        )
+    return row
 
 
 def due(today: datetime.date | None = None) -> list[Renewal]:

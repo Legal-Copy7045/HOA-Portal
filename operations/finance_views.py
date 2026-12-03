@@ -3,6 +3,7 @@
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -647,7 +648,14 @@ def invoice_action(request, pk, action):
     note = request.POST.get("note", "")
     try:
         if action == "approve":
-            services.approve(inv, note=note, actor=request.user, request=request)
+            with transaction.atomic():
+                # WD-BOARD-032 (0.68.0): the fund and period on screen are
+                # saved with Approve (the books rules are the service's own:
+                # invoice.enter, and only before any approval, BUG-002); a
+                # refused approval saves neither.
+                if "fund" in request.POST:
+                    _save_books_if_changed(inv, request)
+                services.approve(inv, note=note, actor=request.user, request=request)
         elif action == "reject":
             services.reject(inv, note=note, actor=request.user, request=request)
         elif action == "pay":
@@ -674,6 +682,21 @@ def invoice_action(request, pk, action):
     except (services.OperationsError, WorkflowError, DocumentError, KeyError) as exc:
         messages.error(request, str(exc) or "Something was missing.")
     return redirect("invoice_detail", pk=inv.pk)
+
+
+def _save_books_if_changed(inv, request) -> None:
+    form = BooksDetailsForm(request.POST)
+    if not form.is_valid():
+        raise services.OperationsError("Check the fund and the period covered.")
+    data = form.cleaned_data
+    if (data["fund"], data.get("covers_from"), data.get("covers_months")) == (
+        inv.fund,
+        inv.covers_from,
+        inv.covers_months,
+    ):
+        return
+    services.set_books_details(inv, actor=request.user, request=request, **data)
+    inv.refresh_from_db()
 
 
 def _fund_hint(inv) -> str:

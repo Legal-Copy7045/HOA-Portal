@@ -992,6 +992,7 @@ OWNER_REQUEST = Workflow(
             "request.manage",
             "Working on it",
             after=_mark_responded,
+            sends="The owner sees it is in progress; no email.",
         ),
         Transition(
             "ask_owner",
@@ -1001,6 +1002,7 @@ OWNER_REQUEST = Workflow(
             "Ask the owner for more",
             note_required=True,
             after=_mark_responded,
+            sends="Emails the owner to answer on the request's page; they see your note.",
         ),
         Transition(
             "resolve",
@@ -1010,6 +1012,7 @@ OWNER_REQUEST = Workflow(
             "Resolved",
             note_required=True,
             after=_mark_responded,
+            sends="Emails the owner that it is resolved; they see your note and can reopen it.",
         ),
         Transition(
             "reopen",
@@ -1021,7 +1024,12 @@ OWNER_REQUEST = Workflow(
             note_required=True,
         ),
         Transition(
-            "close", {RequestState.RESOLVED}, RequestState.CLOSED, "request.manage", "Close"
+            "close",
+            {RequestState.RESOLVED},
+            RequestState.CLOSED,
+            "request.manage",
+            "Close",
+            sends="Closes it for good; no email.",
         ),
         Transition(
             "withdraw",

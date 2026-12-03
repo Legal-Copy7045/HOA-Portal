@@ -563,6 +563,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "documents.ContractTerms": {"renewal": K},
     "documents.RenewalDecision": {"decision": K, "note": TEXT},
     "documents.RenewalReminder": {"kind": K},
+    "documents.RenewalSetAside": {"kind": K, "action": K, "note": TEXT},
     "documents.LegalHold": {"category": K, "reason": TEXT},
     "documents.LegalHoldRelease": {"reason": TEXT},
     "documents.DisposalRequest": {"reason": TEXT},

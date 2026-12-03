@@ -618,6 +618,18 @@ def step_confirm(t):
     return text
 
 
+@register.simple_tag
+def step_effect(t) -> str:
+    """What a workflow step sends or changes, beside its button (WD-BOARD-019)."""
+    return t.effect
+
+
+@register.filter
+def steps_needing_note(actions) -> list[str]:
+    """The labels of the steps that need the shared note (partials/workflow.html)."""
+    return [t.label.removesuffix(" (board)") for t in actions or () if t.note_required]
+
+
 # --- Stage tracker (D99) ------------------------------------------------------------------
 
 

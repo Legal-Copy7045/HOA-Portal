@@ -2059,3 +2059,21 @@ details.rollout-recipients { margin-top: .75rem; }
   .explain-term { display: inline-block; padding: 10px 3px; margin: -10px -3px; min-width: 40px; background-clip: content-box; }
 }
 /* ---------- end phone layout fixes ---------- */
+
+/* WD-BOARD-008 (0.68.0): Decisions waiting for you: each row shows its facts
+   and the choice inline; Submit stays in view (.save-bar). */
+.decision-row { display: grid; gap: .5rem; }
+.decision-row h3 { margin: 0; }
+.decision-row .decision-facts p { margin: .2rem 0 0; }
+.decision-choice { display: flex; flex-wrap: wrap; gap: .4rem; border: 0; padding: 0; margin: 0; }
+.decision-choice .choice { padding: .45rem .75rem; min-height: 44px; }
+.decision-note input { width: 100%; }
+/* WD-BOARD-019 (0.68.0): one note, then each step's button with what it sends. */
+.wf-choices { list-style: none; padding: 0; margin: .5rem 0 0; }
+.wf-choices .wf-action { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+.wf-choices .wf-action button { min-height: 44px; }
+.filters .filter-sep { color: var(--ink-3, #8a948f); align-self: center; padding: 0 .15rem; }
+/* WD-BOARD-035 (0.68.0): the access review table fits the screen. */
+.access-table td { overflow-wrap: anywhere; }
+.access-table td .btn { margin-top: .25rem; }
+.row-link details, .row-link label { position: relative; z-index: 1; }
