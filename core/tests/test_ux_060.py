@@ -387,9 +387,11 @@ def test_every_step_has_a_tag_and_owed_money_says_pay(client, monkeypatch):
     assert card.count('data-testid="owner-banner"') == 1
     rows = re.split(r'data-testid="home-step(?:-more)?"', card)[1:]
     assert len(rows) == 3 and all('data-testid="step-tag"' in r.split("</li>")[0] for r in rows)
-    assert 'href="/finance/my-account/?pay=1" data-testid="pay-now">' in card
-    pay = card.split('data-testid="pay-now">', 1)[1].split("</a>", 1)[0]
-    assert '<span class="owner-todo-open">Pay ' in pay
+    # Money owed is always the top step (owner 2026-12-03): its button is
+    # Pay now to the payment panel.
+    banner = card.split('data-testid="owner-banner"', 1)[1].split('<ol class="owner-todo-rows">')[0]
+    assert "$46.00" in banner
+    assert 'href="/finance/my-account/?pay=1"' in banner and ">Pay now</a>" in banner
 
 
 # --- One source for the year against its budget (owner, 2026-12-02) -----------------------
