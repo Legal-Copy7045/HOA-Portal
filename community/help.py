@@ -586,6 +586,24 @@ def _requests(request=None) -> list[Section]:
         "dashboard."
     )
     out = [ask]
+    from comms.inbox_ui import published_topics
+
+    topics = published_topics()
+    if topics:
+        # 0.70.0: the association inbox's topic addresses.
+        mail = Section("Emailing the association")
+        mail.paras.append(
+            "You can also write to the association by email. Use the address for your topic "
+            "so it reaches the right people:"
+        )
+        for address, what in topics:
+            mail.items.append(f"{address}: {what}")
+        mail.paras.append(
+            "An email is read by the board and the manager and becomes part of a request when "
+            "they sort it. An email can't approve, vote, pay or change your details: do those "
+            "on the portal. Replies to the portal's own emails go straight to their request."
+        )
+        out.append(mail)
     who = Section("Who can ask")
     who.paras.append(
         "Owners, authorized contacts and tenants can ask. View-only contacts read the "

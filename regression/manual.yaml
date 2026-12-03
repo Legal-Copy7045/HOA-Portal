@@ -1090,3 +1090,19 @@
   check: "On the test site with the update agent stopped (by the person managing the test VM), a demo sysadmin's dashboard lists each failing check with one sentence of what it affects and one button; Backups and Background worker point to Repair. Server tasks shows one notice with Repair the update agent (or Open Repair), every Start and Back up now greyed out with the reason; Back up now's confirm button is off; Disaster recovery test shows the reason and no TEST form when off-site backups are not set up. After the agent is back, the buttons return. Checked on a 390 px phone too."
   steps: "Test site (POC), fictional data; a demo sysadmin; the agent stopped and started again on the test VM by whoever manages it."
   last: "not done yet"
+- key: inbox sorting with a real test mailbox
+  check: "On the test site with a real test mailbox and fictional senders: an email to arc@ waits in the arc@ tab; Make it a new item opens the ARC form filled in; Save makes a submitted request whose clock starts only when a board member marks it received complete."
+  steps: "Send from a fictional sender to arc@; open Inbox, arc@ tab; Make it a new item; Save; check the request has no review date until Complete: start review."
+  last: "not done yet (0.70.0)"
+- key: inbox other email block and delete
+  check: "Mail to a typo address (acr@) lands in Other email; Block sender (domain) stops the next one from showing; Delete moves it to the mailbox's Trash; a known owner's address cannot be blocked."
+  steps: "Send two emails from a fictional junk domain; block the domain on one; send again; check the mailbox's Trash after Delete; try to block a test owner's address."
+  last: "not done yet (0.70.0)"
+- key: inbox saved address and purge with two board members
+  check: "Link an unknown address to a person with Also save; a second board member approves with a passkey; the next reply from that address lands on its thread. At High, a purge waits for a second board member."
+  steps: "Two board logins on two devices; Inbox, Link to a person, Also save; approve from Decisions waiting; Community settings, Association inbox, Purge."
+  last: "not done yet (0.70.0)"
+- key: inbox phone layout
+  check: "The Inbox tabs, an email's actions and the Make it a new item form read and work at phone width with no sideways scroll."
+  steps: "Open Inbox on a phone; switch tabs; open an email; open each action."
+  last: "not done yet (0.70.0)"

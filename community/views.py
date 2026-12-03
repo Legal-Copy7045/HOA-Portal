@@ -454,6 +454,8 @@ def person_detail(request, pk):
         {
             "person": person,
             "is_me": person.user_id == user.pk,
+            # The person's Communication tab (0.70.0, feature "inbox").
+            "inbox_on": _inbox_on(request),
             # View as this person (owner 2026-11-30): those who may preview,
             # for someone with a homeowner side who is not themselves.
             "can_view_as": person_preview_allowed()
@@ -765,6 +767,22 @@ RULE_FILTERS = {
 }
 
 
+def _inbox_on(request) -> bool:
+    from core import features
+
+    return features.enabled("inbox", request) and policy.can(request.user, "inbox.view")
+
+
+def _inbox_settings(request):
+    """The Association inbox section (0.70.0): while the feature is on."""
+    from comms import inbox_ui
+    from core import features
+
+    if not features.enabled("inbox", request) or not policy.can(request.user, "inbox.view"):
+        return None
+    return inbox_ui.settings_context(request.user)
+
+
 @login_required
 def community_settings(request):
     policy.require(request.user, "lot.view_all")
@@ -888,6 +906,7 @@ def community_settings(request):
         request,
         "community/settings.html",
         {
+            "inbox": _inbox_settings(request),
             "groups": groups,
             "attention": attention,
             "group_attention": group_attention,

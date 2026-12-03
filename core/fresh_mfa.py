@@ -274,6 +274,8 @@ def refusal(request, words: str | None = None) -> str:
 # service. ``DISPLAY_ONLY`` reads whether the check is fresh to show a page
 # (a "Confirm it's you" link, a key's last four, the setup-mode banner).
 REGISTRY: dict[str, str] = {
+    # The association inbox (0.70.0): "Purge originals older than X months".
+    "comms.inbox_ui:request_purge": "Purge stored original emails (Community settings)",
     # Keys and connections (D93): one check covers opening a form through saving it.
     "core.keys_views:_keys_service": "Save, test or remove a service key; switch live payments "
     "on; Ubuntu Pro",
@@ -305,7 +307,8 @@ REGISTRY: dict[str, str] = {
     "core.security_level:propose_window": "Propose a confirm window above the security "
     "level's preset",
     "core.delayed:agree": "Agree to lowering the security level, a longer confirm window, "
-    "keeping fewer backups or a change of the board permissions",
+    "keeping fewer backups, a change of the board permissions, an Inbox purge at High or "
+    "saving an address from the Inbox",
     # Board permissions (D170): proposing a change (agreeing is delayed.agree).
     "core.board_matrix:propose": "Propose a change of the board permissions",
     "core.rule_guard:propose": "Propose loosening a control threshold",

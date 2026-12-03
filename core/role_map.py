@@ -641,6 +641,11 @@ FRESH_MFA_ACTIONS = {
     "login.lift": "lifting a suspension",
     "login.remove_propose": "proposing to remove a login",
     "login.remove_approve": "approving the removal of a login",
+    # The association inbox (0.70.0): purging stored original emails, and the
+    # second board member agreeing to one at High or to saving an address.
+    "inbox.purge": "purging stored original emails older than a chosen age",
+    "inbox.purge_approve": "agreeing to another board member's purge of original emails",
+    "inbox.save_address_approve": "approving a saved email address for a person from the Inbox",
 }
 # Self-service steps that ask too (D164, no policy action of their own).
 FRESH_MFA_SELF = (

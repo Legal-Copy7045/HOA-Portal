@@ -893,6 +893,25 @@ PROTECTED = {
     "historic_lines": ("GET", None),
     "finance_insights": ("GET", None),
     "finance_insights_flag": ("POST", None),
+    # The association inbox (0.70.0 part 3): board, manager, auditor (read)
+    # and ARC reviewers (the ARC tab); owners never (comms/tests/test_inbox_ui.py).
+    "inbox": ("GET", None),
+    "inbox_email": ("GET", None),
+    "inbox_add": ("POST", None),
+    "inbox_new_item": ("GET", None),
+    "inbox_link": ("POST", None),
+    "inbox_file": ("POST", None),
+    "inbox_block": ("POST", None),
+    "inbox_delete": ("POST", None),
+    "inbox_attachment": ("GET", None),
+    "inbox_address_decide": ("POST", None),
+    "inbox_settings_save": ("POST", None),
+    "inbox_topic_add": ("POST", None),
+    "inbox_topic_toggle": ("POST", None),
+    "inbox_unblock": ("POST", None),
+    "inbox_purge": ("POST", None),
+    "inbox_purge_decide": ("POST", None),
+    "person_communication": ("GET", "person"),
 }
 # Pages refused before their record is looked up: any id will do (D72).
 PK_ONE = {
@@ -918,6 +937,16 @@ PK_ONE = {
     "historic_correction_decide",
     # Investments (0.54.0): refused before the holding is looked up.
     "investment_detail",
+    # The association inbox (0.70.0): refused before the email is looked up.
+    "inbox_email",
+    "inbox_add",
+    "inbox_new_item",
+    "inbox_link",
+    "inbox_file",
+    "inbox_block",
+    "inbox_delete",
+    "inbox_topic_toggle",
+    "inbox_unblock",
 }
 
 
@@ -971,6 +1000,7 @@ def build_world():
             "vendor_onboarding",
             "vendor_reviews",  # D140
             "paper_invitations",  # 0.55
+            "inbox",  # 0.70.0: the association inbox
         ):
             FeatureSetting.objects.create(key=key, enabled=True)
         lot_a, lot_b = (
@@ -1786,6 +1816,10 @@ def _url(name, key, targets):
         kwargs["action"] = "approve"
     elif name == "vendor_review_action":
         kwargs["action"] = "withdraw"
+    elif name == "inbox_attachment":
+        kwargs = {"pk": 1, "file_id": 1}
+    elif name in ("inbox_address_decide", "inbox_purge_decide"):
+        kwargs = {"pk": 1, "decision": "approve"}
     elif name == "delayed_action":
         kwargs = {"pk": 1, "decision": "cancel"}
     elif name in ("historic_budget", "budget_prepare_historic"):

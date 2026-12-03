@@ -1,0 +1,449 @@
+"""The Inbox pages (0.70.0 part 3, docs/claude/inbox.md).
+
+Every page checks its permission first, then reads through the scoped
+querysets (out of scope is 404). The auditor reads (``inbox.view``) and sees
+no forms; every POST asks for ``inbox.act`` (or the narrower permission of
+its step) in the service as well. Feature ``inbox`` off: 404 everywhere
+(core.features)."""
+
+from __future__ import annotations
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
+
+from comms import inbox_ui
+from comms.inbox_ui import InboxUIError
+from comms.models import InboxAction, InboxActionKind, InboxBlockedSender, InboxTopicAddress
+from core import policy
+
+REFUSALS = (InboxUIError, ValueError)
+
+
+def _back(email) -> str:
+    return reverse("inbox_email", args=[email.pk])
+
+
+def _error(request, exc) -> None:
+    messages.error(request, str(exc) or "That could not be done.")
+
+
+@login_required
+def inbox(request):
+    policy.require(request.user, "inbox.view")
+    user = request.user
+    tabs = inbox_ui.tabs(user)
+    if not tabs:
+        raise Http404
+    key = request.GET.get("tab") or tabs[0].key
+    rows = inbox_ui.tab_rows(user, key)
+    if rows is None:
+        raise Http404
+    q = request.GET.get("q", "")
+    rows = inbox_ui.search(rows, q).order_by("-received_at", "-id")
+    page = Paginator(rows, inbox_ui.PAGE_SIZE).get_page(request.GET.get("page"))
+    items = [
+        {
+            "email": e,
+            "people": inbox_ui.people_of(e),
+            "first_line": inbox_ui.first_line(e),
+            "files": len(inbox_ui.files_of(e, user)),
+        }
+        for e in page
+    ]
+    return render(
+        request,
+        "comms/inbox.html",
+        {
+            "tabs": tabs,
+            "tab": key,
+            "current": next((t for t in tabs if t.key == key), None),
+            "items": items,
+            "page": page,
+            "q": q,
+            "pending": inbox_ui.pending_addresses(user),
+            "may_act": inbox_ui.may_act(user),
+            "sees_all": inbox_ui.sees_all(user),
+        },
+    )
+
+
+@login_required
+def inbox_email(request, pk):
+    policy.require(request.user, "inbox.view")
+    user = request.user
+    email = inbox_ui.email_for(user, pk)
+    from comms.inbox import current_state
+    from community.models import Person
+
+    may_act = inbox_ui.may_act(user)
+    people = inbox_ui.people_of(email)
+    files = inbox_ui.files_of(email, user)
+    return render(
+        request,
+        "comms/inbox_email.html",
+        {
+            "email": email,
+            "state": current_state(email),
+            "people": people,
+            "files": files,
+            "history": inbox_ui.history(email),
+            "may_act": may_act,
+            "may_junk": policy.can(user, "inbox.junk") and inbox_ui.is_other(email),
+            "deletable": policy.can(user, "inbox.junk") and inbox_ui.is_deletable(email),
+            "may_propose": policy.can(user, "inbox.save_address_propose"),
+            "add_kinds": inbox_ui.ADD_KINDS,
+            "new_kinds": inbox_ui.new_kinds_for(user),
+            "default_kind": inbox_ui.default_kind(email),
+            "all_people": Person.objects.for_user(user).filter(merged_into__isnull=True)
+            if may_act
+            else [],
+            "pending": [p for p in inbox_ui.pending_addresses(user) if p["email_id"] == email.pk],
+        },
+    )
+
+
+def _email_post(request, pk, permission: str = "inbox.act"):
+    policy.require(request.user, permission)
+    return inbox_ui.email_for(request.user, pk)
+
+
+@login_required
+@require_POST
+def inbox_add(request, pk):
+    email = _email_post(request, pk)
+    from community.models import Person
+
+    person = None
+    if request.POST.get("person"):
+        person = get_object_or_404(Person.objects.for_user(request.user), pk=request.POST["person"])
+    try:
+        subject_id = int(request.POST.get("subject_id") or 0)
+    except ValueError:
+        subject_id = 0
+    if subject_id <= 0:
+        messages.error(request, "Enter the item's number.")
+        return redirect(_back(email))
+    try:
+        inbox_ui.add_to_item(
+            email,
+            request.user,
+            kind=request.POST.get("kind", ""),
+            subject_id=subject_id,
+            person=person,
+            confirmed=request.POST.get("confirmed") == "1",
+            request=request,
+        )
+    except PermissionDenied as exc:
+        _error(request, exc)
+        return redirect(_back(email))
+    except REFUSALS as exc:
+        _error(request, exc)
+        return redirect(_back(email))
+    messages.success(request, "Added to the item's thread.")
+    return redirect(reverse("inbox"))
+
+
+@login_required
+def inbox_new_item(request, pk):
+    """ "Make it a new item": the form opens filled in from the email; nothing
+    is saved until Save."""
+    policy.require(request.user, "inbox.act")
+    user = request.user
+    email = inbox_ui.email_for(user, pk)
+    kinds = inbox_ui.new_kinds_for(user)
+    if not kinds:
+        raise PermissionDenied("inbox new item")
+    kind = request.POST.get("kind") or request.GET.get("kind") or inbox_ui.default_kind(email)
+    if kind not in dict(kinds):
+        kind = kinds[0][0]
+    from community.models import Lot, Person
+
+    values = inbox_ui.new_item_prefill(email, kind, user)
+    if request.method == "POST":
+        data = {k: request.POST.get(k, "") for k in values}
+        data["project_type"] = request.POST.get("project_type", "")
+        try:
+            item = inbox_ui.make_new_item(email, kind, user, data=data, request=request)
+        except PermissionDenied as exc:
+            _error(request, exc)
+            values.update(data)
+        except REFUSALS as exc:
+            _error(request, exc)
+            values.update(data)
+        else:
+            messages.success(request, "Saved. The email is part of it from now on.")
+            url = inbox_ui.item_url(
+                "records_request" if kind == "records" else ("arc" if kind == "arc" else "request"),
+                item.pk,
+            )
+            return redirect(url or reverse("inbox"))
+    from operations.models import RequestType
+
+    return render(
+        request,
+        "comms/inbox_new_item.html",
+        {
+            "email": email,
+            "kind": kind,
+            "kinds": kinds,
+            "values": values,
+            "people": Person.objects.for_user(user).filter(merged_into__isnull=True),
+            "lots": Lot.objects.for_user(user).order_by("street_address"),
+            "request_types": RequestType.choices,
+            "files": [a for a in inbox_ui.files_of(email, user) if not a.quarantined],
+        },
+    )
+
+
+@login_required
+@require_POST
+def inbox_link(request, pk):
+    email = _email_post(request, pk)
+    from community.models import Person
+
+    person = get_object_or_404(
+        Person.objects.for_user(request.user), pk=request.POST.get("person") or 0
+    )
+    try:
+        if request.POST.get("link", "1") == "1" and person not in inbox_ui.people_of(email):
+            inbox_ui.link_person(email, person, request.user, request=request)
+            messages.success(request, f"Linked to {person.display_name}.")
+        if request.POST.get("save_address") == "1":
+            policy.require(request.user, "inbox.save_address_propose")
+            inbox_ui.propose_save_address(email, person, request.user, request=request)
+            messages.info(
+                request,
+                "Saving the address waits for a second board member: it lets future emails "
+                "from it land on threads.",
+            )
+    except REFUSALS as exc:
+        _error(request, exc)
+    return redirect(_back(email))
+
+
+@login_required
+@require_POST
+def inbox_address_decide(request, pk, decision):
+    policy.require(request.user, "inbox.save_address_approve")
+    proposal = get_object_or_404(
+        InboxAction.objects.for_user(request.user),
+        pk=pk,
+        kind=InboxActionKind.SAVE_ADDRESS_PROPOSE,
+    )
+    try:
+        st = inbox_ui.decide_save_address(
+            proposal, request.user, approve=decision == "approve", request=request
+        )
+    except REFUSALS as exc:
+        _error(request, exc)
+    else:
+        messages.success(
+            request,
+            "Approved: the address is saved."
+            if decision == "approve" and st.state == "applied"
+            else "Done.",
+        )
+    return redirect(reverse("inbox_email", args=[proposal.email_id]))
+
+
+@login_required
+@require_POST
+def inbox_file(request, pk):
+    email = _email_post(request, pk)
+    try:
+        inbox_ui.file_email(email, request.user, request=request)
+    except REFUSALS as exc:
+        _error(request, exc)
+        return redirect(_back(email))
+    messages.success(request, "Filed. It stays searchable and on the person's history.")
+    return redirect(reverse("inbox"))
+
+
+@login_required
+@require_POST
+def inbox_block(request, pk):
+    email = _email_post(request, pk, "inbox.junk")
+    try:
+        inbox_ui.block_sender(
+            email, request.user, domain=request.POST.get("scope") == "domain", request=request
+        )
+    except REFUSALS as exc:
+        _error(request, exc)
+        return redirect(_back(email))
+    messages.success(
+        request, "Blocked: mail from it stays in the mailbox and is not shown here again."
+    )
+    return redirect(reverse("inbox") + "?tab=other")
+
+
+@login_required
+@require_POST
+def inbox_delete(request, pk):
+    email = _email_post(request, pk, "inbox.junk")
+    try:
+        inbox_ui.delete_junk(email, request.user, request=request)
+    except REFUSALS as exc:
+        _error(request, exc)
+        return redirect(_back(email))
+    messages.success(request, "Deleted: moved to the mailbox's Trash.")
+    return redirect(reverse("inbox") + "?tab=other")
+
+
+@login_required
+def inbox_attachment(request, pk, file_id):
+    """An email's file, streamed only after the email's own scoped check, and
+    never while quarantined or not scanned clean."""
+    policy.require(request.user, "inbox.view")
+    email = inbox_ui.email_for(request.user, pk)
+    att = next((a for a in inbox_ui.files_of(email, request.user) if a.pk == file_id), None)
+    if att is None or not att.released:
+        raise Http404
+    from django.http import FileResponse
+
+    from documents.validation import download_filename
+
+    response = FileResponse(
+        att.file.open("rb"),
+        as_attachment=True,
+        filename=download_filename(att.original_filename, att.content_type),
+        content_type=att.content_type,
+    )
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+# --- Settings (posted from the Community settings section) ----------------------------------
+
+
+def _settings_back() -> str:
+    return reverse("community_settings") + "#sec-inbox"
+
+
+@login_required
+@require_POST
+def inbox_settings_save(request):
+    policy.require(request.user, "inbox.configure")
+    try:
+        inbox_ui.save_settings(
+            actor=request.user,
+            company=request.POST.get("company"),
+            months=request.POST.get("keep_months") or None,
+            request=request,
+        )
+    except REFUSALS as exc:
+        _error(request, exc)
+    else:
+        messages.success(request, "Inbox settings saved.")
+    return redirect(_settings_back())
+
+
+@login_required
+@require_POST
+def inbox_topic_add(request):
+    policy.require(request.user, "inbox.configure")
+    try:
+        inbox_ui.add_topic(
+            local_part=request.POST.get("local_part", ""),
+            kind=request.POST.get("kind", ""),
+            label=request.POST.get("label", ""),
+            actor=request.user,
+            request=request,
+        )
+    except REFUSALS as exc:
+        _error(request, exc)
+    else:
+        messages.success(request, "Topic address added.")
+    return redirect(_settings_back())
+
+
+@login_required
+@require_POST
+def inbox_topic_toggle(request, pk):
+    policy.require(request.user, "inbox.configure")
+    topic = get_object_or_404(InboxTopicAddress, pk=pk)
+    inbox_ui.set_topic_active(
+        topic, active=request.POST.get("active") == "1", actor=request.user, request=request
+    )
+    messages.success(request, "Topic address switched " + ("on." if topic.active else "off."))
+    return redirect(_settings_back())
+
+
+@login_required
+@require_POST
+def inbox_unblock(request, pk):
+    policy.require(request.user, "inbox.configure")
+    block = get_object_or_404(InboxBlockedSender, pk=pk)
+    try:
+        inbox_ui.unblock_sender(block, request.user, request=request)
+    except REFUSALS as exc:
+        _error(request, exc)
+    else:
+        messages.success(request, "Unblocked: new mail from it is read again.")
+    return redirect(_settings_back())
+
+
+@login_required
+@require_POST
+def inbox_purge(request):
+    policy.require(request.user, "inbox.purge")
+    try:
+        outcome, _ = inbox_ui.request_purge(
+            request.POST.get("months"), request.user, request=request
+        )
+    except PermissionDenied as exc:
+        _error(request, exc)
+    except REFUSALS as exc:
+        _error(request, exc)
+    else:
+        messages.success(
+            request,
+            "Purged. What the portal shows stays: only the stored originals went."
+            if outcome == "done"
+            else "The purge waits for a second board member to agree.",
+        )
+    return redirect(_settings_back())
+
+
+@login_required
+@require_POST
+def inbox_purge_decide(request, pk, decision):
+    policy.require(request.user, "inbox.purge_approve")
+    from core.models import DelayedAction
+
+    action = get_object_or_404(DelayedAction, pk=pk, kind=inbox_ui.PURGE_KIND)
+    try:
+        inbox_ui.decide_purge(action, request.user, approve=decision == "approve", request=request)
+    except REFUSALS as exc:
+        _error(request, exc)
+    else:
+        messages.success(request, "Done.")
+    return redirect(_settings_back())
+
+
+# --- A person's Communication tab ------------------------------------------------------------
+
+
+@login_required
+def person_communication(request, pk):
+    policy.require(request.user, "inbox.view")
+    if not inbox_ui.sees_all(request.user):
+        raise PermissionDenied("communication")
+    from community.models import Person
+
+    person = get_object_or_404(Person.objects.for_user(request.user), pk=pk)
+    rows = inbox_ui.communication_for(person, request.user)
+    return render(
+        request,
+        "comms/person_communication.html",
+        {
+            "person": person,
+            "rows": rows,
+            "may_open_person": policy.can(request.user, "person.manage"),
+        },
+    )

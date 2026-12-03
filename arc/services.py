@@ -135,6 +135,24 @@ def _start_clock(obj, actor):
     obj.save(update_fields=["complete_at", "review_due_on"])
 
 
+def _may_accept(obj, actor):
+    """ "Received complete" starts the review clock. A request the board or
+    the manager made from an email to the association (Inbox, 0.70.0) is
+    marked so only by a board member or an ARC reviewer: the manager makes
+    it but never starts its clock (owner, Dec 3)."""
+    why = _not_recused(obj, actor)
+    if why or actor is SYSTEM:
+        return why
+    roles = roles_for(actor)
+    if roles.has("board") or roles.has("arc_reviewer"):
+        return None
+    from comms.inbox_ui import made_from_email
+
+    if made_from_email("arc", obj.pk):
+        return "A board member or ARC reviewer marks a request made from an email complete."
+    return None
+
+
 def _mark_submitted(obj, actor):
     obj.submitted_at = timezone.now()
     obj.save(update_fields=["submitted_at"])
@@ -339,7 +357,7 @@ ARC = Workflow(
             ArcState.IN_REVIEW,
             "arc.intake",
             "Complete: start review",
-            guard=_not_recused,
+            guard=_may_accept,
             confirm=(
                 "Accept this request as complete? The review clock "
                 "starts now and the owner is told."
@@ -744,6 +762,64 @@ def create_request(
 
     prepare_signoffs(req, actor=actor)
     return req
+
+
+def create_request_for_owner(
+    *,
+    person: Person,
+    lot: Lot,
+    title: str,
+    description: str,
+    project_type: str = "",
+    actor,
+    request=None,
+) -> ArcRequest:
+    """The board, an ARC reviewer or the manager makes an ARC request from an
+    email to the association (Inbox, "Make it a new item", 0.70.0), in the
+    name of an owner of the home. It is submitted, and waits for "Complete:
+    start review" (received complete) by a board member or ARC reviewer: the
+    review clock does not start here."""
+    from core import conflicts
+
+    require(actor, "arc.intake")
+    require(actor, "inbox.act")
+    with system_access("arc request for owner"):
+        owns = lot.pk in roles_for_person(person).owned_lot_ids
+    if not owns:
+        raise ArcError("That person is not an owner of this home.")
+    if roles_for(actor).person_id == person.pk or conflicts.shares_a_home(actor, person):
+        conflicts.audit_refusal(actor, person, area="Inbox", action="new_item")
+        raise ArcError("This is your own household's: another board member makes it.")
+    fields = _clean_request_fields(title=title, description=description, project_type=project_type)
+    with transaction.atomic():
+        req = ArcRequest.objects.create(
+            lot=lot,
+            applicant=person,
+            state=ArcState.SUBMITTED,
+            submitted_at=timezone.now(),
+            **fields,
+        )
+        record_event(
+            "arc.created", actor=actor, request=request, target=req, metadata={"lot_id": lot.pk}
+        )
+        from arc.signoffs import prepare_signoffs
+
+        prepare_signoffs(req, actor=actor)
+        _add_neighbors_as_affected(req)
+    return req
+
+
+def roles_for_person(person: Person):
+    """The roles of ``person`` today (an owner without a login has none)."""
+    from types import SimpleNamespace
+
+    from community.models import Ownership
+
+    with system_access("arc owner check"):
+        lots = frozenset(
+            Ownership.objects.active().filter(person=person).values_list("lot_id", flat=True)
+        )
+    return SimpleNamespace(owned_lot_ids=lots)
 
 
 def can_edit(user, req: ArcRequest) -> bool:
