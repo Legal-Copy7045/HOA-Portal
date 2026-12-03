@@ -35,6 +35,7 @@ The full rules and reference live in `docs/claude/` (list below), moved there ve
 - `ui-navigation.md`: addresses, merged pages, sidebar and hubs, My items, phone layout, forms, search, owner help, features, workflows, URL matrix, setup wizard.
 - `finance.md`: ledger and accounts, payments and autopay, disbursements, books and close, statements and tax, finance options, special assessments, plans, reimbursements, budgets, vendor onboarding, renewals.
 - `comms.md`: bounced email, push and texts, paper mail, USPS tracking.
+- `inbox-spec.md`: the inbox spec.
 - `operations.md`: management commands, demo data, backups and drills, host security, health and monitoring, register import, access review, server resources.
 - `deployment.md`: updates and release tags, server tasks, file storage, production settings, scan queue, image pins, the POC VM, deployment targets.
 - `development.md`: testing rules, commands, CI and its gates, the regression suite, releases.
