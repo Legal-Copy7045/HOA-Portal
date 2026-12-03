@@ -89,13 +89,15 @@ def test_checks_to_write_then_to_clear_then_done(w, client):
     _old, batch = _approved_refund(w)
     client.force_login(w["manager"])
     page = _page(client, batch)
-    assert "Your step: write the 1 check" in _next(page) and 'href="#write-checks"' in page
+    # WD-BOARD-031 (0.68.0): no doubled "Your next step: Your step:".
+    assert "Your next step:</strong> Write the 1 check" in _next(page)
+    assert "Your step:" not in _next(page) and 'href="#write-checks"' in page
     client.force_login(w["owners"][1])
     assert client.get(reverse("disbursement_detail", args=[batch.pk])).status_code == 403
     (check,) = disb.issue_checks(batch, first_number="2001", issued_on=TODAY, actor=w["manager"])
     client.force_login(w["manager"])
     page = _page(client, batch)
-    assert "mark each of the 1 outstanding check" in _next(page)
+    assert "Mark each of the 1 outstanding check" in _next(page)
     assert "Checks issued" in page  # the stage strip has the step
     disb.mark_cleared(check, on=TODAY, actor=w["manager"])
     page = _page(client, batch)
@@ -121,3 +123,31 @@ def test_the_stage_path_knows_the_issued_state():
 
     workflow.stages_for(DisbursementBatch())
     assert "issued" in workflow.STAGES["ledger.disbursementbatch"].known_states()
+
+
+def test_a_voided_check_says_so_and_names_people_and_asks_the_date_once(w, client):
+    """WD-BOARD-031 / WP-BOARD-016 (0.68.0)."""
+    _old, batch = _approved_refund(w)
+    (check,) = disb.issue_checks(batch, first_number="5003", issued_on=TODAY, actor=w["manager"])
+    disb.void_check(check, reason="Misprinted", actor=w["board"])
+    client.force_login(w["manager"])
+    page = _page(client, batch)
+    assert "Check #5003 was voided: write a new check" in _next(page)
+    assert 'data-testid="voided-why"' in page and "New check to write" in page
+    # Names, never login emails, in the approval lines.
+    assert batch.proposed_by.email not in page
+    # One "Date on the checks": the print button posts the issue form's date.
+    assert page.count("Date on the checks") == 1
+    assert 'data-testid="print-checks"' in page
+    response = client.post(
+        reverse("disbursement_checks_pdf", args=[batch.pk]),
+        {"issued_on": TODAY.isoformat(), "first_number": "5004"},
+    )
+    assert response.status_code == 200 and response["Content-Type"] == "application/pdf"
+    client.force_login(w["owners"][1])
+    assert (
+        client.post(
+            reverse("disbursement_checks_pdf", args=[batch.pk]), {"issued_on": "2026-01-01"}
+        ).status_code
+        == 403
+    )

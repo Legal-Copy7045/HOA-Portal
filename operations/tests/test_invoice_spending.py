@@ -425,3 +425,57 @@ def test_the_contract_form_takes_a_total(w, client):
         },
     )  # fmt: skip
     assert Contract.objects.get(title="Pond care").total_cap_cents == 360000
+
+
+# --- WD-BOARD-032 / WP-BOARD-017 (0.68.0): one approval box -----------------------------------
+
+
+def test_approval_box_confirms_amount_and_vendor_and_saves_the_fund_with_approve(w, client):
+    inv = _invoice(w, 18000, "B-32")
+    client.force_login(w["b1"])
+    page = client.get(reverse("invoice_detail", args=[inv.pk])).content.decode()
+    box = page.split('data-testid="invoice-approval"')[1].split("</section>")[0]
+    assert "$180.00" in box and "Green Lawns (demo)" in box
+    assert 'data-testid="approve-books"' in box  # fund and period saved with Approve
+    assert reverse("invoice_action", args=[inv.pk, "approve"]) in box
+    assert reverse("invoice_action", args=[inv.pk, "reject"]) in box
+    assert "Save fund and period" not in page  # no separate save beside Approve
+    assert page.index("Invoice file") < page.index('data-testid="invoice-approval"')
+    response = client.post(
+        reverse("invoice_action", args=[inv.pk, "approve"]),
+        {"note": "", "fund": "reserve", "covers_from": "", "covers_months": ""},
+    )
+    assert response.status_code == 302
+    inv.refresh_from_db()
+    assert inv.fund == "reserve"
+    assert inv.approvals.filter(approver=w["b1"]).exists()
+    assert AuditEvent.objects.filter(action="invoice.books_details_set").exists()
+
+
+def test_a_refused_approval_saves_no_fund_change(w, client):
+    """The two-person and entrant rules stay: the manager who entered it
+    cannot approve, and a refused Approve leaves the fund as it was."""
+    inv = _invoice(w, 18000, "B-33")
+    client.force_login(w["manager"])
+    client.post(
+        reverse("invoice_action", args=[inv.pk, "approve"]),
+        {"fund": "reserve", "covers_from": "", "covers_months": ""},
+    )
+    inv.refresh_from_db()
+    assert inv.fund == "operating" and not inv.approvals.exists()
+    # An owner is refused before anything is saved.
+    client.force_login(w["owner"])
+    client.post(
+        reverse("invoice_action", args=[inv.pk, "approve"]),
+        {"fund": "reserve", "covers_from": "", "covers_months": ""},
+    )
+    inv.refresh_from_db()
+    assert inv.fund == "operating" and not inv.approvals.exists()
+
+
+def test_reject_from_the_box_still_needs_a_reason(w, client):
+    inv = _invoice(w, 18000, "B-34")
+    client.force_login(w["b1"])
+    client.post(reverse("invoice_action", args=[inv.pk, "reject"]), {"note": ""})
+    inv.refresh_from_db()
+    assert inv.state == "pending_approval"

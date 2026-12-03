@@ -127,3 +127,34 @@ def test_my_items_reminds_the_board_when_due():
     assert "Quarterly access review" not in titles(board)  # the latest one counts
     assert not access_review.is_due(timezone.now() + datetime.timedelta(days=60))
     assert access_review.is_due(timezone.now() + datetime.timedelta(days=91))
+
+
+def test_only_real_problems_are_flagged_each_with_an_action(client):
+    """WD-BOARD-035 / WP-BOARD-014 (0.68.0): an owner who has not used their
+    invitation is a note, not a problem; a board member who never signed in
+    and a former owner's login are problems, each with a link to the step;
+    the confirm button comes after the list."""
+    board = make_member(board=True)
+    User.objects.filter(pk=board.pk).update(last_login=timezone.now())
+    new_owner = make_member(lots=[LotFactory()], mfa=False)  # never signed in
+    idle_board = make_member(board=True)  # never signed in
+    seller = make_member(lots=[LotFactory()])
+    ownership = Ownership.objects.unscoped("t").get(person=seller.person)
+    services.end_ownership(ownership, end_date=days_ago(1), actor=SYSTEM)
+    rows = access_review.rows()
+    assert _row(rows, new_owner).problems == []
+    assert _row(rows, new_owner).notes == ["Invitation not used yet"]
+    (problem,) = _row(rows, idle_board).problems
+    assert problem["flag"] == "unused_access" and problem["anchor"] == "person-homes"
+    assert [p["flag"] for p in _row(rows, seller).problems] == ["former_owner"]
+    assert _row(rows, seller).problems[0]["action"] == "Suspend the login"
+    assert access_review.needs_action(rows) == 2
+    # Problems sort first.
+    assert {rows[0].user.pk, rows[1].user.pk} == {idle_board.pk, seller.pk}
+
+    client.force_login(board)
+    page = client.get(reverse("access_review")).content.decode()
+    assert page.index('data-testid="access-table"') < page.index("I have reviewed this list")
+    assert reverse("person_detail", args=[seller.person.pk]) + "#login" in page
+    assert 'data-testid="access-problem-former_owner"' in page
+    assert page.count('<th scope="col">') == 4  # the table fits: four columns

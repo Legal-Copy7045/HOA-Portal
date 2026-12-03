@@ -138,3 +138,34 @@ def test_view_only_contact_cannot_add_photos(client, w):
     enroll_totp(user)
     community.add_account_contact(account, person=person, kind="view_only", actor=SYSTEM)
     assert not services.can_add_request_photos(user, w["req"])
+
+
+def test_staff_steps_share_one_note_and_say_what_they_send(client, w):
+    """WD-BOARD-019 / WP-BOARD-022 (0.68.0): "What do you want to do?" with
+    one note field, each step's button posting to its own address and saying
+    what it sends the owner; Assign is first in the side column."""
+    req = w["req"]
+    client.force_login(w["board"])
+    page = client.get(reverse("request_detail", args=[req.pk])).content.decode()
+    steps = page.split('data-testid="next-steps"')[1].split("</section>")[0]
+    assert "What do you want to do?" in steps
+    assert steps.count('name="note"') == 1
+    for action in ("start", "ask_owner", "resolve"):
+        assert reverse("request_action", args=[req.pk, action]) in steps
+    assert "Emails the owner to answer on the request&#x27;s page" in steps
+    assert "needed for Ask the owner for more, Resolved" in steps
+    assert page.index('data-testid="request-assign"') < page.index("<h3>Photos</h3>")
+    # The note is still required by the step itself, whatever the page shows.
+    client.post(reverse("request_action", args=[req.pk, "ask_owner"]), {"note": ""})
+    req.refresh_from_db()
+    assert req.state == "submitted"
+    client.post(reverse("request_action", args=[req.pk, "ask_owner"]), {"note": "A photo?"})
+    req.refresh_from_db()
+    assert req.state == "waiting"
+
+
+def test_owner_sees_no_staff_steps(client, w):
+    client.force_login(w["owner"])
+    page = client.get(reverse("request_detail", args=[w["req"].pk])).content.decode()
+    assert reverse("request_action", args=[w["req"].pk, "ask_owner"]) not in page
+    assert 'data-testid="request-assign"' not in page

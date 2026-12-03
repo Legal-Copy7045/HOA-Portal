@@ -254,3 +254,36 @@ def test_dashboard_this_week_my_items_and_the_switch_read_the_decisions_list(cli
     response = client.get(reverse("decisions"))
     assert response.context["total"] == waiting
     assert waiting == sum(1 for i in my_items.items_for(b3) if i.decision)
+
+
+def test_rows_show_the_choice_inline_and_submit_stays_in_view(client, w):
+    """WD-BOARD-008 (0.68.0): each row shows its facts and the choice without
+    opening it; Submit is in a bar that stays on screen and says nothing is
+    saved until it is pressed."""
+    client.force_login(w["b2"])
+    page = client.get(reverse("decisions")).content.decode()
+    row = page.split('data-testid="batch-other"')[1].split("</section>")[0]
+    assert 'type="radio"' in row and "<details" not in row
+    assert 'data-testid="decision-facts"' in row
+    bar = page.split('data-testid="decisions-submit-bar"')[1]
+    assert "Submit my decisions" in bar and "Nothing is saved until you press Submit" in bar
+    assert 'data-testid="decisions-intro"' in page
+
+
+def test_invoice_rows_carry_amount_and_who_entered_it(w):
+    from operations.models import ExpenseCategory, Invoice, Vendor
+
+    inv = Invoice.objects.create(
+        vendor=Vendor.objects.create(name="Pond Co (test)"),
+        number="P-1",
+        invoice_date=days_ago(3),
+        due_date=days_ago(-10),
+        amount_cents=18000,
+        category=ExpenseCategory.objects.create(code="5300", name="Pond"),
+        entered_by=w["manager"],
+        state="pending_approval",
+    )
+    (item,) = [i for i in my_items.items_for(w["b2"]) if i.url.endswith(f"/{inv.pk}/")]
+    assert "$180.00" in item.detail
+    assert "entered by" in item.detail
+    assert item.due == inv.due_date

@@ -1,0 +1,32 @@
+# Board work that is easier to act on (0.68.0 walkthrough fixes: WD-BOARD-001/008/009/010/019/021/031/032/035,
+# WP-BOARD-003/004/014/016/017/021/022, WD-HOME-024). `match` runs over "<stage>:<check>".
+- feature: "Decisions waiting for you: each row shows its facts (an invoice's amount and who entered it, the due date) and the choice inline; Submit stays in a bar on screen that says nothing is saved until it is pressed"
+  since: "0.68.0"
+  match: ["^unit:core/tests/test_decisions_page.py::test_(rows_show_the_choice_inline|invoice_rows_carry_amount)"]
+- feature: "Workflow steps: 'What do you want to do?' with one note field, each step's button posting to its own address and saying what it sends the owner; required notes still enforced by the step; Assign first on a request"
+  since: "0.68.0"
+  match: ["^unit:operations/tests/test_request_ux.py::test_(staff_steps_share_one_note|owner_sees_no_staff_steps)", "^unit:core/tests/test_ux_nav.py::test_workflow_buttons_have_labels"]
+- feature: "ARC request: one decision panel under the step banner (your private opinion, matching votes so far, the vote form); messages, history and neighbors fold; the applicant sees no panel or votes"
+  since: "0.68.0"
+  match: ["^unit:arc/tests/test_decision_panel.py::"]
+- feature: "Manage votes and surveys: the list first, turnout and the next board action on each row, one status word, one filter row; Give a proxy only on the owners' Votes and surveys"
+  since: "0.68.0"
+  match: ["^unit:governance/tests/test_streamline.py::test_(manage_votes_lists_first|owner_voting_page_keeps_the_proxy|one_status_word)"]
+- feature: "Invoice approval in one box after the file: amount and vendor confirmed, fund and period saved with Approve (refused approvals save nothing), Reject needs a reason; books fields and Void under More"
+  since: "0.68.0"
+  match: ["^unit:operations/tests/test_invoice_spending.py::test_(approval_box_confirms|a_refused_approval_saves|reject_from_the_box)"]
+- feature: "Refund page: a voided check says 'Check #N was voided: write a new check', names instead of login emails, the date on the checks asked once (Print posts it)"
+  since: "0.68.0"
+  match: ["^unit:ledger/tests/test_disbursement_next_steps.py::test_(a_voided_check_says_so|checks_to_write_then)"]
+- feature: "Access review: four columns that fit, only real problems flagged (board or staff access never used, former owner's or dormant contact's login, login with no access), each with its action; Record your review after the list"
+  since: "0.68.0"
+  match: ["^unit:accounts/tests/test_access_review.py::test_only_real_problems_are_flagged"]
+- feature: "Association health on the board dashboard: 'fewer than two people can act' is a condition with an Invite button, not a My items task"
+  since: "0.68.0"
+  match: ["^unit:core/tests/test_nav_streamline.py::test_(two_person_coverage_warning|coverage_warning_gone|association_health_is_board_only)"]
+- feature: "Stale renewals: mark handled (with a note) or snooze 30/60/90 days; append-only, audited, a contract term closed only by the board; it leaves My items and comes back after a snooze"
+  since: "0.68.0"
+  match: ["^unit:documents/tests/test_renewal_set_aside.py::"]
+- feature: "A full event says Full and offers no Going (someone already going keeps it)"
+  since: "0.68.0"
+  match: ["^unit:comms/tests/test_rsvp.py::test_full_event_says_full"]
