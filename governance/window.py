@@ -570,7 +570,25 @@ def page_context(target, user) -> dict:
         ),
         "early_close_allowed": early_close_allowed(),
         "past_deadline": past_deadline(target),
+        "reads_only": reads_only(target, user),
     }
+
+
+def reads_only(target, user) -> bool:
+    """A vote or election still to be decided that this person may read but
+    not vote on (an account contact, a view-only contact, a tenant): the page
+    says so, as the survey page does (b067, WD-HOME-009/WP-HOME-019). Who may
+    vote is unchanged: this only decides a sentence."""
+    if isinstance(target, Survey) or user is None:
+        return False
+    if isinstance(target, Vote):
+        if target.status == VoteStatus.CLOSED:
+            return False
+    elif target.state not in (ElectionState.NOMINATIONS, ElectionState.VOTING):
+        return False
+    from governance.stages import voter_or_staff
+
+    return not voter_or_staff(target, user)
 
 
 def _is_voter(user) -> bool:

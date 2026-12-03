@@ -125,7 +125,21 @@ def my_items_page(request):
     # 2026-12-02): every number shown for this person (the sidebar badge, the
     # Board/Owner switch, the part headings, the dashboard) counts exactly the
     # rows listed here.
-    rest = items
+    #
+    # One side at a time (b067, WD-HOME-017, WD-BOARD-001): for board and
+    # staff who switch between modes, the page lists the current mode's side
+    # (the number on the menu badge and on that side's segment of the switch)
+    # unless ?side= asks for the other side or both ("all"); "See all N" on a
+    # dashboard zone links here with its side, so the total matches.
+    toggle = bool(my_items.view_side(request))
+    asked = request.GET.get("side", "")
+    if asked == "all":
+        side = ""
+    elif asked in my_items.SIDES:
+        side = asked
+    else:
+        side = my_items.view_side(request)
+    rest = my_items.on_side(items, side)
     overdue_count = sum(1 for i in rest if i.overdue)
     # "Overdue only" (D100): the same page, the overdue items alone.
     only_overdue = request.GET.get("show") == "overdue"
@@ -133,19 +147,40 @@ def my_items_page(request):
     parts = _parts(request.user, shown)
     for part in parts:
         part["groups"] = _groups(part, page_total=len(shown))
+    stats = my_items.side_stats(request)
+    side_links = []
+    if toggle or asked in (*my_items.SIDES, "all"):
+        from core.navigation import mode_name
+
+        # The switch's words (b067): "Board work", "Committee work", "Staff work".
+        work = mode_name(policy.roles_for(request.user).groups)
+        side_links = [
+            {"key": my_items.BOARD_SIDE, "label": f"{work} work", "n": stats["board"]["n"]},
+            {"key": my_items.HOME, "label": "Your home", "n": stats["home"]["n"]},
+            {"key": "all", "label": "Both", "n": len(items)},
+        ]
+        both = stats["board"]["n"] and stats["home"]["n"]
+        side_links = [
+            s
+            for s in side_links
+            if s["key"] == (side or "all") or (s["n"] and (s["key"] != "all" or both))
+        ]
     return render(
         request,
         "core/my_items.html",
         {
             "items": rest,
+            "side": side or ("all" if side_links else ""),
+            "side_links": side_links,
+            "side_q": f"side={side or 'all'}" if side_links else "",
             "parts": parts,
             "split": any(p["title"] for p in parts),
             "counts": my_items.counts(shown),
             # One definition of "waiting" (WD-003): every item that needs
             # this person, set-up alerts included, as the sidebar badge, the
             # mode switch and the dashboard count them (my_items.side_stats).
-            "total": len(items),
-            "side_counts": {k: v["n"] for k, v in my_items.side_stats(request).items()},
+            "total": len(rest),
+            "side_counts": {k: v["n"] for k, v in stats.items()},
             "overdue_count": overdue_count,
             "only_overdue": only_overdue,
             # Which actions fewer than two people can take (board only).

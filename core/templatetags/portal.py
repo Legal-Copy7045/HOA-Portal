@@ -752,3 +752,15 @@ def explain_toggle(context, always: bool = False):
         "csrf_token": context.get("csrf_token"),
         "always": always,
     }
+
+
+@register.simple_tag(takes_context=True)
+def my_items_url(context, side: str = "") -> str:
+    """{% my_items_url "home" %}: My items listing one side's items, for a
+    board or staff member who switches modes (b067: a zone's "See all N"
+    opens a list with the same total); plain My items for everyone else."""
+    base = reverse("my_items")
+    nav = context.get("nav") or {}
+    if side in ("home", "board") and nav.get("mode_info"):
+        return f"{base}?side={side}"
+    return base

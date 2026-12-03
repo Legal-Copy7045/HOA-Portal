@@ -170,7 +170,7 @@ def this_week(
     you need to do", ``side=None`` for everything (a login with one side
     only). ``limit=None`` lists them all. ``group_ballots`` draws every open
     vote, election and survey waiting for the person as one row ("Votes and
-    surveys: N open", D-MENUS); the totals still count each of them."""
+    surveys: N waiting for you", D-MENUS, b067); the totals still count each of them."""
     from core import batch_decisions
 
     today = today or timezone.localdate()
@@ -228,14 +228,15 @@ BALLOT_GROUP = "ballot_group"
 
 def ballot_group(ballots):
     """One step for every open vote, election and survey waiting for the
-    person (D-MENUS, owner 2026-12-02): "Votes and surveys: N open", to the
+    person (D-MENUS, owner 2026-12-02): "Votes and surveys: N waiting for
+    you" (b067: "open" is the Votes and surveys page's word for all of them), to the
     Votes and surveys page, due when the soonest of them closes."""
     from core.my_items import Item
 
     dues = [i.due for i in ballots if i.due]
     return Item(
         "Voting",
-        f"Votes and surveys: {len(ballots)} open",
+        f"Votes and surveys: {len(ballots)} waiting for you",
         "Your ballot or answer is waiting in each",
         reverse("voting"),
         "info",

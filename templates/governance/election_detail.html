@@ -51,6 +51,7 @@
         <p class="small muted">Your choices are stored apart from your name: nobody can see how a home voted. A ballot can't be changed once cast.</p>
         {% for row in my_lots %}{% if row.lot.shared_note %}<div class="alert warning" data-testid="shared-home">{% icon "users" %}<span>{{ row.lot.shared_note }}</span></div>{% endif %}{% endfor %}
         <div class="form-actions"><button type="submit">{% icon "vote" %} Cast ballot</button></div></form></section>{% endif %}
+    {% if reads_only %}<section class="card" data-testid="reads-only"><p class="muted">Only the owners on the deed vote on this. You can read it but not vote.</p></section>{% endif %}
     {% if proxy_meeting %}<p class="small">Voting at {{ proxy_meeting.title }}, {{ proxy_meeting.starts_at|date:"F j, Y" }}? Can't attend? <a href="{% url 'meeting_detail' proxy_meeting.pk %}#proxy">Give a proxy</a></p>{% endif %}
     {% if results %}<section class="card"><h2>Certified results</h2><ul class="list">{% for r in results %}<li><span class="grow">{{ r.candidate.person.display_name }}</span><span class="num">{{ r.votes }}</span>{% if r.elected %}<span class="badge tone-success">Elected</span>{% endif %}</li>{% endfor %}</ul>
       <p class="small muted">Certified {{ e.certified_at|date:"M j, Y" }}.</p></section>
