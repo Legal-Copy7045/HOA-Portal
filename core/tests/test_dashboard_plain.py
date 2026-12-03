@@ -696,11 +696,14 @@ def test_phone_and_desktop_words_and_big_tap_targets(client, owner, monkeypatch)
     assert ".need-list > li:nth-child(n+4) { display: none; }" in phone
 
 
-def test_combined_dashboard_draws_both_new_parts(client, board, monkeypatch):
+def test_each_mode_draws_its_own_new_part_only(client, board, monkeypatch):
     _items(monkeypatch, _board_items())
-    html = _page(client, board)  # the first dashboard of a session: both zones
+    html = _page(client, board)  # the first dashboard of a session: Board Mode only
     assert 'data-testid="plain-tiles"' in zone(html, "board")
+    assert 'data-testid="owner-tasks"' not in html
+    html = _page(client, board, mode="home")
     assert 'data-testid="owner-tasks"' in zone(html, "home")
+    assert 'data-testid="plain-tiles"' not in html
 
 
 def test_the_owe_item_carries_its_homes_lot_id(monkeypatch):

@@ -30,24 +30,16 @@ def healthz(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"status": "ok"})
 
 
-def zone_order(parts: list[dict]) -> list[dict]:
-    """The combined dashboard's two zones (D116): Board first for staff, unless
-    only Your home has overdue or soon-due items, then it comes first."""
-    by = {p["key"]: p for p in parts}
-    board, home = by.get("board"), by.get("home")
-    if board and home and home["urgent"] and not board["urgent"]:
-        return [home, board]
-    return [p for p in (board, home) if p]
-
-
-def hub_variant(dash: dict, mode: str, combined: bool) -> str:
-    """Which guided hub the dashboard draws (0.57.0): "combined" (both zones,
-    the first dashboard of a session for someone with both sides), "board"
-    (Board Mode, or staff with no home), "home" (Homeowner Mode, or an owner)
-    or "" (a sysadmin-only login, a former owner: their own cards). The mode
-    is presentation only (D116): it never decides what may be seen."""
+def hub_variant(dash: dict, mode: str) -> str:
+    """Which guided hub the dashboard draws: "board" (Board Mode, or staff with
+    no home), "home" (Homeowner Mode, or an owner), "auditor" (the auditor's
+    read-only start, 0.69.0) or "" (a sysadmin-only login, a former owner:
+    their own cards). One mode at a time (owner 2026-12-03); the mode is
+    presentation only (D116): it never decides what may be seen."""
+    if dash.get("auditor_start") and (not dash.get("parts") or mode == "board"):
+        return "auditor"
     if dash.get("parts"):
-        return "combined" if combined else mode
+        return mode
     if dash.get("week") is not None:
         return "board"
     if dash.get("home"):
@@ -55,28 +47,48 @@ def hub_variant(dash: dict, mode: str, combined: bool) -> str:
     return ""
 
 
+def _open_on_reviews(request) -> None:
+    """A committee member who also owns a home opens on their reviews when any
+    wait (owner 2026-12-03, WD-BOARD-011); with none waiting and something at
+    home, the first dashboard of a session opens on My home. A choice already
+    made (the switch, a page of one side) is never overridden."""
+    from core import navigation
+    from core.my_items import side_stats
+
+    groups = policy.roles_for(request.user).groups
+    if (
+        request.method != "GET"
+        or not navigation.has_toggle(groups)
+        or navigation.mode_name(groups) != navigation.COMMITTEE
+    ):
+        return
+    navigation.current_mode(request, groups)
+    if getattr(request, "_ui_mode_chosen", True):
+        return
+    stats = side_stats(request)
+    if not stats[navigation.BOARD_MODE]["n"] and stats[navigation.HOME_MODE]["n"]:
+        request._ui_mode = navigation.HOME_MODE
+
+
 def home(request):
     if not request.user.is_authenticated:
         return render(request, "home.html", {})
-    from core import dashboard
+    from core import dashboard, navigation
 
     hour = timezone.localtime().hour
     greeting = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
+    _open_on_reviews(request)
     dash = dashboard.build(request.user, request)
-    # The dashboard follows the mode (D116): Homeowner Mode shows "Your home",
-    # Board Mode the work part. Nothing is dropped from My items.
-    from core import navigation
-
+    # One dashboard per mode (owner 2026-12-03, D116): only the current mode's
+    # block is drawn; the switch moves between them. Nothing is dropped from
+    # My items.
     mode = navigation.current_mode(request)
     if mode and dash.get("parts"):
-        if navigation.combined_dashboard(request):
-            dash["parts"] = zone_order(dash["parts"])
-        else:
-            dash["parts"] = [p for p in dash["parts"] if p["key"] == mode]
-    dash["variant"] = hub_variant(dash, mode, bool(dash.get("parts")) and len(dash["parts"]) > 1)
-    # The heading's count (0.57.0): the side drawn, or everything for a login
-    # with one side or on the combined dashboard; My items' own numbers.
-    side = dash["variant"] if dash.get("parts") and dash["variant"] != "combined" else "all"
+        dash["parts"] = [p for p in dash["parts"] if p["key"] == mode]
+    dash["variant"] = hub_variant(dash, mode)
+    # The heading's count: the side drawn, or everything for a login with one
+    # side; My items' own numbers.
+    side = mode if dash.get("parts") else "all"
     dash["head"] = (dash.get("need") or {}).get(side)
     return render(request, "home.html", {"dash": dash, "greeting": greeting})
 
