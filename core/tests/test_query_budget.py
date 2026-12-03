@@ -57,6 +57,8 @@ pytestmark = pytest.mark.django_db
 # replies and vendors' papers: one aggregate each, never per row).
 # 0.64.0 (owner 2026-12-02): every board page reads one more: My items asks for
 # person merges waiting for a second board member (community.merges.waiting_for).
+# 0.64.1: board paper_mail, work_orders and opening_statements +1 each in the whole suite
+# (the homes' town line is read once per page; work_orders is order-dependent, like board_agenda).
 BUDGETS = {
     ("owner", "home"): 72,  # 0.56.0: 62, 0.57.0: 66 (D162)
     ("owner", "my_items"): 54,  # 0.55.0: 50, 0.56.0: 47
@@ -91,12 +93,12 @@ BUDGETS = {
     ("sysadmin", "my_items"): 32,  # 0.55.0: 30, 0.56.0: 30
     ("sysadmin", "people"): 32,  # 0.55.0: 30, 0.56.0: 30
     ("board", "lot_list"): 169,  # see history note above BUDGETS
-    ("board", "paper_mail"): 180,  # see history note above BUDGETS
+    ("board", "paper_mail"): 181,  # see history note above BUDGETS; 0.64.1 +1
     ("board", "print_mail_choice"): 165,  # see history note above BUDGETS
     ("board", "chart_of_accounts"): 204,  # see history note above BUDGETS
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
     ("board", "board_agenda"): 199,  # 198 alone, 199 in some whole-suite orders (0.64.0)
-    ("board", "work_orders"): 168,  # see history note above BUDGETS
+    ("board", "work_orders"): 169,  # see history note above BUDGETS; 0.64.1 +1
     ("manager", "lot_list"): 74,  # new budget in 0.56.0: 68
     ("manager", "paper_mail"): 85,  # new budget in 0.56.0: 75
     ("manager", "print_mail_choice"): 70,  # new budget in 0.56.0: 64
@@ -105,7 +107,7 @@ BUDGETS = {
     ("manager", "work_orders"): 73,  # new budget in 0.56.0: 67
     # Go-live (D169): new budgets in 0.59.0.
     ("board", "collections"): 171,
-    ("board", "opening_statements"): 181,
+    ("board", "opening_statements"): 182,  # 0.64.1 +1
     ("board", "double_payments"): 165,
     ("manager", "opening_statements"): 70,  # refused (403), the menu still drawn
 }
