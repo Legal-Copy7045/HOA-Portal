@@ -298,6 +298,19 @@ def is_city_line(value: str) -> bool:
     return bool(_CITY_LINE.match(_line(value)))
 
 
+def split_one_line(value: str) -> list[str] | None:
+    """A whole address typed on one line ("3 Gamma Way, Anytown, PA 19380")
+    as its street and "City, ST 12345" lines; None when it is not one
+    (0.64.1 review BUG-001: register imports keep a home's address on one line)."""
+    match = _CITY_LINE.match(_line(value))
+    if not match or "," not in match["city"]:
+        return None
+    street, city = (part.strip() for part in match["city"].rsplit(",", 1))
+    if not street or not city:
+        return None
+    return [street, f"{city}, {match['state']} {match['zip']}"]
+
+
 def parse_address(name: str, lines: list[str], *, company: bool = False) -> Address | None:
     """A US postal address from its printed lines (street, optional second
     line, "City, ST 12345"); None when it does not read as one."""

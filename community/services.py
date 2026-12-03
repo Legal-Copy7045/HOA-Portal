@@ -1420,11 +1420,14 @@ def home_mailing_address(lot: Lot) -> str:
     street, then the town, state and ZIP every home shares (Community
     settings, 0.64.1) when the street is a single line without one. Screens
     and labels keep the street alone (``Lot.label``)."""
-    from comms.postgrid import is_city_line
+    from comms.postgrid import is_city_line, split_one_line
     from community.models import CommunityProfile
 
     street = (lot.street_address or "").strip()
     lines = [x.strip() for x in street.splitlines() if x.strip()]
+    if len(lines) == 1 and (whole := split_one_line(lines[0])):
+        # A whole address kept on one line (register import): street, then town.
+        return "\n".join(whole)
     if len(lines) != 1 or is_city_line(lines[0]):
         return street
     town = (

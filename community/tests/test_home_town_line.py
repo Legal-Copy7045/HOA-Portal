@@ -66,12 +66,15 @@ def test_a_street_only_home_gets_the_town_line_when_set():
     assert lot.label == lot.label.splitlines()[0] and TOWN not in lot.label
 
 
-def test_a_home_address_that_already_has_a_town_line_is_unchanged():
+def test_a_home_address_that_already_has_a_town_line_keeps_its_own_town():
     _set_town(TOWN)
     two = LotFactory(street_address="2 Beta Way\nAnytown, PA 19380")
     one = LotFactory(street_address="3 Gamma Way, Anytown, PA 19380")
     assert services.home_mailing_address(two) == "2 Beta Way\nAnytown, PA 19380"
-    assert services.home_mailing_address(one) == "3 Gamma Way, Anytown, PA 19380"
+    # Kept on one line by a register import: split into street and town (BUG-001).
+    assert services.home_mailing_address(one) == "3 Gamma Way\nAnytown, PA 19380"
+    _set_town("")
+    assert services.home_mailing_address(one) == "3 Gamma Way\nAnytown, PA 19380"
 
 
 def test_an_owners_own_address_is_unchanged():
@@ -255,3 +258,16 @@ def test_the_wizard_community_step_shows_saves_and_reviews_it(client, board):
     review = next(s.key for s in setup.STEPS if s.kind == setup.REVIEW)
     page = html.unescape(client.get(reverse("setup_step", args=[review])).content.decode())
     assert "Town, state and ZIP for the homes" in page and TOWN in page
+
+
+def test_the_masked_test_copy_gives_a_fictional_town_line():
+    """0.64.1 review EXP-001: the test box never keeps the real town and ZIP,
+    and the fictional line still reads as one, so mail tests work there."""
+    from comms.postgrid import is_city_line
+    from core import maskcopy
+    from core import maskcopy_fields as F
+
+    assert F.FIELDS["community.CommunityProfile"]["home_town_line"] == F.TOWN_LINE
+    assert F.TOWN_LINE in maskcopy.MAPPED
+    for i in (0, 7, 500):
+        assert is_city_line(maskcopy.fake_town_line(i))
