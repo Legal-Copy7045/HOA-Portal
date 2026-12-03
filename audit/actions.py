@@ -1861,6 +1861,7 @@ _SPECS = [
         "keys_included",
         "services",
         "rules",
+        "books",
         "accounts",
         "bank_accounts",
     ),

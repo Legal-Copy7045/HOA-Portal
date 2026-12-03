@@ -288,7 +288,13 @@ def collect() -> dict:
                 "priority": int(r.priority),
             }
         )
-    return {
+    for a in out_accounts:
+        if not chart.stored_name_ok(a["name"]):
+            raise BooksConfigError(
+                f"Account {a['number']} has a name the file can't carry (over 80 characters or "
+                "with a control character). Rename it on Chart of accounts, then export again."
+            )
+    section = {
         "funds": list(Fund.values),
         "accounts": out_accounts,
         "account_mapping": mapping,
@@ -296,6 +302,17 @@ def collect() -> dict:
         "bank_accounts": bank_accounts,
         "coding_rules": rules,
     }
+    # What one portal exports, another imports (BUG-001): the import's own
+    # check, run here, so a file the import would refuse is never made.
+    try:
+        validate(section)
+    except BooksConfigError as exc:
+        raise BooksConfigError(
+            f"The books' structure can't go in the file as it is ({exc}). Change that on the "
+            "books pages (Chart of accounts, Books categories, Bank accounts and funds or "
+            "Coding rules), then export again."
+        ) from exc
+    return section
 
 
 # --- Checking a file's books section --------------------------------------------------------
@@ -370,13 +387,9 @@ def validate(data) -> dict:
             raise BooksConfigError("an account number")
         if number in accounts:
             raise BooksConfigError(f"account {number} given twice")
-        name = entry["name"]
-        if (
-            not isinstance(name, str)
-            or not chart.NAME_RE.match(name)
-            or name != " ".join(name.split())
-            or len(f"{number} {name}") > 80
-        ):
+        # Any name the portal itself can give an account (BUG-001: an
+        # expense line may carry a colon or '#'), not only the chart page's.
+        if not chart.stored_name_ok(entry["name"]):
             raise BooksConfigError(f"the name of account {number}")
         if entry["kind"] not in AccountKind.values or chart.kind_of_number(number) != entry["kind"]:
             raise BooksConfigError(f"the type of account {number}")
@@ -435,12 +448,12 @@ def validate(data) -> dict:
             raise BooksConfigError(f"the kind of category {key}")
         check_fund(entry["fund"], f"category {key}")
         _flag(entry["exempt_function"], f"category {key}")
-        active = _flag(entry["active"], f"category {key}")
+        _flag(entry["active"], f"category {key}")
         number = entry["account"]
         if not isinstance(number, str) or number not in accounts:
             raise BooksConfigError(f"category {key}: an account that is not in the file")
-        if active and not accounts[number]["active"]:
-            raise BooksConfigError(f"category {key}: account {number}, which is retired")
+        # A category may name a retired account (the portal lets one be
+        # pointed at it, BUG-001): it is kept as the file has it.
         if (
             entry["kind"] == CategoryKind.TRANSFER
             and accounts[number]["kind"] != AccountKind.EQUITY
@@ -459,9 +472,9 @@ def validate(data) -> dict:
         if last_four and not _LAST_FOUR_RE.match(last_four):
             raise BooksConfigError(f"{where}: only the last four digits of an account number")
         fund = check_fund(entry["fund"], where, required=True)
+        # Its chart account may be kept in another fund: the portal allows it
+        # (Bank accounts and funds), so the file carries it (BUG-001).
         account_of(entry["account"], where, kinds=(AccountKind.ASSET,))
-        if accounts[entry["account"]]["fund"] not in ("", fund):
-            raise BooksConfigError(f"{where}: an account of another fund")
         if _flag(entry["primary"], where):
             primaries += 1
             if fund != Fund.OPERATING:
@@ -555,6 +568,7 @@ def _apply(books: dict, *, actor, request) -> BooksImport:
                 name=e["name"],
                 kind=e["kind"],
                 fund=e["fund"],
+                stored_name=True,
                 actor=actor,
                 request=request,
             )
@@ -567,6 +581,7 @@ def _apply(books: dict, *, actor, request) -> BooksImport:
                 kind=e["kind"],
                 fund=e["fund"],
                 parent=account.parent,
+                stored_name=True,
                 actor=actor,
                 request=request,
             )
@@ -630,7 +645,31 @@ def _apply(books: dict, *, actor, request) -> BooksImport:
             actor=actor,
             request=request,
         )
-    # 5. Categories, by key.
+    # 5. Retire what the file has retired, and every standard account it
+    # doesn't have (never deleted), the accounts under one first. Before the
+    # categories, bank accounts and rules (BUG-001): retiring an account
+    # turns its categories off, and the file may keep one on (as its portal
+    # allows). One the chart refuses to retire (still used) stays and is
+    # counted.
+    in_file = {by_number[e["number"]].pk: e for e in entries}
+    todo = {
+        a.pk: a
+        for a in ChartAccount.objects.filter(active=True, merged_into=None, fixed=False)
+        if a.pk not in in_file or not in_file[a.pk]["active"]
+    }
+    while todo:
+        ready = [a for a in todo.values() if not any(c.parent_id == a.pk for c in todo.values())]
+        if not ready:
+            result.left_in_use += len(todo)
+            break
+        for a in ready:
+            try:
+                chart.retire(a, actor=actor, request=request)
+                result.retired += 1
+            except chart.ChartError:
+                result.left_in_use += 1
+            del todo[a.pk]
+    # 6. Categories, by key.
     categories: dict[str, GLCategory] = {}
     for e in books["categories"]:
         existing = GLCategory.objects.filter(key=e["key"]).first()
@@ -664,7 +703,7 @@ def _apply(books: dict, *, actor, request) -> BooksImport:
             )
             result.categories += 1
         categories[e["key"]] = existing
-    # 6. Bank accounts: statement-file accounts, never a bank connection.
+    # 7. Bank accounts: statement-file accounts, never a bank connection.
     connections = []
     for e in books["bank_accounts"]:
         conn = add_file_account(
@@ -685,7 +724,7 @@ def _apply(books: dict, *, actor, request) -> BooksImport:
         )
         connections.append(conn)
         result.bank_accounts += 1
-    # 7. Coding rules (nothing to apply them to yet).
+    # 8. Coding rules (nothing to apply them to yet).
     for e in books["coding_rules"]:
         index = e["bank_account"]
         coding.save_rule(
@@ -702,25 +741,4 @@ def _apply(books: dict, *, actor, request) -> BooksImport:
             request=request,
         )
         result.coding_rules += 1
-    # 8. Retire what the file has retired, and every standard account it
-    # doesn't have (never deleted), the accounts under one first. One the
-    # chart refuses to retire (still used) stays and is counted.
-    in_file = {by_number[e["number"]].pk: e for e in entries}
-    todo = {
-        a.pk: a
-        for a in ChartAccount.objects.filter(active=True, merged_into=None, fixed=False)
-        if a.pk not in in_file or not in_file[a.pk]["active"]
-    }
-    while todo:
-        ready = [a for a in todo.values() if not any(c.parent_id == a.pk for c in todo.values())]
-        if not ready:
-            result.left_in_use += len(todo)
-            break
-        for a in ready:
-            try:
-                chart.retire(a, actor=actor, request=request)
-                result.retired += 1
-            except chart.ChartError:
-                result.left_in_use += 1
-            del todo[a.pk]
     return result

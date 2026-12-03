@@ -12,3 +12,12 @@
 - feature: "The standard chart a new install makes is replaced only while nobody changed it and nothing uses the books (bank accounts, coding rules, expense lines, entries): refused on the page, on every POST and again inside the import's transaction; who may export or import is unchanged (manager, owner and ARC reviewer get neither)"
   since: "0.66.0"
   match: ["^unit:community/tests/test_config_transfer.py::test_(the_default_chart_is_replaced|books_in_use_block|the_books_check_runs_again|who_may_import_books)"]
+- feature: "Export and import agree on names (BUG-001): every account name the portal's own pages can make (an expense line or Accounting setup line with a colon or '#', a 79-character name), a bank account kept in another fund than its chart account and an active category on a retired account export and import back unchanged; the file's name rule is exactly what the portal can make (at most 80 characters, tidied, no control characters), and an export the import would refuse is refused naming the account and what to do"
+  since: "0.66.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(names_the_portal_makes|an_export_the_import_would_refuse|the_file_name_rule)"]
+- feature: "The books' structure goes in the file only for a login that may view the books (BUG-002/EXP-001/SEC-001): a sysadmin-only export has no books section (no chart, bank account or coding-rule text) and its page says the books are left out; a board member's export still carries it and its page says coding rules keep the words they look for on bank lines"
+  since: "0.66.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_a_sysadmin_only_export_leaves_the_books_out"]
+- feature: "Imports are serialised (BUG-003): a transaction lock first, then the blank check again before anything is written; a second import that passed the first checks is refused and writes nothing. A file without the books (format 1, or exported without them) imports while the books here are in use, and the page says only a file with the books is refused (BUG-004)"
+  since: "0.66.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(imports_are_serialised|a_file_without_books_imports)"]

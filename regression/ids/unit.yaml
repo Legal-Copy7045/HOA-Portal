@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-13564
+# highest issued: UNIT-13570
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -11492,3 +11492,9 @@ UNIT-13561: "community/tests/test_config_transfer.py::test_the_books_check_runs_
 UNIT-13562: "community/tests/test_config_transfer.py::test_a_renumbered_standard_account_is_retired_never_deleted"
 UNIT-13563: "community/tests/test_config_transfer.py::test_an_export_with_an_unnumbered_account_is_refused"
 UNIT-13564: "community/tests/test_config_transfer.py::test_who_may_import_books_is_unchanged"
+UNIT-13565: "community/tests/test_config_transfer.py::test_names_the_portal_makes_export_and_import_alike"
+UNIT-13566: "community/tests/test_config_transfer.py::test_an_export_the_import_would_refuse_is_refused_naming_the_account"
+UNIT-13567: "community/tests/test_config_transfer.py::test_the_file_name_rule_is_what_the_portal_can_make"
+UNIT-13568: "community/tests/test_config_transfer.py::test_a_sysadmin_only_export_leaves_the_books_out"
+UNIT-13569: "community/tests/test_config_transfer.py::test_a_file_without_books_imports_when_the_books_here_are_in_use"
+UNIT-13570: "community/tests/test_config_transfer.py::test_imports_are_serialised_and_checked_again_under_the_lock"

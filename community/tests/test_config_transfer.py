@@ -852,7 +852,8 @@ def test_the_default_chart_is_replaced_only_while_untouched(client, officer):
         _import(officer, out["text"].encode())
     _fresh_client(client, officer)
     page = client.get(reverse("setup_import"))
-    assert b'data-testid="config-not-blank"' in page.content
+    # Only a file with the books is refused now (BUG-004): the page says so.
+    assert b'data-testid="config-books-not-blank"' in page.content
     upload = SimpleUploadedFile("c.portal-config.txt", out["text"].encode(), "text/plain")
     response = client.post(reverse("setup_import"), {"file": upload, "passphrase": PASSPHRASE})
     assert response.status_code == 200 and b"new, empty portal" in response.content
@@ -900,7 +901,10 @@ def test_the_books_check_runs_again_inside_the_import(officer, monkeypatch):
     chart.update(
         ChartAccount.objects.get(number="4900"), number="4900", name="Other money in", actor=officer
     )
-    monkeypatch.setattr(ct, "blank_problems", lambda: [p for p in real() if "chart" not in p])
+    monkeypatch.setattr(
+        ct, "blank_problems", lambda **kw: [p for p in real(**kw) if "chart" not in p]
+    )
+    monkeypatch.setattr(ct, "books_problems", lambda: [])
     with pytest.raises(ct.ConfigTransferError, match="Nothing was imported"):
         _import(officer, out["text"].encode())
     assert not AuditEvent.objects.filter(action="config.imported").exists()
@@ -971,3 +975,237 @@ def test_who_may_import_books_is_unchanged(client, officer):
             )
     assert not BankConnection.objects.exists()
     assert not AuditEvent.objects.filter(action="config.imported").exists()
+
+
+# --- 0.66.0 security review: BUG-001..004, EXP-001, SEC-001 --------------------------------
+
+LONG_NAME = "Common area snow removal, salting and plowing of every driveway in phase two AB"
+
+
+def _odd_names(user):
+    """Names the portal's own pages make that the chart page would not
+    (BUG-001): expense lines with a colon, '#' and 79 characters, an
+    Accounting setup line with a colon, a bank account kept in another fund
+    than its chart account, and an active category on a retired account."""
+    from ledger import chart
+    from ledger.accounting import save_setup
+    from ledger.bankfeeds.services import add_file_account
+    from ledger.books import funds
+    from ledger.models import AccountingSetup
+    from ledger.models_chart import ChartAccount
+    from operations import services as ops
+
+    assert len(LONG_NAME) == 79
+    ops.save_category(code="5700", name="Snow removal: driveways", actor=user)
+    ops.save_category(code="5710", name="Pool #2 chemicals", actor=user)
+    ops.save_category(code="5720", name=LONG_NAME, actor=user)
+    setup = AccountingSetup.get()
+    save_setup(
+        gl_accounts=setup.gl_accounts.replace("4100 Late fee income", "4105 Late fees: owners"),
+        opening_cash_cents=setup.opening_cash_cents,
+        opening_cash_on=setup.opening_cash_on,
+        actor=user,
+    )
+    chart.add(number="1040", name="Reserve CD", kind="asset", fund="reserve", actor=user)
+    cd = add_file_account(display_name="Certificate of deposit", actor=user)
+    funds.save_account(
+        cd, fund="operating", gl_account="1040 Reserve CD", opening_balance_cents=None, actor=user
+    )
+    retired = ChartAccount.objects.get(number="4800")
+    assert retired.active is False
+    funds.save_category(name="Old landscaping", account=retired.label, kind="income", actor=user)
+
+
+def test_names_the_portal_makes_export_and_import_alike(officer):
+    """BUG-001: whatever the portal's own pages can make, an export carries
+    and an import takes, and the round trip gives the same books."""
+    from ledger.books.models import GLCategory
+    from ledger.models_chart import ChartAccount
+    from operations.models import ExpenseCategory
+
+    out = {}
+    try:
+        with transaction.atomic():
+            _configure(officer)
+            _books(officer)
+            _odd_names(officer)
+            out["expected"], _ = ct.collect(include_keys=False)
+            out["text"], _ = ct.export(
+                actor=officer, passphrase=PASSPHRASE, include_keys=False, request=_req(officer)
+            )
+            raise _Rollback
+    except _Rollback:
+        pass
+    credentials.forget()
+    names = {a["number"]: a["name"] for a in out["expected"]["books"]["accounts"]}
+    assert names["5700"] == "Snow removal: driveways"
+    assert names["5710"] == "Pool #2 chemicals" and names["5720"] == LONG_NAME
+    assert names["4105"] == "Late fees: owners"
+    _import(officer, out["text"].encode())
+    credentials.forget()
+    after, _ = ct.collect(include_keys=False)
+    assert after["books"] == out["expected"]["books"]
+    assert ChartAccount.objects.get(number="5720").name == LONG_NAME
+    assert ExpenseCategory.objects.filter(code="5700", active=True).exists()
+    old = GLCategory.objects.get(name="Old landscaping")
+    assert old.active and not ChartAccount.objects.get(number="4800").active
+
+
+def test_an_export_the_import_would_refuse_is_refused_naming_the_account(officer):
+    """BUG-001: the export runs the import's own check; a name no import
+    could take (a control character) is named with what to do."""
+    from operations import services as ops
+
+    ops.save_category(code="5730", name="Bell\x07rings", actor=officer)
+    with pytest.raises(ct.ConfigTransferError, match=r"Account 5730.*Chart of accounts"):
+        ct.export(actor=officer, passphrase=PASSPHRASE, include_keys=False, request=_req(officer))
+    assert not AuditEvent.objects.filter(action="config.exported").exists()
+
+
+def test_the_file_name_rule_is_what_the_portal_can_make():
+    from ledger import chart
+    from ledger.books_config import BooksConfigError
+
+    for ok in ("Snow removal: driveways", "Pool #2 chemicals", LONG_NAME, "#1 & co."):
+        assert chart.stored_name_ok(ok), ok
+    for bad in ("", " lead", "two  spaces", "x" * 81, "bell\x07", "tab\there", "a=b", "zw​"):
+        assert not chart.stored_name_ok(bad), bad
+    with pytest.raises(BooksConfigError, match="name of account 5700"):
+        chart_entry = {
+            "number": "5700",
+            "name": "x" * 81,
+            "kind": "expense",
+            "fund": "",
+            "parent": None,
+            "active": True,
+            "expense_line": False,
+        }
+        ledger.books_config_check(
+            {
+                "funds": ["operating"],
+                "accounts": [chart_entry],
+                "account_mapping": {},
+                "categories": [],
+                "bank_accounts": [],
+                "coding_rules": [],
+            }
+        )
+
+
+def test_a_sysadmin_only_export_leaves_the_books_out(client, officer):
+    """BUG-002/EXP-001/SEC-001 (cross-role): the books' structure travels
+    only for a login that may view the books. A sysadmin with no seat gets
+    no books section (no chart, bank account or coding rule text), and the
+    page says so; a board member's export still carries it."""
+    sysadmin = make_member(roles=[Role.SYSADMIN])
+    board = make_member(board=True)
+    texts = {}
+    with transaction.atomic():
+        _configure(officer)
+        _books(officer)
+        for who, user in (("sysadmin", sysadmin), ("board", board)):
+            texts[who], _ = ct.export(
+                actor=user, passphrase=PASSPHRASE, include_keys=False, request=_req(user)
+            )
+        events = list(
+            AuditEvent.objects.filter(action="config.exported")
+            .order_by("pk")
+            .values_list("metadata", flat=True)
+        )
+        transaction.set_rollback(True)
+    _h, payload = ct.open_file(texts["sysadmin"].encode(), PASSPHRASE)
+    assert payload["books"] is None
+    blob = json.dumps(payload)
+    for words in (
+        "SERVICE CHARGE",
+        "GREENWAY REFUND",
+        "Operating checking",
+        "Fictional Community Bank",
+        "1234",
+        "Reserve money market",
+    ):
+        assert words not in blob, words
+    assert events[0]["books"] is False and events[0]["accounts"] == 0
+    _h, payload = ct.open_file(texts["board"].encode(), PASSPHRASE)
+    assert payload["books"] is not None and len(payload["books"]["coding_rules"]) == 2
+    assert events[1]["books"] is True
+    # The page: the sysadmin is told; the board member sees what the books hold.
+    _fresh_client(client, sysadmin)
+    page = client.get(reverse("config_export")).content.decode()
+    assert ct.BOOKS_LEFT_OUT.replace("'", "&#x27;") in page
+    assert "chart of accounts" not in page.lower() and "coding rules" not in page.lower()
+    _fresh_client(client, board)
+    page = client.get(reverse("config_export")).content.decode()
+    assert 'data-testid="config-export-no-books"' not in page
+    assert "payer&#x27;s or vendor&#x27;s name" in page
+
+
+def test_a_file_without_books_imports_when_the_books_here_are_in_use(client, officer):
+    """BUG-004: the books' part of the blank check applies only to a file
+    that carries a books section; a file with one is still refused."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from ledger.bankfeeds.services import add_file_account
+    from ledger.models import BankConnection
+
+    out = _exported_books(officer)
+    v1 = {k: v for k, v in out["expected"].items() if k != "books"}
+    raw_v1 = ct.seal(v1, PASSPHRASE, keys_included=True, fmt=1).encode()
+    add_file_account(display_name="Already here", actor=officer)
+    assert ct.books_problems() and ct.is_blank()
+    _fresh_client(client, officer)
+    page = client.get(reverse("setup_import")).content
+    assert b'data-testid="config-books-not-blank"' in page
+    assert b'data-testid="config-not-blank"' not in page and b'type="submit"' in page
+    with pytest.raises(ct.ConfigTransferError, match="carries the books' structure"):
+        _import(officer, out["text"].encode())
+    assert AuditEvent.objects.filter(
+        action="config.import_refused", metadata__reason="not_blank"
+    ).exists()
+    upload = SimpleUploadedFile("c.portal-config.txt", raw_v1, "text/plain")
+    response = client.post(reverse("setup_import"), {"file": upload, "passphrase": PASSPHRASE})
+    assert response.status_code == 302
+    event = AuditEvent.objects.get(action="config.imported")
+    assert event.metadata["books"] is False
+    assert list(BankConnection.objects.values_list("display_name", flat=True)) == ["Already here"]
+
+
+def test_imports_are_serialised_and_checked_again_under_the_lock(officer, monkeypatch):
+    """BUG-003: the import takes its lock first inside its transaction, and
+    the blank check runs again after it; a second import that passed the
+    first check (a race) is refused there and writes nothing."""
+    from core import locks
+
+    out = _exported(officer)
+    calls = []
+    real_lock, real_blank = locks.lock, ct.blank_problems
+
+    def lock(model, *keys, **kw):
+        if keys == ("config.import",):
+            calls.append(("lock", None))
+        return real_lock(model, *keys, **kw)
+
+    def blank(**kw):
+        calls.append(("check", kw.get("books", True)))
+        return real_blank(**kw)
+
+    monkeypatch.setattr(locks, "lock", lock)
+    monkeypatch.setattr(ct, "blank_problems", blank)
+    _import(officer, out["text"].encode())
+    first_lock = calls.index(("lock", None))
+    assert ("check", True) in calls[first_lock + 1 :]  # the check, after the lock
+    # A second import that slipped past the first checks (two at once):
+    monkeypatch.setattr(ct, "books_problems", lambda: [])
+    seen = []
+
+    def once(**kw):
+        seen.append(kw)
+        return [] if len(seen) == 1 else real_blank(**kw)
+
+    monkeypatch.setattr(ct, "blank_problems", once)
+    with pytest.raises(ct.ConfigTransferError, match="already imported"):
+        _import(officer, out["text"].encode())
+    assert AuditEvent.objects.filter(action="config.imported").count() == 1
+    assert AuditEvent.objects.filter(
+        action="config.import_refused", metadata__reason="not_blank"
+    ).exists()

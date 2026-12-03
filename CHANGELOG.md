@@ -13,6 +13,14 @@ adds an entry here.
 - Import lays the file's chart over the standard one a new portal makes for itself, only while nothing uses or has changed it (checked on the page, on every request and again inside the import): accounts with the same number are changed, new ones added, standard accounts the file doesn't have are retired (never deleted). Everything goes through the books' own services in the one transaction, and every field is checked (unique numbers, known types and funds, parents in the file and no loops, categories and rules pointing only at what the file holds). The result page and the board's notice give the counts.
 - A file exported by 0.65 (format 1) still imports, without books; a file of a newer format is refused.
 
+### Security
+- The books' structure goes in the configuration file only when the person exporting may view the books (the board, as before). A sysadmin without a board seat exports without it, and the export page says so: the sysadmin role does not see the chart, the bank accounts or the coding rules anywhere else (BUG-002, EXP-001, SEC-001). The export page and the board's notice now say that coding rules keep the words they look for on bank lines, which can include a payer's or vendor's name.
+- Two imports at the same time can no longer both run: an import takes a lock first and checks again that the portal is blank before writing anything (BUG-003).
+
+### Fixed
+- Every account name the portal's own pages can make (an expense line or Accounting setup line with a colon or '#', or a long name) now exports and imports back; so do a bank account kept in another fund than its chart account and an active category on a retired account. An export the import would refuse is refused instead, naming the account to change (BUG-001).
+- A file without the books (exported by 0.65, or by a login that does not see the books) imports again once the books here are in use; only a file carrying the books needs untouched books, and the import page says so (BUG-004).
+
 ### Changed
 - The homeowner home's "For you to do" card puts money owed first, always (owner's decision): when money is owed, the yellow top step is the payment with Pay now, and every other step follows as a row.
 

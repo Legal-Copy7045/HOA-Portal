@@ -7,6 +7,7 @@
     <p class="subtitle">Save this community's settings in a file locked with a passphrase, to start a new, empty portal the same way (for example, set it up on a test portal, then start the live one from it). The board is told each time.</p></div></div>
   <section class="card"><h2>What the file holds</h2>
     <ul>{% for line in contents %}<li>{{ line }}</li>{% endfor %}{% if keys_allowed %}<li>If you check the box below: the keys of {{ key_services|join:", " }}, as saved on Keys and connections</li>{% endif %}</ul>
+    {% if not books_allowed %}<p class="small muted" data-testid="config-export-no-books">{{ books_left_out }}</p>{% endif %}
     <h3>Never in the file</h3>
     <ul>{% for line in not_contents %}<li>{{ line }}</li>{% endfor %}</ul>
   </section>

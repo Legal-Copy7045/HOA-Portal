@@ -33,6 +33,7 @@ Audit events carry the account's id, number and name (no personal data).
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import defaultdict
 from collections.abc import Iterable
 
@@ -425,10 +426,36 @@ def _clean_number(number: str) -> str:
     return number
 
 
-def _clean_name(name: str, number: str) -> str:
+def stored_name_ok(name) -> bool:
+    """Whether ``name`` is one this portal itself can give an account: the
+    chart page's rule (:data:`NAME_RE`) is stricter than the names other
+    pages make through :func:`claim` (an expense line or an Accounting setup
+    line may carry a colon, '#' or a longer name). Any such name, already
+    tidied the way :func:`norm` tidies it, of at most 80 characters (the
+    column) and with no control or invisible format characters. Names are
+    always shown escaped. A configuration file's names are checked with
+    this (BUG-001: what one portal exports, another imports)."""
+    return (
+        isinstance(name, str)
+        and 0 < len(name) <= 80
+        and name == " ".join(name.replace("=", " ").split())
+        and not any(unicodedata.category(ch).startswith("C") for ch in name)
+    )
+
+
+def _clean_name(name: str, number: str, *, stored: bool = False) -> str:
+    """The chart page's rule; ``stored`` accepts any name the portal itself
+    can give an account (:func:`stored_name_ok`): a configuration import,
+    or an account keeping the name it already has."""
     name = " ".join((name or "").replace("=", " ").split())
     if not name:
         raise ChartError("Name the account.")
+    if stored:
+        if not stored_name_ok(name):
+            raise ChartError(
+                "Name the account in at most 80 characters, without control characters."
+            )
+        return name
     if not NAME_RE.match(name):
         raise ChartError("Use letters, digits, spaces and . & ( ) / , ' - in the name.")
     if len(f"{number} {name}") > 80:
@@ -511,15 +538,18 @@ def add(
     fund: str = "",
     parent: ChartAccount | None = None,
     for_expenses: bool = False,
+    stored_name: bool = False,
     actor,
     request=None,
 ) -> ChartAccount:
     """A new account. ``for_expenses`` (an expense account) also makes it an
-    expense line invoices and budget lines can choose."""
+    expense line invoices and budget lines can choose. ``stored_name``: a
+    configuration import, whose names were made by another portal's own
+    pages (:func:`stored_name_ok`)."""
     require(actor, "books.manage")
     sync()
     number = _clean_number(number)
-    name = _clean_name(name, number)
+    name = _clean_name(name, number, stored=stored_name)
     _check_kind(number, kind)
     fund = _check_fund(fund)
     _check_parent(parent, kind)
@@ -586,11 +616,14 @@ def update(
     kind: str | None = None,
     fund: str | None = None,
     parent: ChartAccount | None = None,
+    stored_name: bool = False,
     actor,
     request=None,
 ) -> ChartAccount:
     """Rename, renumber, retype or move an account. Every place that names it
-    is changed with it; records written before keep finding it."""
+    is changed with it; records written before keep finding it. An account
+    keeping its current name is never refused for it (a name another page
+    gave it); ``stored_name`` as for :func:`add`."""
     require(actor, "books.manage")
     with transaction.atomic():
         locks.lock(ChartAccount, 0)
@@ -598,7 +631,8 @@ def update(
         kind = kind or account.kind
         fund = account.fund if fund is None else _check_fund(fund)
         number = _clean_number(number)
-        name = _clean_name(name, number)
+        keeps = " ".join((name or "").replace("=", " ").split()) == account.name
+        name = _clean_name(name, number, stored=stored_name or keeps)
         if account.fixed and (
             number != account.number or name != account.name or kind != account.kind
         ):
@@ -990,7 +1024,7 @@ def claim(
             with transaction.atomic():
                 account = ChartAccount.objects.create(
                     number=number,
-                    name=name[:80],
+                    name=name[:80].rstrip(),  # tidy, as stored_name_ok expects
                     kind=kind,
                     fund=fund if fund in FUND_LABELS else "",
                     found_as="" if number else label,
