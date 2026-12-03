@@ -468,6 +468,10 @@ def _zones(data, user, roles, items, request) -> None:
         data["home"]["balances"] = zones.owner_balances(user, homes, items)
         data["home"]["banner"] = zones.owner_banner(data["home"]["steps"])
         data["home"]["tasks"] = zones.owner_tasks(user, request=request)
+        if data["home"]["balances"]:
+            # The balance card is the one route to the amount owed (0.67.0,
+            # WP-HOME-004): no "See my balance" button repeating it.
+            data["home"]["tasks"] = [t for t in data["home"]["tasks"] if t["key"] != "balance"]
         _after_banner(data["home"]["steps"], data["home"]["banner"])
 
 
