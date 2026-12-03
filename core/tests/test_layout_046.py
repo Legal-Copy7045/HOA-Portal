@@ -253,7 +253,7 @@ def test_quick_actions_do_not_repeat_the_menu(client, w):
     quick = [q["label"] for q in dashboard.quick_actions(w["owner"], policy.roles_for(w["owner"]))]
     for label in ("My profile", "Sign-in and security", "Governing documents"):
         assert label not in quick, label
-    assert "Ask the board a question" in quick and "My ARC requests" in quick
+    assert "Ask the board" in quick and "My ARC requests" in quick
     # The homeowner home draws none (owner 2026-12-03): the task buttons do it.
     html = _html(client, w["owner"], reverse("home"))
     assert 'id="quick-actions"' not in html

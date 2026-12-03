@@ -35,6 +35,8 @@
         {% if remit_lines %}<address>{% for line in remit_lines %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</address>{% else %}<p class="small muted">Ask the board where to send checks.{% if can_set_remit %} <a class="remit-setting" href="{% url 'setup_step' 'community' %}" data-testid="remit-setting-link">Set where owners mail checks</a>{% endif %}</p>{% endif %}
         <p class="small muted">Write your address on the check so the payment reaches the right account.</p>
       </div>{% elif not online %}<p class="small muted" data-testid="ask-how-to-pay"><a href="{% url 'ask_board' %}?about=billing">Ask the board how to pay</a>.</p>{% endif %}</section>
+      {# WP-HOME-026 (0.68.0): selling is a visible card right under amount due and how to pay (once, on the first home). #}
+      {% if forloop.first and can_request_resale %}<aside class="selling-card" data-testid="selling-card">{% icon "home" %}<div class="grow"><strong>Selling your home?</strong> <span class="small">The buyer must get a resale certificate from the association. We fill in your home and name for you.</span></div><a class="btn secondary small" href="{% url 'resales' %}">Request a resale certificate</a></aside>{% endif %}
       {% include "ledger/_open_charges.html" with open_charges=a.open_charges open_before=a.open_before unapplied=a.unapplied %}
       <h3>Statement</h3>
       {# Newest first: the last three months, the rest behind Show full year (0.67.0, WD-HOME-002). #}
@@ -66,6 +68,5 @@
       {% if a.account %}<p class="small muted" data-testid="account-people-link">Account number {{ a.account.number }} · <a href="{% url 'my_lot' %}#people-{{ a.lot.pk }}">People on this account</a></p>{% endif %}
     </section>
   {% endfor %}
-  {% if can_request_resale %}<p class="link-row"><a href="{% url 'resales' %}">Selling your home? Request a resale certificate</a></p>
-  {% elif accounts %}<p class="small muted" data-testid="resale-owner-only">Selling the home? Only an owner on the deed can ask for a resale certificate.</p>{% endif %}
+  {% if not can_request_resale and accounts %}<p class="small muted" data-testid="resale-owner-only">Selling the home? Only an owner on the deed can ask for a resale certificate.</p>{% endif %}
 {% endblock %}

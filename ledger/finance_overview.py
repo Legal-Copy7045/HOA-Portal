@@ -804,7 +804,10 @@ def build(request) -> dict:
             n += len(fund_cards(fund, bank)["cards"])
         sec["figure_count"] = n
         sec["fig_cols"] = n if n <= 4 else (4 if n % 4 == 0 else 3)
+    for sec in sections:
+        sec["waiting"] = sum(c["count"] for c in sec["cards"])
     return {
+        "decide": decide_this_month(request, cards),
         "we_owe_shown": any(sec["title"] == WE_OWE for sec in sections),
         **fund,
         # The owner: "show the amount in the bank accounts here" (0.53); by
@@ -817,6 +820,33 @@ def build(request) -> dict:
         "tiles": [t for sec in sections for t in sec["tiles"]],
         "waiting": sum(r["count"] for r in rows),
         "today": timezone.localdate(),
+    }
+
+
+# WD-BOARD-006 (0.68.0): the page leads with what needs a decision this month.
+DECIDE_LIMIT = 5
+
+
+def decide_this_month(request, cards) -> dict:
+    """The finance items waiting on this person (the same My items that make
+    up the cards' counts) that are overdue, due by the end of this month or
+    waiting with no date, most urgent first (core.my_items.priority); at most
+    DECIDE_LIMIT of them, with how many there are in all."""
+    import calendar
+
+    from core import my_items
+
+    navs = {name for card in cards for name in card.counts}
+    items = my_items.on_side(my_items.items_for_request(request), my_items.view_side(request))
+    today = timezone.localdate()
+    month_end = today.replace(day=calendar.monthrange(today.year, today.month)[1])
+    due = [i for i in items if i.nav in navs and (i.due is None or i.due <= month_end)]
+    due.sort(key=my_items.priority)
+    return {
+        "items": due[:DECIDE_LIMIT],
+        "total": len(due),
+        "more": max(len(due) - DECIDE_LIMIT, 0),
+        "month": today.strftime("%B"),
     }
 
 

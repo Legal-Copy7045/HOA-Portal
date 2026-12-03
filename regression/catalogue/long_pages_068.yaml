@@ -1,0 +1,29 @@
+# Long pages and phone layout from the 0.67.0 walkthrough (WD-HOME-007, WP-HOME-007/-008/-009/-025/-026, WD-BOARD-006/-018/-027). `match` runs over "<stage>:<check>".
+- feature: "My requests lists the person's own requests first; one 'Ask the board' button opens the form (hidden until then), which sends with 'Send to the board'; Help's Ask the board and the dashboard use the same label"
+  since: "0.68"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:operations/tests/test_request_ux\\.py::test_owner_list_first_one_ask_the_board_button", "^unit:core/tests/test_phone_layout\\.py::test_request_header_button_only_while_the_panel_is_closed", "^unit:community/tests/test_owner_help\\.py::test_ask_the_board_opens_a_new_request", "^unit:operations/tests/test_requests\\.py::"]
+- feature: "Votes and surveys lists the open votes first; 'Can't attend? Give a proxy' is a short link per coming owners' meeting under them"
+  since: "0.68"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_streamline\\.py::test_(open_votes_lead_and_the_proxy|give_a_proxy_on_voting)"]
+- feature: "Finance overview leads with what to decide this month (at most five finance items from My items, overdue first, then due by the month's end), with how many more; each section folds behind its heading, waiting count and sentence, closed on a phone"
+  since: "0.68"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_finance_overview\\.py::test_decide_this_month", "^unit:core/tests/test_finance_overview\\.py::test_each_section_is_one_band", "^walkthrough:.*phone: /finance/overview/"]
+- feature: "System status leads with 'Do these first' (each failing check and where it is explained) or 'Every health check passes'; its other sections fold behind a one-line state and open when they hold a problem. Server tasks lists what to do first (backups, the disaster recovery test; task links for sysadmins only), groups the tasks (backups, keys and passwords, files, updates and repairs, checks, demo and test box) and folds each description behind 'What it does'"
+  since: "0.68"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_long_pages_068\\.py::test_(status_|tasks_)", "^unit:core/tests/test_host_tasks\\.py::", "^unit:core/tests/test_monitoring\\.py::"]
+- feature: "My profile: the official notices explanation folds behind 'What are official notices?'; the page is in three parts (How we reach you, Directory and emails, App and data) with a jump link each"
+  since: "0.68"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_long_pages_068\\.py::test_profile_", "^unit:community/tests/test_notice_consent\\.py::", "^unit:community/tests/test_how_we_reach_you\\.py::"]
+- feature: "Resale certificate request: an owner's only home, name and email are filled in (the board's form is unchanged); My account shows a 'Selling your home?' card under How to pay for owners on the deed only"
+  since: "0.68"
+  docs: docs/claude/finance.md
+  match: ["^unit:core/tests/test_long_pages_068\\.py::test_(resale_form|selling_card)", "^unit:core/tests/test_phone_layout\\.py::test_(contacts_see_no_resale_link|owner_still_sees_the_resale_link)", "^unit:community/tests/test_home_picker\\.py::test_owner_"]
+- feature: "Who can do what opens on the viewer's own role (the widest they hold) with 'All roles' in the picker and its areas folded; Board permissions opens on the viewer's office (what it may take, what is narrowed away) with the whole matrix one choice away. Presentation only: the permission map and the matrix are unchanged"
+  since: "0.68"
+  docs: docs/claude/authorization.md
+  match: ["^unit:core/tests/test_long_pages_068\\.py::test_(who_can_do_what|simplified_page|board_permissions)", "^unit:core/tests/test_role_map\\.py::", "^unit:core/tests/test_board_matrix\\.py::"]

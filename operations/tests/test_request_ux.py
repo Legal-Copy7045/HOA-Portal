@@ -45,11 +45,28 @@ def _post_new(client, data, files=None):
     return client.post(reverse("requests") + "?mine=1", {**data, **(files or {})})
 
 
-def test_owner_form_first_with_address_and_type_descriptions(client, w):
+def test_owner_list_first_one_ask_the_board_button(client, w):
+    """WP-HOME-007/008 (0.68.0): the person's own requests lead; one "Ask the
+    board" button opens the form, which is hidden until then (no second
+    "Ask a question" bar doing the same job)."""
     client.force_login(w["owner"])
     page = client.get(reverse("requests") + "?mine=1").content.decode()
-    assert "Ask the board a question" in page
-    assert page.index('id="new-request"') < page.index('aria-label="Filter"')
+    assert page.count('data-testid="ask-the-board"') == 1
+    assert "Ask the board</a>" in page
+    assert '<details class="panel" id="new-request" hidden data-hide-closed>' in page
+    assert "Ask a question or report a problem" not in page
+    assert "Ask the board a question" not in page
+    assert "Send to the board" in page and ">Send request<" not in page
+    # Nothing asked yet: still no open form; the button leads.
+    assert 'id="new-request" open' not in page
+    page = client.get(reverse("requests") + "?mine=1&new=1").content.decode()
+    assert 'data-testid="ask-the-board"' not in page
+    assert '<details class="panel" id="new-request" open>' in page
+
+
+def test_owner_form_with_address_and_type_descriptions(client, w):
+    client.force_login(w["owner"])
+    page = client.get(reverse("requests") + "?mine=1").content.decode()
     assert "12 Oak Creek Drive" in page
     assert '<select name="lot"' not in page  # one home: no dropdown
     assert "Your assessment, a charge or a payment on your account." in page

@@ -21,6 +21,8 @@
     {% endif %}
   </section>
   {% endif %}
+  {# WP-HOME-025 (0.68.0): three parts, one jump link each: how we reach you, directory and emails, app and data. #}
+  {% if person %}<nav class="subnav profile-parts" aria-label="Parts of this page" data-testid="profile-parts"><a href="#reach">How we reach you</a><a href="#choices">Directory and emails</a><a href="#app-data">App and data</a></nav>{% endif %}
   <div class="split">
     <div>
     {% if person %}
@@ -34,9 +36,12 @@
             {% with form=forms.notices %}
             {% include "partials/form_errors.html" %}
             {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|first }}</span></div>{% endif %}
-            <p class="small">{{ notice_text.0 }} They include:</p>
-            <ul class="small">{% for k in notice_kinds %}<li>{{ k }}</li>{% endfor %}</ul>
-            <p class="small muted">{{ notice_text.1 }} {{ notice_text.2 }}</p>
+            {# WP-HOME-025 (0.68.0): the explanation folds; it is in full on the official notices page too. #}
+            <p class="small">By email or by mail: your choice.</p>
+            <details class="hint notice-about" data-testid="notice-about"><summary>What are official notices?</summary>
+              <p class="small">{{ notice_text.0 }} They include:</p>
+              <ul class="small">{% for k in notice_kinds %}<li>{{ k }}</li>{% endfor %}</ul>
+              <p class="small muted">{{ notice_text.1 }} {{ notice_text.2 }}</p></details>
             {% if answered %}<p class="small"><span class="badge {% if consent %}tone-success{% else %}tone-neutral{% endif %}">{% if consent %}By email{% else %}By mail{% endif %}</span> Chosen {{ profile.consent_changed_at|date:"M j, Y" }}.</p>{% else %}<div class="alert warning">{% icon "alert" %}<span>You haven't chosen yet. Until you do, notices come by mail.</span></div>{% endif %}
             <form method="post" action="{% url 'my_profile' %}#notices">{% csrf_token %}<input type="hidden" name="section" value="notices">
               <fieldset class="choices"><legend class="sr-only">How to get official notices</legend>
@@ -121,8 +126,7 @@
         </div>
       </section>
 
-      <section class="card" id="choices">
-        <h2>Directory and email updates</h2>
+      <details class="card collapsible profile-part" id="choices" open data-collapse-narrow><summary><h2>Directory and emails</h2><span class="small muted">Who sees you in the owner directory, and which emails you get</span></summary>
         {% include "partials/form_errors.html" %}
         <form method="post" action="{% url 'my_profile' %}#choices" class="profile-form">{% csrf_token %}<input type="hidden" name="section" value="prefs">
           <fieldset><legend>Owner directory</legend>
@@ -147,10 +151,11 @@
           </fieldset>
           <div class="form-actions"><button type="submit">Save choices</button></div>
         </form>
-      </section>
+      </details>
     {% else %}<section class="card">{% include "partials/empty.html" with icon="user" title="Not linked yet" text="Your login isn't linked to a person record yet. Ask a board member." %}</section>{% endif %}
     </div>
-    <aside>
+    <aside id="app-data" aria-labelledby="app-data-h" data-testid="app-data">
+      <h2 id="app-data-h" class="aside-head">App and data</h2>
       {% app_alerts_panel %}
       <section class="card" id="explain-words" data-testid="explain-words-card"><h3>Finance words</h3><p class="small muted">Words like "reconciled" or "reserve fund" on the finance pages are explained when you point at them or tap them.</p>{% explain_toggle always=True %}</section>
       <section class="card"><h3>Your data</h3><p class="small muted">A file with everything the portal holds about you (for your records).</p><a class="btn secondary" href="{% url 'export_my_data' %}">{% icon "download" %} Download my data</a></section></aside>

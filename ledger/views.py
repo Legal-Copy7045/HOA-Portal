@@ -1588,7 +1588,7 @@ def _reserve_suggestion(request):
 class ResaleForm(forms.Form):
     lot = forms.ModelChoiceField(queryset=Lot.objects.none(), label="Home")
     requester_name = forms.CharField(max_length=120, label="Requested by (name)")
-    requester_email = forms.EmailField(required=False)
+    requester_email = forms.EmailField(required=False, label="Email for updates")
     expected_settlement = _date(required=False)
 
     def __init__(self, *args, user, **kwargs):
@@ -1597,10 +1597,27 @@ class ResaleForm(forms.Form):
         if not policy.can(user, "resale.manage"):
             # An owner picks from their own homes (a short list).
             lots = lots.filter(pk__in=policy.roles_for(user).owned_lot_ids)
+            self._fill_in_for_owner(user, lots)
         else:
             # The board and manager pick any home by street address (D96).
             self.fields["lot"] = HomeField(label="Home")
         self.fields["lot"].queryset = lots.order_by("street_address", "number")
+
+    def _fill_in_for_owner(self, user, lots):
+        """WP-HOME-026 (0.68.0): an owner asking for their own home's
+        certificate starts with it filled in: their only home (no empty
+        choice), their own name and sign-in email. They can still change the
+        name and email (a closing agent may ask on their behalf)."""
+        from community.models import Person
+
+        own = list(lots[:2])
+        if len(own) == 1:
+            self.fields["lot"].empty_label = None
+            self.initial.setdefault("lot", own[0].pk)
+        person = Person.objects.for_user(user).filter(user=user).first()
+        if person is not None:
+            self.initial.setdefault("requester_name", person.display_name)
+        self.initial.setdefault("requester_email", user.email)
 
 
 @login_required

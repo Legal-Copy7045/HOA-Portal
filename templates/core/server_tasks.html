@@ -4,6 +4,9 @@
 {% block content %}
   <div class="page-head"><div><h1>Server tasks</h1><p class="subtitle">Backups, restore drills and other upkeep on the server. The portal only asks; the server's own agent runs each task from a fixed list and reports back here.{% if not can_run %} Sysadmins start tasks; the board sees the history.{% endif %}</p></div></div>
   {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}
+  {# WD-BOARD-027 (0.68.0): what to do first leads; the tasks are grouped and their descriptions fold. #}
+  {% if do_first %}<section class="card do-first tone-danger" id="do-first" data-testid="tasks-do-first"><h2>Do these first <span class="badge-count">{{ do_first|length }}</span></h2>
+    <ul class="list health-list">{% for d in do_first %}<li><div class="todo-icon tone-danger">{% icon "alert" %}</div><div class="grow"><div class="title">{{ d.label }}</div>{% if d.detail %}<div class="small muted">{{ d.detail }}</div>{% endif %}</div>{% if can_run or d.url|slice:":1" == "#" %}<a class="btn secondary small" href="{{ d.url }}">{{ d.link }}</a>{% endif %}</li>{% endfor %}</ul></section>{% endif %}
   {% if current %}<section class="card" id="current-task"><h2>Now</h2>
     <p><strong>{{ current.label }}</strong> · {% status current.task.state current.task.get_state_display %} · asked by {% if current.task.requested_by %}{{ current.task.requested_by.email }}{% elif current.task.kind == "dr_test" and not current.task.requested_by_user_id %}the quarterly schedule{% else %}a login not in this data{% if current.task.requested_by_user_id %} (login #{{ current.task.requested_by_user_id }}){% endif %}{% endif %} {{ current.task.requested_at|timesince }} ago{% if current.task.started_at %}, started {{ current.task.started_at|timesince }} ago{% endif %}.</p>
     <p class="small muted">Refresh the page to see the result. Another task can start once this one has finished.</p></section>{% endif %}
@@ -44,13 +47,15 @@
       {% if can_run %}<form method="post" action="{% url 'paused_job_run' %}">{% csrf_token %}<input type="hidden" name="job" value="{{ j.name }}"><button type="submit" class="secondary small">Run once now</button></form>{% endif %}</li>{% endfor %}</ul></section>{% endif %}
   <section class="card" id="task-list"><h2>Tasks</h2>
     {% if agent_warning and can_run %}<p class="small muted" id="tasks-off-why" data-testid="tasks-off-why">Start is off until the server's update agent answers again (see the notice at the top).</p>{% endif %}
-    <ul class="list task-rows">{% for t in tasks %}<li>
-      <div class="grow"><div class="title">{{ t.label }}</div><div class="small muted">{{ t.description }}</div></div>
+    {% for g in task_groups %}<details class="task-group collapsible" open data-collapse-narrow data-testid="task-group"><summary><h3>{{ g.title }}</h3><span class="small muted">{{ g.tasks|length|add:g.checks }}</span></summary>
+    <ul class="list task-rows">{% for t in g.tasks %}<li>
+      <div class="grow"><div class="title">{{ t.label }}</div><details class="task-about"><summary>What it does</summary><p class="small muted">{{ t.description }}</p></details></div>
       {% if can_run %}{% if agent_warning %}<button type="button" class="secondary small" disabled data-testid="task-start-off" aria-describedby="tasks-off-why">Start</button>{% elif t.demo_only %}<a class="btn secondary small" href="{% url 'demo_data' %}">Choose a dataset</a>{% elif t.own_page == "server_secret" %}<a class="btn secondary small" href="{% url 'server_secret' t.kind %}">Start…</a>{% elif t.own_page %}<a class="btn secondary small" href="{% url t.own_page %}">Start…</a>{% else %}<form method="post" data-confirm="{{ t.confirm }}">{% csrf_token %}<input type="hidden" name="kind" value="{{ t.kind }}"><button type="submit" class="secondary small"{% if current %} disabled title="Another task is waiting or running"{% endif %}>Start</button></form>{% endif %}{% endif %}
     </li>{% endfor %}
-    <li><div class="grow"><div class="title">Send a test email</div><div class="small muted">Sends a test email to your own address, to check outgoing email works.</div></div>
-      {% if can_run %}<form method="post" action="{% url 'system_status' %}">{% csrf_token %}<input type="hidden" name="action" value="test_email"><input type="hidden" name="next" value="server_tasks"><button type="submit" class="secondary small">Start</button></form>{% endif %}</li>
-    </ul></section>
+{% if g.checks %}    <li><div class="grow"><div class="title">Send a test email</div><details class="task-about"><summary>What it does</summary><p class="small muted">Sends a test email to your own address, to check outgoing email works.</p></details></div>
+      {% if can_run %}<form method="post" action="{% url 'system_status' %}">{% csrf_token %}<input type="hidden" name="action" value="test_email"><input type="hidden" name="next" value="server_tasks"><button type="submit" class="secondary small">Start</button></form>{% endif %}</li>{% endif %}
+    </ul></details>{% endfor %}
+  </section>
   <h2>History</h2>
   <div class="table-card"><div class="table-wrap"><table class="stack-sm">
     <thead><tr><th>Task</th><th>Asked by</th><th>When</th><th>State</th><th>Result</th></tr></thead>

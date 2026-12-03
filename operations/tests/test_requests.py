@@ -476,7 +476,7 @@ def test_view_only_contact_sees_the_accounts_requests_read_only(client, w):
     page = client.get(reverse("requests") + "?mine=1").content.decode()
     assert "Fence report" in page and "Lot B question" not in page
     assert "You can read them" in page  # read-only wording, no form
-    assert "Ask the board a question" not in page and 'name="subject"' not in page
+    assert 'data-testid="ask-the-board"' not in page and 'name="subject"' not in page
     detail = client.get(reverse("request_detail", args=[req.pk]))
     assert detail.status_code == 200
     assert client.get(reverse("request_detail", args=[other.pk])).status_code == 404

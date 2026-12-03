@@ -155,7 +155,7 @@ def quick_actions(user, roles) -> list[dict]:
     if _can(roles.groups, "request.submit"):
         out.append(
             {
-                "label": "Ask the board a question",
+                "label": "Ask the board",
                 "url": reverse("requests") + "?mine=1&new=1#new-request",
                 "icon": "mail",
             }
