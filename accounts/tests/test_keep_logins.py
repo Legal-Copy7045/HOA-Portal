@@ -127,7 +127,7 @@ def test_round_trip_restores_login_mfa_person_role_and_task(world):
     later = User.objects.create_user("later@portal-test.invalid")
     assert later.pk > admin_id
     event = AuditEvent.objects.get(action="system.logins_kept")
-    assert event.metadata == {"count": 2, "tasks": 1}
+    assert event.metadata == {"count": 2, "tasks": 1, "status_carried": 0}
 
 
 def test_import_refuses_ids_or_emails_already_taken(world):
@@ -214,3 +214,110 @@ def test_security_holds_and_lockouts_are_kept(world):
     assert cache.get("gone") is None
     # Nothing personal in the cache copy beyond what the cache itself held.
     assert all(set(r) == {"key", "value", "expires"} for r in data["cache"])
+
+
+def _switch_off(user):
+    User.objects.filter(pk=user.pk).update(is_active=False)
+
+
+def test_a_suspended_login_keeps_its_suspension_across_a_reseed(world):
+    """D-SUSPEND/D-RESEED: one new row by the portal restores the state, an
+    emergency suspension keeps its automatic-lift time and still lifts."""
+    import datetime
+
+    from django.utils import timezone
+
+    from accounts import suspension
+    from accounts.models import LoginEventKind, LoginReason, LoginStatusEvent
+
+    admin, owner = world["admin"], world["owner"]
+    lifts = timezone.now() + datetime.timedelta(hours=5)
+    LoginStatusEvent.objects.create(
+        subject=admin,
+        kind=LoginEventKind.SUSPENDED,
+        reason=LoginReason.COMPROMISED,
+        note="board-only note",
+        emergency=True,
+        expires_at=lifts,
+    )
+    LoginStatusEvent.objects.create(
+        subject=owner, kind=LoginEventKind.SUSPENDED, reason=LoginReason.MISUSE
+    )
+    _switch_off(admin)
+    _switch_off(owner)
+
+    data = _moved(keep_logins.export_data())
+    assert "board-only note" not in keep_logins.dumps(data)  # never the note
+    keep_logins.import_data(data)
+
+    new_admin = User.objects.get(pk=admin.pk + SHIFT)
+    new_owner = User.objects.get(pk=owner.pk + SHIFT)
+    assert not new_admin.is_active and not new_owner.is_active
+    with system_access("t"):
+        rows = list(LoginStatusEvent.objects.filter(subject__in=[new_admin, new_owner]))
+    assert len(rows) == 2
+    assert all(r.by_id is None and r.note == keep_logins.CARRIED_NOTE for r in rows)
+    state = suspension.state_of(new_admin)
+    assert state.suspended and state.waiting_confirmation
+    assert state.lifts_at == lifts  # the original automatic-lift time
+    owner_state = suspension.state_of(new_owner)
+    assert owner_state.suspended and not owner_state.waiting_confirmation
+    assert owner_state.suspension.reason == LoginReason.MISUSE
+    assert AuditEvent.objects.get(action="system.logins_kept").metadata["status_carried"] == 2
+
+    # The 24-hour rule still runs: lifted by itself at the same time, and the
+    # homeowner's suspension does not lift by itself.
+    # (Two: the old database's row is still here in this test, beside the carried one.)
+    assert suspension.auto_lift_expired(now=lifts + datetime.timedelta(minutes=1)) == 2
+    assert User.objects.get(pk=new_admin.pk).is_active
+    assert not User.objects.get(pk=new_owner.pk).is_active
+
+
+def test_a_confirmed_suspension_comes_back_as_a_lasting_one(world):
+    import datetime
+
+    from django.utils import timezone
+
+    from accounts import suspension
+    from accounts.models import LoginEventKind, LoginReason, LoginStatusEvent
+
+    admin = world["admin"]
+    first = LoginStatusEvent.objects.create(
+        subject=admin,
+        kind=LoginEventKind.SUSPENDED,
+        reason=LoginReason.LEFT,
+        emergency=True,
+        expires_at=timezone.now() + datetime.timedelta(hours=3),
+    )
+    LoginStatusEvent.objects.create(subject=admin, kind=LoginEventKind.CONFIRMED, refers_to=first)
+    _switch_off(admin)
+    keep_logins.import_data(_moved(keep_logins.export_data()))
+    state = suspension.state_of(User.objects.get(pk=admin.pk + SHIFT))
+    assert state.suspended and not state.waiting_confirmation and state.lifts_at is None
+
+
+def test_a_removed_login_stays_removed_and_a_locked_one_gets_no_row(world):
+    from accounts import suspension
+    from accounts.models import LoginEventKind, LoginReason, LoginStatusEvent
+
+    admin, owner = world["admin"], world["owner"]
+    LoginStatusEvent.objects.create(
+        subject=owner, kind=LoginEventKind.REMOVAL_APPROVED, reason=LoginReason.LEFT
+    )
+    _switch_off(owner)
+    _switch_off(admin)  # the break-glass lock: no event, none made up
+    keep_logins.import_data(_moved(keep_logins.export_data()))
+    new_owner = User.objects.get(pk=owner.pk + SHIFT)
+    assert suspension.state_of(new_owner).removed is not None
+    with system_access("t"):
+        assert not LoginStatusEvent.objects.filter(subject_id=admin.pk + SHIFT).exists()
+
+
+def test_an_active_login_never_gets_a_status_row(world):
+    from accounts.models import LoginStatusEvent
+
+    data = _moved(keep_logins.export_data())
+    data["users"][0]["login_status"] = {"removed": True, "reason": "left"}  # a hand-edited file
+    keep_logins.import_data(data)
+    with system_access("t"):
+        assert not LoginStatusEvent.objects.exists()

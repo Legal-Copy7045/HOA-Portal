@@ -21,6 +21,13 @@ Kept: every login that no seed created, i.e. not linked to a demo person
   never lifts one): passkey and app holds after a phone-code sign-in,
   phone sign-in's wait and send counters, the lock after a recovery, and the
   sign-in lockouts and rate limits in the database cache.
+* a suspended or removed login's state (D-SUSPEND): its status rows are
+  community data and reset, so the import writes one new append-only
+  ``LoginStatusEvent`` by the portal ("carried over from before the demo
+  reset") that restores it: a suspension with its reason category and, for
+  an emergency one nobody confirmed, its original automatic-lift time (the
+  24-hour rule still runs, Lift is offered); a removal stays a removal.
+  Never lifted silently.
 
 Not kept: homes, board seats, offices, other roles, pending recoveries and
 assisted resets (they start again), and everything else; the dataset brings
@@ -152,6 +159,7 @@ def export_data() -> dict:
                         for a in Authenticator.objects.filter(user=user).order_by("pk")
                     ],
                     **_security_holds(user),
+                    "login_status": _login_status(user),
                     "email_addresses": [
                         {"email": e.email, "verified": e.verified, "primary": e.primary}
                         for e in EmailAddress.objects.filter(user=user).order_by("pk")
@@ -199,6 +207,7 @@ def import_data(data: dict) -> tuple[int, int]:
         User.objects.filter(email__iexact=e).exists() for e in emails
     ):
         raise KeepLoginsError("Refusing: a login with one of those ids or emails already exists.")
+    carried = 0
     with transaction.atomic():
         for row in users:
             user = User(
@@ -223,6 +232,7 @@ def import_data(data: dict) -> tuple[int, int]:
                 )
                 _restore_hold(user, authenticator, a.get("hold"), set(ids))
             _restore_security_holds(user, row)
+            carried += _restore_login_status(user, row.get("login_status"))
             for e in row.get("email_addresses", []):
                 EmailAddress.objects.create(
                     user=user, email=e["email"], verified=e["verified"], primary=e["primary"]
@@ -272,7 +282,7 @@ def import_data(data: dict) -> tuple[int, int]:
             "system.logins_kept",
             actor=None,
             channel=Channel.CLI,
-            metadata={"count": len(users), "tasks": tasks},
+            metadata={"count": len(users), "tasks": tasks, "status_carried": carried},
         )
     return len(users), tasks
 
@@ -395,6 +405,67 @@ def _restore_security_holds(user, row: dict) -> None:
         for f in ("started_at", "ready_at", "expires_at", "completed_at", "shortened_ready_at"):
             values[f] = _dt(values[f])
         AccountRecovery.objects.create(subject=user, **values)
+
+
+# --- Suspended and removed logins (D-SUSPEND, D-RESEED) -----------------------------------
+# The status rows are reset with the data, but a kept login that was switched
+# off must still say why: otherwise the page offers no Lift and an emergency
+# suspension never lifts by itself. One new row restores the state.
+
+CARRIED_NOTE = "Carried over from before the demo reset."
+
+
+def _login_status(user) -> dict | None:
+    """A switched-off login's suspension or removal, or None."""
+    from accounts import suspension
+
+    if user.is_active:
+        return None
+    state = suspension.state_of(user)
+    if state.removed is not None:
+        return {"removed": True, "reason": state.removed.reason}
+    if state.suspension is not None:
+        return {
+            "removed": False,
+            "reason": state.suspension.reason,
+            # Confirmed (or a homeowner's): a lasting suspension. Waiting for
+            # a confirmation: still emergency, lifting at the same time.
+            "emergency": state.waiting_confirmation,
+            "expires_at": _iso(state.lifts_at),
+        }
+    return None  # switched off by the break-glass lock: no event, as before
+
+
+def _restore_login_status(user, status) -> int:
+    """Write the one carried-over row (by the portal). Returns 1 or 0."""
+    from accounts.models import LoginEventKind, LoginReason, LoginStatusEvent
+
+    if not isinstance(status, dict) or user.is_active:
+        return 0
+    reason = status.get("reason") or ""
+    if reason not in LoginReason.values:
+        reason = LoginReason.OTHER
+    if status.get("removed") is True:
+        LoginStatusEvent.objects.create(
+            subject=user,
+            kind=LoginEventKind.REMOVAL_APPROVED,
+            reason=reason,
+            note=CARRIED_NOTE,
+            by=None,
+        )
+        return 1
+    expires_at = _dt(status.get("expires_at"))
+    emergency = status.get("emergency") is True and expires_at is not None
+    LoginStatusEvent.objects.create(
+        subject=user,
+        kind=LoginEventKind.SUSPENDED,
+        reason=reason,
+        note=CARRIED_NOTE,
+        emergency=emergency,
+        expires_at=expires_at if emergency else None,
+        by=None,
+    )
+    return 1
 
 
 def _cache_table() -> str:

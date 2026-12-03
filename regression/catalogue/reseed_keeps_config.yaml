@@ -27,3 +27,6 @@
 - feature: "The reseed saves logins and configuration into owner-only (600) files shredded on every exit, checks both before stopping the portal, imports the configuration after the logins and before the seed; the confirmation page and Server tasks say what is kept, what is reset and about 10-20 minutes"
   since: "0.64.0"
   match: ["^unit:core/tests/test_infra_scripts.py::test_save_private", "^unit:core/tests/test_host_tasks_agent.py::test_reseed_(script_guards_and_order|case_entry)", "^unit:core/tests/test_demo_reseed.py::test_(page_lists_datasets|server_tasks_describe_the_reseed)"]
+- feature: "A reseed keeps a suspended login suspended with one new row by the portal (reason category, an unconfirmed emergency suspension's original lift time, so it still lifts by itself), a confirmed one as lasting, a removed one removed; a login switched off by the break-glass lock and an active login get no row"
+  since: "0.65.0"
+  match: ["^unit:accounts/tests/test_keep_logins.py::test_(a_suspended_login|a_confirmed_suspension|a_removed_login|an_active_login)"]
