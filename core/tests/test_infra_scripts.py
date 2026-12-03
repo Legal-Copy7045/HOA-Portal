@@ -708,7 +708,7 @@ def test_update_script_and_agent_follow_release_tags():
     assert 'g merge --ff-only --quiet "$TARGET"' in update  # never past the tag, never a reset
     agent = (POC / "portal-agent.sh").read_text()
     assert "g tag --merged origin/main --list 'v*' | pick_release_tag" in agent
-    assert 'g rev-list --count "HEAD..$TARGET"' in agent
+    assert 'g rev-list --count "$RUN_BASE..$TARGET"' in agent
     assert '[ "$BRANCH" = "main" ] || UPDATE_ARGS=(--ref "$BRANCH")' in agent
 
 
@@ -728,7 +728,8 @@ def test_the_update_message_names_the_release_version():
     version: the release tag with the commit beside it."""
     text = (POC / "portal-agent.sh").read_text()
     assert "g describe --tags --exact-match HEAD" in text
-    assert 'MESSAGE="Running $TAG ($SHORT)"' in text
+    assert 'WANT_LABEL="$TAG ($SHORT)"' in text
+    assert 'MESSAGE="Running $WANT_LABEL"' in text
     assert "pre-release ($SHORT)" in text
 
 

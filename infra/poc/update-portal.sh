@@ -121,15 +121,22 @@ NEW="$(g rev-parse --short HEAD)"
 if [ "$OLD" = "$NEW" ]; then
   echo "Already at $LABEL ($NEW)."
   if [ "$FORCE" -eq 0 ]; then
-    echo "Nothing to do. Use --force to rebuild and restart anyway."
-    exit 0
+    # Task #91: the checkout alone is not enough. An update that stopped after
+    # moving the code but before the rebuild leaves web on the old version;
+    # "nothing to do" only when the running portal is this version too.
+    if running_is_current HEAD; then
+      echo "Nothing to do. Use --force to rebuild and restart anyway."
+      exit 0
+    fi
+    echo "But the portal is running $(running_label), not $NEW: an earlier update did not finish. Rebuilding and restarting."
   fi
 else
   echo "==> Updated $OLD -> $NEW ($LABEL):"
   g log --oneline --no-decorate "$OLD..$NEW" | sed 's/^/    /'
-  # Only documentation or the regression suite changed: nothing to restart.
-  if [ "$FORCE" -eq 0 ] && ! g diff --name-only "$OLD" "$NEW" \
-       | grep -qvE '^(docs/|regression/|[^/]*\.md$|[^/]+/[^/]*\.md$)'; then
+  # Only documentation or the regression suite changed since what is running
+  # (lib.sh DOCS_ONLY_RE): nothing to restart.
+  if [ "$FORCE" -eq 0 ] && ! g diff --name-only "$OLD" "$NEW" | grep -qvE "$DOCS_ONLY_RE" \
+     && running_is_current "$NEW"; then
     echo "Only documentation changed; the running portal is unaffected."
     echo "Done: the portal code is at $NEW ($LABEL)."
     exit 0
@@ -139,6 +146,16 @@ fi
 echo
 START=$(date +%s)
 bash "$APP_DIR/infra/poc/start-portal.sh"
+
+# Task #91: done only when the web container reports the new version (it may
+# still be starting: polled for UPDATE_VERIFY_SECONDS, default 180). Exit 3
+# tells the agent the update ran but the old version is still serving.
+echo "==> Checking that the portal now runs $NEW"
+if ! wait_running_current HEAD "${UPDATE_VERIFY_SECONDS:-180}"; then
+  echo "ERROR: the portal is still running $(running_label), not $NEW ($LABEL)." >&2
+  echo "The update did not take effect; run this again, or see the messages above." >&2
+  exit 3
+fi
 
 echo
 echo "Record counts (no personal data):"

@@ -339,13 +339,20 @@ def _bouncing(person) -> list[dict]:
 
 
 def _home_address(person) -> str:
+    """The person's own home's address beside "Same as my home's address":
+    the address a letter to the home prints (street, then the community's
+    town, state and ZIP line when it is set, 0.65.0), on one line."""
     if person is None:
         return ""
     from core.scoping import system_access
 
     with system_access("my profile: home address"):
         own = Ownership.objects.active().filter(person=person).select_related("lot").first()
-    return own.lot.street_address if own else ""
+    if own is None:
+        return ""
+    return ", ".join(
+        line.strip() for line in services.home_mailing_address(own.lot).splitlines() if line.strip()
+    )
 
 
 # --- The short link printed on mailed letters (owner 2026-12-02) ------------------------

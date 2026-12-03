@@ -6,6 +6,23 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.65.0 (unreleased)
+
+Added
+- An outside watcher: every 10 minutes GitHub checks that the site answers. After about 25
+  minutes of failures it opens one "Site down" issue, which GitHub emails to the repository's
+  watchers, and closes it by itself when the site is back. The hosts it watches are a
+  repository setting (the test site for now; the live addresses are added at go-live).
+
+Fixed
+- Updates: an update that stopped halfway could leave the new code on the server while the
+  portal still ran the old version, and the next try said there was nothing to do while System
+  status showed "Update installed". Updates now go by the version the portal is actually
+  running, check it after the restart, and report "Not installed" in plain words when the new
+  version did not start. System status offers the update again in that case.
+- My profile: "Same as my home's address" now shows the whole address, with the town, state
+  and ZIP the board set for the homes: the address letters to the home already go to.
+
 ## 0.64.2 — 2026-12-03
 
 Changed

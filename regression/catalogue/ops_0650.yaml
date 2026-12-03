@@ -1,0 +1,19 @@
+# Operations items of 0.65.0: the update agent goes by the running version (task #91),
+# the outside watcher, and My profile's full home address.
+# `match` runs over "<stage>:<check>".
+- feature: "Updates go by the running version (task #91): update-portal.sh says nothing to do, or takes the documentation-only shortcut, only when the running web container reports the target (lib.sh running_commit, running_is_current); otherwise it rebuilds even with the checkout already there; after the restart it waits for web to report the new commit and exits 3 if it never does"
+  since: "0.65.0"
+  docs: "docs/claude/deployment.md"
+  match: ["^unit:core/tests/test_update_running_version.py::", "^unit:core/tests/test_compose_together.py::test_new_and_existing_installs_get_both_files"]
+- feature: "The agent records an update as succeeded, and writes the Update installed timeline entry, only when web reports the checkout's version; otherwise Not installed in plain words naming what is still running; System status's behind count and a status left at running follow the running version"
+  since: "0.65.0"
+  docs: "docs/claude/deployment.md"
+  match: ["^unit:core/tests/test_update_agent_result.py::", "^unit:core/tests/test_infra_scripts.py::test_update_script_and_agent_follow_release_tags", "^unit:core/tests/test_infra_scripts.py::test_the_update_message_names_the_release_version"]
+- feature: "Outside watcher: a GitHub workflow every 10 minutes on GitHub's runners (contents read, issues write, pinned, timed out, never on pull requests, not in ci-result) checks /healthz for each host in WATCH_HOSTS; 25 minutes of failures open one Site down issue (label watcher), closed with a comment when the host is back"
+  since: "0.65.0"
+  docs: "docs/claude/operations.md"
+  match: ["^unit:core/tests/test_watcher_workflow.py::", "^unit:core/tests/test_image_pins.py::test_every_job_has_a_timeout", "^unit:core/tests/test_image_pins.py::test_every_action_is_pinned"]
+- feature: "My profile: Same as my home's address shows the whole address (street and the homes' town line when set; the street alone otherwise), only the owner's own home, none for someone without a home"
+  since: "0.65.0"
+  docs: "docs/claude/comms.md"
+  match: ["^unit:community/tests/test_home_town_line.py::test_my_profile_"]
