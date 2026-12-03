@@ -221,6 +221,11 @@ STEP=migrations
   || stop failed migrations "Migrations are still waiting after migrate."
 check migrations 1 "applied, none left"
 
+# Row counts now, before the file import: the import records its own audit
+# event in the copy, which would push the audit table past the backup's count
+# (owner's DR test, 2026-12-03). Nothing else writes to the copy before this.
+COUNTS="$("${SCRATCH[@]}" run --rm -T --no-deps web python manage.py dr_verify --only row_counts <"$DL/MANIFEST.json" 2>/dev/null)" || true
+
 STEP=files
 "${SCRATCH[@]}" run --rm -T create-bucket >/dev/null 2>&1 || stop failed files "The copy's file store could not be prepared."
 IN_ARCHIVE="$(decrypt <"$DL/files.tar.enc" | tar -tvf - 2>/dev/null | { grep -c '^-' || true; })"
@@ -231,16 +236,20 @@ IMPORTED="$(file_count Imported <<<"$IMPORT_OUT" 2>/dev/null)" || IMPORTED=""
 echo "    $IMPORTED of $IN_ARCHIVE files restored"
 
 echo "==> Checking the copy against the backup's manifest"
-VERIFY="$("${SCRATCH[@]}" run --rm -T --no-deps web python manage.py dr_verify <"$DL/MANIFEST.json" 2>/dev/null)"
+VERIFY="$("${SCRATCH[@]}" run --rm -T --no-deps web python manage.py dr_verify --skip row_counts <"$DL/MANIFEST.json" 2>/dev/null)"
 VRC=$?
 T1="$(date +%s)"
 # dr_verify prints {"name": {"ok": .., "detail": ..}}; each becomes a check line.
-python3 -I - "$VERIFY" "$IMPORTED" >>"$CHECKS" <<'PY' || true
+python3 -I - "$VERIFY" "$IMPORTED" "${COUNTS:-}" >>"$CHECKS" <<'PY' || true
 import json, sys
-try:
-    data = json.loads(sys.argv[1].strip().splitlines()[-1])
-except (ValueError, IndexError):
-    data = {}
+data = {}
+for raw in (sys.argv[3], sys.argv[1]):
+    try:
+        part = json.loads(raw.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        part = {}
+    if isinstance(part, dict):
+        data.update(part)
 for name in ("files", "row_counts", "append_only", "migrations"):
     item = data.get(name) if isinstance(data, dict) else None
     if isinstance(item, dict):

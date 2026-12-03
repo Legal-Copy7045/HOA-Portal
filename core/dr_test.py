@@ -546,6 +546,7 @@ def check_row_counts(manifest: dict) -> dict:
 
     existing = set(connection.introspection.table_names())
     differ = []
+    numbers: list[str] = []
     for table, bounds in sorted(tables.items()):
         if (
             not isinstance(bounds, list)
@@ -564,8 +565,14 @@ def check_row_counts(manifest: dict) -> dict:
             count = int(cursor.fetchone()[0])
         if not bounds[0] <= count <= bounds[1]:
             differ.append(table)
+            if len(numbers) < 3:
+                span = str(bounds[0]) if bounds[0] == bounds[1] else f"{bounds[0]}-{bounds[1]}"
+                numbers.append(f"{table} {count} in the copy, {span} in the backup")
     if differ:
         shown = ", ".join(differ[:5]) + ("..." if len(differ) > 5 else "")
+        if numbers:
+            # Counts only, never a row: enough to tell a test artefact from a lost row.
+            shown += " (" + "; ".join(numbers) + ")"
         return _check(False, f"{len(differ)} of {len(tables)} tables differ: {shown}")
     return _check(True, f"{len(tables)} tables match")
 
@@ -663,8 +670,16 @@ def check_append_only() -> dict:
     return _check(True, f"{len(tables)} tables protected" + ("" if has_role else " (triggers)"))
 
 
-def verify(manifest: dict, *, sample: int = SAMPLE_FILES) -> dict:
-    """Run inside the throwaway copy: every check, by name. Never raises."""
+CHECK_NAMES = ("migrations", "row_counts", "files", "append_only")
+
+
+def verify(manifest: dict, *, sample: int = SAMPLE_FILES, names=None) -> dict:
+    """Run inside the throwaway copy: every check (or only ``names``), by name.
+    Never raises. dr-test.sh runs row_counts on its own straight after the
+    migrations, before the file import, because the import records its own
+    audit event in the copy and would otherwise push the audit table one row
+    past the backup's count (owner's DR test, 2026-12-03)."""
+    wanted = set(CHECK_NAMES if names is None else names)
     out = {}
     for name, fn in (
         ("migrations", check_migrations),
@@ -672,6 +687,8 @@ def verify(manifest: dict, *, sample: int = SAMPLE_FILES) -> dict:
         ("files", lambda: check_files(sample)),
         ("append_only", check_append_only),
     ):
+        if name not in wanted:
+            continue
         try:
             out[name] = fn()
         except Exception as exc:  # a broken check is a failed check
