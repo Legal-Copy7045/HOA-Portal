@@ -1250,7 +1250,7 @@ def owner_tasks(user, *, request=None) -> list[dict]:
         help_url, help_sub = reverse("help"), "Short answers, or ask the board"
     else:
         # Help pages off (feature owner_help): Ask the board stays on.
-        help_url, help_sub = reverse("ask_board"), "Ask the board a question"
+        help_url, help_sub = reverse("ask_board"), "Ask the board"
     if policy.can(user, "request.submit") or on("help"):
         tasks.append(
             {
