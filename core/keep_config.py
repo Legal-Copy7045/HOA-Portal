@@ -89,6 +89,9 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("core.TestCopyState", "server_settings"),
     ("core.RecoveryKitDeferral", "server_settings"),
     ("comms.Tester", "testers"),
+    # The association inbox's lists (0.70.0): topic addresses and blocked senders.
+    ("comms.InboxTopicAddress", "community_settings"),
+    ("comms.InboxBlockedSender", "community_settings"),
     ("comms.PaperMailSettings", "letters_and_mail"),
     ("comms.ImbSerial", "letters_and_mail"),
     ("ledger.LetterTemplate", "letters_and_mail"),
@@ -195,6 +198,8 @@ _RESET = {
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
         EmailDelivery EmailProviderState ProviderMailing ProviderPiece ProviderPieceEvent
         ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp
+        InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
+        InboxAction InboxPollState
     """,
     "operations": """
         BoardTask Vendor WorkOrder Contract Invoice InvoiceApproval
