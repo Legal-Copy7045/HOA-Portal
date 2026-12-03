@@ -55,7 +55,7 @@ def vm(tmp_path):
         poc / "backup.sh",
         f'echo "backup.sh $*" >> "{log}"\n'
         'echo "==> Database"\n'
-        "printf 'colour \\033[31mred\\033[0m bell \\a\\n'\n"
+        "printf 'color \\033[31mred\\033[0m bell \\a\\n'\n"
         'echo "HOA_OWNER_DB_PASSWORD=supersecret"\n'
         'echo "    size: 5.3M"\n'
         'echo "==> Copying off-site"\n'
@@ -160,7 +160,7 @@ def test_backup_succeeds_with_a_summary_and_a_clean_tail(vm):
     assert "[id=12]" in finish and "[state=succeeded]" in finish
     assert "[summary=Backup 2026-11-26T1830Z, 5.3M, copied off-site]" in finish
     tail = psql.split("[tail=", 1)[1]
-    assert "colour [31mred[0m bell" in tail  # escape and bell characters dropped
+    assert "color [31mred[0m bell" in tail  # escape and bell characters dropped
     assert "\x1b" not in psql and "\x07" not in psql
     assert "supersecret" not in psql and "HOA_OWNER_DB_PASSWORD=[hidden]" in psql
     # The full output goes to the VM's own log only.

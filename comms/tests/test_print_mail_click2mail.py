@@ -275,7 +275,7 @@ def test_an_unknown_mailing_class_is_refused_before_any_call(c):
         ("Printing", click2mail.PRINTING),
         ("Mailed", click2mail.MAILED),
         ("Completed", click2mail.MAILED),
-        ("Cancelled", click2mail.CANCELLED),
+        ("Cancelled", click2mail.CANCELLED),  # us-english: keep (Click2Mail's own word)
         ("Canceled", click2mail.CANCELLED),
         ("Something new", ""),
     ],
@@ -482,7 +482,7 @@ def test_a_failure_cancels_what_was_submitted_and_records_nothing(c):
     c["c2m"].fail_job_after = 1
     with pytest.raises(print_mail.PrintMailError) as exc:
         print_mail.send(mailing, actor=c["board"], category=c["postage"])
-    assert "cancelled" in str(exc.value) and "Nothing was recorded" in str(exc.value)
+    assert "canceled" in str(exc.value) and "Nothing was recorded" in str(exc.value)
     assert "address" in str(exc.value)
     assert any(x["path"].endswith("/cancel") for x in c["c2m"].calls)
     assert not ProviderMailing.objects.unscoped("t").exists()
@@ -494,7 +494,7 @@ def test_a_failed_submit_cancels_that_job_too(c):
     c["c2m"].fail_submit_after = 1
     with pytest.raises(print_mail.PrintMailError) as exc:
         print_mail.send(mailing, actor=c["board"], category=c["postage"])
-    assert "2 of 2 letter(s) already with Click2Mail were cancelled" in str(exc.value)
+    assert "2 of 2 letter(s) already with Click2Mail were canceled" in str(exc.value)
     assert all(j["words"] == "CANCELLED" for j in c["c2m"].jobs.values())
     assert not ProviderMailing.objects.unscoped("t").exists()
 

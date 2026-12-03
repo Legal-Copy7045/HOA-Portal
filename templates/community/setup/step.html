@@ -48,7 +48,7 @@
       </section>
     {% endif %}
 
-    {% if rule_groups %}<p class="small muted">Each setting shows where it usually comes from, what Pennsylvania law says and an example. Leave a value empty to keep the default shown in grey. Money is entered in dollars.</p>{% endif %}
+    {% if rule_groups %}<p class="small muted">Each setting shows where it usually comes from, what Pennsylvania law says and an example. Leave a value empty to keep the default shown in gray. Money is entered in dollars.</p>{% endif %}
     {% for group in rule_groups %}
       {# WT-022: one summary line per group (name, current values, Change); a group with a problem starts open. Folded fields are still in the form. #}
       <details class="card setup-group collapsible setup-fold" data-testid="setup-group"{% if group.open %} open{% endif %}><summary><h2>{{ group.title }}</h2>{% if group.attention %}<span class="status tone-warning" data-testid="setup-group-attention">{{ group.attention }} to check</span>{% endif %}<span class="summary-edit">Change</span><span class="setup-fold-values small muted">{{ group.summary }}</span></summary>
@@ -72,7 +72,7 @@
       <fieldset class="card setup-group"><legend><h2>Common areas</h2></legend>
         {% if areas %}<ul class="list" data-testid="setup-areas">{% for a in areas %}<li><div class="grow"><div class="title">{{ a.name }}</div><div class="small muted">{{ a.get_kind_display }}{% if not a.active %} · removed (not in use; its history is kept){% endif %}</div></div>
           {% if a.active %}<button type="submit" form="setup-area-actions" name="area_remove" value="{{ a.pk }}" class="small secondary" aria-label="Remove {{ a.name }}">Remove</button>{% else %}<button type="submit" form="setup-area-actions" name="area_restore" value="{{ a.pk }}" class="small secondary" aria-label="Put {{ a.name }} back in use">Put back</button>{% endif %}</li>{% endfor %}</ul>
-          <p class="small muted">Removing an area stops it being offered or booked; it is never deleted, so its bookings and history stay. An area with upcoming bookings is removed once they are cancelled.</p>
+          <p class="small muted">Removing an area stops it being offered or booked; it is never deleted, so its bookings and history stay. An area with upcoming bookings is removed once they are canceled.</p>
         {% else %}<p class="muted">No common areas recorded yet. That is fine: save and continue without any.</p>{% endif %}
         <h3>Add a common area (optional)</h3>
         {% include "community/setup/_field.html" with f=area_form.name %}
@@ -83,7 +83,7 @@
 
     {% if step.key == "notices" %}
       <section class="card setup-group"><h2>Statements and the weekly summary</h2>
-        <p>The monthly statement email goes out when the month's {% term "term" %} is posted. It is on for everyone by default; each owner can untick it on My profile. There is no community-wide switch.</p>
+        <p>The monthly statement email goes out when the month's {% term "term" %} is posted. It is on for everyone by default; each owner can uncheck it on My profile. There is no community-wide switch.</p>
         <p>Routine updates go one email per update unless a person chooses a weekly summary on My profile (only sent in weeks with something new). Official notices are never held for the summary.</p>
         {% if not sms_ready %}<p class="small muted">Text alerts also need an SMS provider: a sysadmin enters it on System status, Keys and connections, Text messages. Until then switching them on shows nothing to owners.</p>{% endif %}
       </section>

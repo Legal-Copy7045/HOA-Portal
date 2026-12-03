@@ -295,7 +295,7 @@ def update(project: CapitalProject, *, actor, request=None, **fields) -> Capital
     """Details, the owner summary toggle, progress, and (while planned) the budget."""
     require(actor, "capital_project.manage")
     if project.state == ProjectState.CANCELLED:
-        raise ProjectError("A cancelled project is kept as it is.")
+        raise ProjectError("A canceled project is kept as it is.")
     changed = []
     for name in EDITABLE:
         if name in fields:
@@ -588,7 +588,7 @@ def link(
     if kind not in LINK_MODELS:
         raise ProjectError("Choose what to link.")
     if project.state == ProjectState.CANCELLED:
-        raise ProjectError("A cancelled project is kept as it is.")
+        raise ProjectError("A canceled project is kept as it is.")
     obj = LINK_MODELS[kind].objects.filter(pk=object_id).first()
     if obj is None:
         raise ProjectError("That record was not found.")

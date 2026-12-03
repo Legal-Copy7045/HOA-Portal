@@ -106,8 +106,10 @@ Status: **changed** = rewritten in 0.60.0 (this inventory's branch); **specific*
 | Incident | declared, severity changed, closed | board (urgent) | `[Board] Incident #3 declared` | the incident, link | `core/incidents.py:_notify` | specific |
 | Server task finished, restore, install update (D98) | host agent | requester, sysadmins (board for a restore) | `[OCF] Server task succeeded: Backup` | result, summary, duration, link | `core/task_mail.py:_send` | specific |
 | Disaster recovery test | DR test result (D137) | sysadmins and board | `[OCF] Disaster recovery test passed` / `URGENT: …` | result, link | `core/dr_test.py:notify` | specific |
+| Agent key changed (possible tampering) | worker sealing a saved key finds the database's agent key differs from the agent's own file, after rechecks over about 10 s (0.63.0) | sysadmins | `[OCF] Host security: the agent key in the database was changed` | nothing was handed over, what it may mean, where to look (runbook, incident timeline on System status) | `core/agent_seal.py:_report_mismatch` | specific |
 | Health alert | health checks | sysadmins | `[OCF] Health: <check>` | what failed, link | `core/health.py:alert` | specific |
 | Host security alert | host agent | sysadmins | `[OCF] Host security: <kind>` | the alert text | `core/management/commands/host_alert.py:Command` | specific |
+| Agent key mismatch | the worker refuses to hand the Ubuntu Pro token over because the agent's key on the server and in the database differ (0.63.0, EXP-001) | sysadmins | `[OCF] Host security: the agent key in the database was changed` | nothing was handed over; check Server tasks and the incident timeline; no key material | `core/agent_seal.py:_report_mismatch` | specific |
 | Daily mail check | provider checks | the canary address | `[OCF] Mail check` | needs no answer | `core/provider_checks.py:_canary` | specific |
 | Test email | System status button | the sysadmin | `[OCF] Test email` | outgoing email works | `core/views.py:_send_test_email` | specific |
 

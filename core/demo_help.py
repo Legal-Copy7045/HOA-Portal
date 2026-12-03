@@ -22,7 +22,7 @@ TEXTS = {
     "architectural-review": (
         "The committee meets on the second Tuesday of the month; complete requests sent a week "
         "before are on its agenda.\n\n"
-        "The approved colour palette is in [Documents](/documents/) (demo text)."
+        "The approved color palette is in [Documents](/documents/) (demo text)."
     ),
 }
 

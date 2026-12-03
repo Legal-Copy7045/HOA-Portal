@@ -239,7 +239,7 @@ STEP_LAW: dict[str, list[LawNote]] = {
             "47 U.S.C. § 227",
             "Telephone Consumer Protection Act",
             "Automated texts need the recipient's prior express consent, and a STOP reply must "
-            "be honoured.",
+            "be honored.",
             "Text alerts are opt-in with a texted code, and STOP turns them off.",
         ),
     ],

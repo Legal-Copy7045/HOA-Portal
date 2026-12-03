@@ -351,7 +351,7 @@ def test_void_of_an_approved_invoice_is_board_only_and_never_once_paid(w):
 
 def test_reversing_a_prepaid_invoice_reverses_what_is_left(w):
     inv = _invoice(w, "I-4", 3000, OCT1, category=w.ins, covers_from=OCT1, covers_months=3)
-    ops.INVOICE.apply(inv, "void_approved", actor=w.board, note="Policy cancelled")
+    ops.INVOICE.apply(inv, "void_approved", actor=w.board, note="Policy canceled")
     # October and November shares were spent before the void (Nov 29); December not.
     assert statements.income_statement(OCT1, OCT31, basis=ACC)["expense_total"] == 1000
     nov = statements.income_statement(NOV1, NOV30, basis=ACC)

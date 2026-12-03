@@ -1,0 +1,5 @@
+# US English across the platform (owner, 2026-12-02).
+# `match` runs over "<stage>:<check>".
+- feature: "Everything a person sees is in US English, spelling and vocabulary (canceled, acknowledgment, license, color, neighbor, check a box, by mail, cell number): templates, messages, labels, help, emails, letters, the manual and the glossary; a scan of the display text fails on a British form, while stored values, keys, audit actions, URL paths and CSS classes stay as they are"
+  since: "0.63.0"
+  match: ["^unit:core/tests/test_us_english.py::"]

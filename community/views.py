@@ -1065,7 +1065,7 @@ def dues_schedule_cancel(request, pk):
         messages.error(request, str(exc))
         return redirect(back)
     messages.success(
-        request, f"Cancelled: {_money(str(rate.amount_cents))} from {rate.effective_month:%B %Y}."
+        request, f"Canceled: {_money(str(rate.amount_cents))} from {rate.effective_month:%B %Y}."
     )
     return redirect(back)
 

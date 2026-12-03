@@ -233,7 +233,7 @@ def test_blocked_step_is_shown_with_its_reason(client, w):
     client.force_login(w["owner"])
     page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
     assert "disabled" in page
-    assert "This happens when the last acknowledgement is in." in page
+    assert "This happens when the last acknowledgment is in." in page
 
 
 def test_plain_success_messages(client, w):
@@ -350,7 +350,7 @@ def test_files_added_to_a_returned_draft_ask_the_neighbors_again(client, w):
     assert attachments_for(req).count() == 1
     rows = SignoffRequest.objects.unscoped("t").filter(arc_request=req)
     assert rows and all(r.state == SignoffState.PENDING and r.sent_at is None for r in rows)
-    with pytest.raises(services.WorkflowError, match="acknowledgements first"):
+    with pytest.raises(services.WorkflowError, match="acknowledgments first"):
         services.ARC.apply(req, "submit", actor=w["owner"])
 
 

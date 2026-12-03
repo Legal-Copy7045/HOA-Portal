@@ -297,7 +297,7 @@ class _AddedPersonForm(forms.Form):
     def clean(self):
         data = super().clean()
         if not data.get("email") and not data.get("no_login") and "email" not in self.errors:
-            self.add_error("email", "Enter their email, or tick that they don't use email.")
+            self.add_error("email", "Enter their email, or check that they don't use email.")
         return data
 
 
@@ -384,7 +384,7 @@ class TransferSaleForm(TransferForm):
     agent_email = forms.EmailField(
         label="Closing agent's email (optional)",
         required=False,
-        help_text="Gets a copy of the notice to the previous owners only if you tick it on "
+        help_text="Gets a copy of the notice to the previous owners only if you check it on "
         "the review step.",
     )
 

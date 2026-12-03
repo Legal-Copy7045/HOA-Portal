@@ -289,7 +289,7 @@ def test_install_is_refused_without_the_tick(client, admin, action):
     for post in ({}, {"confirm_notes": "no"}, {"confirm_notes": "on"}):
         response = _review(client, action=action, latest_version=latest, **post)
         assert response.status_code == 400
-        assert "Tick the box" in response.content.decode()
+        assert "Check the box" in response.content.decode()
     assert UpdateStatus.objects.get(pk=1).state == "idle"
     assert not AuditEvent.objects.filter(action=f"system.{action}").exists()
 

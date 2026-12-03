@@ -138,7 +138,7 @@ def test_accept_topic_made_private_may_go_on_an_executive_session(
     board, owner, django_capture_on_commit_callbacks
 ):
     req = agenda.request_topic(
-        lot=agenda.topic_lots(owner)[0], title="A neighbour dispute", actor=owner
+        lot=agenda.topic_lots(owner)[0], title="A neighbor dispute", actor=owner
     )
     executive = _meeting(board[0], kind="executive")
     with django_capture_on_commit_callbacks(execute=True):

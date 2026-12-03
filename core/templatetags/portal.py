@@ -247,7 +247,7 @@ _LABELS = {
     "in_progress": "In progress",
     "submitted": "Submitted",
     "referred": "Referred to counsel",
-    "neighbors": "Awaiting neighbor acknowledgements",
+    "neighbors": "Awaiting neighbor acknowledgments",
     "hidden": "Hidden by the board",
     "removed": "Removed by the writer",
     "direct": "Reversed directly",

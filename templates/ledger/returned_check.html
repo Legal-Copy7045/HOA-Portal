@@ -16,10 +16,10 @@
     </section>
     <section class="card" data-testid="returned-bank"><h2>The bank's returned-item line</h2>
       {% if matched_line %}<p>Matched to the bank line of {{ matched_line.posted_on|short_date }} ({{ matched_line.amount_cents|cents }}).</p>
-      {% elif bank_lines %}<p class="small">These bank lines carry this check's number and amount. Match the right one; the reconciliation ticks it.</p>
+      {% elif bank_lines %}<p class="small">These bank lines carry this check's number and amount. Match the right one; the reconciliation checks it.</p>
         <ul class="list">{% for line in bank_lines %}<li><span class="grow">{{ line.posted_on|short_date }} · {{ line.description }}</span><span>{{ line.amount_cents|cents }}</span><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="do" value="match"><input type="hidden" name="line" value="{{ line.pk }}"><button type="submit" class="small">Match</button></form></li>{% endfor %}</ul>
       {% elif can_match %}<p class="small muted">No bank line for it yet. When the bank's statement or feed brings it in, it is offered here and on Bank lines.</p>
-      {% else %}<p class="small muted">The returned item shows on the bank reconciliation, ready to tick against the statement.</p>{% endif %}
+      {% else %}<p class="small muted">The returned item shows on the bank reconciliation, ready to check against the statement.</p>{% endif %}
     </section>
   {% elif own_matter %}
     <p class="board-note">This is your own home's account: another board member records it.</p>

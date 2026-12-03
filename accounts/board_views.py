@@ -212,7 +212,7 @@ def reset_decide(request, pk, decision):
             reset.refresh_from_db()
             return render(request, "accounts/board/reset_code.html", {"code": code, "reset": reset})
         mfa_reset.cancel_reset(reset, actor=request.user, request=request)
-        messages.success(request, "Reset cancelled. Nothing was changed.")
+        messages.success(request, "Reset canceled. Nothing was changed.")
     except mfa_reset.MfaResetError as exc:
         messages.error(request, str(exc))
     return redirect(reverse("decisions") + "?kind=second")

@@ -4,9 +4,9 @@
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Board permissions</nav>
   <div class="page-head"><div><h1>Board permissions</h1>
-    <p class="subtitle">Which board offices may take each of the board's own actions. Every box is ticked unless the board narrows an action to certain offices; nothing here can give a power to anyone outside the board, or change what owners, the manager, ARC reviewers, the auditor or the sysadmin may do. <a href="{% url 'who_can_do_what' %}">Who can do what</a></p></div></div>
+    <p class="subtitle">Which board offices may take each of the board's own actions. Every box is checked unless the board narrows an action to certain offices; nothing here can give a power to anyone outside the board, or change what owners, the manager, ARC reviewers, the auditor or the sysadmin may do. <a href="{% url 'who_can_do_what' %}">Who can do what</a></p></div></div>
 
-  <div class="alert info" data-testid="matrix-rules">{% icon "info" %}<span>{% if narrowed_count %}{{ narrowed_count }} action{{ narrowed_count|pluralize }} narrowed today.{% else %}Every box is ticked: every board member may take every board action.{% endif %}
+  <div class="alert info" data-testid="matrix-rules">{% icon "info" %}<span>{% if narrowed_count %}{{ narrowed_count }} action{{ narrowed_count|pluralize }} narrowed today.{% else %}Every box is checked: every board member may take every board action.{% endif %}
     When an action is narrowed, any board member may still take it if every chosen office is vacant, if every holder of a chosen office has a conflict on that matter (their own home's), or if the item has waited {{ fallback_days }} day{{ fallback_days|pluralize }} (the fallback wait, a governing rule); that is recorded. A second approval may always come from any board member. Every action must stay with at least two serving board members with two-step sign-in.</span></div>
 
   {% if setup_mode.on %}<div class="alert warning" role="status">{% icon "alert" %}<span>Initial setup mode is on: one board member's change takes effect at once, recorded as approved alone.</span></div>{% endif %}
@@ -33,7 +33,7 @@
       </tr>{% endfor %}</tbody></table></div>
   </details>{% endfor %}
   {% if can_change and not waiting %}<section class="card"><p class="small muted">Saving proposes the change: a different board member agrees (with a fresh passkey or app check) and it then takes effect; the board is told.{% if not fresh %} <a href="{{ fresh_url }}">Confirm it's you</a> first (the check lasts {{ window_minutes }} minutes).{% endif %}</p>
-    <div class="form-actions"><button type="submit" data-testid="matrix-save">Propose this matrix</button>{% if narrowed_count %}<button type="submit" name="all" value="1" class="secondary">Propose ticking every box</button>{% endif %}</div>
+    <div class="form-actions"><button type="submit" data-testid="matrix-save">Propose this matrix</button>{% if narrowed_count %}<button type="submit" name="all" value="1" class="secondary">Propose checking every box</button>{% endif %}</div>
   </section>{% endif %}
   </form>
 
@@ -41,6 +41,6 @@
     {% if history %}<ul class="list">{% for h in history %}<li><div class="grow"><div class="title">{{ h.summary }}</div>
       <div class="small muted">{{ h.row.at|date:"M j, Y g:i A" }} · proposed by {% actor_label h.row.proposed_by %}{% if h.row.agreed_by %} · agreed by {% actor_label h.row.agreed_by %}{% endif %}</div></div>
       {% if can_change and not waiting and not forloop.first %}<form method="post" class="inline">{% csrf_token %}<button type="submit" name="revert" value="{{ h.row.pk }}" class="small secondary">Propose going back to this</button></form>{% endif %}</li>{% endfor %}</ul>
-    {% else %}<p class="muted">Never changed: every box ticked.</p>{% endif %}
+    {% else %}<p class="muted">Never changed: every box checked.</p>{% endif %}
   </section>
 {% endblock %}

@@ -40,6 +40,8 @@ from dataclasses import dataclass
 
 from django.conf import settings
 
+from core.outbound import http_request
+
 logger = logging.getLogger(__name__)
 
 VERIFY_BASE = "https://verify.twilio.com"
@@ -154,7 +156,7 @@ class TwilioVerify(Provider):
         headers = {"Authorization": f"Basic {auth}"}
         if body is not None:
             headers["Content-Type"] = "application/x-www-form-urlencoded"
-        request = urllib.request.Request(  # noqa: S310 - https checked above
+        request = http_request(
             url, data=body, method="POST" if body is not None else "GET", headers=headers
         )
         opener = urllib.request.build_opener(_NoRedirect)

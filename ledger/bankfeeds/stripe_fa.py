@@ -64,6 +64,7 @@ from django.conf import settings
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
+from core.outbound import http_request
 from ledger.bankfeeds.base import (
     BANK_ID_MAX,
     MAX_ABS_CENTS,
@@ -179,7 +180,7 @@ _opener = urllib.request.build_opener(_NoRedirect())
 def _transport(url: str, headers: dict) -> tuple[int, bytes, dict]:
     """(HTTP status, body, response headers) of one GET. Status 0 when
     Stripe could not be reached."""
-    request = urllib.request.Request(url, method="GET", headers=headers)  # noqa: S310
+    request = http_request(url, method="GET", headers=headers)
     try:
         with _opener.open(request, timeout=TIMEOUT_SECONDS) as response:  # nosec B310
             body = response.read(MAX_RESPONSE_BYTES + 1)

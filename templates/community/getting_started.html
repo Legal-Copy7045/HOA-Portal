@@ -4,7 +4,7 @@
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'help' %}">Help</a> / Getting started</nav>
   <div class="page-head"><div><h1>Getting started</h1>
-    <p class="subtitle">A few things worth doing in your first weeks. Each step ticks itself once it's done.</p></div>
+    <p class="subtitle">A few things worth doing in your first weeks. Each step checks itself once it's done.</p></div>
     <div class="actions">{% if not checklist.complete %}<a class="btn" href="{% url 'getting_started_flow' %}" data-testid="flow-start">{% icon "check-circle" %} Go step by step</a>{% endif %}<a class="btn secondary" href="{{ ask_url }}">{% icon "mail" %} Ask the board</a></div></div>
   <section class="card">
     <div class="card-head"><h2>Your steps</h2><span class="small muted">{{ checklist.done }} of {{ checklist.total }} done</span></div>

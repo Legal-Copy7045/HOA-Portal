@@ -115,7 +115,7 @@ def test_the_paper_form_in_the_portal_records_an_acknowledgement(client, w):
         signoff = SignoffRequest.objects.get(lot=w["paper_lot"])
     client.force_login(w["board"])
     page = client.get(reverse("arc_detail", args=[w["req"].pk])).content.decode()
-    assert 'name="position"' not in page.split("Enter a paper acknowledgement")[1]
+    assert 'name="position"' not in page.split("Enter a paper acknowledgment")[1]
     client.post(
         reverse("arc_signoff_action", args=[w["req"].pk, "paper"]),
         {"signoff": signoff.pk, "position": "objected", "signer_name": "Pat Paper"},

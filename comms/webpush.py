@@ -36,6 +36,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from django.conf import settings
 
+from core.outbound import http_request
+
 RECORD_SIZE = 4096
 TIMEOUT_SECONDS = 10
 
@@ -155,7 +157,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 def post(endpoint: str, body: bytes, *, authorization: str, ttl: int = 86400) -> PushResult:
     if not endpoint_allowed(endpoint):
         return PushResult(ok=False, gone=True)
-    request = urllib.request.Request(  # noqa: S310 - https only, allowlisted host
+    request = http_request(
         endpoint,
         data=body,
         method="POST",

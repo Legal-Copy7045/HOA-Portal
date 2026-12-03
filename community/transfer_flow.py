@@ -75,15 +75,15 @@ HOW_BUYER = {
 # print-and-mail service's name).
 HOW_SELLER = {
     "email": "By email",
-    "paper": "By post: the letter is ready to print in Paper mail, with the settlement "
+    "paper": "By mail: the letter is ready to print in Paper mail, with the settlement "
     "statement (if any) as its following pages; print it and mail it in one envelope",
-    "service": "By post: sent through {service} as a First-Class letter, with the settlement "
+    "service": "By mail: sent through {service} as a First-Class letter, with the settlement "
     "statement (if any) as its following pages",
-    "service_queued": "By post: queued at {service} as a First-Class letter; Paper mail marks it "
+    "service_queued": "By mail: queued at {service} as a First-Class letter; Paper mail marks it "
     "once {service} accepts it",
-    "service_test": "By post: {service} is in test mode, so it accepted the letter and mails "
+    "service_test": "By mail: {service} is in test mode, so it accepted the letter and mails "
     "nothing; the mailing is closed as not sent",
-    "service_failed": "By post: {service} could not send it. The letter waits in Paper mail, not "
+    "service_failed": "By mail: {service} could not send it. The letter waits in Paper mail, not "
     "sent, and My items reminds you to send it again",
     "not_told": "Not told (you chose not to tell them)",
     "email_failed": "The email could not be sent; tell them another way",
@@ -366,12 +366,12 @@ def read_choices(post, sellers: list[dict], lot, *, tell: bool) -> tuple[dict, l
             address, problem = clean_forwarding(raw)
             if not problem and not address:
                 problem = (
-                    "Post needs their forwarding mailing address (where they get mail after the "
-                    "sale), or untick Post."
+                    "Mail needs their forwarding mailing address (where they get mail after the "
+                    "sale), or uncheck Mail."
                 )
             if not problem and is_sold_home(address, lot):
                 problem = (
-                    "that is the home being sold. Enter where they will get mail, or untick Post."
+                    "that is the home being sold. Enter where they will get mail, or uncheck Mail."
                 )
             if not problem and not services.parse_postal_lines(address):
                 problem = (
@@ -382,7 +382,9 @@ def read_choices(post, sellers: list[dict], lot, *, tell: bool) -> tuple[dict, l
                 problems.append(f"{s['name']}: {problem}")
             row["address"] = address
         if not row["email"] and not row["post"] and not row["skip"]:
-            problems.append(f'{s["name"]}: tick Email or Post, or tick "Don\'t tell {s["name"]}".')
+            problems.append(
+                f'{s["name"]}: check Email or Mail, or check "Don\'t tell {s["name"]}".'
+            )
     return choices, problems
 
 
@@ -1235,9 +1237,9 @@ def _board_copy(lot, paras: list[str], rows: list[dict]) -> bool:
             1 for r in rows if set(r["hows"]) & {"service", "service_queued", "service_test"}
         ),
     }
-    post = f"{told['paper']} by post from Paper mail"
+    post = f"{told['paper']} by mail from Paper mail"
     if told["service"]:
-        post += f", {told['service']} by post through the print-and-mail service"
+        post += f", {told['service']} by mail through the print-and-mail service"
     head = (
         f"Copy of the notice to the previous owners of {lot.street_address} "
         f"({told['email']} by email, {post}). "

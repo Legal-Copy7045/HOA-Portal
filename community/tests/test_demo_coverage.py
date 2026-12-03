@@ -238,7 +238,7 @@ CHECKS = {
     "ARC deemed approval": _deemed,
     "invoice waiting for its second approval": _invoice_waiting_for_second_approval,
     "invitations pending, expired and revoked": _invitations,
-    "sign-in resets waiting and cancelled": _mfa_resets,
+    "sign-in resets waiting and cancelled": _mfa_resets,  # us-english: keep (stable test ID)
     "USPS scans processed, sorted and delivered": _usps_statuses,
     "an event that is full and one with room": _rsvp,
     "records requests overdue and due soon": _overdue_records,

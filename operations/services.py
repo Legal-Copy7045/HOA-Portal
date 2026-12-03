@@ -233,7 +233,7 @@ WORK_ORDER = Workflow(
             stage("Completed", "completed", who="The manager: close it"),
             stage("Closed", "closed"),
         ],
-        [outcome("Cancelled", "cancelled")],
+        [outcome("Canceled", "cancelled")],
         due=lambda obj: obj.due_on,
     ),
 )

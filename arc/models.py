@@ -11,7 +11,7 @@ from core.scoping import ScopedModel, ScopedQuerySet
 
 class ArcState(models.TextChoices):
     DRAFT = "draft", "Draft"
-    NEIGHBORS = "neighbors", "Awaiting neighbor acknowledgements"
+    NEIGHBORS = "neighbors", "Awaiting neighbor acknowledgments"
     SUBMITTED = "submitted", "Submitted (completeness check)"
     IN_REVIEW = "in_review", "In review"
     APPROVED = "approved", "Approved"
@@ -527,7 +527,7 @@ class SignoffReminder(AppendOnlyModel):
         ]
 
     def __str__(self) -> str:
-        return f"acknowledgement reminder #{self.pk}"
+        return f"acknowledgment reminder #{self.pk}"
 
 
 class SignoffLapse(AppendOnlyModel):
@@ -540,7 +540,7 @@ class SignoffLapse(AppendOnlyModel):
     recorded_at = models.DateTimeField(default=timezone.now)
 
     def __str__(self) -> str:
-        return f"acknowledgement lapse #{self.pk}"
+        return f"acknowledgment lapse #{self.pk}"
 
     @property
     def words(self) -> str:

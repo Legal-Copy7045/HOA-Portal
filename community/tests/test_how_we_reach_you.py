@@ -49,12 +49,12 @@ def test_card_has_four_sections_with_notices_first(client, owner):
         page.index("<h3>Official notices</h3>"),
         page.index("<h3>Email</h3>"),
         page.index("<h3>Phone</h3>"),
-        page.index("<h3>Mailing address for post</h3>"),
+        page.index("<h3>Mailing address</h3>"),
     ]
     assert order == sorted(order)
     assert "You sign in with this" in page and "ask the board" in page
     assert 'type="email"' in page and 'type="tel"' in page
-    assert '<option value="mobile">Mobile</option>' in page
+    assert '<option value="mobile">Cell</option>' in page
     assert "More ways to reach you" not in page and 'name="kind"' not in page
 
 
@@ -158,7 +158,7 @@ def test_phone_added_with_a_type_and_mirrored_as_the_main_phone(client, owner):
     assert phone.phone_type == "mobile" and phone.value == "+12155550123"
     assert _profile(owner).phone == "+12155550123"  # the directory's phone
     page = client.get(reverse("my_profile")).content.decode()
-    assert "(215) 555-0123" in page and "Mobile" in page
+    assert "(215) 555-0123" in page and "Cell" in page
     client.post(reverse("contact_method_remove", args=[phone.pk]))
     assert _profile(owner).phone == ""
 

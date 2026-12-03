@@ -102,7 +102,7 @@ STATUS_LABELS = {
     "active": "Current",
     "completed": "Completed",
     "defaulted": "Defaulted",
-    "cancelled": "Cancelled",
+    "cancelled": "Canceled",
     "declined": "Declined",
 }
 
@@ -449,14 +449,14 @@ def cancel(plan: PaymentPlan, *, note: str, actor, request=None) -> PaymentPlan:
     require(actor, "payment_plan.approve")
     _refuse_own(actor, plan, "cancel", request)
     if not (note or "").strip():
-        raise PaymentPlanError("Say why the plan is cancelled.")
+        raise PaymentPlanError("Say why the plan is canceled.")
     with transaction.atomic():
         st = status(plan)
         if st not in ("proposed", "active"):
             raise PaymentPlanError("This plan has already ended.")
         _event(plan, PlanEventKind.CANCELLED, actor=actor, note=note)
         if st == "active":
-            _return_case(plan, note=f"Payment plan #{plan.pk} cancelled: {note.strip()[:200]}")
+            _return_case(plan, note=f"Payment plan #{plan.pk} canceled: {note.strip()[:200]}")
     record_event(
         "payment_plan.cancelled",
         actor=actor,

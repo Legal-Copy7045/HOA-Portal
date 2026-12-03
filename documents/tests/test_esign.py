@@ -379,7 +379,7 @@ def test_name_consent_and_fingerprint_are_checked(board, signer1, library_doc):
     }
     with pytest.raises(esign.EsignError, match="full name"):
         esign.sign(slot, **{**good, "typed_name": "Somebody Else"})
-    with pytest.raises(esign.EsignError, match="Tick"):
+    with pytest.raises(esign.EsignError, match="Check"):
         esign.sign(slot, **{**good, "consent": False})
     with pytest.raises(esign.EsignError, match="changed"):
         esign.sign(slot, **{**good, "fingerprint": "0" * 64})
@@ -502,7 +502,7 @@ def test_cancel_and_remind(client, board, signer1, library_doc, django_capture_o
     with django_capture_on_commit_callbacks(execute=True):
         esign.cancel(envelope, actor=board, reason="Wrong document")
     assert esign.state(envelope).status == esign.CANCELLED
-    assert any("cancelled" in m.subject for m in mail.outbox)
+    assert any("canceled" in m.subject for m in mail.outbox)
     with pytest.raises(esign.EsignError):
         esign.cancel(envelope, actor=board, reason="again")
     response = sign_via_page(client, signer1, envelope)

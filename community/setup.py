@@ -263,7 +263,7 @@ STEPS: list[Step] = [
         "notices",
         "Statements and notices",
         "How official notices reach owners, the monthly statement email, paper statements "
-        "by post for owners who get no statement email (how often, and which homes), the "
+        "by mail for owners who get no statement email (how often, and which homes), the "
         "weekly summary and text alerts. Also the print-and-mail service (PostGrid, "
         "DocuPost or Click2Mail, compared on the Print and mail service page) that can mail "
         "paper letters for you, what each piece costs, and PostGrid's monthly bill against "
@@ -280,7 +280,7 @@ STEPS: list[Step] = [
         "arc",
         "Architectural review",
         "Review deadlines from the Declaration, deemed approval, appeals and neighbor "
-        "acknowledgements. Required submittals are set per kind of project.",
+        "acknowledgments. Required submittals are set per kind of project.",
         groups=("Architectural review",),
         links=(
             ("ARC request types (required submittals)", "arc_project_types", "arc.configure"),

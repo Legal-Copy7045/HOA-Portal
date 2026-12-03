@@ -3,7 +3,7 @@
 {% block title %}Roll-out · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Roll-out</h1>
-    <p class="subtitle">Invite every home's owners in batches and see who has signed up. Invitations go only to the email on each person's record{% if letters_on %}, or as a printed letter to the postal address on record{% endif %}, and only link a login to an existing person.</p></div>
+    <p class="subtitle">Invite every home's owners in batches and see who has signed up. Invitations go only to the email on each person's record{% if letters_on %}, or as a printed letter to the mailing address on record{% endif %}, and only link a login to an existing person.</p></div>
     <div class="actions"><a class="btn secondary" href="{% url 'lot_list' %}?view=signups">Sign-ups</a></div></div>
 
   <div class="grid grid-4" data-testid="rollout-counts">

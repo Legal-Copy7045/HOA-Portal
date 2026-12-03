@@ -56,6 +56,8 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.conf import settings
 
+from core.outbound import http_request
+
 logger = logging.getLogger("comms.docupost")
 
 PROVIDER = "docupost"
@@ -80,7 +82,7 @@ STATUS_WORDS = {
     "processing": "Being submitted",
     "accepted": "Accepted for printing",
     "failed": "Not sent",
-    "canceled": "Cancelled",
+    "canceled": "Canceled",
     "preparing": "Being printed",
     "in_transit": "In the mail",
     "delivered": "Delivered",
@@ -195,9 +197,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 def _transport(
     method: str, url: str, data: bytes | None, headers: dict, timeout: float
 ) -> tuple[int, bytes]:
-    request = urllib.request.Request(  # noqa: S310 - https to one host, checked
-        url, data=data, method=method, headers=headers
-    )
+    request = http_request(url, data=data, method=method, headers=headers)
     opener = urllib.request.build_opener(_NoRedirect())
     try:
         with opener.open(request, timeout=timeout) as response:  # nosec B310 - https checked

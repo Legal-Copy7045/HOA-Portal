@@ -13,7 +13,7 @@
   {% endif %}
   {# WP-013 / WD-001: Decisions waiting for you always in sight for a board member who decides. #}
   {% if w.ticks or dash.decisions is not None %}<div class="hub-batch" data-testid="dash-decisions-top">
-      {% if w.ticks %}<span class="hub-batch-text">Tick several approvals and confirm once with your passkey</span><button type="submit" class="btn secondary small" form="hub-batch" data-testid="approve-ticked">Approve ticked <span data-batch-count>(0)</span></button>{% endif %}
+      {% if w.ticks %}<span class="hub-batch-text">Check several approvals and confirm once with your passkey</span><button type="submit" class="btn secondary small" form="hub-batch" data-testid="approve-ticked">Approve checked <span data-batch-count>(0)</span></button>{% endif %}
       {% if dash.decisions is not None %}<a class="small" href="{% url 'decisions' %}" data-testid="dash-decisions-link">Decisions waiting for you ({{ dash.decisions }})</a>{% endif %}
   </div>{% endif %}
   {% if dash.can_open_queue and w.total %}<a class="see-all-link" href="{% url 'my_items' %}" data-testid="next-steps-all">All {{ w.total }} in My items {% icon "arrow-right" %}</a>{% endif %}

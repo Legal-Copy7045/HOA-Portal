@@ -28,7 +28,7 @@ def test_checkbox_is_off_by_default_and_never_preticked(client, w, fake, sms_on)
     # The number field only shows once the box is ticked (static/js/forms.js).
     assert 'data-show-if="opt_in=on"' in texts and "Send me a code" in texts
     assert page.index("<h3>Phone</h3>") < page.index('id="texts"')
-    assert page.index('id="texts"') < page.index("<h3>Mailing address for post</h3>")
+    assert page.index('id="texts"') < page.index("<h3>Mailing address</h3>")
 
 
 def test_a_code_is_not_sent_unless_the_box_is_ticked(client, w, fake, sms_on):  # noqa: F811

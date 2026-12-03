@@ -31,7 +31,7 @@ class ProjectState(models.TextChoices):
     APPROVED = "approved", "Approved"
     IN_PROGRESS = "in_progress", "In progress"
     COMPLETED = "completed", "Completed"
-    CANCELLED = "cancelled", "Cancelled"
+    CANCELLED = "cancelled", "Canceled"
 
 
 class CapitalProject(models.Model):
@@ -79,7 +79,7 @@ class CapitalProject(models.Model):
         return self.title
 
     def delete(self, *args, **kwargs):
-        raise PermissionError("Capital projects are cancelled, not deleted.")
+        raise PermissionError("Capital projects are canceled, not deleted.")
 
 
 class CapitalProjectEvent(AppendOnlyModel):

@@ -170,7 +170,7 @@ def signature_action(request, pk):
             esign.cancel(
                 envelope, actor=request.user, reason=request.POST.get("reason", ""), request=request
             )
-            messages.success(request, "Cancelled. The signers who had not signed were told.")
+            messages.success(request, "Canceled. The signers who had not signed were told.")
         elif action == "replace":
             slot = get_object_or_404(
                 SignerSlot, pk=request.POST.get("slot") or 0, envelope=envelope

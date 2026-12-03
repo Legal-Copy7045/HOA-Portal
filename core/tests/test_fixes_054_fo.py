@@ -55,7 +55,7 @@ CARDS_053 = (
     "vendor_checks",
     "reimbursements",
     "disbursements",
-    "vendors",
+    # "vendors" left the Finance overview in 0.63.0 (one menu place per page).
     "books_close",
     "books_accounts",
     "books_coding",
@@ -488,7 +488,8 @@ def test_finance_heading_never_reads_less_than_the_overview(client, board, monke
     # D-MENUS: the Finance overview is the section heading's link.
     overview = finance["hub"]
     assert overview["name"] == "finance_overview"
-    assert overview["count"] == 4  # the cards' sum (D89), Vendors' card included
+    # The cards' sum (D89); Vendors is under Property and vendors since 0.63.0.
+    assert overview["count"] == 3
     assert finance["count"] == overview["count"]
     for s in nav["sections"]:
         assert s["count"] == navigation.section_total(navigation.entries(s)), s["title"]

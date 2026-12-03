@@ -6,7 +6,7 @@
     <div class="actions"><a class="btn secondary" href="{% url 'vendor_review_moderation' %}">Review moderation</a></div></div>
 
   {% if can_merge %}<section class="card"><h2>Choose the entries</h2>
-    <p class="small muted">Tick two or more, pick the one that stays, say why, and confirm once. A merge can be undone entry by entry below; the record of it is kept.</p>
+    <p class="small muted">Check two or more, pick the one that stays, say why, and confirm once. A merge can be undone entry by entry below; the record of it is kept.</p>
     <form method="post" class="form-grid">{% csrf_token %}
       <ul class="list">{% for e in entries %}<li class="merge-row"><div class="grow">
         <div class="title">{{ e.name }}</div><div class="small muted">{{ e.trade.name }} · {{ e.shown_reviews }} showing, {{ e.total_reviews }} in all</div></div>

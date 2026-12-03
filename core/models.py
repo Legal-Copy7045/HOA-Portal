@@ -613,7 +613,7 @@ class CredentialDecision(AppendOnlyModel):
     class Decision(models.TextChoices):
         APPROVE = "approve", "Approved"
         REJECT = "reject", "Refused"
-        CANCEL = "cancel", "Cancelled"
+        CANCEL = "cancel", "Canceled"
 
     change = models.ForeignKey(CredentialChange, on_delete=models.PROTECT, related_name="decisions")
     decision = models.CharField(max_length=10, choices=Decision.choices)
@@ -722,7 +722,7 @@ class BoardPermissionMatrix(AppendOnlyModel):
 class DelayedActionEvent(AppendOnlyModel):
     class Kind(models.TextChoices):
         APPROVED = "approved", "Agreed by a second board member"
-        CANCELLED = "cancelled", "Cancelled"
+        CANCELLED = "cancelled", "Canceled"
         APPLIED = "applied", "Took effect"
         FAILED = "failed", "Could not take effect"
 
@@ -918,7 +918,7 @@ class HostTaskDecision(AppendOnlyModel):
     class Decision(models.TextChoices):
         APPROVE = "approve", "Approved"
         REJECT = "reject", "Refused"
-        CANCEL = "cancel", "Cancelled"
+        CANCEL = "cancel", "Canceled"
 
     task = models.ForeignKey(HostTask, on_delete=models.PROTECT, related_name="decisions")
     decision = models.CharField(max_length=10, choices=Decision.choices)

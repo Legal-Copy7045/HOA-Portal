@@ -9,7 +9,11 @@ Suggestions need the exact amount and a nearby date:
   Stripe payout arriving within 3 days of it (payments.sync.PAYOUT_BANK_DAYS;
   online payments reach the bank only in payouts, D33-acctfix-6);
 - money out: a vendor payment dated up to 5 days after or 45 days before
-  the bank line (a mailed check clears weeks later), or a deposited owner
+  the bank line (a mailed check clears weeks later; the automatic match takes
+  a vendor payment only on the account it is paid from, the primary operating
+  account, and a vendor check only when the line carries its number,
+  ``automatic_fit``, so a transfer of the same amount is never taken for it),
+  or a deposited owner
   payment that bounced (returned item), within 5 days and carrying its check
   number or deposit reference; a check to an owner
   (D52) issued on or before the bank line whose description carries its
@@ -51,6 +55,8 @@ class Candidate:
     days_apart: int
     # References the bank line must carry (owner money, D123).
     refs: tuple = ()
+    # A vendor payment's method (check, ach, card, other); "" for other kinds.
+    method: str = ""
 
 
 def active_matches():
@@ -93,7 +99,9 @@ def _open_items(today):
             continue
         ref = f" · {p.reference}" if p.reference else ""
         label = f"Payment to {p.invoice.vendor.name}{ref}"
-        out.append(Candidate("payment", p.pk, p.paid_on, -p.amount_cents, label, 0))
+        # A vendor check's number: the automatic match needs it on the bank line.
+        refs = (p.reference,) if p.method == "check" and p.reference else ()
+        out.append(Candidate("payment", p.pk, p.paid_on, -p.amount_cents, label, 0, refs, p.method))
     for p in items["payouts"]:
         if ("payout", p.pk) in taken_items:
             continue
@@ -154,6 +162,26 @@ def reference_in(line: BankTransaction, refs) -> bool:
     return False
 
 
+def carries_reference(line: BankTransaction, item: Candidate) -> bool:
+    """Whether ``line`` names ``item`` well enough to be matched without a
+    person: a vendor check only when the line carries its check number (in the
+    description or the check number field), never on the amount alone, so a
+    transfer between the association's accounts of the same amount is not
+    taken for the check; a check recorded without its number is left to a
+    person (BUG-001, 0.63.0), like owner money (D123). Other kinds: ``_fits``
+    already requires what they need."""
+    if item.kind != "payment":
+        return True
+    if not item.refs:
+        return item.method != "check"
+    number = "".join(_tokens(item.refs[0]))
+    if number.isdigit():
+        want = number.lstrip("0")
+        words = _tokens(line.description) + _tokens(getattr(line, "check_number", ""))
+        return bool(want) and any(w.lstrip("0") == want for w in words if w.isdigit())
+    return reference_in(line, item.refs)
+
+
 def _fits(line: BankTransaction, item: Candidate) -> int | None:
     """Days apart when ``item`` could be ``line``; None when it cannot."""
     if item.amount_cents != line.amount_cents:
@@ -176,6 +204,37 @@ def _fits(line: BankTransaction, item: Candidate) -> int | None:
     return abs(gap) if ok else None
 
 
+def paying_connection_ids() -> set[int]:
+    """The bank accounts vendor payments are paid from. A payment does not
+    record its account, so the books' primary operating account
+    (``BankAccountSetup.is_primary``) is the one; without a primary, the
+    operating-fund accounts. Never a reserve account (BUG-001, 0.63.0)."""
+    from ledger.books.models import BankAccountSetup, Fund
+
+    setups = list(BankAccountSetup.objects.filter(fund=Fund.OPERATING))
+    primary = [s.connection_id for s in setups if s.is_primary]
+    return set(primary) if primary else {s.connection_id for s in setups}
+
+
+def automatic_fit(line: BankTransaction, item: Candidate, paying: set[int]) -> bool:
+    """Whether the automatic match may take ``item`` for ``line``, beyond
+    ``_fits``: a vendor payment only on the account it is paid from
+    (``paying_connection_ids``) and, for a check, only when the line carries
+    its number. A person can still match any of these by hand."""
+    if item.kind == "payment" and line.connection_id not in paying:
+        return False
+    return carries_reference(line, item)
+
+
+def named_by_reference(item: Candidate) -> bool:
+    """The kinds a line names by a reference (a deposit reference or a check
+    number), as opposed to the amount and date alone (an ACH or other vendor
+    payment, a Stripe payout)."""
+    return item.kind in ("deposit", "returned", "check") or (
+        item.kind == "payment" and bool(item.refs)
+    )
+
+
 def unmatched_lines(connection=None, limit: int = 200):
     taken_lines, _ = _taken()
     qs = (
@@ -188,8 +247,9 @@ def unmatched_lines(connection=None, limit: int = 200):
     return list(qs.order_by("-posted_on", "-id")[:limit])
 
 
-def suggestions(lines=None) -> list[dict]:
-    """Each unmatched line with its best candidates (closest date first)."""
+def suggestions(lines=None, *, limit: int | None = SUGGESTIONS_PER_LINE) -> list[dict]:
+    """Each unmatched line with its best candidates (closest date first);
+    ``limit=None`` keeps every candidate (the automatic match, BUG-002)."""
     lines = unmatched_lines() if lines is None else lines
     items = _open_items(timezone.localdate())
     out = []
@@ -207,10 +267,11 @@ def suggestions(lines=None) -> list[dict]:
                         item.label,
                         gap,
                         item.refs,
+                        item.method,
                     )
                 )
         found.sort(key=lambda c: (c.days_apart, c.kind, c.object_id))
-        out.append({"line": line, "candidates": found[:SUGGESTIONS_PER_LINE]})
+        out.append({"line": line, "candidates": found if limit is None else found[:limit]})
     return out
 
 

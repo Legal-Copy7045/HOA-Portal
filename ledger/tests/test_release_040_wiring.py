@@ -392,7 +392,7 @@ def test_vendor_checks_respect_vendor_onboarding_and_reimbursements_pay():
         submitted_by=board,
         amount_cents=2500,
         spent_on=datetime.date(2026, 10, 30),
-        payee="Garden centre",
+        payee="Garden center",
         category=category,
         description="Mulch",
     )

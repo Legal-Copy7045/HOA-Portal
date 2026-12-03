@@ -167,7 +167,7 @@ def pay_return(request, pk):
     checkout = _own_checkout(request, pk)
     session_id = request.GET.get("session_id", "")
     if request.GET.get("cancelled"):
-        messages.info(request, "Payment cancelled. Nothing was charged.")
+        messages.info(request, "Payment canceled. Nothing was charged.")
         # Back to the one-time payment it came from, at the panel (2026-12-02).
         return redirect(hub.option_url(checkout.lot_id, hub.PAY))
     if session_id and session_id != checkout.session_id:
@@ -482,7 +482,7 @@ def autopay_schedule(request, lot_id):
         return redirect(hub.option_url(lot.pk, hub.MONTHLY))
     back = _autopay_back(request, lot)
     if not request.POST.get("authorize"):
-        messages.error(request, "Tick the box to authorize the new schedule.")
+        messages.error(request, "Check the box to authorize the new schedule.")
         return redirect(back)
     try:
         auto.change_schedule(

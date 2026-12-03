@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Paper mail · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>Paper mail</h1><p class="subtitle">Letters, envelopes and labels for owners who get official notices by post. Prepare a mailing, print it, then mark it mailed.</p></div>
+  <div class="page-head"><div><h1>Paper mail</h1><p class="subtitle">Letters, envelopes and labels for owners who get official notices by mail. Prepare a mailing, print it, then mark it mailed.</p></div>
     <div class="actions"><a class="btn secondary" href="{% url 'paper_mail_settings' %}">{% icon "sliders" %} Paper mail settings</a><a class="btn secondary" href="{% url 'print_mail_choice' %}" data-testid="print-mail-choice-link">{% icon "mail" %} Print and mail service</a></div></div>
   {% if bounced %}<section class="card" id="bounced"><h2>Official notices that bounced</h2>
     <p class="small">These owners agreed to official notices by email, but the email came back: their address does not accept mail. Send each home a paper copy.</p>
@@ -29,11 +29,11 @@
   </div>
   <section class="card" id="statements" data-testid="paper-statements"><h2>Paper statements</h2>
     {% if statements %}
-      <p class="small">Owners who get no statement email and either never sign in or chose post for official notices get their {% if statements.key|slice:"5:6" == "Q" %}quarterly{% else %}monthly{% endif %} statement by post{% if statements.batch %}.{% else %}: {% if statements.letters %}<strong>{{ statements.letters }}</strong> statement{{ statements.letters|pluralize }} for {{ statements.label }}.{% else %}nobody for {{ statements.label }}.{% endif %}{% endif %} Owners who also want paper with their email ask on My profile.</p>
+      <p class="small">Owners who get no statement email and either never sign in or chose mail for official notices get their {% if statements.key|slice:"5:6" == "Q" %}quarterly{% else %}monthly{% endif %} statement by mail{% if statements.batch %}.{% else %}: {% if statements.letters %}<strong>{{ statements.letters }}</strong> statement{{ statements.letters|pluralize }} for {{ statements.label }}.{% else %}nobody for {{ statements.label }}.{% endif %}{% endif %} Owners who also want paper with their email ask on My profile.</p>
       {% if statements.batch %}<p>{% icon "check" %} The statements for {{ statements.label }} are prepared: <a href="{% url 'paper_mail_detail' statements.batch.pk %}">print them and mark them mailed</a>.</p>
       {% elif statements.letters %}{% if not statements.ready %}<p class="alert warning" role="status">{% icon "alert" %}<span>The {% term "term" %} for {{ statements.start|date:"F" }} is not posted yet; post it first so the statements show it.</span></p>{% endif %}
         <form method="post" action="{% url 'paper_mail_statements' %}" data-confirm="Prepare the paper statements for {{ statements.label }}? The list of homes is recorded now.">{% csrf_token %}<button type="submit">{% icon "file" %} Prepare the statements for {{ statements.label }}</button></form>{% endif %}
-    {% else %}<p class="small muted">Paper statements are off: owners who never sign in get no statement by post.{% if user|can:"community.manage_rules" %} Turn them on in <a href="{% url 'setup_step' 'notices' %}">Community setup, Statements and notices</a>.{% endif %}</p>{% endif %}
+    {% else %}<p class="small muted">Paper statements are off: owners who never sign in get no statement by mail.{% if user|can:"community.manage_rules" %} Turn them on in <a href="{% url 'setup_step' 'notices' %}">Community setup, Statements and notices</a>.{% endif %}</p>{% endif %}
     {% if user|can:"statements.opening_send" %}<p class="small" data-testid="opening-statements-link">Go-live: <a href="{% url 'opening_statements' %}">Send opening statements</a> (email and paper, previewed first).</p>{% endif %}
   </section>
   <section class="card" id="mailings"><h2>Mailings</h2>

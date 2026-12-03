@@ -42,6 +42,7 @@ from django.conf import settings
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
+from core.outbound import http_request
 from ledger.bankfeeds.base import (
     BANK_ID_MAX,
     BankFeedError,
@@ -216,7 +217,7 @@ _opener = urllib.request.build_opener(_NoRedirect())
 
 def _transport(method: str, url: str, headers: dict, data: bytes | None) -> tuple[int, bytes]:
     """(HTTP status, body). Status 0 when the bridge could not be reached."""
-    request = urllib.request.Request(url, data=data, method=method, headers=headers)  # noqa: S310
+    request = http_request(url, data=data, method=method, headers=headers)
     try:
         with _opener.open(request, timeout=TIMEOUT_SECONDS) as response:  # nosec B310
             return getattr(response, "status", 200), response.read(MAX_RESPONSE_BYTES + 1)

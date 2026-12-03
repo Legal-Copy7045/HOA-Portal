@@ -130,7 +130,9 @@ def _clean(text: str, limit: int) -> str:
 
 
 # The labels an approving option of an owners' vote may carry (case-insensitive).
-APPROVING_LABELS = ("yes", "approve", "approved", "for", "in favor", "in favour")
+# "in favour" stays: the labels people typed on older votes.
+IN_FAVOUR = "in favour"  # us-english: keep
+APPROVING_LABELS = ("yes", "approve", "approved", "for", "in favor", IN_FAVOUR)
 
 
 def _approving(label: str) -> bool:
@@ -535,7 +537,7 @@ def cancel_future(
     require(actor, "special_assessment.levy")
     reason = _clean(reason, 300)
     if not reason:
-        raise SpecialAssessmentError("Give the reason for cancelling the installments.")
+        raise SpecialAssessmentError("Give the reason for canceling the installments.")
     with transaction.atomic():
         _lock(sa.pk)
         posted = _posted_numbers(sa)
@@ -549,7 +551,7 @@ def cancel_future(
             )
         stop = cancelled_from(sa)
         if stop is not None and from_number >= stop:
-            raise SpecialAssessmentError("Those installments are already cancelled.")
+            raise SpecialAssessmentError("Those installments are already canceled.")
         row = SpecialAssessmentCancel.objects.create(
             assessment=sa, from_number=from_number, reason=reason, cancelled_by=actor
         )

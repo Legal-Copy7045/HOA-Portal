@@ -33,7 +33,7 @@ class EnvelopeKind(models.TextChoices):
     CONFLICT_OF_INTEREST = "coi", "Annual conflict-of-interest disclosure"
     CODE_OF_CONDUCT = "conduct", "Code of conduct"
     CONFIDENTIALITY = "confidentiality", "Confidentiality agreement"
-    POLICY = "policy", "Acknowledgement of an adopted policy or resolution"
+    POLICY = "policy", "Acknowledgment of an adopted policy or resolution"
     MINUTES = "minutes", "Minutes sign-off"
 
 
@@ -140,7 +140,7 @@ class EventKind(models.TextChoices):
     DECLINED = "declined", "Declined"
     REPLACED = "replaced", "Signer replaced"
     REMINDED = "reminded", "Reminder sent"
-    CANCELLED = "cancelled", "Cancelled"
+    CANCELLED = "cancelled", "Canceled"
     COMPLETED = "completed", "Completed"
 
 
@@ -246,7 +246,7 @@ class StandingAcknowledgement(models.Model):
         ordering = ["kind", "id"]
 
     def __str__(self) -> str:
-        return f"Standing acknowledgement #{self.pk}"
+        return f"Standing acknowledgment #{self.pk}"
 
     def delete(self, *args, **kwargs):
-        raise PermissionError("Standing acknowledgements are switched off, never deleted.")
+        raise PermissionError("Standing acknowledgments are switched off, never deleted.")

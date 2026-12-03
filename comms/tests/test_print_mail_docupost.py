@@ -255,7 +255,7 @@ def test_a_failure_part_way_cancels_what_was_queued_and_records_nothing(d):
         everyone=True,
     )
     d["dp"].fail_after = 1
-    with pytest.raises(print_mail.PrintMailError, match=r"cancelled\. Nothing was recorded"):
+    with pytest.raises(print_mail.PrintMailError, match=r"canceled\. Nothing was recorded"):
         print_mail.send(
             mailing, actor=d["board"], category=d["postage"], quoted_cents=_quoted(mailing)
         )

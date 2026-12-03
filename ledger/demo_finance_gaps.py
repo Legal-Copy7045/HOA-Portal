@@ -148,7 +148,7 @@ def _reimbursements_and_checks(board, staff_for) -> tuple[int, int]:
     claims = []
     for who, amount, payee, what in (
         (b1, 4825, "Hardware store (demo)", "Paint and brushes for the pavilion"),
-        (b2, 12900, "Garden centre (demo)", "Mulch for the entrance beds"),
+        (b2, 12900, "Garden center (demo)", "Mulch for the entrance beds"),
         (b1, 2350, "Print shop (demo)", "Copies of the annual meeting notice"),
         (b2, 61000, "Rental yard (demo)", "Pressure washer rental"),
     ):

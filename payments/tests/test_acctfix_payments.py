@@ -323,3 +323,23 @@ def test_seller_on_the_board_takes_no_step_on_a_refund_of_their_former_account(c
     # Another board member records it, on the seller's account.
     entry = pay_services.record_refund(alert, actor=w["board"])
     assert entry.account_id == seller_account
+
+
+def test_a_balance_line_seen_again_is_skipped_without_an_insert(monkeypatch):
+    """The daily sync reads 7 days, so lines come back: no second insert (no
+    duplicate-key error in the database log), still one row."""
+    from payments.models import StripeBalanceTransaction
+
+    bt = {"id": "txn_test_seen_twice", "type": "charge", "amount": 1000, "net": 970}
+    bt.update({"fee": 30, "created": 1780000000, "source": {"id": "ch_test_1"}})
+    sync._store_bt(bt, False)
+    calls = []
+    real = StripeBalanceTransaction.objects.create
+    monkeypatch.setattr(
+        StripeBalanceTransaction.objects,
+        "create",
+        lambda **kw: calls.append(kw) or real(**kw),
+    )
+    sync._store_bt(bt, False)
+    assert calls == []
+    assert StripeBalanceTransaction.objects.filter(bt_id="txn_test_seen_twice").count() == 1

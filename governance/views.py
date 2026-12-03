@@ -385,7 +385,7 @@ def meeting_action(request, pk, action):
             lambda: services.set_meeting_status(
                 meeting, MeetingStatus(action), actor=request.user, request=request
             ),
-            "Meeting cancelled and taken off the calendar."
+            "Meeting canceled and taken off the calendar."
             if action == "cancelled" and meeting.calendar_event_id
             else "Updated.",
         )

@@ -590,7 +590,7 @@ FEATURES: list[Feature] = [
     _f(
         "vendor_onboarding",
         "Vendor onboarding",
-        "New vendors fill in an emailed form (W-9, insurance, licences, conflicts) and two board "
+        "New vendors fill in an emailed form (W-9, insurance, licenses, conflicts) and two board "
         "members approve them before they can be paid; documents are encrypted in the portal "
         "(needs the vendor document key on Keys and connections).",
         {

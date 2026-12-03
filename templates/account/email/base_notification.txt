@@ -3,4 +3,4 @@
 
 {% block notification_message %}{% endblock notification_message %}
 
-If you do not recognise this change, tell a board member straight away.{% endautoescape %}{% endblock content %}
+If you do not recognize this change, tell a board member straight away.{% endautoescape %}{% endblock content %}

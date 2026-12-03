@@ -233,7 +233,7 @@ def test_a_board_member_may_refuse_and_the_requester_cancel(client, admin, board
     second = HostTask.objects.exclude(pk=task.pk).get()
     client.post(reverse("host_task_detail", args=[second.pk]), {"action": "cancel"})
     second.refresh_from_db()
-    assert second.state == State.REFUSED and second.summary == "Cancelled."
+    assert second.state == State.REFUSED and second.summary == "Canceled."
 
 
 def test_the_typed_word_is_required(client, admin, board2):

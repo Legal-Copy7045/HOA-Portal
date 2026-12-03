@@ -14,7 +14,7 @@
     <div class="field">
       <label for="id_number">Your phone number<span class="required-mark" aria-hidden="true">*</span></label>
       <input type="tel" name="number" id="id_number" inputmode="tel" autocomplete="tel" placeholder="(215) 555-0100" maxlength="40" required{% if suggested %} value="{{ suggested }}"{% endif %}>
-      <p class="help small muted">{% if suggested %}From your contact details; change it if your sign-in phone is different. {% endif %}A mobile phone for texts, or any phone for calls. Not an internet phone service.</p>
+      <p class="help small muted">{% if suggested %}From your contact details; change it if your sign-in phone is different. {% endif %}A cell phone for texts, or any phone for calls. Not an internet phone service.</p>
     </div>
     <fieldset class="field"><legend>How should we send the code?</legend>
       <label><input type="radio" name="channel" value="sms" checked> Text message</label>

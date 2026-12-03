@@ -31,7 +31,7 @@ class ProfileForm(djforms.Form):
         required=False,
         label="List me in the owner directory (name and address)",
         widget=djforms.CheckboxInput(attrs=_described("in_directory")),
-        help_text="Leave this unticked to stay out of the directory.",
+        help_text="Leave this unchecked to stay out of the directory.",
     )
     directory_show_email = djforms.BooleanField(required=False, label="My email address")
     directory_show_phone = djforms.BooleanField(
@@ -67,15 +67,15 @@ class ProfileForm(djforms.Form):
         label="Email me a statement when the monthly {term} is charged",
         widget=djforms.CheckboxInput(attrs=_described("statement_emails")),
         help_text="The amount due, a link to your account and your statement (PDF). "
-        "Untick to stop these emails.",
+        "Uncheck to stop these emails.",
     )
     # Paper statements (0.55): owners only (the field is removed for others).
     statement_paper = djforms.BooleanField(
         required=False,
         label="Also mail me a paper statement",
         widget=djforms.CheckboxInput(attrs=_described("statement_paper")),
-        help_text="Owners who never sign in, or who chose post for official notices and get "
-        "no statement email, get their statement by post anyway. Tick this to get the paper "
+        help_text="Owners who never sign in, or who chose mail for official notices and get "
+        "no statement email, get their statement by mail anyway. Check this to get the paper "
         "statement as well as the email.",
     )
 
@@ -94,7 +94,7 @@ class ProfileForm(djforms.Form):
 class NoticeChoiceForm(djforms.Form):
     choice = djforms.ChoiceField(
         choices=[("email", notices.YES_LABEL), ("post", notices.NO_LABEL)],
-        error_messages={"required": "Choose email or post."},
+        error_messages={"required": "Choose email or mail."},
     )
 
 

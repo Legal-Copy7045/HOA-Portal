@@ -68,9 +68,12 @@ def admin():
 
 
 @pytest.fixture
-def agent_key(tmp_path):
+def agent_key(tmp_path, settings):
     key_file = tmp_path / "agent-key.pem"
     pem = ss.keygen(str(key_file))
+    # The same key as the agent writes it on the host for the worker (EXP-001).
+    (tmp_path / "agent-key.pub").write_text(pem)
+    settings.AGENT_PUBLIC_KEY_FILE = str(tmp_path / "agent-key.pub")
     UpdateStatus.objects.update_or_create(
         pk=1, defaults={"agent_public_key": pem, "agent_seen_at": timezone.now()}
     )
@@ -218,7 +221,7 @@ def test_restart_the_server_now_and_tonight(client, admin, mailoutbox):
     HostTask.objects.filter(kind="health_check").update(state="succeeded")
     client.post(url, {"action": "cancel"})
     task.refresh_from_db()
-    assert task.state == "refused" and task.summary == "Cancelled."
+    assert task.state == "refused" and task.summary == "Canceled."
     client.post(url, {"when": "now", "confirm": "RESTART"})
     now = HostTask.objects.filter(kind="reboot_server").exclude(pk=task.pk).get()
     assert now.state == "requested" and now.run_after is None

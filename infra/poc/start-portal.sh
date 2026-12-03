@@ -112,6 +112,10 @@ DOCKER_BUILDKIT=1 "${COMPOSE[@]}" build "${PULL[@]}" web
 # never printed. Without them web starts but saves no key (the page says so).
 write_credentials_public_key .env \
   || echo "WARNING: CREDENTIALS_PUBLIC_KEY could not be written; Keys and connections cannot save until it is." >&2
+# EXP-001 (0.63.0): the folder the server agent writes its public key into,
+# mounted read-only into the worker alone (docker-compose.tunnel.yml); the
+# agent fills it within a minute. Made here so the mount never meets a gap.
+install -d -m 755 /var/lib/hoa-portal/agent-pub
 if [ "$FULL_RESTART" -eq 1 ]; then
   echo "==> Stopping the old containers (data volumes are kept)"
   "${COMPOSE[@]}" down --remove-orphans

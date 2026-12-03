@@ -321,12 +321,19 @@ def _paged(fetch, params: dict, limit_pages: int = 20):
 
 
 def _store_bt(bt: dict, livemode: bool) -> None:
+    """Copy one balance line once. The daily sync reads a 7-day window, so
+    most lines are already here: skip them without an insert (a failed insert
+    is harmless but logs a duplicate-key error in Postgres every day); the
+    IntegrityError guard stays for two syncs racing."""
+    bt_id = str(bt["id"])[:255]
+    if StripeBalanceTransaction.objects.filter(bt_id=bt_id).exists():
+        return
     source = bt.get("source")
     source_id = source.get("id") if isinstance(source, dict) else (source or "")
     try:
         with transaction.atomic():
             StripeBalanceTransaction.objects.create(
-                bt_id=str(bt["id"])[:255],
+                bt_id=bt_id,
                 type=str(bt.get("type") or "")[:40],
                 source_id=str(source_id)[:255],
                 amount_cents=int(bt.get("amount") or 0),

@@ -16,7 +16,7 @@
     <section class="card">
       {% if past %}<ul class="list" data-testid="past-meetings">{% for p in past %}{% with m=p.meeting %}<li class="todo cal-row">
         <a class="todo-link" href="{% url 'meeting_detail' m.pk %}"><div class="date-chip"><span>{{ m.starts_at|date:"M" }}</span><strong>{{ m.starts_at|date:"j" }}</strong></div>
-          <span class="grow"><span class="title">{{ m.title }}</span><span class="small muted todo-detail">{{ m.get_kind_display }} · {{ m.starts_at|date:"D M j, Y g:i A" }}{% if m.status == "cancelled" %} · Cancelled{% endif %}</span></span></a>
+          <span class="grow"><span class="title">{{ m.title }}</span><span class="small muted todo-detail">{{ m.get_kind_display }} · {{ m.starts_at|date:"D M j, Y g:i A" }}{% if m.status == "cancelled" %} · Canceled{% endif %}</span></span></a>
         <div class="todo-action">{% if p.minutes_id %}{% if p.approval %}<a class="btn secondary small" href="{% url 'document_detail' p.minutes_id %}">{% icon "file" %} Minutes</a>{% else %}<a class="btn secondary small" href="{% url 'document_detail' p.minutes_id %}">{% icon "file" %} Draft minutes</a>{% endif %}{% elif m.status == "held" %}<span class="small muted">Minutes not yet approved</span>{% endif %}</div>
       </li>{% endwith %}{% endfor %}</ul>
       <p class="small muted">Minutes appear here once the board has approved them.</p>
@@ -29,7 +29,7 @@
           <span class="grow"><span class="title">{% if r.cancelled %}<s>{{ r.title }}</s>{% else %}{{ r.title }}{% endif %}</span>
             <span class="small muted todo-detail">{% if r.kind == "meeting" %}{{ r.kind_label }} · {% endif %}{{ r.starts_at|date:"D M j, g:i A" }}{% if r.ends_at %}–{{ r.ends_at|date:"g:i A" }}{% endif %}{% if r.place %} · {{ r.place }}{% endif %}{% if r.online %} · Online{% endif %}{% if r.event.audience == "board" %} · Board only{% endif %}</span>
             {% if r.kind == "event" and r.event.description %}<span class="small todo-detail">{{ r.event.description|truncatechars:160 }}</span>{% endif %}</span></a>
-        <div class="todo-action">{% if r.executive %}<span class="badge tone-warning">Board only</span> {% endif %}{% if r.kind == "event" and r.event.rsvp_enabled and not r.cancelled %}<span class="badge tone-info">RSVP</span> {% endif %}{% if r.kind == "event" and r.event.pk in going %}<span class="badge tone-success">You're going</span> {% endif %}{% if r.cancelled %}<span class="status tone-danger">Cancelled</span>{% endif %}
+        <div class="todo-action">{% if r.executive %}<span class="badge tone-warning">Board only</span> {% endif %}{% if r.kind == "event" and r.event.rsvp_enabled and not r.cancelled %}<span class="badge tone-info">RSVP</span> {% endif %}{% if r.kind == "event" and r.event.pk in going %}<span class="badge tone-success">You're going</span> {% endif %}{% if r.cancelled %}<span class="status tone-danger">Canceled</span>{% endif %}
           {% include "partials/add_to_calendar.html" with cal=r.cal %}
           {% if r.kind == "event" and can_manage and not r.cancelled %}<form method="post" action="{% url 'event_cancel' r.event.pk %}" class="inline" data-confirm="Cancel this event? It stays on the calendar, crossed out.">{% csrf_token %}<button type="submit" class="danger small">Cancel</button></form>{% endif %}</div>
       </li>{% endfor %}</ul>

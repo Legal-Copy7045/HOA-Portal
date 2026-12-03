@@ -71,7 +71,7 @@ def _visible_event(event: Event, actor) -> Event:
 
 def _check_open(event: Event) -> None:
     if event.cancelled:
-        raise RsvpError("This event was cancelled.")
+        raise RsvpError("This event was canceled.")
     if timezone.now() >= event.answers_close_at:
         when = timezone.localtime(event.answers_close_at)
         raise RsvpError(
@@ -102,7 +102,7 @@ def save_settings(
     with transaction.atomic():
         event = Event.objects.select_for_update().get(pk=event.pk)
         if event.cancelled:
-            raise RsvpError("This event was cancelled.")
+            raise RsvpError("This event was canceled.")
         if deadline is not None and deadline > event.starts_at:
             raise RsvpError("The RSVP deadline cannot be after the event starts.")
         if remind and not event.rsvp_remind:
@@ -147,7 +147,7 @@ def add_slot(event: Event, *, title: str, capacity: int, actor, request=None) ->
     with transaction.atomic():
         event = Event.objects.select_for_update().get(pk=event.pk)
         if event.cancelled:
-            raise RsvpError("This event was cancelled.")
+            raise RsvpError("This event was canceled.")
         if VolunteerSlot.objects.filter(event=event, removed=False).count() >= MAX_SLOTS_PER_EVENT:
             raise RsvpError(f"{MAX_SLOTS_PER_EVENT} slots is the most for one event.")
         slot = VolunteerSlot.objects.create(

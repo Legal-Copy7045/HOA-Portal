@@ -520,14 +520,14 @@ def cancel(recovery: AccountRecovery, *, actor, by: str, request=None) -> Accoun
         )
         emails, _number = _contacts(row.subject)
         who = {
-            RecoveryCancelledBy.BOARD: "A board member cancelled",
-            RecoveryCancelledBy.PERSON: "You cancelled",
+            RecoveryCancelledBy.BOARD: "A board member canceled",
+            RecoveryCancelledBy.PERSON: "You canceled",
             RecoveryCancelledBy.SIGNED_IN: "You signed in with your passkey or app, which "
             "cancelled",
         }[by]
         _mail(
             emails,
-            "Account recovery cancelled",
+            "Account recovery canceled",
             f"{who} the request to recover the sign-in to your account. Nothing was "
             f"changed.\n\n-- \n{settings.SITE_NAME}",
         )

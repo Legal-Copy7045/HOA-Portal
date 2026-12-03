@@ -15,7 +15,7 @@
   {% elif recovery.status == "waiting" %}
     <div class="alert info">{% icon "clock" %}<span>The waiting period is not over yet: come back on {{ ready }}.</span></div>
   {% else %}
-    <div class="alert warning">{% icon "alert" %}<span>This recovery is not open any more (it was cancelled, finished or expired). You can start a new one from Sign-in help.</span></div>
+    <div class="alert warning">{% icon "alert" %}<span>This recovery is not open any more (it was canceled, finished or expired). You can start a new one from Sign-in help.</span></div>
   {% endif %}
   <div class="form-actions"><a class="btn secondary" href="{% url 'signin_help' %}">Sign-in help</a></div>
 {% endblock %}

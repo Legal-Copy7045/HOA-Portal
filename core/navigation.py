@@ -453,7 +453,7 @@ SECTION_HUBS = {
                 "signatures",
                 "signature",
                 "esign.view",
-                "Documents to sign and standing acknowledgements.",
+                "Documents to sign and standing acknowledgments.",
                 False,
             ),
         ],

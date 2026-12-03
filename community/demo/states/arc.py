@@ -61,7 +61,7 @@ def seed(c) -> None:
             signoffs.respond(
                 signoff,
                 position=SignoffState.ACKNOWLEDGED,
-                signer_name="Neighbour (demo)",
+                signer_name="Neighbor (demo)",
                 channel="paper",
                 actor=manager,
             )

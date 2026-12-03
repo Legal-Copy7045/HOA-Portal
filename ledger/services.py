@@ -1978,7 +1978,7 @@ RESALE = Workflow(
             stage("Being prepared", "in_progress", who="The manager: issue the certificate"),
             stage("Issued", "issued"),
         ],
-        [outcome("Cancelled", "cancelled")],
+        [outcome("Canceled", "cancelled")],
         due=lambda obj: obj.due_on,
     ),
 )

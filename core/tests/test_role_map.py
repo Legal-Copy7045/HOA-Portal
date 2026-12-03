@@ -56,7 +56,7 @@ def test_a_new_policy_action_shows_up_even_before_it_is_labelled(monkeypatch):
     data = role_map.build(thresholds={})
     assert _cell(data, "zz.brand_new", policy.AUDITOR)["ok"]
     assert not _cell(data, "zz.brand_new", policy.BOARD)["ok"]
-    assert any(a["name"] == "Not yet labelled" for a in data["areas"])
+    assert any(a["name"] == "Not yet labeled" for a in data["areas"])
     assert "zz.brand_new" not in role_map.LABELS  # and test_every_policy_action_has_a_label fails
 
 

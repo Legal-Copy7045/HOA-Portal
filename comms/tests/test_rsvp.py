@@ -134,7 +134,7 @@ def test_default_deadline_is_the_start(world):
 
 def test_cancelled_event_refuses_answers(world):
     comms.cancel_event(world["event"], actor=world["board"])
-    with pytest.raises(rsvp.RsvpError, match="cancelled"):
+    with pytest.raises(rsvp.RsvpError, match="canceled"):
         rsvp.answer(world["event"], answer="going", actor=world["owner_a"])
 
 

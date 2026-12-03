@@ -25,9 +25,16 @@ from core.scoping import own_records
 from documents import attachments
 from documents.services import DocumentError
 
-SIGNED_FORM = "Signed acknowledgement form"
+SIGNED_FORM = "Signed acknowledgment form"
 # Forms uploaded before the rename keep their old label: never show either to neighbors.
-SIGNED_FORM_LABELS = (SIGNED_FORM, "Signed sign-off form")
+# Every label a signed form has ever carried: the US English pass (0.63.0)
+# renamed "acknowledgement"; forms uploaded before keep their old label and must
+# stay hidden from other neighbors (0.64.0 review BUG-001).
+SIGNED_FORM_LABELS = (
+    SIGNED_FORM,
+    "Signed acknowledgement form",  # us-english: keep (stored value)
+    "Signed sign-off form",
+)  # us-english: keep (stored value)
 
 
 def _arc(request, pk) -> ArcRequest:
@@ -136,7 +143,7 @@ def arc_signoff_action(request, pk, action):
             messages.warning(
                 request,
                 f"{sent['no_contact']} neighbor(s) have no email on record: "
-                "print the acknowledgement form for them.",
+                "print the acknowledgment form for them.",
             )
     elif action == "paper":
         if not policy.can(user, "arc.intake"):
@@ -154,7 +161,7 @@ def arc_signoff_action(request, pk, action):
                 actor=user,
                 request=request,
             ),
-            "Paper acknowledgement recorded.",
+            "Paper acknowledgment recorded.",
         )
     elif action == "upload_form":
         upload = request.FILES.get("file")
@@ -198,7 +205,7 @@ def arc_signoff_action(request, pk, action):
                     retarget=target,
                     request=request,
                 ),
-                "Acknowledgement recorded from the scanned form.",
+                "Acknowledgment recorded from the scanned form.",
             )
     else:
         raise Http404
@@ -321,7 +328,7 @@ def signoff_detail(request, pk):
             error = str(exc)
         else:
             messages.success(
-                request, "Thank you. Your acknowledgement has been sent to the committee."
+                request, "Thank you. Your acknowledgment has been sent to the committee."
             )
             return redirect("signoff_detail", pk=signoff.pk)
     context = _answer_context(signoff, can_answer=can_answer)
