@@ -271,3 +271,43 @@ def test_the_masked_test_copy_gives_a_fictional_town_line():
     assert F.TOWN_LINE in maskcopy.MAPPED
     for i in (0, 7, 500):
         assert is_city_line(maskcopy.fake_town_line(i))
+
+
+# --- My profile: "Same as my home's address" (0.65.0) --------------------------------------
+
+
+def _mailing_section(client) -> str:
+    page = html.unescape(client.get(reverse("my_profile")).content.decode())
+    section = page[page.index('id="mailing"') :]
+    return section[: section.index('id="choices"')]
+
+
+def test_my_profile_offers_the_full_home_address_when_the_town_line_is_set(client):
+    owner = make_member(lots=[LotFactory(street_address=STREET)])
+    client.force_login(owner)
+    assert f"({STREET})" in _mailing_section(client)  # unchanged without the town line
+    _set_town(TOWN)
+    section = _mailing_section(client)
+    assert f"({STREET}, {TOWN})" in section
+    # Choosing it posts to the whole address.
+    client.post(reverse("my_profile"), {"section": "mailing", "where": "home", "state": "PA"})
+    assert services.postal_address(_person(owner)) == (f"{STREET}\n{TOWN}", "home")
+    assert "Post goes to:" in _mailing_section(client)
+
+
+def test_my_profile_offers_only_the_owners_own_home(client):
+    _set_town(TOWN)
+    mine = make_member(lots=[LotFactory(street_address="7 Own Home Road")])
+    make_member(lots=[LotFactory(street_address="9 Neighbor Lane")])
+    client.force_login(mine)
+    section = _mailing_section(client)
+    assert f"(7 Own Home Road, {TOWN})" in section
+    assert "9 Neighbor Lane" not in section
+
+
+def test_my_profile_offers_no_home_address_to_someone_without_a_home(client):
+    _set_town(TOWN)
+    LotFactory(street_address="9 Neighbor Lane")
+    client.force_login(make_member(board=True))
+    section = _mailing_section(client)
+    assert "9 Neighbor Lane" not in section and TOWN not in section

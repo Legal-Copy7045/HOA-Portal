@@ -328,6 +328,65 @@ checkout_release() {
   printf '%s\n' "$tag"
 }
 
+# --- What the portal is actually running (task #91, 0.65.0) ------------------
+# An update that stopped after moving the checkout but before the rebuild left
+# the code at the new release while web still served the old one, and the
+# next run said "Already at ... Nothing to do" (the agent then recorded
+# "Update installed"). These helpers ask the running web container instead of
+# the checkout. They need COMPOSE (the docker compose command array) and g
+# (git in the checkout as its owner), both set by the scripts that source this.
+
+# Paths an update may change without a restart: documentation and the
+# regression suite (update-portal.sh's "only documentation changed").
+DOCS_ONLY_RE='^(docs/|regression/|[^/]*\.md$|[^/]+/[^/]*\.md$)'
+
+# running_commit: the commit the running web container was started from
+# (start-portal.sh exports APP_VERSION=<short commit> into it), hex only.
+# Empty when web is not running or does not say.
+running_commit() {
+  ( "${COMPOSE[@]}" exec -T web printenv APP_VERSION 2>/dev/null || true ) \
+    | head -1 | LC_ALL=C tr -cd '0-9a-f' | cut -c1-40
+}
+
+# running_is_current <revision>: succeeds when the running web container
+# serves <revision>, or an older commit that differs from it only in
+# documentation. Fails when web does not answer or names a commit this
+# checkout does not know.
+running_is_current() {
+  local running full want
+  running="$(running_commit)"
+  [ "${#running}" -ge 7 ] || return 1
+  full="$(g rev-parse --verify --quiet "$running^{commit}" 2>/dev/null)" || return 1
+  want="$(g rev-parse --verify --quiet "$1^{commit}" 2>/dev/null)" || return 1
+  [ "$full" = "$want" ] && return 0
+  g merge-base --is-ancestor "$full" "$want" 2>/dev/null || return 1
+  ! g diff --name-only "$full" "$want" | grep -qvE "$DOCS_ONLY_RE"
+}
+
+# running_label: the running version as people know it, "v0.63.0 (abc1234)"
+# for a release, "commit abc1234" otherwise, or "a version it could not read".
+running_label() {
+  local running tag
+  running="$(running_commit)"
+  [ "${#running}" -ge 7 ] || { echo "a version it could not read"; return 0; }
+  if tag="$(g describe --tags --exact-match "$running" 2>/dev/null)"; then
+    echo "$tag (${running:0:12})"
+  else
+    echo "commit ${running:0:12}"
+  fi
+}
+
+# wait_running_current <revision> <seconds>: poll every UPDATE_POLL_SECONDS
+# (default 5) until running_is_current <revision>, for at most <seconds>.
+wait_running_current() {
+  local deadline=$((SECONDS + $2))
+  while :; do
+    running_is_current "$1" && return 0
+    [ "$SECONDS" -lt "$deadline" ] || return 1
+    sleep "${UPDATE_POLL_SECONDS:-5}"
+  done
+}
+
 # offsite_pick <now stamp>  (stdin: backup names, oldest first, as pull_backup --list)
 # Prints the newest well-formed name not dated after <now>. Names in the
 # future or not shaped like a stamp are skipped with a warning, so one

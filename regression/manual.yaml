@@ -1030,3 +1030,15 @@
   check: "A demo owner with a passkey is suspended; signing in with the passkey shows 'This login can't be used right now. Please contact the board.' with the board's contact, nothing about suspension or why; with a password it says the same as a wrong password; Can't sign in? and the reset paths send nothing that reveals the suspension."
   steps: "Test site (POC), fictional data; a demo owner with a passkey on a phone; a demo board member to suspend and lift."
   last: "not done yet"
+- key: update after an interrupted update rebuilds and reports the running version
+  check: "Task #91, on the POC or a test VM with fictional data: with the checkout already moved to the newest release but the containers still on the previous one, System status shows the update as available (not up to date); Install now rebuilds and restarts, the result says Running v<new> and the incident timeline says Update installed only once web reports the new build on System status. If the new version does not start, the result says Not installed with the version still running, in plain words, and no Update installed entry appears."
+  steps: "On the VM: check out the newest release tag by hand without restarting (the previous release still running); System status -> Check now; Install now; watch System status (Version, Build) and the incident timeline; the update log on the VM shows the running-version check."
+  last: "not done yet"
+- key: outside watcher opens and closes a site down issue
+  check: "With WATCH_HOSTS set to the test site, stop the test site's tunnel for 30 minutes: within about 35 minutes one issue 'Site down: <host>' with the watcher label opens and the repository's watchers get GitHub's email; no second issue while it stays down; after the tunnel is back, the next run comments Back up and closes it. A short outage (under 25 minutes) opens nothing. The workflow runs on GitHub's runners, never the self-hosted one."
+  steps: "GitHub: Settings -> Secrets and variables -> Actions -> Variables: WATCH_HOSTS; Actions -> watcher (runs every 10 minutes or Run workflow); test site only, never production; the /healthz Access bypass must be in place first."
+  last: "not done yet"
+- key: my profile offers the whole home address
+  check: "A demo owner's My profile -> Mailing address shows 'Same as my home's address (<street>, <town line>)' once the homes' town line is set in Community settings, and the street alone when it is blank; Post goes to shows the two-line address; on a 390 px phone the line wraps without running off the screen."
+  steps: "Local demo or POC with fictional data; board: Community settings -> Town, state and ZIP for the homes; an owner: My profile -> Mailing address; save Same as my home's address."
+  last: "not done yet"

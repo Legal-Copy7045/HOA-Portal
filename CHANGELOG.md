@@ -29,6 +29,10 @@ Added
   that would leave fewer than two board members able to approve things is refused. My items
   asks the second board member; People shows "Switched off" for such a login. Every step is
   recorded (append-only) and audited with ids only.
+- An outside watcher: every 10 minutes GitHub checks that the site answers. After about 25
+  minutes of failures it opens one "Site down" issue, which GitHub emails to the repository's
+  watchers, and closes it by itself when the site is back. The hosts it watches are a
+  repository setting (the test site for now; the live addresses are added at go-live).
 
 Changed
 - Community setup (owner, 2026-12-02): each setting is on exactly one step. Late fees shows only
@@ -86,6 +90,13 @@ Fixed
 - The security review's architecture page said web holds `CREDENTIALS_KEK`; since D-KEYS only the
   worker and keys-rewrap do (web holds its narrower key and the public key). Stale residual risks
   (malware scanning off on the POC, images not pinned) are marked superseded.
+- Updates: an update that stopped halfway could leave the new code on the server while the
+  portal still ran the old version, and the next try said there was nothing to do while System
+  status showed "Update installed". Updates now go by the version the portal is actually
+  running, check it after the restart, and report "Not installed" in plain words when the new
+  version did not start. System status offers the update again in that case.
+- My profile: "Same as my home's address" now shows the whole address, with the town, state
+  and ZIP the board set for the homes: the address letters to the home already go to.
 
 ## 0.64.2 — 2026-12-03
 

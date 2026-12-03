@@ -28,10 +28,13 @@ def _update_block() -> str:
     return text[start:end]
 
 
-def _run_block(tmp_path, update_ok: bool, tagged: bool) -> dict:
+def _run_block(
+    tmp_path, update_ok: bool, tagged: bool, *, running_ok: bool = True, rc: int | None = None
+) -> dict:
     app = tmp_path / "app"
     (app / "infra/poc").mkdir(parents=True)
-    (app / "infra/poc/update-portal.sh").write_text(f"exit {0 if update_ok else 1}\n")
+    code = rc if rc is not None else (0 if update_ok else 1)
+    (app / "infra/poc/update-portal.sh").write_text(f"exit {code}\n")
     (app / "VERSION").write_text("0.60.1\n")
     stubs = f"""
 set -euo pipefail
@@ -40,6 +43,8 @@ LOG={tmp_path}/update.log
 BRANCH=main
 COMPOSE=(true)
 check() {{ :; }}
+running_is_current() {{ {"return 0" if running_ok else "return 1"}; }}
+running_label() {{ echo "v0.62.0 (0ld1234)"; }}
 g() {{
   case "$1" in
     rev-parse) echo abc1234 ;;
@@ -70,6 +75,31 @@ def test_a_failed_update_records_failed(tmp_path):
     out = _run_block(tmp_path, update_ok=False, tagged=True)
     assert out["result"] == "failed"
     assert out["message"].startswith("See ")
+
+
+@pytest.mark.parametrize("rc", [0, 3])
+def test_an_update_whose_portal_still_runs_the_old_version_records_failed(tmp_path, rc):
+    """Task #91: the checkout reached v0.60.1 but web still served v0.62.0's
+    predecessor; the agent recorded "Update installed". Now success needs the
+    running web container to report the version, and the message says plainly
+    what is running."""
+    out = _run_block(tmp_path, update_ok=True, tagged=True, running_ok=False, rc=rc)
+    assert out["result"] == "failed"
+    assert out["message"].startswith("Not installed: after the update the portal is still running")
+    assert "v0.62.0 (0ld1234)" in out["message"] and "v0.60.1 (abc1234)" in out["message"]
+    # D117: no script or OS command in what the portal shows.
+    assert ".sh" not in out["message"] and "sudo" not in out["message"]
+
+
+def test_update_installed_is_written_only_on_verified_success():
+    text = AGENT.read_text()
+    block = _update_block()
+    assert "running_is_current HEAD" in block
+    assert block.index('[ "$UPDATE_RC" -eq 0 ] && running_is_current HEAD') < block.index(
+        "RESULT=succeeded"
+    )
+    timeline = text[text.index("# The incident timeline (D74)") :]
+    assert 'if [ "$RESULT" = succeeded ]; then TL_STATE=info; TL_TEXT="Update installed' in timeline
 
 
 def test_result_is_set_before_the_update_runs():
