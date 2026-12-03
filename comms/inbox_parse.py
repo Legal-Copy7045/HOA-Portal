@@ -50,8 +50,14 @@ _ADDRESS_RE = re.compile(r"^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9-]+(\.[a-z
 _MSGID_RE = re.compile(r"<([^<>\s]{1,250})>")
 # Characters never kept: controls (but newline and tab) and the bidi and
 # zero-width ones that make text read differently from what it is.
-_STRIP = {ord(c): None for c in "​‌‍‎‏‪‫‬‭‮"}
-_STRIP.update({ord(c): None for c in "⁦⁧⁨⁩﻿"})
+_STRIP = dict.fromkeys(
+    (
+        *range(0x200B, 0x2010),  # zero-width and left/right marks
+        *range(0x202A, 0x202F),  # embeddings and overrides
+        *range(0x2066, 0x206A),  # isolates
+        0xFEFF,
+    )
+)
 
 
 @dataclass

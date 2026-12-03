@@ -495,10 +495,10 @@ def test_html_remote_images_and_links_are_made_harmless(setup):
 
 
 def test_control_and_direction_characters_are_removed():
-    raw = raw_email(body="Pay ‮exe.pdf now\u0007​ please")
+    raw = raw_email(body="Pay \u202eexe.pdf now\u0007\u200b please")
     parsed = inbox_parse.parse(raw)
-    assert "‮" not in parsed.text and "\u0007" not in parsed.text
-    assert "​" not in parsed.text
+    assert "\u202e" not in parsed.text and "\u0007" not in parsed.text
+    assert "\u200b" not in parsed.text
 
 
 @pytest.mark.parametrize(
