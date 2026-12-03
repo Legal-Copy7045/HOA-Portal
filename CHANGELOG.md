@@ -13,6 +13,9 @@ adds an entry here.
 - Import lays the file's chart over the standard one a new portal makes for itself, only while nothing uses or has changed it (checked on the page, on every request and again inside the import): accounts with the same number are changed, new ones added, standard accounts the file doesn't have are retired (never deleted). Everything goes through the books' own services in the one transaction, and every field is checked (unique numbers, known types and funds, parents in the file and no loops, categories and rules pointing only at what the file holds). The result page and the board's notice give the counts.
 - A file exported by 0.65 (format 1) still imports, without books; a file of a newer format is refused.
 
+### Changed
+- The homeowner home's "For you to do" card puts money owed first, always (owner's decision): when money is owed, the yellow top step is the payment with Pay now, and every other step follows as a row.
+
 ## 0.65.1 — 2026-12-03
 
 ### Fixed
