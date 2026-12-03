@@ -438,7 +438,7 @@ def test_board_cancels_from_my_items(client, django_capture_on_commit_callbacks)
         client.post(reverse("recovery_board", args=[row.pk]))
     row.refresh_from_db()
     assert row.status == "cancelled" and row.cancel_reason == RecoveryCancelledBy.BOARD
-    assert any("cancelled" in m.subject.lower() for m in mail.outbox)
+    assert any("canceled" in m.subject.lower() for m in mail.outbox)
 
 
 def test_owner_cannot_open_the_board_page(client, django_capture_on_commit_callbacks):
