@@ -166,9 +166,11 @@ _TONES = {
         "answered",  # owner's topic request answered
         "published",  # President's letter (D128)
         "passed",  # disaster recovery test (D137)
+        "on_thread",  # an inbound email added to its thread (0.70.0)
     },
     "info": {"nominations", "acknowledged"},  # acknowledged: a paper ARC acknowledgement (0.62)
     "warning": {
+        "inbox",  # an inbound email waiting in the Inbox (0.70.0)
         "pending_approval",
         "submitted",
         "in_review",
@@ -235,6 +237,8 @@ _TONES = {
         "refused",  # server task
     },
     "neutral": {
+        "filed",  # an inbound email filed (0.70.0)
+        "junk_deleted",  # junk deleted from the Inbox (0.70.0)
         "void",
         "discarded",  # statement import (D123)
         "withdrawn",
