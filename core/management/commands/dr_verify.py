@@ -8,7 +8,7 @@ portal."""
 import json
 import sys
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
 from core import dr_test
 
@@ -22,8 +22,10 @@ class Command(BaseCommand):
         parser.add_argument("--skip", default="", help="comma-separated check names")
 
     def handle(self, *args, sample, only="", skip="", **options):
-        names = [n for n in only.split(",") if n] or list(dr_test.CHECK_NAMES)
-        names = [n for n in names if n in dr_test.CHECK_NAMES and n not in skip.split(",")]
+        wanted = [n for n in only.split(",") if n] or list(dr_test.CHECK_NAMES)
+        names = [n for n in wanted if n in dr_test.CHECK_NAMES and n not in skip.split(",")]
+        if not names:
+            raise CommandError("No known check to run.")
         try:
             manifest = json.loads(sys.stdin.read(2_000_000) or "{}")
         except ValueError:

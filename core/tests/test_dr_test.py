@@ -22,6 +22,7 @@ import pytest
 from allauth.mfa.models import Authenticator
 from django.core import mail
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.urls import reverse
 from django.utils import timezone
 
@@ -692,8 +693,8 @@ def test_dr_verify_runs_only_or_skips_named_checks(monkeypatch):
     assert set(json.loads(out.getvalue())) == {"migrations", "files", "append_only"}
     monkeypatch.setattr("sys.stdin", StringIO(manifest))
     out = StringIO()
-    call_command("dr_verify", "--only", "row_counts;drop", stdout=out)
-    assert set(json.loads(out.getvalue())) == set(dr_test.CHECK_NAMES)
+    with pytest.raises(CommandError):
+        call_command("dr_verify", "--only", "row_counts;drop", stdout=out)
 
 
 def test_the_script_counts_rows_before_the_file_import_and_reports_both():
