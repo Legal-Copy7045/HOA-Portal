@@ -6,6 +6,11 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.65.1 — 2026-12-03
+
+### Fixed
+- The Cloudflare edge tool's known test-site application now names the test site's whole-site Access application. It had named the existing `/healthz` bypass, so its dry run refused the bypass instead of reporting it already in place (D-EDGE, amended).
+
 ## 0.65.0 — 2026-12-03
 
 Action needed: none by hand. The first start after the update adds the file store's setup key

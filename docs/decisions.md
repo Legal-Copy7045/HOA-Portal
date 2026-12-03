@@ -2428,6 +2428,8 @@ Choices made in building it: a confirm window above the preset but below a windo
 
 **Decision.** `infra/cloudflare/apply.py` gains `--production`, a run for the production zone only (refused with `--dev-host` or `--healthz-bypass`): Bot Fight Mode on (zone-wide) and the one rate-limit rule (Free plan) widened from the sign-in steps to every page that takes a code or a password (`policy.json` `production`). The Cloudflare Free Managed Ruleset is on in every run, production included. `--healthz-bypass <test host>` makes the pending bypass of the test site's `/healthz` (a separate Access application for that path, decision bypass), only beside the test site's known whole-site application (`555cd1a8-23b5-4249-90a1-61501ef05772`), otherwise refused. Dry run by default; nothing was run against Cloudflare while building it.
 
+*Amended 2026-12-03 (0.65.1):* the id above is the test site's existing `/healthz` bypass application, made by hand earlier, not its whole-site application; the read-only dry run after 0.65.0 refused for that reason. The known whole-site application is `028a505c-35bf-4cb0-9ed7-ff737a6f4a96` (`policy.json`). The bypass is already in place (one policy, decision bypass, include everyone), so the tool now reports it as in place and changes nothing.
+
 **Trade-offs.** Bot Fight Mode cannot be skipped per path on the Free plan: an outside uptime monitor of the production `/healthz` may be challenged (the VM's own health timer runs on the server and is unaffected). The `/healthz` bypass lets anyone read the test site's health status word; nothing else on the test site is reachable without Access.
 ## D-SUSPEND. Suspend and remove a login (owner, 2026-12-03)
 
