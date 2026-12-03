@@ -23,6 +23,9 @@ Fixed
   Community settings (there was no "home's page" to fix it on); for an owner's own address it
   points to the owner's page.
 - Demo data: both demo communities set the homes' town line (Exampletown, PA 00000).
+- A home address kept on one line with its town ("12 Example Ct, Anytown, PA 17000", as some
+  register imports keep it) is now split into street and town for mailing.
+- The test server's anonymized copy gives the homes' town line a fictional town and ZIP.
 
 ## 0.64.0 — 2026-12-02
 
