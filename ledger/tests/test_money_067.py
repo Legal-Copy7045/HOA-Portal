@@ -281,3 +281,45 @@ def test_paying_help_says_also_only_beside_online_payment(monkeypatch):
     assert "Pay by check: How to pay on My account" in text() and "also pay" not in text()
     monkeypatch.setattr(pay, "online_payments_enabled", lambda request=None: True)
     assert "You can also pay by check" in text()
+
+
+def test_interest_words_fall_back_when_the_grace_rule_changed_since_posting():
+    """BUG-001 (0.67.0 review): a line posted under another grace period or
+    fee rule never names charges by today's rule."""
+    from ledger import owner_words
+
+    d = datetime.date
+    history = {
+        "interest.grace_days": [(d(2026, 1, 5), "30"), (d(2026, 6, 1), "15")],
+        "interest.include_fees": [],
+    }
+    assert not owner_words._rules_same_since(history, d(2026, 3, 1))
+    assert owner_words._rules_same_since(history, d(2026, 7, 1))
+    # A rule first recorded after the line was posted counts as unchanged.
+    assert owner_words._rules_same_since(history, d(2025, 12, 1))
+    line = SimpleNamespace(posted_on=d(2026, 3, 1))
+    assert owner_words._interest_words(line, history) == owner_words.GENERIC_INTEREST
+
+
+def test_only_the_newest_interest_lines_are_worked_out(monkeypatch):
+    """BUG-002 (0.67.0 review): a long history does not replay the ledger for
+    every interest line on each page view."""
+    from ledger import owner_words
+
+    calls = []
+    monkeypatch.setattr(owner_words, "_rule_history", lambda: {})
+    monkeypatch.setattr(owner_words, "_interest_words", lambda e, h=None: calls.append(e) or "x")
+    lines = [
+        SimpleNamespace(
+            pk=i,
+            kind=EntryKind.INTEREST,
+            reverses_id=None,
+            posted_on=datetime.date(2020, 1, 1) + datetime.timedelta(days=30 * i),
+            description="d",
+        )
+        for i in range(60)
+    ]
+    words = owner_words.plain(lines)
+    assert len(calls) == owner_words.MAX_DETAILED_INTEREST
+    assert {e.pk for e in calls} == set(range(60 - owner_words.MAX_DETAILED_INTEREST, 60))
+    assert words[0][0] == owner_words.GENERIC_INTEREST

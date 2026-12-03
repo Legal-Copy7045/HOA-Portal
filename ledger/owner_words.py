@@ -14,6 +14,39 @@ from ledger.models import EntryKind, LedgerEntry
 
 # How many charge dates a line names before it says "N overdue charges".
 MAX_DATES = 3
+# Interest lines worked out in detail per page (the newest); older ones read
+# "Late interest on overdue charges", so a long history stays fast (BUG-002).
+MAX_DETAILED_INTEREST = 24
+GENERIC_INTEREST = "Late interest on overdue charges"
+# The rules the wording depends on (BUG-001).
+_WORDING_RULES = ("interest.grace_days", "interest.include_fees")
+
+
+def _rule_history() -> dict[str, list[tuple[datetime.date, str]]]:
+    """Each wording rule's recorded values, oldest first: key -> [(day, value)]."""
+    from django.utils import timezone
+
+    from community.models import GoverningRule
+
+    out: dict[str, list[tuple[datetime.date, str]]] = {k: [] for k in _WORDING_RULES}
+    for key, when, value in (
+        GoverningRule.history.filter(key__in=_WORDING_RULES)
+        .order_by("history_date", "history_id")
+        .values_list("key", "history_date", "value")
+    ):
+        out[key].append((timezone.localdate(when), value))
+    return out
+
+
+def _rules_same_since(history, posted_on: datetime.date) -> bool:
+    """True when the grace period and fee rule recorded on ``posted_on`` are
+    the ones in force now (a rule first recorded after that day counts as
+    unchanged: nothing else was recorded then)."""
+    for versions in history.values():
+        then = [v for day, v in versions if day <= posted_on]
+        if then and versions and then[-1] != versions[-1][1]:
+            return False
+    return True
 
 
 def _dates_text(days: list[datetime.date]) -> str:
@@ -23,12 +56,16 @@ def _dates_text(days: list[datetime.date]) -> str:
     return "the " + ", ".join(words[:-1]) + f" and {words[-1]} charges"
 
 
-def _interest_words(entry) -> str:
+def _interest_words(entry, history=None) -> str:
     """Which overdue charges the interest was worked out on: those open on
     the posting day and past the grace period, as ``ledger.interest``
-    counts them (today's rule for the grace period)."""
+    counts them. Today's grace period and fee rule are used only when they
+    have not changed since the line was posted; otherwise the line says
+    "overdue charges" and Why? shows the posted calculation (BUG-001)."""
     from ledger import allocation, interest
 
+    if history is not None and not _rules_same_since(history, entry.posted_on):
+        return GENERIC_INTEREST
     policy = interest.current_policy()
     kinds = interest.principal_kinds(policy.include_fees)
     cutoff = entry.posted_on - datetime.timedelta(days=policy.grace_days)
@@ -43,7 +80,7 @@ def _interest_words(entry) -> str:
         and state.entries[pk].reverses_id is None
     )
     if not days:
-        return "Late interest on overdue charges"
+        return GENERIC_INTEREST
     if len(days) > MAX_DATES:
         return (
             f"Late interest on {len(days)} overdue charges (the oldest from {short_date(days[0])})"
@@ -78,11 +115,23 @@ def plain(entries) -> dict[int, tuple[str, str]]:
     reversals): entry id -> (plain words, the posted description for
     "Why?")."""
     out = {}
+    entries = list(entries)
+    interest_lines = [
+        e for e in entries if e.kind == EntryKind.INTEREST and not getattr(e, "reverses_id", None)
+    ]
+    newest = {
+        e.pk
+        for e in sorted(interest_lines, key=lambda e: (e.posted_on, e.pk), reverse=True)[
+            :MAX_DETAILED_INTEREST
+        ]
+    }
+    history = _rule_history() if interest_lines else None
     for e in entries:
         if getattr(e, "reverses_id", None):
             continue
         if e.kind == EntryKind.INTEREST:
-            out[e.pk] = (_interest_words(e), e.description)
+            words = _interest_words(e, history) if e.pk in newest else GENERIC_INTEREST
+            out[e.pk] = (words, e.description)
         elif e.kind == EntryKind.LATE_FEE:
             out[e.pk] = (_late_fee_words(e), e.description)
     return out
