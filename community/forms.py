@@ -251,6 +251,25 @@ class ProfileForm(forms.Form):
         widget=forms.Textarea(attrs={"rows": 3}),
         help_text="Leave empty for the standard wording.",
     )
+    home_town_line = forms.CharField(
+        required=False,
+        max_length=80,
+        label="Town, state and ZIP for the homes",
+        help_text='Shared by every home, e.g. "Anytown, PA 17000". Letters mailed to a home '
+        "print its street, then this line; screens show the street alone.",
+    )
+
+
+def _clean_home_town_line(self):
+    from community.services import CommunityError, clean_home_town_line
+
+    try:
+        return clean_home_town_line(self.cleaned_data.get("home_town_line"))
+    except CommunityError as exc:
+        raise forms.ValidationError(str(exc)) from exc
+
+
+ProfileForm.clean_home_town_line = _clean_home_town_line
 
 
 def _clean_time_zone(self):

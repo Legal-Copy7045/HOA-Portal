@@ -908,6 +908,7 @@ def community_settings(request):
                     "signin_help_contact": profile.signin_help_contact,
                     "time_zone": site_time.name(),
                     "short_name": profile.short_name,
+                    "home_town_line": profile.home_town_line,
                 }
             ),
             "areas": CommonArea.objects.all(),

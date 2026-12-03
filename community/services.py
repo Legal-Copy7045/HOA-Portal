@@ -1401,7 +1401,7 @@ def postal_address(person: Person, lot: Lot | None = None) -> tuple[str, str]:
         if lot is None:
             own = Ownership.objects.active().filter(person=person).select_related("lot").first()
             lot = own.lot if own else None
-    home = (lot.street_address or "").strip() if lot else ""
+    home = home_mailing_address(lot) if lot else ""
     if profile and profile.mail_to_home is False and profile.mail_street:
         return structured_address(profile), "structured"
     if not (profile and profile.mail_to_home):
@@ -1413,6 +1413,38 @@ def postal_address(person: Person, lot: Lot | None = None) -> tuple[str, str]:
         # former owner with no address of their own has none.
         return "", "none"
     return home, ("home" if home else "none")
+
+
+def home_mailing_address(lot: Lot) -> str:
+    """The home's address as a letter mailed to the home prints it: its
+    street, then the town, state and ZIP every home shares (Community
+    settings, 0.64.1) when the street is a single line without one. Screens
+    and labels keep the street alone (``Lot.label``)."""
+    from comms.postgrid import is_city_line
+    from community.models import CommunityProfile
+
+    street = (lot.street_address or "").strip()
+    lines = [x.strip() for x in street.splitlines() if x.strip()]
+    if len(lines) != 1 or is_city_line(lines[0]):
+        return street
+    town = (
+        CommunityProfile.objects.filter(pk=1).values_list("home_town_line", flat=True).first() or ""
+    ).strip()
+    return f"{lines[0]}\n{town}" if town else street
+
+
+def clean_home_town_line(value: str | None) -> str:
+    """The homes' "Town, ST 12345" line, spaces tidied; "" for blank. Raises
+    CommunityError when it does not read as the last line of a US address."""
+    from comms.postgrid import is_city_line
+
+    value = " ".join((value or "").split())
+    if value and (len(value) > 80 or not is_city_line(value)):
+        raise CommunityError(
+            'Type the town, state and ZIP as on an envelope, e.g. "Anytown, PA 17000" '
+            "(two capital letters for the state, a five-digit ZIP), or leave it empty."
+        )
+    return value
 
 
 def former_owner_address(person: Person, lot: Lot) -> str:
@@ -2169,6 +2201,7 @@ def update_profile(
     signin_help_contact: str | None = None,
     time_zone: str | None = None,
     short_name: str | None = None,
+    home_town_line: str | None = None,
     actor,
     request: HttpRequest | None = None,
 ):
@@ -2187,6 +2220,8 @@ def update_profile(
             raise CommunityError("The short name can be at most 24 characters.")
         if any(c in short_name for c in "<>&\"'"):
             raise CommunityError("The short name is plain text: no < > & or quote marks.")
+    if home_town_line is not None:
+        home_town_line = clean_home_town_line(home_town_line)
     with transaction.atomic():
         profile = CommunityProfile.get()
         old_zone = site_time.name()
@@ -2199,6 +2234,16 @@ def update_profile(
                 metadata={"from": profile.short_name, "to": short_name},
             )
             profile.short_name = short_name
+        if home_town_line is not None and home_town_line != profile.home_town_line:
+            # No address text in the audit log (D7); the profile history keeps it.
+            _audit(
+                "community.home_town_line_changed",
+                actor=actor,
+                request=request,
+                target=profile,
+                metadata={"set": bool(home_town_line)},
+            )
+            profile.home_town_line = home_town_line
         profile.legal_name = legal_name.strip()[:200] or profile.legal_name
         profile.fiscal_year_start_month = int(fiscal_year_start_month)
         if welcome_message is not None:
@@ -3437,5 +3482,5 @@ def lot_letter_recipient(lot: Lot, on: datetime.date | None = None) -> tuple[str
     if people and not ended:
         address = postal_address(people[0], lot)[0]
     else:
-        address = lot.street_address or ""
+        address = home_mailing_address(lot)
     return names, salutation, [x.strip() for x in address.splitlines() if x.strip()]

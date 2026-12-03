@@ -234,6 +234,31 @@ def _recipient(letter: dict) -> postgrid.Address | None:
     return postgrid.parse_address(letter["owner_names"], letter["address"].splitlines())
 
 
+def _address_problem(letter: dict) -> str:
+    """Why a letter's address cannot be mailed, and where to fix it: the
+    homes' town line in Community settings when it is the home's own street
+    (a home's address is one street line, 0.64.1), else the owner's address."""
+    from community.services import home_mailing_address
+
+    lot = letter["lot"]
+    head = (
+        f"The mailing address for {lot.label} does not read as a US address "
+        '(street, then "City, ST 12345")'
+    )
+    address = " ".join(letter["address"].split())
+    if address in (
+        " ".join(lot.street_address.split()),
+        " ".join(home_mailing_address(lot).split()),
+    ):
+        return (
+            f"{head}: add the town, state and ZIP for the homes in Community settings, or "
+            "print this mailing instead."
+        )
+    return (
+        f"{head}: change the owner's mailing address on their page, or print this mailing instead."
+    )
+
+
 def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Plan:
     """What sending ``mailing`` through the service would mail and cost.
     ``render`` makes each letter's PDF to count its pages (otherwise one page
@@ -250,11 +275,7 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
         )
     for letter in letters:
         if _recipient(letter) is None:
-            out.problems.append(
-                f"The mailing address for {letter['lot'].label} does not read as a US address "
-                '(street, then "City, ST 12345"): fix it on the home\'s page, or print this '
-                "mailing instead."
-            )
+            out.problems.append(_address_problem(letter))
             continue
         pages = papermail.one_letter_pdf(mailing, letter)[1] if render else 1
         for copy, mailing_class in _copies(certified, receipt):

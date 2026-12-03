@@ -292,6 +292,12 @@ class Address:
 _CITY_LINE = re.compile(r"^(?P<city>.+?),?\s+(?P<state>[A-Z]{2})\s+(?P<zip>\d{5}(?:-\d{4})?)$")
 
 
+def is_city_line(value: str) -> bool:
+    """Whether ``value`` reads as the last line of a US address ("City, ST
+    12345" or "City, ST 12345-6789"), as ``parse_address`` reads it."""
+    return bool(_CITY_LINE.match(_line(value)))
+
+
 def parse_address(name: str, lines: list[str], *, company: bool = False) -> Address | None:
     """A US postal address from its printed lines (street, optional second
     line, "City, ST 12345"); None when it does not read as one."""

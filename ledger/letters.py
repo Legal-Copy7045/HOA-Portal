@@ -129,7 +129,7 @@ def _recipients(lot: Lot):
         people = [o.person for o in owners]
         # D44: an owner's own postal address (structured, else one typed
         # before D44), else the home's address.
-        from community.services import postal_address
+        from community.services import home_mailing_address, postal_address
 
         mailing = ""
         for p in people:
@@ -140,7 +140,7 @@ def _recipients(lot: Lot):
         account = Account.objects.filter(lot=lot, closed_on__isnull=True).first()
     names = " & ".join(p.display_name for p in people) or "The Owner"
     salutation = people[0].display_name if people else "Owner"
-    address = mailing or lot.street_address
+    address = mailing or home_mailing_address(lot)
     return names, salutation, address, account.number if account else f"Lot {lot.number}"
 
 

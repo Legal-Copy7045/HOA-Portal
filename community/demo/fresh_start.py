@@ -9,7 +9,8 @@ three with offices, a sysadmin, a placeholder Declaration and each home's
 next-door neighbors from the development plan. Nothing has
 happened yet: no charges, payments, requests, ARC, violations, meetings or
 other documents; community settings stay at their defaults (so setting the
-community up is still to do) and no invitations have been sent.
+community up is still to do) apart from the homes' town, state and ZIP line,
+and no invitations have been sent.
 
 Everything is invented: names end in "(demo)", addresses use the reserved
 example.com domain. The president has a login without a password only
@@ -25,11 +26,23 @@ from django.db import transaction
 
 from community import services
 from community.demo import DEMO_SUFFIX, SeedResult, address, demo_name, set_plan_neighbors
-from community.models import Lot, Office, OwnershipType, Role, SeatType, today
+from community.models import (
+    CommunityProfile,
+    Lot,
+    Office,
+    OwnershipType,
+    Role,
+    SeatType,
+    today,
+)
 from core.policy import SYSTEM
 from core.scoping import system_access
 
 STREETS = ("Makebelieve Creek Drive", "Pretend Hollow Court")
+# The fictional town, state and ZIP every home shares (0.64.1), as in the
+# oak_creek letterhead: part of the homes' addresses, so letters to a home can
+# be mailed; the board's other settings stay at their defaults.
+TOWN_LINE = "Exampletown, PA 00000"
 JOINT_LOTS = {7, 23}  # a couple each
 NO_EMAIL_LOTS = {9, 26, 41}  # owners who gave no email (post only)
 TRUST_LOT = 12
@@ -60,6 +73,7 @@ def seed() -> SeedResult:
     first_sale = today() - datetime.timedelta(days=730)
     lots = {}
     with transaction.atomic(), system_access("seed_demo fresh_start"):
+        CommunityProfile.objects.update_or_create(pk=1, defaults={"home_town_line": TOWN_LINE})
         for number in range(1, 45):
             lot = Lot.objects.create(number=number, street_address=address(number, STREETS))
             lots[number] = lot

@@ -32,6 +32,7 @@
       <fieldset class="card setup-group"><legend><h2>Letters and statements</h2></legend>
         {% include "community/setup/_field.html" with f=profile_form.letterhead %}
         {% include "community/setup/_field.html" with f=profile_form.remit_to %}
+        {% include "community/setup/_field.html" with f=profile_form.home_town_line %}
         {% include "community/setup/_field.html" with f=profile_form.letter_contact %}
         {% include "community/setup/_field.html" with f=profile_form.letter_signature %}
         <p class="small muted">Letter wording and resale certificate facts stay on <a href="{% url 'letters_settings' %}">Letters and certificates</a>.</p>

@@ -486,6 +486,8 @@ class Command(BaseCommand):
             welcome_message="Welcome to the demo portal. Everything here is fictional.",
             arc_form_return_to="Please return the completed form to Example Management Co. "
             "(demo), 1 Example Road, or arc@example.com",
+            # The homes' town, state and ZIP (0.64.1), as in the letterhead below.
+            home_town_line="Exampletown, PA 00000",
             actor=b1,
         )
         community.update_letter_settings(

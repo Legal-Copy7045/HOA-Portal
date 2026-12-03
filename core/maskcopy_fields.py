@@ -276,6 +276,9 @@ FIELDS: dict[str, dict[str, str]] = {
         "remit_to": TEXT,
         "letter_contact": TEXT,
         "letter_signature": TEXT,
+        # The homes' shared "Town, ST 12345" line: the association's own
+        # setting, like its legal name (needed for mail tests on the test box).
+        "home_town_line": K,
         "resale_restraints": TEXT,
         "resale_other_fees": TEXT,
         "resale_capital_expenditures": TEXT,
