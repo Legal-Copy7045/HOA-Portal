@@ -20,7 +20,7 @@ from __future__ import annotations
 import argparse
 import os
 import pathlib
-import subprocess
+import subprocess  # nosec B404
 import sys
 from urllib.parse import urlparse
 
@@ -48,7 +48,7 @@ def databases_to_drop(names: list[str], keep: list[str]) -> list[str]:
 
 
 def _run(cmd: list[str], **kw) -> str:
-    return subprocess.run(cmd, check=True, capture_output=True, text=True, **kw).stdout  # noqa: S603
+    return subprocess.run(cmd, check=True, capture_output=True, text=True, **kw).stdout  # noqa: S603  # nosec B603
 
 
 def _worktrees(here: str) -> list[str]:
@@ -102,8 +102,8 @@ def main() -> int:
                 _run(["git", "-C", t, "diff", "--cached"])
             )
         remove = ["git", "-C", main_checkout, "worktree", "remove", "--force", t]
-        subprocess.run(remove, capture_output=True)  # noqa: S603
-    subprocess.run(["git", "-C", main_checkout, "worktree", "prune"], check=False)  # noqa: S603, S607
+        subprocess.run(remove, capture_output=True)  # noqa: S603  # nosec B603
+    subprocess.run(["git", "-C", main_checkout, "worktree", "prune"], check=False)  # noqa: S603, S607  # nosec B603 B607
     for d in dbs:
         _psql(url, f'drop database if exists "{d}" with (force)')
     print("Done.")
