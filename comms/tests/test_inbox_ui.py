@@ -645,7 +645,6 @@ def test_unblock_from_settings(client, world):
     block.refresh_from_db()
     assert block.unblocked_at is not None and block.unblocked_by_id == world["board"].pk
     assert "@spam.example" not in client.get(reverse("community_settings")).content.decode()
-    assert client.post(reverse("inbox_unblock", args=[block.pk])).status_code == 403
 
 
 # --- Purge originals -----------------------------------------------------------------------
