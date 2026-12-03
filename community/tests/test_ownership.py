@@ -140,3 +140,17 @@ def test_homes_and_owners_has_a_people_tab_and_people_shows_the_tabs(client):
     assert 'data-testid="tab-people"' in homes and f'href="{reverse("people")}"' in homes
     people = client.get(reverse("people")).content.decode()
     assert 'data-testid="people-tabs"' in people and "Accounts, contacts and balances" in people
+
+
+def test_on_a_phone_people_shares_the_row_with_the_other_tabs():
+    """Owner 2026-12-03: on a phone People fell onto a line of its own. The two
+    tab groups dissolve into one wrapping row there, so People follows Sign-ups."""
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
+    phone = [
+        line
+        for line in css.splitlines()
+        if line.startswith("@media (max-width: 640px)") and ".subnav-row" in line
+    ]
+    assert phone and ".subnav-row > .subnav { display: contents; }" in phone[0]
