@@ -357,6 +357,34 @@ def items_for(user) -> list[Item]:
                     nav="approvals",
                 )
             )
+    if can(user, "login.suspend_confirm", second=True) or can(
+        user, "login.remove_approve", second=True
+    ):
+        # D-SUSPEND: an emergency suspension to confirm (it lifts by itself
+        # otherwise) or a removal to approve, from another board member.
+        from accounts import suspension
+
+        for step, event, name in suspension.waiting_for(user):
+            if step == "confirm":
+                when = timezone.localtime(event.expires_at).strftime("%b %-d, %-I:%M %p")
+                title = f"Confirm the emergency suspension of {name}'s login"
+                detail = f"Needs a second board member; it lifts by itself {when}"
+                due = timezone.localtime(event.expires_at).date()
+            else:
+                title = f"Remove {name}'s login for good"
+                detail = "Needs a second board member"
+                due = None
+            out.append(
+                Item(
+                    "Second approvals",
+                    title,
+                    detail,
+                    reverse("suspended_logins") + "#waiting",
+                    "danger" if step == "confirm" else "warning",
+                    due=due,
+                    nav="approvals",
+                )
+            )
     if can(user, "seat.manage"):
         # Board members selling their home resign first (D66): an
         # owner-elected seat whose holder no longer owns a home here.

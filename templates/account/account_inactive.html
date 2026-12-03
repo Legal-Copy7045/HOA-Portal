@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% load portal signin %}
+{% block title %}Can't sign in · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {% signin_contact as contact %}
+  {# D-SUSPEND: shown only after a passkey sign-in to a login that is switched off; kept neutral. #}
+  <h1>This login can't be used right now</h1>
+  <p>Please contact the board{% if contact %}: {{ contact }}{% endif %}.</p>
+  <p><a href="{% url 'signin_help' %}">Can't sign in?</a></p>
+{% endblock %}

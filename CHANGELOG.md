@@ -6,6 +6,29 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.65.0 (unreleased)
+
+Added
+- Suspend and remove a login (D-SUSPEND, owner 2026-12-03). On a person's page the board has a
+  Login card with Suspend login, Lift suspension and Remove login; a new Suspended logins page
+  (from People, and from System status for the sysadmin) lists suspended logins, removals waiting and removed logins.
+  Suspending signs the login out everywhere at once and blocks sign-in until a board member lifts
+  it; the sign-in page answers as for a wrong password and never says why. A board or staff
+  login's suspension (board seat or office, manager, ARC reviewer, auditor, sysadmin) is an
+  emergency one: one board member or the sysadmin, at once, every board member and sysadmin and
+  the person emailed straight away, and it lifts by itself after 24 hours unless a second board
+  member confirms it. The sysadmin suspends board and staff logins only. Removing a login for
+  good needs a second board member (at every security level; alone only in initial setup mode)
+  and lapses after 7 days; the person's record, homes and history stay. Every step asks for a
+  fresh passkey or app check; nobody acts on their own login or household, and a lasting step
+  that would leave fewer than two board members able to approve things is refused. My items
+  asks the second board member; People shows "Switched off" for such a login. Every step is
+  recorded (append-only) and audited with ids only.
+
+Changed
+- The access review no longer names a server command for switching off a login; it points to
+  Suspend login and Suspended logins.
+
 ## 0.64.1 — 2026-12-03
 
 Action needed: in Community settings (or the setup wizard's first step), type the town, state and

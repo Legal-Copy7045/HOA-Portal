@@ -64,6 +64,17 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "person.manage": frozenset({BOARD}),
     # Merge a duplicate person record into another, and undo it (D-MERGE).
     "person.merge": frozenset({BOARD}),
+    # Suspend and remove a login (D-SUSPEND, owner 2026-12-03,
+    # accounts/suspension.py): the board and the sysadmin suspend (the
+    # sysadmin only board and staff logins); a second board member confirms
+    # an emergency suspension; the board lifts, proposes and approves a
+    # removal. The manager never decides.
+    "login.suspend": frozenset({BOARD, SYSADMIN}),
+    "login.suspend_confirm": frozenset({BOARD}),
+    "login.lift": frozenset({BOARD}),
+    "login.remove_propose": frozenset({BOARD}),
+    "login.remove_approve": frozenset({BOARD}),
+    "login.suspensions_view": frozenset({BOARD, SYSADMIN}),
     "ownership.manage": frozenset({BOARD}),
     "seat.manage": frozenset({BOARD}),
     "office.manage": frozenset({BOARD}),

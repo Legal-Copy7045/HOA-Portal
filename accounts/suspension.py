@@ -1,0 +1,910 @@
+"""Suspend and remove a login (D-SUSPEND, owner 2026-12-03).
+
+Logins are never deleted (``accounts.models.User``): "remove" switches a
+login off for good, while the Person, their homes and every record stay.
+``User.is_active`` is the one switch the sign-in and every session check
+(Django refuses an inactive login's session, and ``policy.roles_for`` gives
+it nothing); the append-only ``LoginStatusEvent`` rows say why, and the
+state shown on the pages is read from them (:func:`state_of`).
+
+The rules (owner's decisions, D-SUSPEND):
+
+* **Suspend a homeowner-side login**: one board member, with a fresh
+  passkey or app check. It signs the login out everywhere at once and blocks
+  sign-in until lifted. No automatic lift.
+* **Suspend a board or staff login** (a board seat or office, the manager,
+  an ARC reviewer, the auditor, the sysadmin): one board member or the
+  sysadmin, at once, with a fresh check, as an *emergency suspension*. It
+  lifts by itself after 24 hours unless a second board member (not the one
+  who suspended it, not the suspended person) confirms it, which makes it a
+  normal suspension. Every board member and sysadmin is emailed at once
+  (who, whom, when it lifts; never the reason), and the person too. In
+  initial setup mode the suspender may confirm alone (D112).
+* The sysadmin suspends only board and staff logins: the role has no owner
+  data (``docs/claude/authorization.md``).
+* **Lift**: a board member with a fresh check, never the suspended person or
+  their household. For a board or staff login at the High security level,
+  never the board member who suspended or confirmed it (alone in setup mode).
+* **Remove**: one board member proposes with a reason, a different board
+  member approves, both with a fresh check, at every security level
+  (``core.security_level.ALWAYS_TWO``); alone only in initial setup mode
+  (D112). A proposal lapses after 7 days.
+* Never one's own login, never someone in one's own household (own matters,
+  D65); the manager never decides.
+* **The last approvers**: nothing but an emergency suspension (which lifts
+  by itself) may leave fewer than two board members with an active login and
+  a passkey or app; confirming such a suspension and removing such a login
+  are refused.
+
+Votes and ballots already cast are untouched. Audited with ids only.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from datetime import timedelta
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Exists, OuterRef
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts.models import LoginEventKind, LoginReason, LoginStatusEvent, User
+from core import conflicts, policy
+from core.policy import SYSTEM, invalidate_roles, require, roles_for
+from core.scoping import system_access
+
+logger = logging.getLogger(__name__)
+
+SUSPEND = "login.suspend"
+CONFIRM = "login.suspend_confirm"
+LIFT = "login.lift"
+PROPOSE = "login.remove_propose"
+APPROVE = "login.remove_approve"
+VIEW = "login.suspensions_view"
+
+EMERGENCY_HOURS = 24
+PROPOSAL_DAYS = 7
+MIN_APPROVERS = 2
+AREA = "login_suspension"
+
+# Kinds that end a suspension or a proposal.
+_ENDS_SUSPENSION = (LoginEventKind.LIFTED, LoginEventKind.AUTO_LIFTED)
+_ENDS_PROPOSAL = (
+    LoginEventKind.REMOVAL_APPROVED,
+    LoginEventKind.REMOVAL_DECLINED,
+    LoginEventKind.REMOVAL_LAPSED,
+)
+
+
+class SuspensionError(ValueError):
+    """A refusal; the message is safe to show."""
+
+
+class SuspensionFreshCheckNeeded(SuspensionError):
+    """A fresh passkey or authenticator check is needed first."""
+
+
+# --- State -------------------------------------------------------------------------------
+
+
+@dataclass
+class State:
+    removed: LoginStatusEvent | None = None
+    suspension: LoginStatusEvent | None = None
+    confirmation: LoginStatusEvent | None = None
+    proposal: LoginStatusEvent | None = None
+
+    @property
+    def suspended(self) -> bool:
+        return self.suspension is not None
+
+    @property
+    def waiting_confirmation(self) -> bool:
+        """An emergency suspension nobody has confirmed yet."""
+        return bool(self.suspension and self.suspension.emergency and not self.confirmation)
+
+    @property
+    def lifts_at(self):
+        return self.suspension.expires_at if self.waiting_confirmation else None
+
+
+def _state_from(events, now=None) -> State:
+    """The state from one login's events (any order)."""
+    now = now or timezone.now()
+    rows = sorted(events, key=lambda e: (e.at, e.pk))
+    referred: dict[int, list[LoginStatusEvent]] = {}
+    for e in rows:
+        if e.refers_to_id:
+            referred.setdefault(e.refers_to_id, []).append(e)
+    state = State()
+    for e in rows:
+        follow = referred.get(e.pk, [])
+        if e.kind == LoginEventKind.REMOVAL_APPROVED and state.removed is None:
+            state.removed = e
+        elif e.kind == LoginEventKind.SUSPENDED:
+            if not any(f.kind in _ENDS_SUSPENSION for f in follow):
+                state.suspension = e
+                state.confirmation = next(
+                    (f for f in follow if f.kind == LoginEventKind.CONFIRMED), None
+                )
+        elif e.kind == LoginEventKind.REMOVAL_PROPOSED:
+            open_ = not any(f.kind in _ENDS_PROPOSAL for f in follow)
+            if open_ and e.at > now - timedelta(days=PROPOSAL_DAYS):
+                state.proposal = e
+    if state.removed is not None:
+        state.proposal = None
+    return state
+
+
+def _events(user_ids) -> list[LoginStatusEvent]:
+    with system_access("login state"):
+        return list(
+            LoginStatusEvent.objects.filter(subject_id__in=list(user_ids)).select_related(
+                "by__person"
+            )
+        )
+
+
+def state_of(user) -> State:
+    if user is None or getattr(user, "pk", None) is None:
+        return State()
+    return _state_from(_events([user.pk]))
+
+
+def states_for(user_ids) -> dict[int, State]:
+    """Each login's state, in one query (lists)."""
+    by_user: dict[int, list] = {}
+    for e in _events(set(user_ids)):
+        by_user.setdefault(e.subject_id, []).append(e)
+    return {uid: _state_from(by_user.get(uid, [])) for uid in set(user_ids)}
+
+
+def is_staff_login(user) -> bool:
+    """A login with a board seat or office, or the manager, ARC reviewer,
+    auditor or sysadmin role (what the records give it, suspended or not)."""
+    roles = policy.held_roles(user)
+    return bool(roles.groups & policy.PRIVILEGED_GROUPS or roles.offices)
+
+
+def _person(user):
+    from community.models import Person
+
+    with system_access("login suspension: the person"):
+        return Person.objects.filter(user_id=user.pk).first()
+
+
+def _by(actor):
+    return None if actor is SYSTEM else actor
+
+
+def name_of(user) -> str:
+    if user is None or user is SYSTEM:
+        return "the portal"
+    person = _person(user)
+    return person.display_name if person else "a login"
+
+
+# --- Refusals ----------------------------------------------------------------------------
+
+
+def party_refusal(actor, subject) -> str:
+    """Why ``actor`` may take no step on ``subject``'s login (their own, or
+    someone in their own household: own matters, D65), or ""."""
+    if actor is SYSTEM or actor is None:
+        return ""
+    if actor.pk == subject.pk:
+        return "This is your own login: another board member handles it."
+    person = _person(subject)
+    if person is not None:
+        if roles_for(actor).person_id == person.pk:
+            return "This is your own login: another board member handles it."
+        if conflicts.shares_a_home(actor, person):
+            return (
+                "This login belongs to someone in your own household, so another board "
+                "member handles it."
+            )
+    return ""
+
+
+def _refuse_party(actor, request, subject) -> None:
+    words = party_refusal(actor, subject)
+    if words:
+        conflicts.audit_refusal(actor, _person(subject) or subject, area=AREA, request=request)
+        raise SuspensionError(words)
+
+
+def approvers_left(subject) -> int:
+    """Board members (a current seat) other than ``subject`` whose login is
+    active, not suspended or removed, and has a passkey or app."""
+    from community.models import BoardSeat
+    from core.policy_mfa import _read_people_with_mfa
+
+    with system_access("login suspension: approvers left"):
+        rows = list(
+            BoardSeat.objects.active()
+            .filter(person__user__is_active=True)
+            .exclude(person__user_id=subject.pk)
+            .values_list("person_id", flat=True)
+            .distinct()
+        )
+    with_mfa = _read_people_with_mfa() or set()
+    return len(set(rows) & with_mfa)
+
+
+def last_approver_refusal(subject) -> str:
+    """Refuse a lasting suspension or a removal of a board member's login
+    that would leave fewer than two board members able to approve things."""
+    if policy.BOARD not in policy.held_roles(subject).groups:
+        return ""
+    if approvers_left(subject) >= MIN_APPROVERS:
+        return ""
+    return (
+        "This would leave fewer than two board members with an active login and a passkey "
+        "or app, and second approvals would stop. Only an emergency suspension (it lifts by "
+        "itself after 24 hours) is possible until another board member can sign in."
+    )
+
+
+def _require_fresh(actor, request) -> None:
+    """Every step but declining a removal asks a fresh passkey or app check
+    (D168: a sign-in power taken or given back)."""
+    if actor is SYSTEM:
+        return
+    from core import fresh_mfa
+
+    fresh_mfa.require(request, error=SuspensionFreshCheckNeeded)
+
+
+def _reason(value: str) -> str:
+    if value not in LoginReason.values:
+        raise SuspensionError("Choose a reason.")
+    return value
+
+
+def _is_board(actor) -> bool:
+    return actor is SYSTEM or roles_for(actor).has(policy.BOARD)
+
+
+def _alone_ok(actor, request) -> bool:
+    from core import setup_mode
+
+    return setup_mode.may_act_alone(actor, request)
+
+
+def _alone_refusal(words: str) -> str:
+    from core import setup_mode
+
+    return setup_mode.refusal(words)
+
+
+# --- The switch ----------------------------------------------------------------------------
+
+
+def _locked(subject_pk) -> User:
+    """The login row, locked for this transaction (the events are append-only
+    and never row-locked, ``core.locks``)."""
+    return User.objects.select_for_update().get(pk=subject_pk)
+
+
+def _switch_off(user: User) -> None:
+    """Off, and signed out everywhere at once (as the break-glass lock)."""
+    user.is_active = False
+    user.session_generation += 1
+    user.save(update_fields=["is_active", "session_generation"])
+    invalidate_roles()
+
+
+def _switch_on(user: User) -> None:
+    user.is_active = True
+    user.save(update_fields=["is_active"])
+    invalidate_roles()
+
+
+def _audit(action, *, actor, request, event, metadata, outcome="success") -> None:
+    from audit.services import record_event
+
+    record_event(
+        action,
+        actor=None if actor is SYSTEM else actor,
+        request=request,
+        target=event,
+        outcome=outcome,
+        metadata={"event_id": event.pk, "subject_id": event.subject_id, **metadata},
+    )
+
+
+# --- Emails (never the reason or the note) ---------------------------------------------------
+
+
+def _staff_emails(*, leave_out: User | None = None) -> list[str]:
+    from community.services import board_emails
+    from core.health import sysadmin_emails
+
+    emails = set(board_emails()) | set(sysadmin_emails())
+    if leave_out is not None:
+        emails.discard(leave_out.email)
+    return sorted(emails)
+
+
+def _when(at) -> str:
+    return timezone.localtime(at).strftime("%B %-d, %Y at %-I:%M %p")
+
+
+def _link() -> str:
+    return f"{settings.PORTAL_BASE_URL}{reverse('suspended_logins')}"
+
+
+def _site() -> str:
+    from core.site_name import short_name
+
+    return short_name()
+
+
+def _tell_staff(subject_line: str, body: str, *, subject: User, urgent: bool = False) -> None:
+    from comms.notify import send_now
+
+    send_now(
+        _staff_emails(leave_out=subject),
+        subject=subject_line,
+        body=f"{body}\n\n{_link()}\n\n-- \n{settings.SITE_NAME}",
+        board=True,
+        urgent=urgent,
+        area="People and roles",
+    )
+
+
+def _tell_person(subject: User, subject_line: str, body: str) -> None:
+    from comms.notify import send_now
+
+    if not subject.email:
+        return
+    send_now(
+        [subject.email],
+        subject=f"[{_site()}] {subject_line}",
+        body=f"{body}\n\n-- \n{settings.SITE_NAME}",
+    )
+
+
+def _notify_suspended(event: LoginStatusEvent, actor) -> None:
+    subject = event.subject
+    who, whom, when = name_of(actor), name_of(subject), _when(event.at)
+    if event.emergency:
+        _tell_staff(
+            "Emergency suspension of a board or staff login",
+            f"{who} suspended the login of {whom} on {when}, as an emergency. "
+            f"They are signed out everywhere and can't sign in.\n\n"
+            f"Unless a second board member confirms it, the suspension lifts by itself on "
+            f"{_when(event.expires_at)}. Confirm or lift it on Suspended logins.",
+            subject=subject,
+            urgent=True,
+        )
+    else:
+        _tell_staff(
+            "A login was suspended",
+            f"{who} suspended the login of {whom} on {when}. It stays suspended until a board "
+            "member lifts it on Suspended logins.",
+            subject=subject,
+        )
+    _tell_person(
+        subject,
+        "Your login was suspended",
+        f"Your login to the {_site()} portal was suspended on {when}, and you were signed out. "
+        "You can't sign in until the suspension is lifted.\n\n"
+        "If you don't know why, contact the board.",
+    )
+
+
+# --- Suspend, confirm, lift ----------------------------------------------------------------
+
+
+def suspend(subject: User, *, actor, reason: str, note: str = "", request=None):
+    """Suspend ``subject``'s login at once. A board or staff login's
+    suspension is an emergency one (lifts by itself after 24 hours unless
+    confirmed)."""
+    require(actor, SUSPEND, request=request)
+    _refuse_party(actor, request, subject)
+    staff = is_staff_login(subject)
+    if not staff and not _is_board(actor):
+        raise SuspensionError(
+            "A sysadmin suspends only board and staff logins; the board suspends a homeowner's."
+        )
+    reason = _reason(reason)
+    _require_fresh(actor, request)
+    with transaction.atomic():
+        user = _locked(subject.pk)
+        state = state_of(user)
+        if state.removed:
+            raise SuspensionError("This login was removed.")
+        if state.suspended:
+            raise SuspensionError("This login is already suspended.")
+        now = timezone.now()
+        event = LoginStatusEvent.objects.create(
+            subject=user,
+            kind=LoginEventKind.SUSPENDED,
+            reason=reason,
+            note=(note or "").strip()[:300],
+            emergency=staff,
+            expires_at=now + timedelta(hours=EMERGENCY_HOURS) if staff else None,
+            by=None if actor is SYSTEM else actor,
+            at=now,
+        )
+        _switch_off(user)
+        _audit(
+            "login.suspended",
+            actor=actor,
+            request=request,
+            event=event,
+            metadata={"emergency": staff, "reason": reason},
+        )
+        _notify_suspended(event, None if actor is SYSTEM else actor)
+    return event
+
+
+def _suspension(event_pk: int):
+    with system_access("login suspension"):
+        return LoginStatusEvent.objects.select_related("subject").get(
+            pk=event_pk, kind=LoginEventKind.SUSPENDED
+        )
+
+
+def confirm(event: LoginStatusEvent, *, actor, request=None):
+    """A second board member confirms an emergency suspension: it no longer
+    lifts by itself."""
+    require(actor, CONFIRM, second=True, request=request)
+    event = _suspension(event.pk)
+    subject = event.subject
+    _refuse_party(actor, request, subject)
+    alone = False
+    if actor is not SYSTEM and event.by_id == actor.pk:
+        if not _alone_ok(actor, request):
+            raise SuspensionError(
+                _alone_refusal(
+                    "A second board member, not the one who suspended it, must confirm it."
+                )
+            )
+        alone = True
+    words = last_approver_refusal(subject)
+    if words:
+        raise SuspensionError(words)
+    _require_fresh(actor, request)
+    with transaction.atomic():
+        user = _locked(subject.pk)
+        state = state_of(user)
+        if state.suspension is None or state.suspension.pk != event.pk:
+            raise SuspensionError("This suspension has already ended.")
+        if not state.waiting_confirmation:
+            raise SuspensionError("This suspension is already confirmed.")
+        if event.expires_at and event.expires_at <= timezone.now():
+            raise SuspensionError("This suspension has run out and is lifting by itself.")
+        row = LoginStatusEvent.objects.create(
+            subject=user, kind=LoginEventKind.CONFIRMED, refers_to=event, by=_by(actor), alone=alone
+        )
+        if alone:
+            from core import setup_mode
+
+            setup_mode.record_alone(actor, request, CONFIRM, row)
+        _audit(
+            "login.suspension_confirmed",
+            actor=actor,
+            request=request,
+            event=row,
+            metadata={"suspension_id": event.pk, "alone": alone},
+        )
+        _tell_staff(
+            "An emergency suspension was confirmed",
+            f"{name_of(actor)} confirmed the emergency suspension of {name_of(user)}'s login on "
+            f"{_when(row.at)}. It no longer lifts by itself; a board member lifts it when it is "
+            "safe.",
+            subject=user,
+        )
+    return row
+
+
+def lift_refusal(actor, event: LoginStatusEvent, state: State | None = None) -> str:
+    """Why ``actor`` may not lift this suspension (besides the permission
+    and own matters), or "": at the High security level a board or staff
+    login's suspension is lifted by someone who neither suspended nor
+    confirmed it."""
+    from core import security_level
+
+    if actor is SYSTEM or not security_level.is_high():
+        return ""
+    if not (event.emergency or is_staff_login(event.subject)):
+        return ""
+    state = state or state_of(event.subject)
+    deciders = {event.by_id}
+    if state.confirmation is not None:
+        deciders.add(state.confirmation.by_id)
+    if actor.pk in deciders:
+        return (
+            "At the High security level, a board member who didn't suspend or confirm it lifts "
+            "a board or staff login's suspension."
+        )
+    return ""
+
+
+def lift(event: LoginStatusEvent, *, actor, request=None):
+    """Lift a suspension: the login can sign in again."""
+    require(actor, LIFT, request=request)
+    event = _suspension(event.pk)
+    subject = event.subject
+    _refuse_party(actor, request, subject)
+    alone = False
+    words = lift_refusal(actor, event)
+    if words:
+        if not _alone_ok(actor, request):
+            raise SuspensionError(_alone_refusal(words))
+        alone = True
+    _require_fresh(actor, request)
+    with transaction.atomic():
+        user = _locked(subject.pk)
+        state = state_of(user)
+        if state.removed:
+            raise SuspensionError("This login was removed; it can't be switched back on.")
+        if state.suspension is None or state.suspension.pk != event.pk:
+            raise SuspensionError("This suspension has already ended.")
+        row = LoginStatusEvent.objects.create(
+            subject=user, kind=LoginEventKind.LIFTED, refers_to=event, by=_by(actor), alone=alone
+        )
+        if alone:
+            from core import setup_mode
+
+            setup_mode.record_alone(actor, request, LIFT, row)
+        _switch_on(user)
+        _audit(
+            "login.suspension_lifted",
+            actor=actor,
+            request=request,
+            event=row,
+            metadata={"suspension_id": event.pk, "alone": alone},
+        )
+        _tell_staff(
+            "A login's suspension was lifted",
+            f"{name_of(actor)} lifted the suspension of {name_of(user)}'s login on "
+            f"{_when(row.at)}. They can sign in again.",
+            subject=user,
+        )
+        _tell_person(
+            user,
+            "Your login works again",
+            f"The suspension of your login to the {_site()} portal was lifted on "
+            f"{_when(row.at)}. You can sign in again as before.",
+        )
+    return row
+
+
+# --- Remove (two people) ---------------------------------------------------------------------
+
+
+def propose_removal(subject: User, *, actor, reason: str, note: str = "", request=None):
+    """One board member proposes removing a login for good; a different
+    board member approves."""
+    require(actor, PROPOSE, request=request)
+    _refuse_party(actor, request, subject)
+    reason = _reason(reason)
+    words = last_approver_refusal(subject)
+    if words:
+        raise SuspensionError(words)
+    _require_fresh(actor, request)
+    with transaction.atomic():
+        user = _locked(subject.pk)
+        state = state_of(user)
+        if state.removed:
+            raise SuspensionError("This login was removed already.")
+        if state.proposal:
+            raise SuspensionError("A removal of this login is already waiting for approval.")
+        row = LoginStatusEvent.objects.create(
+            subject=user,
+            kind=LoginEventKind.REMOVAL_PROPOSED,
+            reason=reason,
+            note=(note or "").strip()[:300],
+            by=_by(actor),
+        )
+        _audit(
+            "login.removal_proposed",
+            actor=actor,
+            request=request,
+            event=row,
+            metadata={"reason": reason},
+        )
+        _tell_staff(
+            "Removing a login was proposed",
+            f"{name_of(actor)} proposed removing the login of {name_of(user)} for good. A "
+            f"different board member approves or declines it within {PROPOSAL_DAYS} days on "
+            "Suspended logins.",
+            subject=user,
+        )
+    return row
+
+
+def _proposal(event_pk: int):
+    with system_access("login removal proposal"):
+        return LoginStatusEvent.objects.select_related("subject").get(
+            pk=event_pk, kind=LoginEventKind.REMOVAL_PROPOSED
+        )
+
+
+def decide_removal(proposal: LoginStatusEvent, *, decision: str, actor, request=None):
+    """approve (a board member other than the proposer; alone only in
+    initial setup mode) or decline (any board member, the proposer included)."""
+    if decision not in ("approve", "decline"):
+        raise SuspensionError("Choose approve or decline.")
+    approve = decision == "approve"
+    require(actor, APPROVE if approve else PROPOSE, second=approve or None, request=request)
+    proposal = _proposal(proposal.pk)
+    subject = proposal.subject
+    _refuse_party(actor, request, subject)
+    alone = False
+    if approve:
+        if actor is not SYSTEM and proposal.by_id == actor.pk:
+            if not _alone_ok(actor, request):
+                raise SuspensionError(
+                    _alone_refusal("A different board member must approve your proposal.")
+                )
+            alone = True
+        words = last_approver_refusal(subject)
+        if words:
+            raise SuspensionError(words)
+        _require_fresh(actor, request)
+    with transaction.atomic():
+        user = _locked(subject.pk)
+        state = state_of(user)
+        if state.proposal is None or state.proposal.pk != proposal.pk:
+            raise SuspensionError("This proposal was decided already or has lapsed.")
+        kind = LoginEventKind.REMOVAL_APPROVED if approve else LoginEventKind.REMOVAL_DECLINED
+        row = LoginStatusEvent.objects.create(
+            subject=user, kind=kind, refers_to=proposal, by=_by(actor), alone=alone
+        )
+        if alone:
+            from core import setup_mode
+
+            setup_mode.record_alone(actor, request, APPROVE, row)
+        if approve:
+            _switch_off(user)
+        _audit(
+            "login.removal_decided",
+            actor=actor,
+            request=request,
+            event=row,
+            metadata={
+                "proposal_id": proposal.pk,
+                "decision": "approved" if approve else "declined",
+                "alone": alone,
+            },
+        )
+        if approve:
+            _tell_staff(
+                "A login was removed",
+                f"{name_of(actor)} approved removing the login of {name_of(user)} on "
+                f"{_when(row.at)}. It can't sign in again; their record and history stay.",
+                subject=user,
+            )
+            _tell_person(
+                user,
+                "Your login was removed",
+                f"Your login to the {_site()} portal was switched off for good on "
+                f"{_when(row.at)}. Your records with the association stay as they are.\n\n"
+                "If you don't know why, contact the board.",
+            )
+    return row
+
+
+# --- The worker ----------------------------------------------------------------------------
+
+
+def _open_q(kinds):
+    return ~Exists(
+        LoginStatusEvent.objects.unscoped("login: ended").filter(
+            refers_to=OuterRef("pk"), kind__in=kinds
+        )
+    )
+
+
+def auto_lift_expired(now=None) -> int:
+    """Lift every emergency suspension nobody confirmed within 24 hours
+    (the worker, every 5 minutes). Returns how many."""
+    now = now or timezone.now()
+    with system_access("login: expired emergency suspensions"):
+        due = list(
+            LoginStatusEvent.objects.filter(
+                kind=LoginEventKind.SUSPENDED, emergency=True, expires_at__lte=now
+            )
+            .filter(_open_q([*_ENDS_SUSPENSION, LoginEventKind.CONFIRMED]))
+            .values_list("pk", "subject_id")
+        )
+    done = 0
+    for pk, subject_id in due:
+        with transaction.atomic(), system_access("login: automatic lift"):
+            user = _locked(subject_id)
+            state = state_of(user)
+            if (
+                state.suspension is None
+                or state.suspension.pk != pk
+                or not (state.waiting_confirmation)
+            ):
+                continue
+            row = LoginStatusEvent.objects.create(
+                subject=user, kind=LoginEventKind.AUTO_LIFTED, refers_to_id=pk, by=None
+            )
+            if not state.removed:
+                _switch_on(user)
+            _audit(
+                "login.suspension_auto_lifted",
+                actor=SYSTEM,
+                request=None,
+                event=row,
+                metadata={"suspension_id": pk},
+            )
+            _tell_staff(
+                "An emergency suspension lifted by itself",
+                f"Nobody confirmed the emergency suspension of {name_of(user)}'s login within "
+                f"{EMERGENCY_HOURS} hours, so it lifted by itself on {_when(row.at)}. They can "
+                "sign in again.",
+                subject=user,
+            )
+            _tell_person(
+                user,
+                "Your login works again",
+                f"The suspension of your login to the {_site()} portal ended on "
+                f"{_when(row.at)}. You can sign in again as before.",
+            )
+            done += 1
+    return done
+
+
+def lapse_proposals(now=None) -> int:
+    """Record the lapse of every removal proposal older than 7 days."""
+    now = now or timezone.now()
+    with system_access("login: lapsed removal proposals"):
+        due = list(
+            LoginStatusEvent.objects.filter(
+                kind=LoginEventKind.REMOVAL_PROPOSED,
+                at__lte=now - timedelta(days=PROPOSAL_DAYS),
+            )
+            .filter(_open_q(_ENDS_PROPOSAL))
+            .values_list("pk", "subject_id")
+        )
+    done = 0
+    for pk, subject_id in due:
+        with transaction.atomic(), system_access("login: lapse"):
+            _locked(subject_id)
+            if LoginStatusEvent.objects.filter(refers_to_id=pk, kind__in=_ENDS_PROPOSAL).exists():
+                continue
+            row = LoginStatusEvent.objects.create(
+                subject_id=subject_id, kind=LoginEventKind.REMOVAL_LAPSED, refers_to_id=pk
+            )
+            _audit(
+                "login.removal_lapsed",
+                actor=SYSTEM,
+                request=None,
+                event=row,
+                metadata={"proposal_id": pk},
+            )
+            done += 1
+    return done
+
+
+# --- For pages -------------------------------------------------------------------------------
+
+
+def staff_logins() -> list[tuple[User, str]]:
+    """Board and staff logins (with names), for the sysadmin's form: the
+    sysadmin sees no homeowner-side login."""
+    from community.models import BoardSeat, OfficeHolding, Person, RoleAssignment
+
+    with system_access("login suspension: staff logins"):
+        ids = set(BoardSeat.objects.active().values_list("person_id", flat=True))
+        ids |= set(OfficeHolding.objects.active().values_list("person_id", flat=True))
+        ids |= set(
+            RoleAssignment.objects.active()
+            .filter(role__in=list(policy.PRIVILEGED_GROUPS))
+            .values_list("person_id", flat=True)
+        )
+        people = list(
+            Person.objects.filter(pk__in=ids, user__isnull=False)
+            .select_related("user")
+            .order_by("display_name")
+        )
+    return [(p.user, p.display_name) for p in people]
+
+
+def staff_login(user_pk: int) -> User | None:
+    for user, _name in staff_logins():
+        if user.pk == user_pk:
+            return user
+    return None
+
+
+@dataclass
+class Row:
+    user: User
+    name: str
+    person_id: int | None
+    state: State
+    # Filled by the page for the viewer.
+    can_lift: bool = False
+    lift_refusal: str = ""
+
+
+def listing(viewer) -> dict:
+    """Suspended logins, removals waiting and removed logins the viewer may
+    see: the board everything, a sysadmin only board and staff logins."""
+    from community.models import Person
+
+    with system_access("suspended logins"):
+        subject_ids = set(LoginStatusEvent.objects.values_list("subject_id", flat=True))
+    if not policy.roles_for(viewer).has(policy.BOARD):
+        subject_ids &= {u.pk for u, _ in staff_logins()}
+    states = states_for(subject_ids)
+    with system_access("suspended logins: names"):
+        people = {p.user_id: p for p in Person.objects.filter(user_id__in=subject_ids)}
+        users = {u.pk: u for u in User.objects.filter(pk__in=subject_ids)}
+    rows = [
+        Row(
+            users[uid],
+            getattr(people.get(uid), "display_name", "a login"),
+            getattr(people.get(uid), "pk", None),
+            st,
+        )
+        for uid, st in states.items()
+        if uid in users
+    ]
+    rows.sort(key=lambda r: r.name.lower())
+    return {
+        "suspended": [r for r in rows if r.state.suspended and not r.state.removed],
+        "removals": [r for r in rows if r.state.proposal is not None],
+        "removed": [r for r in rows if r.state.removed is not None],
+    }
+
+
+def waiting_for(user) -> list[tuple[str, LoginStatusEvent, str]]:
+    """Second-person steps waiting for this board member (My items):
+    ("confirm", suspension, name) and ("approve", proposal, name). Never
+    their own step, their own login or their household's."""
+    if not getattr(user, "is_authenticated", False) or not roles_for(user).has(policy.BOARD):
+        return []
+    can_confirm = policy.can(user, CONFIRM, second=True)
+    can_approve = policy.can(user, APPROVE, second=True)
+    if not (can_confirm or can_approve):
+        return []
+    with system_access("login steps waiting"):
+        candidates = list(
+            LoginStatusEvent.objects.filter(
+                kind__in=[LoginEventKind.SUSPENDED, LoginEventKind.REMOVAL_PROPOSED]
+            )
+            .exclude(by=user)
+            .exclude(subject=user)
+            .filter(_open_q([*_ENDS_SUSPENSION, LoginEventKind.CONFIRMED, *_ENDS_PROPOSAL]))
+            .values_list("subject_id", flat=True)
+        )
+    if not candidates:
+        return []
+    out = []
+    names = {}
+    for uid, st in states_for(candidates).items():
+        if st.removed:
+            continue
+        subject = None
+        if can_confirm and st.waiting_confirmation and st.suspension.by_id != user.pk:
+            subject = st.suspension.subject
+            if not party_refusal(user, subject):
+                names[uid] = names.get(uid) or name_of(subject)
+                out.append(("confirm", st.suspension, names[uid]))
+        if can_approve and st.proposal is not None and st.proposal.by_id != user.pk:
+            subject = st.proposal.subject
+            if not party_refusal(user, subject):
+                names[uid] = names.get(uid) or name_of(subject)
+                out.append(("approve", st.proposal, names[uid]))
+    return out
+
+
+def counts(user) -> dict:
+    """For dashboards: how many logins are suspended, and how many steps
+    wait for this board member."""
+    if not policy.can(user, VIEW):
+        return {}
+    data = listing(user)
+    return {"suspended": len(data["suspended"]), "waiting": len(waiting_for(user))}
