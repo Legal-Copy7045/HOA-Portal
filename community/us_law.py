@@ -445,5 +445,13 @@ NO_SPECIFIC_LAW: dict[str, str] = {
 }
 
 
+# Steps split out of a longer one (0.69.0) show the same law notes.
+SAME_LAW = {
+    "reimbursements": "money_extra",
+    "projects_claims": "finance_options",
+    "governance_records": "governance",
+}
+
+
 def for_step(step_key: str) -> list[LawNote]:
-    return STEP_LAW.get(step_key, [])
+    return STEP_LAW.get(SAME_LAW.get(step_key, step_key), STEP_LAW.get(step_key, []))

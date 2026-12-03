@@ -34,22 +34,27 @@ pytestmark = pytest.mark.django_db
 # The order a person setting up a new association goes through. Changing it
 # is a decision: change this list with it (docs/claude/ui-navigation.md).
 ORDER = [
+    # Before opening (0.69.0): what the portal needs to send letters, take
+    # payments and sign people in.
     "community",
-    "documents",
-    "branding",
-    "features",
     "server",
     "people",
     "security",
-    "signin",
     "charge",
+    "payments",
+    # Optional, later.
+    "documents",
+    "branding",
+    "features",
+    "signin",
     "late_fees",
     "collections",
-    "payments",
     "notices",
     "money_extra",
+    "reimbursements",
     "surplus",
     "finance_options",
+    "projects_claims",
     "books",
     "history",
     "anomalies",
@@ -59,6 +64,7 @@ ORDER = [
     "common_areas",
     "requests",
     "governance",
+    "governance_records",
     "vendor_reviews",
     "records",
     "privacy",

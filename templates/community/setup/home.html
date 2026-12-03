@@ -15,23 +15,25 @@
 
   <section class="card setup-card" id="setup" aria-labelledby="setup-h"><h2 id="setup-h">Community setup{% if setup_count %} <span class="badge-count" data-testid="tile-count">{{ setup_count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</h2>
     {% if not run %}
-      <p>Setup has not been run yet. {{ left }} step{{ left|pluralize }} to go, then step {{ steps|length }}, the review of every decision.</p>
+      <p>Setup has not been run yet. It has two parts: <strong>Before opening</strong> ({{ progress.before.total }} steps: what the portal needs to send letters, take payments and sign people in) and <strong>Optional, later</strong> ({{ progress.later.total }} steps that can wait), then a review of every decision.</p>
       <form method="post" action="{% url 'setup_start' %}">{% csrf_token %}<div class="form-actions"><button type="submit">Start from scratch</button>{% if import_offered %}<a class="btn secondary" href="{% url 'setup_import' %}" data-testid="setup-import">Start from an exported configuration</a>{% endif %}</div></form>
     {% elif finished %}
       <p><span class="status tone-success">Finished</span> Setup run {{ run }} was finished {{ last.at|short_date }}.</p>
       <p class="small muted">Running it again starts run {{ run|add:1 }}: every step shows the current values, and anything changed since run {{ run }} is marked.</p>
       <form method="post" action="{% url 'setup_start' %}">{% csrf_token %}<div class="form-actions"><button type="submit">Run setup again</button><a class="btn secondary" href="{% url 'setup_step' 'review' %}">See the review</a></div></form>
     {% else %}
-      <p><span class="status tone-warning">In progress</span> Setup run {{ run }}: {{ left }} step{{ left|pluralize }} left.</p>
+      <p><span class="status tone-warning">In progress</span> Setup run {{ run }}. {{ progress.text }}</p>
       <div class="form-actions"><a class="btn" href="{{ resume_url }}">Continue</a><a class="btn secondary" href="{% url 'setup_step' 'review' %}">Review and finish</a>{% if import_offered %}<a class="btn secondary" href="{% url 'setup_import' %}" data-testid="setup-import">Start from an exported configuration</a>{% endif %}</div>
     {% endif %}
     {# WD-019: the step that is next, then every step folded under "See all steps". #}
     {% if next_step %}<p data-testid="setup-next-step">Next step: <a href="{{ next_step.url }}">{{ next_step.number }}. {{ next_step.step.title }}</a></p>{% endif %}
-    <details class="setup-all-steps" data-testid="setup-all-steps"><summary>See all {{ steps|length }} steps</summary>
-    <ol class="list setup-steps">{% for s in steps %}<li>
+    <details class="setup-all-steps" data-testid="setup-all-steps"><summary>See all steps by part</summary>
+    {% for part in parts %}<h3 class="small setup-part-title">{{ part.title }} <span class="muted">({% if run and not finished %}{{ part.count.done }} of {{ part.count.total }} done{% else %}{{ part.count.total }} steps{% endif %})</span></h3>
+    <ol class="list setup-steps">{% for s in part.steps %}<li>
       <div class="grow"><a class="title" href="{{ s.url }}">{{ s.number }}. {{ s.step.title }}</a></div>
       {% if s.state == "completed" %}<span class="status tone-success">Done</span>{% elif s.state == "skipped" %}<span class="status tone-warning">Skipped</span>{% elif run and not finished %}<span class="status tone-neutral">Not yet</span>{% endif %}
-    </li>{% endfor %}</ol>
+    </li>{% endfor %}</ol>{% endfor %}
+    <p class="small"><a href="{% url 'setup_step' 'review' %}">Review of every decision</a> (the last step)</p>
     </details>
   </section>
 

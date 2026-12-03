@@ -2,15 +2,15 @@
 {% load portal %}
 {% block title %}Setup: {{ title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / <a href="{% url 'settings_hub' %}#setup">Community setup</a> / {% if active %}Step {{ number }} of {{ total }}{% else %}Switched off{% endif %}</div>
+  <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / <a href="{% url 'settings_hub' %}#setup">Community setup</a> / {% if active %}{{ part_title }}: step {{ number }} of {{ total }}{% else %}Switched off{% endif %}</div>
   <div class="setup-progress">
-    <p class="small muted" id="setup-progress-label">{% if active %}Step {{ number }} of {{ total }}{% else %}Not part of setup while switched off{% endif %}{% if run %} · setup run {{ run }}{% endif %}{% if state == "completed" %} · <span class="status tone-success">Done</span>{% elif state == "skipped" %} · <span class="status tone-warning">Skipped</span>{% endif %}</p>
+    <p class="small muted" id="setup-progress-label">{% if active %}<strong>{{ part_title }}</strong> · Step {{ number }} of {{ total }}{% else %}Not part of setup while switched off{% endif %}{% if run %} · setup run {{ run }}{% endif %}{% if state == "completed" %} · <span class="status tone-success">Done</span>{% elif state == "skipped" %} · <span class="status tone-warning">Skipped</span>{% endif %}</p>
     <progress max="{{ total }}" value="{{ number }}" aria-labelledby="setup-progress-label">Step {{ number }} of {{ total }}</progress>
   </div>
-  <div class="page-head"><div><h1>Setup: {{ title }}</h1><p class="subtitle">{{ intro }}</p></div></div>
+  <div class="page-head"><div><h1>Setup: {{ title }}</h1><p class="subtitle">{{ intro }}</p>{% if skip_note %}<p class="small" data-testid="setup-skip-note"><strong>{% if part == "before" %}Needed before owners are invited.{% else %}Optional.{% endif %} If you skip it:</strong> {{ skip_note }}</p>{% endif %}</div></div>
   {# Owner 2026-12-02: every step by name, the current one marked; a switched-off feature's step is not listed. #}
-  <nav class="setup-steps" aria-label="Setup steps" data-testid="setup-step-list"><details><summary class="small">All steps ({{ total }})</summary>
-    <ol>{% for item in step_list %}<li{% if item.current %} aria-current="step"{% endif %}><a href="{{ item.url }}">{{ item.title }}</a>{% if item.state == "completed" %} <span class="status tone-success">Done</span>{% elif item.state == "skipped" %} <span class="status tone-warning">Skipped</span>{% endif %}</li>{% endfor %}</ol>
+  <nav class="setup-steps" aria-label="Setup steps" data-testid="setup-step-list"><details><summary class="small">All steps: {{ progress.text }}</summary>
+    <ol>{% for item in step_list %}{% ifchanged item.part %}{% if not forloop.first %}</ol>{% endif %}<p class="small setup-part"><strong>{{ item.part_title }}</strong></p><ol>{% endifchanged %}<li{% if item.current %} aria-current="step"{% endif %}><a href="{{ item.url }}">{{ item.title }}</a>{% if item.state == "completed" %} <span class="status tone-success">Done</span>{% elif item.state == "skipped" %} <span class="status tone-warning">Skipped</span>{% endif %}</li>{% endfor %}</ol>
   </details></nav>
   {% if not active %}<div class="alert info" role="status" data-testid="setup-step-off">{% icon "info" %}<span>{{ off_features|join:" and " }} {% if off_features|length > 1 %}are{% else %}is{% endif %} switched off, so this step is not part of setup. Switch it on below or on the <a href="{% url 'setup_step' 'features' %}">Features step</a> to set it up.</span></div>{% endif %}
 
@@ -54,6 +54,7 @@
       </section>
     {% endif %}
 
+    {% if rule_groups and step.key == "charge" %}<div class="alert info" role="note" data-testid="setup-citation-explained">{% icon "info" %}<span><strong>What is a citation?</strong> The place the rule comes from: an article and section of your Declaration or Bylaws, a board resolution, or a law (for example, "Declaration Article 5, Section 2"). It lets anyone check the rule later. Working choices such as reminder timing need none.</span></div>{% endif %}
     {% if rule_groups %}<p class="small muted">Each setting shows where it usually comes from, what Pennsylvania law says and an example. Leave a value empty to keep the default shown in gray. Money is entered in dollars.</p>{% endif %}
     {% for group in rule_groups %}
       {# WT-022: one summary line per group (name, current values, Change); a group with a problem starts open. Folded fields are still in the form. #}
@@ -167,6 +168,8 @@
     {% endif %}
     {% if step.kind == "server" %}
       <section class="card setup-group"><h2>Where the server stands</h2>
+        <p data-testid="setup-email-line">Outgoing email: <span class="status tone-{% if server.email_ok %}success{% else %}danger{% endif %}">{% if server.email_ok %}OK{% else %}Problem{% endif %}</span> {{ server.email_detail }}.</p>
+        <details class="setup-fold" data-testid="setup-server-details"><summary class="small">Every server check: install, firewall, backups, keys, storage (for the sysadmin)</summary>
         <ul class="list">
           <li data-testid="setup-install"><div class="grow"><div class="title">Server install</div><div class="small muted">Installed by the one-time install command, which asked only for the Cloudflare tunnel token. Everything after that is done here: a new tunnel token, the server's secret keys and the database passwords are changed from Server tasks{% if server.channels and server.channels.install_needed %}; <strong>the server is not answering now</strong>: see System status, Repair{% endif %}.</div></div><span class="status tone-success">Installed</span></li>
           <li><div class="grow"><div class="title">Outgoing email</div><div class="small muted">{{ server.email_detail }}.{% if server.test_email %} Last test email {{ server.test_email.occurred_at|short_date }}: {% if server.test_email_ok %}sent{% else %}failed{% endif %}.{% else %} No test email sent yet: a sysadmin sends one from Server tasks.{% endif %}{% if server.email_redirect %} All email is redirected to a test inbox.{% endif %}</div></div><span class="status tone-{% if server.email_ok %}success{% else %}danger{% endif %}">{% if server.email_ok %}OK{% else %}Problem{% endif %}</span></li>
@@ -190,6 +193,7 @@
         <li data-testid="setup-dr-test"><div class="grow"><div class="title">Disaster recovery test</div><div class="small muted">{% if server.dr_test %}{% if server.dr_test.enabled %}On: {{ server.dr_test.schedule }}{% if server.dr_test.next %} (next {{ server.dr_test.next|date:"M j, Y g:i A" }}){% endif %}. The newest off-site backup is restored with the read-only key into a throwaway copy, checked and timed against the {{ server.dr_test.target_hours }}-hour target; the sysadmins and the board get the result.{% else %}Off: the board switched the quarterly test off (Server warnings step). A sysadmin can still run one from Server tasks.{% endif %} {% if server.dr_test.last %}Last test {{ server.dr_test.last.recorded_at|short_date }}: {{ server.dr_test.last.get_outcome_display|lower }}.{% else %}No test yet.{% endif %}{% if server.dr_test.problem %} {{ server.dr_test.problem }}{% endif %}{% endif %}</div></div><span class="status tone-{% if server.dr_test.last.outcome == 'passed' %}success{% elif server.dr_test.enabled %}warning{% else %}neutral{% endif %}">{% if server.dr_test.enabled %}On{% else %}Off{% endif %}</span></li>
         <li data-testid="setup-recovery-kit-line"><div class="grow"><div class="title">Recovery kit</div><div class="small muted">{% if server.kit.state == "current" %}Saved on {{ server.kit.kit.downloaded_at|short_date }}.{% elif server.kit.state == "stale" %}Out of date: {% if server.kit.key_changed %}{{ server.kit.key_changed }} changed{% else %}a server key changed{% endif %} since it was saved; a sysadmin saves a new one (Server tasks, Recovery kit).{% else %}Not saved yet: the last step of this wizard, or Server tasks, Recovery kit.{% endif %}</div></div><span class="status tone-{% if server.kit.state == 'current' %}success{% else %}warning{% endif %}">{% if server.kit.state == "current" %}Saved{% else %}Not saved{% endif %}</span></li>
         </ul>
+        </details>
         <p class="small muted">Service keys are entered by a sysadmin on System status, Keys and connections; the server's own secrets are changed from Server tasks, where the server makes each new value itself.</p>
         <ul class="setup-links"><li><a href="{% url 'server_tasks' %}">Server tasks</a></li></ul>
       </section>
@@ -199,7 +203,7 @@
 
     {# Save comes first so the Enter key saves; CSS shows it last. #}
     <div class="setup-actions">
-      <button type="submit" name="action" value="save" class="setup-save">Save and continue</button>
+      <button type="submit" name="action" value="save" class="setup-save">Save and next</button>
       <a class="btn secondary" href="{{ prev_url }}">Back</a>
       <button type="submit" name="action" value="skip" class="secondary" formnovalidate>Skip for now</button>
     </div>

@@ -30,6 +30,10 @@ from core import policy
 
 PERMISSION = "community.manage_rules"
 
+# The two parts of setup (owner 2026-12-03). One count per part, everywhere.
+BEFORE, LATER = "before", "later"
+PART_TITLES = {BEFORE: "Before opening", LATER: "Optional, later"}
+
 PROFILE, DOCUMENTS, BRANDING, RULES, FEATURES, PEOPLE, SERVER, REVIEW, SECURITY = (
     "profile",
     "documents",
@@ -65,6 +69,11 @@ class Step:
     # needed to finish setup or to end initial setup mode.
     optional: bool = False
     catch_all: bool = False
+    # Owner 2026-12-03 (0.69.0): "before" = must be right before owners are
+    # invited; "later" = optional, can wait. ``skip`` is the one line that
+    # says what skipping the step means.
+    part: str = "later"
+    skip: str = ""
     features: tuple[str, ...] = ()
     # (label, url name, permission) of related pages; shown when allowed.
     links: tuple[tuple[str, str, str], ...] = ()
@@ -239,14 +248,21 @@ STEPS: list[Step] = [
     # Finance gaps (D75-D78).
     Step(
         "money_extra",
-        "Special assessments, payment plans and reimbursements",
+        "Special assessments and payment plans",
         "How a special assessment is split and when the owners must vote on it, whether its "
-        "installments carry late fees; how payment plans treat late fees and missed "
-        "installments; when an expense reimbursement needs a second approval; how next "
-        "year's monthly charge is rounded when the budget is prepared, and the Declaration's "
-        "cap on a yearly increase (above it the owners vote).",
-        groups=("Special assessments", "Payment plans", "Reimbursements", "Budget preparation"),
-        features=("special_assessments", "payment_plans", "reimbursements"),
+        "installments carry late fees, and how payment plans treat late fees and missed "
+        "installments.",
+        groups=("Special assessments", "Payment plans"),
+        features=("special_assessments", "payment_plans"),
+    ),
+    Step(
+        "reimbursements",
+        "Reimbursements and the budget",
+        "When an expense reimbursement needs a second approval, how next year's monthly "
+        "charge is rounded when the budget is prepared, and the Declaration's cap on a "
+        "yearly increase (above it the owners vote).",
+        groups=("Reimbursements", "Budget preparation"),
+        features=("reimbursements",),
     ),
     Step(
         "surplus",
@@ -266,34 +282,22 @@ STEPS: list[Step] = [
     # Finance options (D80-D85): each is an optional feature with its rules.
     Step(
         "finance_options",
-        "Interest, forecast, legal, projects and claims",
-        "Interest on overdue balances (only if your Declaration allows it), the cash-flow "
-        "forecast's assumptions, whether collection costs and attorney fees can be charged "
-        "to owners, and the amounts at which a capital project, change order or insurance "
-        "settlement needs two board approvals. Also the owners' simple finance view.",
-        groups=(
-            "Interest on overdue balances",
-            "Collections legal",
-            "Cash-flow forecast",
-            "Capital projects",
-            "Insurance claims",
-        ),
-        features=(
-            "overdue_interest",
-            "cashflow_forecast",
-            "collections_legal",
-            "capital_projects",
-            "owner_finance_dashboard",
-            "insurance_claims",
-        ),
-        requires=(
-            "overdue_interest",
-            "cashflow_forecast",
-            "collections_legal",
-            "capital_projects",
-            "owner_finance_dashboard",
-            "insurance_claims",
-        ),
+        "Interest and the cash-flow forecast",
+        "Interest on overdue balances (only if your Declaration allows it) and the cash-flow "
+        "forecast's assumptions. Also the owners' simple finance view.",
+        groups=("Interest on overdue balances", "Cash-flow forecast"),
+        features=("overdue_interest", "cashflow_forecast", "owner_finance_dashboard"),
+        requires=("overdue_interest", "cashflow_forecast", "owner_finance_dashboard"),
+    ),
+    Step(
+        "projects_claims",
+        "Collection costs, projects and claims",
+        "Whether collection costs and attorney fees can be charged to owners, and the amounts "
+        "at which a capital project, change order or insurance settlement needs two board "
+        "approvals.",
+        groups=("Collections legal", "Capital projects", "Insurance claims"),
+        features=("collections_legal", "capital_projects", "insurance_claims"),
+        requires=("collections_legal", "capital_projects", "insurance_claims"),
     ),
     Step(
         "books",
@@ -427,32 +431,31 @@ STEPS: list[Step] = [
     ),
     Step(
         "governance",
-        "Meetings, voting, records and resale",
+        "Meetings and voting",
         "Meeting notice; for formal votes and elections the quorum, the passing share, the "
         "shortest voting period, whether the board may close voting early and whether owners "
         "see the turnout while voting is open; how the board decides agenda items without a "
         "meeting (unanimous, or a majority where the Bylaws allow it), how long a written "
         "consent stays open, which items need a meeting owners may attend and which topics "
-        "may be private (executive session); which yearly governance topics the portal puts on "
-        "the board agenda and how far ahead; records requests and resale certificates, and the "
-        "capital contribution a buyer pays on a sale (amount, fund, exemptions); and what the "
-        "Bylaws say each board office does (shown on Who can do what); and, when the board narrows "
-        "an action to certain offices on Board permissions, how long an item waits for them "
-        "before any board member may act.",
+        "may be private (executive session).",
         links=(("Board permissions", "board_permissions", "board_permissions.view"),),
-        groups=(
-            "Meetings",
-            "Voting",
-            "Board decisions",
-            "Governance calendar",
-            "Records",
-            "Resale",
-            "Board offices",
-        ),
+        groups=("Meetings", "Voting", "Board decisions"),
         # Catch-all only as a safety net: every group in community/rules.py
         # must be named by a step (a guard test fails otherwise).
         catch_all=True,
         features=("votes", "elections", "surveys"),
+    ),
+    Step(
+        "governance_records",
+        "Governance calendar, records and resale",
+        "Which yearly governance topics the portal puts on the board agenda and how far "
+        "ahead; records requests and resale certificates, and the capital contribution a "
+        "buyer pays on a sale (amount, fund, exemptions); what the Bylaws say each board "
+        "office does (shown on Who can do what); and, when the board narrows an action to "
+        "certain offices on Board permissions, how long an item waits for them before any "
+        "board member may act.",
+        links=(("Board permissions", "board_permissions", "board_permissions.view"),),
+        groups=("Governance calendar", "Records", "Resale", "Board offices"),
     ),
     Step(
         "vendor_reviews",
@@ -510,6 +513,68 @@ STEPS: list[Step] = [
         kind=REVIEW,
     ),
 ]
+
+# Owner 2026-12-03 (0.69.0): setup has two parts. "Before opening" is what the
+# portal needs to send letters, take payments and sign people in; everything
+# else is "Optional, later" and keeps working on its defaults. Each step says
+# in one line what skipping it means.
+BEFORE_OPENING = ("community", "server", "people", "security", "charge", "payments")
+SKIP_NOTES: dict[str, str] = {
+    "community": "Letters, statements and emails would carry no association name or address.",
+    "server": "Email would not go out, so invitations and sign-in links could not be sent.",
+    "people": "No one could be invited, and actions needing two people could not be finished.",
+    "security": "The Medium level stays, which is a safe default; raise it later.",
+    "charge": "Monthly charges would not post and statements would be empty.",
+    "payments": "Owners could not pay online; they would pay by check.",
+    "documents": "The portal proposes no settings from your documents; type each one yourself.",
+    "branding": "The default leaf logo and a plain sign-in page stay.",
+    "features": "Every feature stays at its default (on or off); change it any time.",
+    "signin": "The default recovery waits stay.",
+    "late_fees": "No late fees post by themselves; the board adds them by hand.",
+    "collections": "No collection steps or reminder dates are suggested for past-due homes.",
+    "notices": "Notices go by the default channels; no paper mail service is set up.",
+    "money_extra": "Special assessments and payment plans use default splits and late-fee rules.",
+    "reimbursements": "Reimbursements need no second approval and budgets round to defaults.",
+    "surplus": "A year's surplus has no recorded rule; the board decides each year.",
+    "finance_options": "No interest is charged on overdue balances and there is no forecast.",
+    "projects_claims": "Collection costs are not charged; projects and claims use default limits.",
+    "books": "The books close and pay bills with default limits.",
+    "history": "No figures from before the portal; trends start at today.",
+    "anomalies": "The daily financial checks use their default limits.",
+    "vendors": "Vendors are onboarded with the default form and insurance terms.",
+    "arc": "Architectural review uses the default deadlines; deemed approval is not recorded.",
+    "violations": "Violations use the default time to fix and notice before a hearing.",
+    "common_areas": "Owners cannot book common areas until you add them.",
+    "requests": "Owner requests use the default answer-time targets.",
+    "governance": "Meetings and votes use the default notice, quorum and passing share.",
+    "governance_records": "Records, resale and the board calendar use the defaults.",
+    "vendor_reviews": "Residents cannot review vendors; it stays off.",
+    "records": "Renewal reminders and document retention use the defaults.",
+    "privacy": "Former residents' contact details are kept for the default time.",
+    "monitoring": "The sysadmin keeps the default server warnings.",
+}
+
+
+def _in_parts(steps: list[Step]) -> list[Step]:
+    """Before opening first, then the optional steps, Review last; each
+    keeps its own order within its part (progress is by key, so moving a step
+    never loses its record)."""
+    from dataclasses import replace
+
+    marked = [
+        replace(
+            s,
+            part=BEFORE if s.key in BEFORE_OPENING else LATER,
+            skip=SKIP_NOTES.get(s.key, ""),
+        )
+        for s in steps
+    ]
+    work = [s for s in marked if s.kind != REVIEW]
+    review = [s for s in marked if s.kind == REVIEW]
+    return [s for s in work if s.part == BEFORE] + [s for s in work if s.part == LATER] + review
+
+
+STEPS = _in_parts(STEPS)
 BY_KEY = {s.key: s for s in STEPS}
 # Keys and connections (D93): the service keys each step depends on, shown
 # there as configured / not configured with where a sysadmin enters them
@@ -792,6 +857,51 @@ def steps_left(run: int | None) -> int:
     step of a switched-off feature is not part of setup and does not count."""
     states = step_states(run)
     return sum(1 for k in active_work_steps() if states.get(k) != "completed")
+
+
+def part_keys(part: str, states=None) -> list[str]:
+    """The steps of one part that are part of setup today (Review is neither)."""
+    return [k for k in active_keys(states) if BY_KEY[k].kind != REVIEW and BY_KEY[k].part == part]
+
+
+def part_progress(run: int | None, part: str) -> dict:
+    """The one count for a part, used by the Settings card, the dashboard
+    card and the wizard: steps done of steps in the part. A skipped step is
+    not done (it stays on the list)."""
+    done_states = step_states(run)
+    keys = part_keys(part)
+    done = sum(1 for k in keys if done_states.get(k) == "completed")
+    return {
+        "part": part,
+        "title": PART_TITLES[part],
+        "done": done,
+        "total": len(keys),
+        "left": len(keys) - done,
+    }
+
+
+def progress(run: int | None) -> dict:
+    """Both parts' counts, and the one sentence that says where setup stands."""
+    before = part_progress(run, BEFORE)
+    later = part_progress(run, LATER)
+    if before["left"]:
+        text = f"Before opening: {before['done']} of {before['total']} steps done."
+    elif later["left"]:
+        text = f"Before opening is done. Optional, later: {later['done']} of {later['total']} done."
+    else:
+        text = "Every step is done."
+    return {BEFORE: before, LATER: later, "text": text}
+
+
+def position(step_key: str) -> tuple[int, int, str]:
+    """(place, steps in the part, part) of a step: "Step 2 of 6, Before
+    opening". Review is not in a part."""
+    part = BY_KEY[step_key].part
+    keys = part_keys(part)
+    if step_key in keys:
+        return keys.index(step_key) + 1, len(keys), part
+    before = [k for k in keys if KEYS.index(k) < KEYS.index(step_key)]
+    return len(before) + 1, len(keys), part
 
 
 def needs_finishing() -> bool:
