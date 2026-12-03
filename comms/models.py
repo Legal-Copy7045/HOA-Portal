@@ -1294,8 +1294,12 @@ def _inbox_scope(queryset, roles, path: str = ""):
     from core import policy
 
     if roles.has(policy.ARC_REVIEWER):
-        key = f"{path}topic_kind" if path else "topic_kind"
-        return queryset.filter(**{key: InboxTopicKind.ARC})
+        # The ARC topic's tab only: never "Other email" (unknown senders).
+        kind_key = f"{path}topic_kind" if path else "topic_kind"
+        hold_key = f"{path}hold" if path else "hold"
+        return queryset.filter(**{kind_key: InboxTopicKind.ARC}).exclude(
+            **{hold_key: InboxHold.OTHER}
+        )
     return queryset.none()
 
 
@@ -1623,6 +1627,12 @@ class InboxPollState(models.Model):
     test_arrived_at = models.DateTimeField(null=True, blank=True)
     test_missing = models.TextField(blank=True)  # space-separated local parts
     last_board_alert_at = models.DateTimeField(null=True, blank=True)
+    # How far the reader got in the folder (UIDs), so mail it leaves in the
+    # mailbox (not addressed to the portal, blocked) is not read again; and
+    # the last junk delete already moved to the mailbox's Trash.
+    uid_validity = models.CharField(max_length=20, blank=True)
+    last_uid = models.PositiveBigIntegerField(default=0)
+    trash_through = models.PositiveBigIntegerField(default=0)
 
     def __str__(self) -> str:
         return "Association inbox status"

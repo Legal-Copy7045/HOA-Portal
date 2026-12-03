@@ -303,12 +303,19 @@ def post_from_email(
 
 
 def is_board_message(message) -> bool:
-    """Written with the board's or staff's powers. Messages from before
-    0.70.0 carry no flag: decided from the writer's roles."""
+    """Written with the board's or staff's powers. Messages without the flag
+    (before 0.70.0, or written by the inbox's receiving code): decided from
+    how they were written."""
     if message.as_board is not None:
         return bool(message.as_board)
     if message.subject_kind == "committee_topic":
         return False
+    if message.inbound_email_id:
+        # Written by the inbox (comms.inbox_receive): a reply lands as an
+        # internal note exactly when its writer has staff powers on that
+        # thread, and mail a staff member adds for someone who cannot post is
+        # an internal note under their own name.
+        return bool(message.internal)
     groups = policy.roles_for(message.author).groups
     return bool(groups & {policy.BOARD, policy.MANAGER, policy.ARC_REVIEWER})
 

@@ -11,7 +11,6 @@ every held case staying held. Fictional data only (docs/claude/inbox-spec.md).
 
 from __future__ import annotations
 
-import inspect
 import itertools
 
 import pytest
@@ -22,8 +21,7 @@ from django.utils import timezone
 from comms import inbox, threads
 from comms.models import (
     InboundEmail,
-    InboxAction,
-    InboxActionKind,
+    InboundEmailPerson,
     InboxAuth,
     InboxHold,
     InboxState,
@@ -60,52 +58,6 @@ def inbox_on(monkeypatch):
         return real(name, *args, **kwargs)
 
     monkeypatch.setattr(credentials, "get", fake)
-
-
-@pytest.fixture
-def add_to_thread_ready(monkeypatch):
-    """Part 1 builds ``add_to_thread``; until its branch is merged this
-    stands in for it with the contract's behaviour (docs/claude/inbox.md),
-    through ``threads.post_from_email``. Once part 1 is merged the real one
-    runs and these tests check it too."""
-    from comms import inbox_receive
-
-    if "NotImplementedError" not in inspect.getsource(inbox_receive.add_to_thread):
-        return
-
-    def add(
-        email, actor, *, kind=None, subject_id=None, person=None, confirmed=False, request=None
-    ):
-        if email.auth != InboxAuth.CHECKED and not confirmed:
-            raise inbox.InboxError("Not checked.")
-        kind = kind or email.subject_kind
-        subject_id = subject_id or email.subject_id
-        person = person or email.reply_code.person
-        obj = threads._model(kind).objects.unscoped("test").get(pk=subject_id)
-        try:
-            message = threads.post_from_email(
-                kind,
-                obj,
-                author=person.user,
-                body=email.text,
-                inbound_email=email,
-                added_by=None if actor is SYSTEM else actor,
-            )
-        except threads.ThreadError as exc:
-            raise inbox.InboxError(str(exc)) from exc
-        with system_access("test"):
-            InboxAction.objects.create(
-                email=email,
-                kind=InboxActionKind.CONFIRM_ADD if confirmed else InboxActionKind.ADD_TO_ITEM,
-                actor=None if actor is SYSTEM else actor,
-                state=InboxState.ON_THREAD,
-                subject_kind=kind,
-                subject_id=subject_id,
-                thread_message=message,
-            )
-        return message
-
-    monkeypatch.setattr(inbox_receive, "add_to_thread", add)
 
 
 @pytest.fixture
@@ -146,7 +98,7 @@ def _email(
     code = inbox.issue_reply_code(person, kind, subject_id)
     n = next(_seq)
     with system_access("test"):
-        return InboundEmail.objects.create(
+        email = InboundEmail.objects.create(
             dedupe=f"dedupe-{n}-{subject_id}",
             message_id=f"<m{n}@mail.example>",
             sender_address=(person.user.email if person.user_id else person.email)
@@ -164,6 +116,8 @@ def _email(
             subject_id=subject_id,
             after_closed=after_closed,
         )
+        InboundEmailPerson.objects.create(email=email, person=person)
+    return email
 
 
 def _page(client, user, req):
@@ -324,7 +278,7 @@ def test_no_reply_address_while_the_inbox_is_off(w, django_capture_on_commit_cal
     assert msg.reply_to == []
 
 
-def test_another_owners_reply_code_is_refused(w, inbox_on, add_to_thread_ready):
+def test_another_owners_reply_code_is_refused(w, inbox_on):
     """A code works only with the person it was issued to: the other owner
     cannot post on this thread, and their own code points to no thread of
     theirs here."""
@@ -349,11 +303,11 @@ def test_another_owners_reply_code_is_refused(w, inbox_on, add_to_thread_ready):
 
 
 def test_emailed_reply_is_marked_for_everyone_and_checked_for_the_board(
-    client, w, inbox_on, add_to_thread_ready, django_capture_on_commit_callbacks
+    client, w, inbox_on, django_capture_on_commit_callbacks
 ):
     email = _email(person=w["owner"].person, subject_id=w["req"].pk, text="Gate still squeaks")
     with django_capture_on_commit_callbacks(execute=True):
-        inbox.add_to_thread(email, SYSTEM)
+        inbox.add_to_thread(email, w["board"])
     owner_page = _page(client, w["owner"], w["req"])
     assert "Gate still squeaks" in owner_page and "Sent by email" in owner_page
     assert "Email checked" not in owner_page
@@ -405,7 +359,7 @@ def test_emailed_reply_audit_carries_no_text_or_address(w, inbox_on):
 # --- Held mail: "Confirm and add to the thread" -------------------------------------------
 
 
-def test_not_checked_mail_is_held_and_can_be_confirmed(client, w, inbox_on, add_to_thread_ready):
+def test_not_checked_mail_is_held_and_can_be_confirmed(client, w, inbox_on):
     email = _email(
         person=w["owner"].person,
         subject_id=w["req"].pk,
@@ -434,7 +388,7 @@ def test_not_checked_mail_is_held_and_can_be_confirmed(client, w, inbox_on, add_
     assert "not confirmed" not in owner_page and WRITER not in owner_page
 
 
-def test_owner_cannot_confirm_held_mail(client, w, inbox_on, add_to_thread_ready):
+def test_owner_cannot_confirm_held_mail(client, w, inbox_on):
     email = _email(
         person=w["owner"].person,
         subject_id=w["req"].pk,
@@ -449,7 +403,7 @@ def test_owner_cannot_confirm_held_mail(client, w, inbox_on, add_to_thread_ready
     assert inbox.current_state(email) == InboxState.INBOX
 
 
-def test_auditor_reads_but_cannot_confirm(client, w, inbox_on, add_to_thread_ready):
+def test_auditor_reads_but_cannot_confirm(client, w, inbox_on):
     auditor = make_member(roles=[Role.AUDITOR])
     email = _email(
         person=w["owner"].person,
@@ -463,9 +417,7 @@ def test_auditor_reads_but_cannot_confirm(client, w, inbox_on, add_to_thread_rea
     assert inbox.current_state(email) == InboxState.INBOX
 
 
-def test_board_member_cannot_confirm_mail_on_their_own_matter(
-    client, w, inbox_on, add_to_thread_ready
-):
+def test_board_member_cannot_confirm_mail_on_their_own_matter(client, w, inbox_on):
     from operations import services as ops
 
     member = make_member(board=True, lots=[w["lot"]])
@@ -493,7 +445,7 @@ HELD_STAYS = [
 
 
 @pytest.mark.parametrize("hold", HELD_STAYS)
-def test_every_other_held_case_stays_held(client, w, inbox_on, add_to_thread_ready, hold):
+def test_every_other_held_case_stays_held(client, w, inbox_on, hold):
     email = _email(person=w["owner"].person, subject_id=w["req"].pk, hold=hold, text="Held words")
     page = _page(client, w["board"], w["req"])
     assert "Confirm and add to the thread" not in page
@@ -561,15 +513,13 @@ def test_former_owner_reply_never_lands(w, inbox_on):
 # --- A reply after the item closed ---------------------------------------------------------
 
 
-def test_reply_after_closed_shows_again_in_my_items_until_answered(
-    client, w, inbox_on, add_to_thread_ready
-):
+def test_reply_after_closed_shows_again_in_my_items_until_answered(client, w, inbox_on):
     from core.my_items import items_for
 
     email = _email(
         person=w["owner"].person, subject_id=w["req"].pk, after_closed=True, text="Still broken"
     )
-    inbox.add_to_thread(email, SYSTEM)
+    inbox.add_to_thread(email, w["board"])
     titles = [i.title for i in items_for(w["board"])]
     assert any(t.startswith("Reply after the item closed") for t in titles)
     page = _page(client, w["owner"], w["req"])
@@ -580,7 +530,7 @@ def test_reply_after_closed_shows_again_in_my_items_until_answered(
     assert not any(i.title.startswith("Reply after the item closed") for i in items_for(w["board"]))
 
 
-def test_reply_after_closed_is_not_shown_while_the_inbox_is_off(w, add_to_thread_ready):
+def test_reply_after_closed_is_not_shown_while_the_inbox_is_off(w):
     from core.my_items import items_for
 
     email = _email(person=w["owner"].person, subject_id=w["req"].pk, after_closed=True)

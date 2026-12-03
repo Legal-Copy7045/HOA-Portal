@@ -284,6 +284,12 @@ def _email_delivery():
     return health()
 
 
+def _association_inbox():
+    from comms.inbox_reader import health
+
+    return health()
+
+
 def _bounce_mailbox():
     from comms.bounces import health
 
@@ -497,6 +503,7 @@ CHECKS = [
     ("email", "Outgoing email", _email),
     ("email_delivery", "Email delivery reports", _email_delivery),
     ("bounce_mailbox", "Bounce mailbox", _bounce_mailbox),
+    ("inbox", "Association inbox", _association_inbox),
     ("backups", "Backups", _backups),
     ("dr_test", "Disaster recovery test", _dr_test),
     ("record_chain", "Records integrity", _record_chain),

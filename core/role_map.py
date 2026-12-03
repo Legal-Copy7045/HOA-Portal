@@ -630,6 +630,8 @@ FRESH_MFA_ACTIONS = {
     "account_recovery.shorten_approve": "approving a shorter account recovery wait",
     "new_method.confirm": "confirming a passkey or app added from a phone-code session",
     "features.manage": "switching phone sign-in codes on or off",
+    "inbox.purge": "purging stored original emails older than a chosen age",
+    "inbox.purge_approve": "approving another board member's purge of original emails",
     "config.export": "exporting the community's configuration",
     "config.import": "importing a configuration into a new, empty portal",
     "board_permissions.change": "proposing or agreeing to a change of the board permissions "

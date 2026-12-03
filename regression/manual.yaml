@@ -1098,3 +1098,15 @@
   check: "On the test site, an emailed reply whose sender the receiving server could not confirm (sent through a relay that fails SPF/DKIM for the test domain, fictional sender) does not appear on the request for the owner; the board side of the request lists it under 'Emailed replies waiting in the Inbox' with 'Confirm and add to the thread'. After pressing it the reply shows to the owner as 'Sent by email' and to the board as 'Sender not confirmed by the mail server · added by <name>'."
   steps: "Test site (POC), fictional data; a demo board member; a test sender set up to fail authentication."
   last: "not done yet"
+- key: association inbox with a real test mailbox
+  check: "On the test site, with a test mailbox and fictional senders: Keys and connections (Association inbox) signs in, the test emails to board+code@ and each topic address arrive and move to Portal imported, the Association inbox check is green; a reply to a portal email from a known test address lands on its thread; a reply from another address waits in the Inbox; nothing is deleted from the mailbox."
+  steps: "Sysadmin enters the test mailbox on Keys and connections and tests it; wait 5 minutes; System status; reply to a thread email from the test owner's address and from another address; check the mailbox folders."
+  last: "not done yet (0.70.0)"
+- key: association inbox authentication results
+  check: "The test mailbox's provider adds an Authentication-Results header the portal trusts: a reply from a domain with DMARC shows 'Email checked'; a message sent with a forged From shows 'Email not checked' and waits in the Inbox."
+  steps: "Send from a fictional test account at a provider with DMARC; send a forged From through a test relay; compare the marks in the Inbox."
+  last: "not done yet (0.70.0)"
+- key: association inbox junk to Trash
+  check: "Deleting junk in Other email moves the message from Portal imported to the mailbox's Trash within 2 minutes; blocking a sender leaves their next message in the mailbox, not imported."
+  steps: "Send a fictional newsletter to board@; delete it in the Inbox; check Trash in the mail program; block the sender and send again."
+  last: "not done yet (0.70.0)"

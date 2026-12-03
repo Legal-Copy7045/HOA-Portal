@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("comms", "0023_inbox"),
+        ("comms", "0024_inbox_reader_state"),
     ]
 
     operations = [
