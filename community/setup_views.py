@@ -1110,7 +1110,8 @@ class CommunityDetailsForm(forms.ProfileForm):
         "approved plans.",
         "letterhead": "e.g. Maple Hollow Homeowners Association\nc/o Example Management\n"
         "PO Box 100, Anytown PA 17000",
-        "remit_to": "e.g. Maple Hollow HOA\nPO Box 100\nAnytown PA 17000",
+        "remit_to": "e.g. Maple Hollow HOA\nPO Box 100\nAnytown, PA 17000",
+        "home_town_line": "e.g. Anytown, PA 17000",
         "letter_contact": "e.g. accounts@example.org, (555) 010-0100",
         "letter_signature": "e.g. Maple Hollow Homeowners Association\nby Example Management, "
         "its managing agent",
@@ -1132,6 +1133,7 @@ PROFILE_FIELDS = (
     "arc_form_return_to",
     "arc_form_conditions",
     "signin_help_contact",
+    "home_town_line",
 )
 
 
@@ -1306,6 +1308,7 @@ def _review_rows(request):
                 ("letterhead", "Letterhead"),
                 ("remit_to", "Where owners mail checks"),
                 ("letter_contact", "Contact line used in letters"),
+                ("home_town_line", "Town, state and ZIP for the homes"),
                 ("signin_help_contact", "Sign-in help contact"),
                 ("short_name", "Short name"),
                 ("time_zone", "Time zone"),

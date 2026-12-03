@@ -35,7 +35,7 @@ sends may reach anyone but a tester:
      ``TEST_EMAIL_INBOX``);
   5. else it is dropped and logged by count (never an address).
 
-  The subject starts "[TEST — would have gone to <name (role)>]", the body
+  The subject starts "[TEST]" (owner 2026-12-03), the body
   opens with a banner naming every original recipient by name and role,
   attachments are kept, and Cc, Bcc, Reply-To and any recipient header are
   removed: no other address is ever handed to the relay.
@@ -71,7 +71,8 @@ logger = logging.getLogger(__name__)
 BACKEND = "comms.testmail.TestersOnlyBackend"
 MIDDLEWARE = "comms.testmail.TesterCauseMiddleware"
 MAX_TESTERS = 50
-SUBJECT_PREFIX = "[TEST — would have gone to {label}]"
+# Owner 2026-12-03: just "[TEST]"; the banner in the body names who it was for.
+SUBJECT_PREFIX = "[TEST]"
 BANNER_LINE = "TEST SYSTEM: this email was not sent to the people it was addressed to."
 # Headers that could name another recipient; never passed on.
 RECIPIENT_HEADERS = frozenset(
@@ -406,15 +407,6 @@ def labels(intended) -> list[str]:
     return out
 
 
-def short_label(names: list[str]) -> str:
-    if not names:
-        return "nobody"
-    if len(names) == 1:
-        return names[0]
-    others = len(names) - 1
-    return f"{names[0]} and {others} other{'s' if others != 1 else ''}"
-
-
 def banner_text(names: list[str], why: str) -> str:
     shown = names[:50]
     lines = [BANNER_LINE, "It would have gone to:"]
@@ -451,7 +443,7 @@ def rewrite(message, target: str, why: str):
     banner = banner_text(names, why)
     out = copy.copy(message)
     subject = _one_line(message.subject)
-    out.subject = SUBJECT_PREFIX.format(label=short_label(names)) + " " + subject
+    out.subject = f"{SUBJECT_PREFIX} {subject}"
     if getattr(message, "content_subtype", "plain") == "html":
         out.body = _with_html_banner(message.body or "", _banner_html(banner))
     else:

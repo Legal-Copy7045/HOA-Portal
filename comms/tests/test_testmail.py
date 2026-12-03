@@ -90,9 +90,8 @@ def test_a_testers_click_goes_to_their_own_inbox(test_system, people):
     assert len(mail.outbox) == 1
     message = mail.outbox[0]
     assert message.to == ["alice.tester@example.com"] and not message.cc and not message.bcc
-    assert message.subject.startswith("[TEST — would have gone to ")
-    assert message.subject.endswith("] Your request")
-    assert "Owner" in message.subject  # role label of the original recipient
+    assert message.subject == "[TEST] Your request"  # owner 2026-12-03: prefix only
+    assert "Owner" in message.body  # the banner names the original recipient's role
     assert message.body.startswith(testmail.BANNER_LINE)
     assert "you did what sent it" in message.body
     html = next(c for c, m in message.alternatives if m == "text/html")
@@ -258,7 +257,9 @@ def test_a_mass_mailing_reaches_only_allowed_addresses(test_system, people):
     for address in to[:5]:
         send_mail("One each", "B", None, [address])
     assert set(_recipients()) <= _allowed()
-    assert "and 29 others" in mail.outbox[0].subject
+    assert mail.outbox[0].subject == "[TEST] Bulk"  # owner 2026-12-03: prefix only
+    banner = mail.outbox[0].body.split("-" * 60)[0]
+    assert banner.count("\n  - ") == 30  # the banner still lists all 30 it was for
 
 
 def test_a_tampered_route_is_refused_at_the_last_check(test_system, people):

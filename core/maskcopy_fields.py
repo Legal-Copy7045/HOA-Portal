@@ -19,7 +19,8 @@ The categories (core/maskcopy.py applies them):
 * ``STREET``: a home's street address: the house number is kept, the street
   name becomes a fictional one (the 44 homes, their numbers and lots stay).
   ``ADDRESS``: a mailing address (one or more lines): a fictional address.
-  ``CITY`` / ``ZIP``: a fictional town and ZIP code.
+  ``CITY`` / ``ZIP``: a fictional town and ZIP code. ``TOWN_LINE``: a
+  "Town, ST 12345" line: a fictional one that still reads as one (0.64.1).
 * ``CONTACT``: an email address or a phone number, whichever it is.
 * ``TEXT``: free text people typed: placeholder text of about the same
   length (empty stays empty).
@@ -49,6 +50,7 @@ STREET = "street"
 ADDRESS = "address"
 CITY = "city"
 ZIP = "zip"
+TOWN_LINE = "town_line"
 CONTACT = "contact"
 TEXT = "text"
 FILE = "file"
@@ -74,6 +76,7 @@ CATEGORIES = frozenset(
         ADDRESS,
         CITY,
         ZIP,
+        TOWN_LINE,
         CONTACT,
         TEXT,
         FILE,
@@ -276,6 +279,9 @@ FIELDS: dict[str, dict[str, str]] = {
         "remit_to": TEXT,
         "letter_contact": TEXT,
         "letter_signature": TEXT,
+        # The homes' shared "Town, ST 12345" line: a fictional one that still
+        # reads as a US address, so mail tests work on the test box (EXP-001).
+        "home_town_line": TOWN_LINE,
         "resale_restraints": TEXT,
         "resale_other_fees": TEXT,
         "resale_capital_expenditures": TEXT,

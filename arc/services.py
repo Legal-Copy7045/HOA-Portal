@@ -1626,7 +1626,9 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
 
         address, _source = postal_address(applicant, lot)
     else:
-        address = lot.street_address or ""
+        from community.services import home_mailing_address
+
+        address = home_mailing_address(lot)
     # House style (0.58.0): the applicant at the envelope window.
     body = pdf.letter_opening(
         recipient=[

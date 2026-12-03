@@ -1,0 +1,11 @@
+# The homes' town, state and ZIP line, 0.64.1.
+# `match` runs over "<stage>:<check>".
+- feature: "The homes' town line: a one-line home street gets the board's \"Town, ST 12345\" line wherever a letter is mailed to the home (postal address, letter recipients, IMb routing); owners' own addresses and the former-owner rule unchanged; screens keep the street alone"
+  since: "0.64.1"
+  match: ["^unit:community/tests/test_home_town_line.py::test_a_street_only_home", "^unit:community/tests/test_home_town_line.py::test_a_home_address_that_already", "^unit:community/tests/test_home_town_line.py::test_an_owners_own_address", "^unit:community/tests/test_home_town_line.py::test_a_former_owner", "^unit:community/tests/test_home_town_line.py::test_letters_to_the_home", "^unit:community/tests/test_home_town_line.py::test_the_imb_routing"]
+- feature: "The homes' town line is set in Community settings and the setup wizard's community step (shown on the review): checked as \"City, ST 12345\" or blank, only by those who edit community settings (owners, manager, auditor refused), audited without the address"
+  since: "0.64.1"
+  match: ["^unit:community/tests/test_home_town_line.py::test_the_form_", "^unit:community/tests/test_home_town_line.py::test_blank_is_allowed", "^unit:community/tests/test_home_town_line.py::test_the_service_refuses", "^unit:community/tests/test_home_town_line.py::test_only_those_who", "^unit:community/tests/test_home_town_line.py::test_community_settings_", "^unit:community/tests/test_home_town_line.py::test_the_wizard_community_step", "^unit:community/tests/test_setup_wizard_guard.py::"]
+- feature: "Print and mail plan reads a street-only home once the town line is set; otherwise it says to add the town, state and ZIP for the homes in Community settings, and an owner's unreadable address points to the owner's page"
+  since: "0.64.1"
+  match: ["^unit:comms/tests/test_print_mail_town_line.py::"]

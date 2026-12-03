@@ -6,6 +6,31 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.64.1 — 2026-12-03
+
+Action needed: in Community settings (or the setup wizard's first step), type the town, state and
+ZIP the homes share, e.g. "Anytown, PA 17000", before mailing letters to homes through a
+print-and-mail service.
+
+Fixed
+- Letters mailed to a home through PostGrid, DocuPost or Click2Mail were refused for every home
+  ("does not read as a US address"): a home's address is only its street. A new setting, "Town,
+  state and ZIP for the homes", in Community settings and the setup wizard is added under the
+  street on letters, envelopes and the mail barcode. Screens still show the street alone; an
+  owner's own mailing address is used as before, and a former owner is still never mailed at the
+  home they left. Only the board changes it; the change is recorded.
+- When a home's address still cannot be read, Print and mail now says to add the town line in
+  Community settings (there was no "home's page" to fix it on); for an owner's own address it
+  points to the owner's page.
+- Demo data: both demo communities set the homes' town line (Exampletown, PA 00000).
+- A home address kept on one line with its town ("12 Example Ct, Anytown, PA 17000", as some
+  register imports keep it) is now split into street and town for mailing.
+- The test server's anonymized copy gives the homes' town line a fictional town and ZIP.
+
+Changed
+- Test-system emails: the subject now just starts "[TEST]"; the banner at the top still says who
+  the email was meant for.
+
 ## 0.64.0 — 2026-12-02
 
 Action needed: none. Board members see the new "Welcome back" dashboard; owners see the new home

@@ -532,6 +532,13 @@ class CommunityProfile(models.Model):
     letter_signature = models.TextField(
         blank=True, help_text="Signature block on letters, e.g. association, by its agent."
     )
+    # The town, state and ZIP every home shares (0.64.1): a home's street
+    # address is one line, so letters mailed to the home add this line.
+    home_town_line = models.CharField(
+        max_length=80,
+        blank=True,
+        help_text='Town, state and ZIP shared by every home, e.g. "Anytown, PA 17000".',
+    )
     # Resale certificate facts that are the same for every lot (Milestone 4).
     # Empty means "none" on the certificate; the board keeps them current.
     resale_restraints = models.TextField(blank=True)

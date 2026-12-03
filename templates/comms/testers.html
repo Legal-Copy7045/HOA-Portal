@@ -13,7 +13,7 @@
       <li>Otherwise, to the fallback inbox{% if fallback %} ({{ fallback }}){% else %}: none is set, so the message is not sent at all{% endif %}.</li>
     </ol>
     <p class="small" data-testid="testers-homeowner">A homeowner on this list gets only the mail addressed to them, never mail their own clicks send to the board or staff.</p>
-    <p class="small muted">The subject starts "[TEST — would have gone to ...]" and a banner at the top names everyone it was addressed to. Attachments are kept; copies and reply addresses are removed. Texts go to a tester's cell number below, push notifications only to testers' own devices, and paper mail services work in test mode only.</p></section>
+    <p class="small muted">The subject starts "[TEST]" and a banner at the top names everyone it was addressed to. Attachments are kept; copies and reply addresses are removed. Texts go to a tester's cell number below, push notifications only to testers' own devices, and paper mail services work in test mode only.</p></section>
 
   <section class="card" id="testers-list" data-testid="testers-list"><h2>On the list ({{ testers|length }} of at most {{ max_testers }})</h2>
     {% if testers %}<ul class="list">{% for t in testers %}<li><div class="grow">{% if t.from_people %}<div class="title">{{ t.label|default:"Someone from People" }}</div>

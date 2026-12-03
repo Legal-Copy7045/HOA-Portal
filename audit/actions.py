@@ -386,6 +386,9 @@ _SPECS = [
     # D125: the community's time zone (IANA names, never personal).
     _spec("community.short_name_changed", "Community short name changed", "from", "to"),
     _spec("community.time_zone_changed", "Community time zone changed", "from", "to"),
+    # 0.64.1: the homes' shared town, state and ZIP line. Only whether one is
+    # set (no addresses in the audit log); the value is in the profile history.
+    _spec("community.home_town_line_changed", "Town, state and ZIP for the homes changed", "set"),
     _spec("community.common_area_saved", "Common area saved", "kind", "active"),
     _spec(
         "profile.updated",

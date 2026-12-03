@@ -69,7 +69,18 @@ TEXT_TYPES = (
     models.BinaryField,
     models.GenericIPAddressField,
 )
-MAPPED = {F.NAME, F.ORG, F.EMAIL, F.PHONE, F.STREET, F.ADDRESS, F.CITY, F.ZIP, F.CONTACT}
+MAPPED = {
+    F.NAME,
+    F.ORG,
+    F.EMAIL,
+    F.PHONE,
+    F.STREET,
+    F.ADDRESS,
+    F.CITY,
+    F.ZIP,
+    F.TOWN_LINE,
+    F.CONTACT,
+}
 FILE_CATS = {F.FILE, F.FILE_KEEPNAME, F.FILENAME, F.FILE_SHA}
 SCAN_MIN_LENGTH = 5
 
@@ -390,6 +401,11 @@ def fake_zip(i: int) -> str:
     return f"00{i % 1000:03d}"
 
 
+def fake_town_line(i: int) -> str:
+    """A fictional "Town, ST 12345" line (the homes' shared town line)."""
+    return f"{fake_town(i)}, PA {fake_zip(i)}"
+
+
 def fake_address(i: int) -> str:
     return f"{100 + i} {fake_street_name(i)}\n{fake_town(i)}, PA {fake_zip(i)}"
 
@@ -533,7 +549,9 @@ class _Masker:
 
     def gather(self):
         values: dict[str, set[str]] = {c: set() for c in (F.NAME, F.ORG, F.EMAIL, F.PHONE)}
-        values.update({"street": set(), F.ADDRESS: set(), F.CITY: set(), F.ZIP: set()})
+        values.update(
+            {"street": set(), F.ADDRESS: set(), F.CITY: set(), F.ZIP: set(), F.TOWN_LINE: set()}
+        )
         for model, cols in self.plan():
             for fld, cat in cols:
                 if cat not in MAPPED:
@@ -564,6 +582,7 @@ class _Masker:
             F.ADDRESS: fake_address,
             F.CITY: fake_town,
             F.ZIP: fake_zip,
+            F.TOWN_LINE: fake_town_line,
         }
         for cat, keys in values.items():
             ordered = sorted(keys, key=lambda k, c=cat: self.mac(k, c))
@@ -589,7 +608,7 @@ class _Masker:
         raw = str(raw)
         if raw == "":
             return raw
-        if cat in (F.NAME, F.ORG, F.EMAIL, F.PHONE, F.ADDRESS, F.CITY, F.ZIP):
+        if cat in (F.NAME, F.ORG, F.EMAIL, F.PHONE, F.ADDRESS, F.CITY, F.ZIP, F.TOWN_LINE):
             out = self.maps[cat][_key(cat, raw)]
             if cat == F.ADDRESS and isinstance(fld, models.CharField):
                 out = out.replace("\n", ", ")
