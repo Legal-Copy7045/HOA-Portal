@@ -27,6 +27,10 @@ Fixed
   register imports keep it) is now split into street and town for mailing.
 - The test server's anonymized copy gives the homes' town line a fictional town and ZIP.
 
+Changed
+- Test-system emails: the subject now just starts "[TEST]"; the banner at the top still says who
+  the email was meant for.
+
 ## 0.64.0 — 2026-12-02
 
 Action needed: none. Board members see the new "Welcome back" dashboard; owners see the new home

@@ -90,9 +90,8 @@ def test_a_testers_click_goes_to_their_own_inbox(test_system, people):
     assert len(mail.outbox) == 1
     message = mail.outbox[0]
     assert message.to == ["alice.tester@example.com"] and not message.cc and not message.bcc
-    assert message.subject.startswith("[TEST — would have gone to ")
-    assert message.subject.endswith("] Your request")
-    assert "Owner" in message.subject  # role label of the original recipient
+    assert message.subject == "[TEST] Your request"  # owner 2026-12-03: prefix only
+    assert "Owner" in message.body  # the banner names the original recipient's role
     assert message.body.startswith(testmail.BANNER_LINE)
     assert "you did what sent it" in message.body
     html = next(c for c, m in message.alternatives if m == "text/html")
