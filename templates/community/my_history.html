@@ -2,13 +2,19 @@
 {% load portal %}
 {% block title %}My history · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>My history</h1><p class="subtitle">Your records from the time you owned a home here. Read-only: nothing here can be changed, and nothing from after your sale is shown.</p></div></div>
+  <div class="page-head"><div><h1>My history</h1><p class="subtitle">Your records from the time you owned a home here. Read-only: nothing here can be changed. Each home shows your own account from your time as owner, and anything recorded on that account after the sale is listed and explained in words.</p></div></div>
   {% for p in periods %}
     <section class="card">
       <div class="card-head"><div><h2>{% if p.lot %}{{ p.lot.label }}{% else %}Former home{% endif %}{% if p.account %} · account {{ p.account.number }}{% endif %}</h2>
         <div class="muted small">{% if p.lot %}<span class="lot-ref">{{ p.lot.lot_ref }}</span> · {% endif %}{{ p.start|date:"M j, Y" }} – {{ p.end|date:"M j, Y" }}</div></div>
-        <div class="balance"><div class="small muted">Balance when you sold</div><div class="amount-big">{{ p.sold_balance|cents }}</div>
-          {% if p.credit_owed %}<div class="small" data-testid="credit-owed">Credit owed to you: <strong>{{ p.credit_owed|cents }}</strong>. The board refunds it; ask them if you have not heard.</div>{% endif %}</div></div>
+        {# Three labelled lines (0.67.0, WD-HOME-015): at sale, later changes, now. #}
+        <dl class="balance history-balances" data-testid="history-balances">
+          <div><dt class="small muted">Balance at sale</dt><dd data-testid="balance-at-sale">{{ p.sold_balance|cents }}</dd></div>
+          <div><dt class="small muted">Later changes</dt><dd data-testid="later-changes">{% if p.later_cents %}{{ p.later_cents|cents }}{% else %}None{% endif %}</dd></div>
+          <div><dt class="small muted">Balance now</dt><dd class="amount-big" data-testid="balance-now">{{ p.balance_now|cents }}</dd></div>
+        </dl></div>
+      {% if p.later_lines %}<ul class="small" data-testid="later-lines">{% for line in p.later_lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+      <p class="small" data-testid="who-pays">{% if p.balance_now > 0 %}You still owe <strong>{{ p.balance_now|cents }}</strong> on this old account; how to pay is below.{% elif p.credit_owed %}<span data-testid="credit-owed">Credit owed to you: <strong>{{ p.credit_owed|cents }}</strong>. The board refunds it; ask them if you have not heard.</span>{% else %}Nothing is owed on this old account.{% endif %}</p>
       <div class="table-wrap"><table class="stack-sm">
         <thead><tr><th>Date</th><th>Description</th><th class="num">Charges</th><th class="num">Payments</th><th class="num">Balance</th></tr></thead>
         <tbody>
@@ -17,7 +23,7 @@
       </table></div>
       {% if p.account %}<div class="form-actions"><a class="btn secondary" href="{% url 'my_history_statement_pdf' p.index %}">{% icon "download" %} Download statement (PDF)</a></div>{% endif %}
       {% if p.account %}{% url 'my_history_statement_pdf' p.index as period_action %}{% include "ledger/_period_statement_form.html" with action=period_action years=p.period_years prefix=p.index limit_note="It covers only your own time as owner, up to your sale." %}{% endif %}
-      {% if p.sold_balance or p.credit_owed %}<div class="small" data-testid="balance-questions"><p><strong>Questions about this balance?</strong> {% if questions.contact %}Contact the association: {{ questions.contact }}.{% else %}Write to the board at the address below.{% endif %}</p>
+      {% if p.sold_balance or p.credit_owed %}<div class="small" data-testid="balance-questions"><p><strong>Questions about this balance?</strong> <a href="{% url 'ask_board' %}" data-testid="ask-about-past-account">Ask the board</a>.</p>
         {% if questions.remit_lines %}<p>Checks payable to <strong>{{ questions.payable_to }}</strong>, mailed to:</p><address>{% for line in questions.remit_lines %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</address>{% endif %}</div>{% endif %}
       {% include "ledger/_checks_to_you.html" with checks=p.checks show_address=True %}
     </section>

@@ -1058,3 +1058,15 @@
   check: "On the test site with three demo board members with passkeys and a demo sysadmin: the sysadmin suspends two board members from Suspended logins; suspending the third is refused in plain words (nobody could confirm or lift it) and nothing changes. A board member lifts one suspension; the sysadmin trying to suspend that same board member again at once is told to wait (another board member can do it); a board member can. A login switched off on the server shows 'Switched off' on the person page with no Suspend login button."
   steps: "Test site (POC), fictional data; three demo board members and a demo sysadmin with passkeys; a demo login switched off on the server by the sysadmin's break-glass procedure."
   last: "not done yet"
+- key: dashboard pay by check when online payment is off
+  check: "On the test site with fictional data and online payments off, a demo owner who owes sees on the dashboard 'You owe $X.' with 'Online payment isn't available, so pay by check.' and, under For you to do, 'Pay $X' with the check's payee and mailing address, a 'Payment slip to send with your check (PDF)' link and a Pay by check button to How to pay on My account; nowhere 'It takes about 3 minutes'; no See my balance button. A demo view-only contact of a home that owes reads 'Balance on this home (for your information)' with no Pay button. With online payments on (test keys), the owner sees Pay now and the time it takes as before. Check on a 390 px phone too."
+  steps: "Test site (POC), fictional data; Settings -> Features to switch online payments off and on; demo owner, view-only and authorized contact logins."
+  last: "not done yet"
+- key: my account on a phone puts how to pay first
+  check: "On a 390 px phone a demo owner who owes opens My account: the amount due, the PDF buttons and How to pay (check payee and address, or Make a payment) come before Open charges; the statement lists the newest line first, shows about three months, and Show full year opens the earlier lines; an interest or late fee line reads 'Late interest on the <date> charge' or 'Late fee on the <date> charge' and Why? opens the calculation and Declaration section."
+  steps: "Test site (POC), demo data with interest and late fees posted; demo owner login on a phone or a 390 px browser window."
+  last: "not done yet"
+- key: budget and money figures agree
+  check: "On the test site with the books not started, a demo owner opens Budget and money: the Operating surplus tile, the In plain words sentences and the Spending by category bars give the same money in, money out and per-line spending as the Budget and actual table; no bar label is cut mid-word."
+  steps: "Test site (POC), demo data where the books have not started; demo owner login; Budget and money."
+  last: "not done yet"

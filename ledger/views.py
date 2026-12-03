@@ -221,7 +221,9 @@ def render_my_account(request, *, lot_id=None, option="", **state):
                 "unapplied": allocation.unapplied_credit(lot.pk, account=CURRENT),
                 "statement": statement,
                 "period_years": period_statements.years(since or _account_opened(lot.pk)),
-                "rows": services.statement_rows(statement),
+                # Newest first, the last three months shown and the rest
+                # behind "Show full year" (0.67.0, WD-HOME-002).
+                **_statement_parts(services.statement_rows(statement)),
                 # Charge-backs on the statement, with their rule (0.54.0).
                 "chargebacks": _chargebacks_on(request.user, statement),
                 "due": services.amount_due(lot.pk),
@@ -297,6 +299,29 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             "checks_ok": checks_accepted(request),
         },
     )
+
+
+STATEMENT_RECENT_MONTHS = 3
+
+
+def _statement_parts(rows, today=None) -> dict:
+    """My account's statement newest first (0.67.0, WD-HOME-002): the lines
+    of the last three months (this one and the two before) in ``recent``,
+    the earlier ones (and the balance brought forward) in ``older``."""
+    today = today or timezone.localdate()
+    month = today.month - (STATEMENT_RECENT_MONTHS - 1)
+    year = today.year
+    while month < 1:
+        month += 12
+        year -= 1
+    start = datetime.date(year, month, 1)
+    newest = list(reversed(rows))
+    return {
+        "rows": newest,
+        "recent_rows": [r for r in newest if r.posted_on and r.posted_on >= start],
+        "older_rows": [r for r in newest if not r.posted_on or r.posted_on < start],
+        "recent_from": start,
+    }
 
 
 def _features_enabled(key: str, request) -> bool:
@@ -1802,6 +1827,11 @@ def _basis_once(ctx: dict) -> dict:
         and not any(g["rows"] for g in progress.get("groups", []))
     ):
         progress = ctx["progress"] = None
+    if ctx.get("money_stands") and progress:
+        # One set of figures on the page (0.67.0, WD-HOME-022).
+        from ledger import insights
+
+        insights.align_with_progress(ctx, progress)
     if ctx.get("money_stands"):
         ctx["page_sources"], ctx["page_basis"] = ctx.get("sources"), ctx.get("basis_line")
     elif progress:

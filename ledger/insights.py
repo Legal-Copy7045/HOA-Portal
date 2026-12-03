@@ -996,6 +996,63 @@ def owner_notes(ctx: dict) -> list[str]:
     return notes
 
 
+def align_with_progress(ctx: dict, progress: dict) -> dict:
+    """Budget and money (0.67.0, WD-HOME-022): when the budget table filled
+    months that have neither imported history nor started books from the
+    portal ledger (``budget_progress``'s ``ledger_months``), the money part
+    below it reads the same figures: the operating surplus tile, "In plain
+    words" and the spending bars all use the table's totals and lines, so
+    no number on the page contradicts another. ``ctx`` is ``owner_view``'s,
+    changed in place and returned."""
+    from ledger import charts
+
+    if not progress or not progress.get("ledger_months"):
+        return ctx
+    if progress.get("fiscal_year") != ctx.get("fiscal_year"):
+        return ctx
+    totals = progress["totals"]
+    income = totals["income"]["actual"]
+    expense = totals["expense"]["actual"]
+    to_reserve = totals["reserve"]["actual"]
+    result = income - expense - to_reserve
+    ctx["surplus"] = result
+    ctx["working"] = {
+        **ctx.get("working", {}),
+        "income": income,
+        "expense": expense,
+        "to_reserve": to_reserve,
+        "to_reserve_abs": abs(to_reserve),
+        "from_reserve": to_reserve < 0,
+        "result": result,
+        "word": "Deficit" if result < 0 else "Surplus",
+        "label": "Operating after transfers to the reserve" if to_reserve else "Operating",
+    }
+    keys = ("label", "actual", "budget_ytd", "annual", "over", "status")
+    spend = [{k: r[k] for k in keys} for r in progress["expense"] + progress["reserve"]]
+    ctx["spend"] = spend
+    for group in ctx.get("spend_groups") or []:
+        if group["fund"] == "operating":
+            group["rows"] = spend
+            group["subtotal"] = {
+                "actual": sum(r["actual"] for r in spend) + group.get("one_off", 0),
+                "budget_ytd": sum(r["budget_ytd"] for r in spend),
+                "annual": sum(r["annual"] for r in spend),
+            }
+    fy = ctx["fiscal_year"]
+    past = ctx.get("past", False)
+    if spend:
+        ctx["chart_spend"] = charts.budget_bars(
+            spend[:10],
+            title=f"Spending by category, {fy}, against the year's budget"
+            if past
+            else f"Spending by category, {fy} so far, against the budget",
+            desc="Each bar is spending so far this year; the mark is the budget for the "
+            "time of year. The Budget and actual table gives the same figures.",
+        )
+    ctx["notes"] = owner_notes(ctx)
+    return ctx
+
+
 # --- Owners' Budget page: actual so far beside each line --------------------------------------
 
 

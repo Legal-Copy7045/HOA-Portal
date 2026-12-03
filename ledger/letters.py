@@ -487,7 +487,17 @@ def statement_paragraphs(
     grace = go_live.owner_line(lot.pk)
     if grace:
         paras.append(("note", pdf.plain(grace)))
-    if profile.letter_contact.strip() and not past_due_amount:  # else in the box
+    if not mailed and not past_due_amount:
+        # The copy read on the portal or by email: no phone number (owner
+        # 2026-12-03); questions go to Ask the board, a logged request.
+        paras.append(
+            (
+                "note",
+                "Questions about this statement? Sign in to the owner portal at "
+                f"{pdf.portal_address()} and use Ask the board.",
+            )
+        )
+    elif profile.letter_contact.strip() and not past_due_amount:  # else in the box
         paras.append(
             (
                 "note",
@@ -682,6 +692,7 @@ def former_statement_pdf(*, name: str, lot: Lot, account_number: str, start, end
         start=start,
         end=end,
         statement=statement,
+        portal=True,
     )
 
 
@@ -740,10 +751,12 @@ def period_statement_paragraphs(
     totals: bool = False,
     note: str = "",
     heading: str = "",
+    portal: bool = False,
 ) -> list:
     """An account statement for a period: the balance brought forward, the
     period's entries with a running balance, the balance at its end and whom
-    to ask. With ``totals`` (owner statements for a chosen period or year,
+    to ask (``portal``: the copy downloaded from the portal names Ask the
+    board, never a phone number). With ``totals`` (owner statements for a chosen period or year,
     0.55) a summary of the period comes first: charges by kind, payments,
     credits and reversals. ``statement`` is an ``OwnerStatement`` already
     limited to the reader's own account and period."""
@@ -830,7 +843,17 @@ def period_statement_paragraphs(
         paras.append(("row", f"{'':<13}No activity in this period."))
     paras += [("gap", ""), ("normal", f"**Balance: {format_cents(statement.balance)}**")]
     ask = balance_questions(profile)
-    if ask["contact"]:
+    if portal:
+        # The copy downloaded from the portal: no phone number (owner
+        # 2026-12-03); questions go to Ask the board.
+        paras.append(
+            (
+                "normal",
+                "Questions about this balance? Sign in to the owner portal at "
+                f"{pdf.portal_address()} and use Ask the board.",
+            )
+        )
+    elif ask["contact"]:
         paras.append(("normal", f"Questions about this balance? {pdf.plain(ask['contact'])}"))
     if ask["remit_lines"]:
         paras.append(
