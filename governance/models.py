@@ -374,7 +374,8 @@ class Vote(models.Model):
             passing = "every ballot cast"
         else:
             passing = f"at least {self.pass_percent}% of the ballots cast"
-        return f"{quorum}; it passes when one choice gets {passing}."
+        # A tie between the leading choices passes nothing (vote_results).
+        return f"{quorum}; it passes when one choice gets {passing} and more than any other."
 
     @property
     def rules_source(self) -> str:

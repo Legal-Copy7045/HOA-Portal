@@ -182,6 +182,7 @@ FEATURES: list[Feature] = [
         "certificates and contract notice deadlines run out.",
         {
             "renewals",
+            "renewal_set_aside",
             "renewal_policy_new",
             "renewal_policy",
             "renewal_vendor",

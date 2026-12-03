@@ -192,7 +192,7 @@ def test_rules_sentence_follows_the_counting():
     vote = Vote(quorum_percent=20, pass_percent=51, eligible_lots=44)
     assert vote.rules_sentence == (
         "At least 20% of homes must vote (9 of 44); it passes when one choice gets at "
-        "least 51% of the ballots cast."
+        "least 51% of the ballots cast and more than any other."
     )
     assert "at least half" in Vote(quorum_percent=10, pass_percent=50).rules_sentence
     assert Vote().rules_sentence == ""

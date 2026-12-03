@@ -28,6 +28,7 @@ Fixes from the walkthrough of 0.67.0: knowing where you are in a process, long p
 - Disaster recovery test: the row counts are taken before the files are restored, so restoring no longer adds an audit row that made one table "differ" from the backup; a difference now names the table and both counts.
 - Paper mail through a print service: an owner's address typed on one line, with a lower-case state, or as the home's street alone now reads as a US address (the home's street gets the homes' town line); the return address falls back to the remit-to address when the letterhead has no "City, ST 12345" line.
 - Confirmation questions on step buttons were never shown; they now ask before anything is saved.
+- Security review (0.68.0): snoozing a contract renewal is the board's, as marking it handled is, and a running snooze cannot be extended, so a notice-to-cancel deadline cannot pass unseen (EXP-001, EXP-002, SEC-001); the snooze address is switched off with Renewals; a vote's rules sentence says a tie passes nothing ("and more than any other").
 
 ## 0.67.0 — 2026-12-03
 

@@ -307,11 +307,14 @@ def set_aside(
     the portal; a note says how) or snooze it for 30, 60 or 90 days, so it
     stops filling My items and the reminder emails. Board or manager
     (``renewals.record``); a contract term marked handled is the board's
-    (``renewals.decide``), as its decision is. Append-only, audited."""
+    (``renewals.decide``), as its decision is, and so is snoozing one: a
+    snoozed notice-to-cancel deadline can pass unseen, so the manager may not
+    (security review 0.68.0 EXP-001). A snooze is not extended while it runs
+    (EXP-002). Append-only, audited."""
     require(actor, "renewals.record")
     if action not in SetAsideAction.values:
         raise RenewalError("Choose handled or snooze.")
-    if action == SetAsideAction.HANDLED and kind == CONTRACT:
+    if kind == CONTRACT:
         require(actor, "renewals.decide")
     item = next(
         (
@@ -323,6 +326,8 @@ def set_aside(
     )
     if item is None or not item.may_set_aside:
         raise RenewalError("This renewal is not waiting any more.")
+    if action == SetAsideAction.SNOOZE and item.snoozed:
+        raise RenewalError("This renewal is already snoozed.")
     note = " ".join((note or "").split())[:300]
     until = None
     if action == SetAsideAction.HANDLED:

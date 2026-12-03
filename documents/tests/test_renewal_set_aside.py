@@ -115,10 +115,18 @@ def test_only_the_board_marks_a_contract_term_handled(w):
         renewals.set_aside(
             "contract", c.pk, term.deadline, action="handled", note="x", actor=w["manager"]
         )
-    # The manager may snooze it; the board may close it.
-    renewals.set_aside(
-        "contract", c.pk, term.deadline, action="snooze", days=60, actor=w["manager"]
-    )
+    # Security review 0.68.0 EXP-001: nor may the manager snooze it (a
+    # notice-to-cancel deadline could pass unseen); the board may.
+    with pytest.raises(PermissionDenied):
+        renewals.set_aside(
+            "contract", c.pk, term.deadline, action="snooze", days=60, actor=w["manager"]
+        )
+    renewals.set_aside("contract", c.pk, term.deadline, action="snooze", days=60, actor=w["board"])
+    # EXP-002: a snooze is not extended while it runs.
+    with pytest.raises(renewals.RenewalError, match="already snoozed"):
+        renewals.set_aside(
+            "contract", c.pk, term.deadline, action="snooze", days=90, actor=w["board"]
+        )
     renewals.set_aside(
         "contract",
         c.pk,
@@ -169,3 +177,29 @@ def test_the_page_offers_it_and_the_url_is_refused_to_owners(client, w):
     assert client.post(url, data).status_code == 302
     page = client.get(reverse("renewals")).content.decode()
     assert "Snoozed until" in page and 'data-testid="renewal-set-aside"' in page
+
+
+def test_set_aside_is_refused_while_renewals_is_switched_off(client, w):
+    # Security review 0.68.0: the address is part of the Renewals feature.
+    from core import features
+    from core.policy import SYSTEM
+
+    features.set_feature("renewals", False, actor=SYSTEM)
+    pol = w["policy"]
+    client.force_login(w["board"])
+    data = {
+        "kind": "policy",
+        "object_id": pol.pk,
+        "deadline": pol.ends_on.isoformat(),
+        "action": "snooze",
+        "days": "30",
+    }
+    assert client.post(reverse("renewal_set_aside"), data).status_code == 404
+    assert not RenewalSetAside.objects.exists()
+
+
+def test_a_manager_is_not_offered_a_contract_snooze(client, w):
+    c = w["contract"]
+    client.force_login(w["manager"])
+    page = client.get(reverse("renewals")).content.decode()
+    assert f'data-testid="renewal-set-aside-contract-{c.pk}"' not in page
