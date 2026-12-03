@@ -76,17 +76,32 @@ def settings_hub(request):
         link["count"] for link in every if link["name"] in covered
     )
     heading, _subtitle = PAGES["settings_hub"]
+    front = setup_front()
     return render(
         request,
         "community/setup/home.html",
         {
-            **setup_front(),
+            **front,
+            "import_offered": _import_offered(request, front),
             "heading": heading,
             "links": links,
             "setup_count": setup_count,
             "settings_front": True,
         },
     )
+
+
+def _import_offered(request, front) -> bool:
+    """D-CONFIG: "Start from an exported configuration" beside starting from
+    scratch, while no setup step is done and the install is blank (the
+    import page and its service refuse otherwise too)."""
+    if front["finished"] or not policy.can(request.user, "config.import"):
+        return False
+    if front["run"] and any(s["state"] for s in front["steps"]):
+        return False
+    from community import config_transfer
+
+    return config_transfer.is_blank()
 
 
 @login_required

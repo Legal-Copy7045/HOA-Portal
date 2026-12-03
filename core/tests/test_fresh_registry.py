@@ -111,6 +111,9 @@ FRESH_ACTIONS = {
     "login.lift",
     "login.remove_propose",
     "login.remove_approve",
+    # D-CONFIG (owner 2026-12-03): exporting and importing the configuration.
+    "config.export",
+    "config.import",
 }
 
 

@@ -34,6 +34,19 @@ Added
   watchers, and closes it by itself when the site is back. The hosts it watches are a
   repository setting (the test site for now; the live addresses are added at go-live).
 
+- Export configuration and start from it (D-CONFIG, owner-approved design 2026-12-03). Settings ->
+  Export configuration saves the community's settings (community details, letter settings,
+  every governing rule with its citation, the features, the security level, letter and welcome
+  wording and the board's help text) in a file locked with a passphrase (at least 16 characters
+  or 5 words); the sysadmin may also include the email, texting, printing and document-reading
+  keys, which are only ever ciphertext in the file. One person exports, a board member or the
+  sysadmin, after a fresh passkey or app check; it is audited and the board is told. A new, empty
+  portal offers "Start from an exported configuration" beside starting setup from scratch: the
+  file is checked field by field, saved through the same pages' rules, audited and the board
+  told, and the wizard then walks through each step to review. A portal that is not empty, a
+  wrong passphrase, a changed file, a file from a newer version or anything unknown in it is
+  refused in plain words. No people, homes, records, payment or bank keys ever travel.
+
 Changed
 - Community setup (owner, 2026-12-02): each setting is on exactly one step. Late fees shows only
   the late-fee settings; Collections takes the notice and courtesy-reminder days; the 1099
@@ -87,6 +100,11 @@ Security
   links it again (D-RESEED).
 
 Fixed
+- A demo reseed keeps a suspended login suspended in a way the pages understand: one new record
+  by the portal ("Carried over from before the demo reset") restores the suspension with its
+  reason, an unconfirmed emergency suspension keeps its time to lift by itself, and a removed
+  login stays removed, so Lift is offered and the 24-hour rule still works (D-SUSPEND,
+  D-RESEED).
 - The security review's architecture page said web holds `CREDENTIALS_KEK`; since D-KEYS only the
   worker and keys-rewrap do (web holds its narrower key and the public key). Stale residual risks
   (malware scanning off on the POC, images not pinned) are marked superseded.

@@ -1837,9 +1837,29 @@ _SPECS = [
     ),
     _spec("system.credential_refused", "Service key change refused", "service", "reason"),
     _spec("system.vendor_key_made", "Vendor document key made or rotated", "change_id", "rotated"),
+    # Configuration export and import (D-CONFIG): counts and flags only,
+    # never a value, a key or a name.
+    _spec("config.exported", "Configuration exported", "keys_included", "services", "rules"),
+    _spec(
+        "config.imported",
+        "Configuration imported into a blank install",
+        "file_version",
+        "rules",
+        "features",
+        "waiting",
+        "keys",
+        "keys_skipped",
+    ),
+    _spec("config.import_refused", "Configuration import refused", "reason"),
     # Demo datasets and reseeding the POC (D53)
     _spec("system.demo_seeded", "Fictional demo data loaded", "dataset"),
-    _spec("system.logins_kept", "Real logins restored after a demo reseed", "count", "tasks"),
+    _spec(
+        "system.logins_kept",
+        "Real logins restored after a demo reseed",
+        "count",
+        "tasks",
+        "status_carried",
+    ),
     _spec(
         "system.config_kept",
         "Configuration kept across a demo reseed (group names only)",

@@ -1,0 +1,14 @@
+# Export the configuration and start a blank install from it (D-CONFIG, owner 2026-12-03).
+# `match` runs over "<stage>:<check>".
+- feature: "Export then import into a blank install gives the same configuration (community details, letter settings, rules with citations, features, security level, letter and welcome wording, help text, the allowlisted service keys sealed with the new server's keys); the wizard continues at its first step"
+  since: "0.65.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(round_trip|import_through_the_page)"]
+- feature: "The file holds only ciphertext and no people; the plaintext key and the passphrase never reach the page, the response, the log, the audit or an email; only allowlisted key services travel and only the sysadmin includes or takes keys"
+  since: "0.65.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(the_file_holds|the_key_is_never|only_allowlisted|a_board_member_who_is_not|keys_are_not_taken)"]
+- feature: "Export: a board member or the sysadmin, a fresh check first, a strong passphrase, audited and the board told; import: the board only, a fresh check first"
+  since: "0.65.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(export_needs|export_and_import_ask|import_is_the_boards|a_weak_passphrase|export_is_audited)"]
+- feature: "Import refused, audited and nothing changed: an install that is not blank (also on a POST), a second import, a wrong passphrase, a changed byte or header (one plain error), a newer release or format, other KDF costs or shapes, an oversized file, an unknown field or a bad value"
+  since: "0.65.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(import_is_refused|a_second_import|a_wrong_passphrase|a_file_from_a_newer|a_newer_format|an_oversized|an_unknown_field)"]

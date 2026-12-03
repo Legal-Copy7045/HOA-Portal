@@ -1042,3 +1042,11 @@
   check: "A demo owner's My profile -> Mailing address shows 'Same as my home's address (<street>, <town line>)' once the homes' town line is set in Community settings, and the street alone when it is blank; Post goes to shows the two-line address; on a 390 px phone the line wraps without running off the screen."
   steps: "Local demo or POC with fictional data; board: Community settings -> Town, state and ZIP for the homes; an owner: My profile -> Mailing address; save Same as my home's address."
   last: "not done yet"
+- key: export the configuration and start a new portal from it
+  check: "On the test site with fictional data, a demo sysadmin who is also on the board opens Settings -> Export configuration, is asked for the passkey first, ticks Include the service keys and saves the file with a five-word passphrase; the board gets 'The community's configuration was exported'. Opening the file in a text editor shows no community name, rule or key, only scrambled text. On a freshly installed test VM, Settings -> Community setup offers 'Start from an exported configuration' beside 'Start from scratch'; with the right passphrase the import names what came in, the wizard opens at its first step with the community's details, rules and features filled in, and Keys and connections shows the email key as set (saved by the importer). A wrong passphrase, or the same file after one character is changed, says only that the passphrase is wrong or the file was changed; on the test site (not empty) the page says it can't import and why."
+  steps: "Test site and a fresh test VM, fictional data only, never production keys; the test mailbox (testers); a text editor to look at the file."
+  last: "not done yet"
+- key: a suspended login stays suspended across a demo reseed with Lift offered
+  check: "On the POC, a demo board member suspends a real (kept) tester's login; after Settings -> Demo data reseeds, Suspended logins still lists it as suspended with 'Carried over from before the demo reset' and a Lift button; an emergency suspension of a kept staff login shows the same time to lift by itself as before the reseed and lifts then; lifting it lets the tester sign in again."
+  steps: "Test site (POC), fictional data; a real tester login kept across reseeds; a demo board member with a passkey; Settings -> Demo data."
+  last: "not done yet"

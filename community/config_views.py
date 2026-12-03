@@ -1,0 +1,193 @@
+"""Export configuration (Settings) and Start from an exported configuration
+(the Community setup wizard's first step): D-CONFIG.
+
+Both ask for a fresh passkey or authenticator check before the page opens
+(the file can carry service keys). The passphrase is never stored, logged or
+shown again; the response to an export is the sealed file only.
+"""
+
+from __future__ import annotations
+
+from django import forms
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.http import HttpResponse
+from django.shortcuts import redirect, render
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
+
+from community import config_transfer as transfer
+from community import setup
+from core import fresh_mfa, policy
+
+_PASSWORD = forms.PasswordInput(render_value=False, attrs={"autocomplete": "new-password"})
+
+
+class ExportForm(forms.Form):
+    passphrase = forms.CharField(
+        label="Passphrase to lock the file",
+        max_length=transfer.MAX_PASSPHRASE,
+        strip=False,
+        widget=_PASSWORD,
+        help_text="At least 16 characters or 5 words. Keep it in the password manager: the "
+        "file cannot be opened without it.",
+    )
+    again = forms.CharField(
+        label="The passphrase again",
+        max_length=transfer.MAX_PASSPHRASE,
+        strip=False,
+        widget=_PASSWORD,
+    )
+    include_keys = forms.BooleanField(
+        label="Include the service keys (email, texts, printing and mail, reading documents)",
+        required=False,
+    )
+
+    def clean(self):
+        data = super().clean()
+        problem = transfer.passphrase_problem(data.get("passphrase", ""), data.get("again", ""))
+        if problem:
+            self.add_error("passphrase", problem)
+        return data
+
+
+class ImportForm(forms.Form):
+    file = forms.FileField(label="Configuration file")
+    passphrase = forms.CharField(
+        label="Its passphrase",
+        max_length=transfer.MAX_PASSPHRASE,
+        strip=False,
+        widget=forms.PasswordInput(render_value=False, attrs={"autocomplete": "off"}),
+    )
+
+
+@sensitive_post_parameters("passphrase", "again")
+@login_required
+def config_export(request):
+    """Settings -> Export configuration: a board member or the sysadmin."""
+    policy.require(request.user, transfer.EXPORT)
+    return _export_page(request)
+
+
+@sensitive_variables("text")
+def _export_page(request):
+    """The page reads without the check (what the file holds); the form
+    shows, and a POST is taken, only after a fresh passkey or app check."""
+    fresh = fresh_mfa.is_fresh(request)
+    if request.method == "POST" and not fresh:
+        return fresh_mfa.ask(request)
+    keys_allowed = transfer.may_include_keys(request.user)
+    form = ExportForm(request.POST or None)
+    if not keys_allowed:
+        del form.fields["include_keys"]
+    if request.method == "POST" and form.is_valid():
+        try:
+            text, _left_out = transfer.export(
+                actor=request.user,
+                passphrase=form.cleaned_data["passphrase"],
+                include_keys=bool(form.cleaned_data.get("include_keys")),
+                request=request,
+            )
+        except transfer.ConfigTransferError as exc:
+            form.add_error(None, str(exc))
+        else:
+            response = HttpResponse(text, content_type="text/plain; charset=us-ascii")
+            response["Content-Disposition"] = f'attachment; filename="{transfer.filename()}"'
+            response["Cache-Control"] = "no-store"
+            return response
+    return render(
+        request,
+        "community/config_export.html",
+        {
+            "form": form,
+            "fresh": fresh,
+            "confirm_url": fresh_mfa.prompt_url(request, request.get_full_path()),
+            "keys_allowed": keys_allowed,
+            "contents": transfer.CONTENTS,
+            "not_contents": transfer.NOT_CONTENTS,
+            "key_services": _key_service_labels(),
+        },
+    )
+
+
+def _key_service_labels() -> list[str]:
+    from core import credentials
+
+    return [credentials.BY_KEY[k].label for k in transfer.KEY_SERVICES]
+
+
+@sensitive_post_parameters("passphrase")
+@login_required
+def setup_import(request):
+    """Community setup -> Start from an exported configuration (board, a
+    blank install only; refused on every request otherwise)."""
+    policy.require(request.user, transfer.IMPORT)
+    return _import_page(request)
+
+
+@fresh_mfa.required
+def _import_page(request):
+    from documents.validation import UploadRejected, check_upload
+
+    problems = transfer.blank_problems()
+    form = ImportForm(request.POST or None, request.FILES or None)
+    error = ""
+    if request.method == "POST" and problems:
+        # Refused on the server too, not only by hiding the form (audited).
+        form = ImportForm()
+        try:
+            transfer.import_file(  # nosec B106 - no passphrase: refused first
+                actor=request.user, raw=b"", passphrase="", request=request
+            )
+        except transfer.ConfigTransferError as exc:
+            error = str(exc)
+    elif request.method == "POST" and form.is_valid():
+        uploaded = form.cleaned_data["file"]
+        try:
+            if uploaded.size > transfer.MAX_FILE_BYTES:
+                raise transfer.ConfigTransferError(
+                    "The file is too large to be a configuration file."
+                )
+            try:
+                check_upload(uploaded, allowed={"txt"})
+            except UploadRejected as exc:
+                raise transfer.ConfigTransferError(str(exc)) from exc
+            result = transfer.import_file(
+                actor=request.user,
+                raw=uploaded.read(transfer.MAX_FILE_BYTES + 1),
+                passphrase=form.cleaned_data["passphrase"],
+                request=request,
+            )
+        except transfer.ConfigTransferError as exc:
+            error = str(exc)
+        else:
+            messages.success(request, _done_words(result))
+            return redirect("setup_step", step=setup.KEYS[0])
+    return render(
+        request,
+        "community/config_import.html",
+        {
+            "form": form,
+            "error": error,
+            "problems": problems,
+            "contents": transfer.CONTENTS,
+            "not_contents": transfer.NOT_CONTENTS,
+        },
+    )
+
+
+def _done_words(result) -> str:
+    words = (
+        f"The configuration was imported: {result.rules} rule{'s' if result.rules != 1 else ''}, "
+        f"{result.features} feature change{'s' if result.features != 1 else ''}, the security "
+        f"level ({result.security_level}) and the wording."
+    )
+    if result.keys:
+        words += f" Service keys saved on Keys and connections: {', '.join(result.keys)}."
+    if result.keys_skipped:
+        words += (
+            f" Not taken from the file (enter them on Keys and connections): "
+            f"{', '.join(result.keys_skipped)}."
+        )
+    if result.waiting:
+        words += f" {result.waiting} change{'s' if result.waiting != 1 else ''} wait for the board."
+    return words + " Now go through each step and check it."

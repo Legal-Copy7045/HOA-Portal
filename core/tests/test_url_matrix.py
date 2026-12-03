@@ -486,6 +486,11 @@ PROTECTED = {
     "setup_home": ("GET", None),
     "setup_start": ("POST", None),
     "setup_step": ("GET", None),
+    # D-CONFIG: start from an exported configuration (board, a blank install
+    # only) and Settings -> Export configuration (board or sysadmin); both
+    # ask for a fresh check (community/tests/test_config_transfer.py).
+    "setup_import": ("POST", None),
+    "config_export": ("POST", None),
     # Import homes and owners (D54): board only.
     "register_import": ("GET", None),
     "register_template": ("GET", None),
@@ -1937,6 +1942,8 @@ def test_owner_sees_own_lot_detail(client, world):
                 "my_lot",
                 "board_permissions",
                 "suspended_logins",
+                "config_export",
+                "setup_import",
             ],
         ),
     ],

@@ -336,6 +336,12 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "board_permissions.view": frozenset({BOARD}),
     "board_permissions.change": frozenset({BOARD}),
     "setup_mode.end": frozenset({BOARD}),
+    # Configuration export and import (D-CONFIG, owner 2026-12-03): one
+    # person exports (a board member or the sysadmin; only the sysadmin may
+    # include service keys), with a fresh second factor; the board imports,
+    # only into a blank install, as the setup wizard's first step.
+    "config.export": frozenset({BOARD, SYSADMIN}),
+    "config.import": frozenset({BOARD}),
     "setup_mode.reenter": frozenset({SYSADMIN}),
     # Testers (D163, test systems only): the only people a test
     # system's email, push and texts reach. A sysadmin keeps the list.

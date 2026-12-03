@@ -424,6 +424,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "rolemap.view": "See the full role map",
             "board_permissions.view": "See which board offices may take each board action",
             "board_permissions.change": "Propose or agree to a change of the board permissions",
+            "config.export": "Export the community's configuration to a passphrase-locked file",
+            "config.import": "Start a new, empty portal from an exported configuration",
         },
     ),
     (
@@ -620,6 +622,8 @@ FRESH_MFA_ACTIONS = {
     "account_recovery.shorten_approve": "approving a shorter account recovery wait",
     "new_method.confirm": "confirming a passkey or app added from a phone-code session",
     "features.manage": "switching phone sign-in codes on or off",
+    "config.export": "exporting the community's configuration",
+    "config.import": "importing a configuration into a new, empty portal",
     "board_permissions.change": "proposing or agreeing to a change of the board permissions "
     "(which offices may take each board action)",
     "person.merge": "merging two records of the same person, proposing or approving a merge, "
