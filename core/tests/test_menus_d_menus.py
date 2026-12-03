@@ -132,7 +132,8 @@ def test_binding_votes_and_surveys_stay_separate_kinds(client, board):
     ).content.decode()
     assert "Formal vote (binding)" in html and "Survey (not binding)" in html
     # Separate create forms and the type filter stay.
-    for anchor in ('id="new-vote"', 'id="new-election"', 'id="new-survey"', 'aria-label="Type"'):
+    # 0.68.0 (WP-BOARD-021): the type filter sits in the one filter row.
+    for anchor in ('id="new-vote"', 'id="new-election"', 'id="new-survey"', "?type=surveys"):
         assert anchor in html
 
 

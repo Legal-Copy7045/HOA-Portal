@@ -143,7 +143,8 @@ def test_invoice_approval_is_for_the_board(client, board):
     client.force_login(board)
     page = client.get(reverse("invoice_detail", args=[inv.pk])).content.decode()
     # A board page already says who is acting (the strip): plain verbs (U7).
-    assert "Approve</button>" in page and "Reject</button>" in page
+    # 0.68.0 (WD-BOARD-032): Approve names the amount it approves.
+    assert re.search(r"Approve \$[\d,]+\.\d\d</button>", page) and "Reject</button>" in page
     assert "Approve for the board" not in page
     assert "You're acting for the association on this page." in page
     assert (

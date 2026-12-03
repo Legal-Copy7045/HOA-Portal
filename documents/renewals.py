@@ -279,8 +279,11 @@ def tracked(today: datetime.date | None = None) -> list[Renewal]:
     with system_access("renewals: tracked items"):
         items = _policies(today) + _vendors(today) + _contracts(today)
         latest: dict = {}
-        for row in RenewalSetAside.objects.order_by("at", "id"):
-            latest[(row.kind, row.object_id, row.deadline)] = row
+        # Only an item due or past due can have been set aside (its deadline
+        # is part of the key): no query at all while nothing is due.
+        if any(r.may_set_aside for r in items):
+            for row in RenewalSetAside.objects.order_by("at", "id"):
+                latest[(row.kind, row.object_id, row.deadline)] = row
     for r in items:
         r.set_aside = latest.get((r.kind, r.obj.pk, r.deadline))
     return sorted(items, key=lambda r: (r.decision is not None, r.deadline, r.title))
