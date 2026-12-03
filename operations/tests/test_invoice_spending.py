@@ -152,7 +152,9 @@ def test_over_budget_needs_a_note_and_is_audited(w, client):
     client.force_login(w["b1"])
     page = client.get(reverse("invoice_detail", args=[inv.pk])).content.decode()
     assert 'data-testid="approval-warning"' in page
-    assert 'name="note" required' in page
+    # One note for Approve and Reject (0.68.0): the label says it is needed
+    # either way, and the service refuses an approval without it.
+    assert "Why you approve it anyway, or why you reject it" in page
     inv = services.approve(inv, note="Storm cleanup, board agreed", actor=w["b1"])
     assert inv.state == "approved"
     event = AuditEvent.objects.filter(action="invoice.approval_given").last()

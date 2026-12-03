@@ -588,8 +588,14 @@ def test_existing_meetings_get_their_calendar_event_once(w):
 
 
 def test_manage_votes_lists_first_with_turnout_and_the_next_board_action(client, w):
-    vote = _formal(w, title="Repave the loop", **window_kw())
-    gov.open_vote(vote, actor=w["board"])
+    from community import services as community
+
+    community.set_rule(
+        key="vote.quorum_percent", value="10", citation="Bylaws §2", actor=w["board"]
+    )
+    community.set_rule(key="vote.pass_percent", value="51", citation="Bylaws §2", actor=w["board"])
+    vote = _formal(w, title="Repave the loop")
+    gov.open_vote(vote, actor=w["board"], **window_kw())
     _formal(w, title="Draft rules")
     _meeting(w)  # an owners' meeting: a proxy can be given for it
     client.force_login(w["board"])
@@ -605,8 +611,14 @@ def test_manage_votes_lists_first_with_turnout_and_the_next_board_action(client,
 
 
 def test_owner_voting_page_keeps_the_proxy_and_shows_no_board_columns(client, w):
-    vote = _formal(w, title="Repave the loop", **window_kw())
-    gov.open_vote(vote, actor=w["board"])
+    from community import services as community
+
+    community.set_rule(
+        key="vote.quorum_percent", value="10", citation="Bylaws §2", actor=w["board"]
+    )
+    community.set_rule(key="vote.pass_percent", value="51", citation="Bylaws §2", actor=w["board"])
+    vote = _formal(w, title="Repave the loop")
+    gov.open_vote(vote, actor=w["board"], **window_kw())
     _meeting(w)
     client.force_login(w["owner"])
     html = _page(client, reverse("voting"))

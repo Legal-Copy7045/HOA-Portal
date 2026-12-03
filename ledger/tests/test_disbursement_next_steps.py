@@ -74,7 +74,7 @@ def test_waiting_for_approval_says_whose_step_it_is(w, client):
     assert "You proposed it" in text and "approval" in text
     client.force_login(w["board_owner"])  # another board member decides
     text = _next(_page(client, batch))
-    assert "Your next step" in text and "approve or decline" in text
+    assert "Your next step" in text and "Approve or decline" in text
     client.force_login(w["manager"])
     assert "waits for" in _next(_page(client, batch))
 
