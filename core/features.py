@@ -489,6 +489,22 @@ FEATURES: list[Feature] = [
         {"person_email_bounce_clear", "bounce_paper_done"},
         default=False,
     ),
+    # The association inbox (0.70.0, docs/claude/inbox.md): reads the
+    # association's IMAP mailbox every 2 minutes; replies land on their
+    # thread, everything else waits in the Inbox. Off until the board turns
+    # it on; also needs the "Association inbox" card on Keys and connections.
+    # The Inbox pages (part 3) add their URL names here.
+    _f(
+        "inbox",
+        "Association inbox",
+        "Reads the association's email inbox every 2 minutes: replies to portal emails land "
+        "on their request, ARC request, notice or work order, and everything else waits in "
+        "the Inbox for the board and the manager to sort. An email can only add words to a "
+        "conversation; it never approves, votes, pays or changes anyone's details (needs the "
+        "inbox's login on Keys and connections).",
+        set(),
+        default=False,
+    ),
     # Roll-out (0.55): printed invitation letters with a one-time sign-up code
     # for owners with no email or a bouncing one (accounts/rollout.py).
     _f(

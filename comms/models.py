@@ -172,6 +172,18 @@ class ThreadMessage(AppendOnlyModel):
     body = models.TextField()
     internal = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now)
+    # The association inbox (0.70.0): a message that came by email names its
+    # inbound email ("sent by email"; the board side also sees the sender's
+    # address and "Email checked" or "Email not checked"). ``added_by``: who
+    # added it from the Inbox (empty when it landed on its own after the
+    # three-part match), e.g. "Sender not confirmed by the mail server ·
+    # added by Jane Doe".
+    inbound_email = models.ForeignKey(
+        "comms.InboundEmail", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
 
     class Meta:
         ordering = ["created_at", "id"]
@@ -1215,3 +1227,404 @@ class Tester(models.Model):
 
     def __str__(self) -> str:  # never the address
         return f"tester #{self.pk}"
+
+
+# --- Association inbox (0.70.0, docs/claude/inbox.md) ------------------------------------
+#
+# The portal reads the association's one IMAP mailbox (comms/inbox_reader.py):
+# replies land on their thread after the three-part match (comms/inbox.py),
+# everything else waits in the Inbox for the board and the manager. Every
+# inbound email and every Inbox action is append-only; the current state of
+# an email is its newest ``InboxAction`` (or its ``state`` at import when it
+# has none). The full original message lives in the private file store
+# (``original``): a purge deletes the file and never touches a record.
+
+
+class InboxState(models.TextChoices):
+    ON_THREAD = "on_thread", "Added to its thread"
+    INBOX = "inbox", "Waiting in the Inbox"
+    FILED = "filed", "Filed"
+    JUNK_DELETED = "junk_deleted", "Deleted (junk)"
+
+
+class InboxAuth(models.TextChoices):
+    CHECKED = "checked", "Email checked"
+    NOT_CHECKED = "not_checked", "Email not checked"
+
+
+class InboxTopicKind(models.TextChoices):
+    """What a topic address is tagged as (a tag, never a decision)."""
+
+    ARC = "arc", "Home change request (ARC)"
+    FINANCE = "finance", "Account or payment question"
+    RECORDS = "records", "Records request"
+    GENERAL = "general", "General"
+
+
+class InboxHold(models.TextChoices):
+    """Why an email waits in the Inbox instead of landing on a thread."""
+
+    NONE = "", "Not held"
+    NO_MATCH = "no_match", "No reply code or message ID matched a thread"
+    UNKNOWN_SENDER = "unknown_sender", "The sender is not an address known for that person"
+    NOT_CHECKED = "not_checked", "The mail server could not confirm the sender"
+    CANNOT_POST = "cannot_post", "The sender cannot post on that thread"
+    VOTE_REPLY = "vote_reply", "Replies cannot vote or answer"
+    RATE_LIMIT = "rate_limit", "More than 20 emails in an hour from this sender"
+    TOPIC = "topic", "New email to a topic address"
+    OTHER = "other", "Other email"
+
+
+class InboxNoise(models.TextChoices):
+    NONE = "", "Ordinary email"
+    AUTO_REPLY = "auto_reply", "Automatic reply or out-of-office"
+    BOUNCE = "bounce", "Bounce (delivery failure)"
+
+
+def _inbox_scope(queryset, roles, path: str = ""):
+    """Inbox rows for someone without ``lot.view_all`` (board, manager and
+    auditor see every row): an ARC reviewer sees the ARC topic's email only;
+    everyone else, owners included, nothing (docs/claude/inbox.md)."""
+    from core import policy
+
+    if roles.has(policy.ARC_REVIEWER):
+        key = f"{path}topic_kind" if path else "topic_kind"
+        return queryset.filter(**{key: InboxTopicKind.ARC})
+    return queryset.none()
+
+
+class InboxTopicAddress(models.Model):
+    """One topic address the board publishes (``arc@``, ``finance@``...): the
+    local part of an address at the reply address's domain, the kind of item
+    it is tagged as, and who sees its tab. A list setting kept in Community
+    settings; switching one off keeps the row (mail to it is then "Other
+    email"). Mail to a topic address only decides where it waits."""
+
+    local_part = models.CharField(max_length=64, unique=True)  # lower case, no "+"
+    kind = models.CharField(max_length=10, choices=InboxTopicKind.choices)
+    label = models.CharField(max_length=80, blank=True)
+    # ARC topic: ARC reviewers see this tab too (owner, Dec 3).
+    arc_reviewers_see = models.BooleanField(default=False)
+    active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    # Health: the last time the connection test's message to it arrived.
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["local_part"]
+
+    def __str__(self) -> str:
+        return f"{self.local_part}@ ({self.kind})"
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("A topic address is switched off, never removed.")
+
+
+class InboxReplyCode(ScopedAppendOnlyModel):
+    """The code in a reply address (``board+<code>@``): random, 12 characters,
+    issued once per person per thread and valid for that person only. Means
+    nothing without this table. Append-only."""
+
+    code = models.CharField(max_length=12, unique=True)
+    person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
+    subject_kind = models.CharField(max_length=24)
+    subject_id = models.PositiveBigIntegerField()
+    issued_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-issued_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person", "subject_kind", "subject_id"], name="inbox_reply_code_once"
+            )
+        ]
+
+    def __str__(self) -> str:  # never the code
+        return f"reply code #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()  # board and manager pages only (comms.inbox)
+
+
+class InboxBlockedSender(models.Model):
+    """An address or a whole domain whose mail is never imported (it stays in
+    the mailbox). A list setting: unblocking sets ``unblocked_at``; the row
+    is kept. Blocking and unblocking are audited with a keyed hash only."""
+
+    # "someone@spam.example" or "@spam.example" (a whole domain), lower case.
+    value = models.CharField(max_length=254)
+    value_hash = models.CharField(max_length=64, db_index=True)
+    is_domain = models.BooleanField(default=False)
+    blocked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    blocked_at = models.DateTimeField(default=timezone.now)
+    unblocked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    unblocked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-blocked_at", "-id"]
+
+    def __str__(self) -> str:  # never the address
+        return f"blocked sender #{self.pk}"
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("A block is lifted (unblocked), never removed.")
+
+
+def _inbox_original_key(instance, filename):
+    import uuid
+
+    return f"inbox/originals/{uuid.uuid4().hex}"
+
+
+def _inbox_attachment_key(instance, filename):
+    import uuid
+
+    return f"inbox/attachments/{uuid.uuid4().hex}"
+
+
+class InboundEmail(ScopedAppendOnlyModel):
+    """One email read from the association inbox (append-only). The sender's
+    address is kept here to show it to the board; logs and audit only ever
+    carry ``sender_hash`` (the keyed hash of comms.bounces.address_hash).
+    ``state`` is the state at import; the current state is the newest
+    ``InboxAction`` that sets one (``comms.inbox.current_state``)."""
+
+    # Deduplication: the keyed hash of the Message-ID (or of the raw bytes when
+    # there is none); the same email read twice is kept once.
+    dedupe = models.CharField(max_length=64, unique=True)
+    message_id = models.CharField(max_length=255, blank=True, db_index=True)
+    in_reply_to = models.TextField(blank=True)  # In-Reply-To and References, trimmed
+    sender_address = models.CharField(max_length=254, blank=True)
+    sender_name = models.CharField(max_length=200, blank=True)
+    sender_hash = models.CharField(max_length=64, db_index=True)
+    to_address = models.CharField(max_length=254, blank=True)  # the address it matched
+    topic = models.ForeignKey(
+        InboxTopicAddress, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    topic_kind = models.CharField(max_length=10, choices=InboxTopicKind.choices, blank=True)
+    subject = models.CharField(max_length=300, blank=True)
+    text = models.TextField(blank=True)  # plain text, quotes and signature trimmed
+    attachments_only = models.BooleanField(default=False)
+    encrypted = models.BooleanField(default=False)  # S/MIME or PGP: not opened
+    received_at = models.DateTimeField()  # the mail server's time (or import time)
+    imported_at = models.DateTimeField(default=timezone.now)
+    auth = models.CharField(max_length=12, choices=InboxAuth.choices)
+    # What the receiving server said, e.g. "spf=pass dkim=pass dmarc=pass".
+    auth_detail = models.CharField(max_length=120, blank=True)
+    state = models.CharField(max_length=14, choices=InboxState.choices)
+    hold = models.CharField(max_length=16, choices=InboxHold.choices, blank=True)
+    noise = models.CharField(max_length=12, choices=InboxNoise.choices, blank=True)
+    # How it matched a thread, if it did: the reply code or the outgoing email.
+    reply_code = models.ForeignKey(
+        InboxReplyCode, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    outgoing = models.ForeignKey(
+        "comms.OutgoingEmail", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    subject_kind = models.CharField(max_length=24, blank=True)  # the thread pointed to
+    subject_id = models.PositiveBigIntegerField(null=True, blank=True)
+    thread_message = models.ForeignKey(
+        ThreadMessage, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    after_closed = models.BooleanField(default=False)  # "Reply after the item closed"
+    # The full original (RFC 822 bytes) in the private file store; emptied
+    # only by deleting the file (purge, retention, junk delete), never the row.
+    original = models.FileField(upload_to=_inbox_original_key, max_length=200, blank=True)
+    original_size = models.PositiveIntegerField(default=0)
+    # The mailbox's UID validity and UID when it was read (to move it later).
+    mailbox_uid = models.CharField(max_length=40, blank=True)
+
+    class Meta:
+        ordering = ["-received_at", "-id"]
+        indexes = [
+            models.Index(fields=["state", "received_at"]),
+            models.Index(fields=["subject_kind", "subject_id"]),
+            models.Index(fields=["sender_hash", "imported_at"]),
+        ]
+
+    def __str__(self) -> str:  # never the address or subject
+        return f"inbound email #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return _inbox_scope(queryset, roles, "")
+
+
+class InboundEmailPerson(ScopedAppendOnlyModel):
+    """A person the email's sender address matched (the email on their login
+    or contact record). Co-owners who share an address both match; the board
+    picks one. ``linked_by`` is set when a person was linked by hand."""
+
+    email = models.ForeignKey(InboundEmail, on_delete=models.PROTECT, related_name="people")
+    person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
+    linked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    linked_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["linked_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["email", "person"], name="inbound_email_person_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"inbound email person #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return _inbox_scope(queryset, roles, "email__")
+
+
+class InboundAttachment(ScopedAppendOnlyModel):
+    """A file that came with an inbound email: type and size checked, scanned
+    by ClamAV before anyone can open it, stored privately. A file that fails
+    the scan (or is not an allowed type) is held in quarantine and never
+    served ("Blocked: failed the safety scan"). A later scan is a new
+    ``InboundAttachmentScan``; the newest result wins."""
+
+    email = models.ForeignKey(InboundEmail, on_delete=models.PROTECT, related_name="attachments")
+    file = models.FileField(upload_to=_inbox_attachment_key, max_length=200, blank=True)
+    original_filename = models.CharField(max_length=200)
+    content_type = models.CharField(max_length=100)
+    size = models.PositiveBigIntegerField()
+    sha256 = models.CharField(max_length=64)
+    scan_result = models.CharField(max_length=16)  # documents.models.ScanResult
+    scan_detail = models.CharField(max_length=20, blank=True)
+    # Held, never served: infected, a type not allowed, or over the size limit.
+    quarantined = models.BooleanField(default=False)
+    quarantine_reason = models.CharField(max_length=20, blank=True)  # infected, type, size
+    stored_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["stored_at", "id"]
+
+    def __str__(self) -> str:
+        return f"inbound attachment #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return _inbox_scope(queryset, roles, "email__")
+
+
+class InboundAttachmentScan(ScopedAppendOnlyModel):
+    """A later scan of an inbound attachment (the scanner was down at import)."""
+
+    attachment = models.ForeignKey(
+        InboundAttachment, on_delete=models.PROTECT, related_name="scans"
+    )
+    result = models.CharField(max_length=16)
+    scanner = models.CharField(max_length=50)
+    detail = models.CharField(max_length=20, blank=True)
+    scanned_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-scanned_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"inbound attachment scan #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return _inbox_scope(queryset, roles, "attachment__email__")
+
+
+class InboxActionKind(models.TextChoices):
+    ADD_TO_ITEM = "add_to_item", "Added to an item"
+    CONFIRM_ADD = "confirm_add", "Confirmed and added to the thread"
+    NEW_ITEM = "new_item", "Made into a new item"
+    LINK_PERSON = "link_person", "Linked to a person"
+    SAVE_ADDRESS_PROPOSE = "save_address_propose", "Proposed saving the address"
+    SAVE_ADDRESS_APPROVE = "save_address_approve", "Approved saving the address"
+    SAVE_ADDRESS_REFUSE = "save_address_refuse", "Refused saving the address"
+    FILE = "file", "Filed"
+    BLOCK = "block", "Blocked the sender"
+    UNBLOCK = "unblock", "Unblocked a sender"
+    DELETE_JUNK = "delete_junk", "Deleted as junk"
+    PURGE_ORIGINALS = "purge_originals", "Purged stored originals"
+    PURGE_PROPOSE = "purge_propose", "Proposed a purge of stored originals"
+    RETENTION = "retention", "Originals past the keeping period removed"
+
+
+class InboxAction(ScopedAppendOnlyModel):
+    """Who did what in the Inbox, and when (append-only). An action on one
+    email names it; a purge or retention run names none and carries the
+    count and the date range. ``state`` is the email's state after the
+    action, when the action changes it."""
+
+    email = models.ForeignKey(
+        InboundEmail, null=True, blank=True, on_delete=models.PROTECT, related_name="actions"
+    )
+    kind = models.CharField(max_length=24, choices=InboxActionKind.choices)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    state = models.CharField(max_length=14, choices=InboxState.choices, blank=True)
+    # The item it went to (add to an item, new item) or the person linked.
+    subject_kind = models.CharField(max_length=24, blank=True)
+    subject_id = models.PositiveBigIntegerField(null=True, blank=True)
+    person = models.ForeignKey(
+        "community.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    thread_message = models.ForeignKey(
+        ThreadMessage, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # The action this one answers (a save-address or purge approval).
+    answers = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    count = models.PositiveIntegerField(default=0)
+    range_from = models.DateTimeField(null=True, blank=True)
+    range_to = models.DateTimeField(null=True, blank=True)
+    months = models.PositiveSmallIntegerField(null=True, blank=True)
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+        indexes = [models.Index(fields=["email", "at"])]
+
+    def __str__(self) -> str:
+        return f"inbox action #{self.pk} ({self.kind})"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return _inbox_scope(queryset, roles, "email__")
+
+
+class InboxPollState(models.Model):
+    """How the last reading of the association inbox went (one row; status
+    for the health check and Keys and connections, no personal data)."""
+
+    last_attempt_at = models.DateTimeField(null=True, blank=True)
+    last_success_at = models.DateTimeField(null=True, blank=True)
+    last_failure_at = models.DateTimeField(null=True, blank=True)
+    last_failure = models.CharField(max_length=20, blank=True)  # as BouncePollState
+    last_read = models.PositiveIntegerField(default=0)
+    last_imported = models.PositiveIntegerField(default=0)
+    last_skipped = models.PositiveIntegerField(default=0)
+    # The connection test: when its messages were sent, the code it used, and
+    # the topic addresses whose test message has not come back.
+    test_sent_at = models.DateTimeField(null=True, blank=True)
+    test_token = models.CharField(max_length=40, blank=True)
+    test_arrived_at = models.DateTimeField(null=True, blank=True)
+    test_missing = models.TextField(blank=True)  # space-separated local parts
+    last_board_alert_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return "Association inbox status"
+
+    @classmethod
+    def get(cls) -> "InboxPollState":
+        found, _ = cls.objects.get_or_create(pk=1)
+        return found
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("The inbox status is kept.")
