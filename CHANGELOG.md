@@ -26,9 +26,10 @@ Fixes from the fresh-eyes walkthrough of 0.66.1: money, phone layout, who can vo
 ### Fixed
 - Phone: neighbor acknowledgment cards and the sign-in reset card no longer squeeze to one word or letter per line (every list row on a phone keeps room for its text); Record payments' buttons sit under the last check instead of covering it, and the amount fields say "Amount"; Dismiss, See all steps and the dotted finance words are at least 40 px to tap.
 - Decisions waiting for you: the page title no longer carries a stray copy of a section; "identity checked: in person".
+- Security review (0.67.0): a late interest line names its charges by today's grace period only when that rule has not changed since the line was posted, otherwise it reads "Late interest on overdue charges" with the posted calculation under Why? (BUG-001); only the newest interest lines are worked out on each page, so a long history stays fast (BUG-002); the reserve transfer stays out of the operating expenses' subtotal on Budget and money (BUG-003).
 
 ### Development
-- `scripts/dev_cleanup.py` removes old worktrees and test databases after each release (owner, 2026-12-03), so the build machine's disk and Postgres recovery stay small.
+- `scripts/dev_cleanup.py` removes old worktrees and test databases after each release (owner, 2026-12-03), so the build machine's disk and Postgres recovery stay small. It drops only plainly named local databases (EXP-001), saves uncommitted work as binary-safe patches that never overwrite each other, and leaves any worktree changed in the last half hour alone (BUG-004).
 
 ## 0.66.1 — 2026-12-03
 
