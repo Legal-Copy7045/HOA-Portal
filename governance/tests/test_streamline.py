@@ -254,11 +254,30 @@ def test_give_a_proxy_on_voting_for_coming_owner_meetings(client, w):
         holder=elections._person(w["board"]),
         actor=w["owner"],
     )
-    assert "You gave a proxy" in _page(client, reverse("voting"))
+    assert "Change your proxy for Annual owners" in _page(client, reverse("voting"))
     for user in (w["tenant"], w["manager"]):
         client.force_login(user)
         response = client.get(reverse("voting"))
         assert b"#proxy" not in response.content
+
+
+def test_open_votes_lead_and_the_proxy_is_a_short_link_under_them(client, w):
+    """WP-HOME-009 (0.68.0): the open votes come first; "Can't attend? Give a
+    proxy" is a short link after the list, not a card above it."""
+    _meeting(w)
+    from community import services as community
+
+    community.set_rule(
+        key="vote.quorum_percent", value="10", citation="Bylaws §2", actor=w["board"]
+    )
+    community.set_rule(key="vote.pass_percent", value="51", citation="Bylaws §2", actor=w["board"])
+    vote = _formal(w)
+    gov.open_vote(vote, actor=w["board"], **window_kw())
+    client.force_login(w["owner"])
+    html = _page(client, reverse("voting"))
+    assert "Can't attend? Give a proxy" in html
+    assert html.index(vote.title) < html.index('data-testid="proxy-links"')
+    assert 'class="card" aria-labelledby="proxy-head"' not in html
 
 
 # --- Written consent on Resolutions and policies ---------------------------------------------

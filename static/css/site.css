@@ -2059,3 +2059,8 @@ details.rollout-recipients { margin-top: .75rem; }
   .explain-term { display: inline-block; padding: 10px 3px; margin: -10px -3px; min-width: 40px; background-clip: content-box; }
 }
 /* ---------- end phone layout fixes ---------- */
+/* Votes and surveys (WP-HOME-009, 0.68.0): the proxy is a short link under the open votes. */
+.proxy-links { margin: 1rem 0 0; }
+.proxy-links p { margin: 0 0 .25rem; }
+.proxy-links ul.links li { padding: 0; }
+.proxy-links ul.links a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
