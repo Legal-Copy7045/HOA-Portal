@@ -253,16 +253,15 @@ def test_finance_overview_puts_plain_words_first(client):
 # --- 6. Short work-item titles (WP-BOARD-007) ---------------------------------------------
 
 
-def test_thin_coverage_is_a_short_title_with_one_verb():
+def test_thin_coverage_is_not_a_work_item():
+    # WP-BOARD-007 was a shorter title; WD-BOARD-009 (same release) moved the
+    # condition to the board dashboard's Association health card instead.
     from core.my_items import items_for
 
     board = make_member(board=True)
     with mock.patch("core.policy.thinly_covered_actions", return_value={"a": 1, "b": 1}):
-        item = next(
-            i for i in items_for(board) if i.title == "Some board steps need a second person"
-        )
-    assert item.action_label == "Add a second approver" and item.action_url == reverse("people")
-    assert "2 actions" in item.detail
+        titles = [i.title for i in items_for(board)]
+    assert not any("second person" in t or "two-step sign-in" in t for t in titles)
 
 
 # --- 7, 8. One name for home changes; owner questions (WD-HOME-004, WD-BOARD-014) ---------
