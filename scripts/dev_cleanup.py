@@ -46,8 +46,12 @@ def worktrees_to_remove(paths: list[str], here: str, keep: list[str]) -> list[st
 
 
 def databases_to_drop(names: list[str], keep: list[str]) -> list[str]:
-    """Every database except the server's own and those whose name holds a keep word."""
-    return [n for n in names if n not in ALWAYS_KEEP_DBS and not any(k and k in n for k in keep)]
+    """Every plainly named database except the server's own and those holding a keep word."""
+    return [
+        n
+        for n in names
+        if n not in ALWAYS_KEEP_DBS and PLAIN_NAME.match(n) and not any(k and k in n for k in keep)
+    ]
 
 
 def _run(cmd: list[str], **kw) -> str:
