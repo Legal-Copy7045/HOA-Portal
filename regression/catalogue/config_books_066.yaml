@@ -1,0 +1,23 @@
+# The books' structure in the configuration file (D-CONFIG amended, owner 2026-12-03; format 2).
+# `match` runs over "<stage>:<check>".
+- feature: "Export then import into a blank install gives the same books' structure (chart of accounts with numbers, names, types, funds, parents, retired accounts and expense lines; funds; owner-account mapping; categories; active coding rules; bank accounts with name, bank, last four, fund, chart account and primary); bank accounts arrive as statement-file accounts with no connection, no opening balance and no books' start"
+  since: "0.66.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(books_round_trip|a_renumbered_standard_account)"]
+- feature: "No bank connection, provider account id, balance, opening balance, books' start date or bank key is ever in the file; an export is refused while an account needs a number"
+  since: "0.66.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(no_bank_connection_balance_or_key|an_export_with_an_unnumbered_account)"]
+- feature: "A bad books section is refused and nothing changes: a parent loop, a duplicate number, an unknown fund or one not in the file, a category or coding rule pointing at what the file doesn't hold, a missing parent, a type the number disagrees with, unknown keys (a connection or routing field), more than the last four digits, two primary accounts, an unknown mapping line; a format 3 file is refused and a format 1 file still imports without books"
+  since: "0.66.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(a_bad_books_section|a_format_3_file|a_format_1_file)"]
+- feature: "The standard chart a new install makes is replaced only while nobody changed it and nothing uses the books (bank accounts, coding rules, expense lines, entries): refused on the page, on every POST and again inside the import's transaction; who may export or import is unchanged (manager, owner and ARC reviewer get neither)"
+  since: "0.66.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(the_default_chart_is_replaced|books_in_use_block|the_books_check_runs_again|who_may_import_books)"]
+- feature: "Export and import agree on names (BUG-001): every account name the portal's own pages can make (an expense line or Accounting setup line with a colon or '#', a 79-character name), a bank account kept in another fund than its chart account and an active category on a retired account export and import back unchanged; the file's name rule is exactly what the portal can make (at most 80 characters, tidied, no control characters), and an export the import would refuse is refused naming the account and what to do"
+  since: "0.66.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(names_the_portal_makes|an_export_the_import_would_refuse|the_file_name_rule)"]
+- feature: "The books' structure goes in the file only for a login that may view the books (BUG-002/EXP-001/SEC-001): a sysadmin-only export has no books section (no chart, bank account or coding-rule text) and its page says the books are left out; a board member's export still carries it and its page says coding rules keep the words they look for on bank lines"
+  since: "0.66.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_a_sysadmin_only_export_leaves_the_books_out"]
+- feature: "Imports are serialised (BUG-003): a transaction lock first, then the blank check again before anything is written; a second import that passed the first checks is refused and writes nothing. A file without the books (format 1, or exported without them) imports while the books here are in use, and the page says only a file with the books is refused (BUG-004)"
+  since: "0.66.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(imports_are_serialised|a_file_without_books_imports)"]

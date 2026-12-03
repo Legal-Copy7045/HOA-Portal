@@ -1855,7 +1855,16 @@ _SPECS = [
     _spec("system.vendor_key_made", "Vendor document key made or rotated", "change_id", "rotated"),
     # Configuration export and import (D-CONFIG): counts and flags only,
     # never a value, a key or a name.
-    _spec("config.exported", "Configuration exported", "keys_included", "services", "rules"),
+    _spec(
+        "config.exported",
+        "Configuration exported",
+        "keys_included",
+        "services",
+        "rules",
+        "books",
+        "accounts",
+        "bank_accounts",
+    ),
     _spec(
         "config.imported",
         "Configuration imported into a blank install",
@@ -1866,6 +1875,12 @@ _SPECS = [
         "keys",
         "keys_skipped",
         "keys_failed",
+        "file_format",
+        "books",
+        "accounts",
+        "categories",
+        "bank_accounts",
+        "coding_rules",
     ),
     _spec("config.import_refused", "Configuration import refused", "reason"),
     # Demo datasets and reseeding the POC (D53)

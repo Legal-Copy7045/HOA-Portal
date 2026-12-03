@@ -2792,6 +2792,41 @@ def chart_claim(
     return ""
 
 
+# --- The books' structure in the configuration file (D-CONFIG, 2026-12-03) ----------------
+
+
+def books_config() -> dict:
+    """For the configuration export: the chart of accounts, funds, account
+    mapping, categories, coding rules and bank accounts (``ledger.books_config``)."""
+    from ledger import books_config as bc
+
+    return bc.collect()
+
+
+def books_config_check(section) -> dict:
+    """A file's books section, checked field by field (raises
+    ``BooksConfigError`` naming where)."""
+    from ledger import books_config as bc
+
+    return bc.validate(section)
+
+
+def books_config_problems() -> list[str]:
+    """Why a configuration import may not replace this install's books
+    set-up ([] when it may)."""
+    from ledger import books_config as bc
+
+    return bc.problems()
+
+
+def import_books_config(section: dict, *, actor, request=None):
+    """Lay a checked books section over this install's standard set-up,
+    through the chart, accounting, books and bank-feed services."""
+    from ledger import books_config as bc
+
+    return bc.apply(section, actor=actor, request=request)
+
+
 # --- Insurance claim proceeds (0.55) ------------------------------------------------------
 
 

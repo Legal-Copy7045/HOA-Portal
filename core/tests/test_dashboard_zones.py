@@ -306,10 +306,10 @@ def test_owner_page_puts_money_owed_first_and_draws_no_empty_panels(client, w, m
     _items(monkeypatch, [need, owe])
     html = _page(client, w["owner"])
     todo = html.split('data-testid="what-you-need"')[1].split("</section>")[0]
-    # Owner 2026-12-03: the top step is the ballot (the balance card has Pay
-    # now); money owed follows as a row with its Pay link.
-    assert todo.index("Cast your ballot") < todo.index("Pay $150.00")
-    assert 'data-testid="pay-now"' in todo and 'href="/pay/"' in todo
+    # Owner 2026-12-03: money owed is always the top step; the ballot
+    # follows as a row.
+    assert todo.index("Pay $150.00") < todo.index("Cast your ballot")
+    assert 'data-testid="owner-banner-action"' in todo and 'href="/pay/"' in todo
     # Nothing at all: no Pay now and no to-do card (owner 2026-12-03).
     _items(monkeypatch, [])
     html = _page(client, w["owner"])

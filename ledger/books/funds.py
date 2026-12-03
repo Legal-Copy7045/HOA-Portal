@@ -348,6 +348,7 @@ def codable_categories():
 
 
 _KEY_RE = re.compile(r"[^a-z0-9]+")
+_GIVEN_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 
 
 def save_category(
@@ -359,9 +360,13 @@ def save_category(
     exempt_function: bool = False,
     active: bool = True,
     category: GLCategory | None = None,
+    key: str = "",
     actor,
     request=None,
 ) -> GLCategory:
+    """Add or change a books category. ``key``: the key a new category
+    keeps when it is free (a configuration import keeps the exporting
+    portal's keys, D-CONFIG); otherwise one is made from the name."""
     require(actor, "books.setup")
     name = " ".join((name or "").split())[:80]
     if not name:
@@ -390,10 +395,18 @@ def save_category(
         raise BooksError(str(exc)) from exc
     with transaction.atomic():
         if category is None:
-            base = _KEY_RE.sub("_", name.lower()).strip("_")[:30] or "category"
-            key, n = base, 2
-            while GLCategory.objects.filter(key=key).exists():
-                key, n = f"{base[:26]}_{n}", n + 1
+            wanted = (key or "").strip()
+            if (
+                wanted
+                and _GIVEN_KEY_RE.match(wanted)
+                and not GLCategory.objects.filter(key=wanted).exists()
+            ):
+                key = wanted
+            else:
+                base = _KEY_RE.sub("_", name.lower()).strip("_")[:30] or "category"
+                key, n = base, 2
+                while GLCategory.objects.filter(key=key).exists():
+                    key, n = f"{base[:26]}_{n}", n + 1
             category = GLCategory(key=key)
         elif category.kind != kind and category.rules.exists():
             raise BooksError("Coding rules use this category; its kind cannot change.")

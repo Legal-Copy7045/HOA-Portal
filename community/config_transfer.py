@@ -3,12 +3,16 @@
 
 Purpose: set a community up on a test install, export its configuration and
 start a fresh production install from it. What travels is the community's
-settings and set-up choices only (:data:`CONTENTS`), never people, homes,
-owners, the books, votes, documents, the audit log or any other record.
+settings and set-up choices only (:data:`CONTENTS`), with the books'
+structure since format 2 (the chart of accounts, funds, account mapping,
+categories, coding rules and bank accounts: ``ledger.books_config``), never
+people, homes, owners, balances, the books' entries, bank connections, votes,
+documents, the audit log or any other record.
 
 The file
 --------
-A text file, ``OAK-CREEK-PORTAL-CONFIGURATION v1`` on its first line, an
+A text file, ``OAK-CREEK-PORTAL-CONFIGURATION v1`` on its first line (the
+container, unchanged since format 1), an
 authenticated header on the second (format, the portal's release, the key
 derivation's fixed parameters, salt, nonce, when it was made, whether it
 holds service keys) and the ciphertext (base64) after it. The whole payload
@@ -40,7 +44,15 @@ can read the keys in it, so only the sysadmin may include them.
 Import
 ------
 Only into a blank install (:func:`blank_problems`), as the first step of the
-Community setup wizard; refused otherwise, on every request. The file is
+Community setup wizard; refused otherwise, on every request. Blank includes
+the books: the standard chart a new install makes for itself may be
+replaced by the file's only while nothing references it and nobody changed
+it (``ledger.books_config.problems``), checked only for a file that carries
+the books. A format 1 file (0.65), or a format 2 file exported by a login
+that may not view the books (the section is then left out), has no books
+section and imports as before, leaving the books here as they are. Imports
+are serialised by a transaction lock, and the blank check runs again under
+it before anything is written. The file is
 hostile input: the shape is checked before anything is opened, every field
 is checked against the schema (unknown keys refused, no code ever
 deserialized), then everything is written through the owning services
@@ -75,7 +87,10 @@ logger = logging.getLogger(__name__)
 EXPORT = "config.export"
 IMPORT = "config.import"
 
-FORMAT = 1
+# Format 2 (0.66.0): the books' structure (``books``). Format 1 files (0.65)
+# are still read: they simply have no books section.
+FORMAT = 2
+READABLE_FORMATS = (1, 2)
 MAGIC = "OAK-CREEK-PORTAL-CONFIGURATION v1"
 KDF = "scrypt"
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**17, 8, 1
@@ -85,7 +100,7 @@ MAX_PASSPHRASE = 300
 FILE_SUFFIX = ".portal-config.txt"
 
 # What a file holds, in the words the pages use (D-CONFIG).
-CONTENTS = (
+BASE_CONTENTS = (
     "Community details (name, short name, time zone, fiscal year, welcome message, ARC form "
     "and sign-in help wording)",
     "Letterhead, remittance address, letter contact and signature",
@@ -95,13 +110,28 @@ CONTENTS = (
     "The wording of statements, delinquency notices and the welcome letter",
     "The board's own words on help pages",
 )
+# Only when the exporter may see the books (``books.view``: BUG-002/EXP-001;
+# a sysadmin-only export leaves the whole books section out).
+BOOKS_CONTENTS = (
+    "The chart of accounts (numbers, names, types, funds and which account sits under which), "
+    "the owner-account mapping and the books categories",
+    "The coding rules in use, with the words each one looks for on bank lines (these can "
+    "include a payer's or vendor's name, as it appears on the bank's lines)",
+    "The bank and cash accounts in the books (name, bank name, last four digits, fund and "
+    "chart account), without any bank connection",
+)
+CONTENTS = BASE_CONTENTS + BOOKS_CONTENTS
+BOOKS_LEFT_OUT = "The books' structure is left out: your role does not see the books."
 NOT_CONTENTS = (
-    "People, logins, homes and owners, board seats and roles",
-    "The books, payments, votes, meetings, documents, requests and every other record",
+    "People, logins, homes and owners, board seats and roles (apart from any name a coding "
+    "rule looks for on bank lines)",
+    "Balances, opening balances and the books' start date, entries, bank lines, statements, "
+    "reconciliations and budgets",
+    "Payments, votes, meetings, documents, requests and every other record",
     "The audit log",
     "The monthly charge (set on its step, with the month it starts)",
-    "Pictures (logo and sign-in page), the chart of accounts and bank accounts, board "
-    "permissions and the reporting basis",
+    "Bank connections (each is set up again by hand, with a second board member)",
+    "Pictures (logo and sign-in page), board permissions and the reporting basis",
     "Payment, bank and server keys",
 )
 
@@ -160,8 +190,26 @@ def may_include_keys(user) -> bool:
 # --- Blank install --------------------------------------------------------------------------
 
 
-def blank_problems() -> list[str]:
+def may_export_books(actor) -> bool:
+    """Whether an export by ``actor`` carries the books' structure: only for
+    whoever may view the books (the books pages' own permission). A
+    sysadmin-only login exports without it (BUG-002/EXP-001)."""
+    return policy.can(actor, "books.view")
+
+
+def books_problems() -> list[str]:
+    """Why a file carrying the books' structure may not be imported here
+    ([] when it may): the books' part of the blank check."""
+    from ledger import services as ledger
+
+    return ledger.books_config_problems()
+
+
+def blank_problems(*, books: bool = True) -> list[str]:
     """Why this install is not blank, in plain words ([] when it is).
+    ``books``: include the books' part (:func:`books_problems`), which
+    applies only to a file that carries a books section (BUG-004: a format
+    1 file, or one exported without the books, leaves them as they are).
 
     Blank means what a fresh install creates and nothing more: the first
     officer (and anyone else invited with a board seat or a role, but no
@@ -235,11 +283,15 @@ def blank_problems() -> list[str]:
             problems.append("Settings have already been recorded here.")
         if AuditEvent.objects.filter(action="config.imported").exists():
             problems.append("A configuration was already imported here.")
+    if books:
+        problems.extend(books_problems())
     return problems
 
 
 def is_blank() -> bool:
-    return not blank_problems()
+    """Whether a configuration may be imported here at all (a file with the
+    books' structure needs :func:`books_problems` empty too)."""
+    return not blank_problems(books=False)
 
 
 # --- Reading the configuration --------------------------------------------------------------
@@ -352,8 +404,12 @@ def _keys(left_out: KeysLeftOut) -> list[dict]:
 
 
 @sensitive_variables("payload")
-def collect(*, include_keys: bool) -> tuple[dict, KeysLeftOut]:
+def collect(*, include_keys: bool, books: bool = True) -> tuple[dict, KeysLeftOut]:
+    """The payload. ``books``: whether the books' structure goes in (the
+    caller checks :func:`may_export_books`); without it ``books`` is None."""
     from core import security_level
+    from ledger import services as ledger
+    from ledger.books_config import BooksConfigError
 
     left_out = KeysLeftOut()
     payload = {
@@ -367,6 +423,12 @@ def collect(*, include_keys: bool) -> tuple[dict, KeysLeftOut]:
         "help_texts": _help_texts(),
         "keys": _keys(left_out) if include_keys else [],
     }
+    payload["books"] = None
+    if books:
+        try:
+            payload["books"] = ledger.books_config()
+        except BooksConfigError as exc:
+            raise ConfigTransferError(str(exc)) from exc
     return payload, left_out
 
 
@@ -397,11 +459,11 @@ def _header_line(header: dict) -> str:
 
 
 @sensitive_variables("passphrase", "payload", "plain", "key")
-def seal(payload: dict, passphrase: str, *, keys_included: bool) -> str:
+def seal(payload: dict, passphrase: str, *, keys_included: bool, fmt: int = FORMAT) -> str:
     salt, nonce = os.urandom(SALT_BYTES), os.urandom(NONCE_BYTES)
     header = {
         "app_version": settings.APP_RELEASE,
-        "format": FORMAT,
+        "format": fmt,
         "kdf": KDF,
         "keys": bool(keys_included),
         "made": timezone.now().strftime("%Y-%m-%dT%H:%MZ"),
@@ -477,8 +539,8 @@ def read_header(raw: bytes) -> tuple[dict, str, bytes]:
             f"This file was exported by a newer version of the portal ({header['app_version']}) "
             f"than this one ({settings.APP_RELEASE}). Update this portal first, then import it."
         )
-    if fmt != FORMAT:
-        # No older format exists yet: a future change adds its migration here.
+    if fmt not in READABLE_FORMATS:
+        # Format 1 (0.65) is read by the schema below (no books section).
         raise ConfigTransferError(
             "This file is in an older format this version cannot read. Export it again from a "
             "current portal."
@@ -521,10 +583,10 @@ def open_file(raw: bytes, passphrase: str) -> tuple[dict, dict]:
         text = plain.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ConfigTransferError(WRONG_FILE) from exc
-    return header, validate(_loads(text), keys_expected=header["keys"])
+    return header, validate(_loads(text), keys_expected=header["keys"], fmt=header["format"])
 
 
-# --- The schema (version 1) -----------------------------------------------------------------
+# --- The schema (format 2; format 1 has no books section) ---------------------------------
 
 
 def _bad(where: str) -> ConfigTransferError:
@@ -563,21 +625,32 @@ PAYLOAD_KEYS = (
     "welcome_letter",
     "help_texts",
     "keys",
+    "books",
 )
+# A format 1 file (0.65.x): the same sections without the books.
+PAYLOAD_KEYS_V1 = tuple(k for k in PAYLOAD_KEYS if k != "books")
 
 
 @sensitive_variables("data", "values", "entry")
-def validate(data, *, keys_expected: bool = True) -> dict:
+def validate(data, *, keys_expected: bool = True, fmt: int = FORMAT) -> dict:
     """Check every field of a decoded payload (unknown keys refused), with
-    the same rules the owning services apply. Returns the payload."""
+    the same rules the owning services apply. Returns the payload; a format
+    1 payload comes back with ``books`` None (it has no books section)."""
     from community import help as helpdocs
     from community import site_time
     from community.models import CommunityProfile
     from community.rules import REGISTRY, citation_problem, validate_value
     from core import credentials, features, security_level
+    from ledger import services as ledger
+    from ledger.books_config import BooksConfigError
     from ledger.models import LetterKind
 
-    data = _object(data, PAYLOAD_KEYS, "its sections")
+    if fmt == 1:
+        data = {**_object(data, PAYLOAD_KEYS_V1, "its sections"), "books": None}
+    elif fmt == FORMAT:
+        data = _object(data, PAYLOAD_KEYS, "its sections")
+    else:
+        raise _bad("its format")
     profile = _object(data["profile"], PROFILE_FIELDS, "community details")
     for name in PROFILE_FIELDS:
         if name == "fiscal_year_start_month":
@@ -668,6 +741,12 @@ def validate(data, *, keys_expected: bool = True) -> dict:
             entry["use_for_sending"] and not service.method
         ):
             raise _bad(service.label)
+    # Format 2 may leave the books out (an exporter who does not see them).
+    if data["books"] is not None:
+        try:
+            ledger.books_config_check(data["books"])
+        except BooksConfigError as exc:
+            raise _bad(str(exc)) from exc
     return data
 
 
@@ -704,6 +783,9 @@ def _tell_board(subject: str, body: str) -> None:
     transaction.on_commit(go)
 
 
+BOOKS_WORDS = " and the books' structure"
+
+
 def _name(user) -> str:
     from core import setup_mode
 
@@ -723,7 +805,8 @@ def export(*, actor, passphrase: str, include_keys: bool, request=None) -> tuple
     problem = passphrase_problem(passphrase, passphrase)
     if problem:
         raise ConfigTransferError(problem)
-    payload, left_out = collect(include_keys=include_keys)
+    books = may_export_books(actor)
+    payload, left_out = collect(include_keys=include_keys, books=books)
     keys = bool(payload["keys"])
     text = seal(payload, passphrase, keys_included=keys)
     with transaction.atomic():
@@ -734,19 +817,30 @@ def export(*, actor, passphrase: str, include_keys: bool, request=None) -> tuple
             keys_included=keys,
             services=len(payload["keys"]),
             rules=len(payload["rules"]),
+            books=books,
+            accounts=len(payload["books"]["accounts"]) if books else 0,
+            bank_accounts=len(payload["books"]["bank_accounts"]) if books else 0,
         )
         _tell_board(
             "The community's configuration was exported",
             f"{_name(actor)} exported the community's configuration (its settings, "
-            f"rules and wording) on {timezone.localtime():%B %-d, %Y at %-I:%M %p}, "
+            f"rules, wording{BOOKS_WORDS if books else ''}) on "
+            f"{timezone.localtime():%B %-d, %Y at %-I:%M %p}, "
             + (
                 f"with the keys of {len(payload['keys'])} service"
                 f"{'s' if len(payload['keys']) != 1 else ''} (locked in the file). "
                 if keys
                 else "without any service keys. "
             )
-            + "The file is locked with a passphrase and holds no people, homes or records. "
-            "Nothing to do if you expected this; if not, tell the other board members.",
+            + "The file is locked with a passphrase and holds no logins, homes, owners, "
+            "balances, records or bank connections"
+            + (
+                "; its coding rules keep the words they look for on bank lines, which can "
+                "include a payer's or vendor's name. "
+                if books
+                else ". "
+            )
+            + "Nothing to do if you expected this; if not, tell the other board members.",
         )
     return text, left_out
 
@@ -771,6 +865,14 @@ class ImportResult:
     # Not saved: the provider test failed or could not run here (SEC-001).
     keys_failed: list[str] = field(default_factory=list)
     security_level: str = ""
+    # The books' structure (format 2; all zero for a format 1 file).
+    books: bool = False
+    accounts: int = 0  # chart accounts added or changed
+    categories: int = 0  # books categories added or changed
+    bank_accounts: int = 0
+    coding_rules: int = 0
+    accounts_retired: int = 0  # standard accounts the file doesn't have
+    accounts_left_in_use: int = 0
 
 
 def _refuse(actor, request, reason: str, words: str):
@@ -787,9 +889,11 @@ def _service_errors() -> tuple:
     from community.welcome_letter import WelcomeLetterError
     from core.credentials import CredentialError
     from core.security_level import SecurityLevelError
+    from ledger.books_config import BooksConfigError
     from ledger.services import LedgerError
 
     return (
+        BooksConfigError,
         CommunityError,
         HelpError,
         WelcomeLetterError,
@@ -797,6 +901,35 @@ def _service_errors() -> tuple:
         SecurityLevelError,
         CredentialError,
     )
+
+
+class _NotBlank(Exception):
+    def __init__(self, problems: list[str]):
+        super().__init__("not blank")
+        self.problems = problems
+
+
+def _not_blank_words(problems: list[str]) -> str:
+    return "A configuration can only be imported into a new, empty portal: " + " ".join(problems)
+
+
+def _books_not_blank_words(problems: list[str]) -> str:
+    return (
+        "This file carries the books' structure, which can only be imported into a new, empty "
+        "portal whose books are untouched: "
+        + " ".join(problems)
+        + " A file without the books (exported before version 0.66, or by a login that does "
+        "not see the books) can still be imported."
+    )
+
+
+def _lock_import() -> None:
+    """The import's own transaction lock (advisory, until commit): one
+    singleton key, so two imports never run side by side (BUG-003)."""
+    from audit.models import AuditEvent
+    from core import locks
+
+    locks.lock(AuditEvent, "config.import")
 
 
 @sensitive_variables("passphrase", "payload", "values", "entry")
@@ -807,14 +940,10 @@ def import_file(*, actor, raw: bytes, passphrase: str, request=None) -> ImportRe
 
     policy.require(actor, IMPORT, request=request)
     fresh_mfa.require(request, error=ConfigTransferError)
-    if blank_problems():
-        _refuse(
-            actor,
-            request,
-            "not_blank",
-            "A configuration can only be imported into a new, empty portal: "
-            + " ".join(blank_problems()),
-        )
+    # The books' part waits until the file says whether it carries books
+    # (BUG-004): a file without them leaves the books here as they are.
+    if blank_problems(books=False):
+        _refuse(actor, request, "not_blank", _not_blank_words(blank_problems(books=False)))
     try:
         header, payload = open_file(raw, passphrase)
     except ConfigTransferError as exc:
@@ -827,21 +956,37 @@ def import_file(*, actor, raw: bytes, passphrase: str, request=None) -> ImportRe
         )
         _audit("config.import_refused", actor, request, "denied", reason=reason)
         raise
+    with_books = payload["books"] is not None
+    if with_books and books_problems():
+        _refuse(actor, request, "not_blank", _books_not_blank_words(books_problems()))
     errors = _service_errors()
     try:
         with transaction.atomic():
+            # One import at a time (BUG-003): a second waits here until the
+            # first commits, then finds the install no longer blank. The check
+            # runs again under the lock, before anything is written.
+            _lock_import()
+            late = blank_problems(books=with_books)
+            if late:
+                raise _NotBlank(late)
             result = _apply(payload, actor=actor, request=request)
             _audit(
                 "config.imported",
                 actor,
                 request,
                 file_version=header["app_version"],
+                file_format=header["format"],
                 rules=result.rules,
                 features=result.features,
                 waiting=result.waiting,
                 keys=len(result.keys),
                 keys_skipped=len(result.keys_skipped),
                 keys_failed=len(result.keys_failed),
+                books=result.books,
+                accounts=result.accounts,
+                categories=result.categories,
+                bank_accounts=result.bank_accounts,
+                coding_rules=result.coding_rules,
             )
             _tell_board(
                 "A configuration was imported into the portal",
@@ -851,6 +996,14 @@ def import_file(*, actor, raw: bytes, passphrase: str, request=None) -> ImportRe
                 f"{result.rules} rule{'s' if result.rules != 1 else ''}, the features, the "
                 "security level and the wording of letters and help pages"
                 + (
+                    ", the chart of accounts, books categories and coding rules, and "
+                    f"{result.bank_accounts} bank "
+                    f"account{'s' if result.bank_accounts != 1 else ''} "
+                    "(without any bank connection)"
+                    if result.books
+                    else ""
+                )
+                + (
                     f", and the keys of {', '.join(result.keys)}"
                     if result.keys
                     else ", without service keys"
@@ -858,6 +1011,8 @@ def import_file(*, actor, raw: bytes, passphrase: str, request=None) -> ImportRe
                 + ". Each setup step is now reviewed in Community setup. Nothing to do if you "
                 "expected this; if not, tell the other board members.",
             )
+    except _NotBlank as exc:
+        _refuse(actor, request, "not_blank", _not_blank_words(exc.problems))
     except (*errors, PermissionDenied, PermissionError) as exc:
         _audit("config.import_refused", actor, request, "denied", reason="service")
         words = str(exc) if isinstance(exc, errors) else "You may not change one of these settings."
@@ -939,6 +1094,15 @@ def _apply(payload: dict, *, actor, request) -> ImportResult:
         welcome_letter.save(**payload["welcome_letter"], actor=actor, request=request)
     for entry in payload["help_texts"]:
         helpdocs.save_text(entry["topic"], entry["body"], actor=actor, request=request)
+    if payload["books"] is not None:
+        books = ledger.import_books_config(payload["books"], actor=actor, request=request)
+        result.books = True
+        result.accounts = books.accounts
+        result.categories = books.categories
+        result.bank_accounts = books.bank_accounts
+        result.coding_rules = books.coding_rules
+        result.accounts_retired = books.retired
+        result.accounts_left_in_use = books.left_in_use
     entries = payload["keys"]
     if entries and not may_include_keys(actor):
         result.keys_skipped = [credentials.BY_KEY[e["service"]].label for e in entries]

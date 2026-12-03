@@ -78,6 +78,7 @@ def _export_page(request):
     if request.method == "POST" and not fresh:
         return fresh_mfa.ask(request)
     keys_allowed = transfer.may_include_keys(request.user)
+    books_allowed = transfer.may_export_books(request.user)
     form = ExportForm(request.POST or None)
     if not keys_allowed:
         del form.fields["include_keys"]
@@ -104,7 +105,9 @@ def _export_page(request):
             "fresh": fresh,
             "confirm_url": fresh_mfa.prompt_url(request, request.get_full_path()),
             "keys_allowed": keys_allowed,
-            "contents": transfer.CONTENTS,
+            "books_allowed": books_allowed,
+            "books_left_out": transfer.BOOKS_LEFT_OUT,
+            "contents": transfer.CONTENTS if books_allowed else transfer.BASE_CONTENTS,
             "not_contents": transfer.NOT_CONTENTS,
             "key_services": _key_service_labels(),
         },
@@ -131,7 +134,10 @@ def setup_import(request):
 def _import_page(request):
     from documents.validation import UploadRejected, check_upload
 
-    problems = transfer.blank_problems()
+    # The books' part applies only to a file carrying the books (BUG-004):
+    # the form stays open for a file without them.
+    problems = transfer.blank_problems(books=False)
+    books_problems = [] if problems else transfer.books_problems()
     form = ImportForm(request.POST or None, request.FILES or None)
     error = ""
     if request.method == "POST" and problems:
@@ -172,6 +178,7 @@ def _import_page(request):
             "form": form,
             "error": error,
             "problems": problems,
+            "books_problems": books_problems,
             "contents": transfer.CONTENTS,
             "not_contents": transfer.NOT_CONTENTS,
         },
@@ -184,6 +191,34 @@ def _done_words(result) -> str:
         f"{result.features} feature change{'s' if result.features != 1 else ''}, the security "
         f"level ({result.security_level}) and the wording."
     )
+    if result.books:
+        words += (
+            f" The books: {result.accounts} chart account{'s' if result.accounts != 1 else ''} "
+            f"added or changed, {result.categories} categor"
+            f"{'ies' if result.categories != 1 else 'y'} added or changed, "
+            f"{result.coding_rules} coding rule{'s' if result.coding_rules != 1 else ''} and "
+            f"{result.bank_accounts} bank account{'s' if result.bank_accounts != 1 else ''} "
+            "(statement files only: set up any bank connection on Keys and connections, "
+            "and enter each opening balance on Bank accounts and funds)."
+        )
+        if result.accounts_retired:
+            words += (
+                f" {result.accounts_retired} standard account"
+                f"{'s' if result.accounts_retired != 1 else ''} not in the file "
+                f"{'were' if result.accounts_retired != 1 else 'was'} retired."
+            )
+        if result.accounts_left_in_use:
+            words += (
+                f" {result.accounts_left_in_use} account"
+                f"{'s' if result.accounts_left_in_use != 1 else ''} could not be retired "
+                "because something still uses them; see Chart of accounts."
+            )
+    else:
+        words += (
+            " The file has no books section (an older file, or one exported by a login that "
+            "does not see the books), so the books here are as they were: set them up on "
+            "their step."
+        )
     if result.keys:
         words += f" Service keys saved on Keys and connections: {', '.join(result.keys)}."
     if result.keys_skipped:

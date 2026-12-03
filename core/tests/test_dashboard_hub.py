@@ -253,8 +253,8 @@ def test_homeowner_hub_says_hello_with_the_home_and_what_to_do(client, owner, mo
     assert "<h1>Hello, " in html
     assert "Your home: 153 Pretend Hollow Court" in html
     # Owner 2026-12-03 (mockup approved): For you to do above the task
-    # buttons; the top step is the one that is not the balance (the balance
-    # card has Pay now), money owed follows as a row with Pay.
+    # buttons; money owed is always the top step (owner 2026-12-03), the
+    # other steps follow as rows.
     assert "to do)" not in html and 'data-testid="owner-more"' not in html
     order = [
         html.index(f'data-testid="{t}"')
@@ -262,9 +262,10 @@ def test_homeowner_hub_says_hello_with_the_home_and_what_to_do(client, owner, mo
     ]
     assert order == sorted(order)
     todo = _card(html, "what-you-need")
-    assert todo.index("Your ARC request needs changes") < todo.index("Pay $46.00")
-    assert "Past due since" in todo
-    assert 'href="/finance/my-account/?pay=1"' in todo and 'data-testid="pay-now"' in todo
+    assert todo.index("Pay $46.00") < todo.index("Your ARC request needs changes")
+    assert "It was due " in todo  # the top step says when it was due
+    assert 'href="/finance/my-account/?pay=1"' in todo
+    assert 'data-testid="owner-banner-action" data-primary>Pay now</a>' in todo
     assert _count(html, "what-you-need-count") == 2
     # The Your home card is gone; the balance card carries the balance.
     assert 'data-testid="home-balances"' not in html and 'data-testid="owner-balance"' in html

@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-285
+# highest issued: MAN-286
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -269,3 +269,4 @@ MAN-282: "my profile offers the whole home address"
 MAN-283: "export the configuration and start a new portal from it"
 MAN-284: "a suspended login stays suspended across a demo reseed with Lift offered"
 MAN-285: "an emergency suspension can't lock out the whole board"
+MAN-286: "the configuration file brings the chart of accounts and the bank accounts"
