@@ -9,7 +9,7 @@ The full rules and reference live in `docs/claude/` (list below), moved there ve
 ## Run and test
 
 - First time: `cp .env.example .env`; run locally: `docker compose up` (site http://localhost:8000, mail http://localhost:8025).
-- Before a pull request is marked ready: `python3 regression/run.py check` (`scripts/check.sh`): ruff, bandit, migrations, pip-audit, check --deploy, versions, privacy guard, the whole suite. Needs Postgres with the two roles from `docker/postgres/init-roles.sh`.
+- Before a pull request is marked ready (owner 2026-12-03): `python3 regression/run.py --stage ci` (ruff, bandit, migrations, pip-audit, check --deploy, versions, privacy guard) and `pytest` on the areas changed; the whole suite runs in CI on the owner's PC (Bruce) and `ci-result` gates the merge. `run.py check` (`scripts/check.sh`) still runs everything locally when wanted. Needs Postgres with the two roles from `docker/postgres/init-roles.sh`.
 - One area: `pytest <app>/tests/`; lint: `ruff check . && ruff format --check .`
 - Full regression, walkthrough, both: `/regression`, `/walkthrough`, `/full-check` (global skills; `regression/README.md`, `regression/profile.yaml`). A run fixes no product code; afterwards every finding with a clear fix goes in the next release unasked, and the owner is asked only when a fix is uncertain, weakens security, changes a legal or governance rule, or merges or removes pages.
 
@@ -22,7 +22,7 @@ The full rules and reference live in `docs/claude/` (list below), moved there ve
 - **Privacy**: fictional data only; no secrets, tokens or real personal data in the repository, fixtures, logs, error reports or chat; logs and audit carry no personal data; service keys only through Keys and connections (`core/credentials.py`, read with `credentials.get`) or, as a fallback, the guided server scripts; server-only secrets (Django key, database, tunnel, file store, `CREDENTIALS_KEK`) stay in the server's `.env` (D93) and are changed only from Server tasks, where the server agent makes the new value and the browser never sees it (D136).
 - **Setup wizard**: every new setting, optional feature or server set-up script appears in the Community setup wizard (`community/tests/test_setup_wizard_guard.py`).
 - **Tests and suite**: every change includes tests (authorization, ownership transfer, recusal and audit are mandatory targets); a migration for every model change, never editing applied ones; a `regression/catalogue/*.yaml` entry, `regression/manual.yaml` for what only a person can check, new IDs in `regression/ids/`.
-- **Releases** (D37, D90): every merge to `main` bumps `VERSION` (MINOR features, PATCH fixes) and adds its newest-first `CHANGELOG.md` section; the merged bump is the release (tag `v<VERSION>`), and the VM installs only release tags. Open pull requests as drafts; mark ready once `run.py check` passes; `ci-result` is the required check.
+- **Releases** (D37, D90): every merge to `main` bumps `VERSION` (MINOR features, PATCH fixes) and adds its newest-first `CHANGELOG.md` section; the merged bump is the release (tag `v<VERSION>`), and the VM installs only release tags. Open pull requests as drafts; mark ready once the ci stage and the changed areas' tests pass; `ci-result` (the whole suite, on Bruce) is the required check.
 - Keep this file under 8 KB (a test checks); new reference material goes in `docs/claude/<topic>.md`.
 
 ## Reference (docs/claude/)
