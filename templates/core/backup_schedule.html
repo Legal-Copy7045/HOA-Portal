@@ -4,7 +4,7 @@
 {% block content %}
   <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Backup schedule</div>
   <div class="page-head"><div><h1>Backup schedule</h1><p class="subtitle">When the portal takes a backup, and how many to keep. Everything here is set in the browser; the server's agent does the work.{% if not can_run %} Sysadmins change it; the board can read it.{% endif %}</p></div></div>
-  {% if agent_warning %}<div class="alert warning" role="alert">{% icon "alert" %}<span><strong>Scheduled backups will not run right now.</strong> The server's agent has not reported in the last few minutes. They start once it is back.</span></div>{% endif %}
+  {% if agent_warning %}{% include "core/partials/agent_down.html" with waits="Scheduled backups start once it is back." %}{% endif %}
   <div class="grid grid-2">
     <section class="card" id="schedule-status"><h2>Status</h2>
       <ul class="stat-list">

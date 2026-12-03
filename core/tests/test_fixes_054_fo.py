@@ -325,9 +325,9 @@ def test_reauth_names_the_server_task_and_offers_cancel(client):
     page = client.get(response["Location"])
     assert page.status_code == 200
     html = page.content.decode()
-    assert "Confirm it&#x27;s you to restore from a backup" in html or (
-        "Confirm it's you to restore from a backup" in html
-    )
+    html = html.replace("&#x27;", "'")
+    assert "Restore from a backup: confirm it's you" in html
+    assert "Next you choose the backup and type RESTORE" in html
     cancel = re.search(r'<a[^>]*data-testid="reauth-cancel"[^>]*>', html).group(0)
     assert f'href="{reverse("server_tasks")}"' in cancel
 
@@ -336,6 +336,12 @@ def test_reauth_purpose_only_from_its_own_table():
     from core import reauth_purpose
 
     assert reauth_purpose.for_next(reverse("recovery_kit"))["task"] == "make a recovery kit"
+    # 0.67.0: a server secret's check names the change itself, from the fixed table.
+    found = reauth_purpose.for_next(reverse("server_secret", args=["rotate_db_password"]))
+    assert found["title"] == "Rotate the database passwords"
+    assert "type a word to confirm" in found["then"]
+    unknown = reauth_purpose.for_next(reverse("server_secret", args=["no_such_kind"]))
+    assert unknown["task"] == "change a server secret"
     assert reauth_purpose.for_next(reverse("dr_test")) is None  # D168: it never asks
     assert reauth_purpose.for_next(reverse("home")) is None
     assert reauth_purpose.for_next("https://evil.example/ops/tasks/restart-server/") is None

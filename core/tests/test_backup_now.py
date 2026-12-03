@@ -160,6 +160,10 @@ def test_the_page_asks_and_shows_progress_and_the_result(client, admin):
 
 
 def test_the_page_and_its_links_name_no_script_or_command(client, admin):
+    from django.utils import timezone
+
+    # The agent answers: Back up now is a link (while it is silent the button is off).
+    UpdateStatus.objects.update_or_create(pk=1, defaults={"agent_seen_at": timezone.now()})
     _mfa(client, admin)
     for url in (URL, reverse("server_tasks"), reverse("system_status")):
         page = client.get(url).content.decode()

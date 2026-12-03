@@ -5,19 +5,21 @@
   <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Disaster recovery test</div>
   <div class="page-head"><div><h1>Disaster recovery test</h1>
     <p class="subtitle">Proves a full restore works: the newest off-site backup, fetched with the bucket's read-only key, restored into a throwaway database and file area on this server, checked and timed against the {{ ov.target_hours }}-hour target, then removed. The live portal is never touched.</p></div></div>
-  {% if agent_warning %}<div class="alert warning" role="alert">{% icon "alert" %}<span><strong>Tasks will not run right now.</strong> The server's agent has not reported in the last few minutes; see <a href="{% url 'system_repair' %}">Repair</a>.</span></div>{% endif %}
+  {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}
   <section class="card" id="dr-schedule"><h2>Schedule</h2>
     <p data-testid="dr-schedule">{% if ov.enabled %}{{ ov.schedule }}. Next: {{ ov.next|date:"l, M j, Y g:i A" }}.{% else %}The quarterly test is off (Community setup, Server warnings). You can still run one here.{% endif %}</p>
     <p class="small muted">Never while a backup, a restore or another server task is running, and only with enough free disk for the copy: the server checks both first and says so if not. The sysadmins and the board are emailed every result; a failure is marked urgent and sent at once.</p>
     {% if current %}<p class="small">Now: <strong>{{ current.label }}</strong> · {% status current.task.state current.task.get_state_display %}. Refresh for the result.</p>{% endif %}
   </section>
   <section class="card" id="confirm"><h2>Run one now</h2>
-    {% if ov.problem %}<div class="alert warning" role="status" data-testid="dr-problem">{% icon "alert" %}<span>{{ ov.problem }}</span></div>{% endif %}
-    <div class="alert info" role="note">{% icon "info" %}<span>{{ spec.effect }}</span></div>
-    <form method="post">{% csrf_token %}
+    {# WP-BOARD-010: no run form for a test that cannot run; the reason and the one place to fix it instead. #}
+    {% if ov.problem %}<div class="alert warning" role="status" data-testid="dr-problem">{% icon "alert" %}<div><p>{{ ov.problem }}</p>{% if ov.problem_link %}<p><a class="btn small secondary" href="{{ ov.problem_link.url }}">{{ ov.problem_link.label }}</a></p>{% endif %}</div></div>
+    {% elif agent_warning %}<p class="small muted" data-testid="dr-off">The test can't start until the server's update agent answers (see the notice at the top).</p>
+    {% else %}<div class="alert info" role="note">{% icon "info" %}<span>{{ spec.effect }}</span></div>
+    <form method="post" data-testid="dr-run-form">{% csrf_token %}
       <div class="field"><label for="id_confirm">Type {{ word }} to confirm</label><input id="id_confirm" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" required></div>
       <div class="inline-form"><button type="submit">Run the test</button><a class="btn secondary" href="{% url 'server_tasks' %}">Cancel</a></div>
-    </form>
+    </form>{% endif %}
   </section>
   <section class="card" id="dr-results"><h2>Results</h2>
     <ul class="list">{% for t in tests %}<li data-testid="dr-result"><div class="grow">

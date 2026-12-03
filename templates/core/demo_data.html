@@ -3,12 +3,12 @@
 {% block title %}Demo data · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Demo data</h1>
-    <p class="subtitle">This portal is a demo or test copy, so it can be filled with fictional data. Reseeding replaces the community's data with one of the datasets below and keeps the configuration; the server's own agent does it (decision D53).</p></div>
+    <p class="subtitle">This portal is a demo or test copy, so it can be filled with fictional data. Reseeding replaces the community's data with one of the datasets below and keeps the configuration; the server's own agent does it.</p></div>
     <div class="actions"><a class="btn secondary" href="{% url 'server_tasks' %}">{% icon "clock" %} Server tasks</a></div></div>
 
   {% include "partials/form_errors.html" %}
   {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|first }}</span></div>{% endif %}
-  {% if agent_warning %}<div class="alert warning" role="alert">{% icon "alert" %}<span><strong>Tasks will not run right now.</strong> The server's agent has not reported in the last few minutes. A reseed waits until it is back.</span></div>{% endif %}
+  {% if agent_warning %}{% include "core/partials/agent_down.html" with waits="A reseed asked for now waits until it is back." %}{% endif %}
   {% if current %}<section class="card" id="current-task"><h2>Now</h2>
     <p><strong>{{ current.label }}</strong>{% if current.task.dataset %} ({{ labels|get_item:current.task.dataset|default:current.task.dataset }}){% endif %} · {% status current.task.state current.task.get_state_display %} · asked by {% if current.task.requested_by %}{{ current.task.requested_by.email }}{% else %}a login not in this data{% if current.task.requested_by_user_id %} (login #{{ current.task.requested_by_user_id }}){% endif %}{% endif %} {{ current.task.requested_at|timesince }} ago.</p>
     <p class="small muted">A reseed takes about 10–20 minutes; the portal is unavailable meanwhile. Then sign in again with your own login.</p></section>{% endif %}

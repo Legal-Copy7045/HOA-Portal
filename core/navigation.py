@@ -1263,6 +1263,8 @@ def side_of(name: str, get, path: str, own: bool | None) -> str | None:
     # the viewer's own matter is the homeowner's page, someone else's matter
     # is opened acting for the association. Without the view's word the
     # remembered mode applies.
+    if name in NEUTRAL_PAGES:
+        return None  # keeps the remembered mode (WD-BOARD-022)
     under = BOARD_MODE if name in BOARD_ONLY_PAGES else _hangs_under(path)
     if own is True and under:
         return HOME_MODE
@@ -1283,6 +1285,10 @@ def page_side(request) -> str | None:
 # Detail pages under these list pages stay neutral: a vote, an election or a
 # survey is cast and read in Homeowner Mode and managed in Board Mode (D116).
 NEUTRAL_PREFIXES = ("votes", "elections", "surveys")
+# A meeting's page and its packet are read by owners and run by the board:
+# they keep the mode the person arrived in, so a board member coming from the
+# board's pages stays in Board Mode (WD-BOARD-022, 0.67.0).
+NEUTRAL_PAGES = frozenset({"meeting_detail", "meeting_packet"})
 # Board pages reached from My items and the dashboard rather than the menu.
 BOARD_ONLY_PAGES = frozenset({"approvals", "decisions", "vendor_review_vendor_edit"})
 

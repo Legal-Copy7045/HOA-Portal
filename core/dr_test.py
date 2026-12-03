@@ -407,7 +407,28 @@ def overview(now=None) -> dict:
         "last_passed": last_passed(),
         "target_hours": TARGET_SECONDS // 3600,
         "problem": preflight_problem(),
+        "problem_link": _problem_link(),
     }
+
+
+def _problem_link() -> dict | None:
+    """Where the preflight problem is fixed (WP-BOARD-010): the off-site
+    backup keys on Keys and connections, or nothing (a task is busy)."""
+    from django.urls import reverse
+
+    from core import offsite
+
+    if not offsite.configured():
+        return {
+            "label": "Set up off-site backups",
+            "url": reverse("keys_service", args=["offsite_backup"]),
+        }
+    if not offsite.read_only_configured():
+        return {
+            "label": "Save the read-only key",
+            "url": reverse("keys_service", args=["offsite_readonly"]),
+        }
+    return None
 
 
 def health():

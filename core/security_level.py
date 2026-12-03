@@ -134,44 +134,64 @@ PRESET_WORDS: tuple[tuple[str, dict[str, str]], ...] = (
 
 # Always two people, at every level (code floors, not settings). In initial
 # setup mode (D112) one board member with a fresh second factor completes them.
+# WP-BOARD-008: the page shows these to volunteers, so plain words only; the
+# code that enforces each line is named in the comment beside it.
 ALWAYS_TWO: tuple[str, ...] = (
-    "Granting the sysadmin role (community.services.approve_sysadmin)",
-    "Seating a board member outside an election (community.services.propose_board_seat)",
-    "Resetting another person's two-step sign-in (accounts.mfa_reset)",
-    "Any board-accelerated account recovery (owner recoveries always wait, D58)",
-    "SimpleFIN key changes, a change of Stripe keys already in use (confirmed in person; the first "
-    "keys and switching live payments on are one sysadmin's, D135), and moving the pinned "
-    "payment account with its 72-hour wait (core.credentials)",
+    # community.services.approve_sysadmin
+    "Granting the sysadmin role",
+    # community.services.propose_board_seat
+    "Seating a board member outside an election",
+    # accounts.mfa_reset
+    "Resetting another person's two-step sign-in",
+    # D58: owner recoveries always wait
+    "Any account recovery the board speeds up (an owner's own recovery always waits)",
+    # D135, core.credentials
+    "Changing the bank connection's key, changing Stripe keys already in use (confirmed in "
+    "person; the first keys and switching live payments on are one sysadmin's), and moving "
+    "the pinned payment account, with its 72-hour wait",
+    # D66, core.conflicts
     "Any payment, check, refund, disbursement or reimbursement that benefits a board member or "
-    "their own home (D66, core.conflicts)",
-    "Reopening a closed accounting period (ledger.books.periods.decide_reopen)",
-    "Changing the official reporting basis, from the next fiscal year only (D138, "
-    "ledger.books.basis)",
+    "their own home",
+    # ledger.books.periods.decide_reopen
+    "Reopening a closed accounting period",
+    # D138, ledger.books.basis
+    "Changing the official reporting basis, from the next fiscal year only",
+    # owner, 2026-11-29, ledger.books.start_history
     "Starting the books where the historic import ends: the start and opening balances past "
-    "their lock (owner, 2026-11-29, ledger.books.start_history)",
+    "their lock",
+    # ledger.books.adjustments
     "Adjusting journal entries in the books and their reversals, approved by a board member "
-    "other than the one who entered them (ledger.books.adjustments)",
+    "other than the one who entered them",
+    # ledger.chargebacks
     "Charging an association cost to an owner's account (a charge-back), approved by a second "
-    "board member (ledger.chargebacks)",
+    "board member",
+    # ledger.interfund
     "A loan between funds (usually the operating fund borrowing from the reserve), approved by "
-    "a board member other than the one who proposed it (ledger.interfund)",
+    "a board member other than the one who proposed it",
     "Lowering the security level itself",
+    # D-MERGE, community.merges
     "Merging a person record that has a sign-in or any history, and undoing such a merge, "
-    "approved by a board member other than the proposer (D-MERGE, community.merges)",
-    "Removing a login for good, approved by a board member other than the proposer "
-    "(D-SUSPEND, accounts.suspension); an emergency suspension of a board or staff login "
-    "lifts by itself after 24 hours unless a second board member confirms it",
-    "Buying an investment (a CD, Treasury, money market or brokerage holding) with reserve "
-    "money (ledger.investments.decide_purchase)",
+    "approved by a board member other than the proposer",
+    # D-SUSPEND, accounts.suspension
+    "Removing a login for good, approved by a board member other than the proposer; an "
+    "emergency suspension of a board or staff login lifts by itself after 24 hours unless a "
+    "second board member confirms it",
+    # ledger.investments.decide_purchase
+    "Buying an investment (a CD, Treasury, money market or brokerage holding) with reserve money",
+    # core.backup_schedule
     "Keeping fewer backups than the defaults (7 daily, 4 weekly, 12 monthly), then a 48-hour "
-    "notice; never below 7 daily, 4 weekly and 3 monthly (core.backup_schedule)",
+    "notice; never below 7 daily, 4 weekly and 3 monthly",
 )
 # Unchanged at every level and in setup mode.
 UNCHANGED: tuple[str, ...] = (
-    "Nobody approves their own work or their own home's matter (core.conflicts)",
+    # core.conflicts
+    "Nobody approves their own work or their own home's matter",
     "The manager never decides",
-    "An owner's self-service account recovery waits (D58)",
-    "Restoring from a backup (D98)",
+    # D58
+    "An owner's own account recovery always waits",
+    # D98
+    "Restoring from a backup",
+    # A legal citation people use: kept on the page.
     "The owners' vote on a special assessment (Declaration section 8.6)",
 )
 

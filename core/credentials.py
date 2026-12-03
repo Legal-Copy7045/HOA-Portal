@@ -604,7 +604,7 @@ SERVICES: tuple[Service, ...] = (
     Service(
         "test_box",
         "Test box (masked copy)",
-        "Public keys only, never a secret (D132). On production: the test box's key, "
+        "Public keys only, never a secret. On production: the test box's key, "
         "so masked copies are encrypted to it and its heartbeat is checked. On the test "
         "box: production's copy-signing key, so only copies production signed load.",
         (
@@ -2451,7 +2451,7 @@ def _tell_board_saved(
         subject = f"Live payments switched on: {service.label}"
         body += (
             " Live Stripe keys are now accepted, so owners' payments can be real money. One "
-            "sysadmin may do this with a fresh passkey or app check (D135); it took effect at "
+            "sysadmin may do this with a fresh passkey or app check; it took effect at "
             "once. If you did not expect this, contact the sysadmin and the board."
         )
     elif step == STRIPE_FIRST:

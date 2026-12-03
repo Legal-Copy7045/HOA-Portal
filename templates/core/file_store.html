@@ -5,7 +5,7 @@
   <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / File store</div>
   <div class="page-head"><div><h1>File store</h1>
     <p class="subtitle">Where the portal's uploaded files live. A move copies every file and checks each one (count and SHA-256) before the portal switches; the server's own copies stay until you remove them.</p></div></div>
-  {% if agent_warning %}<div class="alert warning" role="alert">{% icon "alert" %}<span><strong>Tasks will not run right now.</strong> The server's agent has not reported in the last few minutes; see <a href="{% url 'system_repair' %}">Repair</a>.</span></div>{% endif %}
+  {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}
   <section class="card"><h2>Now</h2>
     <p data-testid="file-store-target">{% if st.target == "r2_only" %}Files are in Cloudflare R2; the server's copies were removed.{% elif st.target == "r2" %}Files are in Cloudflare R2; the server still keeps its copies, so you can move back.{% else %}Files are in the server's own file store.{% endif %}</p>
     <p class="small muted">R2 bucket and keys: {% if st.r2_configured %}saved on Keys and connections.{% else %}not saved yet: <a href="{% url 'keys_service' 'file_store_r2' %}">Keys and connections, File store (Cloudflare R2)</a>.{% endif %}</p>

@@ -29,6 +29,15 @@ def dr_minutes(seconds) -> str:
 
 
 @register.simple_tag
+def server_channels() -> dict:
+    """Which channels to the server answer (D136), for the one "Tasks can't
+    start" notice of the Server tasks pages (WP-BOARD-010)."""
+    from core import browser_ops
+
+    return browser_ops.server_channels()
+
+
+@register.simple_tag
 def max_upload_bytes() -> int:
     """The most one form submission may carry (all its files together)."""
     from core.uploads import max_request_bytes

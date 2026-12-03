@@ -126,7 +126,7 @@ def test_sysadmin_page_offers_the_tasks_with_confirm_texts(client, admin, settin
     assert f'href="{reverse("backup_now")}"' in page  # its own page (0.52.0)
     assert "uses extra memory on the server for a few minutes" in page
     assert 'value="restore_drill_offsite"' not in page  # off-site not set up
-    assert "Tasks will not run right now" not in page
+    assert 'data-testid="agent-down"' not in page
     assert "Portal update" in page and "Send a test email" in page
 
 
@@ -203,13 +203,17 @@ def test_page_warns_when_the_agent_is_not_running(client, admin):
     assert "has not reported yet" in client.get(URL).content.decode()
     UpdateStatus.objects.create(pk=1, agent_seen_at=timezone.now() - datetime.timedelta(minutes=9))
     page = client.get(URL).content.decode()
-    assert "Tasks will not run right now" in page and "last seen" in page
+    # WP-BOARD-010: one notice with the one fix; Start is off with the reason.
+    assert "Tasks can&#x27;t run right now" in page or "Tasks can't run right now" in page
+    assert 'data-testid="agent-down"' in page and 'data-testid="agent-fix"' in page
+    assert 'data-testid="tasks-off-why"' in page and 'data-testid="task-start-off"' in page
     # A long task keeps the agent busy: no warning while it runs.
     HostTask.objects.create(kind="restore_drill", requested_by=admin, state="running")
-    assert "Tasks will not run right now" not in client.get(URL).content.decode()
+    assert 'data-testid="agent-down"' not in client.get(URL).content.decode()
     HostTask.objects.update(state="succeeded")
     _agent_alive()
-    assert "Tasks will not run right now" not in client.get(URL).content.decode()
+    page = client.get(URL).content.decode()
+    assert 'data-testid="agent-down"' not in page and 'data-testid="task-start-off"' not in page
 
 
 def test_backups_card_shows_local_offsite_and_lock(client, admin, settings):
@@ -217,6 +221,7 @@ def test_backups_card_shows_local_offsite_and_lock(client, admin, settings):
     now = timezone.now()
     for name in ("backup_local", "backup_offsite", "offsite_lock", "restore_drill"):
         Heartbeat.objects.create(name=name, at=now)
+    _agent_alive()
     client.force_login(admin)
     page = client.get(URL).content.decode()
     card = page.split('id="backups"', 1)[1].split("</section>", 1)[0]
