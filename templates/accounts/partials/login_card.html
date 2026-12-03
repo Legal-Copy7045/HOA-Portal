@@ -1,0 +1,30 @@
+{% load portal %}{# D-SUSPEND: the person page's suspend, lift and remove controls (board view). #}
+<div data-testid="login-suspension">
+{% if card.state.removed %}
+  <p class="small"><span class="status tone-neutral">Removed</span> Switched off for good on {{ card.state.removed.at|date:"M j, Y" }}. Their record and history stay.</p>
+{% else %}
+  {% if card.state.suspended %}
+    <p class="small">{% if card.state.waiting_confirmation %}<span class="status tone-danger">Emergency suspension</span>{% else %}<span class="status tone-warning">Suspended</span>{% endif %}
+      Since {{ card.state.suspension.at|date:"M j, Y g:i A" }}, by {{ card.state.suspension.by.person.display_name|default:"a board member" }}: {{ card.state.suspension.get_reason_display }}.{% if card.state.suspension.note %} Note: {{ card.state.suspension.note }}{% endif %}</p>
+    {% if card.state.waiting_confirmation %}<p class="small muted">It lifts by itself on {{ card.state.lifts_at|date:"M j, g:i A" }} unless a second board member confirms it on <a href="{% url 'suspended_logins' %}">Suspended logins</a>.</p>{% endif %}
+    {% if card.can_lift %}{% if card.lift_refusal %}<p class="small muted">{{ card.lift_refusal }}</p>{% else %}
+      <form method="post" action="{% url 'login_suspension_lift' card.state.suspension.pk %}" data-confirm="Lift this suspension? They can sign in again at once.">{% csrf_token %}<input type="hidden" name="from" value="person"><div class="form-actions"><button type="submit" class="secondary" data-testid="login-lift">Lift suspension</button></div></form>{% endif %}{% endif %}
+  {% endif %}
+  {% if card.state.proposal %}<p class="small"><span class="status tone-warning">Removal proposed</span> By {{ card.state.proposal.by.person.display_name|default:"a board member" }} on {{ card.state.proposal.at|date:"M j" }}; a different board member approves it on <a href="{% url 'suspended_logins' %}">Suspended logins</a>.</p>{% endif %}
+  {% if card.refusal %}<p class="small muted">{{ card.refusal }}</p>{% endif %}
+  {% if card.can_suspend %}<details class="panel"><summary>Suspend login</summary><div class="panel-body">
+    {% if card.staff %}<p class="muted small">This is a board or staff login. Suspending it is an emergency step: they are signed out everywhere at once and can't sign in. Every board member and sysadmin is emailed, and so are they. Unless a second board member confirms it, it lifts by itself after 24 hours.</p>
+    {% else %}<p class="muted small">They are signed out everywhere at once and can't sign in until a board member lifts the suspension. They are emailed that their login was suspended (never the reason).</p>{% endif %}
+    <form method="post" action="{% url 'login_suspend' person.user_id %}" class="form-grid" data-confirm="Suspend this login now?">{% csrf_token %}<input type="hidden" name="from" value="person">
+      <div class="field"><label for="suspend-reason">Reason</label><select id="suspend-reason" name="reason" required><option value="">Choose…</option>{% for value, label in card.reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+      <div class="field wide"><label for="suspend-note">Note for the board (optional)</label><input id="suspend-note" type="text" name="note" maxlength="300"><p class="help">Shown to the board only, never in emails.</p></div>
+      <div class="form-actions"><button type="submit" class="danger" data-testid="login-suspend">Suspend login</button></div></form></div></details>{% endif %}
+  {% if card.can_propose %}<details class="panel"><summary>Remove login</summary><div class="panel-body">
+    <p class="muted small">Switches the login off for good; it can't be switched back on. Their record, homes and history stay, and so do votes they cast. A different board member must approve, within 7 days.</p>
+    {% if card.last_approver %}<p class="small tone-warning">{{ card.last_approver }}</p>{% else %}
+    <form method="post" action="{% url 'login_remove_propose' person.user_id %}" class="form-grid" data-confirm="Propose removing this login for good?">{% csrf_token %}<input type="hidden" name="from" value="person">
+      <div class="field"><label for="remove-reason">Reason</label><select id="remove-reason" name="reason" required><option value="">Choose…</option>{% for value, label in card.reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+      <div class="field wide"><label for="remove-note">Note for the board (optional)</label><input id="remove-note" type="text" name="note" maxlength="300"><p class="help">Shown to the board only, never in emails.</p></div>
+      <div class="form-actions"><button type="submit" class="danger" data-testid="login-remove">Propose removal</button></div></form>{% endif %}</div></details>{% endif %}
+{% endif %}
+</div>

@@ -6,6 +6,87 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.65.0 — 2026-12-03
+
+Action needed: none by hand. The first start after the update adds the file store's setup key
+to `.env` and turns versioning on; the first night seals every existing record. Community setup's
+steps are in a new order (Features right after Branding); answers already given are kept.
+
+Added
+- Suspend and remove a login (D-SUSPEND, owner 2026-12-03). On a person's page the board has a
+  Login card with Suspend login, Lift suspension and Remove login; a new Suspended logins page
+  (from People, and from System status for the sysadmin) lists suspended logins, removals
+  waiting and removed logins.
+  Suspending signs the login out everywhere at once and blocks sign-in until a board member lifts
+  it; the sign-in page answers as for a wrong password and never says why. A board or staff
+  login's suspension (board seat or office, manager, ARC reviewer, auditor, sysadmin) is an
+  emergency one: one board member or the sysadmin, at once, every board member and sysadmin and
+  the person emailed straight away, and it lifts by itself after 24 hours unless a second board
+  member confirms it. The sysadmin suspends board and staff logins only. Removing a login for
+  good needs a second board member (at every security level; alone only in initial setup mode)
+  and lapses after 7 days; the person's record, homes and history stay. Every step asks for a
+  fresh passkey or app check; nobody acts on their own login or household, and a lasting step
+  that would leave fewer than two board members able to approve things is refused. My items
+  asks the second board member; People shows "Switched off" for such a login. Every step is
+  recorded (append-only) and audited with ids only.
+
+Changed
+- Community setup (owner, 2026-12-02): each setting is on exactly one step. Late fees shows only
+  the late-fee settings; Collections takes the notice and courtesy-reminder days; the 1099
+  threshold and 1099-MISC categories moved to Vendors and the invoice approval limit to Books and
+  close beside the check limit. New order: community details, governing documents, branding,
+  Features, server and email, people, security, recovery, the money steps, community operations,
+  the optional sysadmin step and Review. Progress and answers are kept.
+- Community setup: a part switched off on the Features step leaves its step and settings out of
+  setup (not shown, counted or flagged); switched on later, the step is back as to do. Examples
+  are placeholders only; a default is recorded only with "Use the default". Help is one line with
+  "More"; every step lists all steps.
+- Community setup: operational settings (reminder timing, anomaly windows and the like) no longer
+  ask for or get flagged for a citation; governing ones still do (a recorded citation is kept).
+- Community setup Review: a printable summary in step order, "Needs attention" first with one
+  line per step, label and value side by side (stacked on a phone), and Print or save as PDF.
+- Demo reseed (test site, D-RESEED): a reseed now replaces only the community's data. Saved
+  service keys (exactly as stored, with their pins), the Testers list, community and letter
+  settings, governing rules (except the monthly charge), feature switches, security level and
+  setup mode, server settings and the books' structure (chart of accounts, bank accounts with
+  their funds, categories and coding rules, expense lines, reporting basis) are kept; opening
+  balances and the books' start come with the new data. A key change still waiting for approval
+  or a notice period is dropped (propose it again); the audit event counts it and names only the
+  kept groups. The confirmation page and Server tasks say what is kept and what is reset.
+- Demo reseed: every sign-in hold on a kept login stays (passkey and app holds, the phone-code
+  wait, the lock after a recovery, sign-in lockouts and rate limits).
+- The access review no longer names a server command for switching off a login; it points to
+  Suspend login and Suspended logins.
+
+Security
+- Records integrity: the money, vote, decision and audit records (every append-only table) are
+  sealed every hour into tamper-evident hash chains; every night the worker checks every record
+  against its seals and the daily anchors, and writes the anchor to the off-site backup bucket
+  under its lock only when everything matches. A changed, removed or inserted record (even one
+  made directly in the database by its owner or with root on the server) is audited, put on the
+  incident timeline, emailed to the board and the sysadmins and shown on System status (new
+  Records integrity card and health check); nothing is repaired automatically. On demand:
+  `verify_record_chain`. A restore from a backup starts a new chain run, announced to the board
+  (D-CHAIN).
+- File store: on the local store web and worker now hold a key that can only read, write and list
+  files in their own bucket; a separate setup key creates the bucket and turns versioning on
+  (replaced or deleted files are kept 30 days). The Cloudflare R2 file key test refuses a key
+  that can manage buckets (D-STORE).
+- Containers: every app container, the worker included, names its unprivileged user, keeps /tmp
+  without set-uid files or devices, and the worker has a process limit (D-RLS).
+- Cloudflare: a production-only run turns Bot Fight Mode on and rate-limits every sign-in and
+  code page; the test site's /healthz can be let past Access (dry run by default; D-EDGE).
+- Recorded: no Postgres row-level security per home (accepted risk) and the worker as the
+  highest-value container by design (D-RLS).
+- Demo reseed: a demo dataset's bank connection is marked as demo and never reads a bank; it is
+  never kept. A kept bank account comes back as a statement-file account until a board member
+  links it again (D-RESEED).
+
+Fixed
+- The security review's architecture page said web holds `CREDENTIALS_KEK`; since D-KEYS only the
+  worker and keys-rewrap do (web holds its narrower key and the public key). Stale residual risks
+  (malware scanning off on the POC, images not pinned) are marked superseded.
+
 ## 0.64.2 — 2026-12-03
 
 Changed

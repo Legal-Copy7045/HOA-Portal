@@ -4,6 +4,7 @@
 # highest issued: MAN-13300
 # highest issued: MAN-249
 # highest issued: MAN-267
+# highest issued: MAN-273
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -262,3 +263,7 @@ MAN-249: "reseed keeps stripe keys and testers"
 MAN-265: "records integrity on the poc"
 MAN-266: "file store versioning on the poc"
 MAN-267: "worker hardening on the poc"
+MAN-270: "suspend and lift a homeowner login on a phone"
+MAN-271: "emergency suspension of a staff login emails everyone and lifts by itself"
+MAN-272: "remove a login with a second board member"
+MAN-273: "a suspended login after a passkey sign-in sees a neutral page"

@@ -468,6 +468,62 @@ _SPECS = [
     _spec("account.change_decided", "Account change decided", "action", "decision"),
     _spec("account.change_withdrawn", "Account change withdrawn", "action"),
     # Change an owner's name (owner, 2026-12-02): ids only, never a name.
+    # Suspend and remove a login (D-SUSPEND, owner 2026-12-03): ids, the
+    # reason category and flags only; never the note, a name or an address.
+    _spec(
+        "login.suspended",
+        "A login suspended (signed out everywhere; an emergency one for a board or staff login)",
+        "event_id",
+        "subject_id",
+        "emergency",
+        "reason",
+    ),
+    _spec(
+        "login.suspension_confirmed",
+        "An emergency suspension of a login confirmed by a second board member",
+        "event_id",
+        "subject_id",
+        "suspension_id",
+        "alone",
+    ),
+    _spec(
+        "login.suspension_lifted",
+        "A login's suspension lifted",
+        "event_id",
+        "subject_id",
+        "suspension_id",
+        "alone",
+    ),
+    _spec(
+        "login.suspension_auto_lifted",
+        "An emergency suspension lifted by itself (not confirmed within 24 hours)",
+        "event_id",
+        "subject_id",
+        "suspension_id",
+    ),
+    _spec(
+        "login.removal_proposed",
+        "Removing a login for good proposed for a second board member",
+        "event_id",
+        "subject_id",
+        "reason",
+    ),
+    _spec(
+        "login.removal_decided",
+        "A proposed removal of a login approved or declined",
+        "event_id",
+        "subject_id",
+        "proposal_id",
+        "decision",
+        "alone",
+    ),
+    _spec(
+        "login.removal_lapsed",
+        "A proposed removal of a login lapsed (not approved within 7 days)",
+        "event_id",
+        "subject_id",
+        "proposal_id",
+    ),
     # Merge duplicate people (D-MERGE, owner 2026-12-02): ids and counts only.
     _spec(
         "person.merged",

@@ -32,7 +32,7 @@
       <td class="small" data-label="Flags">{% for f in r.flag_labels %}<span class="badge tone-warning">{{ f }}</span> {% empty %}<span class="muted">-</span>{% endfor %}</td>
     </tr>{% endfor %}</tbody>
   </table></div></div>
-  <p class="small muted">To end a seat, office, role or ownership, or to reset a lost authenticator, open the person's page. To switch off a login at once (for example a compromised account), a sysadmin runs the audited <code>breakglass_lock_user</code> command.</p>
+  <p class="small muted">To end a seat, office, role or ownership, or to reset a lost authenticator, open the person's page. To switch off a login at once (for example a compromised account), use Suspend login on the person's page; <a href="{% url 'suspended_logins' %}">Suspended logins</a> lists them.</p>
 
   {% if history %}<section class="card"><h2>Earlier reviews</h2><ul class="list">{% for h in history %}<li><div class="grow"><div class="title">{{ h.reviewed_at|date:"M j, Y" }}</div><div class="small muted">{{ h.logins }} logins · {{ h.flagged }} flagged · {{ h.inactive }} inactive · {{ h.without_mfa }} without an authenticator</div></div></li>{% endfor %}</ul></section>{% endif %}
 {% endblock %}

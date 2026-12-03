@@ -103,6 +103,13 @@ LOCKED: dict[str, str] = {
     "writeoff.approve": SECOND_PERSON,
     "letter.approve": SECOND_PERSON,
     "capital_contribution.decide": SECOND_PERSON,
+    # D-SUSPEND: a second board member confirms an emergency suspension or
+    # approves a removal; lifting and declining stay every board member's,
+    # so a narrowing never strands a suspended login.
+    "login.suspend_confirm": SECOND_PERSON,
+    "login.remove_approve": SECOND_PERSON,
+    "login.lift": "Any board member may lift a suspension (never their own household's).",
+    "login.suspend": "Any board member may suspend a login in an emergency.",
 }
 # Approvals where the first and the second approval share one permission: a
 # narrowing applies to the first; the second may come from any board member

@@ -855,6 +855,8 @@ FIELDS: dict[str, dict[str, str]] = {
     # number; the whole line ("Owner of 12 ...") becomes placeholder text.
     "accounts.RecoveryShortening": {"identity_check": K, "identity_note": TEXT, "reason": TEXT},
     "accounts.RecoveryShorteningDecision": {"decision": K},
+    # D-SUSPEND (0.65.0): the reason is a category; the note is free text.
+    "accounts.LoginStatusEvent": {"kind": K, "reason": K, "note": TEXT},
     "arc.SignoffReminder": {"channel": K},
     "comms.BoardDigestItem": {"area": K, "link": K, "subject": TEXT},
     "community.BrandLogo": {"content_type": K, "file": FILE, "raster": FILE},

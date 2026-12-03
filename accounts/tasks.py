@@ -39,3 +39,14 @@ def record_setup_link_request(user_id: int) -> str:
     from accounts.setup_requests import record_request
 
     return record_request(user_id)
+
+
+@app.periodic(cron="*/5 * * * *")  # every five minutes
+@app.task(queue="maintenance", queueing_lock="login_suspension_upkeep")
+def login_suspension_upkeep(timestamp: int) -> int:
+    """D-SUSPEND: lift every emergency suspension of a board or staff login
+    that nobody confirmed within 24 hours, and record the lapse of removal
+    proposals older than 7 days (both audited, ids only)."""
+    from accounts import suspension
+
+    return suspension.auto_lift_expired() + suspension.lapse_proposals()
