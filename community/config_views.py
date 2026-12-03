@@ -184,6 +184,30 @@ def _done_words(result) -> str:
         f"{result.features} feature change{'s' if result.features != 1 else ''}, the security "
         f"level ({result.security_level}) and the wording."
     )
+    if result.books:
+        words += (
+            f" The books: {result.accounts} chart account{'s' if result.accounts != 1 else ''} "
+            f"added or changed, {result.categories} categor"
+            f"{'ies' if result.categories != 1 else 'y'} added or changed, "
+            f"{result.coding_rules} coding rule{'s' if result.coding_rules != 1 else ''} and "
+            f"{result.bank_accounts} bank account{'s' if result.bank_accounts != 1 else ''} "
+            "(statement files only: set up any bank connection on Keys and connections, "
+            "and enter each opening balance on Bank accounts and funds)."
+        )
+        if result.accounts_retired:
+            words += (
+                f" {result.accounts_retired} standard account"
+                f"{'s' if result.accounts_retired != 1 else ''} not in the file "
+                f"{'were' if result.accounts_retired != 1 else 'was'} retired."
+            )
+        if result.accounts_left_in_use:
+            words += (
+                f" {result.accounts_left_in_use} account"
+                f"{'s' if result.accounts_left_in_use != 1 else ''} could not be retired "
+                "because something still uses them; see Chart of accounts."
+            )
+    else:
+        words += " The file has no books section (an older file): set up the books on their step."
     if result.keys:
         words += f" Service keys saved on Keys and connections: {', '.join(result.keys)}."
     if result.keys_skipped:

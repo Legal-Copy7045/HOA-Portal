@@ -11,6 +11,7 @@
   {% else %}
   <section class="card"><h2>What it brings in</h2>
     <ul>{% for line in contents %}<li>{{ line }}</li>{% endfor %}<li>Service keys, if the file holds them and you are also the sysadmin: saved on Keys and connections, locked with this server's own keys</li></ul>
+    <p class="small muted" data-testid="config-import-books">The file's chart of accounts takes the place of the standard one this portal starts with: accounts with the same number take the file's name and place, new ones are added, and standard accounts the file doesn't have are retired (never deleted). Bank accounts arrive without a bank connection or an opening balance. A file exported before version 0.66 has no books and leaves them as they are.</p>
     <h3>Never in the file</h3>
     <ul>{% for line in not_contents %}<li>{{ line }}</li>{% endfor %}</ul>
   </section>

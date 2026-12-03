@@ -1,0 +1,14 @@
+# The books' structure in the configuration file (D-CONFIG amended, owner 2026-12-03; format 2).
+# `match` runs over "<stage>:<check>".
+- feature: "Export then import into a blank install gives the same books' structure (chart of accounts with numbers, names, types, funds, parents, retired accounts and expense lines; funds; owner-account mapping; categories; active coding rules; bank accounts with name, bank, last four, fund, chart account and primary); bank accounts arrive as statement-file accounts with no connection, no opening balance and no books' start"
+  since: "0.66.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(books_round_trip|a_renumbered_standard_account)"]
+- feature: "No bank connection, provider account id, balance, opening balance, books' start date or bank key is ever in the file; an export is refused while an account needs a number"
+  since: "0.66.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(no_bank_connection_balance_or_key|an_export_with_an_unnumbered_account)"]
+- feature: "A bad books section is refused and nothing changes: a parent loop, a duplicate number, an unknown fund or one not in the file, a category or coding rule pointing at what the file doesn't hold, a missing parent, a type the number disagrees with, unknown keys (a connection or routing field), more than the last four digits, two primary accounts, an unknown mapping line; a format 3 file is refused and a format 1 file still imports without books"
+  since: "0.66.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(a_bad_books_section|a_format_3_file|a_format_1_file)"]
+- feature: "The standard chart a new install makes is replaced only while nobody changed it and nothing uses the books (bank accounts, coding rules, expense lines, entries): refused on the page, on every POST and again inside the import's transaction; who may export or import is unchanged (manager, owner and ARC reviewer get neither)"
+  since: "0.66.0"
+  match: ["^unit:community/tests/test_config_transfer.py::test_(the_default_chart_is_replaced|books_in_use_block|the_books_check_runs_again|who_may_import_books)"]

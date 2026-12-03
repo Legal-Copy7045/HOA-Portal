@@ -6,6 +6,13 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.66.0 — 2026-12-03
+
+### Added
+- The configuration file now also holds the books' structure (owner's decision, D-CONFIG amended; file format 2): the chart of accounts (numbers, names, types, funds and which account sits under which, retired accounts and expense lines), the funds, the owner-account mapping, the books categories, the coding rules in use, and the bank and cash accounts in the books (name, bank name, last four digits, fund, chart account, primary). Balances, opening balances, the books' start date, entries, bank lines, statements, reconciliations, budgets and every bank connection or its key never travel: an imported bank account is a statement-file account, and a bank connection is set up again by hand with its second board member.
+- Import lays the file's chart over the standard one a new portal makes for itself, only while nothing uses or has changed it (checked on the page, on every request and again inside the import): accounts with the same number are changed, new ones added, standard accounts the file doesn't have are retired (never deleted). Everything goes through the books' own services in the one transaction, and every field is checked (unique numbers, known types and funds, parents in the file and no loops, categories and rules pointing only at what the file holds). The result page and the board's notice give the counts.
+- A file exported by 0.65 (format 1) still imports, without books; a file of a newer format is refused.
+
 ## 0.65.1 — 2026-12-03
 
 ### Fixed
