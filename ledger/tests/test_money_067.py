@@ -254,6 +254,10 @@ def test_money_part_reads_the_budget_tables_figures_when_it_filled_months():
     assert ctx["working"]["word"] == "Surplus"
     assert [r["actual"] for r in ctx["spend"]] == [85650, 0, 0]
     assert ctx["spend_groups"][0]["subtotal"]["actual"] == 85650
+    # The reserve transfer is a chart bar, not an operating expense (BUG-003).
+    labels = [r["label"] for r in ctx["spend_groups"][0]["rows"]]
+    assert "Set aside for reserves" not in labels
+    assert ctx["spend_groups"][0]["subtotal"]["annual"] == 600000 + 900000
     assert ctx["spend_groups"][1]["rows"] == []  # the reserve fund's own rows stay
     notes = " ".join(ctx["notes"])
     assert "0% of the budget" not in notes and "surplus of $20,923.50" in notes

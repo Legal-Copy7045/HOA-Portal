@@ -1030,13 +1030,17 @@ def align_with_progress(ctx: dict, progress: dict) -> dict:
     keys = ("label", "actual", "budget_ytd", "annual", "over", "status")
     spend = [{k: r[k] for k in keys} for r in progress["expense"] + progress["reserve"]]
     ctx["spend"] = spend
+    # The operating group holds operating expenses only: the transfer to the
+    # reserve is a bar in the chart, never part of the expenses' subtotal
+    # (BUG-003, 0.67.0 review).
+    operating = [{k: r[k] for k in keys} for r in progress["expense"]]
     for group in ctx.get("spend_groups") or []:
         if group["fund"] == "operating":
-            group["rows"] = spend
+            group["rows"] = operating
             group["subtotal"] = {
-                "actual": sum(r["actual"] for r in spend) + group.get("one_off", 0),
-                "budget_ytd": sum(r["budget_ytd"] for r in spend),
-                "annual": sum(r["annual"] for r in spend),
+                "actual": sum(r["actual"] for r in operating) + group.get("one_off", 0),
+                "budget_ytd": sum(r["budget_ytd"] for r in operating),
+                "annual": sum(r["annual"] for r in operating),
             }
     fy = ctx["fiscal_year"]
     past = ctx.get("past", False)
