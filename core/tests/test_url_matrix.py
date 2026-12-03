@@ -128,6 +128,10 @@ OWN_ACCOUNT = {
     # (core.fresh_resume): only this login's own, in this session; any other
     # id goes to the dashboard (core/tests/test_fresh_resume.py).
     "fresh_resume",
+    # "Explain finance words" on or off (owner 2026-12-02, D-TERMS): the
+    # signed-in login's own display choice, POST only, no id in the URL
+    # (ledger/tests/test_finance_words.py).
+    "explain_terms",
 }
 # Text from board-only or other-lot fixtures that must never reach owner A.
 BOARD_ONLY_MARKERS = (
@@ -336,6 +340,13 @@ PROTECTED = {
     "person_detail": ("GET", "person"),
     # Change name (owner, 2026-12-02): the board's page, and My home's for B's owner.
     "person_name_change": ("GET", "person"),
+    # Merge duplicate people (D-MERGE, owner 2026-12-02): board only.
+    "person_merge": ("GET", "person"),
+    "person_merge_confirm": ("GET", "person"),
+    "person_merged": ("GET", "merged_person"),
+    "person_merge_proposal": ("GET", "merge_proposal"),
+    "person_merge_decide": ("POST", "merge_proposal"),
+    "person_unmerge": ("GET", "person_merge"),
     "owner_name_change": ("GET", "ownership"),
     "person_add_ownership": ("POST", "person"),
     "person_add_seat": ("POST", "person"),
@@ -366,6 +377,8 @@ PROTECTED = {
     "recovery_shorten": ("GET", "recovery_b"),
     "recovery_shorten_decide": ("POST", "recovery_b"),
     "sysadmin_activity": ("GET", None),
+    # What happened (owner 2026-12-02): the board-wide activity feed; owners 404.
+    "board_activity": ("GET", None),
     "system_status": ("GET", None),
     # D141: the release notes review before an install (sysadmins; 403 for
     # everyone else, as System status).
@@ -552,6 +565,8 @@ PROTECTED = {
     "chargeback_detail": ("GET", None),
     "chargeback_file": ("GET", None),
     "lot_statement_pdf": ("GET", "lot"),
+    # Owner 2026-12-02: send one home's statement now (statements.send).
+    "lot_statement_send": ("GET", "lot"),
     "lot_notice_pdf": ("GET", "lot"),
     "letters_settings": ("GET", None),
     # The welcome letter sample (D157): letters.manage only.
@@ -1128,6 +1143,21 @@ def build_world():
             term_start=days_ago(1),
             actor=board,
         )
+        # D-MERGE: a merge made at once and a proposed one.
+        from community import merges as person_merges
+
+        twin_keeper = services.record_person(display_name="Twin keeper", actor=SYSTEM)
+        person_merge = person_merges.merge_now(
+            services.record_person(display_name="Merged twin", actor=SYSTEM),
+            twin_keeper,
+            actor=SYSTEM,
+        )
+        merge_proposal = person_merges.propose(
+            "merge",
+            services.record_person(display_name="Proposed twin", actor=SYSTEM),
+            twin_keeper,
+            actor=board,
+        )
         from arc import signoffs as arc_signoffs
         from arc.models import SignoffRequest
 
@@ -1454,6 +1484,9 @@ def build_world():
         "resolution": resolution.pk,
         "signoff_b": signoff_b.pk,
         "seat_proposal": seat_proposal.pk,
+        "person_merge": person_merge.pk,
+        "merged_person": person_merge.duplicate_id,
+        "merge_proposal": merge_proposal.pk,
         "contract": contract.pk,
         "change_b": change_b.pk,
         "owner_change_b": owner_change_b.pk,

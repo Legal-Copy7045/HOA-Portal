@@ -3,7 +3,7 @@
 {% block title %}Owner accounts · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
-  <div class="page-head"><div><h1>Owner accounts</h1><p class="subtitle">Every home's balance. Positive is owed to the association; negative is a prepayment credit.</p></div>
+  <div class="page-head"><div><h1>Owner accounts</h1><p class="page-purpose"><strong>What this page is for:</strong> every home's balance in one list: what each owes the association ({% explain "receivables" "receivables" %}) or has {% explain "prepaid" "prepaid" %}.</p><p class="subtitle">Every home's balance. Positive is owed to the association; negative is a prepayment credit.</p></div>
     {% if can_manage %}<div class="actions"><a class="btn" href="{% url 'record_payments' %}">{% icon "receipt" %} Record payments</a></div>{% endif %}</div>
   <div class="grid grid-3">
     <div class="stat {% if total_owed > 0 %}tone-warning{% endif %}"><div class="label">Owed by owners</div><div class="value">{{ total_owed|cents }}</div></div>

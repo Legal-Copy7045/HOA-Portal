@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}What happened · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# What happened (owner, 2026-12-02): the board-wide activity feed, newest first (core/activity.py). Every row passes the same permission and scoping as the page it links to; a recused matter says only that something happened; payments are totals per day. #}
+  <div class="page-head"><div><h1>What happened</h1><p class="subtitle">Everything that happened across the association that you may see, newest first.</p></div></div>
+  <form method="get" class="inline-form list-search" role="search" action="#results" data-testid="activity-search"><div class="grow"><label for="activity-q">Find in what happened</label><input id="activity-q" type="search" name="q" value="{{ q }}" maxlength="100" placeholder="A title, home or word" autocomplete="off"></div>{% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}<input type="hidden" name="range" value="{{ span }}"><button type="submit" class="secondary">Find</button>{% if q %}<a class="btn secondary" href="?{% if kind %}kind={{ kind }}&amp;{% endif %}range={{ span }}#results">Clear</a>{% endif %}</form>
+  <nav class="filters" aria-label="When" data-testid="activity-range">{% for key, label in ranges.items %}<a href="?range={{ key }}{% if kind %}&amp;kind={{ kind }}{% endif %}{% if q %}&amp;q={{ q|urlencode }}{% endif %}#results"{% if key == span %} aria-current="true"{% endif %}>{% if key == "since" and since_words %}Since {{ since_words }}{% else %}{{ label }}{% endif %}</a>{% endfor %}</nav>
+  <nav class="filters" aria-label="Kind" data-testid="activity-kinds"><a href="?range={{ span }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}#results"{% if not kind %} aria-current="true"{% endif %}>All</a>{% for key, label in kinds.items %}<a href="?range={{ span }}&amp;kind={{ key }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}#results"{% if key == kind %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  <div id="results" class="swap-anchor">
+  <p class="small muted" data-testid="activity-count">{{ total }} thing{{ total|pluralize }} happened{% if since %} since {{ since|date:"M j, Y" }}{% endif %}.</p>
+  {% if rows %}
+    <section class="card"><ul class="list activity-feed" data-testid="activity-feed">{% for r in rows %}<li class="activity-item{% if r.recused %} is-recused{% endif %}" data-testid="activity-row" data-kind="{{ r.kind }}"><span class="badge activity-kind">{{ r.kind_label }}</span><div class="grow"><div class="title">{% if r.url %}<a href="{{ r.url }}">{{ r.text }}</a>{% else %}{{ r.text }}{% endif %}</div><div class="small muted">{{ r.at|date:"M j, Y g:i A" }}{% if r.who_is_user %} · {% actor_label r.who %}{% elif r.who %} · {{ r.who }}{% endif %}</div></div></li>{% endfor %}</ul></section>
+    {% include "partials/pager.html" %}
+  {% else %}
+    {% include "partials/empty.html" with icon="check-circle" title="Nothing happened in this time" text="Try Last 30 days or All." %}
+  {% endif %}
+  </div>
+{% endblock %}

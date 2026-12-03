@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Send statement · {{ lot.label }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {% include "ledger/finance_nav.html" %}
+  <div class="crumbs"><a href="{% url 'ledger_home' %}">Owner accounts</a> / <a href="{% url 'lot_ledger' lot.pk %}">{{ lot.label }}</a> / Send statement</div>
+  <div class="page-head"><div>{% home_title lot prefix="Send statement:" %}<p class="subtitle">Email or mail this home's statement now, to the people on its account who get statements.</p></div></div>
+  {% if own_matter %}<p class="board-note" data-testid="own-home-note">{{ own_note }} Your own statement is on My account.</p>
+  {% elif not account %}<p class="board-note">This home has no current owners' account.</p>
+  {% else %}
+  <section class="card" data-testid="statement-send-choose"><h2>What to send</h2>
+    <form method="get" class="stack">
+      <fieldset><legend>How</legend>
+        {% for value, label in channels %}<label class="choice" for="channel-{{ value }}"><input id="channel-{{ value }}" type="radio" name="channel" value="{{ value }}"{% if value == channel %} checked{% endif %}> {{ label }}{% if value == "chosen" %} <span class="small muted">(email to those who get the statement email, mail to those who get paper statements, as the monthly statements do)</span>{% elif value == "email" %} <span class="small muted">(everyone with a portal login who gets statement emails)</span>{% else %} <span class="small muted">(a letter to every owner on the deed{% if not can_mail %}; needs Paper mail access{% endif %})</span>{% endif %}</label>{% endfor %}
+      </fieldset>
+      <p><label for="statement-period">Statement</label><select id="statement-period" name="period">{% for value, label in periods %}<option value="{{ value }}"{% if value == period %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></p>
+      <div class="form-actions"><button type="submit" class="secondary" data-testid="statement-send-review">Review who gets it</button></div>
+    </form>
+  </section>
+  {% if error %}<p class="board-note" data-testid="statement-send-error">{{ error }}</p>{% endif %}
+  {% if plan %}<section class="card" data-testid="statement-send-confirm"><h2>Confirm</h2>
+    <p>The statement {{ plan.period_label }}, {{ plan.channel_label|lower }}.</p>
+    {% if plan.recent %}<p class="board-note" data-testid="statement-send-recent">{% icon "alert" %} This home's statement was already sent {{ plan.recent.sent_at|date:"g:i A" }} today (within {{ recent_minutes }} minutes). Send it again only if you mean to.</p>{% endif %}
+    <dl class="facts">
+      <dt>By email</dt><dd data-testid="statement-send-emails">{% if plan.emails %}{% for r in plan.emails %}{{ r.name|default:"An account contact" }}{% if not forloop.last %}, {% endif %}{% endfor %} <span class="small muted">(the statement PDF attached)</span>{% else %}Nobody{% endif %}</dd>
+      <dt>By mail</dt><dd data-testid="statement-send-letters">{% if plan.letters %}{% for g in plan.letters %}{{ g.owner_names }} <span class="small muted">({{ g.address|linebreaksbr }})</span>{% if not forloop.last %}<br>{% endif %}{% endfor %}{% else %}Nobody{% endif %}</dd>
+      {% if plan.left_out %}<dt>Not sent to</dt><dd data-testid="statement-send-left-out">{{ plan.left_out|join:", " }} <span class="small muted">({% if plan.channel == "mail" %}letters go to the owners on the deed only{% else %}they get no statement this way: no portal login, statement emails switched off, or they chose email for notices and have no login{% endif %})</span></dd>{% endif %}
+    </dl>
+    {% if plan.letters %}<p class="small" data-testid="statement-send-service">{% if plan.service.ready %}{% icon "send" %} The letter{{ plan.letters|length|pluralize }} go{{ plan.letters|length|pluralize:"es," }} through {{ plan.service.name }}{% if plan.service.test_mode %} in test mode: nothing is mailed{% endif %}. Estimated cost: {{ plan.service.cost_cents|cents }} (from the board's print-and-mail prices).{% else %}{% icon "file" %} The letter{{ plan.letters|length|pluralize }} will wait in Paper mail to print and mail by hand{% if plan.service.problem %} ({{ plan.service.problem }}){% endif %}.{% endif %}</p>{% endif %}
+    {% if plan.nobody %}<p class="board-note">Nobody on this account gets the statement this way. Choose another way, or check the owners' contact details.</p>
+    {% else %}<form method="post" data-confirm="Send {{ lot.label }}'s statement now?">{% csrf_token %}
+      <input type="hidden" name="channel" value="{{ plan.channel }}"><input type="hidden" name="period" value="{{ plan.period }}">{% if plan.recent %}<input type="hidden" name="again" value="1">{% endif %}
+      <div class="form-actions"><button type="submit" data-testid="statement-send-go">{% icon "send" %} {% if plan.recent %}Send again{% else %}Send statement{% endif %}</button> <a class="btn secondary" href="{% url 'lot_ledger' lot.pk %}">Cancel</a></div>
+    </form>{% endif %}
+  </section>{% endif %}
+  {% endif %}
+{% endblock %}

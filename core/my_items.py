@@ -57,6 +57,9 @@ class Item:
     # 0.60.0: a reminder the person may turn off for their own login (a key
     # of accounts.reminders.KEYS; "" for everything else and for board/staff).
     dismiss_key: str = ""
+    # For "owe": the home's lot id, so the dashboard's balance card finds its
+    # own home's item exactly (review BUG-003: never by address text).
+    lot_id: int | None = None
 
     def __post_init__(self):
         if not self.nav:
@@ -338,6 +341,22 @@ def items_for(user) -> list[Item]:
                         decision=("seat_nomination", n.pk),
                     )
                 )
+    if can(user, "person.merge", second=True):
+        # D-MERGE: a merge (or its undo) another board member proposed.
+        from community import merges
+
+        for p in merges.waiting_for(user):
+            verb = "Merge" if p.action == "merge" else "Undo the merge of"
+            out.append(
+                Item(
+                    "Second approvals",
+                    f"{verb} {p.duplicate.display_name} into {p.keeper.display_name}",
+                    "Needs a second board member",
+                    reverse("person_merge_proposal", args=[p.pk]),
+                    "warning",
+                    nav="approvals",
+                )
+            )
     if can(user, "seat.manage"):
         # Board members selling their home resign first (D66): an
         # owner-elected seat whose holder no longer owns a home here.
@@ -1949,6 +1968,7 @@ def _balance_items(user, roles) -> list[Item]:
                 action_url=url,
                 kind="owe",
                 pay_url=_pay_panel_url(lot) if lot.pk in payable else "",
+                lot_id=lot.pk,
             )
         )
     return out

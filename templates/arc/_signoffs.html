@@ -23,12 +23,6 @@
       <h3>Ask another homeowner</h3>
       <form method="post" action="{% url 'arc_signoff_action' obj.pk 'add_lot' %}" class="inline-form">{% csrf_token %}<div class="grow"><label for="signoff-lot">Homeowner's address</label>{% include "partials/home_picker.html" with name="lot" id="signoff-lot" required=True placeholder="Type part of an address" %}</div><button type="submit" class="secondary small">Add</button></form>
       <p class="small muted">Their name and address come from the association's records. If they have a portal login they are emailed a link to sign in and review; otherwise use the paper form.</p>
-      <h3>Ask someone outside the community</h3>
-      <p class="small muted">For a neighbor who isn't part of the association, such as a property just outside the community. They answer on the paper form (the portal is for members only); add them here so they appear on the list and the printed form.</p>
-      <form method="post" action="{% url 'arc_signoff_action' obj.pk 'add_address' %}" class="form-grid">{% csrf_token %}
-        <div class="field"><label for="signoff-out-name">Name</label><input id="signoff-out-name" type="text" name="name" maxlength="200"></div>
-        <div class="field"><label for="signoff-out-address">Address<span class="required-mark" aria-hidden="true">*</span></label><input id="signoff-out-address" type="text" name="address" maxlength="300" required placeholder="e.g. 136 Oak Creek Drive"></div>
-        <div class="form-actions"><button type="submit" class="secondary small">Add</button></div></form>
       <h3>Upload a signed paper form</h3>
       <p class="small">Print the form, have the neighbor sign it, then upload a scan or photo.</p>
       <form method="post" action="{% url 'arc_signoff_action' obj.pk 'upload_form' %}" enctype="multipart/form-data" class="inline-form">{% csrf_token %}<input type="file" name="file" accept="image/*,application/pdf" required aria-label="Signed form (scan or photo)"><button type="submit" class="secondary small">Upload</button></form>

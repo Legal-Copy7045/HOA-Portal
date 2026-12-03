@@ -7,16 +7,16 @@
   <p class="muted">This portal is for owners and board members of {{ SITE_NAME }}. Accounts are by invitation from the board.</p>
   <p><a class="btn" href="{% url 'account_login' %}">Sign in</a></p>
 {% else %}
-  {% with v=dash.variant hd=dash.head name=nav.display_name|cut:" (demo)" %}
-  {# The guided hub's heading (0.57.0, mockup approved 2026-12-01): Board Mode greets and counts what needs you (on a phone the count is the heading); Homeowner Mode says hello with the home and what to do. The counts are My items' own (side_stats). #}
+  {% with v=dash.variant hd=dash.head name=nav.display_name|cut:" (demo)" fname=nav.display_name|first_name %}
+  {# Plain-language dashboards (owner, 2026-12-02): Board Mode welcomes back by first name and says when the person last signed in (the previous sign-in from the audit log; a shorter line when it was today); Homeowner Mode says hello with the home. The counts are My items' own (side_stats), on the tiles below. #}
   <div class="page-head hub-head" data-testid="hub-head" data-variant="{{ v|default:'other' }}">
     <div>
       {% if v == "home" %}
-        <h1>Hello, {{ name }}</h1>
-        <p class="subtitle" data-testid="hub-subtitle">{{ dash.home.address }}{% if dash.home.address and hd.n %} · {% endif %}{% if hd.n %}{{ hd.n }} thing{{ hd.n|pluralize }} to do{% endif %}{% if not dash.home.address and not hd.n %}{% now "l, F j" %}{% endif %}</p>
+        <h1>Hello{% if fname %}, {{ fname }}{% endif %}</h1>
+        <p class="subtitle" data-testid="hub-subtitle">{% if dash.home.address %}Your home: {{ dash.home.address }}{% else %}{% now "l, F j" %}{% endif %}</p>
       {% elif v %}
-        <h1>{% if hd.n %}<span class="hello-wide">{{ greeting }}, {{ name }}</span><span class="hello-narrow" data-testid="hub-count-heading">{{ hd.n }} thing{{ hd.n|pluralize }} need{{ hd.n|pluralize:"s," }} you</span>{% else %}{{ greeting }}, {{ name }}{% endif %}</h1>
-        <p class="subtitle" data-testid="hub-subtitle">{% if hd.n %}<span class="hello-wide">{{ hd.n }} thing{{ hd.n|pluralize }} need{{ hd.n|pluralize:"s," }} you{% if hd.overdue %} · {% endif %}</span>{% if hd.overdue %}{{ hd.overdue }} overdue{% endif %}{% else %}Nothing needs you right now{% endif %}</p>
+        <h1>{% if dash.signin.previous %}Welcome back{% else %}Welcome{% endif %}{% if fname %}, {{ fname }}{% endif %}</h1>
+        <p class="subtitle" data-testid="hub-subtitle">{{ dash.signin.line }}</p>
       {% else %}
         <h1>{{ greeting }}, {{ name }}</h1>
         <p class="subtitle">{% now "l, F j" %}</p>
@@ -64,8 +64,6 @@
     </details>
   {% elif dash.variant == "home" %}
     {% include "partials/dash_hub_home.html" %}
-    {# Frequent tasks under the to-dos, near the top on a phone (WT-041). #}
-    {% include "partials/dash_quick.html" %}
     {% if dash.checklist and not dash.checklist_listed %}{% include "partials/dash_checklist.html" %}{% endif %}
     {% if dash.going %}<details class="dash-more" id="more-home" data-testid="more-home"><summary>More: events you're going to</summary>{% include "partials/dash_community.html" with no_coming=True no_news=True %}</details>{% endif %}
   {% else %}

@@ -172,6 +172,31 @@ def test_my_account_keeps_check_instructions_by_default_without_online(w, client
     assert 'data-testid="pay-by-check"' in page and "PO Box 4417" in page
 
 
+def test_how_to_pay_is_the_first_button_while_online_payments_are_off(w, client):
+    """Owner 2026-12-02 (D-PLAIN): with online payments off, My account's next
+    step is How to pay, to the check instructions with the remit-to address
+    from the community settings (never hard-coded)."""
+    client.force_login(w["owner"])
+    page = client.get(reverse("my_account")).content.decode()
+    actions = page.split('class="form-actions account-actions"', 1)[1].split("</div>", 1)[0]
+    link = actions.split('data-testid="how-to-pay-link"', 1)[0].rsplit("<a ", 1)[1]
+    assert 'class="btn"' in link and f'href="#how-to-pay-{w["lot"].pk}"' in link
+    assert f'<h3 id="how-to-pay-{w["lot"].pk}">How to pay</h3>' in page and "PO Box 4417" in page
+    # No remit-to address recorded: no button pointing at nothing.
+    profile = CommunityProfile.get()
+    profile.remit_to = ""
+    profile.save()
+    page = client.get(reverse("my_account")).content.decode()
+    assert 'data-testid="how-to-pay-link"' not in page
+
+
+def test_no_how_to_pay_button_with_online_payments_on(w, client, online):
+    _set("yes")
+    client.force_login(w["owner"])
+    page = client.get(reverse("my_account")).content.decode()
+    assert 'data-testid="how-to-pay-link"' not in page
+
+
 # --- Statements, notices, period statements -------------------------------------------------
 
 

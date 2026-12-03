@@ -1284,6 +1284,42 @@ def _end_membership(membership, on) -> None:
     _invalidate_roles()
 
 
+def move_memberships_for_merge(
+    *, from_person_id: int, to_person_id: int, on, actor, only_ids=None
+) -> list[tuple[int, int | None]]:
+    """D-MERGE (owner 2026-12-02): ``community.merges`` moves a person's open
+    committee memberships to another record of the same person (a merge, or
+    its undo). Each open membership is ended on ``on`` and a new one opened
+    for the other record from that day, unless it is already on that
+    committee. ``only_ids``: just these memberships (an undo). Returns
+    (old id, new id or None). The caller audits; never edits a row in place
+    beyond ending it."""
+    # Called inside a merge community.merges already authorized (first or
+    # second approval); the board matrix narrows only the first (D170).
+    require(actor, "person.merge", second=True)
+    moved: list[tuple[int, int | None]] = []
+    with system_access("merge: committee memberships"):
+        rows = CommitteeMembership.objects.filter(person_id=from_person_id, end_date__isnull=True)
+        if only_ids is not None:
+            rows = rows.filter(pk__in=list(only_ids))
+        for row in list(rows.order_by("pk")):
+            _end_membership(row, on)
+            already = CommitteeMembership.objects.filter(
+                committee_id=row.committee_id, person_id=to_person_id, end_date__isnull=True
+            ).exists()
+            new = None
+            if not already:
+                new = CommitteeMembership.objects.create(
+                    committee_id=row.committee_id,
+                    person_id=to_person_id,
+                    role=row.role,
+                    start_date=max(on, row.start_date),
+                    appointed_by=None if actor is SYSTEM else actor,
+                )
+            moved.append((row.pk, new.pk if new else None))
+    return moved
+
+
 def end_committee_membership(membership, *, actor, request=None):
     require(actor, "committee.manage")
     with system_access("end committee membership"):

@@ -114,17 +114,13 @@ def arc_signoff_action(request, pk, action):
             "Neighbor added.",
         )
     elif action == "add_address":
-        _flash(
+        # D-ARC-OUTSIDE (owner, 2026-12-02): asking someone outside the
+        # community is no longer offered. Refused before anything is read;
+        # addresses asked earlier still show and count.
+        messages.error(
             request,
-            lambda: signoffs.add_signoff_address(
-                req,
-                name=request.POST.get("name", ""),
-                address=request.POST.get("address", ""),
-                email=request.POST.get("email", ""),
-                actor=user,
-                request=request,
-            ),
-            "Address added.",
+            "Asking someone outside the community is no longer offered. Ask another "
+            "homeowner instead, or print the paper form.",
         )
     elif action == "withdraw":
         signoff = get_object_or_404(_of(req), pk=request.POST.get("signoff"))

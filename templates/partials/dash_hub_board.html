@@ -1,10 +1,17 @@
-{% load portal %}{# Board Mode's guided hub (owner decision 2026-12-01; the approved dashboard 2026-12-02): Your next steps (My items, most urgent first, a tag and one button each, one solid button; batch decisions ticked and approved together with one passkey check), Money at a glance (finance viewers only: operating cash, reserve fund, owners owe, the year's surplus worked out; the basis and as-of line once), This week and Since your last visit side by side, Latest news. #}
-{% with w=dash.week %}
-<section class="card hub-card hub-steps" id="next-steps" aria-labelledby="next-steps-h" data-testid="next-steps">
-  <div class="card-head"><h2 id="next-steps-h">Your next steps</h2>{% if w.total %}<span class="count-pill" data-testid="next-steps-count"><span class="sr-only">Waiting: </span>{{ w.total }}</span>{% endif %}</div>
+{% load portal %}{# Board Mode's guided hub (owner decision 2026-12-01; the approved dashboard 2026-12-02; plain-language dashboards 2026-12-02): Needs you (My items, most urgent first, a tag and one button each, one solid button; batch decisions ticked and approved together with one passkey check), Money at a glance (finance viewers only: operating cash, reserve fund, owners owe, the year's surplus worked out; the basis and as-of line once), This week and Since your last visit side by side, Latest news. #}
+{% with w=dash.week n=dash.needs %}
+{# Plain-language dashboards (owner, 2026-12-02, mockup approved): three tiles (Need you with about how long it all takes, Waiting on someone else, New since the last sign-in), then the Needs you cards (a deadline chip or "No deadline", about how long, the title, What and Why you, one button straight to the action) beside what waits on another role and what is new. Needs you is My items itself (scoped, only what this person may act on; recused matters are never there). #}
+<nav class="plain-tiles" aria-label="Summary" data-testid="plain-tiles">
+  <a class="plain-tile is-main" href="#next-steps" data-testid="tile-needs"><b data-testid="tile-needs-count">{{ w.total }}</b><span class="plain-tile-label">Need{{ w.total|pluralize:"s," }} you</span><span class="plain-tile-hint">{% if n.start_text %}<span data-testid="tile-needs-start">{{ n.start_text }}</span>{% elif n.minutes_text %}{{ n.minutes_text }}{% if n.overdue %} · <span class="plain-overdue" data-testid="tile-needs-overdue">{{ n.overdue }} overdue</span>{% endif %}{% else %}Nothing right now{% endif %}</span></a>
+  <a class="plain-tile" href="#waiting" data-testid="tile-waiting"><b data-testid="tile-waiting-count">{{ dash.waiting|length }}</b><span class="plain-tile-label">Waiting on someone else</span><span class="plain-tile-hint">Nothing for you to do</span></a>
+  <a class="plain-tile" href="#since-last-visit" data-testid="tile-new"><b data-testid="tile-new-count">{{ dash.since|length }}</b><span class="plain-tile-label">New since {{ dash.since_words|default:"your last visit" }}</span><span class="plain-tile-hint">For your information</span></a>
+</nav>
+<div class="plain-split">
+<section class="card hub-card hub-steps plain-needs" id="next-steps" aria-labelledby="next-steps-h" data-testid="next-steps">
+  <div class="card-head"><h2 id="next-steps-h">Needs you</h2>{% if w.total %}<span class="count-pill" data-testid="next-steps-count"><span class="sr-only">Waiting: </span>{{ w.total }}</span>{% endif %}</div>
   {% if w.rows %}
     {% if w.ticks %}<form method="post" action="{% url 'decisions' %}" class="hub-batch-form" id="hub-batch" data-batch-form>{% csrf_token %}<input type="hidden" name="action" value="review">{% endif %}
-    <ol class="hub-list">{% for r in w.rows %}{% include "partials/hub_step.html" with ticks=w.ticks %}{% endfor %}</ol>
+    <ol class="need-list">{% for r in w.rows %}{% include "partials/need_card.html" with ticks=w.ticks %}{% endfor %}</ol>
     {% if w.ticks %}</form>{% endif %}
   {% elif w.total %}{# Never "all caught up" beside a count (owner, 2026-12-02). #}
     <p data-testid="steps-elsewhere">{{ w.total }} thing{{ w.total|pluralize }} wait{{ w.total|pluralize:"s," }} for you.{% if dash.can_open_queue %} <a href="{% url 'my_items' %}">Open My items</a>{% endif %}</p>
@@ -18,6 +25,21 @@
   </div>{% endif %}
   {% if dash.can_open_queue and w.total %}<a class="see-all-link" href="{% url 'my_items' %}" data-testid="next-steps-all">All {{ w.total }} in My items {% icon "arrow-right" %}</a>{% endif %}
 </section>
+<div class="plain-aside">
+  <section class="card hub-card" id="waiting" aria-labelledby="waiting-h" data-testid="waiting-on-others">
+    <h2 id="waiting-h">Waiting on someone else</h2>
+    {% if dash.waiting %}<ul class="plain-rows">{% for x in dash.waiting %}<li data-testid="waiting-row"><span><strong>{{ x.role }}</strong> {% if x.url %}<a href="{{ x.url }}">{{ x.text }}</a>{% else %}{{ x.text }}{% endif %}</span>{% if x.detail %}<span class="detail">{{ x.detail }}</span>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="muted" data-testid="waiting-empty">Nothing the board follows is waiting on anyone else.</p>{% endif %}
+  </section>
+  <section class="card hub-card" id="since-last-visit" aria-labelledby="since-h" data-testid="since-last-visit">
+    <h2 id="since-h">New since {{ dash.since_words|default:"your last visit" }}</h2>
+    {% if dash.since %}<ul class="plain-rows plain-new">{% for l in dash.since %}<li><a href="{{ l.url }}">{{ l.text }}</a></li>{% endfor %}</ul>
+    {% elif dash.since_at %}<p class="muted" data-testid="since-empty">Nothing new for you since then.</p>
+    {% else %}<p class="muted" data-testid="since-empty">What changes from now on shows here next time.</p>{% endif %}
+    {% if dash.activity_url %}<a class="see-all-link" href="{{ dash.activity_url }}" data-testid="see-everything">See everything that happened {% icon "arrow-right" %}</a>{% endif %}
+  </section>
+</div>
+</div>
 {% endwith %}
 {% if dash.checklist_in_week %}<form method="post" action="{% url 'getting_started' %}" id="checklist-dismiss" class="inline" hidden>{% csrf_token %}</form>{% endif %}
 {% if dash.glance %}{% with m=dash.glance %}
@@ -49,10 +71,5 @@
     {% endif %}
     {% if user|can:"calendar.view" %}<span class="card-links"><a class="see-all-link" href="{% url 'calendar' %}">Calendar {% icon "arrow-right" %}</a>{% if user|can:"meeting.manage" %} <a class="see-all-link" href="{% url 'calendar' %}?type=meetings#results" data-testid="dash-meetings">Meetings {% icon "arrow-right" %}</a>{% endif %}</span>{% endif %}
   </section>
-  {# Not drawn when nothing changed (D133). #}{% if dash.since %}<section class="card hub-card" id="since-last-visit" aria-labelledby="since-h" data-testid="since-last-visit">
-    <h2 id="since-h">Since your last visit</h2>
-    <ul class="hub-rows">{% for l in dash.since %}<li><a href="{{ l.url }}">{{ l.text }}</a></li>{% endfor %}</ul>
-    <p class="small muted">Since {{ dash.since_at|date:"D M j, g:i A" }}</p>
-  </section>{% endif %}
 </div>
 {# On the combined dashboard the Your home zone has the news (once per page). #}{% if dash.variant != "combined" %}{% include "partials/dash_news.html" with news=dash.latest_news zone="board" %}{% endif %}

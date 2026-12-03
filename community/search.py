@@ -84,6 +84,7 @@ def people(user, q):
         return []
     rows = (
         Person.objects.for_user(user)
+        .filter(merged_into__isnull=True)  # D-MERGE: merged records hidden
         .filter(matching(q, "display_name", "email"))
         .order_by("-created_at")[:LIMIT]
     )

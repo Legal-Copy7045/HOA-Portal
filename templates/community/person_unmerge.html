@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load portal %}{# D-MERGE (owner 2026-12-02): undo a merge by the merge's own rule. #}
+{% block title %}Undo a merge · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'people' %}">People</a> / <a href="{% url 'person_merged' merge.duplicate_id %}">{{ merge.duplicate.display_name }}</a> / Undo the merge</div>
+  <div class="page-head"><div><h1>Undo the merge of {{ merge.duplicate.display_name }} into {{ merge.keeper.display_name }}</h1></div></div>
+  <section class="card">
+    {% if refusal %}<div class="alert warning" data-testid="unmerge-refusal">{% icon "alert" %}<span>{{ refusal }}</span></div>{% endif %}
+    <p>What moved goes back to {{ merge.duplicate.display_name }} by new records, where {{ merge.keeper.display_name }} still holds it:</p>
+    {% if moved %}<ul data-testid="unmerge-moved">{% for w in moved %}<li>{{ w|capfirst }}</li>{% endfor %}</ul>{% else %}<p class="small muted">Nothing moved; the record only becomes separate again.</p>{% endif %}
+    <p class="small muted">{% if merge.needs_second %}The merge needed a second board member, so its undo does too: you propose it now.{% else %}The merge was made at once, so it is undone at once.{% endif %} You'll confirm with your passkey or authenticator app.</p>
+    {% if not refusal %}<form method="post" class="form-actions">{% csrf_token %}<button type="submit" data-testid="unmerge-submit">{% if merge.needs_second %}Propose the undo{% else %}Undo now{% endif %}</button><a class="btn secondary" href="{% url 'person_merged' merge.duplicate_id %}">Cancel</a></form>{% endif %}
+  </section>
+{% endblock %}

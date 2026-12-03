@@ -692,3 +692,79 @@ portalButtonConfirm();
   input.addEventListener("input", run);
   if (input.value) run();
 })();
+
+// Finance words explained (owner 2026-12-02, D-TERMS): {% explain %} draws a
+// dotted word (a button) and its popover (role=tooltip, in the page for screen
+// readers). Hover and keyboard focus show it by CSS; here a tap or click opens
+// and closes it, Escape closes it, and the popover is placed so it stays on
+// screen (position fixed, clamped to the viewport; CSSOM, allowed by the CSP).
+(function () {
+  "use strict";
+  var words = document.querySelectorAll("[data-explain]");
+  if (!words.length) { return; }
+  document.documentElement.classList.add("explain-js");
+  var MARGIN = 8;
+
+  function place(word) {
+    var trigger = word.querySelector(".explain-term");
+    var pop = word.querySelector(".explain-pop");
+    if (!trigger || !pop) { return; }
+    var box = trigger.getBoundingClientRect();
+    var vw = document.documentElement.clientWidth || window.innerWidth;
+    var vh = window.innerHeight;
+    var width = Math.min(340, vw - 2 * MARGIN);
+    var left = Math.max(MARGIN, Math.min(box.left - 12, vw - width - MARGIN));
+    pop.style.left = left + "px";
+    pop.style.top = box.bottom + 8 + "px";
+    pop.style.width = width + "px";
+    // Not enough room below: above the word instead.
+    var height = pop.offsetHeight;
+    if (height && box.bottom + 8 + height > vh - MARGIN && box.top - 8 - height >= MARGIN) {
+      pop.style.top = box.top - 8 - height + "px";
+    }
+  }
+  function setOpen(word, open) {
+    word.classList.toggle("is-open", open);
+    var trigger = word.querySelector(".explain-term");
+    if (trigger) { trigger.setAttribute("aria-expanded", open ? "true" : "false"); }
+    if (open) { place(word); }
+  }
+  function closeAll(except) {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-explain].is-open"), function (w) {
+      if (w !== except) { setOpen(w, false); }
+    });
+  }
+  Array.prototype.forEach.call(words, function (word) {
+    var trigger = word.querySelector(".explain-term");
+    if (!trigger) { return; }
+    trigger.addEventListener("click", function (event) {
+      event.preventDefault();
+      var open = !word.classList.contains("is-open");
+      closeAll(word);
+      word.classList.remove("is-dismissed");
+      setOpen(word, open);
+      if (!open) { word.classList.add("is-dismissed"); }
+    });
+    word.addEventListener("mouseenter", function () { place(word); });
+    trigger.addEventListener("focus", function () { word.classList.remove("is-dismissed"); place(word); });
+    word.addEventListener("mouseleave", function () { word.classList.remove("is-dismissed"); });
+    trigger.addEventListener("blur", function () { setOpen(word, false); });
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") { return; }
+    Array.prototype.forEach.call(words, function (word) {
+      if (word.classList.contains("is-open") || word.contains(document.activeElement) || word.matches(":hover")) {
+        setOpen(word, false);
+        word.classList.add("is-dismissed");
+      }
+    });
+  });
+  document.addEventListener("click", function (event) {
+    if (!event.target.closest || !event.target.closest("[data-explain]")) { closeAll(null); }
+  });
+  function replace() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-explain].is-open"), place);
+  }
+  window.addEventListener("scroll", replace, { passive: true });
+  window.addEventListener("resize", replace);
+})();

@@ -152,6 +152,7 @@
     </div>
     <aside>
       {% app_alerts_panel %}
+      <section class="card" id="explain-words" data-testid="explain-words-card"><h3>Finance words</h3><p class="small muted">Words like "reconciled" or "reserve fund" on the finance pages are explained when you point at them or tap them.</p>{% explain_toggle always=True %}</section>
       <section class="card"><h3>Your data</h3><p class="small muted">A file with everything the portal holds about you (for your records).</p><a class="btn secondary" href="{% url 'export_my_data' %}">{% icon "download" %} Download my data</a></section></aside>
   </div>
 {% endblock %}

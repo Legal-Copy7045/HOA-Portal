@@ -4,7 +4,7 @@
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="page-head">
-    <div><h1>Invoices</h1><p class="subtitle">Under the threshold one board member who didn't enter the invoice approves; at or above it, two different board members.</p></div>
+    <div><h1>Invoices</h1><p class="page-purpose"><strong>What this page is for:</strong> the vendors' bills we owe ({% explain "payables" "payables" %}): each one is approved, then paid from the everyday {% explain "operating_fund" "operating fund" %} or the {% explain "reserve_fund" "reserve fund" %}; each {% explain "fund" "fund" %} is chosen by a person, never changed for you.</p><p class="subtitle">Under the threshold one board member who didn't enter the invoice approves; at or above it, two different board members.</p></div>
     <div class="actions"><a class="btn secondary" href="{% url 'payables_aging' %}" data-testid="to-payables">{% icon "receipt" %} What the association owes</a></div>
   </div>
   <div data-swap-region id="results" class="swap-anchor">

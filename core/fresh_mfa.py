@@ -323,6 +323,9 @@ REGISTRY: dict[str, str] = {
     "community.services:_require_fresh": "Nominate or approve a sysadmin; record, propose or "
     "approve a board seat; record an office; grant a role",
     "community.views:_person_action": "Add a seat, office or role on a person's page",
+    # D-MERGE (owner 2026-12-02): merging two records of the same person.
+    "community.merges:_require_fresh": "Merge two records of the same person, propose or "
+    "approve a merge, or undo one",
     "community.views:sysadmin_nominate": "Nominate a sysadmin",
     "community.views:nomination_decide": "Approve a sysadmin nomination",
     "community.views:seat_nomination_decide": "Approve a proposed board seat",

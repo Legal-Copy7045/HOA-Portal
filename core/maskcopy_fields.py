@@ -255,6 +255,9 @@ FIELDS: dict[str, dict[str, str]] = {
         "reason": TEXT,
         "how": K,
     },
+    # D-MERGE: codes and ids only (what moved, by id and field name).
+    "community.PersonMerge": {"action": K, "how": K, "moved": K},
+    "community.PersonMergeProposal": {"action": K, "outcome": K},
     "community.Account": {"number": K},
     "community.Ownership": {"ownership_type": K},
     "community.BoardSeat": {"seat_type": K, "end_reason": K, "citation": K},
@@ -666,6 +669,7 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "ledger.CollectionCase": {"state": K, "notes": TEXT},
     "ledger.FormerOwnerNotice": {"kind": K, "period": K},
+    "ledger.StatementSend": {"channel": K, "period": K},
     # 0.59.0 (D169): typed citations, reasons and notes are free text.
     "ledger.CarriedCollectionStage": {"stage": K, "citation": TEXT, "source": K, "reason": TEXT},
     "ledger.DoublePaymentCheck": {"month": K, "note": TEXT},

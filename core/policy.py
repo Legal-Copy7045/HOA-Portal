@@ -62,6 +62,8 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "system.view_status": frozenset({SYSADMIN}),
     # Community register and definition
     "person.manage": frozenset({BOARD}),
+    # Merge a duplicate person record into another, and undo it (D-MERGE).
+    "person.merge": frozenset({BOARD}),
     "ownership.manage": frozenset({BOARD}),
     "seat.manage": frozenset({BOARD}),
     "office.manage": frozenset({BOARD}),
@@ -198,6 +200,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # manager, the opening statements and the double-payment check: board only.
     "collections.carry_over": frozenset({BOARD}),
     "statements.opening_send": frozenset({BOARD}),
+    # One home's statement sent now (owner 2026-12-02): routine, like the
+    # monthly statements and Paper mail, so the board and the manager; never
+    # on one's own home (core.conflicts, D65).
+    "statements.send": frozenset({BOARD, MANAGER}),
     "payments.double_check": frozenset({BOARD}),
     "resale.request": frozenset({OWNER, BOARD, MANAGER}),
     "resale.manage": frozenset({BOARD, MANAGER}),

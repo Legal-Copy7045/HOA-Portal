@@ -193,7 +193,7 @@ def account_context(user, lot) -> dict:
         contacts = list(
             AccountContact.objects.filter(account__lot=lot).select_related("person", "account")
         )
-        people = list(Person.objects.order_by("display_name"))
+        people = list(Person.objects.filter(merged_into__isnull=True).order_by("display_name"))
     for account in accounts:
         account.contact_rows = [c for c in contacts if c.account_id == account.pk]
         account.owner_rows = list(account.ownerships.all())

@@ -2,7 +2,7 @@
 {% load help_tags portal finance_options %}
 {% block title %}My account · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>My account</h1><p class="subtitle">{% term "Terms" %} are charged on the 1st of each month. Payments made in advance are kept as a credit and used up month by month. {% how_it_works "paying" %}</p></div></div>
+  <div class="page-head"><div><h1>My account</h1><p class="page-purpose"><strong>What this page is for:</strong> your home's account with the association: what is charged, what you paid, and what you owe now. Money paid early shows as {% explain "prepaid" "prepaid" %} or as a {% explain "credit_balance" "credit balance" %}.</p><p class="subtitle">{% term "Terms" %} are charged on the 1st of each month. Payments made in advance are kept as a credit and used up month by month. {% how_it_works "paying" %}</p></div></div>
   {% include "payments/_test_banner.html" %}
   {% interest_notice %}{# D80: the interest policy, only with the feature on #}
   {% for a in accounts %}
@@ -16,6 +16,8 @@
         </div>
       </div>
       <div class="form-actions account-actions">
+        {# Online payments off (owner, 2026-12-02): How to pay, mailing a check to the remit-to address from the community settings, is the page's next step. #}
+        {% if not online and checks_ok and remit_lines and user|can:"payments.pay" %}<a class="btn" href="#how-to-pay-{{ a.lot.pk }}" data-testid="how-to-pay-link">How to pay</a>{% endif %}
         <a class="btn secondary" href="{% url 'my_statement_pdf' a.lot.pk %}">{% icon "download" %} Download statement (PDF)</a>
         {% if checks_ok %}<a class="btn secondary" href="{% url 'my_payment_slips' a.lot.pk %}" data-testid="payment-slips-link">{% icon "download" %} Payment slips for paying by check (PDF)</a>{% endif %}
       </div>
@@ -45,7 +47,7 @@
       <ul class="list small online-receipts" data-testid="online-receipts">{% for p in a.online_receipts %}<li><div class="grow"><div class="receipt-when">{{ p.recorded_at|date:"M j, Y" }} &middot; {{ p.get_method_display }}</div><div class="receipt-amount" data-testid="receipt-amount"><strong>{{ p.base_cents|cents }}</strong>{% if p.surcharge_cents %} + {{ p.surcharge_cents|cents }} card surcharge{% endif %}</div></div><a class="receipt-link" href="{% url 'payment_receipt' p.pk %}">{% icon "download" %} Receipt (PDF)</a></li>{% endfor %}</ul>{% endif %}
       {% include "ledger/_checks_to_you.html" with checks=a.checks_to_you %}
       {% include "ledger/_my_plans.html" %}
-      <h3>How to pay</h3>
+      <h3 id="how-to-pay-{{ a.lot.pk }}">How to pay</h3>
       {% if online and a.statement.balance > 0 and a.can_pay_online %}<div class="small pay-options" data-testid="pay-options">{% for p in a.pay_options %}<div>{{ p.label }}: {% if p.fee_cents %}{{ a.statement.balance|cents }} + {{ p.fee_cents|cents }} surcharge = <strong>{{ p.total_cents|cents }}</strong>{% else %}<strong>{{ p.total_cents|cents }}</strong>{% endif %}</div>{% endfor %}<p class="muted">{{ disclosure }}</p></div>{% endif %}
       {% if a.grace %}<p class="alert info" role="note" data-testid="grace-line">{% icon "info" %}<span>{{ a.grace }}</span></p>{% endif %}
       {% if checks_ok %}<div class="pay-by-check" data-testid="pay-by-check">

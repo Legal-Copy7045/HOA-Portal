@@ -1,0 +1,34 @@
+# Plain-language dashboards (D-PLAIN, owner 2026-12-02, mockups approved).
+# `match` runs over "<stage>:<check>".
+- feature: "One registry of time estimates and why-you lines for every My items group, decision kind and homeowner item kind (core/item_guide.py); a new group or kind without an entry fails"
+  since: "0.63"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_dashboard_plain.py::test_every_my_items_group", "^unit:core/tests/test_dashboard_plain.py::test_the_registry_reads", "^unit:core/tests/test_dashboard_plain.py::test_minutes_words"]
+- feature: "Board Mode welcomes back by first name with when the person last signed in (their own sign-in audit events; a shorter line when recent); three tiles: Need you with about how long in all (under about two hours, else where to start), Waiting on someone else, New since the date"
+  since: "0.63"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_dashboard_plain.py::test_signin_line", "^unit:core/tests/test_dashboard_plain.py::test_previous_sign_in", "^unit:core/tests/test_dashboard_plain.py::test_board_heading", "^unit:core/tests/test_dashboard_plain.py::test_a_first_sign_in", "^unit:core/tests/test_dashboard_plain.py::test_first_name_filter", "^unit:core/tests/test_dashboard_plain.py::test_tiles_count", "^unit:core/tests/test_dashboard_plain.py::test_need_you_tile", "^unit:core/tests/test_dashboard_plain.py::test_needs_you_start_text"]
+- feature: "Needs you cards: deadline chip or No deadline, about how long, What, Why you, one button straight to the action; only what the board member may act on, never a recused matter; an owner never gets board parts"
+  since: "0.63"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_dashboard_plain.py::test_each_needs_you_card", "^unit:core/tests/test_dashboard_plain.py::test_needs_you_lists_only", "^unit:core/tests/test_dashboard_plain.py::test_an_owner_never_gets_board_parts", "^unit:core/tests/test_dashboard_plain.py::test_combined_dashboard"]
+- feature: "Waiting on someone else: the books' close, ARC reviews (day N of M), budget drafts, owners' replies and vendors' papers, in role words and counts only, for those who may open the page, never repeating one's own Needs you"
+  since: "0.63"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_dashboard_plain.py::test_waiting_on_others"]
+- feature: "Homeowner home: the balance first, always as an amount (never paid up), with Pay now (never for a view-only contact), at most one thing for you, five large task buttons filtered by role and feature toggles, then Coming up and Latest news, no contact line, read-only card kept for former owners, phone and desktop words and 52 px targets"
+  since: "0.63"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_dashboard_plain.py::test_owner_", "^unit:core/tests/test_dashboard_plain.py::test_no_pay_now", "^unit:core/tests/test_dashboard_plain.py::test_each_balance_card", "^unit:core/tests/test_dashboard_plain.py::test_the_owe_item", "^unit:core/tests/test_dashboard_plain.py::test_a_tenant", "^unit:core/tests/test_dashboard_plain.py::test_feature_toggles", "^unit:core/tests/test_dashboard_plain.py::test_a_switched_off_page", "^unit:core/tests/test_dashboard_plain.py::test_no_contact_line", "^unit:core/tests/test_dashboard_plain.py::test_coming_up_and_latest_news", "^unit:core/tests/test_dashboard_plain.py::test_former_owner", "^unit:core/tests/test_dashboard_plain.py::test_phone_and_desktop", "^manual:first-time homeowner five tasks"]
+- feature: "First-time homeowner walk: on a desktop and a phone each of the five home tasks is reached in at most 2 clicks and lands on a page with an obvious next step"
+  since: "0.63"
+  docs: regression/README.md
+  match: ["^walkthrough:owner (desktop|phone): first-time homeowner", "^walkthrough:owner: the first-time homeowner pass ran"]
+- feature: "What happened: the board-wide activity feed (newest first; money, requests, ARC, violations, governance, documents, people), every row through its page's own permission and scoping, recused matters only that something happened, executive sessions only for board-document readers, payments as daily totals, owners refused, filters, search and 50 a page; linked from New since, whose counts come from the same querysets"
+  since: "0.63"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_board_activity.py::", "^unit:core/tests/test_url_matrix.py::.*board_activity"]
+- feature: "My account with online payments off: How to pay (a check to the remit-to address from the community settings) is the page's first button"
+  since: "0.63"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_accept_checks.py::test_how_to_pay", "^unit:ledger/tests/test_accept_checks.py::test_no_how_to_pay"]

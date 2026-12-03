@@ -47,3 +47,22 @@ def dismiss_notice(request):
     ):
         target = "/"
     return redirect(target)
+
+
+@login_required
+@require_POST
+def explain_terms(request):
+    """ "Explain finance words" on or off for the signed-in login (D-TERMS),
+    then back to the page it was turned on or off from."""
+    from accounts.services import set_explain_finance_terms
+
+    value = request.POST.get("on", "")
+    if value not in ("0", "1"):
+        raise Http404
+    set_explain_finance_terms(request.user, value == "1")
+    target = request.POST.get("next", "")
+    if not target.startswith("/") or not url_has_allowed_host_and_scheme(
+        target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        target = "/"
+    return redirect(target)
