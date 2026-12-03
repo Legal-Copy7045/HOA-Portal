@@ -1092,12 +1092,12 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
             elif when:
                 line = f"It is due {_long_date(when, today)}."
             tone, url = "warning", h.get("pay_now")
-            if not url:
+            if not url and due is not None:
                 # Online payment not available (WD-HOME-001): say so plainly;
                 # how to pay is on the step below.
                 line += (" " if line else "") + (
                     "Online payment isn't available, so pay by check."
-                    if due is not None and due.action_label == "Pay by check"
+                    if due.action_label == "Pay by check"
                     else "Online payment isn't available."
                 )
         else:
