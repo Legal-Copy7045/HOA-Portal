@@ -602,10 +602,15 @@ def system_status(request):
             "GROUP BY task_name ORDER BY count(*) DESC, task_name LIMIT 5"
         )
         failed_jobs = [(name.rsplit(".", 1)[-1], n) for name, n in cursor.fetchall()]
+    health = run_checks()
     return render(
         request,
         "core/system_status.html",
         {
+            "do_first": _do_first(health),
+            "providers_failing": sum(
+                1 for r in health if r.key.startswith("provider_") and not r.ok
+            ),
             "version": settings.APP_RELEASE,
             "nightly_hour_label": f"{settings.UPDATE_NIGHTLY_HOUR % 12 or 12}:00 "
             f"{'am' if settings.UPDATE_NIGHTLY_HOUR < 12 else 'pm'}",
@@ -616,7 +621,7 @@ def system_status(request):
             "thin": policy.thinly_covered_actions(),
             "security": _security_card(),
             "email_redirect": bool(settings.EMAIL_REDIRECT_ALL_TO),
-            "health": run_checks(),
+            "health": health,
             "clearable": health_clearable,
             "update": _update_status(),
             "can_run_task": policy.can(request.user, "system.run_task"),
@@ -639,6 +644,39 @@ def system_status(request):
             "test_copy": _test_copy_state(),
         },
     )
+
+
+# WD-BOARD-027 (0.68.0): where on System status each failing check is
+# explained (an in-page section); anything else points at Health checks.
+_CHECK_SECTION = {
+    "errors": "server-errors",
+    "jobs": "jobs",
+    "email": "email",
+    "email_delivery": "email",
+    "bounce_mailbox": "email",
+    "dr_test": "dr-test",
+    "record_chain": "record-chain",
+    "disk": "growth",
+    "storage_growth": "growth",
+    "connections": "growth",
+    "scan_queue": "scan-queue",
+    "signatures": "scan-queue",
+    "reboot_required": "health",
+}
+
+
+def _do_first(health) -> list[dict]:
+    """ "Do these first" on System status: the failing health checks, in the
+    checks' own order, each with the section that explains it."""
+    from core.provider_checks import HEALTH_PREFIX
+
+    out = []
+    for r in health:
+        if r.ok:
+            continue
+        section = "providers" if r.key.startswith(HEALTH_PREFIX) else _CHECK_SECTION.get(r.key)
+        out.append({"label": r.label, "detail": r.detail, "anchor": section or "health"})
+    return out
 
 
 def _test_copy_state():

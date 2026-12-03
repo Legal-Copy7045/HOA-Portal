@@ -436,3 +436,70 @@ def test_my_reimbursements_is_listed_with_what_we_owe(client):
     assert 'data-testid="my-reimbursements-link"' in owe
     head = html.split('class="page-head"', 1)[1].split("<section", 1)[0]
     assert "my-reimbursements-link" not in head
+
+
+# --- WD-BOARD-006 (0.68.0): what to decide this month leads; sections fold on a phone ----------
+
+
+def test_decide_this_month_leads_with_at_most_five_most_urgent_first(client, board, monkeypatch):
+    import datetime
+
+    from django.utils import timezone
+
+    today = timezone.localdate()
+    items = (
+        [
+            Item(
+                "Invoices",
+                f"Invoice later {n}",
+                "x",
+                "/i/",
+                due=today + datetime.timedelta(days=90),
+            )
+            for n in range(2)
+        ]
+        + [Item("Invoices", f"Invoice waiting {n}", "x", "/i/") for n in range(5)]
+        + [
+            Item(
+                "Collections", "Overdue hearing", "x", "/c/", due=today - datetime.timedelta(days=1)
+            ),
+            # Not a finance page's item: never listed here.
+            Item("Requests", "A homeowner question", "x", "/r/", nav="requests"),
+        ]
+    )
+    _fake_items(monkeypatch, items)
+    client.force_login(board)
+    response = client.get(reverse("finance_overview"))
+    html = response.content.decode()
+    decide = response.context["decide"]
+    titles = [i.title for i in decide["items"]]
+    assert len(titles) == 5 and titles[0] == "Overdue hearing"
+    assert "A homeowner question" not in titles
+    assert not any(t.startswith("Invoice later") for t in titles)  # due after this month
+    assert decide["total"] == 6 and decide["more"] == 1
+    assert html.index('data-testid="finance-decide"') < html.index('data-testid="finance-section"')
+    assert "1 more in My items" in html
+    # Every section folds behind its heading; closed on a phone by app.js.
+    assert html.count('<details class="collapsible finance-fold" open data-collapse-narrow>') == (
+        len(response.context["groups"])
+    )
+
+
+def test_decide_this_month_absent_when_nothing_waits(client, board, monkeypatch):
+    _fake_items(monkeypatch, [])
+    client.force_login(board)
+    html = client.get(reverse("finance_overview")).content.decode()
+    assert 'data-testid="finance-decide"' not in html
+
+
+def test_decide_this_month_lists_only_what_this_person_may_open(client, monkeypatch):
+    """The list is the person's own My items: an auditor (read-only) is shown
+    no approvals, and an owner cannot open the page at all."""
+    auditor = make_member(roles=[Role.AUDITOR])
+    client.force_login(auditor)
+    response = client.get(reverse("finance_overview"))
+    assert response.status_code == 200
+    assert all("approval" not in i.detail.lower() for i in response.context["decide"]["items"])
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    assert client.get(reverse("finance_overview")).status_code in (403, 404)

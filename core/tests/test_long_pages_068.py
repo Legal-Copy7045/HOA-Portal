@@ -1,0 +1,258 @@
+"""0.68.0 walkthrough fixes for long pages (phone layout, b068).
+
+WD-BOARD-027: System status and Server tasks lead with what to do first; the
+other sections and the task descriptions fold, and the tasks are grouped.
+Presentation only: who may see or start anything is unchanged."""
+
+from __future__ import annotations
+
+import pytest
+from django.urls import reverse
+from django.utils import timezone
+
+from community.models import Role
+from community.tests.factories import LotFactory, make_member
+from core.health import Result
+from core.models import UpdateStatus
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def admin():
+    return make_member(roles=[Role.SYSADMIN])
+
+
+def _checks(monkeypatch, results):
+    from core import views
+
+    monkeypatch.setattr(views, "run_checks", lambda: list(results))
+
+
+# --- System status --------------------------------------------------------------------------
+
+
+def test_status_leads_with_the_failing_checks(client, admin, monkeypatch):
+    _checks(
+        monkeypatch,
+        [
+            Result("database", "Database", True, "Responding"),
+            Result("jobs", "Background jobs", False, "12 jobs waiting"),
+            Result("provider_storage", "File store (provider test)", False, "Probe failed"),
+            Result("memory", "Server memory", False, "Low"),
+        ],
+    )
+    client.force_login(admin)
+    response = client.get(reverse("system_status"))
+    html = response.content.decode()
+    first = response.context["do_first"]
+    assert [d["label"] for d in first] == [
+        "Background jobs",
+        "File store (provider test)",
+        "Server memory",
+    ]
+    assert [d["anchor"] for d in first] == ["jobs", "providers", "health"]
+    assert html.index('data-testid="do-first"') < html.index('id="security"')
+    assert html.index('data-testid="do-first"') < html.index('id="health"')
+    assert 'href="#jobs"' in html and "12 jobs waiting" in html
+    # The sections below fold; the ones holding a problem start open.
+    assert (
+        '<details class="card collapsible status-fold" id="health" open data-collapse-narrow>'
+        in html
+    )
+    assert '<details class="card collapsible status-fold" id="providers" open>' in html
+    assert '<details class="card collapsible status-fold" id="timeline">' in html
+
+
+def test_status_says_all_is_well_when_nothing_fails(client, admin, monkeypatch):
+    _checks(monkeypatch, [Result("database", "Database", True, "Responding")])
+    client.force_login(admin)
+    html = client.get(reverse("system_status")).content.decode()
+    assert "Every health check passes." in html and "Do these first" not in html
+    assert '<details class="card collapsible status-fold" id="jobs">' in html
+
+
+@pytest.mark.parametrize("who", ["owner", "manager", "auditor"])
+def test_status_is_still_refused_to_others(client, who):
+    user = {
+        "owner": lambda: make_member(lots=[LotFactory()]),
+        "manager": lambda: make_member(roles=[Role.MANAGER]),
+        "auditor": lambda: make_member(roles=[Role.AUDITOR]),
+    }[who]()
+    client.force_login(user)
+    assert client.get(reverse("system_status")).status_code == 403
+
+
+# --- Server tasks ---------------------------------------------------------------------------
+
+
+def _agent_alive():
+    UpdateStatus.objects.update_or_create(pk=1, defaults={"agent_seen_at": timezone.now()})
+
+
+def test_tasks_are_grouped_with_folded_descriptions(client, admin):
+    from core import host_tasks
+    from core.server_task_views import TASK_GROUPS
+
+    _agent_alive()
+    client.force_login(admin)
+    response = client.get(reverse("server_tasks"))
+    html = response.content.decode()
+    groups = response.context["task_groups"]
+    titles = [g["title"] for g in groups]
+    assert titles[0] == "Backups and recovery" and "Keys, passwords and the tunnel" in titles
+    # Every offered task is in exactly one group; none is lost or doubled.
+    grouped = [str(t.kind) for g in groups for t in g["tasks"]]
+    assert sorted(grouped) == sorted(str(t.kind) for t in host_tasks.offered())
+    assert "Other" not in titles  # every kind today has a named group
+    named = {k for _title, kinds in TASK_GROUPS for k in kinds}
+    assert {str(t.kind) for t in host_tasks.offered()} <= named
+    assert html.count('data-testid="task-group"') == len(groups)
+    assert '<details class="task-about"><summary>What it does</summary>' in html
+    assert html.count('value="test_email"') == 1  # the test email sits once, in Checks
+
+
+def test_tasks_do_first_lists_missing_backups(client, admin):
+    _agent_alive()
+    client.force_login(admin)
+    response = client.get(reverse("server_tasks"))
+    html = response.content.decode()
+    labels = [d["label"] for d in response.context["do_first"]]
+    assert "Backups need attention" in labels
+    assert html.index('data-testid="tasks-do-first"') < html.index('id="backups"')
+
+
+def test_tasks_do_first_gives_the_board_no_task_links(client):
+    board = make_member(board=True)
+    client.force_login(board)
+    html = client.get(reverse("server_tasks")).content.decode()
+    assert 'name="kind"' not in html and 'value="test_email"' not in html
+    assert 'data-testid="tasks-do-first"' in html
+    block = html.split('data-testid="tasks-do-first"', 1)[1].split("</section>", 1)[0]
+    # A board member sees what needs doing, but no link to start a task.
+    assert f'href="{reverse("dr_test")}"' not in block
+    assert 'href="#backups"' in block
+
+
+# --- WP-HOME-025: My profile in three parts; the notices explanation folds ----------------------
+
+
+def test_profile_folds_the_notices_explanation_and_has_three_parts(client):
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    html = client.get(reverse("my_profile")).content.decode()
+    assert "<summary>What are official notices?</summary>" in html
+    about = html.split('data-testid="notice-about"', 1)[1].split("</details>", 1)[0]
+    assert "They include:" in about  # the full explanation is still there, folded
+    parts = html.split('data-testid="profile-parts"', 1)[1].split("</nav>", 1)[0]
+    assert 'href="#reach"' in parts and 'href="#choices"' in parts and 'href="#app-data"' in parts
+    assert "<h2>Directory and emails</h2>" in html and 'id="app-data"' in html
+    assert html.index('id="reach"') < html.index('id="choices"') < html.index('id="app-data"')
+
+
+# --- WP-HOME-026: the resale request is filled in; "Selling your home?" on My account -----------
+
+
+def test_resale_form_is_filled_in_for_an_owner_with_one_home(client):
+    lot = LotFactory()
+    owner = make_member(lots=[lot])
+    client.force_login(owner)
+    response = client.get(reverse("resales"))
+    form = response.context["form"]
+    assert form.initial["lot"] == lot.pk
+    assert form.fields["lot"].empty_label is None
+    assert form.initial["requester_name"] == owner.person.display_name
+    assert form.initial["requester_email"] == owner.email
+    assert "---------" not in response.content.decode()
+
+
+def test_resale_form_keeps_the_choice_for_two_homes(client):
+    owner = make_member(lots=[LotFactory(), LotFactory()])
+    client.force_login(owner)
+    form = client.get(reverse("resales")).context["form"]
+    assert "lot" not in form.initial and form.fields["lot"].empty_label is not None
+    assert form.initial["requester_name"] == owner.person.display_name
+
+
+def test_resale_form_for_the_board_fills_in_nothing(client):
+    board = make_member(board=True)
+    client.force_login(board)
+    form = client.get(reverse("resales")).context["form"]
+    assert "requester_name" not in form.initial and "requester_email" not in form.initial
+
+
+def test_selling_card_sits_under_how_to_pay_for_owners_only(client):
+    lot = LotFactory()
+    owner = make_member(lots=[lot])
+    client.force_login(owner)
+    html = client.get(reverse("my_account")).content.decode()
+    assert html.count('data-testid="selling-card"') == 1
+    assert html.index('data-testid="how-to-pay"') < html.index('data-testid="selling-card"')
+    assert html.index('data-testid="selling-card"') < html.index("<h3>Statement</h3>")
+
+
+# --- WD-BOARD-018: Who can do what and Board permissions open on your own role ------------------
+
+
+def test_who_can_do_what_opens_on_your_own_role(client):
+    board = make_member(board=True, lots=[LotFactory()])
+    client.force_login(board)
+    response = client.get(reverse("who_can_do_what"))
+    assert response.context["map"]["role"] == "board"  # the widest role, not Owner
+    html = response.content.decode()
+    assert 'data-testid="rm-showing"' in html and "?role=all" in html
+    assert '<details class="card rm-area collapsible" data-testid="rm-area">' in html
+    every = client.get(reverse("who_can_do_what"), {"role": "all"})
+    assert every.context["map"]["role"] == ""
+    assert len(every.context["map"]["columns"]) > 1
+
+
+def test_who_can_do_what_opens_areas_when_searching(client):
+    board = make_member(board=True)
+    client.force_login(board)
+    html = client.get(reverse("who_can_do_what"), {"q": "invoice"}).content.decode()
+    assert '<details class="card rm-area collapsible" data-testid="rm-area" open>' in html
+
+
+def test_simplified_page_opens_on_the_owner_role(client):
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    response = client.get(reverse("who_can_do_what"))
+    assert response.status_code == 200 and response.context["simple"]
+    assert response.context["map"]["role"] == "owner"
+
+
+def test_board_permissions_open_on_your_own_office(client):
+    from community.models import Office, OfficeHolding
+    from community.tests.factories import days_ago
+    from core import policy
+    from core.scoping import system_access
+
+    treasurer = make_member(board=True)
+    with system_access("test: an office"):
+        OfficeHolding.objects.create(
+            person=treasurer.person, office=Office.TREASURER, start_date=days_ago(30)
+        )
+    policy.invalidate_roles()
+    client.force_login(treasurer)
+    response = client.get(reverse("board_permissions"))
+    assert response.context["office"] == Office.TREASURER
+    view = response.context["office_view"]
+    assert view["may"] == view["total"] > 0 and not view["not_allowed"]
+    html = response.content.decode()
+    assert "What the treasurer may take" in html
+    areas = html.count('data-testid="matrix-area" data-collapse-narrow>')
+    assert areas and 'data-testid="matrix-area" data-collapse-narrow open>' not in html
+    # The whole matrix, on request, with every area open (and still editable).
+    html = client.get(reverse("board_permissions"), {"office": "all"}).content.decode()
+    assert html.count('data-testid="matrix-area" data-collapse-narrow open>') == areas
+    assert 'name="a__' in html
+
+
+def test_board_permissions_stay_refused_to_others(client):
+    for user in (make_member(lots=[LotFactory()]), make_member(roles=[Role.MANAGER])):
+        client.force_login(user)
+        assert client.get(reverse("board_permissions"), {"office": "all"}).status_code in (
+            403,
+            404,
+        )
