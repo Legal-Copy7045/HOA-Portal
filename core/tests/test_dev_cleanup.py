@@ -33,3 +33,17 @@ def test_the_routine_is_written_down_for_every_release():
 def test_a_name_that_is_not_plain_is_never_dropped():
     names = ['x" ; drop database "hoa', "Hoa_Mixed", "hoa_old"]
     assert dev_cleanup.databases_to_drop(names, []) == ["hoa_old"]
+
+
+def test_a_worktree_changed_in_the_last_half_hour_is_left_alone():
+    now = 1_000_000.0
+    assert dev_cleanup.is_recent([now - 60], now)
+    assert not dev_cleanup.is_recent([now - 31 * 60, now - 3600], now)
+    assert not dev_cleanup.is_recent([], now)
+
+
+def test_patch_names_never_collide_and_keep_binary_content():
+    a = dev_cleanup.patch_name("/w/one/b067-money", "20261203-1800")
+    b = dev_cleanup.patch_name("/w/two/b067-money", "20261203-1800")
+    assert a != b and a.startswith("b067-money-") and a.endswith(".patch")
+    assert '"--binary"' in _PATH.read_text()

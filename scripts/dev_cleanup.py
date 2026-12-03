@@ -9,10 +9,12 @@ release tag is confirmed, and before starting the next release's builders:
     python3 scripts/dev_cleanup.py            # show what would go
     python3 scripts/dev_cleanup.py --apply    # remove it
 
-It keeps the main checkout, any worktree or database whose name contains a --keep word,
-and the server's own databases. A worktree with uncommitted changes is saved first as a
-patch in ~/old-worktree-patches/. Branches stay in git, so no commit is lost. Development
-only: it refuses any database that is not on this machine.
+It keeps the main checkout, the worktree it runs from, any worktree changed in the last
+half hour, any worktree or database whose name contains a --keep word, and the server's
+own databases. A worktree with uncommitted changes is saved first as a binary-safe patch
+in ~/old-worktree-patches/ (named so two folders never overwrite each other). Branches
+stay in git, so no commit is lost. Development only: it refuses any database that is not
+on this machine.
 """
 
 from __future__ import annotations
@@ -52,6 +54,34 @@ def databases_to_drop(names: list[str], keep: list[str]) -> list[str]:
         for n in names
         if n not in ALWAYS_KEEP_DBS and PLAIN_NAME.match(n) and not any(k and k in n for k in keep)
     ]
+
+
+# A worktree touched more recently than this is someone's live work: left alone (BUG-004).
+RECENT_MINUTES = 30
+
+
+def is_recent(mtimes: list[float], now: float, minutes: int = RECENT_MINUTES) -> bool:
+    """True when any of these modification times is within the last ``minutes``."""
+    return any(now - m < minutes * 60 for m in mtimes)
+
+
+def patch_name(path: str, stamp: str) -> str:
+    """A patch file name that two worktrees with the same folder name never share."""
+    import hashlib
+
+    digest = hashlib.sha256(path.encode()).hexdigest()[:8]
+    return f"{pathlib.PurePath(path).name}-{digest}-{stamp}.patch"
+
+
+def _recently_active(tree: str) -> bool:
+    """The worktree's index, HEAD or any changed file moved in the last half hour."""
+    import time
+
+    git_dir = pathlib.Path(_run(["git", "-C", tree, "rev-parse", "--absolute-git-dir"]).strip())
+    paths = [git_dir / "index", git_dir / "HEAD"]
+    for line in _run(["git", "-C", tree, "status", "--porcelain"]).splitlines():
+        paths.append(pathlib.Path(tree) / line[3:].split(" -> ")[-1])
+    return is_recent([p.stat().st_mtime for p in paths if p.exists()], time.time())
 
 
 def _run(cmd: list[str], **kw) -> str:
@@ -100,14 +130,21 @@ def main() -> int:
         print("Nothing removed (add --apply).")
         return 0
 
+    import time
+
+    stamp = time.strftime("%Y%m%d-%H%M%S")
     patches = pathlib.Path.home() / "old-worktree-patches"
     for t in trees:
-        if pathlib.Path(t).exists() and _run(["git", "-C", t, "status", "--porcelain"]).strip():
-            patches.mkdir(exist_ok=True)
-            _run(["git", "-C", t, "add", "-A"])
-            (patches / f"{pathlib.PurePath(t).name}.patch").write_text(
-                _run(["git", "-C", t, "diff", "--cached"])
-            )
+        if pathlib.Path(t).exists():
+            if _recently_active(t):
+                print("  kept (changed in the last half hour)", t)
+                continue
+            if _run(["git", "-C", t, "status", "--porcelain"]).strip():
+                patches.mkdir(exist_ok=True)
+                _run(["git", "-C", t, "add", "-A"])
+                (patches / patch_name(t, stamp)).write_text(
+                    _run(["git", "-C", t, "diff", "--cached", "--binary"])
+                )
         remove = ["git", "-C", main_checkout, "worktree", "remove", "--force", t]
         subprocess.run(remove, capture_output=True)  # noqa: S603  # nosec B603
     subprocess.run(["git", "-C", main_checkout, "worktree", "prune"], check=False)  # noqa: S603, S607  # nosec B603 B607
