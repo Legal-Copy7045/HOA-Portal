@@ -171,16 +171,20 @@ def test_setup_review_lists_attention_first_and_folds_done(client, w):
     html = _html(client, w["board"], reverse("setup_step", args=["review"]))
     attention = html.index('id="review-attention"') if 'id="review-attention"' in html else -1
     assert attention >= 0  # nothing is finished in a fresh database
-    for s in setup.STEPS:
-        if s.kind == setup.REVIEW:
+    for key in setup.active_keys():
+        if key == "review":
             continue
-        # Every step keeps its section and its Change link to the step.
-        assert f'id="review-{s.key}"' in html, s.key
-        assert reverse("setup_step", args=[s.key]) in html
+        # Every step that is part of setup keeps its section and its Change
+        # link (a switched-off feature's step is left out, owner 2026-12-02).
+        assert f'id="review-{key}"' in html, key
+        assert reverse("setup_step", args=[key]) in html
     assert _is_problem("Missing") and not _is_problem("Default") and not _is_problem("")
 
 
-def test_setup_review_done_section_holds_finished_steps(rf, w, monkeypatch):
+def test_setup_review_lists_every_step_in_order_after_the_attention_list(rf, w, monkeypatch):
+    """Owner 2026-12-02: a short "Needs attention" list first, each item a
+    link to its step; then every step that is part of setup, in order, as one
+    card with its Change link (the "Done" fold of WT-022 is gone)."""
     from django.contrib.messages.storage.fallback import FallbackStorage
     from django.contrib.sessions.backends.db import SessionStore
 
@@ -200,19 +204,17 @@ def test_setup_review_done_section_holds_finished_steps(rf, w, monkeypatch):
     request.user = w["board"]
     request.session = SessionStore()
     request._messages = FallbackStorage(request)
-    work = [s for s in setup.STEPS if s.kind != setup.REVIEW]
-    states = {s.key: "completed" for s in work}
-    states[work[0].key] = "skipped"
+    work = [k for k in setup.active_keys() if k != "review"]
+    states = dict.fromkeys(work, "completed")
+    states[work[0]] = "skipped"
     review = next(s for s in setup.STEPS if s.kind == setup.REVIEW)
     html = setup_views._review(request, review, None, states).content.decode()
-    # The skipped step needs attention; every finished one folds into Done (N).
-    assert html.count('data-testid="review-attention"') == 1
-    assert f"Done ({len(work) - 1})" in html
-    assert '<details class="panel" id="review-done" data-testid="review-done">' in html
-    done = html[html.index('data-testid="review-done"') :]
-    for s in work[1:]:
-        assert f'id="review-{s.key}"' in done, s.key
-        assert reverse("setup_step", args=[s.key]) in done
+    attention = html.split('data-testid="review-attention"', 1)[1].split("</section>", 1)[0]
+    assert "Needs attention (1)" in attention and "</a>: skipped" in attention
+    assert reverse("setup_step", args=[work[0]]) in attention
+    places = [html.index(f'id="review-{k}"') for k in work]
+    assert places == sorted(places)
+    assert "Done (" not in html
 
 
 @pytest.mark.parametrize("key", ["governance", "records", "books"])

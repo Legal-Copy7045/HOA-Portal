@@ -794,9 +794,13 @@ def test_feature_is_off_by_default_and_in_the_setup_wizard(client, w):
     client.force_login(board)
     page = client.get(reverse("setup_step", args=["features"])).content.decode()
     assert 'name="feature__vendor_reviews"' in page
+    # Off: its step is not part of setup and shows no settings (owner
+    # 2026-12-02); its switch is offered there and on the Features step.
     step = client.get(reverse("setup_step", args=["vendor_reviews"]))
     assert step.status_code == 200
-    assert "New vendor reviews each person may write in a day" in step.content.decode()
+    assert 'data-testid="setup-step-off"' in step.content.decode()
+    assert "New vendor reviews each person may write in a day" not in step.content.decode()
+    assert 'name="feature__vendor_reviews"' in step.content.decode()
 
 
 # --- My items and Decisions waiting for you ---

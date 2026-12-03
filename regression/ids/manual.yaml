@@ -1,6 +1,7 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
 # highest issued: MAN-265
+# highest issued: MAN-13300
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -254,3 +255,4 @@ MAN-262: "merge two people records and undo it"
 MAN-263: "send one home's statement by email and by mail in test mode"
 MAN-264: "postgrid letter to a street-only home"
 MAN-265: "owner to-do list above the task buttons on a phone"
+MAN-13300: "setup wizard order, features first and the printed review"
