@@ -33,6 +33,7 @@ OFF_BY_DEFAULT = {
     "usps_tracking",
     "print_mail_service",
     "bounce_tracking",
+    "inbox",  # the association inbox (0.70.0): off until connected
     "vendor_onboarding",
     # Finance options (D80-D85)
     "overdue_interest",

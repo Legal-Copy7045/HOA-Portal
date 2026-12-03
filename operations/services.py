@@ -1623,3 +1623,17 @@ def add_starter_items(*, actor) -> int:
             metadata={"count": added},
         )
     return added
+
+
+def vendor_uses_email(value: str, *, domain: bool = False) -> bool:
+    """Whether a vendor's email is ``value`` (or, with ``domain``, ends with
+    ``value``, e.g. "@example.org"). The association inbox never blocks a
+    vendor (comms.inbox_receive.block_sender)."""
+    from operations.models import Vendor
+
+    value = (value or "").strip()
+    if not value:
+        return False
+    if domain:
+        return Vendor.objects.filter(email__iendswith=value).exists()
+    return Vendor.objects.filter(email__iexact=value).exists()
