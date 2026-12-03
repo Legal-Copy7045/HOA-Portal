@@ -39,7 +39,7 @@
           <td class="muted cell-title">Check {{ forloop.counter }}</td>
           <td data-label="Home"><label class="sr-only" for="lot_{{ i }}">Home, row {{ forloop.counter }}</label>
             {% if row.errors %}{% include "partials/home_picker.html" with name=row.name id=row.name value=row.values.lot placeholder="Type part of an address" describedby=row.err_id invalid=True %}{% else %}{% include "partials/home_picker.html" with name=row.name id=row.name value=row.values.lot placeholder="Type part of an address" %}{% endif %}</td>
-          <td data-label="Amount"><label class="sr-only" for="amount_{{ i }}">Amount in dollars, row {{ forloop.counter }}</label><input id="amount_{{ i }}" name="amount_{{ i }}" inputmode="decimal" placeholder="75.00" value="{{ row.values.amount|default:'' }}"></td>
+          <td data-label="Amount"><label class="sr-only" for="amount_{{ i }}">Amount in dollars, row {{ forloop.counter }}</label><input id="amount_{{ i }}" name="amount_{{ i }}" inputmode="decimal" placeholder="Amount" value="{{ row.values.amount|default:'' }}"></td>
           <td data-label="Check #"><label class="sr-only" for="check_{{ i }}">Check number, row {{ forloop.counter }}</label><input id="check_{{ i }}" name="check_{{ i }}" maxlength="40" value="{{ row.values.check|default:'' }}"></td>
           <td data-label="Date received"><label class="sr-only" for="date_{{ i }}">Date received, row {{ forloop.counter }}</label><input id="date_{{ i }}" name="date_{{ i }}" type="date" max="{{ today|date:'Y-m-d' }}" value="{{ row.values.date|default:'' }}"></td>
         </tr>
@@ -48,7 +48,8 @@
       </tbody>
     </table></div></div>
     <p class="small muted">Check numbers only, never bank account numbers. Each payment appears on the owner's statement and in the audit log.</p>
-    <div class="save-bar">
+    {# WP-BOARD-015: the buttons sit at the end of the form, never floating over the rows. #}
+    <div class="form-actions" data-testid="record-payments-actions">
       <button type="submit">Record these payments</button>
       {% if row_count < max_rows %}<button type="submit" name="more" value="1" class="secondary" formnovalidate data-add-row>{% icon "plus" %} Add another row</button>{% endif %}
     </div>

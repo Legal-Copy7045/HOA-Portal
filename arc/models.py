@@ -441,6 +441,15 @@ class SignoffChannel(models.TextChoices):
     AI = "ai", "Signed paper form (read automatically)"
 
 
+# WD-HOME-027: the short "how" on a neighbor's row of the request page.
+CHANNEL_WORDS = {
+    SignoffChannel.PORTAL: "in the portal",
+    SignoffChannel.LINK: "by emailed link",
+    SignoffChannel.PAPER: "on paper",
+    SignoffChannel.AI: "read automatically",
+}
+
+
 class SignoffResponse(AppendOnlyModel, SigningCapacityFields):
     """A neighbor's answer. Never changed; a change of mind is a new row.
     D142: it keeps the capacity the neighbor answered in and the street line
@@ -472,6 +481,16 @@ class SignoffResponse(AppendOnlyModel, SigningCapacityFields):
 
     def __str__(self) -> str:
         return f"sign-off response #{self.pk}"
+
+    @property
+    def answered_on(self):
+        """The date signed, else the day it was recorded (WD-HOME-027)."""
+        return self.signed_on or timezone.localtime(self.created_at).date()
+
+    @property
+    def channel_words(self) -> str:
+        """How it came in, in a few words for the request page's one line."""
+        return CHANNEL_WORDS.get(self.channel, self.get_channel_display().lower())
 
 
 class ScanReading(models.Model):
