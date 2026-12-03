@@ -10,9 +10,9 @@
   {% if recused %}<div class="alert warning">{% icon "alert" %}<span>You can't review this one because it's your home or a neighboring home. The reviewers' discussion is hidden from you, and you can't decide it.</span></div>{% endif %}
   {% if vote_tally or can_decide or can_decide_appeal %}{# WD-BOARD-010 (0.68.0): one decision panel under the step banner. #}
   <section class="card decision-panel" id="decide" data-testid="arc-decision-panel" aria-labelledby="decide-h">
-    <h2 id="decide-h">{% if obj.state == "appeal" %}Decide the appeal{% else %}Your review{% endif %}</h2>
+    <h2 id="decide-h">{% if not can_decide and not can_decide_appeal %}The decision so far{% elif obj.state == "appeal" %}Decide the appeal{% else %}Your review{% endif %}</h2>
     <dl class="kv small">
-      {% if deliberation is not None %}<dt>Your private opinion</dt><dd data-testid="my-position">{% if my_position %}{{ my_position.get_position_display }}{% else %}Not given{% endif %}</dd>{% endif %}
+      {% if deliberation is not None and can_decide or my_position %}<dt>Your private opinion</dt><dd data-testid="my-position">{% if my_position %}{{ my_position.get_position_display }}{% else %}Not given{% endif %}</dd>{% endif %}
       {% if vote_tally %}<dt>{% if obj.state == "appeal" %}Appeal votes{% else %}Formal decision{% endif %}</dt><dd data-testid="votes-so-far">{{ vote_tally.best }} of {{ vote_tally.need }} matching vote{{ vote_tally.need|pluralize }}{% if vote_tally.mine %} · you voted: {{ vote_tally.mine.outcome|state_label }}{% elif can_decide or can_decide_appeal %} · you have not voted{% endif %}</dd>{% endif %}
     </dl>
     {% if vote_tally %}<p class="small muted">{% if vote_tally.referred %}Too few members could decide this, so it is on the next board meeting's agenda. Board members who are not recused vote there; give the minutes or resolution reference with your vote. {% endif %}A decision takes effect when {{ vote_tally.need }} member{{ vote_tally.need|pluralize }} agree on the same outcome and the same conditions. Nobody votes on their own home or a neighboring one. Not shown to the applicant.</p>
