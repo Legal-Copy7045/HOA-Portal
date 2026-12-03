@@ -319,7 +319,10 @@ def test_reserve_later_tables_fold_with_totals(client, w):
 def test_role_map_one_folded_section_per_role(client, w):
     from core import role_map
 
-    html = _html(client, w["board"], reverse("who_can_do_what"))
+    # 0.68.0 (WD-BOARD-018): the page opens on your own role; ?role=all shows every role.
+    own = _html(client, w["board"], reverse("who_can_do_what"))
+    assert re.findall(r'data-testid="rm-role-section" data-role="([a-z_]+)" open', own) == ["board"]
+    html = _html(client, w["board"], reverse("who_can_do_what") + "?role=all")
     _tables_ok(html)
     sections = re.findall(r'data-testid="rm-role-section" data-role="([a-z_]+)"( open)?', html)
     columns = [c.key for c in role_map.build(thresholds={})["columns"]]
