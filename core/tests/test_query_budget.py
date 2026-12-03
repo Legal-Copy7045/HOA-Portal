@@ -90,10 +90,7 @@ BUDGETS = {
     ("board", "chart_of_accounts"): 203,  # see history note above BUDGETS
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
     ("board", "board_agenda"): 197,  # see history note above BUDGETS
-    (
-        "board",
-        "work_orders",
-    ): 168,  # 167 alone; 168 when the whole suite runs first (a per-process cache, 0.63.0 on Bruce and 0.64.0 builds)
+    ("board", "work_orders"): 168,  # 167 alone, 168 after the whole suite (0.63.0)
     ("manager", "lot_list"): 74,  # new budget in 0.56.0: 68
     ("manager", "paper_mail"): 85,  # new budget in 0.56.0: 75
     ("manager", "print_mail_choice"): 70,  # new budget in 0.56.0: 64
