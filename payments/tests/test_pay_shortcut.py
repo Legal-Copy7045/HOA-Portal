@@ -146,4 +146,9 @@ def test_balance_todo_has_pay_x_straight_to_the_payment_page(client, w):
 def test_no_pay_shortcut_when_online_payments_are_off(w):
     FeatureSetting.objects.filter(key="online_payments").update(enabled=False)
     [item] = [i for i in my_items.items_for(w["owner"]) if i.nav == "my_account"]
-    assert item.action_url == "" and item.action_label == ""
+    # No online payment shortcut: the step leads to How to pay by check on
+    # My account instead (0.67.0, WD-HOME-001).
+    assert reverse("pay_online", args=[w["lot"].pk]) not in item.action_url
+    assert "?option=pay" not in item.action_url
+    assert item.action_url == reverse("my_account") + f"#how-to-pay-{w['lot'].pk}"
+    assert item.action_label == "Pay by check"

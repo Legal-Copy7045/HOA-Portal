@@ -144,6 +144,9 @@ def test_without_the_confirmation_value_nothing_is_requested(client, admin, conf
 
 
 def test_server_tasks_start_button_goes_to_the_confirmation_page(client, admin):
+    # The Start buttons work while the server's agent answers; while it is
+    # silent they are off with the reason (0.67.0, WP-BOARD-010).
+    _agent_alive()
     _reauth(client, admin)
     response = client.post(reverse("server_tasks"), {"kind": "restart_app"})
     assert response.status_code == 302 and response["Location"] == URL

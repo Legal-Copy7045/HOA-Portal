@@ -62,6 +62,8 @@ pytestmark = pytest.mark.django_db
 # 0.65.0 (D-SUSPEND, owner 2026-12-03): every board page reads one more: My
 # items asks for emergency suspensions to confirm and login removals to approve
 # (accounts.suspension.waiting_for, one query when none waits).
+# 0.67.0 (WP-BOARD-010): the sysadmin's dashboard reads once whether the server's
+# agent answers, so a failing check's fix points to Repair while it is silent.
 BUDGETS = {
     ("owner", "home"): 72,  # 0.56.0: 62, 0.57.0: 66 (D162)
     ("owner", "my_items"): 54,  # 0.55.0: 50, 0.56.0: 47
@@ -92,7 +94,7 @@ BUDGETS = {
     ("manager", "my_items"): 70,  # 0.55.0: 68, 0.56.0: 64
     ("manager", "finance_overview"): 125,  # 0.55.0: 120, 0.56.0: 109
     ("manager", "people"): 70,  # 0.55.0: 68, 0.56.0: 64
-    ("sysadmin", "home"): 57,  # 0.55.0: 55, 0.56.0: 55
+    ("sysadmin", "home"): 58,  # 0.55.0: 55, 0.56.0: 55; 0.67.0 +1 (agent check, once)
     ("sysadmin", "my_items"): 32,  # 0.55.0: 30, 0.56.0: 30
     ("sysadmin", "people"): 32,  # 0.55.0: 30, 0.56.0: 30
     ("board", "lot_list"): 170,  # see history note above BUDGETS

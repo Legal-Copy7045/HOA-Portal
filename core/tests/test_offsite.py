@@ -125,7 +125,8 @@ def test_backups_health_check(settings):
     settings.DEPLOYMENT_STAGE = "poc"
     settings.BACKUP_S3_BUCKET = ""
     ok, detail = health._backups()
-    assert not ok and "Server tasks" in detail
+    # The dashboard's button is the way to fix it; the text names no menu path (0.67.0).
+    assert not ok and detail == "No backup has run yet"
     call_command("backup_heartbeat", "--kind", "local")
     ok, detail = health._backups()
     # POC/local: no off-site copy is allowed, but said plainly (D57).
