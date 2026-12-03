@@ -12,6 +12,16 @@ subject. On top of that:
 * emails never carry the message (CLAUDE.md: no personal data in mail beyond
   what is needed): they name the item, what happened, its status, what to do
   and the link (0.60.0, docs/emails.md).
+* one board voice (0.70.0): a message written with the board's or staff's
+  powers (``as_board``) reaches the owner side, on the page and in email, as
+  "The board" or the management company's name (``comms.inbox.board_name``);
+  the writer's name is kept with it and shown on the board side only
+  ("Sent as the board · written by ...");
+* replies by email (0.70.0): every thread email carries a reply address of
+  its own, ``board+<code>@`` (``comms.inbox.reply_address``), for that person
+  and that thread, and is sent inside ``mail_about(thread_about(kind), pk)``;
+  a reply that passes the inbox's checks lands here through
+  ``post_from_email`` and is marked "sent by email".
 """
 
 from __future__ import annotations
@@ -171,7 +181,7 @@ def messages_for(kind: str, obj, user):
     acc = access(kind, obj, user)
     with system_access("thread messages"):
         qs = ThreadMessage.objects.filter(subject_kind=kind, subject_id=obj.pk).select_related(
-            "author"
+            "author", "added_by", "inbound_email"
         )
         if not acc.read_internal:
             qs = qs.filter(internal=False)
@@ -195,7 +205,12 @@ def post(kind: str, obj, *, body: str, internal: bool = False, actor, request=No
     staff = acc.post_internal
     with transaction.atomic(), system_access("post thread message"):
         message = ThreadMessage.objects.create(
-            subject_kind=kind, subject_id=obj.pk, author=actor, body=body, internal=internal
+            subject_kind=kind,
+            subject_id=obj.pk,
+            author=actor,
+            body=body,
+            internal=internal,
+            as_board=staff and kind != "committee_topic",
         )
         record_event(
             "thread.message_posted",
@@ -204,6 +219,15 @@ def post(kind: str, obj, *, body: str, internal: bool = False, actor, request=No
             target=obj,
             metadata={"kind": kind, "object_id": obj.pk, "internal": internal},
         )
+    _after_post(kind, obj, message, actor=actor, staff=staff)
+    return message
+
+
+def _after_post(kind: str, obj, message, *, actor, staff: bool) -> None:
+    """What follows a new message: the request's response clock, and the
+    emails (never the text; internal notes notify nobody outside the staff
+    page)."""
+    internal = message.internal
     if kind == "request" and staff and not internal:
         from operations.services import mark_request_responded
 
@@ -213,10 +237,162 @@ def post(kind: str, obj, *, body: str, internal: bool = False, actor, request=No
     elif internal:
         pass  # internal notes notify nobody outside the staff page
     elif staff:
-        notify_owner_side(kind, obj, exclude=actor)
+        notify_owner_side(kind, obj, exclude=actor, event="board_reply", message=message)
     else:
         notify_staff(kind, obj, exclude=actor)
+
+
+def post_from_email(
+    kind: str,
+    obj,
+    *,
+    author,
+    body: str,
+    inbound_email,
+    added_by=None,
+    internal: bool = False,
+    request=None,
+):
+    """Put an emailed reply on the thread (0.70.0), as ``author`` (the login
+    of the person the email is from), marked "sent by email". The caller
+    (``comms.inbox.add_to_thread``) has already decided that the email may
+    land here: the three-part match, or "Confirm and add to the thread" by
+    ``added_by``; this checks again that ``author`` may post. A board member's
+    own emailed reply is written with their powers on that thread, like a
+    reply typed on the page. An email never does more than add words."""
+    if kind not in KINDS:
+        raise ThreadError("Not a thread.")
+    acc = access(kind, obj, author)
+    if not acc.post:
+        raise ThreadError("The sender cannot post on this thread.")
+    if internal and not acc.post_internal:
+        raise ThreadError("Only the board, manager or reviewers can post internal notes.")
+    body = (body or "").strip() or "(attachments only)"
+    if len(body) > MAX_BODY:
+        body = body[: MAX_BODY - 1].rstrip() + "\u2026"
+    staff = acc.post_internal
+    with transaction.atomic(), system_access("post emailed thread message"):
+        message = ThreadMessage.objects.create(
+            subject_kind=kind,
+            subject_id=obj.pk,
+            author=author,
+            body=body,
+            internal=internal,
+            as_board=staff and kind != "committee_topic",
+            inbound_email=inbound_email,
+            added_by=added_by,
+        )
+        record_event(
+            "thread.message_posted",
+            actor=added_by or author,
+            request=request,
+            target=obj,
+            metadata={
+                "kind": kind,
+                "object_id": obj.pk,
+                "internal": internal,
+                "via_email": True,
+                "added_from_inbox": added_by is not None,
+            },
+        )
+    _after_post(kind, obj, message, actor=author, staff=staff)
     return message
+
+
+# --- Who wrote it, as each reader may see it (0.70.0) -----------------------------------------
+
+
+def is_board_message(message) -> bool:
+    """Written with the board's or staff's powers. Messages from before
+    0.70.0 carry no flag: decided from the writer's roles."""
+    if message.as_board is not None:
+        return bool(message.as_board)
+    if message.subject_kind == "committee_topic":
+        return False
+    groups = policy.roles_for(message.author).groups
+    return bool(groups & {policy.BOARD, policy.MANAGER, policy.ARC_REVIEWER})
+
+
+def _display_name(user) -> str:
+    from core.people import display_name
+
+    return display_name(user)
+
+
+def board_voice(*, capitalized: bool = True) -> str:
+    """ "The board" or the management company's name (one voice, in the portal
+    and in email); "the board" inside a sentence."""
+    from comms.inbox import board_name
+
+    name = board_name()
+    if not capitalized and name == "The board":
+        return "the board"
+    return name
+
+
+def byline(message, viewer, acc: Access) -> dict:
+    """How ``message`` is labeled for ``viewer`` on the thread: ``who`` (the
+    name line), ``tag`` (board side: "Sent as the board · written by ..."),
+    ``by_email`` ("sent by email", everyone), ``email_mark`` and ``sender``
+    (board side: "Email checked" / "Email not checked" and the address),
+    ``added`` (board side: "Sender not confirmed by the mail server · added
+    by ..." or "Added from the Inbox by ...") and ``after_closed``. The owner
+    side never sees a board member's name (spec, 0.70.0)."""
+    board_side = acc.read_internal and message.subject_kind != "committee_topic"
+    mine = viewer is not None and message.author_id == getattr(viewer, "pk", None)
+    board_msg = is_board_message(message)
+    out = {
+        "who": "",
+        "tag": "",
+        "by_email": False,
+        "email_mark": "",
+        "sender": "",
+        "added": "",
+        "after_closed": False,
+    }
+    if board_side:
+        out["who"] = "You" if mine else _display_name(message.author)
+        if board_msg:
+            out["tag"] = f"Sent as {board_voice(capitalized=False)} \u00b7 written by " + (
+                "you" if mine else _display_name(message.author)
+            )
+    elif board_msg:
+        out["who"] = board_voice()
+    elif mine:
+        out["who"] = "You"
+    else:
+        out["who"] = _owner_side_label(message.author, viewer)
+    email = message.inbound_email if message.inbound_email_id else None
+    if email is not None:
+        out["by_email"] = True
+        out["after_closed"] = bool(email.after_closed)
+        if board_side:
+            from comms.models import InboxAuth
+
+            checked = email.auth == InboxAuth.CHECKED
+            out["email_mark"] = "Email checked" if checked else "Email not checked"
+            out["sender"] = email.sender_address
+            if message.added_by_id:
+                adder = (
+                    "you"
+                    if viewer and message.added_by_id == viewer.pk
+                    else (_display_name(message.added_by))
+                )
+                out["added"] = (
+                    f"Added from the Inbox by {adder}"
+                    if checked
+                    else f"Sender not confirmed by the mail server \u00b7 added by {adder}"
+                )
+    return out
+
+
+def _owner_side_label(author, viewer) -> str:
+    """An owner-side writer as another owner-side reader sees them: the
+    existing rule (a role, never a staff member's or previous owner's
+    address; core.templatetags.portal.actor_label)."""
+    if viewer is not None and policy.can(viewer, "lot.view_all"):
+        return _display_name(author)
+    return "An owner"
 
 
 # --- Notifications (never the message text) --------------------------------------------------
@@ -235,14 +411,22 @@ OWNER_EVENTS = {
         "There is a new message for you on {name}.",
         "Read it on the page and reply there if you need to.",
     ),
+    # A board or staff reply (0.70.0): one voice, "The board" or the
+    # management company's name ({board}); a button to the reply itself.
+    "board_reply": (
+        "{board} has replied",
+        "{board} has replied to {name}.",
+        "Open the reply below and answer it on the page. You can also reply to this email: "
+        "your reply is added to the {label}.",
+    ),
     "ask_owner": (
         "more information needed",
-        "The board or manager needs more information from you about {name}.",
+        "{board} needs more information from you about {name}.",
         "Answer on the request's page.",
     ),
     "resolved": (
         "marked resolved",
-        "The board or manager marked {name} resolved.",
+        "{board} marked {name} resolved.",
         "Nothing to do. If it is not resolved, reopen it on the request's page.",
     ),
     "permit_returned": (
@@ -328,8 +512,11 @@ def describe(kind: str, obj, *, yours: bool = False) -> tuple[str, str]:
     return name, details
 
 
-def compose(kind: str, obj, *, board: bool, event: str = "message") -> tuple[str, str]:
-    """The subject and text of a thread email."""
+def compose(
+    kind: str, obj, *, board: bool, event: str = "message", anchor: str = ""
+) -> tuple[str, str]:
+    """The subject and text of a thread email. ``anchor``: the message the
+    button opens (``#msg-<id>``)."""
     if kind == "committee_topic":
         words, happened, todo = COMMITTEE_EVENT
     elif board:
@@ -337,37 +524,83 @@ def compose(kind: str, obj, *, board: bool, event: str = "message") -> tuple[str
     else:
         words, happened, todo = OWNER_EVENTS.get(event, OWNER_EVENTS["message"])
     name, details = describe(kind, obj, yours=not board and kind != "committee_topic")
-    sentence = happened.format(name=name)
+    voice = {"board": board_voice(), "label": LABELS[kind]}
+    sentence = happened.format(name=name, **voice)
     sentence = sentence[0].upper() + sentence[1:]
+    todo = todo.format(**voice)
     if kind == "committee_topic":
         head = f"{obj.committee.name} committee discussion #{obj.pk}"
     else:
         head = name[0].upper() + name[1:]
-    subject = f"[{short_name()}] {head}: {words}"[:200]
+    if event == "board_reply" and not board and kind != "committee_topic":
+        # "The board has replied to your request #12" (spec, 0.70.0).
+        subject = f"[{short_name()}] {sentence.rstrip('.')}"[:200]
+        opener = "Open the reply (sign-in required):"
+    else:
+        subject = f"[{short_name()}] {head}: {words.format(**voice)}"[:200]
+        opener = "Open it (sign-in required):"
     body = (
         f"{sentence}\n\n{details}\n\nWhat to do: {todo}\n\n"
-        f"Open it (sign-in required):\n{_link(kind, obj)}\n\n-- \n{settings.SITE_NAME}"
+        f"{opener}\n{_link(kind, obj)}{anchor}\n\n-- \n{settings.SITE_NAME}"
     )
     return subject, body
 
 
-def _send(kind: str, obj, emails: set[str], board: bool = False, event: str = "message") -> None:
+def _send(
+    kind: str,
+    obj,
+    emails: set[str],
+    board: bool = False,
+    event: str = "message",
+    message=None,
+) -> None:
     """``board``: to the staff who work on it ("[Board] Request #12: new
-    message", D64); otherwise to the owner side ("Your request #12: ...")."""
+    message", D64); otherwise to the owner side ("Your request #12: ...").
+    Each address gets its own reply address (``board+<code>@``, 0.70.0) when
+    the association inbox is set up, and every email is sent inside
+    ``mail_about(thread_about(kind), pk)`` so a reply without a code still
+    finds the thread by its message ID."""
     if not emails:
         return
-    subject, body = compose(kind, obj, board=board, event=event)
+    anchor = f"#msg-{message.pk}" if message is not None and event == "board_reply" else ""
+    subject, body = compose(kind, obj, board=board, event=event, anchor=anchor)
 
+    from comms.inbox import thread_about
     from comms.notify import send_update
 
     send_update(
         emails,
         subject=subject,
         body=body,
-        link=_link(kind, obj),
+        link=_link(kind, obj),  # push and digest: the page; the button opens the reply
         board=board,
         area="Requests and discussions",
+        reply_to=_reply_addresses(kind, obj, emails),
+        about=(thread_about(kind), obj.pk),
     )
+
+
+def _reply_addresses(kind: str, obj, emails: set[str]) -> dict[str, str]:
+    """address -> ``board+<code>@domain``: the code issued to the person whose
+    login has that address, for this thread only (``comms.inbox``). Empty when
+    the inbox feature is off or its reply address is not set up."""
+    from comms import inbox
+
+    if not emails or not inbox.feature_on() or not inbox.configured_reply_address():
+        return {}
+    from accounts.models import User
+
+    out = {}
+    with system_access("thread reply addresses"):
+        users = User.objects.filter(email__in=list(emails), is_active=True).select_related("person")
+        for user in users:
+            person = getattr(user, "person", None)
+            if person is None:
+                continue
+            address = inbox.reply_address(person, kind, obj.pk)
+            if address:
+                out[user.email] = address
+    return out
 
 
 def _owner_side_emails(kind: str, obj) -> set[str]:
@@ -409,12 +642,15 @@ def _staff_emails(kind: str, obj) -> set[str]:
     }
 
 
-def notify_owner_side(kind: str, obj, exclude=None, *, event: str = "message") -> None:
-    """``event``: a key of OWNER_EVENTS (what the email says happened)."""
+def notify_owner_side(
+    kind: str, obj, exclude=None, *, event: str = "message", message=None
+) -> None:
+    """``event``: a key of OWNER_EVENTS (what the email says happened);
+    ``message``: the board reply the email's button opens."""
     emails = _owner_side_emails(kind, obj)
     if exclude is not None:
         emails.discard(exclude.email)
-    _send(kind, obj, _who_can_open(kind, obj, emails), event=event)
+    _send(kind, obj, _who_can_open(kind, obj, emails), event=event, message=message)
 
 
 def _who_can_open(kind: str, obj, emails: set[str]) -> set[str]:
@@ -453,3 +689,162 @@ def _notify_committee(topic, exclude=None) -> None:
     if exclude is not None:
         emails.discard(exclude.email)
     _send("committee_topic", topic, emails)
+
+
+# --- Replies after the item closed (0.70.0) ---------------------------------------------------
+
+AFTER_CLOSED_AREAS = {
+    "request": "Owner requests",
+    "arc": "Architectural review",
+    "violation": "Violations",
+    "work_order": "Work orders",
+}
+
+
+def replies_after_closed(user) -> list[tuple[str, object, object]]:
+    """(kind, item, message) for each emailed reply that arrived after its
+    item closed and that no board-side message has followed yet, on items
+    ``user`` works on as staff (the item's own scoping; never their own
+    matter). The item does not reopen by itself; it shows again in the
+    board's My items until someone on the board side answers on the thread
+    (a reply or an internal note)."""
+    from django.db.models import Exists, OuterRef
+
+    out = []
+    with system_access("replies after closed"):
+        later_board = ThreadMessage.objects.filter(
+            subject_kind=OuterRef("subject_kind"),
+            subject_id=OuterRef("subject_id"),
+            created_at__gt=OuterRef("created_at"),
+            as_board=True,
+        )
+        rows = list(
+            ThreadMessage.objects.filter(
+                inbound_email__after_closed=True, subject_kind__in=list(AFTER_CLOSED_AREAS)
+            )
+            .exclude(Exists(later_board))
+            .order_by("created_at", "id")
+        )
+    seen = set()
+    for message in rows:
+        key = (message.subject_kind, message.subject_id)
+        if key in seen:
+            continue
+        kind = message.subject_kind
+        view_perm, _post = STAFF[kind]
+        if not policy.can(user, view_perm):
+            continue
+        try:
+            obj = subject_for(kind, message.subject_id, user)
+        except Http404:
+            continue
+        acc = access(kind, obj, user)
+        if not acc.post_internal:  # recused, own matter, or read-only
+            continue
+        seen.add(key)
+        out.append((kind, obj, message))
+    return out
+
+
+def after_closed_items(user) -> list:
+    """My items rows for ``replies_after_closed``."""
+    from django.utils import timezone
+
+    from core.dates import short_date
+    from core.my_items import Item
+
+    items = []
+    for kind, obj, message in replies_after_closed(user):
+        name, _details = describe(kind, obj)
+        when = short_date(timezone.localdate(message.created_at))
+        items.append(
+            Item(
+                AFTER_CLOSED_AREAS[kind],
+                f"Reply after the item closed: {name[0].upper() + name[1:]}",
+                f"An emailed reply arrived on {when}. The item stays closed; answer or add "
+                "a note on its thread.",
+                reverse(DETAIL_URLS[kind], args=[obj.pk]) + f"#msg-{message.pk}",
+                "warning",
+            )
+        )
+    return items
+
+
+# --- Held emailed replies: "Confirm and add to the thread" (0.70.0) ----------------------------
+
+HELD_KINDS = ("request", "arc", "violation", "work_order")
+
+
+def _inbox_on() -> bool:
+    from comms import inbox
+
+    return inbox.feature_on()
+
+
+def held_emails(kind: str, obj, user) -> list[dict]:
+    """Emailed replies pointing at this thread that wait in the Inbox, for
+    the board side of the thread with ``inbox.act`` (never one's own matter;
+    rows through the Inbox's own scoping). ``can_confirm`` only for mail
+    the mail server could not confirm (``not_checked``): every other hold
+    (a sender who cannot post, a reply to a ballot, over the hourly limit,
+    an unknown sender) stays held here and is worked from the Inbox."""
+    if kind not in HELD_KINDS or not _inbox_on() or not policy.can(user, "inbox.act"):
+        return []
+    if not access(kind, obj, user).post_internal:
+        return []
+    from comms import inbox
+    from comms.models import InboundEmail, InboxHold, InboxState
+
+    rows = inbox.in_state(
+        InboundEmail.objects.for_user(user).filter(subject_kind=kind, subject_id=obj.pk),
+        InboxState.INBOX,
+    ).order_by("received_at", "id")
+    return [
+        {
+            "email": e,
+            "why": InboxHold(e.hold).label if e.hold in InboxHold.values else "",
+            "can_confirm": e.hold == InboxHold.NOT_CHECKED,
+        }
+        for e in rows
+    ]
+
+
+def held_email_for(kind: str, obj, email_id: int, user):
+    """The held email ``email_id`` on this thread, through the Inbox's
+    scoping (404 when out of scope, not this thread's, or not waiting)."""
+    if not _inbox_on() or not policy.can(user, "inbox.act"):
+        raise Http404
+    from comms import inbox
+    from comms.models import InboundEmail, InboxState
+
+    email = (
+        InboundEmail.objects.for_user(user)
+        .filter(pk=email_id, subject_kind=kind, subject_id=obj.pk)
+        .first()
+    )
+    if email is None or inbox.current_state(email) != InboxState.INBOX:
+        raise Http404
+    return email
+
+
+def confirm_held_email(kind: str, obj, email, *, actor, request=None):
+    """ "Confirm and add to the thread": the person working the Inbox has read
+    the email and adds it although the mail server could not confirm the
+    sender. Shown on the thread as "Sender not confirmed by the mail server
+    · added by <name>" (board side) and "sent by email" (everyone). Only
+    for ``not_checked`` holds: a sender who cannot post, a reply to a ballot
+    or acknowledgement, and the other holds stay held."""
+    from comms import inbox
+    from comms.models import InboxHold
+
+    policy.require(actor, "inbox.act", request=request)
+    if not access(kind, obj, actor).post_internal:
+        raise ThreadError("Another board member handles this item's emails.")
+    if email.hold != InboxHold.NOT_CHECKED:
+        raise ThreadError("Only an email whose sender could not be confirmed can be added here.")
+    try:
+        return inbox.add_to_thread(
+            email, actor, kind=kind, subject_id=obj.pk, confirmed=True, request=request
+        )
+    except inbox.InboxError as exc:
+        raise ThreadError(str(exc)) from exc

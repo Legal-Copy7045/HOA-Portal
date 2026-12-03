@@ -502,7 +502,7 @@ FEATURES: list[Feature] = [
         "the Inbox for the board and the manager to sort. An email can only add words to a "
         "conversation; it never approves, votes, pays or changes anyone's details (needs the "
         "inbox's login on Keys and connections).",
-        set(),
+        {"thread_email_confirm"},
         default=False,
     ),
     # Roll-out (0.55): printed invitation letters with a one-time sign-up code

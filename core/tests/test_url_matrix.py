@@ -321,6 +321,8 @@ PROTECTED = {
     "request_assign": ("POST", "request_b"),
     "request_work_order": ("POST", "request_b"),
     "thread_post": ("POST", "request_b"),
+    # Association inbox (0.70.0): "Confirm and add to the thread" on B's request.
+    "thread_email_confirm": ("POST", "request_b"),
     "follow_up_set": ("POST", "violation_b"),
     "lot_account_number": ("POST", "account_b"),
     "lot_account_contact_add": ("POST", "account_b"),
@@ -1684,6 +1686,9 @@ def _url(name, key, targets):
         kwargs["task_id"] = targets["task_b"]
     elif name == "thread_post":
         kwargs["kind"] = "request"
+    elif name == "thread_email_confirm":
+        kwargs["kind"] = "request"
+        kwargs["email_id"] = 1
     elif name == "follow_up_set":
         kwargs["kind"] = "violation"
     elif name == "work_order_action":

@@ -1090,3 +1090,11 @@
   check: "On the test site with the update agent stopped (by the person managing the test VM), a demo sysadmin's dashboard lists each failing check with one sentence of what it affects and one button; Backups and Background worker point to Repair. Server tasks shows one notice with Repair the update agent (or Open Repair), every Start and Back up now greyed out with the reason; Back up now's confirm button is off; Disaster recovery test shows the reason and no TEST form when off-site backups are not set up. After the agent is back, the buttons return. Checked on a 390 px phone too."
   steps: "Test site (POC), fictional data; a demo sysadmin; the agent stopped and started again on the test VM by whoever manages it."
   last: "not done yet"
+- key: board replies reach the owner as one voice with a working reply address
+  check: "On the test site with fictional data and the association inbox connected to the test mailbox, a demo board member replies on a demo owner's request. The demo owner's test mailbox gets 'The board has replied to your request #N' (or the management company's name when set) with a button that opens the reply, no message text and no board member's name; its Reply-To is board+<code>@. Replying from that mailbox adds the words to the request marked 'Sent by email'; the board side shows the sender's address, 'Email checked' and 'Sent as the board · written by <name>'. Checked on a 390 px phone too."
+  steps: "Test site (POC), fictional data; a demo board member and a demo owner whose login email is a test mailbox; the inbox card on Keys and connections set up and the Association inbox feature on."
+  last: "not done yet"
+- key: not-checked replies wait and can be confirmed
+  check: "On the test site, an emailed reply whose sender the receiving server could not confirm (sent through a relay that fails SPF/DKIM for the test domain, fictional sender) does not appear on the request for the owner; the board side of the request lists it under 'Emailed replies waiting in the Inbox' with 'Confirm and add to the thread'. After pressing it the reply shows to the owner as 'Sent by email' and to the board as 'Sender not confirmed by the mail server · added by <name>'."
+  steps: "Test site (POC), fictional data; a demo board member; a test sender set up to fail authentication."
+  last: "not done yet"

@@ -172,10 +172,15 @@ def send_update(
     urgent: bool = False,
     due=None,
     area: str = "",
+    reply_to: dict[str, str] | None = None,
+    about: tuple[str, int] | None = None,
 ) -> None:
     """Send now, after the current transaction commits, or hold for the digest.
     ``board``: a board or staff notification ("[Board] ", D64); those held
-    for a board digest (D133) are collected unless urgent."""
+    for a board digest (D133) are collected unless urgent. ``reply_to``:
+    address -> that person's own reply address (``board+<code>@``, the
+    association inbox, 0.70.0); ``about``: ``core.email.mail_about``'s area
+    and id, so a reply finds its item by the email's message ID."""
     if board:
         subject = board_subject(subject)
     emails = {e for e in emails if e}
@@ -201,9 +206,23 @@ def send_update(
         DigestItem.objects.create(user=user, subject=subject[:200], link=link[:500])
     now = [e for e in sorted(emails) if e not in digest]
 
+    reply_to = dict(reply_to or {})
+
     def go():
-        for email in now:
-            send_mail(subject, body, None, [email], fail_silently=True)
+        import contextlib
+
+        from django.core.mail import EmailMessage
+
+        from core.email import mail_about
+
+        block = mail_about(*about) if about else contextlib.nullcontext()
+        with block:
+            for email in now:
+                if email in reply_to:
+                    message = EmailMessage(subject, body, None, [email], reply_to=[reply_to[email]])
+                    message.send(fail_silently=True)
+                else:
+                    send_mail(subject, body, None, [email], fail_silently=True)
 
     transaction.on_commit(go)
     _push(now, subject=subject, link=link)

@@ -454,7 +454,17 @@ _SPECS = [
     _spec("request.submitted", "Owner request submitted", "type", "lot_id"),
     _spec("request.assigned", "Owner request assigned", "person_id"),
     _spec("request.work_order_created", "Work order created from a request", "work_order_id"),
-    _spec("thread.message_posted", "Thread message posted", "kind", "object_id", "internal"),
+    # 0.70.0: ``via_email`` (an emailed reply), ``added_from_inbox`` (added by
+    # someone working the Inbox); flags only, never the text or an address.
+    _spec(
+        "thread.message_posted",
+        "Thread message posted",
+        "kind",
+        "object_id",
+        "internal",
+        "via_email",
+        "added_from_inbox",
+    ),
     # Own matters (D65): a staff step on the actor's own home's matter, refused.
     _spec(
         "policy.own_matter_refused",

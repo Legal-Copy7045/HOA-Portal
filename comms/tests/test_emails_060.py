@@ -151,7 +151,8 @@ def test_request_thread_emails_name_the_item_and_never_the_message(
     with django_capture_on_commit_callbacks(execute=True):
         threads.post("request", req, body="Secret detail 42", actor=staff)
     (msg,) = [m for m in mail.outbox if owner.email in m.to]
-    assert msg.subject.endswith(f"Your request #{req.pk}: new message")
+    # 0.70.0: one board voice, a button to the reply, never its text.
+    assert msg.subject.endswith(f"The board has replied to your request #{req.pk}")
     assert "Gate squeaks" in msg.body and "Secret detail 42" not in msg.body
 
 
