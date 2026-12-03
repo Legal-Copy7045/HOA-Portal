@@ -117,9 +117,9 @@ def test_work_orders_filter_page_and_export(client, w):
     client.force_login(w["board"])
     first = client.get(reverse("work_orders")).content
     assert b"Page 1 of 2" in first
-    assert b"Old cancelled job" not in first  # open only by default
+    assert b"Old canceled job" not in first  # open only by default
     closed = client.get(reverse("work_orders"), {"show": "closed"}).content
-    assert b"Old cancelled job" in closed
+    assert b"Old canceled job" in closed
     csv = client.get(reverse("work_orders"), {"show": "all", "export": "csv"}).content.decode()
     assert csv.count("\n") == 32  # header + 31 rows
 

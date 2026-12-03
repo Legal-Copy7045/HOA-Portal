@@ -271,7 +271,7 @@ def test_the_neighbor_sees_it_on_my_items_and_the_dashboard(
     assert link.encode() in client.get(reverse("home")).content
     assert link.encode() in client.get(reverse("signoffs_mine")).content
     page = client.get(link)
-    assert page.status_code == 200 and b"Send my acknowledgement" in page.content
+    assert page.status_code == 200 and b"Send my acknowledgment" in page.content
 
 
 def test_an_unrelated_owner_never_sees_it(client, w, django_capture_on_commit_callbacks):
@@ -313,7 +313,7 @@ def test_view_as_the_neighbor_shows_it_read_only(client, w, django_capture_on_co
         assert link.encode() in client.get(reverse("signoffs_mine")).content
         page = client.get(link)
         assert page.status_code == 200
-        assert b"Send my acknowledgement" not in page.content
+        assert b"Send my acknowledgment" not in page.content
         assert b'data-testid="preview-answer"' in page.content
         # Nothing can be sent as them.
         response = client.post(link, {"position": "approved", "signer_name": "Someone"})
