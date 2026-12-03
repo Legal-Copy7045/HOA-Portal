@@ -1421,7 +1421,7 @@ def home_mailing_address(lot: Lot) -> str:
     settings, 0.64.1) when the street is a single line without one. Screens
     and labels keep the street alone (``Lot.label``)."""
     from comms.postgrid import is_city_line, split_one_line
-    from community.models import CommunityProfile
+    from core import request_cache
 
     street = (lot.street_address or "").strip()
     lines = [x.strip() for x in street.splitlines() if x.strip()]
@@ -1430,10 +1430,18 @@ def home_mailing_address(lot: Lot) -> str:
         return "\n".join(whole)
     if len(lines) != 1 or is_city_line(lines[0]):
         return street
-    town = (
-        CommunityProfile.objects.filter(pk=1).values_list("home_town_line", flat=True).first() or ""
-    ).strip()
+    town = request_cache.remember("community.home_town_line", _home_town_line).strip()
     return f"{lines[0]}\n{town}" if town else street
+
+
+def _home_town_line() -> str:
+    """The setting itself; read once per page (core.request_cache: lists of
+    letters ask for it once per home)."""
+    from community.models import CommunityProfile
+
+    return (
+        CommunityProfile.objects.filter(pk=1).values_list("home_town_line", flat=True).first() or ""
+    )
 
 
 def clean_home_town_line(value: str | None) -> str:
