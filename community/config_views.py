@@ -17,7 +17,7 @@ from django.views.decorators.debug import sensitive_post_parameters, sensitive_v
 
 from community import config_transfer as transfer
 from community import setup
-from core import fresh_mfa, policy
+from core import demo_mode, fresh_mfa, policy
 
 _PASSWORD = forms.PasswordInput(render_value=False, attrs={"autocomplete": "new-password"})
 
@@ -65,6 +65,8 @@ class ImportForm(forms.Form):
 def config_export(request):
     """Settings -> Export configuration: a board member or the sysadmin."""
     policy.require(request.user, transfer.EXPORT)
+    # The file can carry service keys: never while viewing as a demo persona.
+    demo_mode.refuse_switched(request)
     return _export_page(request)
 
 
@@ -121,6 +123,7 @@ def setup_import(request):
     """Community setup -> Start from an exported configuration (board, a
     blank install only; refused on every request otherwise)."""
     policy.require(request.user, transfer.IMPORT)
+    demo_mode.refuse_switched(request)
     return _import_page(request)
 
 

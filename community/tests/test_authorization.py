@@ -392,6 +392,8 @@ MEMBER_READS = {
                 "system.view_tasks",
                 # Keys and connections (D93)
                 "system.manage_keys",
+                # Configuration export, with service keys only for the sysadmin (D-CONFIG)
+                "config.export",
                 # Demo mode (D97, POC only)
                 "demo.switch",
                 # D111/D112: see the level; re-enter setup mode on the POC.
