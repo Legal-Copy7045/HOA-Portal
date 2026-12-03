@@ -145,7 +145,7 @@ def test_profile_for_a_view_only_contact_has_no_directory_but_keeps_the_rest(cli
 
 def test_profile_for_an_owner_keeps_the_directory(client):
     page = _page(client, make_member(lots=[LotFactory()]), reverse("my_profile"))
-    assert 'name="in_directory"' in page and "<h2>Directory and email updates</h2>" in page
+    assert 'name="in_directory"' in page and "<h2>Directory and emails</h2>" in page
     assert 'data-testid="explain-words-card"' in page
 
 

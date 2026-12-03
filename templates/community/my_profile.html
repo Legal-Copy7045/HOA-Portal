@@ -22,7 +22,7 @@
   </section>
   {% endif %}
   {# WP-HOME-025 (0.68.0): three parts, one jump link each: how we reach you, directory and emails, app and data. #}
-  {% if person %}<nav class="subnav profile-parts" aria-label="Parts of this page" data-testid="profile-parts"><a href="#reach">How we reach you</a><a href="#choices">Directory and emails</a><a href="#app-data">App and data</a></nav>{% endif %}
+  {% if person %}<nav class="subnav profile-parts" aria-label="Parts of this page" data-testid="profile-parts"><a href="#reach">How we reach you</a><a href="#choices">{% if form.in_directory %}Directory and emails{% else %}Emails{% endif %}</a><a href="#app-data">App and data</a></nav>{% endif %}
   <div class="split">
     <div>
     {% if person %}
@@ -126,7 +126,7 @@
         </div>
       </section>
 
-      <details class="card collapsible profile-part" id="choices" open data-collapse-narrow><summary><h2>{% if form.in_directory %}Directory and email updates{% else %}Email updates{% endif %}</h2><span class="small muted">Who sees you in the owner directory, and which emails you get</span></summary>
+      <details class="card collapsible profile-part" id="choices" open data-collapse-narrow><summary><h2>{% if form.in_directory %}Directory and emails{% else %}Email updates{% endif %}</h2><span class="small muted">{% if form.in_directory %}Who sees you in the owner directory, and which emails you get{% else %}Which emails you get{% endif %}</span></summary>
         {% include "partials/form_errors.html" %}
         <form method="post" action="{% url 'my_profile' %}#choices" class="profile-form">{% csrf_token %}<input type="hidden" name="section" value="prefs">
           {% if form.in_directory %}<fieldset><legend>Owner directory</legend>
