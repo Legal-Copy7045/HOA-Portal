@@ -396,7 +396,7 @@ def test_unreadable_policies_are_reported_without_the_email_file(capsys, emails_
 
 # --- D-EDGE (0.65.0): the production zone and the test site's /healthz ------------------
 
-TEST_SITE_APP = "555cd1a8-23b5-4249-90a1-61501ef05772"
+TEST_SITE_APP = "028a505c-35bf-4cb0-9ed7-ff737a6f4a96"
 
 
 def run_production(fake, *extra):
