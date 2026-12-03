@@ -18,6 +18,7 @@ adds an entry here.
 - Two imports at the same time can no longer both run: an import takes a lock first and checks again that the portal is blank before writing anything (BUG-003).
 
 ### Fixed
+- Tests: the demo chart test puts back the categories a migration makes before it runs, so a test that wiped the database earlier on the same test worker can no longer make it fail.
 - Every account name the portal's own pages can make (an expense line or Accounting setup line with a colon or '#', or a long name) now exports and imports back; so do a bank account kept in another fund than its chart account and an active category on a retired account. An export the import would refuse is refused instead, naming the account to change (BUG-001).
 - A file without the books (exported by 0.65, or by a login that does not see the books) imports again once the books here are in use; only a file carrying the books needs untouched books, and the import page says so (BUG-004).
 
