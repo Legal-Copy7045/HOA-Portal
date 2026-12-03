@@ -33,16 +33,6 @@ _ACTIONS = (
         "A topic address added or switched on or off",
         ("topic_id", "kind", "active", "arc_reviewers_see"),
     ),
-    (
-        "inbox.purge_approval_requested",
-        "A purge of stored original emails waits for a second board member (High)",
-        ("proposal_id", "months"),
-    ),
-    (
-        "inbox.purge_approval_decided",
-        "A second board member approved or refused a purge of stored original emails",
-        ("proposal_id", "months", "approved"),
-    ),
 )
 
 for _name, _text, _fields in _ACTIONS:

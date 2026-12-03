@@ -52,6 +52,7 @@ PORTS = {
     # 587, 465 or 2525; no direct-to-MX sending), review BUG-001, 0.46.0.
     "EMAIL_PORT": frozenset({465, 587, 2525}),
     "BOUNCE_IMAP_PORT": frozenset({993}),
+    "INBOX_IMAP_PORT": frozenset({993}),
 }
 
 
@@ -677,6 +678,38 @@ def _bounce() -> TestResult:
     return passed(f"Signed in to {cfg.host}:{cfg.port} over TLS; no message was read.")
 
 
+def _inbox() -> TestResult:
+    """Sign in, select the folder, then send the test emails (a fresh
+    board+code@ and each topic address); the next reads record which came
+    back (the Association inbox health check)."""
+    from comms import inbox_reader
+    from comms.bounces import MailboxError
+
+    cfg = inbox_reader.config()
+    if not cfg.configured:
+        return failed("not_configured", cfg.problem)
+    addresses = [] if host_problem(cfg.host) else public_addresses(cfg.host)
+    if not addresses:
+        return failed("not_public", "The IMAP server must be a public host name that resolves.")
+    try:
+        inbox_reader.check_login(factory=pinned_imap(addresses))
+    except MailboxError as exc:
+        words = {
+            "auth": "The mailbox refused the sign-in.",
+            "connect": f"{cfg.host}:{cfg.port} could not be reached.",
+            "tls": f"{cfg.host}'s certificate did not check out.",
+            "folder": "Signed in, but the folder to read was not found.",
+        }.get(exc.code, f"The check failed ({exc.code}).")
+        return failed(exc.code, words)
+    sent = inbox_reader.send_connection_test()
+    return passed(
+        f"Signed in to {cfg.host}:{cfg.port} over TLS; no message was read. "
+        f"{sent['sent']} test email(s) sent to the reply address and the topic addresses: the "
+        "Association inbox check on System status shows within a few minutes whether they "
+        "arrived."
+    )
+
+
 def _ai() -> TestResult:
     from core import ai
 
@@ -1247,6 +1280,7 @@ TESTERS = {
     "usps": _usps,
     "simplefin": _simplefin,
     "bounce": _bounce,
+    "inbox": _inbox,
     "ai": _ai,
     "ai_model": _ai_model,
     "vendor_key": _vendor_key,

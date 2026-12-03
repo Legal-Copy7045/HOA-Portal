@@ -1,0 +1,486 @@
+"""Reading one inbound email safely (association inbox, part 1, 0.70.0).
+
+Every message is hostile input. The standard library's ``email`` package
+parses it; nothing is executed or fetched:
+
+* the text is kept as plain text: the text/plain part when there is one,
+  otherwise the HTML with every tag removed (scripts, styles and images
+  dropped; a link becomes its words and its address as plain text, never a
+  clickable link; a remote image is never fetched, so no tracking pixel
+  fires); control and direction-changing characters are removed;
+* the quoted earlier message and the signature are trimmed where they can be
+  found (``trim``);
+* attachments are listed with their bytes (at most ``MAX_ATTACHMENTS``,
+  ``MAX_ATTACHMENT_BYTES`` in all); the caller checks types and scans them;
+* the receiving server's verdict is read from the topmost
+  Authentication-Results header only, and only when its authserv-id is the
+  mail server's (``auth_result``); a sender's own forged header lower down
+  never counts;
+* automatic replies, out-of-office messages and bounces are recognized
+  (``noise``); S/MIME and PGP encrypted mail is kept unopened.
+"""
+
+from __future__ import annotations
+
+import email
+import email.policy
+import email.utils
+import hashlib
+import hmac
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from html.parser import HTMLParser
+
+from django.conf import settings
+
+MAX_TEXT = 20000  # characters of plain text kept
+MAX_SUBJECT = 300
+MAX_NAME = 200
+MAX_PARTS = 200  # MIME parts walked
+MAX_ATTACHMENTS = 20
+MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024  # in all, per email (spec: 15 MB per email)
+MAX_HTML = 2 * 1024 * 1024  # of one HTML part
+
+ATTACHMENTS_ONLY = "(attachments only)"
+ENCRYPTED = "Encrypted: open in your mail program."
+TOO_LARGE = "This email was too large to import. Open it in your mail program."
+
+_ADDRESS_RE = re.compile(r"^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$")
+_MSGID_RE = re.compile(r"<([^<>\s]{1,250})>")
+# Characters never kept: controls (but newline and tab) and the bidi and
+# zero-width ones that make text read differently from what it is.
+_STRIP = dict.fromkeys(
+    (
+        *range(0x200B, 0x2010),  # zero-width and left/right marks
+        *range(0x202A, 0x202F),  # embeddings and overrides
+        *range(0x2066, 0x206A),  # isolates
+        0xFEFF,
+    )
+)
+
+
+@dataclass
+class Attachment:
+    filename: str
+    content_type: str
+    data: bytes
+
+
+@dataclass
+class Auth:
+    checked: bool
+    detail: str = ""  # e.g. "spf=pass dkim=pass dmarc=pass"
+
+
+@dataclass
+class Parsed:
+    message_id: str = ""
+    references: list[str] = field(default_factory=list)  # In-Reply-To first, then References
+    sender_address: str = ""
+    sender_name: str = ""
+    recipients: list[str] = field(default_factory=list)  # Delivered-To, X-Original-To, To, Cc
+    subject: str = ""
+    date: object = None  # aware datetime or None
+    text: str = ""
+    attachments: list[Attachment] = field(default_factory=list)
+    attachments_dropped: int = 0  # over the count or size limit
+    encrypted: bool = False
+    noise: str = ""  # "", "auto_reply", "bounce"
+    auth: Auth = field(default_factory=lambda: Auth(False))
+    test_token: str = ""  # X-Portal-Inbox-Test: the connection test's own message
+    too_large: bool = False
+
+    @property
+    def sender_domain(self) -> str:
+        return self.sender_address.rpartition("@")[2]
+
+
+# --- Small text helpers ----------------------------------------------------------------------
+
+
+def clean_text(value: str) -> str:
+    """No control characters (but newline and tab), no direction-changing or
+    zero-width characters, normalized line ends."""
+    value = (value or "").replace("\r\n", "\n").replace("\r", "\n").translate(_STRIP)
+    return "".join(ch for ch in value if ch in "\n\t" or unicodedata.category(ch)[0] != "C")
+
+
+def one_line(value, limit: int) -> str:
+    text = clean_text(str(value or "")).replace("\n", " ").replace("\t", " ")
+    return re.sub(r"\s+", " ", text).strip()[:limit]
+
+
+def normalize_address(value: str) -> str:
+    value = (value or "").strip().strip("<>").strip().lower()
+    return value if _ADDRESS_RE.match(value) else ""
+
+
+def dedupe_key(message_id: str, raw: bytes) -> str:
+    """Keyed hash of the Message-ID (or of the raw bytes when it has none)."""
+    key = (getattr(settings, "AUDIT_HASH_KEY", "") or settings.SECRET_KEY) + "|inbox-dedupe"
+    basis = ("id:" + message_id.lower()).encode() if message_id else b"raw:" + raw
+    return hmac.new(key.encode(), basis, hashlib.sha256).hexdigest()
+
+
+# --- HTML to plain text ----------------------------------------------------------------------
+
+
+class _Text(HTMLParser):
+    """Tags removed, scripts and styles dropped, images dropped, links
+    written as their words and address in plain text."""
+
+    BLOCK = {"p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "hr"}
+    SKIP = {"script", "style", "head", "title", "noscript", "template", "svg", "object", "iframe"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out: list[str] = []
+        self.skip = 0
+        self.href: list[str] = []
+        self.quote = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.SKIP:
+            self.skip += 1
+            return
+        if tag in self.BLOCK:
+            self.out.append("\n")
+        if tag == "blockquote":
+            self.quote += 1
+        if tag == "a":
+            href = dict(attrs).get("href") or ""
+            self.href.append(href if href.lower().startswith(("http://", "https://")) else "")
+
+    def handle_startendtag(self, tag, attrs):
+        if tag in self.BLOCK:
+            self.out.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in self.SKIP:
+            self.skip = max(0, self.skip - 1)
+            return
+        if tag == "a" and self.href:
+            href = self.href.pop()
+            if href:
+                self.out.append(f" ({href})")
+        if tag == "blockquote":
+            self.quote = max(0, self.quote - 1)
+        if tag in self.BLOCK:
+            self.out.append("\n")
+
+    def handle_data(self, data):
+        if self.skip:
+            return
+        if self.quote:
+            data = "\n".join("> " + line for line in data.split("\n"))
+        self.out.append(data)
+
+    def text(self) -> str:
+        text = "".join(self.out)
+        text = re.sub(r"[ \t\xa0]+", " ", text)
+        text = re.sub(r" *\n *", "\n", text)
+        return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def html_to_text(markup: str) -> str:
+    parser = _Text()
+    try:
+        parser.feed(markup[:MAX_HTML])
+        parser.close()
+    except Exception:  # malformed markup: what was read so far
+        return parser.text()
+    return parser.text()
+
+
+# --- Quote and signature trimming ------------------------------------------------------------
+
+_QUOTE_HEADS = [
+    re.compile(r"^\s*On .{0,300}wrote:\s*$", re.I),
+    re.compile(r"^\s*On .{0,200}$", re.I),  # "On Tue, ..." wrapped before "wrote:"
+    re.compile(r"^\s*-{2,}\s*Original Message\s*-{2,}\s*$", re.I),
+    re.compile(r"^\s*-{2,}\s*Forwarded message\s*-{2,}\s*$", re.I),
+    re.compile(r"^\s*_{10,}\s*$"),
+    re.compile(r"^\s*From:\s.+$", re.I),
+    re.compile(r"^\s*Le .{0,200}a écrit\s*:\s*$", re.I),
+    re.compile(r"^\s*Am .{0,200}schrieb .{0,200}:\s*$", re.I),
+]
+_SIGNATURE_HEADS = [
+    re.compile(r"^-- ?$"),
+    re.compile(r"^\s*Sent from my \w+", re.I),
+    re.compile(r"^\s*Sent from (Outlook|Mail|Yahoo Mail|Gmail)", re.I),
+    re.compile(r"^\s*Get Outlook for", re.I),
+]
+
+
+def _quote_start(lines: list[str]) -> int | None:
+    for i, line in enumerate(lines):
+        pattern = next((p for p in _QUOTE_HEADS if p.match(line)), None)
+        if pattern is None:
+            continue
+        if pattern is _QUOTE_HEADS[1]:
+            # "On ..." counts only when "wrote:" closes it within two lines.
+            joined = " ".join(lines[i : i + 3])
+            if not re.search(r"\bwrote:\s*$", joined.strip(), re.I) and "wrote:" not in joined:
+                continue
+        if pattern is _QUOTE_HEADS[5]:
+            # An Outlook header block: "From:" followed by Sent/To/Subject.
+            following = " ".join(lines[i + 1 : i + 5]).lower()
+            if not any(k in following for k in ("sent:", "date:", "to:", "subject:")):
+                continue
+        return i
+    return None
+
+
+def trim(text: str) -> str:
+    """The new words of a reply: the quoted earlier message and the
+    signature cut off where they can be found. If trimming would leave
+    nothing, the text is kept whole."""
+    lines = text.split("\n")
+    cut = _quote_start(lines)
+    if cut is not None:
+        lines = lines[:cut]
+    # Trailing quoted lines ("> ...") and blank lines.
+    while lines and (not lines[-1].strip() or lines[-1].lstrip().startswith(">")):
+        lines.pop()
+    for i, line in enumerate(lines):
+        if any(p.match(line) for p in _SIGNATURE_HEADS):
+            lines = lines[:i]
+            break
+    trimmed = "\n".join(lines).strip()
+    return trimmed or text.strip()
+
+
+# --- Authentication-Results (RFC 8601) -------------------------------------------------------
+
+_RESULT_RE = re.compile(r"\b(spf|dkim|dmarc)\s*=\s*([a-z]+)([^;]*)", re.I)
+_PROP_RE = re.compile(
+    r"\b(header\.from|header\.d|header\.i|smtp\.mailfrom)\s*=\s*([^\s;()]+)", re.I
+)
+
+
+def _aligned(domain: str, sender_domain: str) -> bool:
+    domain = domain.lstrip("@").rpartition("@")[2].strip(".").lower()
+    return bool(domain) and (sender_domain == domain or sender_domain.endswith("." + domain))
+
+
+def trusted_authserv(authserv: str, trusted: str) -> bool:
+    """The header's authserv-id is the receiving server's: the configured id,
+    or a name under the mail server's own domain (its last two labels)."""
+    authserv = authserv.strip().lower().rstrip(".")
+    trusted = trusted.strip().lower().rstrip(".")
+    if not authserv or not trusted:
+        return False
+    if authserv == trusted:
+        return True
+    base = ".".join(trusted.split(".")[-2:])
+    return authserv == base or authserv.endswith("." + base)
+
+
+def auth_result(msg, sender_domain: str, trusted: str) -> Auth:
+    """The receiving server's verdict. Only the topmost Authentication-Results
+    header above the first Received line counts (the receiving server adds its
+    own on top; anything below came with the message), and only when its
+    authserv-id is the mail server's. Checked when DMARC passed for the From domain, or (no DMARC
+    result) when DKIM passed for a signature aligned with the From domain and
+    SPF passed."""
+    # Only headers above the first Received line: the receiving server adds
+    # its Received line on arrival and its verdict above it, so a header that
+    # came with the message always sits below (RFC 8601 section 5).
+    headers = []
+    for name, value in msg.items():
+        lowered = name.lower()
+        if lowered == "received":
+            break
+        if lowered == "authentication-results":
+            headers.append(value)
+    if not headers or not sender_domain:
+        return Auth(False, "no result")
+    top = one_line(headers[0], 1000)
+    authserv = top.split(";", 1)[0].strip().split()[0] if top.split(";", 1)[0].strip() else ""
+    if not trusted_authserv(authserv, trusted):
+        return Auth(False, "result not from the mail server")
+    results: dict[str, list[tuple[str, dict]]] = {}
+    for method, verdict, rest in _RESULT_RE.findall(top):
+        props = {k.lower(): v for k, v in _PROP_RE.findall(rest)}
+        results.setdefault(method.lower(), []).append((verdict.lower(), props))
+    words = " ".join(f"{m}={results[m][0][0]}" for m in ("spf", "dkim", "dmarc") if m in results)
+    dmarc = results.get("dmarc", [])
+    if any(v == "pass" for v, _ in dmarc):
+        for verdict, props in dmarc:
+            if verdict == "pass":
+                hfrom = props.get("header.from", "")
+                if not hfrom or _aligned(hfrom, sender_domain):
+                    return Auth(True, words[:120])
+        return Auth(False, words[:120])
+    if dmarc and any(v in ("fail", "quarantine", "reject") for v, _ in dmarc):
+        return Auth(False, words[:120])
+    dkim_ok = any(
+        v == "pass" and _aligned(p.get("header.d") or p.get("header.i", ""), sender_domain)
+        for v, p in results.get("dkim", [])
+    )
+    spf_ok = any(v == "pass" for v, _ in results.get("spf", []))
+    return Auth(dkim_ok and spf_ok, words[:120])
+
+
+# --- Noise -----------------------------------------------------------------------------------
+
+_AUTO_SUBJECTS = re.compile(
+    r"^\s*(auto(matic)?[ -]?(reply|response)|out of (the )?office|autoreply|auto:|"
+    r"away from (my|the) office|vacation reply|abwesenheit|réponse automatique)",
+    re.I,
+)
+_BOUNCE_SENDERS = ("mailer-daemon@", "postmaster@")
+
+
+def noise_of(msg, sender: str, subject: str) -> str:
+    ctype = (msg.get_content_type() or "").lower()
+    report = (msg.get_param("report-type") or "").lower() if ctype == "multipart/report" else ""
+    if report in ("delivery-status", "disposition-notification") or sender.startswith(
+        _BOUNCE_SENDERS
+    ):
+        return "bounce"
+    if (msg.get("Return-Path") or "").strip() == "<>":
+        return "bounce"
+    auto = (msg.get("Auto-Submitted") or "").strip().lower()
+    if auto and auto != "no":
+        return "auto_reply"
+    if msg.get("X-Autoreply") or msg.get("X-Autorespond") or msg.get("X-Auto-Reply"):
+        return "auto_reply"
+    if (msg.get("Precedence") or "").strip().lower() in ("auto_reply", "bulk", "junk"):
+        return "auto_reply"
+    if (msg.get("X-Auto-Response-Suppress") or "").strip().lower() in ("all", "oof") and (
+        _AUTO_SUBJECTS.match(subject)
+    ):
+        return "auto_reply"
+    if _AUTO_SUBJECTS.match(subject):
+        return "auto_reply"
+    return ""
+
+
+# --- The whole message -----------------------------------------------------------------------
+
+
+def _addresses(values) -> list[str]:
+    out = []
+    for _name, addr in email.utils.getaddresses([str(v) for v in values or []]):
+        found = normalize_address(addr)
+        if found and found not in out:
+            out.append(found)
+    return out
+
+
+def _message_ids(value) -> list[str]:
+    return [m.lower() for m in _MSGID_RE.findall(str(value or ""))][:50]
+
+
+def _decoded(part) -> str:
+    try:
+        content = part.get_content()
+    except Exception:
+        payload = part.get_payload(decode=True) or b""
+        content = payload.decode("utf-8", errors="replace")
+    return content if isinstance(content, str) else ""
+
+
+def _filename(part) -> str:
+    try:
+        name = part.get_filename() or ""
+    except Exception:
+        name = ""
+    return one_line(name, 200)
+
+
+def _is_encrypted(msg) -> bool:
+    ctype = (msg.get_content_type() or "").lower()
+    if ctype == "multipart/encrypted":
+        return True
+    if ctype in ("application/pkcs7-mime", "application/x-pkcs7-mime"):
+        return (msg.get_param("smime-type") or "enveloped-data").lower() != "signed-data"
+    return False
+
+
+def parse(raw: bytes, *, trusted_authserv_id: str = "", headers_only: bool = False) -> Parsed:
+    """``raw``: the RFC 822 bytes (or only the header when ``headers_only``:
+    a message too large to import). Never raises for a malformed message."""
+    msg = email.message_from_bytes(raw, policy=email.policy.default)
+    out = Parsed()
+    try:
+        name, addr = email.utils.parseaddr(str(msg.get("From") or ""))
+    except Exception:
+        name, addr = "", ""
+    out.sender_address = normalize_address(addr)
+    out.sender_name = one_line(name, MAX_NAME)
+    ids = _message_ids(msg.get("Message-ID"))
+    out.message_id = ids[0] if ids else ""
+    refs = _message_ids(msg.get("In-Reply-To")) + _message_ids(msg.get("References"))
+    out.references = list(dict.fromkeys(refs))
+    out.recipients = _addresses(
+        (msg.get_all("Delivered-To") or [])
+        + (msg.get_all("X-Original-To") or [])
+        + (msg.get_all("Envelope-To") or [])
+        + (msg.get_all("To") or [])
+        + (msg.get_all("Cc") or [])
+    )
+    out.subject = one_line(msg.get("Subject"), MAX_SUBJECT)
+    try:
+        out.date = email.utils.parsedate_to_datetime(str(msg.get("Date") or "")) or None
+        if out.date is not None and out.date.tzinfo is None:
+            out.date = None
+    except (TypeError, ValueError, IndexError):
+        out.date = None
+    out.test_token = one_line(msg.get("X-Portal-Inbox-Test"), 40)
+    out.noise = noise_of(msg, out.sender_address, out.subject)
+    out.auth = auth_result(msg, out.sender_domain, trusted_authserv_id)
+    if headers_only:
+        out.too_large = True
+        out.text = TOO_LARGE
+        return out
+    if _is_encrypted(msg):
+        out.encrypted = True
+        out.text = ENCRYPTED
+        return out
+    plain, markup = "", ""
+    total = 0
+    for count, part in enumerate(msg.walk()):
+        if count >= MAX_PARTS:
+            break
+        if part.is_multipart():
+            continue
+        ctype = (part.get_content_type() or "").lower()
+        disposition = (part.get_content_disposition() or "").lower()
+        filename = _filename(part)
+        if ctype in (
+            "application/pkcs7-signature",
+            "application/x-pkcs7-signature",
+            "application/pgp-signature",
+        ):
+            continue
+        if disposition != "attachment" and not filename and ctype == "text/plain" and not plain:
+            plain = _decoded(part)
+            continue
+        if disposition != "attachment" and not filename and ctype == "text/html" and not markup:
+            markup = _decoded(part)
+            continue
+        if disposition == "attachment" or filename or not ctype.startswith("text/"):
+            if ctype.startswith("multipart/") or ctype == "message/delivery-status":
+                continue
+            data = part.get_payload(decode=True) or b""
+            if not data:
+                continue
+            if len(out.attachments) >= MAX_ATTACHMENTS or total + len(data) > MAX_ATTACHMENT_BYTES:
+                out.attachments_dropped += 1
+                continue
+            total += len(data)
+            out.attachments.append(Attachment(filename or "attachment", ctype[:100], data))
+    text = plain or (html_to_text(markup) if markup else "")
+    text = clean_text(text)
+    if "-----BEGIN PGP MESSAGE-----" in text:
+        out.encrypted = True
+        out.text = ENCRYPTED
+        return out
+    text = trim(text)[:MAX_TEXT].strip()
+    if not text and (out.attachments or out.attachments_dropped):
+        text = ATTACHMENTS_ONLY
+    out.text = text
+    return out

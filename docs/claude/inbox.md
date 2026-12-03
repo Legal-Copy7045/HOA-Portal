@@ -10,7 +10,7 @@ The approved design is `docs/claude/inbox-spec.md` (owner, Dec 3). This file is 
 - Inbox rows are scoped: `Model.objects.for_user(user)` gives the board, the manager and the auditor (`lot.view_all`) every row, an ARC reviewer the ARC topic's rows only, everyone else (owners included) nothing; out of scope is 404. Services use `.unscoped(reason)` or `system_access(reason)`.
 - Thread emails keep never carrying message text (0.60.0); the portal never replies to an inbound email automatically.
 
-## Models (comms/models.py, migration comms 0023_inbox; community 0039_inbox_settings)
+## Models (comms/models.py, migrations comms 0023_inbox and 0024_inbox_reader_state; community 0039_inbox_settings)
 
 | Model | Kind | What it holds |
 |---|---|---|
@@ -22,7 +22,7 @@ The approved design is `docs/claude/inbox-spec.md` (owner, Dec 3). This file is 
 | `InboxTopicAddress` | setting (never deleted, switched off) | `local_part` (`arc`, `finance`, `records`, `board`...), `kind` (`InboxTopicKind`: arc, finance, records, general), `label`, `arc_reviewers_see`, `active`, `last_seen_at` (health) |
 | `InboxBlockedSender` | setting (never deleted, unblocked) | `value` (`someone@x` or `@x` for a domain), `value_hash`, `is_domain`, who and when blocked / unblocked |
 | `InboxAction` | append-only, scoped | Who did what and when: `kind` (`InboxActionKind`), `actor`, `state` after it (blank when the state does not change), the item (`subject_kind`, `subject_id`), `person`, `thread_message`, `answers` (the proposal a decision answers), `count` / `range_from` / `range_to` / `months` (purges) |
-| `InboxPollState` | one row, operations status | last attempt / success / failure, counts, the connection test's token and the topic addresses whose test did not arrive |
+| `InboxPollState` | one row, operations status | last attempt / success / failure, counts, the connection test's token and the topic addresses whose test did not arrive, `uid_validity` / `last_uid` (how far the reader got), `trash_through` (the last junk delete moved to Trash) |
 | `ThreadMessage` (+2 columns) | append-only | `inbound_email` (the message came by email) and `added_by` (who added it from the Inbox; empty when it landed by itself) |
 | `CommunityProfile` (+2 fields) | settings | `management_company_name` (blank: "The board"), `inbox_keep_originals_months` (6-84, default 24) |
 
@@ -49,7 +49,7 @@ Every Inbox action also passes `core.conflicts` where it touches an item (nobody
 
 ## Keys and connections: "Association inbox" (core/credentials.py, service `inbox`)
 
-`INBOX_IMAP_HOST`, `INBOX_IMAP_PORT` (993, IMAP over TLS only), `INBOX_IMAP_USER`, `INBOX_IMAP_PASSWORD` (worker only), `INBOX_IMAP_FOLDER` (default `INBOX`), `INBOX_REPLY_ADDRESS` (e.g. `board@<domain>`; codes go after a `+`). Sysadmin, fresh second factor, tested before saving; the email-key rule applies (a second board member at High, a 24-hour notice any board member can refuse at Medium and Low; setup mode alone). Read with `credentials.get`; `comms.inbox_reader.config()`.
+`INBOX_IMAP_HOST`, `INBOX_IMAP_PORT` (993, IMAP over TLS only), `INBOX_IMAP_USER`, `INBOX_IMAP_PASSWORD` (worker only), `INBOX_IMAP_FOLDER` (default `INBOX`), `INBOX_REPLY_ADDRESS` (e.g. `board@<domain>`; codes go after a `+`), `INBOX_AUTHSERV_ID` (optional: the receiving server's name in Authentication-Results; blank = the IMAP server's domain). Sysadmin, fresh second factor, tested before saving; the email-key rule applies (a second board member at High, a 24-hour notice any board member can refuse at Medium and Low; setup mode alone). Read with `credentials.get`; `comms.inbox_reader.config()`.
 
 ## Service functions (comms/inbox.py)
 
@@ -61,7 +61,10 @@ Part 1 (receiving) builds:
 - `known_addresses(person)`, `people_for_address(address)`.
 - `current_state(email)`, `in_state(queryset, state)`.
 - `add_to_thread(email, actor, *, kind=None, subject_id=None, person=None, confirmed=False, request=None) -> ThreadMessage`: the message is written as the person the email is from (their login; `person` picks one when several match), marked by email, `added_by` the actor unless the actor is SYSTEM; refuses junk-deleted mail, a person who cannot post on that thread, and an unchecked email unless `confirmed` ("Confirm and add to the thread", part 2). Records `InboxAction(add_to_item or confirm_add, state=on_thread)` and the audit event `inbox.add_to_thread`.
-- `file_email(email, actor)`, `block_sender(value, actor)`, `unblock_sender(block, actor)`, `delete_junk(email, actor)`, `purge_originals(months, actor)`.
+- `file_email(email, actor)`, `block_sender(value, actor)`, `unblock_sender(block, actor)`, `delete_junk(email, actor)`, `purge_originals(months, actor, request=)` (returns the purge, or at High a `purge_propose` action) and `comms.inbox_receive.approve_purge(proposal, actor, request=)`.
+- `comms.inbox_receive.deletable(email)`, `original_kept(email)` (the stored original still exists), `downloadable(attachment)` and `current_scan(attachment)`: an inbound file is served only after the caller fetched its email through `InboundEmail.objects.for_user(user)` and `downloadable` is true (never when quarantined).
+- Staff who reply by email (a board member, manager or reviewer answering a thread email sent to them) post an internal note: the portal cannot tell from an email whether its writer meant the owner to read it, so it never sends words to the owner side by email alone. Part 2 may refine this (e.g. a separate `mail_about` area for internal-note emails).
+- Trust in Authentication-Results: only headers above the first `Received` line (the receiving server adds its verdict on top of its own Received line; anything that came with the message sits below) and only with the receiving server's authserv-id.
 - The matcher and reader: `comms/inbox_match.py` (`match(parsed)`), `comms/inbox_reader.py` (`poll()`, `test_connection()`), `comms/inbox_parse.py` (plain text, trimming, attachments). Worker task `comms.tasks.poll_inbox` every 2 minutes; retention `comms.tasks.inbox_retention` daily; health check `inbox`.
 
 Part 2 (replies on threads) builds: reply addresses on thread emails (`reply_address`, `mail_about(thread_about(kind), pk)`), "The board has replied" emails, `board_name()` everywhere owners look, the author tag for the board side, "Confirm and add to the thread" (calls `add_to_thread(..., confirmed=True)`).

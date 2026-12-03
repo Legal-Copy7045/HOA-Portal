@@ -129,3 +129,10 @@ Status: **changed** = rewritten in 0.60.0 (this inventory's branch); **specific*
 | Resolutions passed (daily summary) | the morning summary job | each owner login with email (digest readers get digest lines) | `[OCF] Resolutions passed on <date>` | each resolution's number, title, kind, adoption date and its own link; published minutes and packets | `governance/resolution_summary.py:send_summary` | specific |
 | Former owner: monthly statement | the monthly statement run | former owners still owing who chose email | `[OCF] Your statement for <home> (former home)` | balance, how to pay, statement PDF attached | `ledger/former_owners.py:email_statements` | specific |
 | Former owner: notice copy | a first/second/final notice to a former owner | former owners still owing who chose email | `[OCF] <notice> for your former home <home>` | the notice, balance and next step; statement attached (the posted letter is the official notice) | `ledger/former_owners.py:_email_notice` | specific |
+
+## Association inbox (0.70.0)
+
+| Email | Trigger | To | Subject | What it says | Code | Status |
+|---|---|---|---|---|---|---|
+| Association inbox not working | the daily inbox job while the Association inbox health check is red (once a day until fixed) | serving board | `[OCF] Association inbox not working` | what failed (not read for 30 minutes, or which addresses' test emails did not arrive) and the one fix (test the connection again, or re-enter the password on Keys and connections), that no mail is lost, System status link | `comms/inbox_reader.py:_tell_board` | specific |
+| Association inbox test | the Keys and connections test of the Association inbox, and daily | the association's own reply address with a fresh code and each topic address (never a person) | `Association inbox test` | that the portal checks the address reaches the inbox; read back by the portal, never shown in the Inbox | `comms/inbox_reader.py:send_connection_test` | specific |

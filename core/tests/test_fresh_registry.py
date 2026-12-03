@@ -114,10 +114,10 @@ FRESH_ACTIONS = {
     # D-CONFIG (owner 2026-12-03): exporting and importing the configuration.
     "config.export",
     "config.import",
-    # The association inbox (0.70.0): the purge, and agreeing to a purge or a
-    # saved address (core.delayed's agreement, ``agree_needs_fresh``).
+    # The association inbox (0.70.0, owner 2026-12-03): purging stored originals.
     "inbox.purge",
     "inbox.purge_approve",
+    # Saving an address from the Inbox: core.delayed agreement (agree_needs_fresh).
     "inbox.save_address_approve",
 }
 

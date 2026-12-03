@@ -630,6 +630,8 @@ FRESH_MFA_ACTIONS = {
     "account_recovery.shorten_approve": "approving a shorter account recovery wait",
     "new_method.confirm": "confirming a passkey or app added from a phone-code session",
     "features.manage": "switching phone sign-in codes on or off",
+    "inbox.purge": "purging stored original emails older than a chosen age",
+    "inbox.purge_approve": "approving another board member's purge of original emails",
     "config.export": "exporting the community's configuration",
     "config.import": "importing a configuration into a new, empty portal",
     "board_permissions.change": "proposing or agreeing to a change of the board permissions "
@@ -641,10 +643,8 @@ FRESH_MFA_ACTIONS = {
     "login.lift": "lifting a suspension",
     "login.remove_propose": "proposing to remove a login",
     "login.remove_approve": "approving the removal of a login",
-    # The association inbox (0.70.0): purging stored original emails, and the
-    # second board member agreeing to one at High or to saving an address.
-    "inbox.purge": "purging stored original emails older than a chosen age",
-    "inbox.purge_approve": "agreeing to another board member's purge of original emails",
+    # The association inbox (0.70.0 part 3): a second board member agreeing
+    # to save an emailed address for a person (core.delayed, agree_needs_fresh).
     "inbox.save_address_approve": "approving a saved email address for a person from the Inbox",
 }
 # Self-service steps that ask too (D164, no policy action of their own).

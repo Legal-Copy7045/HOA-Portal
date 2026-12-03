@@ -52,8 +52,7 @@ from core import policy
 from core.scoping import system_access
 
 SAVE_ADDRESS_KIND = "inbox_save_address"
-PURGE_KIND = "inbox_purge"
-PURGE_MONTHS_MIN, PURGE_MONTHS_MAX = 1, 84
+PURGE_MONTHS_MIN, PURGE_MONTHS_MAX = 1, 120  # part 1 checks the same
 PAGE_SIZE = 50
 FIRST_LINE_CHARS = 140
 
@@ -199,15 +198,16 @@ def people_of(email: InboundEmail) -> list:
 
 def files_of(email: InboundEmail, user) -> list:
     """The email's files through the scoped queryset, each with ``scan`` (the
-    newest scan result) and ``released`` (clean, not quarantined)."""
-    from comms.models import InboundAttachment, InboundAttachmentScan
-    from documents.models import ScanResult
+    newest scan result) and ``released`` (part 1's ``downloadable``: never
+    when quarantined)."""
+    from comms import inbox_receive
+    from comms.models import InboundAttachment
 
     rows = list(InboundAttachment.objects.for_user(user).filter(email=email))
-    for row in rows:
-        latest = InboundAttachmentScan.objects.for_user(user).filter(attachment=row).first()
-        row.scan = latest.result if latest else row.scan_result
-        row.released = not row.quarantined and row.scan == ScanResult.CLEAN and bool(row.file)
+    with system_access("inbox file scans"):
+        for row in rows:
+            row.scan = inbox_receive.current_scan(row)
+            row.released = inbox_receive.downloadable(row)
     return rows
 
 
@@ -216,22 +216,11 @@ def is_other(email: InboundEmail) -> bool:
 
 
 def is_deletable(email: InboundEmail) -> bool:
-    """Only junk in "Other email" that never became part of an item."""
-    from comms.inbox import current_state
+    """Only junk in "Other email" that never became part of an item (part 1's
+    rule, ``comms.inbox_receive.deletable``)."""
+    from comms import inbox_receive
 
-    if not is_other(email) or email.thread_message_id:
-        return False
-    if current_state(email) not in (InboxState.INBOX, InboxState.FILED):
-        return False
-    with system_access("inbox deletable"):
-        return not InboxAction.objects.filter(
-            email=email,
-            kind__in=(
-                InboxActionKind.ADD_TO_ITEM,
-                InboxActionKind.CONFIRM_ADD,
-                InboxActionKind.NEW_ITEM,
-            ),
-        ).exists()
+    return inbox_receive.deletable(email)
 
 
 # --- Link to a person ------------------------------------------------------------------------
@@ -453,56 +442,15 @@ def block_from(email: InboundEmail, *, domain: bool) -> str:
     return "@" + address.split("@", 1)[1] if domain else address
 
 
-def blocking_refusal(value: str) -> str:
-    """Words when ``value`` (an address or ``@domain``) belongs to a known
-    owner, contact or vendor: they are never blocked from the Inbox."""
-    from comms.inbox import people_for_address
-
-    if value.startswith("@"):
-        from django.db.models import Q
-
-        from community.models import ContactMethod, ContactMethodKind, Person
-
-        with system_access("inbox block check"):
-            known = (
-                Person.objects.filter(
-                    Q(email__iendswith=value) | Q(user__email__iendswith=value)
-                ).exists()
-                or ContactMethod.objects.filter(
-                    kind=ContactMethodKind.EMAIL, value__iendswith=value
-                ).exists()
-            )
-        if known or _vendor_known(value):
-            return (
-                "Someone the portal knows (an owner, a contact or a vendor) has an address at "
-                "this domain, so it cannot be blocked here."
-            )
-        return ""
-    if people_for_address(value) or _vendor_known(value):
-        return (
-            "This address belongs to an owner, a contact or a vendor the portal knows, so it "
-            "cannot be blocked: nobody is cut off from the board without anyone noticing."
-        )
-    return ""
-
-
-def _vendor_known(value: str) -> bool:
-    from operations.services import vendor_email_known
-
-    return vendor_email_known(value)
-
-
 def block_sender(email: InboundEmail, actor, *, domain: bool, request=None):
     from comms import inbox
 
     policy.require(actor, "inbox.junk")
     if not is_other(email):
         raise InboxUIError("Only senders of Other email can be blocked here.")
-    value = block_from(email, domain=domain)
-    why = blocking_refusal(value)
-    if why:
-        raise InboxUIError(why)
-    return inbox.block_sender(value, actor, request=request)
+    # Known owners, contacts and vendors (and a domain one of them uses) are
+    # refused by part 1's service.
+    return inbox.block_sender(block_from(email, domain=domain), actor, request=request)
 
 
 def unblock_sender(block: InboxBlockedSender, actor, *, request=None):
@@ -642,8 +590,8 @@ def _copy_attachments(email: InboundEmail, obj, actor, request) -> int:
     and scanned again on the way in). Quarantined files never do."""
     from django.core.files.base import File
 
+    from comms import inbox_receive
     from documents import attachments as doc_attachments
-    from documents.models import ScanResult
     from documents.services import DocumentError
 
     copied = 0
@@ -651,9 +599,8 @@ def _copy_attachments(email: InboundEmail, obj, actor, request) -> int:
         files = list(email.attachments.filter(quarantined=False))
     for att in files:
         with system_access("inbox new item file scan"):
-            scans = list(att.scans.all()[:1])
-        result = scans[0].result if scans else att.scan_result
-        if result != ScanResult.CLEAN or not att.file:
+            released = inbox_receive.downloadable(att)
+        if not released:
             continue
         try:
             with att.file.open("rb") as handle:
@@ -1064,121 +1011,51 @@ def published_topics() -> list[tuple[str, str]]:
     ]
 
 
-# --- Purge originals -------------------------------------------------------------------------
-
-
-def _clean_months(months) -> int:
-    try:
-        months = int(months)
-    except (TypeError, ValueError) as exc:
-        raise InboxUIError("Enter a whole number of months.") from exc
-    if not PURGE_MONTHS_MIN <= months <= PURGE_MONTHS_MAX:
-        raise InboxUIError(f"Choose {PURGE_MONTHS_MIN} to {PURGE_MONTHS_MAX} months.")
-    return months
+# --- Purge originals (part 1's services; the pages are here) ---------------------------------
 
 
 def request_purge(months, actor, *, request=None):
-    """ "Purge originals older than X months": a board member with a fresh
-    second factor. At High a second board member agrees first (``core.delayed``,
-    never the proposer; one board member alone in initial setup mode). Only
-    the stored originals go: what the portal shows (text, attachments,
-    thread messages and every action) stays. Returns ("done", result) or
-    ("waiting", the delayed action)."""
+    """ "Purge originals older than X months" (part 1's ``purge_originals``:
+    a fresh second factor; at High it returns a proposal a second board
+    member approves; alone in initial setup mode). Returns ("done", action)
+    or ("waiting", proposal)."""
     from comms import inbox
-    from core import delayed, fresh_mfa, security_level
 
     policy.require(actor, "inbox.purge")
-    months = _clean_months(months)
-    fresh_mfa.require(request)
-    if security_level.is_high():
-        if delayed.open_actions(PURGE_KIND):
-            raise InboxUIError("A purge is already waiting for a second board member.")
-        action = delayed.propose(
-            PURGE_KIND,
-            actor=actor,
-            request=request,
-            payload={"months": months},
-            summary=f"Purge stored original emails older than {months} months",
-            delay_hours=0,
-            approvals_needed=1,
-        )
-        st = delayed.state(action)
-        if st.state == delayed.APPLIED:  # alone in initial setup mode
-            return "done", None
-        record_event(
-            "inbox.purge_approval_requested",
-            actor=actor,
-            request=request,
-            metadata={"proposal_id": action.pk, "months": months},
-        )
+    action = inbox.purge_originals(months, actor, request=request)
+    if getattr(action, "kind", "") == InboxActionKind.PURGE_PROPOSE:
         return "waiting", action
-    return "done", inbox.purge_originals(months, actor, request=request)
+    return "done", action
 
 
-def decide_purge(action, actor, *, approve: bool, request=None):
-    """A second board member (never the proposer) agrees to or refuses a
-    purge waiting at High; agreeing needs a fresh second factor."""
-    from core import delayed
+def decide_purge(proposal: InboxAction, actor, *, request=None):
+    """A second board member approves a purge proposed at High (part 1's
+    ``approve_purge``: never the proposer, fresh second factor, once)."""
+    from comms import inbox_receive
 
-    if action.kind != PURGE_KIND:
-        raise InboxUIError("Not a purge.")
     policy.require(actor, "inbox.purge_approve")
-    try:
-        if approve:
-            delayed.agree(action, actor=actor, request=request)
-        else:
-            delayed.cancel(action, actor=actor, request=request)
-    except delayed.DelayedError as exc:
-        raise InboxUIError(str(exc)) from exc
-    record_event(
-        "inbox.purge_approval_decided",
-        actor=actor,
-        request=request,
-        metadata={
-            "proposal_id": action.pk,
-            "months": int(action.payload.get("months") or 0),
-            "approved": approve,
-        },
-    )
-    return delayed.state(action)
-
-
-def _apply_purge(action) -> str:
-    """``core.delayed`` handler: the second board member agreed. The purge
-    runs as the proposer (the agreement is on the delayed action's record)."""
-    from comms import inbox
-
-    months = int(action.payload.get("months") or 0)
-    if not PURGE_MONTHS_MIN <= months <= PURGE_MONTHS_MAX:
-        return "The number of months is not valid."
-    try:
-        inbox.purge_originals(months, action.proposed_by or policy.SYSTEM)
-    except Exception as exc:  # the purge refused: recorded as failed
-        return str(exc)[:200] or "The purge did not run."
-    return ""
+    return inbox_receive.approve_purge(proposal, actor, request=request)
 
 
 def _purge_pending(user) -> list[dict]:
     from core import delayed
 
-    out = []
-    for action in delayed.open_actions(PURGE_KIND):
-        out.append(
-            {
-                "action": action,
-                "months": action.payload.get("months"),
-                "by": delayed.name(action.proposed_by),
-                "may_decide": policy.can(user, "inbox.purge_approve")
-                and action.proposed_by_id != user.pk,
-            }
+    with system_access("inbox purge proposals"):
+        answered = InboxAction.objects.filter(answers__isnull=False).values("answers_id")
+        rows = list(
+            InboxAction.objects.filter(kind=InboxActionKind.PURGE_PROPOSE)
+            .exclude(pk__in=answered)
+            .select_related("actor")
         )
-    return out
-
-
-def _url_settings(action) -> str:
-    from django.urls import reverse
-
-    return reverse("community_settings") + "#sec-inbox"
+    return [
+        {
+            "action": r,
+            "months": r.months,
+            "by": delayed.name(r.actor),
+            "may_decide": policy.can(user, "inbox.purge_approve") and r.actor_id != user.pk,
+        }
+        for r in rows
+    ]
 
 
 def register_delayed() -> None:
@@ -1188,11 +1065,5 @@ def register_delayed() -> None:
         SAVE_ADDRESS_KIND,
         delayed.Handler(
             apply=_apply_save_address, url=_url_email, area="Inbox", agree_needs_fresh=True
-        ),
-    )
-    delayed.register(
-        PURGE_KIND,
-        delayed.Handler(
-            apply=_apply_purge, url=_url_settings, area="Inbox", agree_needs_fresh=True
         ),
     )

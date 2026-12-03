@@ -97,8 +97,8 @@ urlpatterns = [
     path("board/inbox/topics/<int:pk>/", inbox_views.inbox_topic_toggle, name="inbox_topic_toggle"),
     path("board/inbox/blocked/<int:pk>/", inbox_views.inbox_unblock, name="inbox_unblock"),
     path("board/inbox/purge/", inbox_views.inbox_purge, name="inbox_purge"),
-    re_path(
-        r"^board/inbox/purge/(?P<pk>[0-9]+)/(?P<decision>approve|refuse)/$",
+    path(
+        "board/inbox/purge/<int:pk>/approve/",
         inbox_views.inbox_purge_decide,
         name="inbox_purge_decide",
     ),

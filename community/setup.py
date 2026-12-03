@@ -550,10 +550,14 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
     "governance": ("esign_seal",),
     # Sign-in codes by phone (D164).
     "people": ("twilio_verify",),
+    # The association inbox's login and reply address (0.70.0).
+    "inbox": ("inbox",),
     "server": (
         "smtp2go",
         "smtp",
         "bounce",
+        # The association inbox (0.70.0); part 3 adds its own wizard step.
+        "inbox",
         "stripe",
         "simplefin",
         "usps",

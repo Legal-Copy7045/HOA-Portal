@@ -1818,8 +1818,10 @@ def _url(name, key, targets):
         kwargs["action"] = "withdraw"
     elif name == "inbox_attachment":
         kwargs = {"pk": 1, "file_id": 1}
-    elif name in ("inbox_address_decide", "inbox_purge_decide"):
+    elif name == "inbox_address_decide":
         kwargs = {"pk": 1, "decision": "approve"}
+    elif name == "inbox_purge_decide":
+        kwargs = {"pk": 1}
     elif name == "delayed_action":
         kwargs = {"pk": 1, "decision": "cancel"}
     elif name in ("historic_budget", "budget_prepare_historic"):

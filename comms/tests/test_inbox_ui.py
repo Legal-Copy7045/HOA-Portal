@@ -223,6 +223,31 @@ def test_feature_off_every_page_is_404(client, world):
 # --- Add to an item ------------------------------------------------------------------------
 
 
+def test_add_to_an_item_puts_it_on_the_thread(client, world):
+    from comms.models import ThreadMessage
+    from operations import services as ops
+
+    req = ops.submit_request(
+        lot=world["lot_a"],
+        request_type="general",
+        subject="Gate",
+        description="The gate sticks",
+        actor=world["owner_a"],
+    )
+    email = mail(
+        sender="pat@owners.example",
+        hold=InboxHold.NO_MATCH,
+        text="It still sticks.",
+        people=[world["person_a"]],
+    )
+    client.force_login(world["manager"])
+    client.post(reverse("inbox_add", args=[email.pk]), {"kind": "request", "subject_id": req.pk})
+    with system_access("t"):
+        message = ThreadMessage.objects.get(inbound_email=email)
+    assert (message.subject_kind, message.subject_id) == ("request", req.pk)
+    assert message.author_id == world["owner_a"].pk and message.added_by_id == world["manager"].pk
+
+
 def test_add_to_an_item_checks_the_item_scope_and_calls_part_1(client, world):
     from operations import services as ops
 
@@ -484,15 +509,20 @@ def test_the_proposer_never_approves_their_own_address(client, world):
 # --- File, block, delete -------------------------------------------------------------------
 
 
-def test_file_calls_part_1_after_the_checks(client, world):
-    email = mail()
+def test_file_it_stays_searchable(client, world):
+    from comms.inbox import current_state
+
+    email = mail(subject="Newsletter")
     client.force_login(world["manager"])
-    with mock.patch("comms.inbox.file_email") as filed:
-        client.post(reverse("inbox_file", args=[email.pk]))
-    filed.assert_called_once()
+    client.post(reverse("inbox_file", args=[email.pk]))
+    assert current_state(email) == InboxState.FILED
+    assert "Newsletter" not in client.get(reverse("inbox") + "?tab=other").content.decode()
+    page = client.get(reverse("inbox") + "?tab=filed&q=newsletter").content.decode()
+    assert "Newsletter" in page
 
 
 def test_known_owners_contacts_and_vendors_cannot_be_blocked(client, world):
+    from comms.models import InboxBlockedSender
     from operations.models import Vendor
 
     owner_mail = mail(sender="pat@owners.example")
@@ -500,16 +530,17 @@ def test_known_owners_contacts_and_vendors_cannot_be_blocked(client, world):
     Vendor.objects.create(name="Mowers Inc", email="jobs@mowers.example")
     vendor_mail = mail(sender="jobs@mowers.example")
     client.force_login(world["board"])
-    with mock.patch("comms.inbox.block_sender") as block:
-        client.post(reverse("inbox_block", args=[owner_mail.pk]), {"scope": "address"})
-        client.post(reverse("inbox_block", args=[domain_mail.pk]), {"scope": "domain"})
-        client.post(reverse("inbox_block", args=[vendor_mail.pk]), {"scope": "address"})
-    assert not block.called
+    client.post(reverse("inbox_block", args=[owner_mail.pk]), {"scope": "address"})
+    client.post(reverse("inbox_block", args=[domain_mail.pk]), {"scope": "domain"})
+    client.post(reverse("inbox_block", args=[vendor_mail.pk]), {"scope": "address"})
+    assert not InboxBlockedSender.objects.exists()
     junk = mail(sender="deals@spam.example")
-    with mock.patch("comms.inbox.block_sender") as block:
-        client.post(reverse("inbox_block", args=[junk.pk]), {"scope": "domain"})
-    block.assert_called_once()
-    assert block.call_args.args[0] == "@spam.example"
+    client.force_login(world["manager"])
+    client.post(reverse("inbox_block", args=[junk.pk]), {"scope": "domain"})
+    block = InboxBlockedSender.objects.get()
+    assert block.value == "@spam.example" and block.is_domain
+    event = AuditEvent.objects.get(action="inbox.blocked")
+    assert "spam" not in str(event.metadata)
 
 
 def test_only_other_email_can_be_blocked_or_deleted(client, world):
@@ -522,10 +553,16 @@ def test_only_other_email_can_be_blocked_or_deleted(client, world):
         client.post(reverse("inbox_block", args=[topic_mail.pk]), {"scope": "address"})
         client.post(reverse("inbox_delete", args=[topic_mail.pk]))
     assert not block.called and not delete.called
-    junk = mail()
-    with mock.patch("comms.inbox.delete_junk") as delete:
-        client.post(reverse("inbox_delete", args=[junk.pk]))
-    delete.assert_called_once()
+    junk = mail(subject="Junk offer")
+    client.post(reverse("inbox_delete", args=[junk.pk]))
+    assert (
+        InboxAction.objects.unscoped("t")
+        .filter(email=junk, kind=InboxActionKind.DELETE_JUNK)
+        .exists()
+    )
+    # Hidden everywhere from now on.
+    assert client.get(reverse("inbox_email", args=[junk.pk])).status_code == 404
+    assert "Junk offer" not in client.get(reverse("inbox") + "?tab=other").content.decode()
 
 
 def test_mail_that_became_part_of_an_item_is_never_deleted(world):
@@ -601,27 +638,33 @@ def test_unblock_from_settings(client, world):
     )
     client.force_login(world["board"])
     assert "@spam.example" in client.get(reverse("community_settings")).content.decode()
-    with mock.patch("comms.inbox.unblock_sender") as unblock:
-        client.post(reverse("inbox_unblock", args=[block.pk]))
-    unblock.assert_called_once()
     client.force_login(world["manager"])
+    assert client.post(reverse("inbox_unblock", args=[block.pk])).status_code == 403
+    client.force_login(world["board"])
+    client.post(reverse("inbox_unblock", args=[block.pk]))
+    block.refresh_from_db()
+    assert block.unblocked_at is not None and block.unblocked_by_id == world["board"].pk
+    assert "@spam.example" not in client.get(reverse("community_settings")).content.decode()
     assert client.post(reverse("inbox_unblock", args=[block.pk])).status_code == 403
 
 
 # --- Purge originals -----------------------------------------------------------------------
 
 
+def _purges():
+    return InboxAction.objects.unscoped("t").filter(kind=InboxActionKind.PURGE_ORIGINALS)
+
+
 def test_purge_needs_a_fresh_second_factor(client, world):
     client.force_login(world["board"])
-    with mock.patch("comms.inbox.purge_originals") as purge:
-        response = client.post(reverse("inbox_purge"), {"months": "12"})
-    assert not purge.called
+    response = client.post(reverse("inbox_purge"), {"months": "12"})
     assert response.status_code == 302
+    assert not _purges().exists()
     fresh(client)
-    with mock.patch("comms.inbox.purge_originals") as purge:
-        client.post(reverse("inbox_purge"), {"months": "12"})
-    purge.assert_called_once()
-    assert purge.call_args.args[0] == 12
+    client.post(reverse("inbox_purge"), {"months": "12"})
+    purge = _purges().get()
+    assert purge.months == 12 and purge.actor_id == world["board"].pk
+    assert AuditEvent.objects.filter(action="inbox.purged").exists()
     client.force_login(world["manager"])
     assert client.post(reverse("inbox_purge"), {"months": "12"}).status_code == 403
 
@@ -629,24 +672,21 @@ def test_purge_needs_a_fresh_second_factor(client, world):
 def test_purge_at_high_waits_for_a_second_board_member(client, world, high_security_level):
     client.force_login(world["board"])
     fresh(client)
-    with mock.patch("comms.inbox.purge_originals") as purge:
-        client.post(reverse("inbox_purge"), {"months": "24"})
-    assert not purge.called
-    assert AuditEvent.objects.filter(action="inbox.purge_approval_requested").exists()
-    from core.models import DelayedAction
-
-    action = DelayedAction.objects.get(kind=inbox_ui.PURGE_KIND)
-    # The proposer cannot agree to their own purge.
-    with mock.patch("comms.inbox.purge_originals") as purge:
-        client.post(reverse("inbox_purge_decide", args=[action.pk, "approve"]))
-    assert not purge.called
+    client.post(reverse("inbox_purge"), {"months": "24"})
+    assert not _purges().exists()
+    proposal = InboxAction.objects.unscoped("t").get(kind=InboxActionKind.PURGE_PROPOSE)
+    page = client.get(reverse("community_settings")).content.decode()
+    assert 'data-testid="purge-pending"' in page
+    # The proposer cannot approve their own purge.
+    client.post(reverse("inbox_purge_decide", args=[proposal.pk]))
+    assert not _purges().exists()
+    client.force_login(world["manager"])
+    assert client.post(reverse("inbox_purge_decide", args=[proposal.pk])).status_code == 403
     client.force_login(world["board2"])
     fresh(client)
-    with mock.patch("comms.inbox.purge_originals") as purge:
-        client.post(reverse("inbox_purge_decide", args=[action.pk, "approve"]))
-    purge.assert_called_once()
-    assert purge.call_args.args[0] == 24
-    assert AuditEvent.objects.filter(action="inbox.purge_approval_decided").exists()
+    client.post(reverse("inbox_purge_decide", args=[proposal.pk]))
+    purge = _purges().get()
+    assert purge.answers_id == proposal.pk and purge.months == 24
 
 
 # --- Communication tab -----------------------------------------------------------------------

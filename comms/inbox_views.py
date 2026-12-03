@@ -22,7 +22,7 @@ from comms.inbox_ui import InboxUIError
 from comms.models import InboxAction, InboxActionKind, InboxBlockedSender, InboxTopicAddress
 from core import policy
 
-REFUSALS = (InboxUIError, ValueError)
+REFUSALS = (InboxUIError, ValueError)  # comms.inbox.InboxError is a ValueError
 
 
 def _back(email) -> str:
@@ -412,17 +412,19 @@ def inbox_purge(request):
 
 @login_required
 @require_POST
-def inbox_purge_decide(request, pk, decision):
+def inbox_purge_decide(request, pk):
     policy.require(request.user, "inbox.purge_approve")
-    from core.models import DelayedAction
-
-    action = get_object_or_404(DelayedAction, pk=pk, kind=inbox_ui.PURGE_KIND)
+    proposal = get_object_or_404(
+        InboxAction.objects.for_user(request.user), pk=pk, kind=InboxActionKind.PURGE_PROPOSE
+    )
     try:
-        inbox_ui.decide_purge(action, request.user, approve=decision == "approve", request=request)
+        inbox_ui.decide_purge(proposal, request.user, request=request)
+    except PermissionDenied as exc:
+        _error(request, exc)
     except REFUSALS as exc:
         _error(request, exc)
     else:
-        messages.success(request, "Done.")
+        messages.success(request, "Approved: the stored originals were purged.")
     return redirect(_settings_back())
 
 

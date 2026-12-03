@@ -1020,19 +1020,6 @@ def submit_request_for_person(
     return req
 
 
-def vendor_email_known(value: str) -> bool:
-    """Whether a vendor's address is ``value`` (or, for ``@domain``, at that
-    domain): the Inbox never blocks a known vendor."""
-    from operations.models import Vendor
-
-    value = (value or "").strip().lower()
-    if not value:
-        return False
-    if value.startswith("@"):
-        return Vendor.objects.filter(email__iendswith=value).exists()
-    return Vendor.objects.filter(email__iexact=value).exists()
-
-
 OPEN_STATES = (RequestState.SUBMITTED, RequestState.IN_PROGRESS, RequestState.WAITING)
 
 
@@ -1699,3 +1686,17 @@ def add_starter_items(*, actor) -> int:
             metadata={"count": added},
         )
     return added
+
+
+def vendor_uses_email(value: str, *, domain: bool = False) -> bool:
+    """Whether a vendor's email is ``value`` (or, with ``domain``, ends with
+    ``value``, e.g. "@example.org"). The association inbox never blocks a
+    vendor (comms.inbox_receive.block_sender)."""
+    from operations.models import Vendor
+
+    value = (value or "").strip()
+    if not value:
+        return False
+    if domain:
+        return Vendor.objects.filter(email__iendswith=value).exists()
+    return Vendor.objects.filter(email__iexact=value).exists()
