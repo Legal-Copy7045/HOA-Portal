@@ -19,10 +19,10 @@
         <input type="hidden" name="variant" value="{{ variant }}">
         {% if form.non_field_errors %}{{ form.non_field_errors }}{% endif %}
         {% for field in form %}{% if field.name == "attachments" %}
-          {# b068 (WD-BOARD-023): the agenda's own documents start ticked; a search narrows the list (static/js/app.js, "Checklist search"; without script the whole list shows). #}
+          {# b068 (WD-BOARD-023): the agenda's own documents start checked; a search narrows the list (static/js/app.js, "Checklist search"; without script the whole list shows). #}
           <div class="field wide" data-check-filter-box hidden><label for="attach-search-{{ variant }}">Find a document</label><input id="attach-search-{{ variant }}" type="search" maxlength="100" autocomplete="off" data-check-filter="attach-list-{{ variant }}" placeholder="Type part of its title"></div>
           <div class="wide" id="attach-list-{{ variant }}" data-testid="packet-attachments">{{ field.as_field_group }}</div>
-          {% if field.initial %}<p class="help wide" data-testid="agenda-preselected">The documents attached to this meeting's agenda are ticked to start with.</p>{% endif %}
+          {% if field.initial %}<p class="help wide" data-testid="agenda-preselected">The documents attached to this meeting's agenda are checked to start with.</p>{% endif %}
         {% else %}{{ field.as_field_group }}{% endif %}{% endfor %}
         {% if not form.fields.attachments.queryset.exists %}<p class="help">No documents to attach yet. Upload them in Documents first.</p>{% endif %}
         <div class="form-actions"><button type="submit">Build {{ label|lower }}</button></div>

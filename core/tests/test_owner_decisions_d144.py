@@ -63,7 +63,9 @@ def test_the_two_tabs_and_each_list_keeps_its_page(client):
             and f'href="{reverse("records_requests")}"' in tabs
         )
         assert f'aria-current="page">{current}</a>' in tabs, name
-    assert "<h1>Requests</h1>" in client.get(reverse("requests")).content.decode()
+    assert (
+        "<h1>Owner questions and problems</h1>" in client.get(reverse("requests")).content.decode()
+    )
     assert "<h1>Records requests</h1>" in client.get(reverse("records_requests")).content.decode()
     # The Records requests page marks the Requests entry current.
     response = client.get(reverse("records_requests"))
