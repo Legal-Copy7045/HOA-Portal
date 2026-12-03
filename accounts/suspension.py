@@ -34,7 +34,20 @@ The rules (owner's decisions, D-SUSPEND):
 * **The last approvers**: nothing but an emergency suspension (which lifts
   by itself) may leave fewer than two board members with an active login and
   a passkey or app; confirming such a suspension and removing such a login
-  are refused.
+  are refused. An emergency suspension itself is refused if, after it, no
+  board member other than the suspender would be left with an active login
+  and a passkey or app, so a second person can always confirm or lift it
+  (BUG-002, SEC-002; a sysadmin can never leave the board with nobody able
+  to lift). Alone only in initial setup mode, by a board member.
+* **Cool-down**: for 7 days after an emergency suspension of a login ends
+  (lifted or lifted by itself), the person who made it may not emergency-
+  suspend that login again; another board member takes that step (BUG-002).
+* **Switched off by other means** (the server's break-glass lock): such a
+  login can't be suspended, and a lift switches on only a login its own
+  suspension switched off (``switched_off``; BUG-001).
+* **A suspension carried over a demo reseed** keeps its suspender when that
+  login is kept; when it is not, nobody counts as "not the suspender": two
+  board members confirm it, and at the High level two lift it (BUG-004).
 
 Votes and ballots already cast are untouched. Audited with ids only.
 """
@@ -67,6 +80,7 @@ VIEW = "login.suspensions_view"
 
 EMERGENCY_HOURS = 24
 PROPOSAL_DAYS = 7
+COOL_DOWN_DAYS = 7
 MIN_APPROVERS = 2
 AREA = "login_suspension"
 
@@ -96,6 +110,10 @@ class State:
     suspension: LoginStatusEvent | None = None
     confirmation: LoginStatusEvent | None = None
     proposal: LoginStatusEvent | None = None
+    # Every confirmation and agreement to lift of the open suspension (a
+    # carried-over one with an unknown suspender needs two of each).
+    confirmations: tuple = ()
+    lift_agreements: tuple = ()
 
     @property
     def suspended(self) -> bool:
@@ -109,6 +127,28 @@ class State:
     @property
     def lifts_at(self):
         return self.suspension.expires_at if self.waiting_confirmation else None
+
+    @property
+    def needs_two(self) -> bool:
+        """A carried-over suspension whose suspender is not known."""
+        return bool(self.suspension and self.suspension.suspender_unknown)
+
+
+def _completing(rows, needs_two: bool):
+    """The row that completes a step: the first one, or for a carried-over
+    suspension with an unknown suspender the second by a different board
+    member (or one completed alone in initial setup mode)."""
+    if not needs_two:
+        return rows[0] if rows else None
+    first = None
+    for r in rows:
+        if r.alone:
+            return r
+        if first is None:
+            first = r
+        elif r.by_id != first.by_id:
+            return r
+    return None
 
 
 def _state_from(events, now=None) -> State:
@@ -127,9 +167,11 @@ def _state_from(events, now=None) -> State:
         elif e.kind == LoginEventKind.SUSPENDED:
             if not any(f.kind in _ENDS_SUSPENSION for f in follow):
                 state.suspension = e
-                state.confirmation = next(
-                    (f for f in follow if f.kind == LoginEventKind.CONFIRMED), None
+                state.confirmations = tuple(f for f in follow if f.kind == LoginEventKind.CONFIRMED)
+                state.lift_agreements = tuple(
+                    f for f in follow if f.kind == LoginEventKind.LIFT_AGREED
                 )
+                state.confirmation = _completing(state.confirmations, e.suspender_unknown)
         elif e.kind == LoginEventKind.REMOVAL_PROPOSED:
             open_ = not any(f.kind in _ENDS_PROPOSAL for f in follow)
             if open_ and e.at > now - timedelta(days=PROPOSAL_DAYS):
@@ -219,6 +261,12 @@ def _refuse_party(actor, request, subject) -> None:
 def approvers_left(subject) -> int:
     """Board members (a current seat) other than ``subject`` whose login is
     active, not suspended or removed, and has a passkey or app."""
+    return _approvers({subject.pk})
+
+
+def _approvers(exclude_user_ids) -> int:
+    """Board members (a current seat) whose login is active and has a
+    passkey or app, leaving out ``exclude_user_ids``."""
     from community.models import BoardSeat
     from core.policy_mfa import _read_people_with_mfa
 
@@ -226,12 +274,74 @@ def approvers_left(subject) -> int:
         rows = list(
             BoardSeat.objects.active()
             .filter(person__user__is_active=True)
-            .exclude(person__user_id=subject.pk)
+            .exclude(person__user_id__in=list(exclude_user_ids))
             .values_list("person_id", flat=True)
             .distinct()
         )
     with_mfa = _read_people_with_mfa() or set()
     return len(set(rows) & with_mfa)
+
+
+def emergency_refusal(actor, subject, request=None) -> str:
+    """Why ``actor`` may not emergency-suspend ``subject``'s board or staff
+    login now, or "" (BUG-002, SEC-002; besides the permission and own
+    matters):
+
+    * after it, at least one board member other than the suspender (and the
+      suspended) must be left with an active login and a passkey or app, so
+      a second person can always confirm or lift it; a sysadmin is never a
+      board member, so a sysadmin can never leave the board with nobody able
+      to lift. Alone only in initial setup mode, by a board member (who then
+      confirms and lifts alone);
+    * for 7 days after an emergency suspension of this login by ``actor``
+      ended, ``actor`` does not suspend it again: another board member takes
+      that step."""
+    if actor is SYSTEM or actor is None:
+        return ""
+    if _cool_down_until(actor, subject) is not None:
+        return (
+            f"Your emergency suspension of this login ended less than {COOL_DOWN_DAYS} days ago. "
+            "For now another board member suspends it (and a second board member confirms it), "
+            "so one person can't keep a login switched off by suspending it again and again."
+        )
+    if _approvers({actor.pk, subject.pk}) >= 1:
+        return ""
+    if _alone_ok(actor, request):
+        return ""
+    return (
+        "This would leave no board member other than you with an active login and a passkey or "
+        "app, so nobody could confirm or lift the suspension. Another board member must be able "
+        "to sign in first."
+    )
+
+
+def _cool_down_until(actor, subject):
+    """When ``actor``'s cool-down on ``subject`` ends, or None."""
+    since = timezone.now() - timedelta(days=COOL_DOWN_DAYS)
+    with system_access("login suspension: cool-down"):
+        ended = (
+            LoginStatusEvent.objects.filter(
+                subject_id=subject.pk,
+                kind__in=_ENDS_SUSPENSION,
+                at__gt=since,
+                refers_to__kind=LoginEventKind.SUSPENDED,
+                refers_to__emergency=True,
+                refers_to__by_id=actor.pk,
+            )
+            .order_by("-at")
+            .values_list("at", flat=True)
+            .first()
+        )
+    return ended + timedelta(days=COOL_DOWN_DAYS) if ended else None
+
+
+def switched_off_otherwise(user, state: State | None = None) -> bool:
+    """Switched off with no open suspension and not removed: the server's
+    break-glass lock (BUG-001). Shown as "Switched off"; never suspended."""
+    if user is None or user.is_active:
+        return False
+    state = state or state_of(user)
+    return not state.suspended and state.removed is None
 
 
 def last_approver_refusal(subject) -> str:
@@ -297,7 +407,11 @@ def _switch_off(user: User) -> None:
     invalidate_roles()
 
 
-def _switch_on(user: User) -> None:
+def _switch_on(user: User, suspension: LoginStatusEvent) -> None:
+    """On again, only if this suspension switched it off (BUG-001): a login
+    that was already off when it started (the break-glass lock) stays off."""
+    if not suspension.switched_off or user.is_active:
+        return
     user.is_active = True
     user.save(update_fields=["is_active"])
     invalidate_roles()
@@ -412,6 +526,12 @@ def suspend(subject: User, *, actor, reason: str, note: str = "", request=None):
             "A sysadmin suspends only board and staff logins; the board suspends a homeowner's."
         )
     reason = _reason(reason)
+    if staff:
+        # Before the step's transaction, so the audit of a refusal stays.
+        words = emergency_refusal(actor, subject, request)
+        if words:
+            _audit_refused(actor, request, subject, words)
+            raise SuspensionError(words)
     _require_fresh(actor, request)
     with transaction.atomic():
         user = _locked(subject.pk)
@@ -420,6 +540,10 @@ def suspend(subject: User, *, actor, reason: str, note: str = "", request=None):
             raise SuspensionError("This login was removed.")
         if state.suspended:
             raise SuspensionError("This login is already suspended.")
+        if not user.is_active:
+            raise SuspensionError(
+                "This login is already switched off by other means, so there is nothing to suspend."
+            )
         now = timezone.now()
         event = LoginStatusEvent.objects.create(
             subject=user,
@@ -430,6 +554,7 @@ def suspend(subject: User, *, actor, reason: str, note: str = "", request=None):
             expires_at=now + timedelta(hours=EMERGENCY_HOURS) if staff else None,
             by=None if actor is SYSTEM else actor,
             at=now,
+            switched_off=True,  # it was on (checked above, row locked)
         )
         _switch_off(user)
         _audit(
@@ -441,6 +566,21 @@ def suspend(subject: User, *, actor, reason: str, note: str = "", request=None):
         )
         _notify_suspended(event, None if actor is SYSTEM else actor)
     return event
+
+
+def _audit_refused(actor, request, user, words: str) -> None:
+    """A refused emergency suspension (the floor or the cool-down) is
+    audited with ids only, before the step's transaction."""
+    from audit.services import record_event
+
+    why = "cool_down" if "ended less than" in words else "last_approvers"
+    record_event(
+        "login.suspend_refused",
+        actor=actor,
+        request=request,
+        outcome="denied",
+        metadata={"subject_id": user.pk, "why": why},
+    )
 
 
 def _suspension(event_pk: int):
@@ -466,6 +606,8 @@ def confirm(event: LoginStatusEvent, *, actor, request=None):
                 )
             )
         alone = True
+    elif actor is not SYSTEM and event.suspender_unknown and _alone_ok(actor, request):
+        alone = True  # setup mode: one board member completes it (D112)
     words = last_approver_refusal(subject)
     if words:
         raise SuspensionError(words)
@@ -479,9 +621,25 @@ def confirm(event: LoginStatusEvent, *, actor, request=None):
             raise SuspensionError("This suspension is already confirmed.")
         if event.expires_at and event.expires_at <= timezone.now():
             raise SuspensionError("This suspension has run out and is lifting by itself.")
+        if actor is not SYSTEM and any(c.by_id == actor.pk for c in state.confirmations):
+            raise SuspensionError(
+                "You confirmed it already. Who suspended it isn't known (it was carried over "
+                "from before the demo reset), so a second board member must confirm it too."
+            )
         row = LoginStatusEvent.objects.create(
             subject=user, kind=LoginEventKind.CONFIRMED, refers_to=event, by=_by(actor), alone=alone
         )
+        if state.needs_two and not alone and not state.confirmations:
+            # The first of two (BUG-004): it still lifts by itself unless a
+            # second board member confirms it too.
+            _audit(
+                "login.suspension_confirmed",
+                actor=actor,
+                request=request,
+                event=row,
+                metadata={"suspension_id": event.pk, "alone": False, "first_of_two": True},
+            )
+            return row
         if alone:
             from core import setup_mode
 
@@ -516,14 +674,32 @@ def lift_refusal(actor, event: LoginStatusEvent, state: State | None = None) -> 
         return ""
     state = state or state_of(event.subject)
     deciders = {event.by_id}
-    if state.confirmation is not None:
-        deciders.add(state.confirmation.by_id)
+    deciders |= {c.by_id for c in state.confirmations}
     if actor.pk in deciders:
         return (
             "At the High security level, a board member who didn't suspend or confirm it lifts "
             "a board or staff login's suspension."
         )
+    if event.suspender_unknown and any(a.by_id == actor.pk for a in state.lift_agreements):
+        return (
+            "You agreed to lift it already. Who suspended it isn't known (it was carried over "
+            "from before the demo reset), so a second board member lifts it."
+        )
     return ""
+
+
+def lift_needs_a_second(actor, event: LoginStatusEvent, state: State | None = None) -> bool:
+    """At the High level, a board or staff login's carried-over suspension
+    whose suspender is unknown is lifted by two board members (BUG-004):
+    True while ``actor``'s lift would only be the first of two."""
+    from core import security_level
+
+    if actor is SYSTEM or not event.suspender_unknown or not security_level.is_high():
+        return False
+    if not (event.emergency or is_staff_login(event.subject)):
+        return False
+    state = state or state_of(event.subject)
+    return not any(a.by_id != actor.pk for a in state.lift_agreements)
 
 
 def lift(event: LoginStatusEvent, *, actor, request=None):
@@ -546,6 +722,20 @@ def lift(event: LoginStatusEvent, *, actor, request=None):
             raise SuspensionError("This login was removed; it can't be switched back on.")
         if state.suspension is None or state.suspension.pk != event.pk:
             raise SuspensionError("This suspension has already ended.")
+        if not alone and lift_needs_a_second(actor, event, state):
+            if any(a.by_id == actor.pk for a in state.lift_agreements):
+                raise SuspensionError(lift_refusal(actor, event, state))
+            row = LoginStatusEvent.objects.create(
+                subject=user, kind=LoginEventKind.LIFT_AGREED, refers_to=event, by=_by(actor)
+            )
+            _audit(
+                "login.suspension_lift_agreed",
+                actor=actor,
+                request=request,
+                event=row,
+                metadata={"suspension_id": event.pk},
+            )
+            return row
         row = LoginStatusEvent.objects.create(
             subject=user, kind=LoginEventKind.LIFTED, refers_to=event, by=_by(actor), alone=alone
         )
@@ -553,26 +743,36 @@ def lift(event: LoginStatusEvent, *, actor, request=None):
             from core import setup_mode
 
             setup_mode.record_alone(actor, request, LIFT, row)
-        _switch_on(user)
+        switched_on = not user.is_active and event.switched_off
+        _switch_on(user, event)
         _audit(
             "login.suspension_lifted",
             actor=actor,
             request=request,
             event=row,
-            metadata={"suspension_id": event.pk, "alone": alone},
+            metadata={"suspension_id": event.pk, "alone": alone, "switched_on": switched_on},
         )
-        _tell_staff(
-            "A login's suspension was lifted",
-            f"{name_of(actor)} lifted the suspension of {name_of(user)}'s login on "
-            f"{_when(row.at)}. They can sign in again.",
-            subject=user,
-        )
-        _tell_person(
-            user,
-            "Your login works again",
-            f"The suspension of your login to the {_site()} portal was lifted on "
-            f"{_when(row.at)}. You can sign in again as before.",
-        )
+        if switched_on:
+            _tell_staff(
+                "A login's suspension was lifted",
+                f"{name_of(actor)} lifted the suspension of {name_of(user)}'s login on "
+                f"{_when(row.at)}. They can sign in again.",
+                subject=user,
+            )
+            _tell_person(
+                user,
+                "Your login works again",
+                f"The suspension of your login to the {_site()} portal was lifted on "
+                f"{_when(row.at)}. You can sign in again as before.",
+            )
+        else:
+            _tell_staff(
+                "A login's suspension was lifted",
+                f"{name_of(actor)} lifted the suspension of {name_of(user)}'s login on "
+                f"{_when(row.at)}. The login stays switched off: it was already switched off by "
+                "other means when it was suspended.",
+                subject=user,
+            )
     return row
 
 
@@ -712,7 +912,7 @@ def auto_lift_expired(now=None) -> int:
             LoginStatusEvent.objects.filter(
                 kind=LoginEventKind.SUSPENDED, emergency=True, expires_at__lte=now
             )
-            .filter(_open_q([*_ENDS_SUSPENSION, LoginEventKind.CONFIRMED]))
+            .filter(_open_q(list(_ENDS_SUSPENSION)))
             .values_list("pk", "subject_id")
         )
     done = 0
@@ -729,28 +929,38 @@ def auto_lift_expired(now=None) -> int:
             row = LoginStatusEvent.objects.create(
                 subject=user, kind=LoginEventKind.AUTO_LIFTED, refers_to_id=pk, by=None
             )
-            if not state.removed:
-                _switch_on(user)
+            switched_on = not state.removed and not user.is_active and state.suspension.switched_off
+            if switched_on:
+                _switch_on(user, state.suspension)
             _audit(
                 "login.suspension_auto_lifted",
                 actor=SYSTEM,
                 request=None,
                 event=row,
-                metadata={"suspension_id": pk},
+                metadata={"suspension_id": pk, "switched_on": switched_on},
             )
-            _tell_staff(
-                "An emergency suspension lifted by itself",
-                f"Nobody confirmed the emergency suspension of {name_of(user)}'s login within "
-                f"{EMERGENCY_HOURS} hours, so it lifted by itself on {_when(row.at)}. They can "
-                "sign in again.",
-                subject=user,
-            )
-            _tell_person(
-                user,
-                "Your login works again",
-                f"The suspension of your login to the {_site()} portal ended on "
-                f"{_when(row.at)}. You can sign in again as before.",
-            )
+            if switched_on:
+                _tell_staff(
+                    "An emergency suspension lifted by itself",
+                    f"Nobody confirmed the emergency suspension of {name_of(user)}'s login "
+                    f"within {EMERGENCY_HOURS} hours, so it lifted by itself on "
+                    f"{_when(row.at)}. They can sign in again.",
+                    subject=user,
+                )
+                _tell_person(
+                    user,
+                    "Your login works again",
+                    f"The suspension of your login to the {_site()} portal ended on "
+                    f"{_when(row.at)}. You can sign in again as before.",
+                )
+            else:
+                _tell_staff(
+                    "An emergency suspension lifted by itself",
+                    f"Nobody confirmed the emergency suspension of {name_of(user)}'s login "
+                    f"within {EMERGENCY_HOURS} hours, so it ended on {_when(row.at)}. The login "
+                    "stays switched off: it was already switched off by other means.",
+                    subject=user,
+                )
             done += 1
     return done
 
@@ -877,7 +1087,7 @@ def waiting_for(user) -> list[tuple[str, LoginStatusEvent, str]]:
             )
             .exclude(by=user)
             .exclude(subject=user)
-            .filter(_open_q([*_ENDS_SUSPENSION, LoginEventKind.CONFIRMED, *_ENDS_PROPOSAL]))
+            .filter(_open_q([*_ENDS_SUSPENSION, *_ENDS_PROPOSAL]))
             .values_list("subject_id", flat=True)
         )
     if not candidates:
@@ -888,7 +1098,12 @@ def waiting_for(user) -> list[tuple[str, LoginStatusEvent, str]]:
         if st.removed:
             continue
         subject = None
-        if can_confirm and st.waiting_confirmation and st.suspension.by_id != user.pk:
+        if (
+            can_confirm
+            and st.waiting_confirmation
+            and st.suspension.by_id != user.pk
+            and not any(c.by_id == user.pk for c in st.confirmations)
+        ):
             subject = st.suspension.subject
             if not party_refusal(user, subject):
                 names[uid] = names.get(uid) or name_of(subject)

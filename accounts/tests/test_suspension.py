@@ -299,17 +299,20 @@ def test_confirming_or_removing_never_leaves_fewer_than_two_approvers(rf):
 
     a, b = make_member(board=True), make_member(board=True)
     c = make_member(board=True, mfa=False)
+    d = make_member(board=True)
     assert Authenticator.objects.filter(user=c).count() == 0
-    # An emergency suspension is always possible (it lifts by itself).
+    # An emergency suspension is possible while another board member (d)
+    # could still confirm or lift it.
     event = _suspend(rf, a, b)
     assert not _reload(b).is_active
+    Authenticator.objects.filter(user=d).delete()  # d loses their passkey or app
     with pytest.raises(suspension.SuspensionError, match="fewer than two board members"):
         suspension.confirm(event, actor=c, request=_req(rf, c))
     with pytest.raises(suspension.SuspensionError, match="fewer than two board members"):
         suspension.propose_removal(b, actor=a, reason="left", request=_req(rf, a))
-    # A third board member with a passkey or app makes it possible.
-    d = make_member(board=True)
-    suspension.confirm(event, actor=d, request=_req(rf, d))
+    # Another board member with a passkey or app makes it possible.
+    e = make_member(board=True)
+    suspension.confirm(event, actor=e, request=_req(rf, e))
 
 
 def test_a_homeowner_login_is_never_held_back_by_the_approver_floor(rf):
@@ -640,3 +643,299 @@ def test_people_list_shows_a_switched_off_login(client, rf, w):
     _suspend(rf, w["a"], w["owner"])
     client.force_login(w["b"])
     assert "Switched off" in client.get(reverse("people")).content.decode()
+
+
+# --- 0.65.0 security review: switched off by other means (BUG-001, EXP-001) ---------------
+
+
+def _breakglass(user):
+    """What the server's break-glass lock does: off, no event."""
+    User.objects.filter(pk=user.pk).update(
+        is_active=False, session_generation=user.session_generation + 1
+    )
+
+
+def test_a_login_switched_off_by_other_means_cannot_be_suspended(rf, w):
+    _breakglass(w["auditor"])
+    for actor in (w["a"], w["sysadmin"]):
+        with pytest.raises(suspension.SuspensionError, match="already switched off by other"):
+            _suspend(rf, actor, w["auditor"])
+    _breakglass(w["owner"])
+    with pytest.raises(suspension.SuspensionError, match="already switched off by other"):
+        _suspend(rf, w["a"], w["owner"])
+    with system_access("t"):
+        assert not LoginStatusEvent.objects.exists()
+    assert not AuditEvent.objects.filter(action="login.suspended").exists()
+    assert suspension.switched_off_otherwise(_reload(w["auditor"]))
+
+
+def test_a_suspension_records_that_it_switched_the_login_off(rf, w):
+    event = _suspend(rf, w["a"], w["auditor"])
+    assert event.switched_off is True
+
+
+def _off_already_suspension(subject, *, emergency):
+    """A suspension of a login that was already off when it started (as an
+    older release could make, or a hand-edited carried row)."""
+    _breakglass(subject)
+    now = timezone.now()
+    return LoginStatusEvent.objects.create(
+        subject=subject,
+        kind=LoginEventKind.SUSPENDED,
+        reason="compromised",
+        emergency=emergency,
+        expires_at=now + timedelta(hours=24) if emergency else None,
+        switched_off=False,
+        at=now,
+    )
+
+
+def test_lifting_never_switches_on_a_login_that_was_already_off(
+    rf, w, django_capture_on_commit_callbacks
+):
+    event = _off_already_suspension(w["owner"], emergency=False)
+    with django_capture_on_commit_callbacks(execute=True):
+        suspension.lift(event, actor=w["a"], request=_req(rf, w["a"]))
+    assert not _reload(w["owner"]).is_active
+    assert not suspension.state_of(w["owner"]).suspended
+    audit = AuditEvent.objects.get(action="login.suspension_lifted")
+    assert audit.metadata["switched_on"] is False
+    # The person is not told their login works again; the board is told it stays off.
+    assert not any(m.to == [w["owner"].email] for m in mail.outbox)
+    assert any("stays switched off" in m.body for m in mail.outbox)
+
+
+def test_the_automatic_lift_never_switches_on_a_login_that_was_already_off(rf, w):
+    _off_already_suspension(w["auditor"], emergency=True)
+    assert suspension.auto_lift_expired(now=timezone.now() + timedelta(hours=25)) == 1
+    assert not _reload(w["auditor"]).is_active
+    audit = AuditEvent.objects.get(action="login.suspension_auto_lifted")
+    assert audit.metadata["switched_on"] is False
+
+
+def test_the_person_page_shows_switched_off_with_no_suspend_button(client, w):
+    _breakglass(w["owner"])
+    client.force_login(w["a"])
+    page = client.get(reverse("person_detail", args=[_person(w["owner"]).pk])).content.decode()
+    assert 'data-testid="login-switched-off"' in page and "Switched off" in page
+    assert 'data-testid="login-suspend"' not in page and 'data-testid="login-lift"' not in page
+
+
+def test_suspended_logins_does_not_offer_a_switched_off_staff_login(client, w):
+    _breakglass(w["manager"])
+    _fresh_client(client, w["sysadmin"])
+    page = client.get(reverse("suspended_logins")).content.decode()
+    assert _person(w["manager"]).display_name not in page
+    client.post(reverse("login_suspend_staff"), {"who": w["manager"].pk, "reason": "compromised"})
+    with system_access("t"):
+        assert not LoginStatusEvent.objects.filter(subject=w["manager"]).exists()
+
+
+# --- Nobody left to lift (BUG-002, EXP-002, SEC-002) ----------------------------------------
+
+
+def test_an_emergency_suspension_must_leave_someone_else_to_lift_it(rf):
+    a, b = make_member(board=True), make_member(board=True)
+    with pytest.raises(suspension.SuspensionError, match="no board member other than you"):
+        _suspend(rf, a, b)
+    assert _reload(b).is_active
+    refused = AuditEvent.objects.get(action="login.suspend_refused")
+    assert refused.outcome == "denied" and refused.actor_id == a.pk
+    assert refused.metadata == {"subject_id": b.pk, "why": "last_approvers"}
+    # A board member without a passkey or app can't lift: still refused.
+    make_member(board=True, mfa=False)
+    with pytest.raises(suspension.SuspensionError, match="no board member other than you"):
+        _suspend(rf, a, b)
+    make_member(board=True)
+    _suspend(rf, a, b)
+    assert not _reload(b).is_active
+
+
+def test_the_sysadmin_can_never_suspend_the_whole_board(rf):
+    board = [make_member(board=True) for _ in range(3)]
+    sysadmin = make_member(roles=[Role.SYSADMIN])
+    _suspend(rf, sysadmin, board[0])
+    _suspend(rf, sysadmin, board[1])
+    with pytest.raises(suspension.SuspensionError, match="nobody could confirm or lift"):
+        _suspend(rf, sysadmin, board[2])
+    assert _reload(board[2]).is_active
+    assert suspension.lift(
+        suspension.state_of(board[0]).suspension, actor=board[2], request=_req(rf, board[2])
+    )
+    assert (
+        AuditEvent.objects.filter(action="login.suspend_refused", actor_id=sysadmin.pk).count() == 1
+    )
+
+
+def test_a_staff_login_cannot_be_suspended_by_the_only_board_member_with_a_second_factor(rf):
+    a = make_member(board=True)
+    make_member(board=True, mfa=False)
+    auditor = make_member(roles=[Role.AUDITOR])
+    with pytest.raises(suspension.SuspensionError, match="nobody could confirm or lift"):
+        _suspend(rf, a, auditor)
+
+
+def test_in_setup_mode_the_one_board_member_may_suspend_alone(rf):
+    a = make_member(board=True)
+    auditor = make_member(roles=[Role.AUDITOR])
+    setup_mode.start()
+    event = _suspend(rf, a, auditor)
+    suspension.lift(event, actor=a, request=_req(rf, a))
+    assert _reload(auditor).is_active
+    # A sysadmin never acts alone that way.
+    sysadmin = make_member(roles=[Role.SYSADMIN])
+    with pytest.raises(suspension.SuspensionError, match="nobody could confirm or lift"):
+        _suspend(rf, sysadmin, a)
+
+
+# --- Cool-down (BUG-002, EXP-002) -----------------------------------------------------------
+
+
+def test_after_an_emergency_suspension_lifts_by_itself_the_same_person_waits_7_days(
+    rf, w, monkeypatch
+):
+    _suspend(rf, w["sysadmin"], w["a"])
+    assert suspension.auto_lift_expired(now=timezone.now() + timedelta(hours=25)) == 1
+    assert _reload(w["a"]).is_active
+    with pytest.raises(suspension.SuspensionError, match="less than 7 days ago"):
+        _suspend(rf, w["sysadmin"], w["a"])
+    refused = AuditEvent.objects.get(action="login.suspend_refused")
+    assert refused.metadata == {"subject_id": w["a"].pk, "why": "cool_down"}
+    assert _reload(w["a"]).is_active
+    # Another board member may take the step at once.
+    _suspend(rf, w["b"], w["a"])
+    assert not _reload(w["a"]).is_active
+
+
+def test_the_cool_down_follows_a_lift_too_and_ends_after_7_days(rf, w):
+    event = _suspend(rf, w["a"], w["auditor"])
+    suspension.lift(event, actor=w["b"], request=_req(rf, w["b"]))
+    with pytest.raises(suspension.SuspensionError, match="less than 7 days ago"):
+        _suspend(rf, w["a"], w["auditor"])
+    # Only the same person and the same login.
+    _suspend(rf, w["a"], w["manager"])
+    # An emergency suspension by a that ended more than 7 days ago: no cool-down.
+    long_ago = timezone.now() - timedelta(days=9)
+    old = LoginStatusEvent.objects.create(
+        subject=w["c"],
+        kind=LoginEventKind.SUSPENDED,
+        reason="compromised",
+        emergency=True,
+        expires_at=long_ago + timedelta(hours=24),
+        by=w["a"],
+        switched_off=True,
+        at=long_ago,
+    )
+    LoginStatusEvent.objects.create(
+        subject=w["c"],
+        kind=LoginEventKind.AUTO_LIFTED,
+        refers_to=old,
+        at=long_ago + timedelta(days=1, minutes=59),
+    )
+    assert suspension._cool_down_until(w["a"], w["c"]) is None
+    _suspend(rf, w["a"], w["c"])
+    assert not _reload(w["c"]).is_active
+
+
+def test_a_homeowner_suspension_has_no_cool_down(rf, w):
+    event = _suspend(rf, w["a"], w["owner"])
+    suspension.lift(event, actor=w["a"], request=_req(rf, w["a"]))
+    _suspend(rf, w["a"], w["owner"])
+
+
+def test_the_page_shows_the_cool_down_refusal(client, rf, w):
+    event = _suspend(rf, w["a"], w["auditor"])
+    suspension.lift(event, actor=w["b"], request=_req(rf, w["b"]))
+    _fresh_client(client, w["a"])
+    response = client.post(
+        reverse("login_suspend_staff"),
+        {"who": w["auditor"].pk, "reason": "compromised"},
+        follow=True,
+    )
+    assert "less than 7 days ago" in response.content.decode()
+    assert _reload(w["auditor"]).is_active
+
+
+# --- A suspension carried over a demo reseed, suspender unknown (BUG-004) -------------------
+
+
+def _carried(subject, *, emergency=True, by=None):
+    User.objects.filter(pk=subject.pk).update(is_active=False)
+    return LoginStatusEvent.objects.create(
+        subject=subject,
+        kind=LoginEventKind.SUSPENDED,
+        reason="compromised",
+        note="Carried over from before the demo reset.",
+        emergency=emergency,
+        expires_at=timezone.now() + timedelta(hours=5) if emergency else None,
+        by=by,
+        suspender_unknown=by is None,
+        switched_off=True,
+    )
+
+
+def test_a_carried_suspension_with_an_unknown_suspender_needs_two_to_confirm(rf, w):
+    event = _carried(w["auditor"])
+    suspension.confirm(event, actor=w["b"], request=_req(rf, w["b"]))
+    state = suspension.state_of(w["auditor"])
+    assert state.waiting_confirmation and len(state.confirmations) == 1
+    first = AuditEvent.objects.get(action="login.suspension_confirmed")
+    assert first.metadata["first_of_two"] is True and first.actor_id == w["b"].pk
+    with pytest.raises(suspension.SuspensionError, match="confirmed it already"):
+        suspension.confirm(event, actor=w["b"], request=_req(rf, w["b"]))
+    # b is no longer asked; c is.
+    assert all(e.pk != event.pk for _s, e, _n in suspension.waiting_for(w["b"]))
+    assert ("confirm", event.pk) in {(s, e.pk) for s, e, _n in suspension.waiting_for(w["c"])}
+    # One confirmation is not enough: it still lifts by itself on time.
+    assert suspension.auto_lift_expired(now=timezone.now() + timedelta(hours=4)) == 0
+    suspension.confirm(event, actor=w["c"], request=_req(rf, w["c"]))
+    state = suspension.state_of(w["auditor"])
+    assert not state.waiting_confirmation and state.confirmation.by_id == w["c"].pk
+    assert suspension.auto_lift_expired(now=timezone.now() + timedelta(hours=6)) == 0
+    assert not _reload(w["auditor"]).is_active
+
+
+def test_one_confirmation_of_a_carried_suspension_still_lifts_by_itself(rf, w):
+    event = _carried(w["auditor"])
+    suspension.confirm(event, actor=w["b"], request=_req(rf, w["b"]))
+    assert suspension.auto_lift_expired(now=timezone.now() + timedelta(hours=6)) == 1
+    assert _reload(w["auditor"]).is_active
+
+
+def test_at_high_a_carried_suspension_with_an_unknown_suspender_needs_two_to_lift(rf, w):
+    security_level.set_initial("high")
+    event = _carried(w["auditor"])
+    row = suspension.lift(event, actor=w["b"], request=_req(rf, w["b"]))
+    assert row.kind == LoginEventKind.LIFT_AGREED
+    assert suspension.state_of(w["auditor"]).suspended and not _reload(w["auditor"]).is_active
+    assert AuditEvent.objects.get(action="login.suspension_lift_agreed").actor_id == w["b"].pk
+    with pytest.raises(suspension.SuspensionError, match="agreed to lift it already"):
+        suspension.lift(event, actor=w["b"], request=_req(rf, w["b"]))
+    row = suspension.lift(event, actor=w["c"], request=_req(rf, w["c"]))
+    assert row.kind == LoginEventKind.LIFTED and _reload(w["auditor"]).is_active
+
+
+def test_at_medium_one_board_member_lifts_a_carried_suspension(rf, w):
+    event = _carried(w["auditor"])
+    row = suspension.lift(event, actor=w["b"], request=_req(rf, w["b"]))
+    assert row.kind == LoginEventKind.LIFTED and _reload(w["auditor"]).is_active
+
+
+def test_a_carried_suspension_by_a_kept_suspender_stays_theirs(rf, w):
+    """The suspender carried over: they still can't confirm it alone."""
+    event = _carried(w["auditor"], by=w["a"])
+    assert not event.suspender_unknown
+    with pytest.raises(suspension.SuspensionError, match="second board member"):
+        suspension.confirm(event, actor=w["a"], request=_req(rf, w["a"]))
+    suspension.confirm(event, actor=w["b"], request=_req(rf, w["b"]))
+    assert not suspension.state_of(w["auditor"]).waiting_confirmation
+
+
+def test_in_setup_mode_one_board_member_confirms_a_carried_suspension_alone(rf, w):
+    from core.models import SoloApproval
+
+    setup_mode.start()
+    event = _carried(w["auditor"])
+    suspension.confirm(event, actor=w["b"], request=_req(rf, w["b"]))
+    assert not suspension.state_of(w["auditor"]).waiting_confirmation
+    assert SoloApproval.objects.filter(action=suspension.CONFIRM).count() == 1

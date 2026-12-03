@@ -485,6 +485,7 @@ _SPECS = [
         "subject_id",
         "suspension_id",
         "alone",
+        "first_of_two",
     ),
     _spec(
         "login.suspension_lifted",
@@ -493,6 +494,20 @@ _SPECS = [
         "subject_id",
         "suspension_id",
         "alone",
+        "switched_on",
+    ),
+    _spec(
+        "login.suspension_lift_agreed",
+        "One board member agreed to lift a carried-over suspension (a second lifts it)",
+        "event_id",
+        "subject_id",
+        "suspension_id",
+    ),
+    _spec(
+        "login.suspend_refused",
+        "An emergency suspension refused (the last approvers or the 7-day cool-down)",
+        "subject_id",
+        "why",
     ),
     _spec(
         "login.suspension_auto_lifted",
@@ -500,6 +515,7 @@ _SPECS = [
         "event_id",
         "subject_id",
         "suspension_id",
+        "switched_on",
     ),
     _spec(
         "login.removal_proposed",
@@ -1849,6 +1865,7 @@ _SPECS = [
         "waiting",
         "keys",
         "keys_skipped",
+        "keys_failed",
     ),
     _spec("config.import_refused", "Configuration import refused", "reason"),
     # Demo datasets and reseeding the POC (D53)

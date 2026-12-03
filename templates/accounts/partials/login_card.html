@@ -3,10 +3,11 @@
 {% if card.state.removed %}
   <p class="small"><span class="status tone-neutral">Removed</span> Switched off for good on {{ card.state.removed.at|date:"M j, Y" }}. Their record and history stay.</p>
 {% else %}
+  {% if card.switched_off %}<p class="small" data-testid="login-switched-off"><span class="status tone-neutral">Switched off</span> This login is switched off by other means, not by a suspension, so it can't be suspended or lifted here.</p>{% endif %}
   {% if card.state.suspended %}
     <p class="small">{% if card.state.waiting_confirmation %}<span class="status tone-danger">Emergency suspension</span>{% else %}<span class="status tone-warning">Suspended</span>{% endif %}
       Since {{ card.state.suspension.at|date:"M j, Y g:i A" }}, by {{ card.state.suspension.by.person.display_name|default:"a board member" }}: {{ card.state.suspension.get_reason_display }}.{% if card.state.suspension.note %} Note: {{ card.state.suspension.note }}{% endif %}</p>
-    {% if card.state.waiting_confirmation %}<p class="small muted">It lifts by itself on {{ card.state.lifts_at|date:"M j, g:i A" }} unless a second board member confirms it on <a href="{% url 'suspended_logins' %}">Suspended logins</a>.</p>{% endif %}
+    {% if card.state.waiting_confirmation %}<p class="small muted">It lifts by itself on {{ card.state.lifts_at|date:"M j, g:i A" }} unless {% if card.state.needs_two %}two board members confirm it (who suspended it isn't known: it was carried over from before the demo reset){% else %}a second board member confirms it{% endif %} on <a href="{% url 'suspended_logins' %}">Suspended logins</a>.</p>{% endif %}
     {% if card.can_lift %}{% if card.lift_refusal %}<p class="small muted">{{ card.lift_refusal }}</p>{% else %}
       <form method="post" action="{% url 'login_suspension_lift' card.state.suspension.pk %}" data-confirm="Lift this suspension? They can sign in again at once.">{% csrf_token %}<input type="hidden" name="from" value="person"><div class="form-actions"><button type="submit" class="secondary" data-testid="login-lift">Lift suspension</button></div></form>{% endif %}{% endif %}
   {% endif %}

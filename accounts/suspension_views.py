@@ -53,9 +53,10 @@ def _event(request, pk, kind) -> LoginStatusEvent:
     )
 
 
-def _run(request, back, fn, done: str):
+def _run(request, back, fn, done):
+    """``done``: the success message, or a function of the step's result."""
     try:
-        fn()
+        result = fn()
     except suspension.SuspensionFreshCheckNeeded as exc:
         from core import fresh_mfa
 
@@ -64,7 +65,7 @@ def _run(request, back, fn, done: str):
     except suspension.SuspensionError as exc:
         messages.error(request, str(exc))
         return redirect(back)
-    messages.success(request, done)
+    messages.success(request, done(result) if callable(done) else done)
     return redirect(back)
 
 
@@ -85,7 +86,7 @@ def suspended_logins(request):
         staff = [
             (u, name)
             for u, name in suspension.staff_logins()
-            if u.pk != request.user.pk and u.pk not in suspended_ids
+            if u.pk != request.user.pk and u.pk not in suspended_ids and u.is_active
         ]
     if policy.can(request.user, suspension.LIFT):
         for r in data["suspended"]:
@@ -161,7 +162,12 @@ def login_suspension_confirm(request, pk):
         request,
         reverse("suspended_logins"),
         lambda: suspension.confirm(event, actor=request.user, request=request),
-        "Confirmed. The suspension no longer lifts by itself.",
+        lambda row: (
+            "Confirmed. The suspension no longer lifts by itself."
+            if not suspension.state_of(row.subject).waiting_confirmation
+            else "Your confirmation is recorded. A second board member must confirm it too, or "
+            "it lifts by itself on time."
+        ),
     )
 
 
@@ -175,8 +181,16 @@ def login_suspension_lift(request, pk):
         request,
         _back(request, person),
         lambda: suspension.lift(event, actor=request.user, request=request),
-        "Lifted. They can sign in again.",
+        _lifted_words,
     )
+
+
+def _lifted_words(row) -> str:
+    if row.kind == LoginEventKind.LIFT_AGREED:
+        return "Your agreement is recorded. A second board member lifts it."
+    if not row.subject.is_active:
+        return "Lifted. The login stays switched off: it was switched off by other means."
+    return "Lifted. They can sign in again."
 
 
 @login_required
@@ -229,13 +243,18 @@ def person_card(viewer, person) -> dict | None:
     subject = person.user
     state = suspension.state_of(subject)
     refusal = suspension.party_refusal(viewer, subject)
+    # Switched off with no suspension (the server's break-glass lock):
+    # "Switched off", and never offered a suspension (BUG-001).
+    switched_off = suspension.switched_off_otherwise(subject, state)
     return {
         "state": state,
         "staff": suspension.is_staff_login(subject),
         "refusal": refusal,
+        "switched_off": switched_off,
         "can_suspend": not refusal
         and not state.removed
         and not state.suspended
+        and not switched_off
         and policy.can(viewer, suspension.SUSPEND),
         "can_lift": not refusal and state.suspended and policy.can(viewer, suspension.LIFT),
         "lift_refusal": suspension.lift_refusal(viewer, state.suspension, state)

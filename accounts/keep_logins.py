@@ -27,7 +27,10 @@ Kept: every login that no seed created, i.e. not linked to a demo person
   reset") that restores it: a suspension with its reason category and, for
   an emergency one nobody confirmed, its original automatic-lift time (the
   24-hour rule still runs, Lift is offered); a removal stays a removal.
-  Never lifted silently.
+  Never lifted silently. The suspender is kept when that login is kept
+  (so they still can't confirm or lift their own emergency suspension);
+  otherwise the row is marked "suspender unknown" and two board members
+  confirm it (BUG-004).
 
 Not kept: homes, board seats, offices, other roles, pending recoveries and
 assisted resets (they start again), and everything else; the dataset brings
@@ -232,7 +235,6 @@ def import_data(data: dict) -> tuple[int, int]:
                 )
                 _restore_hold(user, authenticator, a.get("hold"), set(ids))
             _restore_security_holds(user, row)
-            carried += _restore_login_status(user, row.get("login_status"))
             for e in row.get("email_addresses", []):
                 EmailAddress.objects.create(
                     user=user, email=e["email"], verified=e["verified"], primary=e["primary"]
@@ -256,6 +258,11 @@ def import_data(data: dict) -> tuple[int, int]:
                         request=None,
                     )
         kept = set(ids)
+        # After every kept login exists, so a suspender who is kept can be
+        # named on the carried row (BUG-004).
+        by_pk = {u.pk: u for u in User.objects.filter(pk__in=kept)}
+        for row in users:
+            carried += _restore_login_status(by_pk[row["id"]], row.get("login_status"), by_pk)
         tasks = 0
         for t in data.get("tasks") or []:
             if t.get("requested_by_id") not in kept:
@@ -432,12 +439,21 @@ def _login_status(user) -> dict | None:
             # a confirmation: still emergency, lifting at the same time.
             "emergency": state.waiting_confirmation,
             "expires_at": _iso(state.lifts_at),
+            # Who suspended it (matched to a kept login on import) and
+            # whether it switched the login off (BUG-001, BUG-004).
+            "by_id": None if state.suspension.suspender_unknown else state.suspension.by_id,
+            "switched_off": state.suspension.switched_off,
         }
     return None  # switched off by the break-glass lock: no event, as before
 
 
-def _restore_login_status(user, status) -> int:
-    """Write the one carried-over row (by the portal). Returns 1 or 0."""
+def _restore_login_status(user, status, kept_users=None) -> int:
+    """Write the one carried-over row (by the portal). Returns 1 or 0.
+
+    A suspension names its suspender when that login is kept (``by``); when
+    not, it is marked ``suspender_unknown``, so nobody kept counts as "not
+    the suspender" by default (two board members confirm it). It switches
+    the login back on when lifted only if the original switched it off."""
     from accounts.models import LoginEventKind, LoginReason, LoginStatusEvent
 
     if not isinstance(status, dict) or user.is_active:
@@ -456,6 +472,10 @@ def _restore_login_status(user, status) -> int:
         return 1
     expires_at = _dt(status.get("expires_at"))
     emergency = status.get("emergency") is True and expires_at is not None
+    by_id = status.get("by_id")
+    by = (kept_users or {}).get(by_id) if isinstance(by_id, int) else None
+    if by is not None and by.pk == user.pk:
+        by = None  # never oneself
     LoginStatusEvent.objects.create(
         subject=user,
         kind=LoginEventKind.SUSPENDED,
@@ -463,7 +483,10 @@ def _restore_login_status(user, status) -> int:
         note=CARRIED_NOTE,
         emergency=emergency,
         expires_at=expires_at if emergency else None,
-        by=None,
+        by=by,
+        suspender_unknown=by is None,
+        # A file without the flag never switches a login on when lifted.
+        switched_off=status.get("switched_off") is True,
     )
     return 1
 

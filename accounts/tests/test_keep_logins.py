@@ -7,11 +7,13 @@ from __future__ import annotations
 import copy
 import io
 import json
+import time
 
 import pytest
 from allauth.account.models import EmailAddress
 from allauth.mfa.models import Authenticator
 from django.core.management import CommandError, call_command
+from django.test import RequestFactory
 
 from accounts import keep_logins
 from accounts.models import User
@@ -65,6 +67,9 @@ def _moved(data: dict) -> dict:
             e["email"] = "moved." + e["email"]
         if user["person"]:
             user["person"]["display_name"] += " (kept)"
+        status = user.get("login_status") or {}
+        if isinstance(status.get("by_id"), int):
+            status["by_id"] += SHIFT
     for task in data["tasks"]:
         task["id"] += SHIFT
         task["requested_by_id"] += SHIFT
@@ -239,9 +244,10 @@ def test_a_suspended_login_keeps_its_suspension_across_a_reseed(world):
         note="board-only note",
         emergency=True,
         expires_at=lifts,
+        switched_off=True,
     )
     LoginStatusEvent.objects.create(
-        subject=owner, kind=LoginEventKind.SUSPENDED, reason=LoginReason.MISUSE
+        subject=owner, kind=LoginEventKind.SUSPENDED, reason=LoginReason.MISUSE, switched_off=True
     )
     _switch_off(admin)
     _switch_off(owner)
@@ -257,6 +263,8 @@ def test_a_suspended_login_keeps_its_suspension_across_a_reseed(world):
         rows = list(LoginStatusEvent.objects.filter(subject__in=[new_admin, new_owner]))
     assert len(rows) == 2
     assert all(r.by_id is None and r.note == keep_logins.CARRIED_NOTE for r in rows)
+    # Suspended by nobody kept: marked so two board members confirm it (BUG-004).
+    assert all(r.suspender_unknown and r.switched_off for r in rows)
     state = suspension.state_of(new_admin)
     assert state.suspended and state.waiting_confirmation
     assert state.lifts_at == lifts  # the original automatic-lift time
@@ -321,3 +329,84 @@ def test_an_active_login_never_gets_a_status_row(world):
     keep_logins.import_data(data)
     with system_access("t"):
         assert not LoginStatusEvent.objects.exists()
+
+
+def test_a_kept_suspender_is_carried_over_and_still_cannot_confirm_alone(world):
+    """BUG-004: the board member who made the emergency suspension is kept,
+    so the carried row names them and they still can't confirm it alone."""
+    import datetime
+
+    from django.utils import timezone
+
+    from accounts import suspension
+    from accounts.models import LoginEventKind, LoginReason, LoginStatusEvent
+
+    admin = world["admin"]
+    suspender = make_member(board=True, email="real.board@portal-test.invalid")
+    LoginStatusEvent.objects.create(
+        subject=admin,
+        kind=LoginEventKind.SUSPENDED,
+        reason=LoginReason.COMPROMISED,
+        emergency=True,
+        expires_at=timezone.now() + datetime.timedelta(hours=5),
+        by=suspender,
+        switched_off=True,
+    )
+    _switch_off(admin)
+    data = _moved(keep_logins.export_data())
+    status = next(u for u in data["users"] if u["id"] == admin.pk + SHIFT)["login_status"]
+    assert status["by_id"] == suspender.pk + SHIFT and status["switched_off"] is True
+    keep_logins.import_data(data)
+    new_admin = User.objects.get(pk=admin.pk + SHIFT)
+    new_suspender = User.objects.get(pk=suspender.pk + SHIFT)
+    carried = suspension.state_of(new_admin).suspension
+    assert carried.by_id == new_suspender.pk and not carried.suspender_unknown
+    # A board member again in the new data, they still can't confirm their
+    # own emergency suspension alone.
+    from community.models import SeatType
+    from community.tests.factories import days_ago
+
+    with system_access("t"):
+        person = Person.objects.get(user=new_suspender)
+    services.record_board_seat(
+        person=person, seat_type=SeatType.OWNER_ELECTED, term_start=days_ago(1), actor=SYSTEM
+    )
+    Authenticator.objects.get_or_create(user=new_suspender, type="totp", defaults={"data": {}})
+    request = RequestFactory().post("/")
+    request.user = new_suspender
+    request.session = {
+        "account_authentication_methods": [{"method": "mfa", "type": "totp", "at": time.time()}]
+    }
+    with pytest.raises(suspension.SuspensionError, match="second board member"):
+        suspension.confirm(carried, actor=new_suspender, request=request)
+
+
+def test_a_suspender_who_is_not_kept_is_unknown_and_a_missing_flag_never_switches_on(world):
+    import datetime
+
+    from django.utils import timezone
+
+    from accounts import suspension
+    from accounts.models import LoginEventKind, LoginReason, LoginStatusEvent
+
+    admin = world["admin"]
+    LoginStatusEvent.objects.create(
+        subject=admin,
+        kind=LoginEventKind.SUSPENDED,
+        reason=LoginReason.COMPROMISED,
+        emergency=True,
+        expires_at=timezone.now() + datetime.timedelta(hours=5),
+        by=world["demo"],  # a demo login: never kept
+        switched_off=True,
+    )
+    _switch_off(admin)
+    data = _moved(keep_logins.export_data())
+    status = next(u for u in data["users"] if u["id"] == admin.pk + SHIFT)["login_status"]
+    del status["switched_off"]  # an older or hand-edited file
+    keep_logins.import_data(data)
+    new_admin = User.objects.get(pk=admin.pk + SHIFT)
+    carried = suspension.state_of(new_admin).suspension
+    assert carried.by_id is None and carried.suspender_unknown and not carried.switched_off
+    later = timezone.now() + datetime.timedelta(hours=6)
+    suspension.auto_lift_expired(now=later)
+    assert not User.objects.get(pk=new_admin.pk).is_active

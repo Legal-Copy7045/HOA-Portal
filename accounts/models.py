@@ -604,6 +604,9 @@ class LoginEventKind(models.TextChoices):
     REMOVAL_APPROVED = "removal_approved", "Removed"
     REMOVAL_DECLINED = "removal_declined", "Removal declined"
     REMOVAL_LAPSED = "removal_lapsed", "Removal proposal lapsed (not approved within 7 days)"
+    # One board member's agreement to lift a carried-over suspension whose
+    # suspender is not known: a second board member lifts it (BUG-004).
+    LIFT_AGREED = "lift_agreed", "Lift agreed (a second board member lifts it)"
 
 
 class LoginReason(models.TextChoices):
@@ -644,6 +647,14 @@ class LoginStatusEvent(ScopedAppendOnlyModel):
     by = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     # Completed alone in initial setup mode (D112; also a SoloApproval row).
     alone = models.BooleanField(default=False)
+    # A suspension: whether it switched the login off. Lifting (by a person
+    # or the worker) switches on only a login this suspension switched off,
+    # never one that was already off (the break-glass lock, BUG-001).
+    switched_off = models.BooleanField(default=False)
+    # A suspension carried over a demo reseed whose suspender is not a kept
+    # login: nobody counts as "not the suspender", so confirming it (and, at
+    # the High level, lifting it) takes two board members (BUG-004).
+    suspender_unknown = models.BooleanField(default=False)
     at = models.DateTimeField(default=timezone.now)
 
     objects = ScopedAppendOnlyQuerySet.as_manager()
