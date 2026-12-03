@@ -312,12 +312,16 @@ def _detail_context(request, batch, **forms_):
             for c in line_checks:
                 c.status = disb.check_status(c)
             checks += [c for c in line_checks if c.status == "issued"]
+            status = disb.line_status(line, state)
+            # WD-BOARD-031 (0.68.0): a line whose only check was voided says so.
+            voided = status == "to_issue" and any(c.status == "voided" for c in line_checks)
             rows.append(
                 {
                     "line": line,
-                    "status": disb.line_status(line, state),
-                    "label": disb.LINE_LABELS[disb.line_status(line, state)],
+                    "status": status,
+                    "label": "New check to write" if voided else disb.LINE_LABELS[status],
                     "checks": line_checks,
+                    "voided": voided,
                 }
             )
         suggestions = disb.clearing_suggestions(checks)
@@ -411,7 +415,7 @@ def _next_step(user, batch, state, *, can_approve, own, rows, to_issue, left_for
             return {
                 "mine": True,
                 "anchor": "approval",
-                "text": f"Your decision: approve or decline below (needs {approvals}).",
+                "text": f"Approve or decline below (needs {approvals}).",
             }
         if batch.proposed_by_id == user.pk:
             who = "You proposed it, so"
@@ -432,10 +436,27 @@ def _next_step(user, batch, state, *, can_approve, own, rows, to_issue, left_for
     if "to_issue" in statuses:
         count = statuses.count("to_issue")
         if to_issue and can_issue:
+            # WD-BOARD-031 (0.68.0): a voided check is named with what replaces it.
+            voided = [
+                c.number
+                for r in to_issue
+                for c in r["checks"]
+                if getattr(c, "status", "") == "voided"
+            ]
+            if voided:
+                said = " and ".join(f"#{n}" for n in voided)
+                were = "was" if len(voided) == 1 else "were"
+                return {
+                    "mine": True,
+                    "anchor": "write-checks",
+                    "text": f"Check {said} {were} voided: write a new check"
+                    f"{'s' if len(to_issue) != 1 else ''} and record "
+                    f"{'its number' if len(to_issue) == 1 else 'their numbers'} below.",
+                }
             return {
                 "mine": True,
                 "anchor": "write-checks",
-                "text": f"Your step: write the {len(to_issue)} check"
+                "text": f"Write the {len(to_issue)} check"
                 f"{'s' if len(to_issue) != 1 else ''} and record their numbers below.",
             }
         if left_for_others and can_issue:
@@ -456,7 +477,7 @@ def _next_step(user, batch, state, *, can_approve, own, rows, to_issue, left_for
             return {
                 "mine": True,
                 "anchor": "homes",
-                "text": f"Your step: mark each of the {count} outstanding check"
+                "text": f"Mark each of the {count} outstanding check"
                 f"{'s' if count != 1 else ''} cleared when it shows on the bank statement "
                 "(or reconcile the statement under Accounting).",
             }
@@ -598,15 +619,18 @@ def disbursement_register(request, pk):
 def disbursement_checks_pdf(request, pk):
     policy.require(request.user, "disbursement.issue")
     batch = get_object_or_404(DisbursementBatch, pk=pk)
+    # WP-BOARD-016 (0.68.0): the page's one "Date on the checks" (the issue
+    # form's, posted by its Print button); a GET link still works.
+    params = request.POST if request.method == "POST" else request.GET
     try:
-        on = datetime.date.fromisoformat(request.GET.get("on") or "")
+        on = datetime.date.fromisoformat(params.get("issued_on") or params.get("on") or "")
     except ValueError:
         on = timezone.localdate()
     try:
         data = disb.checks_pdf(
             batch,
             on=on,
-            line_ids=request.GET.getlist("line") or None,
+            line_ids=params.getlist("line") or None,
             actor=request.user,
             request=request,
         )

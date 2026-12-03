@@ -277,7 +277,9 @@ def _vote_row(v: Vote, user) -> dict:
         "url": reverse("vote_detail", args=[v.pk]),
         "meta": " · ".join(meta),
         "state": v.status,
-        "label": v.get_status_display(),
+        "label": "Opens soon"
+        if v.status == VoteStatus.OPEN and v.opens_at and v.opens_at > timezone.now()
+        else v.get_status_display(),
         "bucket": "draft"
         if v.status == VoteStatus.DRAFT
         else ("open" if v.kind == VoteKind.FORMAL and v.status == VoteStatus.OPEN else "past"),
@@ -285,11 +287,57 @@ def _vote_row(v: Vote, user) -> dict:
     }
 
 
+ELECTION_LIST_LABELS = {
+    ElectionState.NOMINATIONS: "Open",
+    ElectionState.VOTING: "Open",
+    ElectionState.CLOSED: "Closed",
+    ElectionState.CERTIFIED: "Certified",
+}
+
+
+def _board_next(row: dict, target) -> str:
+    """WD-BOARD-021: the next board action for a row of Manage votes and
+    surveys ("" when nothing waits on the board)."""
+    state = row["state"]
+    if row["type"] == "votes":
+        if state == VoteStatus.DRAFT:
+            return "Next for the board: finish the draft and open it"
+        if state == VoteStatus.OPEN:
+            if target.closes_at and target.closes_at <= timezone.now():
+                return "Next for the board: close it and read the results"
+            return "Waiting for owners to vote"
+        return ""
+    if row["type"] == "elections":
+        return {
+            ElectionState.NOMINATIONS: "Waiting for nominations",
+            ElectionState.VOTING: "Waiting for owners to vote",
+            ElectionState.CLOSED: "Next for the board: certify the results",
+        }.get(state, "")
+    return {
+        "draft": "Next for the board: add the questions and open it",
+        "scheduled": "Opens by itself on its start date",
+        "open": "Waiting for answers",
+    }.get(state, "")
+
+
+def _with_board_columns(rows: list[dict]) -> list[dict]:
+    """Turnout so far and the next board action, for Manage votes and
+    surveys only (counts, never choices: window.turnout)."""
+    for r in rows:
+        target = r["target"]
+        r["next"] = _board_next(r, target)
+        if r["bucket"] != "draft" and r["state"] not in ("scheduled", ElectionState.NOMINATIONS):
+            r["turnout"] = window.turnout_line(window.turnout(target))
+    return rows
+
+
 def _election_row(e: Election, user) -> dict:
     can_vote = bool(election_services.lots_actor_may_vote_for(e, user))
     # Only ballots cast since this person owns the lot (R2-010).
     voted = bool(election_services.my_lots_participation(e, user)[0])
     meta = [f"Board election (binding) · {e.seats} seat{'s' if e.seats != 1 else ''}"]
+    if e.state == ElectionState.NOMINATIONS:
+        meta.append("taking nominations")
     if e.state == ElectionState.VOTING and e.voting_closes_at:
         if e.voting_opens_at and e.voting_opens_at > timezone.now():
             meta.append(f"opens {window.when(e.voting_opens_at)}")
@@ -310,7 +358,9 @@ def _election_row(e: Election, user) -> dict:
         "url": reverse("election_detail", args=[e.pk]),
         "meta": " · ".join(meta),
         "state": e.state,
-        "label": e.get_state_display(),
+        # WD-BOARD-021 (0.68.0): one status vocabulary on the list (Draft,
+        # Opens soon, Open, Closed, Certified); the stage names stay on the page.
+        "label": ELECTION_LIST_LABELS.get(e.state, e.get_state_display()),
         "bucket": "open"
         if e.state in (ElectionState.NOMINATIONS, ElectionState.VOTING)
         else "past",
@@ -372,19 +422,24 @@ def _short(value) -> str:
 def _rows(request, shown: dict[str, bool], manage: bool = True) -> list[dict]:
     user = request.user
     rows: list[dict] = []
+
+    def add(row, target):
+        row["target"] = target  # for the board's columns (_with_board_columns)
+        rows.append(row)
+
     if shown["votes"]:
         votes = Vote.objects.all()
         if not (manage and policy.can(user, "vote.manage")):
             votes = votes.exclude(status=VoteStatus.DRAFT)
-        rows += [_vote_row(v, user) for v in votes[:200]]
+        for v in votes[:200]:
+            add(_vote_row(v, user), v)
     if shown["elections"]:
-        rows += [_election_row(e, user) for e in Election.objects.all()[:100]]
+        for e in Election.objects.all()[:100]:
+            add(_election_row(e, user), e)
     if shown["surveys"]:
-        rows += [
-            _survey_row(s, user)
-            for s in surveys.visible_surveys(user)[:200]
-            if manage or s.phase != "draft"
-        ]
+        for s in surveys.visible_surveys(user)[:200]:
+            if manage or s.phase != "draft":
+                add(_survey_row(s, user), s)
     rows.sort(key=lambda r: r["when"], reverse=True)
     return rows
 
@@ -453,6 +508,8 @@ def render_voting(
     )
     want = {"open": "open", "past": "past", "drafts": "draft"}[bucket]
     rows = [r for r in all_rows if r["bucket"] == want]
+    if manage:
+        rows = _with_board_columns(rows)
     rows.sort(key=lambda r: (r["state"] not in ("open", "voting", "nominations"),))
     forms_ = forms_ or {}
     can_vote_manage = policy.can(user, "vote.manage") and not owner_view
@@ -498,7 +555,9 @@ def render_voting(
         "election_form": forms_.get("election")
         or (ElectionForm(user=user) if new["election"] else None),
         "survey_form": forms_.get("survey") or (_survey_form() if new["survey"] else None),
-        "proxy_meetings": _proxy_meetings(user),
+        # WP-BOARD-021 (0.68.0): giving a proxy is an owner's action: on
+        # Votes and surveys, never above the board's list.
+        "proxy_meetings": [] if manage else _proxy_meetings(user),
     }
     return render(request, "governance/voting.html", context, status=status)
 

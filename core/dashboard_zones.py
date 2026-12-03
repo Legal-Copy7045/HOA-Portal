@@ -1277,3 +1277,22 @@ def owner_tasks(user, *, request=None) -> list[dict]:
             }
         )
     return tasks
+
+
+def association_health(user) -> dict | None:
+    """WD-BOARD-009 (0.68.0): conditions of the association, not tasks: shown
+    once on the board dashboard's "Association health" card, never counted
+    in My items. Today: actions fewer than two people with two-step sign-in
+    can take (decision D4), for those who manage the rules (as My items'
+    coverage note was). ``None`` when there is nothing to say."""
+    from core import policy
+
+    if not policy.can(user, "community.manage_rules"):
+        return None
+    thin = policy.thinly_covered_actions()
+    if not thin:
+        return None
+    return {
+        "thin": thin,
+        "can_invite": policy.can(user, "person.manage"),
+    }

@@ -178,6 +178,40 @@ class RenewalDecision(AppendOnlyModel):
         return f"renewal decision #{self.pk}"
 
 
+class SetAsideAction(models.TextChoices):
+    HANDLED = "handled", "Handled"
+    SNOOZE = "snooze", "Snoozed"
+
+
+class RenewalSetAside(AppendOnlyModel):
+    """WD-BOARD-001 (0.68.0): a renewal item marked handled (dealt with
+    outside the portal) or snoozed until a date, so it stops filling My items.
+    One row per action; the latest for an item and deadline counts. Who and
+    when are kept; the reason is the person's note."""
+
+    kind = models.CharField(max_length=10)  # policy, vendor, contract
+    object_id = models.PositiveBigIntegerField()
+    deadline = models.DateField()
+    action = models.CharField(max_length=8, choices=SetAsideAction.choices)
+    until = models.DateField(null=True, blank=True)  # snooze only
+    note = models.CharField(max_length=300, blank=True)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(models.Q(action="snooze") & models.Q(until__isnull=False))
+                | (models.Q(action="handled") & models.Q(until__isnull=True)),
+                name="renewal_set_aside_until_for_snooze",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"renewal set aside #{self.pk}"
+
+
 class RenewalReminder(AppendOnlyModel):
     """One reminder email sent to the board (ids and dates only)."""
 

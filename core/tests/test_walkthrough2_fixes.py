@@ -353,7 +353,7 @@ def test_every_table_stacks_on_phones_or_opts_out_with_a_reason():
 def test_access_review_and_disbursements_label_their_cells(client, w):
     client.force_login(w["board"])
     html = client.get(reverse("access_review")).content.decode()
-    assert '<table class="stack-sm">' in html and 'data-label="Flags"' in html
+    assert '<table class="stack-sm access-table"' in html and 'data-label="Needs action"' in html
 
 
 # --- WT-027: Community settings on phones -----------------------------------------------------

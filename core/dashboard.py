@@ -334,6 +334,11 @@ def build(user, request=None) -> dict:
     # Overdue first, then legal deadlines, then dated items (WT-023): a
     # shortened list never leaves out a records request with a legal due date.
     items = sorted(items, key=my_items.priority)
+    # WD-BOARD-009: the Association health card, read while My items' reads of
+    # who may act are still remembered for this page (no second read).
+    from core.dashboard_zones import association_health
+
+    data["health"] = association_health(user)
     # Getting started (D73): the card replaces its own My items entry here.
     from community import checklist
 

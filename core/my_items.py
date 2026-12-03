@@ -308,7 +308,7 @@ def items_for(user) -> list[Item]:
             Invoice.objects.filter(state="pending_approval")
             .exclude(entered_by=user)
             .exclude(pk__in=done)
-            .select_related("vendor")
+            .select_related("vendor", "entered_by")
         ):
             # 0.55: an invoice without its file, or over budget, contract or
             # estimate, is approved from its page (with a note), not in a batch.
@@ -321,6 +321,15 @@ def items_for(user) -> list[Item]:
                 else "Needs your approval: no invoice file yet"
                 if not check["has_file"]
                 else "Needs your approval: " + check["warnings"][0]
+            )
+            # WD-BOARD-008 (0.68.0): the facts to decide on, in the row: the
+            # amount and who entered it (the due date is the item's own).
+            from core.money import format_cents
+            from core.people import display_name
+
+            asked = display_name(inv.entered_by) if inv.entered_by_id else ""
+            detail += f" · {format_cents(inv.amount_cents)}" + (
+                f" · entered by {asked}" if asked else ""
             )
             out.append(
                 Item(
@@ -1145,21 +1154,9 @@ def items_for(user) -> list[Item]:
                     "warning",
                 )
             )
-        thin = policy.thinly_covered_actions()
-        if thin:
-            out.append(
-                Item(
-                    "Setup",
-                    "Some board steps need a second person",
-                    f"{len(thin)} action{'' if len(thin) == 1 else 's'} need a second board"
-                    " member who signs in with a passkey or authenticator app.",
-                    reverse("my_items") + "#coverage",
-                    "warning",
-                    nav="my_items",
-                    action_label="Add a second approver",
-                    action_url=reverse("people"),
-                )
-            )
+        # WD-BOARD-009 (0.68.0): "fewer than two people can act" is a
+        # condition, not a task: the board dashboard's Association health card
+        # (core.dashboard_zones.association_health), never an item here.
     # ARC coverage (backlog, 0.47.0 simulation): an open request that fewer
     # reviewers not recused may decide than decisions are required (the
     # applicant is a reviewer, the others are neighbors): the board, who

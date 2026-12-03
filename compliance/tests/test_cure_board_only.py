@@ -55,7 +55,8 @@ def test_board_marks_cured_after_a_hearing(client, w):
     services.VIOLATION.apply(w["v"], "schedule_hearing", note="June 3", actor=w["board"])
     client.force_login(w["board"])
     page = client.get(reverse("violation_detail", args=[w["v"].pk])).content.decode()
-    assert "Mark cured (board)" in page
+    # 0.68.0 (WD-BOARD-019): one shared note; the step is its own button.
+    assert 'data-testid="wf-step-mark_cured"' in page and ">Mark cured" in page
     client.post(reverse("violation_action", args=[w["v"].pk, "mark_cured"]))
     assert _state(w["v"]) == "cured"
     # Closing the cured record stays a data-entry step the manager may take.

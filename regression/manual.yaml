@@ -1100,3 +1100,11 @@
   check: "Demo tenant (desktop and a 390 px phone): the menu header reads '<short name> portal' with 'Tenant' under it; the dashboard says 'Tenant at <address>' and an open survey's button is 'Answer survey'; Getting started's last step names three places without My account; My profile has no owner directory, statement email, official notices or finance words. Demo owner: a formal vote's blue box reads as one sentence (homes that must vote, what passes), the proxy is explained once, a one-seat ballot says 'Choose one person'. Demo board member: Finance overview headings carry (receivables)/(payables) and each card a 'When ...' line that reads well; the menu says 'Owner questions and problems' and the page heading matches; a meeting page's Send notice, Open agenda and Build packet sit at the top and Send notice reaches the notice step on a phone (the Board actions panel opens); the packet builder's search narrows the list and the agenda's documents start ticked."
   steps: "Local demo or POC with fictional data; demo personas tenant, owner and board member; reset the demo data first so the seed wording ('Happy to serve (demo).') shows."
   last: "not done yet"
+- key: workflow step confirmations ask before posting
+  check: "On a violation, request and collection case, pressing a step that closes or refuses something (Withdraw the notice, Close, Void) shows its confirmation before anything is saved, and Cancel leaves the page as it was (0.68.0: one shared note, the question is on each button)."
+  steps: "Open a violation as a board member; type a note; press Withdraw the notice; cancel the dialog; check nothing changed; press again and confirm."
+  last: "not done yet"
+- key: decisions submit bar stays in view
+  check: "On Decisions waiting for you with many rows, the Submit my decisions bar stays at the bottom of the screen while scrolling, on a desktop and on a phone above the tab bar (0.68.0)."
+  steps: "Sign in as a board member with several waiting decisions; scroll the page on a desktop browser and on a phone."
+  last: "not done yet"

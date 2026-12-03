@@ -4,7 +4,7 @@
 {% block content %}
   <div class="crumbs"><a href="{% url 'my_items' %}">My items</a> / Decisions waiting for you</div>
   <div class="page-head"><div><h1>Decisions waiting for you</h1>
-    <p class="muted">Everything waiting for your decision, by kind: written consents, second approvals (board seats, sysadmin nominations, sign-in resets), changes waiting for a second board member, key changes and the approvals of invoices, disbursements, reimbursements, payment plans, vendors and capital projects. For each one you can decide here, choose Approve, Object or Decline (with your reason where it takes one) or Skip, then submit: each choice is recorded as its own decision.{% if any_sensitive %} Granting sysadmin or a board seat and lowering a security setting ask you to confirm it's you with your {{ confirm_with }} first.{% endif %} Nothing is approved unless you choose it.</p></div></div>
+    <p class="muted" data-testid="decisions-intro">Choose what to do with each one, then press <strong>Submit my decisions</strong>. Nothing is saved until you press it, and Skip leaves an item waiting.{% if any_sensitive %} Granting sysadmin or a board seat and lowering a security setting ask you to confirm it's you with your {{ confirm_with }}.{% endif %}</p></div></div>
   {% if filter_key %}<p class="small" data-testid="decisions-filter">Showing: <strong>{{ filter_label }}</strong> · <a href="{% url 'decisions' %}">Show all {{ total }} decision{{ total|pluralize }} waiting for you</a></p>{% endif %}
   {% if pending is not None %}<section class="card" id="review" data-testid="batch-review"><h2>Check your decisions</h2>
     <p data-testid="batch-summary"><strong>{{ summary.text }}</strong></p>
@@ -20,25 +20,29 @@
   </section>{% endif %}
   {% if rows or others %}<form method="post" action="{{ here }}" class="stack" data-testid="batch-form">{% csrf_token %}<input type="hidden" name="action" value="review">
     {% if rows %}<h2 class="section-head">Written consents (board agenda)</h2>{% endif %}
-    {% for r in rows %}<details class="card collapsible"><summary><h2>{{ r.item.title }}</h2><span class="small muted">closes {{ r.decision.closes_at|date:"M j, Y g:i A" }} · {{ r.tally.approvals }} approved, {{ r.tally.objections }} objected</span></summary>
-      <div class="prose small">{{ r.decision.text|linebreaks }}</div>
-      {% if r.documents %}<ul class="list small">{% for d in r.documents %}<li><a href="{% url 'document_detail' d.pk %}">{% icon "file" %} {{ d.title }}</a></li>{% endfor %}</ul>{% endif %}
-      <p><a class="small" href="{% url 'agenda_item' r.item.pk %}">Open the item</a></p>
-      <fieldset><legend class="field-label">Your decision</legend>
+    {% for r in rows %}<section class="card decision-row" data-testid="batch-consent"><div class="decision-facts"><h3>{{ r.item.title }}</h3>
+      <p class="small muted">Closes {{ r.decision.closes_at|date:"M j, Y g:i A" }} · {{ r.tally.approvals }} approved, {{ r.tally.objections }} objected · <a href="{% url 'agenda_item' r.item.pk %}">Open the item</a></p></div>
+      <details><summary class="small">Read the text{% if r.documents %} and {{ r.documents|length }} document{{ r.documents|length|pluralize }}{% endif %}</summary>
+        <div class="prose small">{{ r.decision.text|linebreaks }}</div>
+        {% if r.documents %}<ul class="list small">{% for d in r.documents %}<li><a href="{% url 'document_detail' d.pk %}">{% icon "file" %} {{ d.title }}</a></li>{% endfor %}</ul>{% endif %}</details>
+      <fieldset class="decision-choice"><legend class="sr-only">Your decision on {{ r.item.title }}</legend>
         <label class="choice"><input type="radio" name="choice_{{ r.decision.pk }}" value="skip" checked> Skip for now</label>
         <label class="choice"><input type="radio" name="choice_{{ r.decision.pk }}" value="approve"> Approve</label>
         <label class="choice"><input type="radio" name="choice_{{ r.decision.pk }}" value="object"> Object</label>
-        <label for="note-{{ r.decision.pk }}" class="small">Reason for an objection (board only)</label><textarea id="note-{{ r.decision.pk }}" name="note_{{ r.decision.pk }}" rows="2"></textarea>
-      </fieldset></details>{% endfor %}
-    {% for o in others %}{% ifchanged o.label %}<h2 class="section-head">{{ o.label }}</h2>{% endifchanged %}<details class="card collapsible" data-testid="batch-other"><summary><h3>{{ o.title }}</h3><span class="small muted">{{ o.detail }}{% if o.sensitive %} · asks you to confirm it's you{% endif %}</span></summary>
-      {% if o.url %}<p><a class="small" href="{{ o.url }}">Open it to read it first</a></p>{% endif %}
-      <fieldset><legend class="field-label">Your decision</legend>
+      </fieldset>
+      <div class="decision-note"><label for="note-{{ r.decision.pk }}" class="small">Reason for an objection (board only)</label><input id="note-{{ r.decision.pk }}" name="note_{{ r.decision.pk }}" maxlength="500"></div>
+    </section>{% endfor %}
+    {% for o in others %}{% ifchanged o.label %}<h2 class="section-head">{{ o.label }}</h2>{% endifchanged %}<section class="card decision-row" data-testid="batch-other">
+      <div class="decision-facts"><h3>{{ o.title }}</h3>
+        <p class="small" data-testid="decision-facts">{{ o.detail }}{% if o.due %} · <span class="{% if o.overdue %}tone-danger{% endif %}" data-testid="decision-due">{% if o.overdue %}Overdue: was due {% else %}Due {% endif %}{{ o.due|date:"M j" }}</span>{% endif %}{% if o.sensitive %} · asks you to confirm it's you{% endif %}{% if o.url %} · <a href="{{ o.url }}">Open it</a>{% endif %}</p></div>
+      <fieldset class="decision-choice"><legend class="sr-only">Your decision on {{ o.title }}</legend>
         <label class="choice"><input type="radio" name="choice_{{ o.key }}" value="skip" checked> Skip for now</label>
         <label class="choice"><input type="radio" name="choice_{{ o.key }}" value="approve"> {% if o.kind == "delayed_agree" or o.kind == "delayed_agree_sensitive" %}Agree{% else %}Approve{% endif %}</label>
-        {% if o.can_object %}<label class="choice"><input type="radio" name="choice_{{ o.key }}" value="object"> {{ o.object_word }}</label>
-        <label for="note-{{ o.key }}" class="small">{% if o.needs_reason %}Reason (needed to {{ o.object_word|lower }}; a note with an approval is optional){% else %}Note (optional){% endif %}</label><textarea id="note-{{ o.key }}" name="note_{{ o.key }}" rows="2"></textarea>{% endif %}
-      </fieldset></details>{% endfor %}
-    <div class="form-actions"><button type="submit">Submit my decisions</button></div></form>
+        {% if o.can_object %}<label class="choice"><input type="radio" name="choice_{{ o.key }}" value="object"> {{ o.object_word }}</label>{% endif %}
+      </fieldset>
+      {% if o.can_object %}<div class="decision-note"><label for="note-{{ o.key }}" class="small">{% if o.needs_reason %}Reason (needed to {{ o.object_word|lower }}; optional with an approval){% else %}Note (optional){% endif %}</label><input id="note-{{ o.key }}" name="note_{{ o.key }}" maxlength="500"></div>{% endif %}
+    </section>{% endfor %}
+    <div class="save-bar" data-testid="decisions-submit-bar"><button type="submit">Submit my decisions</button><span class="small muted">Nothing is saved until you press Submit.</span></div></form>
   {% elif not single %}<p class="muted" data-testid="decisions-none">No decisions are waiting for you.</p>{% endif %}
   {% if recused %}<section class="card" data-testid="decisions-recused"><h2>Recused</h2>
     <p class="small muted">Your own matters: another board member decides these. They are not counted as waiting for you.</p>

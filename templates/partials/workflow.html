@@ -1,27 +1,27 @@
 {% load portal %}{# Expects: actions (Transitions), history (WorkflowEvents), action_url_name, obj. Optional: blocked_steps [(Transition, reason)] shown disabled with the reason; own_matter / own_note (D65): the viewer's own matter, staff steps disabled under one note. #}
 {% if actions or blocked_steps %}
-<section class="card">
-  <h2>Next steps</h2>
+<section class="card" data-testid="next-steps" aria-labelledby="wf-steps-h">
+  <h2 id="wf-steps-h">What do you want to do?</h2>
   {% if own_matter and blocked_steps %}<p class="board-note" id="own-home-note" data-testid="own-home-note">{{ own_note }}</p>{% endif %}
-  <div class="wf-actions">
-    {% for t in actions %}
-      {% step_confirm t as confirm_text %}
-      <form method="post" action="{% url action_url_name obj.pk t.action %}" class="wf-action"{% if confirm_text %} data-confirm="{{ confirm_text }}"{% endif %}>
-        {% csrf_token %}
-        <label for="wf-note-{{ t.action }}" class="wf-label">Note for &ldquo;{{ t.label }}&rdquo;{% if t.note_required %}<span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span>{% else %} <span class="muted">(optional)</span>{% endif %}</label>
-        <div class="wf-row">
-          <input id="wf-note-{{ t.action }}" name="note"{% if t.note_required %} required{% endif %}>
-          <button type="submit" class="{% if t.action|is_danger %}danger{% elif not forloop.first %}secondary{% endif %}">{% step_button t %}</button>
-        </div>
-      </form>
-    {% endfor %}
+  {% if actions %}{# WD-BOARD-019 (0.68.0): one note for the step chosen; each button says what it sends. #}
+  <form method="post" class="wf-steps" data-shared-note>{% csrf_token %}
+    <div class="field"><label for="wf-note" class="wf-label">Note{% with needed=actions|steps_needing_note %}{% if needed %} <span class="muted">(needed for {{ needed|join:", " }}; optional otherwise)</span>{% else %} <span class="muted">(optional)</span>{% endif %}{% endwith %}</label>
+      <textarea id="wf-note" name="note" rows="2" aria-describedby="wf-note-help"></textarea>
+      <p class="help" id="wf-note-help">Saved with the step you choose, in the history below.</p></div>
+    <ul class="wf-actions wf-choices">
+      {% for t in actions %}{% step_confirm t as confirm_text %}{% step_effect t as effect %}<li class="wf-action" data-testid="wf-step-{{ t.action }}"><button type="submit" formaction="{% url action_url_name obj.pk t.action %}" class="{% if t.action|is_danger %}danger{% elif not forloop.first %}secondary{% endif %}"{% if confirm_text %} data-confirm="{{ confirm_text }}"{% endif %}{% if effect %} aria-describedby="wf-effect-{{ t.action }}"{% endif %}>{% step_button t %}</button>{% if effect %}<span class="small muted" id="wf-effect-{{ t.action }}">{{ effect }}</span>{% endif %}</li>{% endfor %}
+    </ul>
+  </form>
+  {% endif %}
+  {% if blocked_steps %}<div class="wf-actions">
     {% for t, reason in blocked_steps %}
       {% if own_matter and reason|is_own_matter %}<div class="wf-action is-blocked"><button type="button" class="secondary" disabled aria-describedby="own-home-note">{{ t.label }}</button></div>
       {% else %}<div class="wf-action is-blocked"><button type="button" class="secondary" disabled aria-describedby="blocked-{{ t.action }}">{{ t.label }}</button><p class="help" id="blocked-{{ t.action }}">{{ reason }}</p></div>{% endif %}
     {% endfor %}
-  </div>
+  </div>{% endif %}
 </section>
 {% endif %}
+{% if not no_history %}
 <section class="card">
   <h2>History</h2>
   {% if history %}
@@ -34,3 +34,4 @@
     </ol>
   {% else %}<p class="muted">No steps yet.</p>{% endif %}
 </section>
+{% endif %}

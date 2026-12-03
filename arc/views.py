@@ -372,6 +372,14 @@ def arc_detail(request, pk):
         if stage and staff_view
         else None
     )
+    if vote_tally is not None:
+        # WD-BOARD-010 (0.68.0): the decision panel's "votes so far": the
+        # largest group of matching votes, and this person's own vote.
+        votes = vote_tally["votes"]
+        vote_tally["best"] = max(
+            (sum(1 for o in votes if services.votes_match(o, v)) for v in votes), default=0
+        )
+        vote_tally["mine"] = next((v for v in votes if v.voter_id == user.pk), None)
     can_decide = req.state == ArcState.IN_REVIEW and user.pk in eligible
     can_decide_permit = (
         req.state == ArcState.PERMIT_REVIEW
@@ -399,6 +407,7 @@ def arc_detail(request, pk):
         and not (checklist and t.action in CHECKLIST_ACTIONS)
     ]
     roles = policy.roles_for(user)
+    deliberation = services.deliberation(req, user)
     return render(
         request,
         "arc/detail.html",
@@ -418,7 +427,8 @@ def arc_detail(request, pk):
             "files": files,
             "revisions": req.revisions.all(),
             "can_attach": can_attach,
-            "deliberation": services.deliberation(req, user),
+            "deliberation": deliberation,
+            "my_position": next((v for v in deliberation or () if v.reviewer_id == user.pk), None),
             "recused": services.is_recused(user, req) and policy.can(user, "arc.view_all"),
             "can_decide": can_decide,
             "vote_tally": vote_tally,

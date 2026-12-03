@@ -23,21 +23,22 @@
 
 
   <div data-swap-region id="results" class="swap-anchor">
-  <nav class="filters" aria-label="Open, drafts or past" data-swap>
+  {# WP-BOARD-021 (0.68.0): one filter row: when, then which kind. #}
+  <nav class="filters" aria-label="Filter the list" data-swap>
     <a href="?{% if kind %}type={{ kind }}{% endif %}#results"{% if bucket == "open" %} aria-current="true"{% endif %}>Open{% if open_count %} <span class="badge">{{ open_count }}</span>{% endif %}</a>
     {% if can_draft %}<a href="?status=drafts{% if kind %}&amp;type={{ kind }}{% endif %}#results"{% if bucket == "drafts" %} aria-current="true"{% endif %}>Drafts{% if draft_count %} <span class="badge">{{ draft_count }}</span>{% endif %}</a>{% endif %}
     <a href="?status=past{% if kind %}&amp;type={{ kind }}{% endif %}#results"{% if past %} aria-current="true"{% endif %}>Past</a>
+    {% if type_links|length > 1 %}<span class="filter-sep" aria-hidden="true">|</span>
+    <a href="?{{ status_q }}#results"{% if not kind %} aria-current="true"{% endif %}>All kinds</a>
+    {% for key, label in type_links %}<a href="?type={{ key }}{% if status_q %}&amp;{{ status_q }}{% endif %}#results"{% if kind == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}{% endif %}
   </nav>
   {% if bucket == "open" and waiting_count %}<p class="small" data-testid="voting-waiting">{{ waiting_count }} of the open ones {{ waiting_count|pluralize:"is,are" }} waiting for you: they say &ldquo;Waiting for your ballot&rdquo; or &ldquo;Waiting for your answer&rdquo;.</p>{% endif %}
-  {% if type_links|length > 1 %}<nav class="filters" aria-label="Type" data-swap>
-    <a href="?{{ status_q }}#results"{% if not kind %} aria-current="true"{% endif %}>All</a>
-    {% for key, label in type_links %}<a href="?type={{ key }}{% if status_q %}&amp;{{ status_q }}{% endif %}#results"{% if kind == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
-  </nav>{% endif %}
 
   <section class="card">
     {% if rows %}<ul class="list">{% for r in rows %}
       <li class="row-link"><div class="todo-icon">{% icon r.icon %}</div>
-        <div class="grow"><a class="title row-main" href="{{ r.url }}">{{ r.title }}</a><div class="small muted">{{ r.meta }}</div></div>
+        <div class="grow"><a class="title row-main" href="{{ r.url }}">{{ r.title }}</a><div class="small muted">{{ r.meta }}</div>
+          {% if manage %}{% if r.turnout or r.next %}<div class="small" data-testid="manage-row-board">{% if r.turnout %}<span data-testid="manage-turnout">{{ r.turnout }}</span>{% endif %}{% if r.turnout and r.next %} · {% endif %}{% if r.next %}<strong data-testid="manage-next">{{ r.next }}</strong>{% endif %}</div>{% endif %}{% endif %}</div>
         {% status r.state r.label %}</li>
     {% endfor %}</ul>
     {% elif past %}{% include "partials/empty.html" with icon="vote" title="Nothing past yet" %}

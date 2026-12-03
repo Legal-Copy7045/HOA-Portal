@@ -764,6 +764,7 @@ PROTECTED = {
     "renewal_vendor": ("GET", "vendor"),
     "renewal_contract": ("GET", "contract"),
     "renewal_contract_decide": ("POST", "contract"),
+    "renewal_set_aside": ("POST", None),
     "records_retention": ("GET", None),
     "records_disposal_propose": ("POST", None),
     "records_disposal_decide": ("POST", None),

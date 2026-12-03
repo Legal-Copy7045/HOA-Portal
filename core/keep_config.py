@@ -210,7 +210,7 @@ _RESET = {
     "documents": """
         Folder Document DocumentVersion VersionScan Attachment AttachmentScan SignatureEnvelope
         SignerSlot SignatureEvent SignedDocument StandingAcknowledgement InsurancePolicy
-        VendorCertificate ContractTerms RenewalDecision RenewalReminder LegalHold
+        VendorCertificate ContractTerms RenewalDecision RenewalReminder RenewalSetAside LegalHold
         LegalHoldRelease DisposalRequest DisposalRequestItem DisposalDecision DocumentDisposal
         RetentionScan DisposalCertificate
     """,

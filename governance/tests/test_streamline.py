@@ -601,3 +601,54 @@ def test_existing_meetings_get_their_calendar_event_once(w):
     assert linked["Old board meeting"] is not None
     for title in ("Executive session", "Canceled meeting", "Last year's meeting"):
         assert linked[title] is None, title
+
+
+# --- WD-BOARD-021 / WP-BOARD-021 (0.68.0): Manage votes lists first ---------------------------
+
+
+def test_manage_votes_lists_first_with_turnout_and_the_next_board_action(client, w):
+    from community import services as community
+
+    community.set_rule(
+        key="vote.quorum_percent", value="10", citation="Bylaws §2", actor=w["board"]
+    )
+    community.set_rule(key="vote.pass_percent", value="51", citation="Bylaws §2", actor=w["board"])
+    vote = _formal(w, title="Repave the loop")
+    gov.open_vote(vote, actor=w["board"], **window_kw())
+    _formal(w, title="Draft rules")
+    _meeting(w)  # an owners' meeting: a proxy can be given for it
+    client.force_login(w["board"])
+    html = _page(client, reverse("voting_manage"))
+    assert "Give a proxy" not in html  # an owner's action, not above the board's list
+    row = html.split("Repave the loop")[1].split("</li>")[0]
+    assert 'data-testid="manage-turnout"' in row and "have voted" in row
+    assert "Waiting for owners to vote" in row
+    drafts = _page(client, reverse("voting_manage") + "?status=drafts")
+    assert "Next for the board: finish the draft and open it" in drafts
+    # One filter row: the kinds sit in the same row as Open / Drafts / Past.
+    assert html.count('<nav class="filters"') == 1
+
+
+def test_owner_voting_page_keeps_the_proxy_and_shows_no_board_columns(client, w):
+    from community import services as community
+
+    community.set_rule(
+        key="vote.quorum_percent", value="10", citation="Bylaws §2", actor=w["board"]
+    )
+    community.set_rule(key="vote.pass_percent", value="51", citation="Bylaws §2", actor=w["board"])
+    vote = _formal(w, title="Repave the loop")
+    gov.open_vote(vote, actor=w["board"], **window_kw())
+    _meeting(w)
+    client.force_login(w["owner"])
+    html = _page(client, reverse("voting"))
+    assert "Give a proxy" in html
+    assert 'data-testid="manage-turnout"' not in html and "Next for the board" not in html
+    assert client.get(reverse("voting_manage")).status_code == 403
+
+
+def test_one_status_word_for_open_elections(w):
+    from governance.voting_views import _election_row
+
+    election = elections.create_election(title="2027 election", seats=2, actor=w["board"])
+    row = _election_row(election, w["board"])
+    assert row["label"] == "Open" and "taking nominations" in row["meta"]

@@ -4,11 +4,7 @@
 {% block content %}
   <div class="page-head"><div><h1>My items</h1><p class="subtitle">Everything that needs you, overdue first. Each item opens the page where you take the step.</p></div>
     {% quick_actions %}</div>
-  {% if thin %}
-    <div class="alert warning" id="coverage">{% icon "alert" %}<div><strong>{{ thin|length }} action{{ thin|length|pluralize }} can be done by fewer than two people with two-step sign-in.</strong>
-      Every action should be possible for at least two people, so nothing stalls if someone is away. {% if user|can:"person.manage" %}Invite another board member from their page under <a href="{% url 'people' %}">People</a>.{% else %}Ask the board to invite another board member.{% endif %}
-      <details class="coverage"><summary>Show which</summary><ul class="small">{% for action, n in thin.items %}<li>{{ action|humanize_action }} <span class="muted">({{ n }})</span></li>{% endfor %}</ul></details></div></div>
-  {% endif %}
+  {# WD-BOARD-009 (0.68.0): "fewer than two people can act" is on the board dashboard's Association health card, not here. #}
   {# One line of jump links instead of a tile per group (WT-011). #}
   {# Ordered by part for someone with a home and board work (WT-003). #}
   {# D100: overdue only, as a filter on the same page. #}
