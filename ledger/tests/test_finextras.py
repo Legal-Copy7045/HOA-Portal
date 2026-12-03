@@ -310,7 +310,7 @@ def test_a_loan_needs_a_second_board_member_and_the_manager_never_decides(w):
     _no_names(event, w["board"], w["board2"])
     from core.security_level import ALWAYS_TWO
 
-    assert any("ledger.interfund" in text for text in ALWAYS_TWO)
+    assert any("A loan between funds" in text for text in ALWAYS_TWO)
 
 
 def test_withdrawn_and_refused_loans_stay_on_record(w):

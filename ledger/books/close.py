@@ -623,8 +623,8 @@ def _late_fee_check(key: str) -> Check:
         check.items.append(
             Item(
                 f"lot:{row['lot'].pk}",
-                f"{row['lot'].label}: no late fee",
-                f"{format_cents(row['balance_cents'])} of the month still open",
+                row["lot"].label,
+                f"{format_cents(row['balance_cents'])} of the month still unpaid",
                 amount_cents=rule("late_fee.cents"),
                 obj=row["lot"],
             )

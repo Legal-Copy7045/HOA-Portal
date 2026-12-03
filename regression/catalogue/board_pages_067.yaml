@@ -1,0 +1,23 @@
+# Board and system pages that said the wrong thing (0.67.0 walkthrough fixes: WD-BOARD-004/012/022/026,
+# WP-BOARD-008/009/010/018). `match` runs over "<stage>:<check>".
+- feature: "Month and year close before the books are set up: one 'Set up the books first' banner with the steps and its button, no 'Not checked yet' line and no exception count; the checks that read the books are not listed"
+  since: "0.67.0"
+  match: ["^unit:ledger/tests/test_finance_quickfix.py::test_checks_read_not_started_until_the_books_are_set_up"]
+- feature: "Month close late fees: one summary line, rows read 'Late fee due: $X', the Waive forms folded behind one Review late fees control, posting explained before the Post all button, and the manager told it is a board decision (no buttons)"
+  since: "0.67.0"
+  match: ["^unit:ledger/tests/test_finance_quickfix.py::test_late_fees_post_all_once_and_skip_the_waived_home"]
+- feature: "Sysadmin dashboard: each failing health check with one sentence of what it affects and one fix; fixes the server's agent carries out point to Repair while it is silent; no menu path printed beside a button"
+  since: "0.67.0"
+  match: ["^unit:core/tests/test_board_pages_067.py::test_(each_failing_check|agent_fixes_point|backup_health_detail)"]
+- feature: "While the server's agent is silent: one notice with the one fix (Repair the update agent, Open Repair, or the installer's repair mode as the guide says), Start and Back up now off with the reason, no run form on the disaster recovery test when it can't run (with the link that fixes it); the board sees the notice without a repair button; both pages stay sysadmin-only"
+  since: "0.67.0"
+  match: ["^unit:core/tests/test_board_pages_067.py::test_(server_tasks_turns|the_board_sees|back_up_now_is_off|dr_test_offers|dr_test_and_back_up_now)", "^unit:core/tests/test_host_tasks.py::test_page_warns_when_the_agent_is_not_running"]
+- feature: "No internal names on pages: Security level's rules in plain words (the Declaration citation kept), no template shows a decision number or a code path, Keys and connections keeps the server's variable names behind Details and gives the email method in use one status"
+  since: "0.67.0"
+  match: ["^unit:core/tests/test_board_pages_067.py::test_(security_level|no_template_shows|keys_page)"]
+- feature: "'Confirm it's you' for a server secret names the change in its title and heading ('Rotate the database passwords: confirm it's you') and says what happens next, from the fixed table only"
+  since: "0.67.0"
+  match: ["^unit:core/tests/test_board_pages_067.py::test_confirm_its_you", "^unit:core/tests/test_fixes_054_fo.py::test_reauth_"]
+- feature: "A meeting's page and its packet keep the mode the person arrived in (a board member from board pages stays in Board Mode); the owners' Meetings list stays on the homeowner side"
+  since: "0.67.0"
+  match: ["^unit:core/tests/test_board_pages_067.py::test_meeting_page_keeps_board_mode"]

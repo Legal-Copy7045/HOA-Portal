@@ -46,6 +46,21 @@ def test_late_fees_post_all_once_and_skip_the_waived_home(client, w, settings): 
     page = client.get(reverse("books_close") + f"?period={OCT}").content.decode()
     assert page.count('data-testid="post-late-fees"') == 1
     assert "Post all 2 late fees ($50.00)" in page
+    # WD-BOARD-004: rows read "Late fee due", posting is explained, the Waive
+    # forms are folded behind one Review late fees control.
+    assert "Late fee due: $25.00" in page and ": no late fee" not in page
+    assert "Posting adds the late fee as a charge" in page
+    assert page.count('data-testid="review-late-fees"') == 1
+    review = page.split('data-testid="review-late-fees"')[1].split("</details>")[0]
+    assert review.count('name="action" value="waive"') == 2
+    assert page.count('name="action" value="waive"') == 2
+    # The manager sees the list, no buttons, and who decides (WD-BOARD-004).
+    client.force_login(w["manager"])
+    page = client.get(reverse("books_close") + f"?period={OCT}").content.decode()
+    assert 'data-testid="post-late-fees"' not in page
+    assert 'name="action" value="waive"' not in page
+    assert 'data-testid="late-fee-who"' in page and "a board decision" in page
+    client.force_login(w["board"])
     assert "Post the month's late fees" not in page
     close.record_note(
         period=OCT,
@@ -77,9 +92,13 @@ def test_checks_read_not_started_until_the_books_are_set_up(client):
     assert ev.blocking  # the setup itself still blocks the close
     client.force_login(board)
     page = client.get(reverse("books_close") + f"?period={OCT}").content.decode()
-    assert 'data-testid="status-reconciliation">Not started<' in page
-    assert 'class="status tone-success" data-testid="status-reconciliation"' not in page
-    assert "Not checked yet: set up the books first." in page and "Start the books" in page
+    # WD-BOARD-004: one banner with the steps; the checks that cannot run are not listed.
+    assert 'data-testid="books-setup-first"' in page and "Set up the books first" in page
+    assert 'data-testid="close-blocked"' in page
+    assert 'data-testid="status-reconciliation"' not in page
+    assert 'data-testid="status-setup"' not in page
+    assert "Not checked yet" not in page
+    assert "exceptions</span>" not in page
 
 
 def test_checks_are_ok_once_the_books_are_set_up(w):  # noqa: F811

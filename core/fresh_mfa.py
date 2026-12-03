@@ -279,7 +279,7 @@ REGISTRY: dict[str, str] = {
     "on; Ubuntu Pro",
     "core.keys_views:_keys_bank_connections": "Add, rename or remove a bank connection",
     "core.keys_views:_decide": "Approve, refuse or cancel a key change or a pin move",
-    "core.credentials:fresh_mfa_ok": "A Stripe key change confirmed in person (D135)",
+    "core.credentials:fresh_mfa_ok": "A Stripe key change confirmed in person",
     # Server secrets and the recovery kit (D136); removing files; restoring a backup (D98).
     "core.browser_ops:_check_person": "Request a server task that changes a server secret, the "
     "recovery kit, Ubuntu Pro, or removes the local copies of files",
@@ -303,12 +303,12 @@ REGISTRY: dict[str, str] = {
     # The security level and initial setup mode.
     "core.security_level:change": "Propose lowering the security level",
     "core.security_level:propose_window": "Propose a confirm window above the security "
-    "level's preset (EXP-001)",
+    "level's preset",
     "core.delayed:agree": "Agree to lowering the security level, a longer confirm window, "
     "keeping fewer backups or a change of the board permissions",
     # Board permissions (D170): proposing a change (agreeing is delayed.agree).
     "core.board_matrix:propose": "Propose a change of the board permissions",
-    "core.rule_guard:propose": "Propose loosening a control threshold (D168 addendum)",
+    "core.rule_guard:propose": "Propose loosening a control threshold",
     "community.transfer_views:lot_transfer_review": (
         "Transfer to new owner: Confirm when a seller's forwarding address is kept"
     ),
@@ -317,7 +317,7 @@ REGISTRY: dict[str, str] = {
     ),
     "core.setup_mode:reenter": "Enter initial setup mode again (test server only)",
     "core.setup_mode:may_act_alone": "Complete a two-person step alone in initial setup mode "
-    "(the check stands in for the second person, D112)",
+    "(the check stands in for the second person)",
     "core.features:needs_fresh_check": "Switch phone sign-in codes on or off",
     # Granting sysadmin or any role, seat or office.
     "community.services:_require_fresh": "Nominate or approve a sysadmin; record, propose or "

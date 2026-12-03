@@ -131,6 +131,11 @@ def books_close(request):
         {
             "ev": ev,
             "setup_url": setup_url,
+            # WD-BOARD-004: one "Set up the books first" banner instead of a
+            # "Not checked yet" line on every check that reads the books.
+            "needs_setup": bool(first) and not ev.is_closed,
+            "setup_check": setup,
+            "waiting_checks": sum(1 for c in ev.checks if c.status == "pending"),
             "months": _month_list(),
             "years": _year_list(),
             "history": periods.history(key, kind),

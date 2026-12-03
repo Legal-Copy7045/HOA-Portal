@@ -264,6 +264,7 @@ def test_sysadmin_dashboard_has_a_fix_button_per_failing_check(client, w):
     assert dashboard.check_action("backups") == {
         "label": "Back up now",
         "url": reverse("backup_now"),
+        "impact": dashboard.CHECK_IMPACT["backups"],
     }
     assert dashboard.check_action("disk")["url"] == reverse("system_status")
     html = _html(client, w["sysadmin"], reverse("home"))

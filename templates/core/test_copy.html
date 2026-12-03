@@ -4,7 +4,7 @@
 {% block content %}
   <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Test box</div>
   <div class="page-head"><div><h1>Test box</h1>
-    <p class="subtitle">{% if test %}This is the test box. It runs on a masked copy of production: every person is fictional, email goes to the test inbox and nothing is charged (decision D132).{% else %}Releases are tried on a test box that runs on a masked copy of this portal: every person fictional, no keys, tokens or sign-in factors, amounts and states kept (decision D132).{% endif %}</p></div></div>
+    <p class="subtitle">{% if test %}This is the test box. It runs on a masked copy of production: every person is fictional, email goes to the test inbox and nothing is charged.{% else %}Releases are tried on a test box that runs on a masked copy of this portal: every person fictional, no keys, tokens or sign-in factors, amounts and states kept.{% endif %}</p></div></div>
 
   <section class="card" id="test-box-keys" data-testid="test-box-keys"><h2>Keys</h2>
     <p class="small muted">Public keys only: each box keeps its private key on its own server and never sends it anywhere.</p>

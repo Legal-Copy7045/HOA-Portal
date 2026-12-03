@@ -41,14 +41,17 @@ def owner_panel(user, roles) -> dict:
 def system_panel() -> dict:
     """A sysadmin-only login's home: the System status summary (health only,
     never owner data)."""
+    from core import host_tasks
     from core.health import run_checks
     from core.views import _update_status
 
     health = run_checks()
     failing = [r for r in health if not r.ok]
+    agent_ok = host_tasks.agent_ok()
     return {
-        # Each failing check with the button that fixes it (WT-010, D100).
-        "failing": [(r, check_action(r.key)) for r in failing],
+        # Each failing check with what it means and the one button that fixes
+        # it (WT-010, D100; WD-BOARD-012: one sentence of impact each).
+        "failing": [(r, check_action(r.key, agent_ok=agent_ok)) for r in failing],
         "checks": len(health),
         "update": _update_status(),
     }
@@ -63,14 +66,53 @@ CHECK_ACTIONS = {
     "bounce_mailbox": ("Open Keys and connections", "keys_connections", ""),
     "payments": ("Open Keys and connections", "keys_connections", ""),
     "bank_feed": ("Open Keys and connections", "keys_connections", ""),
-    "worker": ("Open Server tasks", "server_tasks", ""),
+    "worker": ("Restart the portal", "system_restart", ""),
     "jobs": ("Open Server tasks", "server_tasks", ""),
+    "dr_test": ("Open Disaster recovery test", "dr_test", ""),
+    "reboot_required": ("Restart the server", "server_reboot", ""),
+}
+
+# The fixes the server's agent carries out: while it does not answer, none of
+# them can start, so the one fix is to repair it first (WP-BOARD-010).
+AGENT_FIXES = frozenset({"backups", "worker", "dr_test", "reboot_required"})
+
+# One sentence per check: what is affected while it fails (WD-BOARD-012).
+CHECK_IMPACT = {
+    "database": "The portal can't read or save anything.",
+    "worker": "Scheduled work (emails, reminders, statements, file scans) is not running.",
+    "disk": "When the disk is full the portal can't save anything.",
+    "storage": "Documents and uploads can't be saved or opened.",
+    "signatures": "Uploaded files are not checked for malware.",
+    "scan_queue": "Uploaded files are waiting for their malware check.",
+    "errors": "Some pages are failing for the people using them.",
+    "jobs": "A scheduled job is failing, so its emails or postings may be missing.",
+    "email": "Email from the portal (notices, invitations, reminders) is not going out.",
+    "email_delivery": "Email that bounces or is not delivered goes unnoticed.",
+    "bounce_mailbox": "Bounced email, official notices included, goes unnoticed.",
+    "backups": "If the server failed now, the portal's data could not be brought back.",
+    "dr_test": "Nobody has proven yet that a full restore from the off-site backup works.",
+    "record_chain": "The check that records were not changed found a problem.",
+    "memory": "The portal may slow down or stop.",
+    "tunnel_network": "Part of the server's network protection is not in place.",
+    "egress_firewall": "Part of the server's network protection is not in place.",
+    "reboot_required": "Installed security updates wait for a restart to take effect.",
+    "connections": "The portal may stop answering when the database is full of connections.",
+    "storage_growth": "The disk or file store may fill up soon.",
+    "bank_feed": "New bank transactions are not coming into the books.",
+    "payments": "Owners can't pay online.",
+    "payment_failures": "Some online payments are failing.",
+    "assessment_posting": "This month's charges may not be on owners' accounts.",
+    "demo_data": "Loading demo data could replace the real records.",
+    "usps_tracking": "Mailed notices can't be tracked.",
 }
 
 
-def check_action(key: str) -> dict:
-    label, name, anchor = CHECK_ACTIONS.get(key, ("Open System status", "system_status", ""))
-    return {"label": label, "url": reverse(name) + anchor}
+def check_action(key: str, *, agent_ok: bool = True) -> dict:
+    if key in AGENT_FIXES and not agent_ok:
+        label, name, anchor = ("Repair the server connection", "system_repair", "")
+    else:
+        label, name, anchor = CHECK_ACTIONS.get(key, ("Open System status", "system_status", ""))
+    return {"label": label, "url": reverse(name) + anchor, "impact": CHECK_IMPACT.get(key, "")}
 
 
 # Roles that are never assigned anything (no My items): their dashboard

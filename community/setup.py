@@ -372,7 +372,7 @@ STEPS: list[Step] = [
     Step(
         "vendors",
         "Vendors",
-        "How vendors are onboarded (D79): the emailed form's link life, the insurance the "
+        "How vendors are onboarded: the emailed form's link life, the insurance the "
         "board expects, how long W-9s are kept, which documents each kind of vendor provides "
         "and the association's vendor terms. Two board members approve every new vendor. "
         "Vendor tax forms: the W-9 comes with the form (or the board records one received by "
@@ -421,7 +421,7 @@ STEPS: list[Step] = [
         "requests",
         "Owner requests",
         "How quickly the board aims to answer each kind of owner request, and how long new "
-        "owners, contacts and tenants see their getting-started checklist (D73).",
+        "owners, contacts and tenants see their getting-started checklist.",
         groups=("Owner requests",),
         features=("owner_help",),
     ),
@@ -473,7 +473,7 @@ STEPS: list[Step] = [
         "Renewals and records retention",
         "When the board is reminded of insurance renewals, vendors' insurance certificates "
         "and contract notice deadlines, and how long each kind of document is kept before "
-        "two board members may dispose of it (D72).",
+        "two board members may dispose of it.",
         groups=("Renewals", "Document retention"),
         features=("renewals", "records_retention"),
         links=(
@@ -493,9 +493,9 @@ STEPS: list[Step] = [
         "monitoring",
         "Server warnings (optional, for the sysadmin)",
         "Optional, and usually the sysadmin's choice: how early the sysadmins are warned "
-        "that the server's disk is filling up (D74), "
-        "whether the disaster recovery test runs once a quarter (D137) and how long a "
-        "release runs on the test box before production installs it (D132). Everything "
+        "that the server's disk is filling up, "
+        "whether the disaster recovery test runs once a quarter and how long a "
+        "release runs on the test box before production installs it. Everything "
         "else about the server is on the Server and email step.",
         groups=("Server warnings", "Releases"),
         optional=True,

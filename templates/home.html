@@ -40,7 +40,7 @@
       {% if sys.failing %}
         <div class="alert warning">{% icon "alert" %}<span>{{ sys.failing|length }} of {{ sys.checks }} health check{{ sys.checks|pluralize }} failing.</span></div>
         {# WT-010: each failing check with the button that fixes it. #}
-        <ul class="list" data-testid="failing-checks">{% for r, fix in sys.failing %}<li><div class="todo-icon tone-danger">{% icon "alert" %}</div><div class="grow"><div class="title">{{ r.label }}</div><div class="small muted">{{ r.detail }}</div></div><a class="btn small secondary todo-action" href="{{ fix.url }}">{{ fix.label }}</a></li>{% endfor %}</ul>
+        <ul class="list" data-testid="failing-checks">{% for r, fix in sys.failing %}<li><div class="todo-icon tone-danger">{% icon "alert" %}</div><div class="grow"><div class="title">{{ r.label }}</div><div class="small muted">{{ r.detail }}</div>{% if fix.impact %}<div class="small" data-testid="check-impact">{{ fix.impact }}</div>{% endif %}</div><a class="btn small secondary todo-action" href="{{ fix.url }}">{{ fix.label }}</a></li>{% endfor %}</ul>
       {% else %}
         <p><span class="status tone-success">All {{ sys.checks }} health checks pass</span></p>
       {% endif %}

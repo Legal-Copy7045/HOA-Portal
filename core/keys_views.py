@@ -37,8 +37,8 @@ SERVER_ONLY = (
     (
         "CREDENTIALS_KEK",
         "Key-encryption key for this page",
-        "Unlocks the keys saved here, in the background worker only (never the web server, "
-        "D-KEYS). It must never be in the database it protects.",
+        "Unlocks the keys saved here, in the background worker only (never the web server). "
+        "It must never be in the database it protects.",
         ("server_secret", "rotate_kek", "Rotate the key-encryption key"),
     ),
     (
@@ -46,14 +46,14 @@ SERVER_ONLY = (
         "The web server's own key-encryption key",
         "Opens only the keys the web server needs while answering a request (email, Stripe, "
         "sign-in codes, files and the like); keys only the background worker uses are never "
-        "sealed under it (D-KEYS). Rotated with the key-encryption key.",
+        "sealed under it. Rotated with the key-encryption key.",
         ("server_secret", "rotate_kek", "Rotate the key-encryption key"),
     ),
     (
         "AUDIT_HASH_KEY",
         "Audit hash key",
         "Hashes unknown sign-in addresses in the audit log and bounced addresses. It is "
-        "never rotated: earlier hashes could no longer be matched (D136).",
+        "never rotated: earlier hashes could no longer be matched.",
         None,
     ),
     (
@@ -71,7 +71,7 @@ SERVER_ONLY = (
     (
         "TUNNEL_TOKEN",
         "Cloudflare tunnel token",
-        "Only the tunnel container has it; the portal never sees it (security review E3).",
+        "Only the tunnel container has it; the portal never sees it.",
         ("server_secret", "replace_tunnel_token", "Replace the Cloudflare tunnel token"),
     ),
     (
