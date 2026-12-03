@@ -57,6 +57,18 @@ class Transition:
     # What the confirmation dialog says, naming what happens next (UX review).
     # Steps that close or refuse something get a generic one if this is empty.
     confirm: str = ""
+    # WD-BOARD-019 (0.68.0): what the step sends or changes for the owner, in
+    # one line beside its button. Empty: the part of ``confirm`` after its
+    # question ("Send the notice? The owner gets a letter ..." -> "The owner
+    # gets a letter ...").
+    sends: str = ""
+
+    @property
+    def effect(self) -> str:
+        if self.sends:
+            return self.sends
+        _question, sep, rest = self.confirm.partition("? ")
+        return rest.strip() if sep else ""
 
 
 # Every workflow by name, so a history entry can show its step's label.
@@ -456,6 +468,10 @@ def stages_for(obj) -> Stages | None:
     return STAGES.get(meta.label_lower) if meta is not None else None
 
 
+# The words under a stage the item went past without needing (WD-BOARD-033).
+SKIPPED = "Skipped: not needed"
+
+
 @dataclass
 class StageView:
     label: str
@@ -543,7 +559,9 @@ def strip(obj, viewer=None) -> Strip | None:
             status = "earlier"
         else:
             status = "future"
-        detail = "Earlier" if status == "earlier" else ""
+        # A step the item went past without needing (WD-BOARD-033): say so,
+        # not only strike it through.
+        detail = {"earlier": "Earlier", "skipped": SKIPPED}.get(status, "")
         if i == at and len(s.states) > 1:
             label = path.labels.get(current)
             if label is None:

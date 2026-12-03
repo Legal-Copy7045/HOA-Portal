@@ -132,7 +132,8 @@ def test_binding_votes_and_surveys_stay_separate_kinds(client, board):
     ).content.decode()
     assert "Formal vote (binding)" in html and "Survey (not binding)" in html
     # Separate create forms and the type filter stay.
-    for anchor in ('id="new-vote"', 'id="new-election"', 'id="new-survey"', 'aria-label="Type"'):
+    # 0.68.0 (WP-BOARD-021): the type filter sits in the one filter row.
+    for anchor in ('id="new-vote"', 'id="new-election"', 'id="new-survey"', "?type=surveys"):
         assert anchor in html
 
 
@@ -196,7 +197,7 @@ def test_section_heading_counts_the_hidden_pages_once(client, board, monkeypatch
     # the overview's), Requests keeps its own on its row.
     assert section["count"] == 2
     assert section["hub"]["count"] == 2
-    assert {i["label"]: i["count"] for i in section["items"]}["Requests"] == 1
+    assert {i["label"]: i["count"] for i in section["items"]}["Owner questions and problems"] == 1
 
 
 def test_toggle_targets_are_44px_and_keyboard_reachable():
@@ -317,7 +318,9 @@ def test_owner_menu_has_one_my_requests_and_a_community_group(client, board):
     nav = _get(client, owner).context["nav"]
     groups = {s["title"]: [i["label"] for i in s["items"]] for s in nav["sections"]}
     assert "My requests" in groups["My home"]
-    assert not {"My ARC requests", "My violations"} & {x for v in groups.values() for x in v}
+    assert not {"Home change requests (ARC)", "My violations"} & {
+        x for v in groups.values() for x in v
+    }
     assert "More" not in groups
     assert "Common area bookings" not in groups["My home"]
     community = next(s for s in nav["sections"] if s["title"] == "Community")

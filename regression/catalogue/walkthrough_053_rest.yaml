@@ -15,7 +15,7 @@
 - feature: "A to-do's link text is its title alone (a former owner's 'Add a backup sign-in method'), the description under it outside the link, the whole row still opening it"
   since: "0.54"
   match: ["^unit:core/tests/test_walkthrough_053\\.py::test_former_owner_backup_sign_in"]
-- feature: "The staff ARC list is 'ARC review queue' (menu, heading, breadcrumb); owners keep My ARC requests"
+- feature: "The staff ARC list is 'ARC review queue' (menu, heading, breadcrumb); owners keep Home change requests (ARC)"
   since: "0.54"
   match: ["^unit:core/tests/test_walkthrough_053\\.py::test_arc_reviewer_sees_arc_review_queue"]
 - feature: "Resale certificates sit under Homes and owners for the board and manager (breadcrumb and a button there); owners keep My account; Records requests is a tab of Requests"

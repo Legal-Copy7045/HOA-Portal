@@ -83,3 +83,7 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   after a release; what they find goes in the next release like any other finding.
 - **Estimates.** A range when work starts; updated at freeze, at CI start and on a failure, not between.
 - Project standard pin (D90): `.github/standard.yaml` names standard 1.5.3 and every call of a reusable workflow in `.github/workflows/` is pinned to its commit with a `# v1.5.3` comment (`core/tests/test_image_pins.py::test_every_reusable_workflow_is_pinned_to_the_standard_release`); 1.4.0 to 1.5.3 changed no regression kit file (`regression/standard.py` and `profile.yaml` unchanged); 1.5.3's gitleaks refuses `[[allowlists]]`, and `.gitleaks.toml` keeps the one `[allowlist]` table; the GitHub settings (the `main` ruleset requiring `ci-result`, squash-only merging, environments, CodeQL default setup off) are the owner's `tools/apply-repo-settings.sh` in the standards repository (1.5.0)
+
+## Model choice (owner, 2026-12-03)
+
+For every task, pick the cheapest model that will do it well, and say which in one line: Haiku for lookups, ID collection and simple scripted edits; Sonnet for wording, layout, phone, menu and other page work and walkthrough reviewers; Opus for security, money, permissions, votes, mail and sender checks, security reviewers, merging and release decisions. If cheaper work comes back weak, fix it or rerun on the stronger model.

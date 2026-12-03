@@ -1,6 +1,6 @@
 {% load portal %}
 {# WD-007 (owner's decision 2026-11-30): the board's and manager's Requests, two tabs. Each list keeps its own rules (records requests: the Act's deadline, reply and fee rules). #}
-{% if user|can:"request.manage" and user|can:"records_request.manage" %}<nav class="subnav" aria-label="Requests" data-testid="requests-tabs">
+{% if user|can:"request.manage" and user|can:"records_request.manage" %}<nav class="subnav" aria-label="Owner questions and problems" data-testid="requests-tabs">
   <a href="{% url 'requests' %}"{% if tab == "questions" %} aria-current="page"{% endif %}>Questions and problems</a>
   <a href="{% url 'records_requests' %}"{% if tab == "records" %} aria-current="page"{% endif %}>Records requests</a>
 </nav>{% endif %}

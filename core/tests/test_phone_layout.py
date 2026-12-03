@@ -148,7 +148,7 @@ def test_request_header_button_only_while_the_panel_is_closed(client, w):
     page = client.get(reverse("requests") + "?mine=1").content.decode()
     assert 'data-opens="new-request"' in page and 'href="?mine=1&amp;new=1#new-request"' in page
     page = client.get(reverse("requests") + "?mine=1&new=1").content.decode()
-    assert 'data-opens="new-request"' not in page and "Ask the board a question</a>" not in page
+    assert 'data-opens="new-request"' not in page and "Ask the board</a>" not in page
     assert '<details class="panel" id="new-request" open>' in page
 
 

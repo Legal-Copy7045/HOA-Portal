@@ -548,7 +548,7 @@ def test_view_only_contacts_and_staff_are_told_what_to_do(client, w):
     assert "<h1>Ask the board</h1>" in page and "authorized contacts can ask" in page
     client.force_login(w["board2"])
     page = client.get(reverse("ask_board")).content.decode()
-    assert ">Requests</a>" in page  # the board's Requests (D144)
+    assert ">Owner questions and problems</a>" in page  # the board's list (D144, b068)
 
 
 def test_ask_the_board_is_in_every_menu(client, w):

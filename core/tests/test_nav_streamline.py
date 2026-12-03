@@ -104,7 +104,7 @@ def board():
 MY_HOME = [
     "My home",
     "My account",
-    # D-MENUS (owner 2026-12-02): My ARC requests and My violations are part
+    # D-MENUS (owner 2026-12-02): Home change requests (ARC) and My violations are part
     # of My requests (filter chips); records requests are a section of it.
     "My requests",
 ]
@@ -157,7 +157,7 @@ MAINTENANCE = ["Work orders", "Vendors", "Contracts"]
 # D145: People, Paper mail, Signatures and Records requests are on the
 # Association overview.
 ASSOCIATION = [
-    "Requests",
+    "Owner questions and problems",
     "ARC review queue",
     "Violations",
     "Tasks and deadlines",
@@ -391,23 +391,32 @@ def test_board_overview_redirects_to_my_items(client, board):
 
 def test_two_person_coverage_warning_stays_visible_to_the_board(client, board):
     """CLAUDE.md: every action must stay performable by two people with MFA
-    and the app warns when it is not. Board overview is gone, so the warning
-    is at the top of My items and on the dashboard."""
+    and the app warns when it is not. WD-BOARD-009 (0.68.0): a condition, not
+    a task: the board dashboard's Association health card says it once, with
+    an Invite button; My items does not count it."""
     client.force_login(board)  # the only board member: most actions are thin
-    page = client.get(reverse("my_items")).content.decode()
-    assert 'id="coverage"' in page and "fewer than two people" in page
-    assert "Show which" in page
-    assert 'id="area-' not in page.split('id="coverage"')[0]  # first, above every list
     home = client.get(reverse("home")).content.decode()
-    assert "Fewer than two people with two-step sign-in can act" in home
-    assert reverse("my_items") + "#coverage" in home
+    assert 'data-testid="association-health"' in home and "Show which" in home
+    assert 'data-testid="health-invite"' in home and reverse("people") in home
+    page = client.get(reverse("my_items")).content.decode()
+    assert 'id="coverage"' not in page
+    assert "Fewer than two people with two-step sign-in can act" not in page
+    from core.my_items import items_for
+
+    assert not any("two-step sign-in can act" in i.title for i in items_for(board))
 
 
 def test_coverage_warning_gone_when_two_people_can_act(client, board):
     with mock.patch("core.policy.thinly_covered_actions", return_value={}):
         client.force_login(board)
-        page = client.get(reverse("my_items")).content.decode()
-    assert 'id="coverage"' not in page
+        home = client.get(reverse("home")).content.decode()
+    assert 'data-testid="association-health"' not in home
+
+
+def test_association_health_is_board_only(client, board):
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    assert 'data-testid="association-health"' not in client.get(reverse("home")).content.decode()
 
 
 def test_past_term_seat_and_missing_rules_alerts_top_my_items(client, board):
@@ -421,7 +430,7 @@ def test_past_term_seat_and_missing_rules_alerts_top_my_items(client, board):
         name = Person.objects.get(user=other).display_name
     assert f"{name}&#x27;s board term has ended" in page
     # One setup banner holds the rules missing a citation (WT-004).
-    assert "Finish community setup: " in page and "2 rules missing a value or citation" in page
+    assert "Finish community setup" in page and "2 rules missing a value or citation" in page
     # 0.60.0 (approved dashboard, counts equal rows): setup warnings are rows of
     # their own Setup group, the first group on the page.
     setup = page.split('id="area-board-setup"')[1].split("</ul>")[0]

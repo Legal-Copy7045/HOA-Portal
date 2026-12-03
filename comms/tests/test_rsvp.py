@@ -392,3 +392,21 @@ def test_reminder_task_is_scheduled():
     from comms.tasks import event_reminders
 
     assert event_reminders.name.endswith("event_reminders")
+
+
+def test_full_event_says_full_and_offers_no_going(client, world):
+    """WD-HOME-024 (0.68.0): at capacity the page says Full and offers only
+    Maybe and Not going; someone already going still sees Going."""
+    e, board = world["event"], world["board"]
+    rsvp.save_settings(e, enabled=True, cap=1, max_guests=0, actor=board)
+    url = reverse("event_detail", args=[e.pk])
+    client.force_login(world["owner_b"])
+    page = client.get(url).content.decode()
+    assert 'data-testid="rsvp-full"' not in page and 'value="going"' in page
+    rsvp.answer(e, answer="going", actor=world["owner_a"])  # 1 of 1
+    page = client.get(url).content.decode()
+    assert 'data-testid="rsvp-full"' in page and "Full:" in page
+    assert 'value="going"' not in page and 'value="maybe"' in page
+    client.force_login(world["owner_a"])
+    page = client.get(url).content.decode()
+    assert 'data-testid="rsvp-full"' not in page and 'value="going"' in page

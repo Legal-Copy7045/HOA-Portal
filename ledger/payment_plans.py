@@ -575,10 +575,13 @@ def late_fee_suspended_lots(on: datetime.date | None = None) -> set[int]:
 def board_items(user) -> list:
     """Plans waiting for this board member's approval; missed installments."""
     from core.my_items import Item
+    from core.people import display_name
 
     items = []
     with system_access("payment plan items"):
-        plans = list(PaymentPlan.objects.select_related("lot").order_by("created_at"))
+        plans = list(
+            PaymentPlan.objects.select_related("lot", "prepared_by").order_by("created_at")
+        )
     for plan in plans:
         st = status(plan)
         if conflicts.own_matter(user, plan):
@@ -593,8 +596,8 @@ def board_items(user) -> list:
                 Item(
                     "Collections",
                     f"Approve the payment plan for {plan.lot.label}",
-                    f"{format_cents(plan.total_cents)} in installments; prepared by another "
-                    "board member or the manager.",
+                    f"{format_cents(plan.total_cents)} in installments · prepared by "
+                    f"{display_name(plan.prepared_by) or 'another board member or the manager'}",
                     url,
                     "warning",
                     nav="payment_plans",  # the Finance overview card (D89)

@@ -41,6 +41,14 @@
 </div>
 </div>
 {% endwith %}
+{% if dash.health %}{# WD-BOARD-009 (0.68.0): conditions, not tasks; never counted as things that need you. #}
+<section class="card hub-card" id="coverage" aria-labelledby="health-h" data-testid="association-health">
+  <h2 id="health-h">Association health</h2>
+  <p>{% with n=dash.health.thin|length %}{{ n }} action{{ n|pluralize }} can be taken by only one person who signs in with a second step. If that person is away, {{ n|pluralize:"it,they" }} wait{{ n|pluralize:"s," }}.{% endwith %} Invite another board member so at least two people can act.</p>
+  <details class="coverage"><summary class="small">Show which</summary><ul class="small">{% for action, n in dash.health.thin.items %}<li>{{ action|humanize_action }} <span class="muted">({{ n }})</span></li>{% endfor %}</ul></details>
+  {% if dash.health.can_invite %}<a class="btn secondary" href="{% url 'people' %}" data-testid="health-invite">{% icon "plus" %} Invite a board member</a>{% else %}<p class="small muted">Ask the board to invite another board member.</p>{% endif %}
+</section>
+{% endif %}
 {% if dash.checklist_in_week %}<form method="post" action="{% url 'getting_started' %}" id="checklist-dismiss" class="inline" hidden>{% csrf_token %}</form>{% endif %}
 {% if dash.glance %}{% with m=dash.glance %}
 <section class="card hub-card hub-money" id="money-glance" aria-labelledby="money-glance-h" data-testid="money-glance">

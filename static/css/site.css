@@ -68,7 +68,7 @@ details.card > summary:focus-visible, details.panel > summary:focus-visible { ou
 /* The brand text is one line at the sidebar width: a name up to 24 characters, an ellipsis past it (full name in the title attribute). */
 .brand .brand-text { min-width: 0; flex: 1 1 auto; overflow: hidden; }
 .brand .brand-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.brand small { display: block; font-weight: 500; color: #9cc3ad; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; }
+.brand small { display: block; font-weight: 500; color: #9cc3ad; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav { padding: .25rem .6rem 1rem; flex: 1; }
 .nav-section { margin-top: .9rem; }
 .nav-heading { font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #a9cbb7; padding: 0 .55rem .3rem; }
@@ -1570,6 +1570,9 @@ abbr.role-tag { text-decoration: none; cursor: help; font-size: .72rem; padding:
 .finance-links .fl-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .finance-links .fl-text strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .finance-links .fl-status { color: var(--muted); font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; }
+/* b068 (WD-BOARD-005): when a volunteer needs the page, in plain words; the accounting word after a section heading. */
+.finance-links .fl-when { font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; }
+.finance-group h2 .finance-term { color: var(--muted); font-weight: 500; font-size: .85em; }
 .finance-links .badge-count { flex: none; margin-left: auto; background: #f2c14e; color: #3a2a00; font-size: .72rem; font-weight: 700; padding: 0 .45rem; border-radius: 99px; line-height: 1.5rem; min-width: 1.5rem; text-align: center; }
 @media (max-width: 900px) {
   .fig-cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2059,3 +2062,86 @@ details.rollout-recipients { margin-top: .75rem; }
   .explain-term { display: inline-block; padding: 10px 3px; margin: -10px -3px; min-width: 40px; background-clip: content-box; }
 }
 /* ---------- end phone layout fixes ---------- */
+/* Votes and surveys (WP-HOME-009, 0.68.0): the proxy is a short link under the open votes. */
+.proxy-links { margin: 1rem 0 0; }
+.proxy-links p { margin: 0 0 .25rem; }
+.proxy-links ul.links li { padding: 0; }
+.proxy-links ul.links a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+/* Finance overview (WD-BOARD-006, 0.68.0): what to decide this month leads; each
+   section folds (closed on a phone, data-collapse-narrow) behind its heading,
+   its waiting count and its one plain sentence. */
+.finance-decide { margin-bottom: 1rem; }
+.finance-decide h2 { margin-top: 0; }
+.finance-fold > summary { padding: .9rem 0 .6rem; list-style: none; }
+.finance-fold > summary::-webkit-details-marker { display: none; }
+.finance-fold > summary h2 { font-size: 1.2rem; }
+.finance-fold > summary .badge-count { background: #f2c14e; color: #3a2a00; font-size: .72rem; font-weight: 700; padding: 0 .45rem; border-radius: 99px; line-height: 1.5rem; min-width: 1.5rem; text-align: center; }
+.finance-fold > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; color: var(--green-700); order: 2; }
+.finance-fold[open] > summary::after { transform: rotate(45deg); }
+.finance-fold > summary .finance-sentence { order: 3; flex: 1 1 100%; color: var(--muted); font-size: .9rem; font-weight: 400; }
+/* System status and Server tasks (WD-BOARD-027, 0.68.0): what to do first leads;
+   the other sections fold behind their heading and a one-line state. */
+.do-first.tone-danger { border-color: var(--danger-line, #e8b4b4); }
+.do-first h2 { margin-top: 0; display: flex; align-items: center; gap: .5rem; }
+.do-first h2 .badge-count { background: #f2c14e; color: #3a2a00; font-size: .72rem; font-weight: 700; padding: 0 .45rem; border-radius: 99px; line-height: 1.5rem; }
+.status-allgood { margin: 0; display: flex; align-items: center; gap: .4rem; color: var(--green-700); }
+details.status-fold > summary { list-style: none; }
+details.status-fold > summary::-webkit-details-marker { display: none; }
+details.status-fold > summary h2 { font-size: 1.15rem; }
+details.status-fold > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; color: var(--green-700); }
+details.status-fold[open] > summary::after { transform: rotate(45deg); }
+details.status-fold[open] > summary { margin-bottom: .5rem; }
+details.status-fold:not([open]) { padding-top: .35rem; padding-bottom: .35rem; }
+.task-group { border-top: 1px solid var(--line-2); padding-top: .25rem; }
+.task-group > summary { list-style: none; }
+.task-group > summary::-webkit-details-marker { display: none; }
+.task-group > summary h3 { margin: 0; font-size: 1rem; }
+.task-group > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; color: var(--green-700); }
+.task-group[open] > summary::after { transform: rotate(45deg); }
+details.task-about { margin: 0; padding: 0; border: 0; }
+details.task-about > summary { cursor: pointer; font-size: .85rem; color: var(--green-700); min-height: 28px; display: inline-flex; align-items: center; padding: 0; }
+details.task-about > p { margin: .2rem 0 .4rem; }
+@media (max-width: 820px) { details.task-about > summary { min-height: 44px; } }
+/* My profile (WP-HOME-025, 0.68.0): three parts with a jump link each. */
+.profile-parts { margin-bottom: 1rem; }
+.aside-head { font-size: 1.05rem; margin: 0 0 .6rem; }
+details.profile-part > summary { list-style: none; }
+details.profile-part > summary::-webkit-details-marker { display: none; }
+details.profile-part > summary .small { flex: 1 1 100%; font-weight: 400; }
+details.notice-about > summary { cursor: pointer; color: var(--green-700); font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+details.profile-part > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; color: var(--green-700); order: 1; }
+details.profile-part[open] > summary::after { transform: rotate(45deg); }
+details.profile-part > summary .small { order: 2; }
+/* My account (WP-HOME-026, 0.68.0): "Selling your home?" under how to pay. */
+.selling-card { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .75rem; margin: 1rem 0; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2, #f7f8f6); }
+.selling-card > svg { flex: none; color: var(--green-700); }
+.selling-card .grow { flex: 1 1 14rem; min-width: 0; }
+/* Who can do what and Board permissions (WD-BOARD-018, 0.68.0): your own role or
+   office first; areas fold behind their name and count. */
+details.rm-area > summary, details.rm-area-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: .5rem; min-height: 44px; }
+details.rm-area > summary::-webkit-details-marker, details.rm-area-fold > summary::-webkit-details-marker { display: none; }
+details.rm-area > summary h2 { margin: 0; font-size: 1.1rem; }
+details.rm-area-fold > summary h3 { margin: 0; font-size: 1rem; }
+details.rm-area > summary::after, details.rm-area-fold > summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s ease; color: var(--green-700); }
+details.rm-area[open] > summary::after, details.rm-area-fold[open] > summary::after { transform: rotate(45deg); }
+details.rm-area:not([open]) { padding-top: .3rem; padding-bottom: .3rem; margin-bottom: .5rem; }
+.office-picker { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem 1rem; margin-bottom: .5rem; }
+.office-picker .field { margin: 0; }
+
+/* WD-BOARD-008 (0.68.0): Decisions waiting for you: each row shows its facts
+   and the choice inline; Submit stays in view (.save-bar). */
+.decision-row { display: grid; gap: .5rem; }
+.decision-row h3 { margin: 0; }
+.decision-row .decision-facts p { margin: .2rem 0 0; }
+.decision-choice { display: flex; flex-wrap: wrap; gap: .4rem; border: 0; padding: 0; margin: 0; }
+.decision-choice .choice { padding: .45rem .75rem; min-height: 44px; }
+.decision-note input { width: 100%; }
+/* WD-BOARD-019 (0.68.0): one note, then each step's button with what it sends. */
+.wf-choices { list-style: none; padding: 0; margin: .5rem 0 0; }
+.wf-choices .wf-action { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+.wf-choices .wf-action button { min-height: 44px; }
+.filters .filter-sep { color: var(--ink-3, #8a948f); align-self: center; padding: 0 .15rem; }
+/* WD-BOARD-035 (0.68.0): the access review table fits the screen. */
+.access-table td { overflow-wrap: anywhere; }
+.access-table td .btn { margin-top: .25rem; }
+.row-link details, .row-link label { position: relative; z-index: 1; }

@@ -45,11 +45,28 @@ def _post_new(client, data, files=None):
     return client.post(reverse("requests") + "?mine=1", {**data, **(files or {})})
 
 
-def test_owner_form_first_with_address_and_type_descriptions(client, w):
+def test_owner_list_first_one_ask_the_board_button(client, w):
+    """WP-HOME-007/008 (0.68.0): the person's own requests lead; one "Ask the
+    board" button opens the form, which is hidden until then (no second
+    "Ask a question" bar doing the same job)."""
     client.force_login(w["owner"])
     page = client.get(reverse("requests") + "?mine=1").content.decode()
-    assert "Ask the board a question" in page
-    assert page.index('id="new-request"') < page.index('aria-label="Filter"')
+    assert page.count('data-testid="ask-the-board"') == 1
+    assert "Ask the board</a>" in page
+    assert '<details class="panel" id="new-request" hidden data-hide-closed>' in page
+    assert "Ask a question or report a problem" not in page
+    assert "Ask the board a question" not in page
+    assert "Send to the board" in page and ">Send request<" not in page
+    # Nothing asked yet: still no open form; the button leads.
+    assert 'id="new-request" open' not in page
+    page = client.get(reverse("requests") + "?mine=1&new=1").content.decode()
+    assert 'data-testid="ask-the-board"' not in page
+    assert '<details class="panel" id="new-request" open>' in page
+
+
+def test_owner_form_with_address_and_type_descriptions(client, w):
+    client.force_login(w["owner"])
+    page = client.get(reverse("requests") + "?mine=1").content.decode()
     assert "12 Oak Creek Drive" in page
     assert '<select name="lot"' not in page  # one home: no dropdown
     assert "Your assessment, a charge or a payment on your account." in page
@@ -138,3 +155,34 @@ def test_view_only_contact_cannot_add_photos(client, w):
     enroll_totp(user)
     community.add_account_contact(account, person=person, kind="view_only", actor=SYSTEM)
     assert not services.can_add_request_photos(user, w["req"])
+
+
+def test_staff_steps_share_one_note_and_say_what_they_send(client, w):
+    """WD-BOARD-019 / WP-BOARD-022 (0.68.0): "What do you want to do?" with
+    one note field, each step's button posting to its own address and saying
+    what it sends the owner; Assign is first in the side column."""
+    req = w["req"]
+    client.force_login(w["board"])
+    page = client.get(reverse("request_detail", args=[req.pk])).content.decode()
+    steps = page.split('data-testid="next-steps"')[1].split("</section>")[0]
+    assert "What do you want to do?" in steps
+    assert steps.count('name="note"') == 1
+    for action in ("start", "ask_owner", "resolve"):
+        assert reverse("request_action", args=[req.pk, action]) in steps
+    assert "Emails the owner to answer on the request&#x27;s page" in steps
+    assert "needed for Ask the owner for more, Resolved" in steps
+    assert page.index('data-testid="request-assign"') < page.index("<h3>Photos</h3>")
+    # The note is still required by the step itself, whatever the page shows.
+    client.post(reverse("request_action", args=[req.pk, "ask_owner"]), {"note": ""})
+    req.refresh_from_db()
+    assert req.state == "submitted"
+    client.post(reverse("request_action", args=[req.pk, "ask_owner"]), {"note": "A photo?"})
+    req.refresh_from_db()
+    assert req.state == "waiting"
+
+
+def test_owner_sees_no_staff_steps(client, w):
+    client.force_login(w["owner"])
+    page = client.get(reverse("request_detail", args=[w["req"].pk])).content.decode()
+    assert reverse("request_action", args=[w["req"].pk, "ask_owner"]) not in page
+    assert 'data-testid="request-assign"' not in page

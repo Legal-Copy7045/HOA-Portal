@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from arc.models import (
     DECIDED,
+    OPEN_STATES,
     SEND_BACK,
     ArcRequest,
     ArcState,
@@ -295,6 +296,106 @@ def _automatic(obj, actor):
     return None if actor is SYSTEM else "This happens when the last acknowledgment is in."
 
 
+# --- Who does the completeness check, and the review period (WD-BOARD-029, WD-BOARD-011) ---
+#
+# The completeness check (``arc.intake``) is open to the manager, the committee
+# and the board, and stays so (every step two people can take). Presentation
+# only: the "Next:" line names one of them, and only that role gets the to-do
+# in My items, so nobody wonders whether they must act or wait. The manager
+# when one is serving (paperwork, never a decision); else the committee; else
+# the board.
+
+INTAKE_WORDS = {"manager": "The manager", "arc_reviewer": "The committee", "board": "The board"}
+INTAKE_STEP = "confirm the application has everything"
+
+
+def intake_role(req: ArcRequest | None = None) -> str:
+    """The role (core.policy group) whose to-do the completeness check is.
+    For one request, a role every holder of which is recused on it is passed
+    over (the manager, then the committee, then the board), so the step never
+    waits on someone who may not take it (D65)."""
+    from community.models import RoleAssignment
+    from core import policy, request_cache
+
+    def holders():
+        with system_access("arc: who checks completeness"):
+            rows = (
+                RoleAssignment.objects.active()
+                .filter(
+                    role__in=[policy.MANAGER, policy.ARC_REVIEWER],
+                    person__user__isnull=False,
+                    person__user__is_active=True,
+                )
+                .select_related("person__user")
+            )
+            out: dict[str, list] = {}
+            for row in rows:
+                out.setdefault(row.role, []).append(row.person.user)
+            return out
+
+    held = request_cache.remember("arc.intake_holders", holders)
+    for role in (policy.MANAGER, policy.ARC_REVIEWER):
+        users = held.get(role, [])
+        if req is not None:
+            users = [u for u in users if not is_recused(u, req)]
+        if users:
+            return role
+    return policy.BOARD
+
+
+def does_intake(user, req: ArcRequest | None = None) -> bool:
+    """Whether the completeness check is this person's to-do (they hold the
+    acting role and the permission). Never a permission itself."""
+    return can(user, "arc.intake") and intake_role(req) in roles_for(user).groups
+
+
+def _intake_who(obj, viewer) -> str:
+    if viewer is not None and does_intake(viewer, obj) and not is_recused(viewer, obj):
+        return f"You: {INTAKE_STEP}"
+    return f"{INTAKE_WORDS.get(intake_role(obj), 'The committee')}: {INTAKE_STEP}"
+
+
+def review_period_words() -> str:
+    """ "the 45-day review period (Declaration § 7.3)": the configured period
+    and its citation, or "the review period" when none is recorded."""
+    days, citation = rule_with_citation("arc.review_days")
+    if not days:
+        return "the review period"
+    cite = f" ({citation})" if citation else ""
+    return f"the {days}-day review period{cite}"
+
+
+# The review queue's "Needs action" (WD-BOARD-028): every open request but a
+# draft the owner has not sent yet; closed ones sit under a filter.
+NEEDS_ACTION = tuple(s for s in OPEN_STATES if s != ArcState.DRAFT)
+
+
+def waiting_on(req: ArcRequest) -> str:
+    """Who the request is waiting on, in role words (the queue's column)."""
+    state = req.state
+    if state == ArcState.SUBMITTED:
+        return INTAKE_WORDS.get(intake_role(req), "The committee")
+    if state in (ArcState.IN_REVIEW, ArcState.APPEAL) and req.referred_stage:
+        return "The board (at its meeting)"
+    return WAITING_WORDS.get(state, "")
+
+
+WAITING_WORDS = {
+    ArcState.DRAFT: "The owner (not sent yet)",
+    ArcState.NEIGHBORS: "The neighbors",
+    ArcState.IN_REVIEW: "The committee",
+    ArcState.CHANGES_REQUESTED: "The owner",
+    ArcState.APPROVED_PENDING_PERMIT: "The owner (township permit)",
+    ArcState.PERMIT_REVIEW: "The committee",
+    ArcState.APPEAL: "The board",
+}
+
+
+def intake_task() -> str:
+    """The completeness check's to-do line (WD-BOARD-011)."""
+    return f"Confirm the application has everything; this starts {review_period_words()}"
+
+
 ARC = Workflow(
     "arc",
     [
@@ -306,8 +407,8 @@ ARC = Workflow(
             "Submit for review",
             guard=_may_submit,
             confirm=(
-                "Submit this request? The board checks it is "
-                "complete, then starts the review clock."
+                "Submit this request? It is checked for everything it needs, and "
+                "then the committee's review period starts."
             ),
             after=_mark_submitted,
         ),
@@ -341,7 +442,7 @@ ARC = Workflow(
             "Complete: start review",
             guard=_not_recused,
             confirm=(
-                "Accept this request as complete? The review clock "
+                "Accept this request as complete? The committee's review period "
                 "starts now and the owner is told."
             ),
             after=_start_clock,
@@ -475,7 +576,7 @@ ARC = Workflow(
             guard=_not_recused,
             confirm=(
                 "Send this request back for changes? The owner sees your comments, revises it "
-                "and resubmits; the review clock stops meanwhile."
+                "and resubmits; the review period stops meanwhile."
             ),
             after=_pause_clock,
         ),
@@ -558,7 +659,7 @@ ARC = Workflow(
                 branch=True,
                 who="The neighbors: acknowledge the project",
             ),
-            stage("Submitted", ArcState.SUBMITTED, who="The committee: check it is complete"),
+            stage("Submitted", ArcState.SUBMITTED, who=_intake_who),
             stage("In review", ArcState.IN_REVIEW, who="The committee: decide"),
             stage(
                 "Changes requested",

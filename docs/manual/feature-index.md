@@ -70,7 +70,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | My account, statements, receipts (OP numbers) | HM → My home → My account | core | owners, authorized and view-only contacts | [owners](owners.md#my-account-and-paying) |
 | One-time online payment, bank payments processing | My account → Make a payment → Make a one-time payment | Online payments | owners, authorized contacts | [owners](owners.md#my-account-and-paying), [finance](finance.md#payments-and-automatic-payments) |
 | Automatic payments | My account → Make a payment → monthly or annual auto-pay | Automatic payments | owners, authorized contacts; board reviews | same |
-| My ARC requests | HM → My home → My requests (ARC chip) | core | owners | [arc](arc.md) |
+| Home change requests (ARC) | HM → My home → My requests (ARC chip) | core | owners | [arc](arc.md) |
 | My violations | HM → My home → My requests (Violations chip) | Violations | owners, contacts | [owners](owners.md#architectural-requests-and-violations) |
 | My requests, Ask for records, board meeting topics | HM → My home → My requests | core / Records requests | owners, authorized contacts, tenants | [owners](owners.md#requests) |
 | My history | My history | core | former owners | [owners](owners.md#my-account-and-paying) |
@@ -91,10 +91,10 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Board and committees, Owner directory (FAQ: a Help tile) | HM → Community → About the community; Help → Frequently asked questions | FAQ / core / Owner directory | community (directory: owners, board, manager) | [owners](owners.md#community-pages) |
 | Common area bookings | HM → Community → Common area bookings | Common area reservations | owners, contacts, tenants book; board, manager manage | [owners](owners.md#community-pages) |
 | Vendor reviews | HM → Community → Vendor reviews; BM → Board tools → Review moderation | Vendor reviews | residents write; board moderates; manager reads queue | [owners](owners.md#vendor-reviews-d140) |
-| Requests: questions and problems | BM → Association → Requests → Questions and problems | core | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
+| Requests: questions and problems | BM → Association → Owner questions and problems → Questions and problems | core | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
 | Architectural review | BM → Association → Architectural review | core | ARC reviewers decide; board appeals | [arc](arc.md) |
 | Violations | BM → Association → Violations | Violations | board decides; manager records | [board](board.md#owner-requests-violations-and-tasks) |
-| Requests: records requests | BM → Association → Requests → Records requests | Records requests | board, manager | [board](board.md#records-requests) |
+| Requests: records requests | BM → Association → Owner questions and problems → Records requests | Records requests | board, manager | [board](board.md#records-requests) |
 | Tasks and deadlines, Recurring deadlines | BM → Association → Tasks and deadlines | core / Compliance calendar | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
 | People (homes, roles, role filter), seats, offices, roles | BM → Association → People | core | board | [board](board.md#people-seats-and-roles) |
 | Access review | People → Access review | core | board | [security](security.md#access-review) |

@@ -78,7 +78,7 @@ TOPICS: list[Topic] = [
         "Asking to change the outside of your home: the steps, what you do at each and the "
         "deadlines.",
         ("arc.submit", "lot.view_own", "arc.view_all"),
-        ("My ARC requests", "arc_list?mine=1"),
+        ("Home change requests (ARC)", "arc_list?mine=1"),
         ("ARC review queue", "arc_list"),
     ),
     Topic(
@@ -104,7 +104,7 @@ TOPICS: list[Topic] = [
         "association's records.",
         ("request.view_own", "request.manage", "records_request.submit"),
         ("My requests", "requests?mine=1"),
-        ("Requests", "requests"),
+        ("Owner questions and problems", "requests"),
     ),
     # Owner, 2026-12-01: moving owners' payments to the portal at go-live.
     Topic(
@@ -412,7 +412,7 @@ def _arc(request=None) -> list[Section]:
     )
     steps = Section("The steps, and what you do at each")
     steps.items.append(
-        f"{labels['draft']}: describe the project on My ARC requests and "
+        f"{labels['draft']}: describe the project on Home change requests (ARC) and "
         "add plans or photos. Nothing is sent until you send it."
     )
     neighbor_line = (
@@ -426,10 +426,10 @@ def _arc(request=None) -> list[Section]:
         "itself once none are waiting."
     )
     steps.items.append(
-        "Checked for completeness: the board checks the request has everything it needs"
+        "Checked for completeness: the request is checked for everything it needs"
         + (f", within {_days(complete)}{complete_cite}" if complete else "")
-        + ". If something is missing you are asked for it, and the review clock starts once "
-        "it is complete."
+        + ". If something is missing you are asked for it, and the committee's review period "
+        "starts once it is complete."
     )
     review_line = f"{labels['in_review']}: the committee decides"
     if review:
@@ -959,6 +959,25 @@ PAGE_DESCRIPTIONS = {
 }
 
 
+# A tenant's lines where the owners' would name what a tenant has not got
+# (b068, WD-HOME-013: no ARC requests, violations or records requests).
+TENANT_DESCRIPTIONS = {
+    "requests?mine=1": "Your questions and reports to the board, and their replies.",
+    "voting": "Surveys you can answer, and the results of the owners' votes.",
+}
+
+
+def _page_text(name: str, user) -> str:
+    groups = policy.roles_for(user).groups
+    tenant = policy.TENANT in groups and not groups & policy.ACCOUNT_VIEWERS
+    if tenant and name in TENANT_DESCRIPTIONS:
+        return TENANT_DESCRIPTIONS[name]
+    if name == "community_info" and not policy.can(user, "directory.view"):
+        # The owner directory is for owners and the board (b068, WD-HOME-023).
+        return "The board and committees."
+    return PAGE_DESCRIPTIONS.get(name, "")
+
+
 def menu_guide(request) -> list[dict]:
     """The menu as this person sees it, each section and page with its one
     line: the "What's where" part of the Help page."""
@@ -982,7 +1001,7 @@ def menu_guide(request) -> list[dict]:
                         "label": item["label"],
                         "url": item["url"],
                         "icon": item["icon"],
-                        "text": PAGE_DESCRIPTIONS.get(item["name"], ""),
+                        "text": _page_text(item["name"], request.user),
                     }
                     # D-MENUS: a work section's overview is its heading's link.
                     for item in navigation.entries(section)

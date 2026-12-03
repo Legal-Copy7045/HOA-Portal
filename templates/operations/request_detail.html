@@ -2,30 +2,33 @@
 {% load portal %}
 {% block title %}{{ obj.subject }} · Request #{{ obj.pk }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs">{% if owner_view %}<a href="{% url 'requests' %}?mine=1">My requests</a>{% else %}<a href="{% url 'requests' %}">Requests</a>{% endif %} / {{ obj.subject|truncatechars:48 }}</div>
+  <div class="crumbs">{% if owner_view %}<a href="{% url 'requests' %}?mine=1">My requests</a>{% else %}<a href="{% url 'requests' %}">Owner questions and problems</a>{% endif %} / {{ obj.subject|truncatechars:48 }}</div>
   <div class="page-head"><div><h1>{{ obj.subject }}</h1>
-    <div class="meta">{% status obj.state obj.get_state_display %}<span>{{ obj.get_request_type_display }}</span><span>{% icon "pin" %}{{ obj.lot.label }}</span>{% if staff %}<span class="lot-ref">{{ obj.lot.lot_ref }}</span>{% endif %}
+    <div class="meta">{% status obj.state owner_status|default:obj.get_state_display %}<span>{{ obj.get_request_type_display }}</span><span>{% icon "pin" %}{{ obj.lot.label }}</span>{% if staff %}<span class="lot-ref">{{ obj.lot.lot_ref }}</span>{% endif %}
       {% if obj.first_response_at %}<span>{% icon "check" %}Answered {{ obj.first_response_at|date:"M j, Y" }}</span>{% elif obj.respond_by %}<span>{% icon "clock" %}{% if obj.is_overdue %}Response overdue since{% else %}Response expected by{% endif %} {{ obj.respond_by|date:"M j, Y" }}</span>{% endif %}</div></div></div>
   {% workflow_stages obj %}
+  {% if requester_next %}<p class="notice" data-testid="requester-next">{{ requester_next }}</p>{% endif %}
   <div class="split">
     <div>
       <section class="card prose">{{ obj.description|linebreaks }}{% if obj.common_area %}<p class="small muted">Common area: {{ obj.common_area }}</p>{% endif %}</section>
+      {% include "partials/workflow.html" with obj=obj no_history=True %}
       {% thread_panel "request" obj %}
-      {% include "partials/workflow.html" with obj=obj %}
+      {% include "partials/workflow.html" with obj=obj actions=None blocked_steps=None %}
+      {% if withdraw %}<form method="post" action="{% url 'request_action' obj.pk 'withdraw' %}" data-confirm="Withdraw this request? It is closed, and you can raise a new one any time." data-testid="withdraw-link">{% csrf_token %}<button type="submit" class="link small">Withdraw this request</button></form>{% endif %}
     </div>
     <aside>
-      {% if photos or can_add_photos %}<section class="card"><h3>Photos</h3>
-        {% if photos %}<ul class="list files">{% for f in photos %}{% url 'request_file' obj.pk f.pk as file_url %}<li>{% if f.thumbnail %}<a href="{{ file_url }}" class="thumb"><img src="{{ file_url }}?view=thumb" alt="" loading="lazy" width="56" height="56"></a>{% else %}{% icon "file" %}{% endif %}<div class="grow"><a href="{{ file_url }}">{{ f.original_filename }}</a><div class="small muted">{{ f.uploaded_at|date:"M j, Y" }}</div></div></li>{% endfor %}</ul>{% else %}<p class="muted small">None yet.</p>{% endif %}
-        {% if can_add_photos %}<form method="post" action="{% url 'request_attach' obj.pk %}" enctype="multipart/form-data">{% csrf_token %}<label for="rq-add">Add photos</label><input id="rq-add" type="file" name="photos" accept="image/*,application/pdf" multiple required><div class="form-actions"><button type="submit" class="secondary small">Add</button></div></form>{% endif %}
-      </section>{% endif %}
       {% if staff %}
-        <section class="card"><h3>Assigned to</h3>
+        <section class="card" data-testid="request-assign"><h3>Assigned to</h3>
           <form method="post" action="{% url 'request_assign' obj.pk %}">{% csrf_token %}
             <select name="person" aria-label="Assignee"><option value="">Nobody yet</option>{% for p in assignees %}<option value="{{ p.pk }}"{% if p.pk == obj.assignee_id %} selected{% endif %}>{{ p.display_name }}</option>{% endfor %}</select>
             <div class="form-actions"><button type="submit" class="secondary small">Assign</button></div></form>
         </section>
         {% if obj.sla_citation %}<section class="card"><h3>Response target</h3><p class="small muted">{{ obj.sla_citation }}</p></section>{% endif %}
       {% endif %}
+      {% if photos or can_add_photos %}<section class="card"><h3>Photos</h3>
+        {% if photos %}<ul class="list files">{% for f in photos %}{% url 'request_file' obj.pk f.pk as file_url %}<li>{% if f.thumbnail %}<a href="{{ file_url }}" class="thumb"><img src="{{ file_url }}?view=thumb" alt="" loading="lazy" width="56" height="56"></a>{% else %}{% icon "file" %}{% endif %}<div class="grow"><a href="{{ file_url }}">{{ f.original_filename }}</a><div class="small muted">{{ f.uploaded_at|date:"M j, Y" }}</div></div></li>{% endfor %}</ul>{% else %}<p class="muted small">None yet.</p>{% endif %}
+        {% if can_add_photos %}<form method="post" action="{% url 'request_attach' obj.pk %}" enctype="multipart/form-data">{% csrf_token %}<label for="rq-add">Add photos</label><input id="rq-add" type="file" name="photos" accept="image/*,application/pdf" multiple required><div class="form-actions"><button type="submit" class="secondary small">Add</button></div></form>{% endif %}
+      </section>{% endif %}
       {% if obj.work_order %}<section class="card"><h3>Work order</h3><p>{% if can_see_work_order %}<a href="{% url 'work_order_detail' obj.work_order_id %}">Work order #{{ obj.work_order_id }}</a>{% else %}A work order has been raised.{% endif %} {% status obj.work_order.state obj.work_order.get_state_display %}</p></section>
       {% elif can_make_work_order %}<section class="card"><h3>Work order</h3><form method="post" action="{% url 'request_work_order' obj.pk %}">{% csrf_token %}<button type="submit" class="secondary">{% icon "wrench" %} Create a work order</button></form></section>{% endif %}
     </aside>

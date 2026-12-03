@@ -24,6 +24,15 @@ from core.scoping import own_records, system_access
 BALLOT = "ballot"
 
 
+# The states where a staff follow-up date no longer means anything (the
+# matter is finished): not in My items, and not on the page (WD-BOARD-033).
+FOLLOW_UP_ENDED = {
+    "violation": ("cured", "dismissed", "closed"),
+    "collection": ("closed",),
+    "work_order": ("completed", "closed", "cancelled"),
+}
+
+
 @dataclass
 class Item:
     area: str
@@ -299,7 +308,7 @@ def items_for(user) -> list[Item]:
             Invoice.objects.filter(state="pending_approval")
             .exclude(entered_by=user)
             .exclude(pk__in=done)
-            .select_related("vendor")
+            .select_related("vendor", "entered_by")
         ):
             # 0.55: an invoice without its file, or over budget, contract or
             # estimate, is approved from its page (with a note), not in a batch.
@@ -312,6 +321,15 @@ def items_for(user) -> list[Item]:
                 else "Needs your approval: no invoice file yet"
                 if not check["has_file"]
                 else "Needs your approval: " + check["warnings"][0]
+            )
+            # WD-BOARD-008 (0.68.0): the facts to decide on, in the row: the
+            # amount and who entered it (the due date is the item's own).
+            from core.money import format_cents
+            from core.people import display_name
+
+            asked = display_name(inv.entered_by) if inv.entered_by_id else ""
+            detail += f" · {format_cents(inv.amount_cents)}" + (
+                f" · entered by {asked}" if asked else ""
             )
             out.append(
                 Item(
@@ -557,14 +575,21 @@ def items_for(user) -> list[Item]:
             )
             if board_votes:
                 referred = [r for r in batch if r.state != "submitted"]
-            for r in (r for r in batch if r.state == "submitted"):
-                if is_recused(user, r):
+            # WD-BOARD-029: the completeness check is one role's to-do (the
+            # manager when one serves); the others with the permission may
+            # still take it on the page, and see who it is waiting on there.
+            from arc.services import does_intake, intake_task
+
+            submitted = [r for r in batch if r.state == "submitted"]
+            task = intake_task() if submitted else ""
+            for r in submitted:
+                if is_recused(user, r) or not does_intake(user, r):
                     continue
                 out.append(
                     Item(
                         "Architectural review",
                         f"Request #{r.pk} · {r.title}",
-                        "Check it is complete to start the review clock",
+                        task,
                         reverse("arc_detail", args=[r.pk]),
                         "info",
                     )
@@ -646,9 +671,7 @@ def items_for(user) -> list[Item]:
         from compliance.models import Violation
 
         v = Violation.objects.for_user(user)
-        for x in v.filter(follow_up_on__lte=today).exclude(
-            state__in=["cured", "dismissed", "closed"]
-        ):
+        for x in v.filter(follow_up_on__lte=today).exclude(state__in=FOLLOW_UP_ENDED["violation"]):
             if own(x):
                 continue
             out.append(
@@ -727,7 +750,7 @@ def items_for(user) -> list[Item]:
         for c in (
             CollectionCase.objects.for_user(user)
             .filter(follow_up_on__lte=today)
-            .exclude(state="closed")
+            .exclude(state__in=FOLLOW_UP_ENDED["collection"])
             .select_related("lot")
         ):
             if own(c):
@@ -756,7 +779,7 @@ def items_for(user) -> list[Item]:
         from operations.models import WorkOrder
 
         for w in WorkOrder.objects.filter(follow_up_on__lte=today).exclude(
-            state__in=["closed", "cancelled"]
+            state__in=FOLLOW_UP_ENDED["work_order"]
         ):
             out.append(
                 Item(
@@ -1109,11 +1132,15 @@ def items_for(user) -> list[Item]:
             out.append(
                 Item(
                     "Setup",
-                    "Finish community setup: " + ", ".join(parts),
-                    "Settings",
+                    # A short title, the counts under it, one plain verb
+                    # (b068, WP-BOARD-007).
+                    "Finish community setup",
+                    "; ".join(parts).capitalize() + ".",
                     reverse("settings_hub") + "#setup",
                     "warning",
                     nav="settings_hub",
+                    action_label="Continue setup",
+                    action_url=reverse("settings_hub") + "#setup",
                 )
             )
         elif missing:
@@ -1127,19 +1154,9 @@ def items_for(user) -> list[Item]:
                     "warning",
                 )
             )
-        thin = policy.thinly_covered_actions()
-        if thin:
-            out.append(
-                Item(
-                    "Setup",
-                    "Fewer than two people with two-step sign-in can act",
-                    f"{len(thin)} action{'' if len(thin) == 1 else 's'}: invite another"
-                    " board member",
-                    reverse("my_items") + "#coverage",
-                    "warning",
-                    nav="my_items",
-                )
-            )
+        # WD-BOARD-009 (0.68.0): "fewer than two people can act" is a
+        # condition, not a task: the board dashboard's Association health card
+        # (core.dashboard_zones.association_health), never an item here.
     # ARC coverage (backlog, 0.47.0 simulation): an open request that fewer
     # reviewers not recused may decide than decisions are required (the
     # applicant is a reviewer, the others are neighbors): the board, who
@@ -1151,8 +1168,7 @@ def items_for(user) -> list[Item]:
             out.append(
                 Item(
                     "Setup",
-                    f"Too few ARC reviewers may decide architectural request #{req.pk}:"
-                    " appoint another reviewer",
+                    f"Appoint another ARC reviewer for request #{req.pk}",
                     f"{eligible} reviewer{'' if eligible == 1 else 's'} not recused,"
                     f" {need} matching decision{'' if need == 1 else 's'} required. Reviewers"
                     " who applied or own or live at the home or a neighboring one are recused."
@@ -1160,7 +1176,7 @@ def items_for(user) -> list[Item]:
                     reverse("arc_detail", args=[req.pk]),
                     "warning",
                     nav="my_items",
-                    action_label="People",
+                    action_label="Appoint a reviewer",
                     action_url=reverse("people"),
                 )
             )
@@ -1429,6 +1445,9 @@ def items_for(user) -> list[Item]:
                     nav="voting",
                     icon="list",
                     side=HOME,
+                    # A survey is answered, never voted (b068, WD-HOME-013).
+                    action_label="Answer survey",
+                    action_url=reverse("survey_detail", args=[survey.pk]),
                     # One row with the others on the dashboard (D-MENUS).
                     kind=BALLOT,
                 )

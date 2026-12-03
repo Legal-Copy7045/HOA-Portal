@@ -54,9 +54,9 @@
   where: [docs/claude/authorization.md, docs/decisions.md D66 D112]
   code: ["community/services.py", "accounts/services.py", "core/policy.py", "core/setup_mode.py"]
 - id: CLM-014
-  claim: Every action stays performable by at least two people with MFA; the app warns when not (check_coverage, My items).
+  claim: Every action stays performable by at least two people with MFA; the app warns when not (check_coverage, the board dashboard's Association health card).
   where: [CLAUDE.md, docs/claude/authorization.md]
-  code: ["core/policy.py", "core/my_items.py", "core/conflicts.py", "core/management/commands/check_coverage.py"]
+  code: ["core/policy.py", "core/dashboard_zones.py", "core/conflicts.py", "core/management/commands/check_coverage.py"]
 - id: CLM-015
   claim: Own matters - nobody advances their own matter with board or staff powers (requests, ARC, violations, ledger entries, refunds, collections, bookings, account changes ...); refusals are audited with ids only.
   where: [CLAUDE.md, docs/claude/authorization.md, docs/decisions.md D65]

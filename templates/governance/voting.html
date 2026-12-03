@@ -21,30 +21,24 @@
     <div class="alert info">{% icon "info" %}<span>A survey starts as a draft: add and order its questions, then open it. Once open, nothing about it can change. For a quick poll, give it one question.</span></div>
     <form method="post" action="{% url 'surveys' %}" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=survey_form %}{{ survey_form }}<div class="form-actions"><button type="submit">Create draft</button></div></form></div></details>{% endif %}
 
-  {% if proxy_meetings %}<section class="card" aria-labelledby="proxy-head"><h2 id="proxy-head">Give a proxy</h2>
-    <p class="small muted">Can't attend a coming owners' meeting? A proxy lets someone you trust vote for your home there.</p>
-    <ul class="list">{% for p in proxy_meetings %}<li>
-      <div class="date-chip"><span>{{ p.meeting.starts_at|date:"M" }}</span><strong>{{ p.meeting.starts_at|date:"j" }}</strong></div>
-      <div class="grow"><a class="title" href="{% url 'meeting_detail' p.meeting.pk %}">{{ p.meeting.title }}</a><div class="small muted">{{ p.meeting.starts_at|date:"D M j, Y g:i A" }}{% if p.given %} · You gave a proxy{% endif %}</div></div>
-      <a class="btn secondary small" href="{% url 'meeting_detail' p.meeting.pk %}#proxy">{% if p.given %}Change proxy{% else %}Give a proxy{% endif %}</a>
-    </li>{% endfor %}</ul></section>{% endif %}
 
   <div data-swap-region id="results" class="swap-anchor">
-  <nav class="filters" aria-label="Open, drafts or past" data-swap>
+  {# WP-BOARD-021 (0.68.0): one filter row: when, then which kind. #}
+  <nav class="filters" aria-label="Filter the list" data-swap>
     <a href="?{% if kind %}type={{ kind }}{% endif %}#results"{% if bucket == "open" %} aria-current="true"{% endif %}>Open{% if open_count %} <span class="badge">{{ open_count }}</span>{% endif %}</a>
     {% if can_draft %}<a href="?status=drafts{% if kind %}&amp;type={{ kind }}{% endif %}#results"{% if bucket == "drafts" %} aria-current="true"{% endif %}>Drafts{% if draft_count %} <span class="badge">{{ draft_count }}</span>{% endif %}</a>{% endif %}
     <a href="?status=past{% if kind %}&amp;type={{ kind }}{% endif %}#results"{% if past %} aria-current="true"{% endif %}>Past</a>
+    {% if type_links|length > 1 %}<span class="filter-sep" aria-hidden="true">|</span>
+    <a href="?{{ status_q }}#results"{% if not kind %} aria-current="true"{% endif %}>All kinds</a>
+    {% for key, label in type_links %}<a href="?type={{ key }}{% if status_q %}&amp;{{ status_q }}{% endif %}#results"{% if kind == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}{% endif %}
   </nav>
   {% if bucket == "open" and waiting_count %}<p class="small" data-testid="voting-waiting">{{ waiting_count }} of the open ones {{ waiting_count|pluralize:"is,are" }} waiting for you: they say &ldquo;Waiting for your ballot&rdquo; or &ldquo;Waiting for your answer&rdquo;.</p>{% endif %}
-  {% if type_links|length > 1 %}<nav class="filters" aria-label="Type" data-swap>
-    <a href="?{{ status_q }}#results"{% if not kind %} aria-current="true"{% endif %}>All</a>
-    {% for key, label in type_links %}<a href="?type={{ key }}{% if status_q %}&amp;{{ status_q }}{% endif %}#results"{% if kind == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
-  </nav>{% endif %}
 
   <section class="card">
     {% if rows %}<ul class="list">{% for r in rows %}
       <li class="row-link"><div class="todo-icon">{% icon r.icon %}</div>
-        <div class="grow"><a class="title row-main" href="{{ r.url }}">{{ r.title }}</a><div class="small muted">{{ r.meta }}</div></div>
+        <div class="grow"><a class="title row-main" href="{{ r.url }}">{{ r.title }}</a><div class="small muted">{{ r.meta }}</div>
+          {% if manage %}{% if r.turnout or r.next %}<div class="small" data-testid="manage-row-board">{% if r.turnout %}<span data-testid="manage-turnout">{{ r.turnout }}</span>{% endif %}{% if r.turnout and r.next %} · {% endif %}{% if r.next %}<strong data-testid="manage-next">{{ r.next }}</strong>{% endif %}</div>{% endif %}{% endif %}</div>
         {% status r.state r.label %}</li>
     {% endfor %}</ul>
     {% elif past %}{% include "partials/empty.html" with icon="vote" title="Nothing past yet" %}
@@ -52,5 +46,8 @@
     {% else %}{% include "partials/empty.html" with icon="vote" title="Nothing open right now" %}<p class="small link-row"><a href="?status=past{% if kind %}&amp;type={{ kind }}{% endif %}#results">See past ones</a></p>{% endif %}
   </section>
   </div>
+  {# WP-HOME-009 (0.68.0): open votes first; the proxy is a rare step, so a short link under them. #}
+  {% if proxy_meetings %}<section class="proxy-links" aria-labelledby="proxy-head" data-testid="proxy-links"><p class="small" id="proxy-head"><strong>Can't attend? Give a proxy</strong>: someone you trust votes for your home at the meeting.</p>
+    <ul class="links small">{% for p in proxy_meetings %}<li><a href="{% url 'meeting_detail' p.meeting.pk %}#proxy" data-testid="proxy-link">{% if p.given %}Change your proxy{% else %}Give a proxy{% endif %} for {{ p.meeting.title }}, {{ p.meeting.starts_at|date:"D M j" }}</a></li>{% endfor %}</ul></section>{% endif %}
 
 {% endblock %}

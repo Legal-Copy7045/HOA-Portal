@@ -17,7 +17,7 @@ from core.my_items import items_for
 
 pytestmark = pytest.mark.django_db
 
-TITLE = "Too few ARC reviewers may decide architectural request #{pk}"
+TITLE = "Appoint another ARC reviewer for request #{pk}"
 
 
 @pytest.fixture
@@ -51,7 +51,7 @@ def _request(c, state="in_review"):
 
 
 def _warnings(user, req):
-    return [i for i in items_for(user) if i.title.startswith(TITLE.format(pk=req.pk) + ":")]
+    return [i for i in items_for(user) if i.title == TITLE.format(pk=req.pk)]
 
 
 @pytest.mark.parametrize("state", ["submitted", "in_review"])

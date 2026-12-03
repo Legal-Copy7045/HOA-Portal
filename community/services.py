@@ -1406,6 +1406,15 @@ def postal_address(person: Person, lot: Lot | None = None) -> tuple[str, str]:
         return structured_address(profile), "structured"
     if not (profile and profile.mail_to_home):
         old = old_address(person.pk, profile)
+        same_street = (
+            old
+            and lot is not None
+            and " ".join(old.split()) == " ".join((lot.street_address or "").split())
+        )
+        if same_street and home and home != old and not _left_home(person, lot):
+            # The home's street typed as their address: mail it as the home's,
+            # with the homes' town, state and ZIP (Community settings).
+            return home, "home"
         if old:
             return old, "old"
     if home and _left_home(person, lot):

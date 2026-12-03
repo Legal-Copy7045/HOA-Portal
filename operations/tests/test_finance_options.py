@@ -300,9 +300,9 @@ def test_settlement_needs_board_approval_two_above_the_threshold(w):
 def test_claim_deadlines_and_settlements_reach_my_items_only_while_on(w):
     claim = _claim(w, proof_of_loss_due=timezone.localdate() + datetime.timedelta(days=7))
     ic.record_offer(claim, amount_cents=100000, actor=w["manager"])
-    assert not [i for i in items_for(w["manager"]) if "Proof of loss" in i.title]
+    assert not [i for i in items_for(w["manager"]) if "proof of loss" in i.title]
     _on("insurance_claims")
-    assert [i for i in items_for(w["manager"]) if "Proof of loss" in i.title]
+    assert [i for i in items_for(w["manager"]) if "proof of loss" in i.title]
     assert [i for i in items_for(w["board"]) if "Accept insurance settlement" in i.title]
     assert not [i for i in items_for(w["manager"]) if "Accept insurance" in i.title]
     assert not [i for i in items_for(w["owner_a"]) if "claim" in i.title.lower()]

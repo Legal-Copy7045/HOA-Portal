@@ -1450,12 +1450,13 @@ def board_items(user) -> list:
     surplus to consider, and uncashed checks."""
     from core.dates import short_date
     from core.my_items import Item
+    from core.people import display_name
 
     out: list = []
     with system_access("disbursement items"):
         person_id = roles_for(user).person_id
         open_batches = []
-        batches = list(DisbursementBatch.objects.all()[:200])
+        batches = list(DisbursementBatch.objects.select_related("proposed_by")[:200])
         # Every batch's decisions in one query, not one per batch (0.54.0).
         decisions: dict[int, list] = {}
         for d in DisbursementDecision.objects.filter(batch__in=batches).order_by(
@@ -1503,7 +1504,13 @@ def board_items(user) -> list:
                     Item(
                         "Second approvals",
                         f"Disbursement: {batch.title} ({format_cents(batch.total_cents)})",
-                        f"Needs your approval ({state.have} of {state.needed})",
+                        f"Needs your approval ({state.have} of {state.needed})"
+                        # WD-BOARD-008: who asked, in the row.
+                        + (
+                            f" · proposed by {display_name(batch.proposed_by)}"
+                            if batch.proposed_by_id
+                            else ""
+                        ),
                         reverse("disbursement_detail", args=[batch.pk]),
                         "warning",
                         nav="disbursements",

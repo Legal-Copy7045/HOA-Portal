@@ -42,7 +42,7 @@ def test_one_requests_entry_with_one_combined_count(client, role, monkeypatch):
     if role == "board":
         client.force_login(user)
         client.post(reverse("ui_mode"), {"mode": "board", "next": "/"})
-    item = _entry(client, user, "Requests")
+    item = _entry(client, user, "Owner questions and problems")
     assert item is not None and item["url"] == reverse("requests")
     assert item["count"] == 5
     assert _entry(client, user, "Records requests") is None
@@ -63,14 +63,16 @@ def test_the_two_tabs_and_each_list_keeps_its_page(client):
             and f'href="{reverse("records_requests")}"' in tabs
         )
         assert f'aria-current="page">{current}</a>' in tabs, name
-    assert "<h1>Requests</h1>" in client.get(reverse("requests")).content.decode()
+    assert (
+        "<h1>Owner questions and problems</h1>" in client.get(reverse("requests")).content.decode()
+    )
     assert "<h1>Records requests</h1>" in client.get(reverse("records_requests")).content.decode()
     # The Records requests page marks the Requests entry current.
     response = client.get(reverse("records_requests"))
     current = [
         i["label"] for s in response.context["nav"]["sections"] for i in s["items"] if i["current"]
     ]
-    assert current == ["Requests"]
+    assert current == ["Owner questions and problems"]
 
 
 def test_owners_see_no_tabs_and_keep_their_own_requests(client):

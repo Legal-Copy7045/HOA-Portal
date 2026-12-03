@@ -2,6 +2,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db.models import F
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -236,12 +237,22 @@ def arc_list(request):
     rows = ArcRequest.objects.for_user(request.user).select_related("lot")
     if mine and can_view_all:
         rows = own_records(rows, request.user)
+    # WD-BOARD-028: the review queue opens on what needs action, soonest
+    # decision first, with who each one waits on; closed ones under a filter.
+    action = not mine and request.GET.get("show", "action") == "action"
     rows, tools = filter_list(
         request,
         rows,
         date_field="created_at",
         open_states=OPEN_STATES,
     )
+    if not mine:
+        tools["action_filter"] = True
+    if action:
+        rows = rows.filter(state__in=services.NEEDS_ACTION).order_by(
+            F("review_due_on").asc(nulls_last=True), "created_at"
+        )
+        tools["show"] = "action"
     if wants_csv(request) and can_view_all and not mine:
         return csv_response(
             request,
@@ -263,6 +274,9 @@ def arc_list(request):
         )
     page = paginate(request, rows)
     rows = page.object_list
+    if not mine:
+        for r in rows:
+            r.waiting_on = services.waiting_on(r)
     return render(
         request,
         "arc/list.html",
@@ -294,7 +308,7 @@ DONE_MESSAGES = {
     ),
     "withdraw": "Your request has been withdrawn.",
     "appeal": "Your appeal has been sent to the board.",
-    "accept": "Marked complete. The review clock has started.",
+    "accept": "Marked complete. The committee's review period has started.",
     "return_incomplete": "Returned to the owner as incomplete, with your note.",
     "complete": "The project is marked as complete.",
 }
@@ -358,6 +372,14 @@ def arc_detail(request, pk):
         if stage and staff_view
         else None
     )
+    if vote_tally is not None:
+        # WD-BOARD-010 (0.68.0): the decision panel's "votes so far": the
+        # largest group of matching votes, and this person's own vote.
+        votes = vote_tally["votes"]
+        vote_tally["best"] = max(
+            (sum(1 for o in votes if services.votes_match(o, v)) for v in votes), default=0
+        )
+        vote_tally["mine"] = next((v for v in votes if v.voter_id == user.pk), None)
     can_decide = req.state == ArcState.IN_REVIEW and user.pk in eligible
     can_decide_permit = (
         req.state == ArcState.PERMIT_REVIEW
@@ -385,6 +407,7 @@ def arc_detail(request, pk):
         and not (checklist and t.action in CHECKLIST_ACTIONS)
     ]
     roles = policy.roles_for(user)
+    deliberation = services.deliberation(req, user)
     return render(
         request,
         "arc/detail.html",
@@ -404,7 +427,8 @@ def arc_detail(request, pk):
             "files": files,
             "revisions": req.revisions.all(),
             "can_attach": can_attach,
-            "deliberation": services.deliberation(req, user),
+            "deliberation": deliberation,
+            "my_position": next((v for v in deliberation or () if v.reviewer_id == user.pk), None),
             "recused": services.is_recused(user, req) and policy.can(user, "arc.view_all"),
             "can_decide": can_decide,
             "vote_tally": vote_tally,

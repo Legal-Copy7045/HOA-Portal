@@ -88,9 +88,14 @@ def test_preformatted_text_wraps_inside_its_card():
 def test_board_permissions_fold_by_area_with_44px_tick_boxes(client):
     board = make_member(board=True)
     client.force_login(board)
-    page = client.get(reverse("board_permissions")).content.decode()
+    # 0.68.0 (WD-BOARD-018): the whole matrix (?office=all) opens every area;
+    # the page itself opens on your own office with the areas folded.
+    page = client.get(reverse("board_permissions"), {"office": "all"}).content.decode()
     areas = re.findall(r"<details[^>]*data-testid=\"matrix-area\"[^>]*>", page)
     assert areas and all("data-collapse-narrow" in a and " open" in a for a in areas)
+    own = client.get(reverse("board_permissions")).content.decode()
+    folded = re.findall(r"<details[^>]*data-testid=\"matrix-area\"[^>]*>", own)
+    assert len(folded) == len(areas) and not any(" open" in a for a in folded)
     boxes = re.findall(r"(.{0,40})<input type=\"checkbox\" name=\"a__", page)
     assert boxes and all(b.endswith('<label class="tap-check">') for b in boxes)
     assert "label.tap-check" in CSS and "min-width: 44px; min-height: 44px" in _rule(

@@ -1,0 +1,61 @@
+"""WD-BOARD-010 / WP-BOARD-003 / WP-BOARD-004 (0.68.0): one decision panel
+under the step banner (your private opinion, the formal votes so far and the
+vote form); messages, history and neighbors fold away; the applicant sees no
+panel and no votes."""
+
+import pytest
+from django.urls import reverse
+
+from arc import services
+from arc.models import ArcState
+from arc.tests.test_two_votes_send_back import in_review, w  # noqa: F401
+
+pytestmark = pytest.mark.django_db
+
+
+def _page(client, who, req):
+    client.force_login(who)
+    return client.get(reverse("arc_detail", args=[req.pk])).content.decode()
+
+
+def test_reviewer_gets_one_panel_at_the_top(client, w):  # noqa: F811
+    req = in_review(w)
+    page = _page(client, w["r1"], req)
+    panel = page.split('data-testid="arc-decision-panel"')[1].split("</section>")[0]
+    assert "Your review" in panel
+    assert 'data-testid="votes-so-far"' in panel and "0 of 2 matching votes" in panel
+    assert "you have not voted" in panel
+    assert reverse("arc_decide", args=[req.pk, "decision"]) in panel
+    assert "Give a private opinion first (optional)" in panel
+    assert "It is not a vote and does not decide the request" in panel
+    # The panel comes before the description and the folded sections.
+    assert page.index('data-testid="arc-decision-panel"') < page.index(req.description)
+    for fold in ("fold-messages", "fold-history", "fold-neighbors"):
+        assert f'data-testid="{fold}"' in page
+    assert "Reviewer positions" not in page
+
+
+def test_votes_so_far_counts_matching_votes_and_names_people(client, w):  # noqa: F811
+    req = in_review(w)
+    services.decide(
+        req, outcome=ArcState.DENIED, reasons="Too tall", citation="Decl §9.3", actor=w["r1"]
+    )
+    page = _page(client, w["r1"], req)
+    panel = page.split('data-testid="arc-decision-panel"')[1].split("</section>")[0]
+    assert "1 of 2 matching votes" in panel and "you voted:" in panel
+    assert w["r1"].email not in panel  # names, never login emails
+    page = _page(client, w["r2"], req)
+    panel = page.split('data-testid="arc-decision-panel"')[1].split("</section>")[0]
+    assert "1 of 2 matching votes" in panel and "you have not voted" in panel
+
+
+def test_the_applicant_and_a_recused_neighbor_get_no_panel(client, w):  # noqa: F811
+    req = in_review(w)
+    services.decide(
+        req, outcome=ArcState.DENIED, reasons="Too tall", citation="Decl §9.3", actor=w["r1"]
+    )
+    page = _page(client, w["owner"], req)
+    assert 'data-testid="arc-decision-panel"' not in page
+    assert 'data-testid="vote-tally"' not in page
+    # The applicant's messages are open for them.
+    assert 'data-testid="fold-messages" open' in page

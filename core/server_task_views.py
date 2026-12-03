@@ -11,6 +11,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils.html import escape
 
 from community import demo
@@ -66,21 +67,28 @@ def server_tasks(request):
     rows = HostTask.objects.select_related("requested_by")[:HISTORY_ROWS]
     history = [HistoryRow(t) for t in rows]
     status = host_tasks.current()
+    agent_warning = not host_tasks.agent_ok() and not (
+        status and status.state == HostTask.State.RUNNING
+    )
+    backups = host_tasks.backups_overview()
+    dr = _dr_overview()
+    tasks = host_tasks.offered()
     return render(
         request,
         "core/server_tasks.html",
         {
-            "tasks": host_tasks.offered(),
+            "tasks": tasks,
+            "task_groups": task_groups(tasks),
+            "do_first": _do_first(backups, dr),
             "can_run": can_run,
             "current": HistoryRow(status) if status else None,
             "history": history,
             # While a long task runs the agent is busy, not missing.
-            "agent_warning": not host_tasks.agent_ok()
-            and not (status and status.state == HostTask.State.RUNNING),
+            "agent_warning": agent_warning,
             "agent_seen": host_tasks.agent_seen(),
-            "backups": host_tasks.backups_overview(),
+            "backups": backups,
             "schedule": _schedule_summary(),
-            "dr": _dr_overview(),
+            "dr": dr,
             "update": _update_summary(),
             "guarded": [
                 {"spec": g, "page": browser_ops.page_for(g.kind)}
@@ -96,6 +104,94 @@ def server_tasks(request):
             "testers": _testers_summary(),
         },
     )
+
+
+# WD-BOARD-027 (0.68.0): the task list in groups, presentation only (who may
+# start a task is unchanged). A kind not named here goes under "Other".
+TASK_GROUPS = (
+    (
+        "Backups and recovery",
+        (
+            "backup",
+            "prune_backups",
+            "restore_drill",
+            "restore_drill_offsite",
+            "offsite_lock_check",
+            "restore_backup",
+            "dr_test",
+            "recovery_kit",
+            "restore_kit",
+        ),
+    ),
+    (
+        "Keys, passwords and the tunnel",
+        (
+            "rotate_secret_key",
+            "rotate_db_password",
+            "rotate_kek",
+            "restore_secret_key",
+            "replace_tunnel_token",
+            "tunnel_orphans",
+        ),
+    ),
+    ("Where files are kept", ("files_to_r2", "files_to_local", "files_remove_local")),
+    (
+        "Updates, restarts and repairs",
+        (
+            "harden_host",
+            "livepatch_on",
+            "livepatch_off",
+            "restart_app",
+            "reboot_server",
+            "repair_agent",
+            "repair_health_timer",
+        ),
+    ),
+    ("Checks and tests", ("health_check", "test_alert")),
+    ("Demo data and the test box", ("reseed_demo", "send_test_copy", "refresh_test_copy")),
+)
+
+
+def task_groups(tasks) -> list[dict]:
+    """The offered tasks in TASK_GROUPS order; empty groups left out."""
+    by_kind = {str(t.kind): t for t in tasks}
+    out, placed = [], set()
+    for title, kinds in TASK_GROUPS:
+        rows = [by_kind[k] for k in kinds if k in by_kind]
+        placed.update(k for k in kinds if k in by_kind)
+        if rows or title == "Checks and tests":  # the test email always sits there
+            out.append({"title": title, "tasks": rows, "checks": title == "Checks and tests"})
+    rest = [t for k, t in by_kind.items() if k not in placed]
+    if rest:
+        out.append({"title": "Other", "tasks": rest, "checks": False})
+    return out
+
+
+def _do_first(backups, dr) -> list[dict]:
+    """ "Do these first" on Server tasks, under the notice shown while the
+    server's agent is silent (that one is the first thing to do and is not
+    repeated): what leaves the association without a working backup."""
+    out = []
+    if backups and not backups.get("ok"):
+        out.append(
+            {
+                "label": "Backups need attention",
+                "detail": backups.get("detail", ""),
+                "url": "#backups",
+                "link": "See Backups",
+            }
+        )
+    last = (dr or {}).get("last")
+    if dr and dr.get("enabled") and (last is None or last.outcome != "passed"):
+        out.append(
+            {
+                "label": "Disaster recovery test",
+                "detail": "None has passed yet." if last is None else "The last test did not pass.",
+                "url": reverse("dr_test"),
+                "link": "Open the test",
+            }
+        )
+    return out
 
 
 def _testers_summary() -> dict | None:

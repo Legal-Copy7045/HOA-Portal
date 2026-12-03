@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-294
+# highest issued: MAN-299
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -278,3 +278,8 @@ MAN-291: "a contact reads a formal vote and an election"
 MAN-292: "counts agree for a board member and a committee member"
 MAN-293: "month close reads plainly before the books are set up and with late fees due"
 MAN-294: "server tasks say the one fix while the server's agent is silent"
+MAN-295: "where you are in a process (0.68.0)"
+MAN-296: "long pages lead with what to do on a phone"
+MAN-297: "words say what each person can do"
+MAN-298: "workflow step confirmations ask before posting"
+MAN-299: "decisions submit bar stays in view"

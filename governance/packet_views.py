@@ -30,7 +30,14 @@ class PacketForm(forms.Form):
     def __init__(self, *args, user, meeting, variant, **kwargs):
         super().__init__(*args, prefix=variant, **kwargs)
         self.variant = variant
-        self.fields["attachments"].queryset = packets.attachment_choices(user, variant)
+        choices = packets.attachment_choices(user, variant)
+        self.fields["attachments"].queryset = choices
+        # The agenda's own documents start ticked (b068, WD-BOARD-023), only
+        # those this packet may hold.
+        agenda_ids = packets.agenda_document_ids(meeting, owners=variant == PacketVariant.OWNER)
+        self.fields["attachments"].initial = list(
+            choices.filter(pk__in=agenda_ids).values_list("pk", flat=True)
+        )
         if variant == PacketVariant.BOARD:
             self.fields["minutes"].queryset = packets.minutes_choices(user)
             self.fields["minutes"].initial = packets.default_draft_minutes(user, meeting)

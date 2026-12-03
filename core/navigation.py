@@ -396,7 +396,7 @@ SECTION_HUBS = {
         " with what waits on you in each.",
         [
             (
-                "Requests",
+                "Owner questions and problems",
                 "requests",
                 "mail",
                 "request.manage",
@@ -649,7 +649,7 @@ SECTIONS = [
             # see their requests inside My history instead. Owners' records
             # requests are a section of it (SUBPAGES, 0.43.0). D-MENUS (owner
             # 2026-12-02): one entry for one's requests, ARC requests and
-            # violations (filter chips on the page); My ARC requests and My
+            # violations (filter chips on the page); Home change requests (ARC) and My
             # violations left the menu and open from it (SUBPAGES).
             ("My requests", "requests?mine=1", "mail", ("lot.view_own", "request.submit")),
             ("My history", "my_history", "clock", "history.view_own"),
@@ -691,7 +691,7 @@ SECTIONS = [
             # WD-007 (owner's decision 2026-11-30): one Requests entry with two
             # tabs, Questions and problems (owner requests) and Records
             # requests (SUBPAGES), one count for both.
-            ("Requests", "requests", "mail", "request.manage"),
+            ("Owner questions and problems", "requests", "mail", "request.manage"),
             ("ARC review queue", "arc_list", "pencil", "arc.view_all"),
             ("Violations", "violations", "flag", "violation.view_all"),
             ("Tasks and deadlines", "tasks", "list", "task.manage"),
@@ -1259,7 +1259,7 @@ def side_of(name: str, get, path: str, own: bool | None) -> str | None:
     # A page hanging under one side's entries (a detail page: /finance/
     # invoices/6/ under Invoices). Under a board entry only: Board Mode
     # (WD-002), unless it is the viewer's own matter. Under entries of both
-    # sides (an ARC request under Architectural review and My ARC requests):
+    # sides (an ARC request under Architectural review and Home change requests (ARC)):
     # the viewer's own matter is the homeowner's page, someone else's matter
     # is opened acting for the association. Without the view's word the
     # remembered mode applies.

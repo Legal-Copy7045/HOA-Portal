@@ -21,9 +21,21 @@
     </div>{% endif %}
   </section>{% endif %}
 
-  <form method="post" data-testid="matrix-form">{% csrf_token %}
+  {# WD-BOARD-018 (0.68.0): the page opens on your own office; pick another, or the whole matrix to change it. #}
+  <section class="card office-view" id="office-view" data-testid="office-view">
+    <form method="get" class="inline-form office-picker" aria-label="Show an office"><div class="field"><label for="bp-office">Show</label>
+      <select id="bp-office" name="office">{% for c in columns %}<option value="{{ c.key }}"{% if office == c.key %} selected{% endif %}>{{ c.label }}</option>{% endfor %}<option value="all"{% if office == "all" %} selected{% endif %}>Every office (the whole matrix)</option></select></div>
+      <div class="form-actions"><button type="submit" class="secondary">Show</button></div></form>
+    {% if office_view %}<h2>What the {{ office_label|lower }} may take</h2>
+      <p>{% if office_view.may == office_view.total %}Every board action ({{ office_view.total }}).{% else %}{{ office_view.may }} of the {{ office_view.total }} board actions.{% endif %}</p>
+      {% if office_view.not_allowed %}<p class="small">Narrowed to other offices:</p><ul class="list small" data-testid="office-not-allowed">{% for r in office_view.not_allowed %}<li><div class="grow">{{ r.label }} <span class="muted">({{ r.area }})</span></div></li>{% endfor %}</ul>{% endif %}
+      <p class="small"><a href="?office=all#matrix">See or change the whole matrix</a></p>
+    {% else %}<p class="small muted">The whole matrix is below, every area open.</p>{% endif %}
+  </section>
+
+  <form method="post" data-testid="matrix-form" id="matrix">{% csrf_token %}
   {# 0.60.0 walkthrough: on a phone each area starts closed (data-collapse-narrow) so the page is a short list of areas; open on a computer and without JavaScript. Closed areas' boxes still submit. #}
-  {% for a in areas %}<details class="card collapsible matrix-area" data-testid="matrix-area" data-collapse-narrow open><summary><h2>{{ a.name }}</h2><span class="small muted">{{ a.rows|length }} action{{ a.rows|length|pluralize }}</span></summary>
+  {% for a in areas %}<details class="card collapsible matrix-area" data-testid="matrix-area" data-collapse-narrow{% if office == "all" or waiting %} open{% endif %}><summary><h2>{{ a.name }}</h2><span class="small muted">{{ a.rows|length }} action{{ a.rows|length|pluralize }}</span></summary>
     {# data-wide: a matrix of actions by office reads only as a grid; it scrolls in its box on phones #}
     <div class="table-wrap"><table class="table" data-wide>
       <thead><tr><th scope="col">Action</th>{% for c in columns %}<th scope="col">{{ c.label }}<div class="small muted">{% if c.people %}{{ c.people }} {% if c.key == "director" %}member{{ c.people|pluralize }}{% else %}holder{% endif %}{% else %}vacant{% endif %}</div></th>{% endfor %}</tr></thead>

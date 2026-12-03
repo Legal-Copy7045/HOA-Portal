@@ -187,7 +187,9 @@ def seed(c) -> None:
             title=title, seats=seats, citation="Bylaws (demo)", actor=pres
         )
         for lot in candidates:
-            cand = elections.nominate(e, person=owner_of(lot), statement="(demo)", actor=pres)
+            cand = elections.nominate(
+                e, person=owner_of(lot), statement="Happy to serve (demo).", actor=pres
+            )
             elections.accept_nomination(cand, actor=pres)
         return elections.open_voting(
             e, opens_at=now, closes_at=now + datetime.timedelta(days=days), actor=pres

@@ -202,8 +202,11 @@ def test_arc_reviewer_sees_arc_review_queue(client):
     labels = [i["label"] for i in _entries(client.get(reverse("home")))]
     assert "ARC review queue" in labels and "Architectural review" not in labels
     assert _h1(client.get(reverse("arc_list")).content.decode()) == "ARC review queue"
-    # Owners keep My ARC requests.
-    assert _h1(client.get(reverse("arc_list") + "?mine=1").content.decode()) == "My ARC requests"
+    # Owners keep Home change requests (ARC).
+    assert (
+        _h1(client.get(reverse("arc_list") + "?mine=1").content.decode())
+        == "Home change requests (ARC)"
+    )
 
 
 # --- WD-016: Resale certificates under Homes and owners; records requests a tab -------------

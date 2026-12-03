@@ -10,7 +10,7 @@
     {% if items %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Item</th><th>Stage</th><th>Meeting or deadline</th></tr></thead>
       <tbody>{% for i in items %}<tr class="row-link"><td class="cell-title"><a class="row-main" href="{% url 'agenda_item' i.pk %}">{{ i.title }}</a>
         <div class="small muted">{{ kind_labels|get_item:i.pk }}{% if i.private %} · <span class="badge tone-warning">Private: executive session</span>{% endif %}{% if i.source_key == "topic_request" %} · asked by an owner{% endif %}{% if i.offline %} · discussed offline until {{ i.offline_until|short_date }}{% endif %}{% if i.outcome_note %} · {{ i.outcome_note }}{% endif %}</div></td>
-        <td data-label="Stage">{% status i.state i.get_state_display %}</td>
+        <td data-label="Stage">{% status i.state i.stage_label %}</td>
         <td data-label="When" class="nowrap">{% if i.meeting %}<a href="{% url 'meeting_agenda' i.meeting_id %}">{{ i.meeting.starts_at|date:"M j, Y" }}</a>{% elif i.due_on %}Due by {{ i.due_on|short_date }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
     {% else %}<p class="muted">Nothing {% if show == "open" %}is waiting for the board{% else %}decided yet{% endif %}.</p>{% endif %}
   </section>

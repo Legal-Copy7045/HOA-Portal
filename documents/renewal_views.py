@@ -97,8 +97,10 @@ def renewals_list(request):
         "documents/renewals.html",
         {
             "items": items,
-            "expired": sum(1 for r in items if r.expired),
+            "expired": sum(1 for r in items if r.expired and not r.snoozed),
             "due": sum(1 for r in items if r.due and not r.expired),
+            "snooze_days": renewals.SNOOZE_DAYS,
+            "can_decide": policy.can(request.user, "renewals.decide"),
             "no_certificate": [
                 v
                 for v in Vendor.objects.filter(active=True)
@@ -303,3 +305,42 @@ def contract_decide(request, pk):
             messages.success(request, "Decision recorded.")
             return redirect("renewal_contract", pk=contract.pk)
     return _contract_page(request, contract, decision_form=form)
+
+
+@login_required
+@require_POST
+def renewal_set_aside(request):
+    """WD-BOARD-001 (0.68.0): mark a due renewal handled, or snooze it."""
+    policy.require(request.user, "renewals.record")
+    import datetime
+
+    try:
+        kind = request.POST.get("kind", "")
+        if kind not in (renewals.POLICY, renewals.VENDOR, renewals.CONTRACT):
+            raise Http404
+        object_id = int(request.POST.get("object_id") or "")
+        deadline = datetime.date.fromisoformat(request.POST.get("deadline") or "")
+        days = int(request.POST["days"]) if request.POST.get("days") else None
+    except (ValueError, KeyError) as exc:
+        raise Http404 from exc
+    try:
+        row = renewals.set_aside(
+            kind,
+            object_id,
+            deadline,
+            action=request.POST.get("action", ""),
+            note=request.POST.get("note", ""),
+            days=days,
+            actor=request.user,
+            request=request,
+        )
+    except renewals.RenewalError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            "Marked handled."
+            if row.action == "handled"
+            else f"Snoozed until {row.until:%b %-d}: it comes back to My items then.",
+        )
+    return redirect("renewals")

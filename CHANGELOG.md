@@ -6,6 +6,30 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.68.0 — 2026-12-03
+
+Fixes from the walkthrough of 0.67.0: knowing where you are in a process, long pages that lead with what to do, plain words for each person, and one-step board decisions. Also the disaster recovery test's row count and paper mail addresses.
+
+### Changed
+- Where you are: each process shows its stage strip, who it is waiting on and "Skipped: not needed" for a step left out. The ARC review queue opens on Needs action with a Waiting on column. A budget moves Draft → Board approval → Adopted → Owners notified. A homeowner's request says "We have your request" and has a small Withdraw link. The completeness check of a home change request is one role's to-do (the manager, else the committee, else the board), and it passes to the next role when everyone in the first is recused on that request.
+- Long pages lead with what to do: My requests, Votes and surveys (a short "Can't attend? Give a proxy" link), Finance overview ("To decide in <month>" first, sections folded on a phone), System status and Server tasks ("Do these first"), My profile (three parts with jump links), My account ("Selling your home?" under How to pay), Who can do what and Board permissions (your own role first).
+- Words: a tenant's menu, dashboard and profile name only what a tenant has; a formal vote's rules read as one sentence; a proxy is explained once; a one-seat ballot says "Choose one person"; "Home change requests (ARC)" and "Owner questions and problems" are the names everywhere; Finance overview headings carry (receivables) and (payables).
+- Decisions waiting for you: each row shows the amount, who asked and when it is due, with the choice and a note in the row; Submit stays in view.
+- Workflow steps: one "What do you want to do?" form with one note; each button says what it sends the owner; violations read "Uphold the notice (board)" and "Withdraw the notice (board)".
+- ARC: a decision panel shows your opinion, the votes so far and who voted; the rest folds away.
+- Managing votes and surveys: one filter row, one set of status words, turnout and the next board action on each row.
+- Invoices: "Approve $X" with Reject beside it, the facts in one box near the top; books details and Void under More. Checks: a voided check says what to do next; the date is asked once.
+- Access review: the list first, four columns, only real problems flagged, each with an action.
+- "Fewer than two people with two-step sign-in can act" is an Association health card on the board dashboard, no longer a to-do.
+- Contract renewals: an overdue renewal can be snoozed for 30, 60 or 90 days or marked handled with a note (recorded and audited).
+- A full event says Full and does not offer Going.
+
+### Fixed
+- Disaster recovery test: the row counts are taken before the files are restored, so restoring no longer adds an audit row that made one table "differ" from the backup; a difference now names the table and both counts.
+- Paper mail through a print service: an owner's address typed on one line, with a lower-case state, or as the home's street alone now reads as a US address (the home's street gets the homes' town line); the return address falls back to the remit-to address when the letterhead has no "City, ST 12345" line.
+- Confirmation questions on step buttons were never shown; they now ask before anything is saved.
+- Security review (0.68.0): snoozing a contract renewal is the board's, as marking it handled is, and a running snooze cannot be extended, so a notice-to-cancel deadline cannot pass unseen (EXP-001, EXP-002, SEC-001); the snooze address is switched off with Renewals; a vote's rules sentence says a tie passes nothing ("and more than any other").
+
 ## 0.67.0 — 2026-12-03
 
 Fixes from the fresh-eyes walkthrough of 0.66.1: money, phone layout, who can vote and counts, and the board's own pages.

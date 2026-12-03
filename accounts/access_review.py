@@ -60,6 +60,55 @@ class Row:
     def flag_labels(self) -> list[str]:
         return [FLAG_LABELS[f] for f in self.flags]
 
+    # WD-BOARD-035 (0.68.0): only real problems are flagged, each with what
+    # to do; the rest (an invitation not used yet, a sysadmin) are notes.
+    @property
+    def privileged(self) -> bool:
+        return bool(self.board or self.offices or self.roles)
+
+    @property
+    def problems(self) -> list[dict]:
+        if not self.user.is_active:
+            return []  # switched off already: nothing left to do
+        out = []
+        if self.privileged and ("never" in self.flags or "inactive" in self.flags):
+            out.append(
+                {
+                    "flag": "unused_access",
+                    "text": "Board or staff access, but "
+                    + (
+                        "never signed in"
+                        if "never" in self.flags
+                        else f"no sign-in for {INACTIVE_DAYS}+ days"
+                    ),
+                    "action": "End the seat or role",
+                    "anchor": "person-homes",
+                }
+            )
+        for flag in ("former_owner", "dormant_contact", "no_access"):
+            if flag in self.flags:
+                out.append(
+                    {
+                        "flag": flag,
+                        "text": FLAG_LABELS[flag],
+                        "action": "Suspend the login",
+                        "anchor": "login",
+                    }
+                )
+        return out
+
+    @property
+    def notes(self) -> list[str]:
+        """Flags that are not problems, in plain words (never two for one fact)."""
+        if self.problems:
+            return []
+        if "never" in self.flags and "no_mfa" in self.flags:
+            words = ["Invitation not used yet"]
+        else:
+            words = [FLAG_LABELS[f] for f in self.flags if f in ("never", "inactive", "no_mfa")]
+        words += [FLAG_LABELS[f] for f in self.flags if f in ("sysadmin", "manager", "locked")]
+        return words
+
 
 def rows(on: datetime.date | None = None) -> list[Row]:
     """Every login with its access, in a handful of queries."""
@@ -151,7 +200,7 @@ def rows(on: datetime.date | None = None) -> list[Row]:
         if not current and pid not in former and user.is_active:
             row.flags.append("no_access")
         out.append(row)
-    out.sort(key=lambda r: (not r.flags, r.user.email))
+    out.sort(key=lambda r: (not r.problems, not r.flags, r.user.email))
     return out
 
 
@@ -167,6 +216,12 @@ def summary(all_rows: list[Row]) -> dict[str, int]:
         "sysadmins": count("sysadmin"),
         "managers": count("manager"),
     }
+
+
+def needs_action(all_rows: list[Row]) -> int:
+    """Logins with a real problem (WD-BOARD-035); the page's count only: the
+    recorded review keeps its counts as before."""
+    return sum(1 for r in all_rows if r.problems)
 
 
 def record_review(*, actor, request=None) -> AccessReview:
@@ -226,6 +281,7 @@ def access_review(request):
         {
             "rows": all_rows,
             "counts": counts,
+            "needs_action": needs_action(all_rows),
             "last": last,
             "last_name": _name(last.reviewed_by) if last else "",
             "also": also,

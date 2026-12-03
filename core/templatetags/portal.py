@@ -445,12 +445,16 @@ def follow_up_form(context, kind, obj):
         "collection": "collections.manage",
         "work_order": "workorder.manage",
     }
+    from core.my_items import FOLLOW_UP_ENDED
+
     user = context["user"]
     return {
         "kind": kind,
         "obj": obj,
-        # Own matters (D65): no staff follow-up date on one's own home's matter.
-        "allowed": conflicts.acting_as_staff(user, obj, perms[kind]),
+        # Own matters (D65): no staff follow-up date on one's own home's matter;
+        # none once the matter is finished (WD-BOARD-033).
+        "allowed": conflicts.acting_as_staff(user, obj, perms[kind])
+        and getattr(obj, "state", "") not in FOLLOW_UP_ENDED[kind],
         "csrf_token": context.get("csrf_token"),
     }
 
@@ -616,6 +620,18 @@ def step_confirm(t):
     if workflow.is_decision(t.action):
         return workflow.acting_confirm(text or f"{t.label}?")
     return text
+
+
+@register.simple_tag
+def step_effect(t) -> str:
+    """What a workflow step sends or changes, beside its button (WD-BOARD-019)."""
+    return t.effect
+
+
+@register.filter
+def steps_needing_note(actions) -> list[str]:
+    """The labels of the steps that need the shared note (partials/workflow.html)."""
+    return [t.label.removesuffix(" (board)") for t in actions or () if t.note_required]
 
 
 # --- Stage tracker (D99) ------------------------------------------------------------------

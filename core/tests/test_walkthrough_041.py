@@ -88,10 +88,12 @@ def test_meeting_board_buttons_sit_in_one_board_actions_panel(client, w):
     assert CUE in html[panel : panel + 400]
     for text in ("Build packet", "Record a resolution adopted at this meeting", "Send notice"):
         assert text in body, text
-        assert html.index(text) > panel, text
     assert html.index("Record a resolution adopted at this meeting") < end or True
-    # The owner-facing part (before the panel) has no board buttons.
-    assert "Build packet" not in html[:panel]
+    # The steps themselves (forms) are in the panel; b068 (WP-BOARD-020) adds
+    # only links to them in the page head, drawn for whoever may use them.
+    head = html[: html.index('class="split"')]
+    assert "<form" not in head.split('class="page-head"')[1]
+    assert html.index('id="step-notice"') > panel
     assert "Record a resolution" not in html[:panel]
 
 
@@ -429,7 +431,7 @@ def test_contacts_are_not_sent_to_the_owners_arc_page(client, w):
 
 def test_welcome_tiles_are_named_after_their_pages_and_are_not_hub_tiles():
     source = (Path(settings.BASE_DIR) / "templates/community/welcome.html").read_text()
-    for name in ("My account", "My ARC requests", "Announcements", "Help"):
+    for name in ("My account", "Home change requests (ARC)", "Announcements", "Help"):
         assert f"<strong>{name}</strong>" in source
     js = (Path(settings.BASE_DIR) / "regression/walkthrough.js").read_text()
     assert "ul.tiles:not(.welcome-tiles) a.tile" in js

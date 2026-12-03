@@ -117,3 +117,48 @@ SPECIAL_ASSESSMENT = track(
     state=_assessment_state,
     due=_next_installment,
 )
+
+
+# WD-BOARD-038: a budget from draft to the owners' notice, with what comes next.
+# The status is Draft or Adopted; the stage between comes from the board
+# agenda (an open item for this budget) and the adopted notice's date.
+def _budget_state(budget) -> str:
+    if budget.status == "adopted":
+        return "notified" if budget.adopted_notice_sent_at else "adopted"
+    from governance.models_agenda import OPEN_STATES, AgendaItem
+
+    on_agenda = (
+        AgendaItem.objects.unscoped("budget stage")
+        .filter(source_key="budget", source_id=budget.pk, state__in=OPEN_STATES)
+        .exists()
+    )
+    return "board" if on_agenda else "draft"
+
+
+def _budget_visited(budget) -> list[str]:
+    path = ["draft", "board", "adopted", "notified"]
+    return path[: path.index(_budget_state(budget)) + 1]
+
+
+BUDGET = track(
+    "ledger.budget",
+    [
+        stage(
+            "Draft",
+            "draft",
+            who=(
+                "The treasurer or manager: finish the lines, send the proposed budget to "
+                "owners, then send it for board approval"
+            ),
+        ),
+        stage("Board approval", "board", who="The board: approve it on the board agenda"),
+        stage(
+            "Adopted",
+            "adopted",
+            who="The treasurer or manager: send owners the adopted budget and dues notice",
+        ),
+        stage("Owners notified", "notified"),
+    ],
+    state=_budget_state,
+    visited=_budget_visited,
+)

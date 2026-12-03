@@ -12,7 +12,7 @@
   <form method="get" class="rm-filters" role="search" aria-label="Filter the map">{% if simple and user|can:"rolemap.view" %}<input type="hidden" name="view" value="simple">{% endif %}
     {# WP-013: one role control: this select on a desktop; on a phone the role chips below (the select is hidden there and carries the chosen chip's role, so Show keeps it). #}
     <div class="field rm-role-field"><label for="rm-role">Role</label>
-      <select id="rm-role" name="role"><option value="">All roles</option>{% for c in map.columns %}<option value="{{ c.key }}"{% if map.role == c.key %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</select></div>
+      <select id="rm-role" name="role"><option value="all"{% if not map.role %} selected{% endif %}>All roles</option>{% for c in map.columns %}<option value="{{ c.key }}"{% if map.role == c.key %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</select></div>
     {% if area_names %}<div class="field"><label for="rm-area">Area</label>
       <select id="rm-area" name="area"><option value="">All areas</option>{% for a in area_names %}<option value="{{ a }}"{% if map.area == a %} selected{% endif %}>{{ a }}</option>{% endfor %}</select></div>{% endif %}
     <div class="field"><label for="rm-q">Search</label><input id="rm-q" type="search" name="q" value="{{ map.query }}" maxlength="80" placeholder="e.g. invoice"></div>
@@ -25,23 +25,24 @@
     {% for r in per_role %}<details class="panel rm-role" id="role-{{ r.key }}" data-testid="rm-role-section" data-role="{{ r.key }}"{% if r.open %} open{% endif %}>
       <summary><span class="grow">{{ r.label }}</span><span class="badge">{{ r.count }} action{{ r.count|pluralize }}</span></summary>
       <div class="panel-body">{% if r.blurb %}<p class="small muted">{{ r.blurb }}</p>{% endif %}
-      {% for a in r.areas %}<h3>{{ a.name }}</h3>
-        <ul class="list">{% for row in a.rows %}{% for cell in row.cells %}{% if cell.role == r.key %}<li><div class="grow"><span class="title">{% icon "check-circle" %} {{ row.label }}</span>{% for n in cell.notes %}<div class="small muted" title="{{ n.long }}">{{ n.short }}</div>{% endfor %}</div></li>{% endif %}{% endfor %}{% endfor %}</ul>
+      {% for a in r.areas %}<details class="rm-area-fold"{% if fold_open %} open{% endif %}><summary><h3>{{ a.name }}</h3><span class="badge">{{ a.rows|length }}</span></summary>
+        <ul class="list">{% for row in a.rows %}{% for cell in row.cells %}{% if cell.role == r.key %}<li><div class="grow"><span class="title">{% icon "check-circle" %} {{ row.label }}</span>{% for n in cell.notes %}<div class="small muted" title="{{ n.long }}">{{ n.short }}</div>{% endfor %}</div></li>{% endif %}{% endfor %}{% endfor %}</ul></details>
       {% empty %}{% include "partials/empty.html" with icon="search" title="Nothing matches" %}{% endfor %}</div>
     </details>{% endfor %}
   </section>
 
   {# Desktop: the whole map. #}
   <section class="rm-matrix" aria-label="All roles">
-    {% if map.role %}<p class="small muted">Showing what a {{ map.role_label|lower }} can do. <a href="{% url 'who_can_do_what' %}{% if simple and user|can:"rolemap.view" %}?view=simple{% endif %}">Show every role</a>.</p>{% endif %}
-    {% for a in map.areas %}<section class="card rm-area"><h2>{{ a.name }}</h2>
+    {% if map.role %}<p class="small muted" data-testid="rm-showing">Showing what a {{ map.role_label|lower }} can do. <a href="{% url 'who_can_do_what' %}?role=all{% if simple and user|can:"rolemap.view" %}&amp;view=simple{% endif %}">Show every role</a>.</p>{% endif %}
+    {# WD-BOARD-018 (0.68.0): each area folds behind its name and count (open when you searched or chose an area). #}
+    {% for a in map.areas %}<details class="card rm-area collapsible" data-testid="rm-area"{% if fold_open %} open{% endif %}><summary><h2>{{ a.name }}</h2><span class="small muted">{{ a.rows|length }} action{{ a.rows|length|pluralize }}</span></summary>
       {# data-wide: the whole map on a desktop; a phone shows one role at a time instead (rm-phone) #}
       <div class="table-wrap"><table class="rm-table" data-wide>
         <thead><tr><th scope="col">What</th>{% for c in map.columns %}<th scope="col" title="{{ c.blurb }}">{{ c.label }}</th>{% endfor %}</tr></thead>
         <tbody>{% for r in a.rows %}<tr><th scope="row">{{ r.label }}</th>
           {% for cell in r.cells %}<td class="rm-cell{% if cell.ok %} rm-yes{% endif %}">{% if cell.ok %}<span class="sr-only">Yes</span><span aria-hidden="true">✓</span>{% for n in cell.notes %}<small class="rm-note" title="{{ n.long }}">{{ n.short }}</small>{% endfor %}{% else %}<span class="sr-only">No</span><span aria-hidden="true" class="muted">—</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
       </table></div>
-    </section>{% empty %}<section class="card">{% include "partials/empty.html" with icon="search" title="Nothing matches" text="Try another role, area or word." %}</section>{% endfor %}
+    </details>{% empty %}<section class="card">{% include "partials/empty.html" with icon="search" title="Nothing matches" text="Try another role, area or word." %}</section>{% endfor %}
   </section>
   </div>
 

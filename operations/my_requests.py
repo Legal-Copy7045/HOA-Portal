@@ -48,8 +48,14 @@ def _when(value) -> datetime.date | None:
 
 
 def _request_rows(qs) -> list[dict]:
+    from operations.services import owner_statuses
+
+    reqs = list(qs[:LIMIT])
+    # WP-HOME-021: one plain status ("Answered Dec 5, waiting for you"), and
+    # no due date once answered.
+    statuses = owner_statuses(reqs)
     out = []
-    for r in qs[:LIMIT]:
+    for r in reqs:
         out.append(
             {
                 "kind": REQUESTS,
@@ -59,11 +65,11 @@ def _request_rows(qs) -> list[dict]:
                 "url": reverse("request_detail", args=[r.pk]),
                 "home": r.lot.label,
                 "date": _when(r.created_at),
-                "due_label": "Answered" if r.first_response_at else "Respond by",
-                "due": None if r.first_response_at else r.respond_by,
+                "due_label": "Respond by",
+                "due": None if r.first_response_at or not r.is_open else r.respond_by,
                 "overdue": bool(not r.first_response_at and r.is_overdue),
                 "state": r.state,
-                "state_label": r.get_state_display(),
+                "state_label": statuses[r.pk],
             }
         )
     return out

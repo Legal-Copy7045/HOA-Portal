@@ -30,8 +30,23 @@ def _own_role(user, allowed: tuple[str, ...]) -> str:
     return allowed[0]
 
 
+def _default_role(user, resident_only: bool) -> str:
+    """WD-BOARD-018 (0.68.0): with no role asked for, the page opens on the
+    viewer's own role (the widest one they hold: a board member who owns a
+    home opens on Board member); "" (every role) when they hold none of the
+    page's columns. Presentation only."""
+    groups = policy.roles_for(user).groups
+    columns = [c.key for c in role_map.ROLE_COLUMNS if c.resident or not resident_only]
+    for key in reversed(columns):
+        if key in groups:
+            return key
+    return ""
+
+
 def _render(request, *, resident_only: bool):
     role, area, query = _params(request)
+    if "role" not in request.GET:
+        role = _default_role(request.user, resident_only)
     thresholds = role_map.current_thresholds()
     data = role_map.build(
         role=role, area=area, query=query, resident_only=resident_only, thresholds=thresholds
@@ -77,6 +92,8 @@ def _render(request, *, resident_only: bool):
             "rules": None if resident_only else role_map.extra_rules(thresholds),
             "simple": resident_only,
             "heading": "Who can do what",
+            # Areas start folded unless the person narrowed the map to an area or a word.
+            "fold_open": bool(area or query),
             # Every viewer, owners too, reads what each office does (D158).
             "offices": role_map.office_duties(),
         },

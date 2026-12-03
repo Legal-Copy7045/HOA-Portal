@@ -406,6 +406,54 @@ INTROS = {
     PLANS: "Saving for the future, projects, insurance, and the year-end papers.",
 }
 
+# The accounting word for a section, in brackets after its plain heading
+# (b068, WD-BOARD-005: plain words first, the term the accountant uses second).
+TERMS = {
+    OWED_TO_US: "receivables",
+    WE_OWE: "payables",
+    YEAR: "budget against actual",
+    BOOKS: "bookkeeping",
+}
+# One plain line per card on when a volunteer needs the page (b068,
+# WD-BOARD-005, WP-BOARD-019), keyed by URL name and anchor; a new card adds
+# its line (ledger/tests test_every_finance_card_says_when_it_is_needed).
+WHEN = {
+    "books_accounts": "When you want each bank account's balance and which fund it belongs to.",
+    "bank_feed": "When the bank's own lines need checking or sorting.",
+    "accounting": "When the books and the bank statement must agree (reconciling).",
+    "ledger_home": "When one home's charges or payments need a look or a correction.",
+    "collections": "When a home is far behind and letters or next steps are due.",
+    "payment_plans": "When an owner asks to pay what they owe in installments.",
+    "special_assessments": "When the owners must pay a one-time extra charge.",
+    "online_payments": "When an online or automatic payment failed or needs a review.",
+    "interest": "When overdue balances should be charged interest.",
+    "opening_statements": "Once, when the portal starts: the first statement to every home.",
+    "double_payments": "When an owner may have paid the same charge twice.",
+    "resales": "When a home is being sold and the buyer needs a certificate.",
+    "invoices": "When a vendor's bill comes in and must be approved before it is paid.",
+    "reimbursements": "When a volunteer paid for something and should be paid back.",
+    "vendor_checks": "When a paper check to a vendor is written, signed or mailed.",
+    "disbursements": "When money goes out to many homes at once, such as refunds.",
+    "budgets": "When next year's budget is drafted, or this year's is checked.",
+    "financial_statements": "When the board or owners need the official monthly reports.",
+    "cashflow": "When you want to know if there is enough cash for the coming months.",
+    "finance_insights": "When you want trends: spending by category and year by year.",
+    "reports": "When someone asks for a list or a total: who owes, what was paid.",
+    "books_close": "Once a month: check the month and lock it so it stays as reported.",
+    "books_coding": "When bank lines need a category, or a rule to sort them.",
+    "anomalies": "When the daily checks found something unusual to look at.",
+    "bank_signers": "When someone joins or leaves the bank's list of signers.",
+    "finance_duties": "When you want to know who may enter, approve, sign or check money.",
+    "historic_import": "When older years' figures are brought in from the old system.",
+    "reserve_plan": "When planning how much to save for big repairs (the reserves).",
+    "investments": "When reserve money is put in CDs or other savings.",
+    "capital_projects": "When a big repair or project is planned and paid for.",
+    "insurance_claims": "When something is damaged and a claim is made.",
+    "financial_statements#package": "Once a year: the papers for the accountant or auditor.",
+    "tax_worksheet": "Once a year: the association's tax return figures.",
+    "audit_exports": "When the auditor asks for the books in one download.",
+}
+
 # Every finance component. A later component adds a card here (and, without a
 # menu entry of its own, its URL name to navigation.SUBPAGES["finance_overview"]).
 CARDS: tuple[Card, ...] = (
@@ -758,6 +806,7 @@ def build(request) -> dict:
                 "url": reverse(card.url_name) + card.anchor,
                 "icon": card.icon,
                 "status": card.figure(ctx),
+                "when": WHEN.get(card.url_name + card.anchor, ""),
                 "count": card_count(card, counts),
                 # A card whose page has its own menu entry says so: it is a
                 # shortcut, not a second place (WT-002, WT-003, D100).
@@ -788,6 +837,7 @@ def build(request) -> dict:
                 "title": g,
                 "key": g.lower().replace(",", "").replace(" ", "-"),
                 "intro": INTROS[g],
+                "term": TERMS.get(g, ""),
                 "sentence": summary.get("sentence", ""),
                 "tiles": summary.get("tiles", []),
                 "working": summary.get("working"),
@@ -804,7 +854,10 @@ def build(request) -> dict:
             n += len(fund_cards(fund, bank)["cards"])
         sec["figure_count"] = n
         sec["fig_cols"] = n if n <= 4 else (4 if n % 4 == 0 else 3)
+    for sec in sections:
+        sec["waiting"] = sum(c["count"] for c in sec["cards"])
     return {
+        "decide": decide_this_month(request, cards),
         "we_owe_shown": any(sec["title"] == WE_OWE for sec in sections),
         **fund,
         # The owner: "show the amount in the bank accounts here" (0.53); by
@@ -817,6 +870,33 @@ def build(request) -> dict:
         "tiles": [t for sec in sections for t in sec["tiles"]],
         "waiting": sum(r["count"] for r in rows),
         "today": timezone.localdate(),
+    }
+
+
+# WD-BOARD-006 (0.68.0): the page leads with what needs a decision this month.
+DECIDE_LIMIT = 5
+
+
+def decide_this_month(request, cards) -> dict:
+    """The finance items waiting on this person (the same My items that make
+    up the cards' counts) that are overdue, due by the end of this month or
+    waiting with no date, most urgent first (core.my_items.priority); at most
+    DECIDE_LIMIT of them, with how many there are in all."""
+    import calendar
+
+    from core import my_items
+
+    navs = {name for card in cards for name in card.counts}
+    items = my_items.on_side(my_items.items_for_request(request), my_items.view_side(request))
+    today = timezone.localdate()
+    month_end = today.replace(day=calendar.monthrange(today.year, today.month)[1])
+    due = [i for i in items if i.nav in navs and (i.due is None or i.due <= month_end)]
+    due.sort(key=my_items.priority)
+    return {
+        "items": due[:DECIDE_LIMIT],
+        "total": len(due),
+        "more": max(len(due) - DECIDE_LIMIT, 0),
+        "month": today.strftime("%B"),
     }
 
 

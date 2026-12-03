@@ -289,7 +289,9 @@ class Address:
     company: bool = False
 
 
-_CITY_LINE = re.compile(r"^(?P<city>.+?),?\s+(?P<state>[A-Z]{2})\s+(?P<zip>\d{5}(?:-\d{4})?)$")
+_CITY_LINE = re.compile(
+    r"^(?P<city>.+?),?\s+(?P<state>[A-Za-z]{2})\.?,?\s+(?P<zip>\d{5}(?:-\d{4})?)$"
+)
 
 
 def is_city_line(value: str) -> bool:
@@ -308,7 +310,7 @@ def split_one_line(value: str) -> list[str] | None:
     street, city = (part.strip() for part in match["city"].rsplit(",", 1))
     if not street or not city:
         return None
-    return [street, f"{city}, {match['state']} {match['zip']}"]
+    return [street, f"{city}, {match['state'].upper()} {match['zip']}"]
 
 
 def parse_address(name: str, lines: list[str], *, company: bool = False) -> Address | None:
@@ -317,6 +319,9 @@ def parse_address(name: str, lines: list[str], *, company: bool = False) -> Addr
     lines = [_line(line) for line in lines if _line(line)]
     if lines and lines[-1].upper() in ("USA", "US", "UNITED STATES"):
         lines = lines[:-1]
+    if len(lines) == 1 and (whole := split_one_line(lines[0])):
+        # A whole address typed on one line (an older free-text address).
+        lines = whole
     if len(lines) < 2 or len(lines) > 4:
         return None
     match = _CITY_LINE.match(lines[-1])
@@ -328,7 +333,7 @@ def parse_address(name: str, lines: list[str], *, company: bool = False) -> Addr
         line1=street[0],
         line2=" ".join(street[1:])[:200],
         city=match["city"].strip(" ,"),
-        state=match["state"],
+        state=match["state"].upper(),
         zip=match["zip"],
         company=company,
     )

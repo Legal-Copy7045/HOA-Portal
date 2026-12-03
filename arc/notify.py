@@ -200,7 +200,7 @@ def send_changes_requested_email(request_id: int) -> int:
     subject = f"[{short_name()}] Changes requested: \u201c{short_title}\u201d"[:200]
     body = (
         f"The architectural committee asked for changes to your request \u201c{title}\u201d{at} "
-        "before it decides.\n\nOutcome: not decided yet; the review clock is paused until you "
+        "before it decides.\n\nOutcome: not decided yet; the review period is paused until you "
         "resubmit.\n\nWhat to do: sign in, read the committee's comments, revise the request "
         f"and resubmit it:\n{link}\n\n-- \n{settings.SITE_NAME}"
     )

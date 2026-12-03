@@ -9,11 +9,18 @@
     {% if claims_url and not we_owe_shown %}<div class="actions"><a class="btn secondary" href="{{ claims_url }}?mine=1" data-testid="my-reimbursements-link">{% icon "receipt" %} My reimbursements</a></div>{% endif %}</div>
   {# 0.54.0: four plain questions first (In the bank, What owners owe us, What we owe, How the year is going), then the other finance pages; each card is a component with its own My items count, and the menu bubble is their sum (D89). #}
   {# Layout (owner 2026-11-30): each section is one band: heading and sentence, one row of equal figure cards, then its pages as a two-column list. #}
+  {# WD-BOARD-006 (0.68.0): what needs a decision this month leads (at most five, most urgent first); the sections below fold on a phone. #}
+  {% if decide.items %}<section class="card finance-decide" aria-labelledby="fo-decide-h" data-testid="finance-decide">
+    <h2 id="fo-decide-h">To decide in {{ decide.month }}</h2>
+    <p class="small muted">Overdue first, then what is due by the end of the month.</p>
+    <ul class="list">{% for t in decide.items %}{% include "partials/todo.html" with show_area=True %}{% endfor %}</ul>
+    {% if decide.more %}<p class="small link-row"><a href="{% url 'my_items' %}" data-testid="finance-decide-more">{{ decide.more }} more in My items</a></p>{% endif %}
+  </section>{% endif %}
   {% include "ledger/_investment_tile.html" %}
   {% for g in groups %}
     <section class="finance-group" id="fo-{{ g.key }}" aria-labelledby="fg-{{ forloop.counter }}" data-testid="finance-section">
-      <h2 id="fg-{{ forloop.counter }}">{{ g.title }}</h2>
-      <p class="small muted finance-intro">{{ g.intro }}{% if g.sentence %} <span class="finance-sentence" data-testid="finance-sentence">{{ g.sentence }}</span>{% endif %}</p>
+      <details class="collapsible finance-fold" open data-collapse-narrow><summary><h2 id="fg-{{ forloop.counter }}">{{ g.title }}{% if g.term %} <span class="finance-term" data-testid="finance-term">({{ g.term }})</span>{% endif %}</h2>{% if g.waiting %}<span class="badge-count" data-testid="section-count">{{ g.waiting }}<span class="sr-only"> waiting on you</span></span>{% endif %}{% if g.sentence %}<span class="finance-sentence" data-testid="finance-sentence">{{ g.sentence }}</span>{% endif %}</summary>
+      <p class="small muted finance-intro">{{ g.intro }}</p>
       {% if g.figure_count %}<div class="grid finance-figures fig-cols-{{ g.fig_cols }}{% if g.is_bank %} fund-cards{% endif %}" data-testid="{% if g.is_bank %}bank-tiles{% else %}finance-figures{% endif %}" data-figures="{{ g.figure_count }}">
         {% if g.is_bank %}
           {% include "ledger/_fund_cards.html" %}
@@ -23,9 +30,10 @@
       </div>{% endif %}
       {% if g.is_bank %}{% include "ledger/_fund_total.html" %}{% endif %}
       {% if g.cards or g.title == "What we owe" and claims_url %}<ul class="finance-links" data-testid="finance-links">
-        {% for c in g.cards %}<li><a class="finance-card" href="{{ c.url }}" data-testid="finance-card">{% icon c.icon %}<span class="fl-text"><strong>{{ c.label }}</strong><span class="fl-status">{{ c.status }}</span></span>{% if c.count %}<span class="badge-count" data-testid="card-count">{{ c.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</a></li>{% endfor %}
+        {% for c in g.cards %}<li><a class="finance-card" href="{{ c.url }}" data-testid="finance-card">{% icon c.icon %}<span class="fl-text"><strong>{{ c.label }}</strong>{% if c.when %}<span class="fl-when" data-testid="finance-when">{{ c.when }}</span>{% endif %}<span class="fl-status">{{ c.status }}</span></span>{% if c.count %}<span class="badge-count" data-testid="card-count">{{ c.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</a></li>{% endfor %}
         {% if g.title == "What we owe" and claims_url %}<li><a class="finance-card" href="{{ claims_url }}?mine=1" data-testid="my-reimbursements-link">{% icon "receipt" %}<span class="fl-text"><strong>My reimbursements</strong><span class="fl-status">Your own expense claims.</span></span></a></li>{% endif %}
       </ul>{% endif %}
+      </details>
     </section>
   {% empty %}{% include "partials/empty.html" with icon="wallet" title="No finance pages are open to you" %}{% endfor %}
 {% endblock %}

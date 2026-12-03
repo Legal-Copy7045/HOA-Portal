@@ -78,7 +78,7 @@ VIOLATION = Workflow(
             {S.HEARING, S.RESPONDED},
             S.UPHELD,
             "violation.decide",
-            "Uphold (board)",
+            "Uphold the notice (board)",
             note_required=True,
             confirm=(
                 "Uphold this violation? The owner is told the board's "
@@ -90,9 +90,9 @@ VIOLATION = Workflow(
             {S.OPEN, S.NOTICED, S.RESPONDED, S.HEARING},
             S.DISMISSED,
             "violation.decide",
-            "Dismiss (board)",
+            "Withdraw the notice (board)",
             note_required=True,
-            confirm="Dismiss this notice? It closes with no action against the owner.",
+            confirm="Withdraw this notice? It closes with no action against the owner.",
         ),
         Transition(
             "close",

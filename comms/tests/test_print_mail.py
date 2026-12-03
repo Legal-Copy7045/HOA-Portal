@@ -159,6 +159,8 @@ def test_addresses_are_read_as_us_addresses():
         "19380-1234",
     )
     assert postgrid.parse_address("X", ["1 Alpha Way"]) is None
+    one = postgrid.parse_address("X", ["1 Alpha Way, Anytown, pa. 19380"])
+    assert (one.line1, one.city, one.state, one.zip) == ("1 Alpha Way", "Anytown", "PA", "19380")
     assert postgrid.parse_address("X", ["1 Alpha Way", "Somewhere far away"]) is None
 
 

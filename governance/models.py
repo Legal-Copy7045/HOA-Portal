@@ -355,6 +355,42 @@ class Vote(models.Model):
     def __str__(self) -> str:
         return self.title
 
+    @property
+    def rules_sentence(self) -> str:
+        """The frozen quorum and pass rules in one plain sentence (b068,
+        WD-HOME-008), worked out exactly as ``vote_results`` counts them:
+        "At least 20% of homes must vote (9 of 44); it passes when one
+        choice gets at least 51% of the ballots cast." "" before opening."""
+        if self.quorum_percent is None or self.pass_percent is None:
+            return ""
+        quorum = f"At least {self.quorum_percent}% of homes must vote"
+        if self.eligible_lots:
+            # total * 100 >= quorum * eligible, so the smallest whole number.
+            needed = -(-self.quorum_percent * self.eligible_lots // 100)
+            quorum += f" ({needed} of {self.eligible_lots})"
+        if self.pass_percent == 50:
+            passing = "at least half of the ballots cast"
+        elif self.pass_percent >= 100:
+            passing = "every ballot cast"
+        else:
+            passing = f"at least {self.pass_percent}% of the ballots cast"
+        # A tie between the leading choices passes nothing (vote_results).
+        return f"{quorum}; it passes when one choice gets {passing} and more than any other."
+
+    @property
+    def rules_source(self) -> str:
+        """Where the rules come from, for the line under the sentence; the
+        demo data's placeholder citation reads as what it is (b068)."""
+        from community.rule_input import is_demo_citation
+
+        parts = []
+        for part in (self.rules_citation or "").split(";"):
+            label, _sep, cite = part.strip().partition(": ")
+            if is_demo_citation(cite):
+                cite = "demo data, not a real document"
+            parts.append(f"{label}: {cite}" if cite else label)
+        return "; ".join(p for p in parts if p)
+
     def delete(self, *args, **kwargs):
         raise PermissionError("Votes are kept.")
 

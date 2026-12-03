@@ -44,7 +44,7 @@ Draft → Neighbor acknowledgments → Submitted → In review (→ Changes requ
 
 ### 1. Draft (owner)
 
-My home → **My requests** → Ask for approval of a project: the kind of project, the description and the required files (each upload is checked and scanned). Owners can edit a draft.
+My home → **My requests** → Start a home change request: the kind of project, the description and the required files (each upload is checked and scanned). Owners can edit a draft.
 
 ### 2. Neighbor acknowledgments (D22)
 

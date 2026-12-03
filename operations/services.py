@@ -992,6 +992,7 @@ OWNER_REQUEST = Workflow(
             "request.manage",
             "Working on it",
             after=_mark_responded,
+            sends="The owner sees it is in progress; no email.",
         ),
         Transition(
             "ask_owner",
@@ -1001,6 +1002,7 @@ OWNER_REQUEST = Workflow(
             "Ask the owner for more",
             note_required=True,
             after=_mark_responded,
+            sends="Emails the owner to answer on the request's page; they see your note.",
         ),
         Transition(
             "resolve",
@@ -1010,6 +1012,7 @@ OWNER_REQUEST = Workflow(
             "Resolved",
             note_required=True,
             after=_mark_responded,
+            sends="Emails the owner that it is resolved; they see your note and can reopen it.",
         ),
         Transition(
             "reopen",
@@ -1021,7 +1024,12 @@ OWNER_REQUEST = Workflow(
             note_required=True,
         ),
         Transition(
-            "close", {RequestState.RESOLVED}, RequestState.CLOSED, "request.manage", "Close"
+            "close",
+            {RequestState.RESOLVED},
+            RequestState.CLOSED,
+            "request.manage",
+            "Close",
+            sends="Closes it for good; no email.",
         ),
         Transition(
             "withdraw",
@@ -1060,6 +1068,98 @@ OWNER_REQUEST = Workflow(
         labels=dict(RequestState.choices),
     ),
 )
+
+
+# --- The requester's view of where a request stands (WD-HOME-020/021, WP-HOME-020/021) ---
+
+
+def manager_serving() -> bool:
+    """Whether a community manager with a login is serving (they answer
+    requests first; else the board). Wording only, never a permission."""
+    from community.models import RoleAssignment
+    from core import policy, request_cache
+    from core.scoping import system_access
+
+    def read():
+        with system_access("requests: who answers"):
+            return (
+                RoleAssignment.objects.active()
+                .filter(role=policy.MANAGER, person__user__isnull=False)
+                .exists()
+            )
+
+    return request_cache.remember("operations.manager_serving", read)
+
+
+def answerer() -> str:
+    return "the manager" if manager_serving() else "the board"
+
+
+def _owner_spoke_last(reqs) -> set[int]:
+    """The requests whose newest message the owner side can read was written
+    by the person who raised it (one query for a list)."""
+    from comms.models import ThreadMessage
+    from core.scoping import system_access
+
+    by_pk = {r.pk: r for r in reqs}
+    if not by_pk:
+        return set()
+    last: dict[int, int] = {}
+    with system_access("requests: who spoke last"):
+        for subject_id, author_id in (
+            ThreadMessage.objects.filter(
+                subject_kind="request", subject_id__in=list(by_pk), internal=False
+            )
+            .order_by("created_at", "id")
+            .values_list("subject_id", "author_id")
+        ):
+            last[subject_id] = author_id
+    return {pk for pk, author in last.items() if author == by_pk[pk].requested_by_id}
+
+
+def owner_statuses(reqs) -> dict[int, str]:
+    """One plain status per request for the people who raised it: "Waiting
+    for you", "Answered Dec 5, waiting for you" (the board or manager spoke
+    last), "Waiting for the board" (nothing answered yet, or the owner
+    replied last), else the state's own label (Resolved, Closed...)."""
+    from core.dates import short_date
+
+    reqs = list(reqs)
+    replied = _owner_spoke_last([r for r in reqs if r.is_open and r.first_response_at])
+    who = answerer()
+    out = {}
+    for r in reqs:
+        if r.state == RequestState.WAITING:
+            text = "Waiting for you"
+        elif not r.is_open:
+            text = r.get_state_display()
+        elif r.first_response_at and r.pk not in replied:
+            answered = short_date(r.first_response_at)
+            text = f"Answered {answered}, waiting for you"
+            if r.state == RequestState.IN_PROGRESS:
+                text = f"Answered {answered}, being worked on"
+        else:
+            text = f"Waiting for {who}"
+        out[r.pk] = text
+    return out
+
+
+def requester_next(req: OwnerRequest) -> str:
+    """The requester's "what happens next" sentence (WD-HOME-020), never a
+    staff note."""
+    from core.dates import short_date
+
+    who = answerer()
+    if req.state == RequestState.WAITING:
+        return f"{who.capitalize()} asked you for more. Reply below."
+    if req.state == RequestState.RESOLVED:
+        return "Marked resolved. If it isn't, reopen it below."
+    if not req.is_open:
+        return ""
+    if req.first_response_at:
+        return f"{who.capitalize()} has answered below. Reply if you need anything more."
+    by = f" by {short_date(req.respond_by)}" if req.respond_by else ""
+    return f"We have your request. {who.capitalize()} answers{by}, and you will get an email."
 
 
 def assign_request(req: OwnerRequest, person, *, actor, request=None) -> OwnerRequest:

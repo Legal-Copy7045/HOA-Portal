@@ -18,6 +18,37 @@ from django.shortcuts import redirect, render
 
 from core import board_matrix, delayed, fresh_mfa, policy, role_map, setup_mode
 
+ALL = "all"
+
+
+def _office(request, found) -> str:
+    """The office the page opens on: ?office= (an office or "all"), else the
+    viewer's own office (Director for a board member without one), else the
+    whole matrix."""
+    asked = request.GET.get("office", "")
+    if asked == ALL or asked in board_matrix.COLUMN_KEYS:
+        return asked
+    for key in board_matrix.COLUMN_KEYS:
+        if any(user_id == request.user.pk for _person, user_id in found.get(key, ())):
+            return key
+    return ALL
+
+
+def _office_view(areas: list[dict], office: str) -> dict:
+    """What one office may take: how many board actions, and the ones it may
+    not (narrowed to other offices), by area."""
+    total = may = 0
+    not_allowed = []
+    for area in areas:
+        for row in area["rows"]:
+            total += 1
+            ok = any(c["key"] == office and c["ok"] for c in row["cells"])
+            if ok:
+                may += 1
+            else:
+                not_allowed.append({"area": area["name"], "label": row["label"]})
+    return {"total": total, "may": may, "not_allowed": not_allowed}
+
 
 def _rows(narrowed: dict, proposed: dict | None) -> list[dict]:
     """[{name, rows: [{action, label, cells, locked, changed}]}] by the role
@@ -93,12 +124,20 @@ def board_permissions_page(request):
         }
         for key, label in board_matrix.COLUMNS
     ]
+    areas = _rows(narrowed, proposed)
+    office = _office(request, found)
     return render(
         request,
         "core/board_permissions.html",
         {
             "columns": columns,
-            "areas": _rows(narrowed, proposed),
+            "areas": areas,
+            # WD-BOARD-018 (0.68.0): the page opens on the viewer's own office
+            # (a picker shows any other, or the whole matrix). Presentation
+            # only: what each office may do is the matrix, unchanged.
+            "office": office,
+            "office_label": board_matrix.COLUMN_LABELS.get(office, ""),
+            "office_view": _office_view(areas, office) if office != ALL else None,
             "narrowed_count": len(narrowed),
             "waiting": waiting,
             "waiting_state": delayed.state(waiting) if waiting else None,

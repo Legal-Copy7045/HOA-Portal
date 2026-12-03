@@ -22,6 +22,7 @@ import pytest
 from allauth.mfa.models import Authenticator
 from django.core import mail
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.urls import reverse
 from django.utils import timezone
 
@@ -651,3 +652,55 @@ def test_the_agent_maps_dr_test_and_tears_down_after_a_failure():
     assert 'export FILE_STORE_FORCE_LOCAL=true CREDENTIALS_KEK=""' in script
     assert 'BACKUP_S3_READ_SECRET_ACCESS_KEY=""' in script
     assert "trap finish EXIT" in script
+
+
+# --- Owner's DR test, 2026-12-03: the file import's own audit event -------------------
+
+
+def test_row_counts_name_the_numbers_but_never_a_row():
+    manifest = dr_test.merge_manifest(dr_test.manifest_counts(), dr_test.manifest_counts())
+    lo, hi = manifest["tables"]["audit_auditevent"]
+    bad = {**manifest, "tables": {**manifest["tables"], "audit_auditevent": [lo + 5, hi + 5]}}
+    detail = dr_test.check_row_counts(bad)["detail"]
+    assert "audit_auditevent" in detail
+    assert f"{lo} in the copy" in detail and f"{lo + 5}" in detail
+
+
+def test_the_file_imports_own_audit_event_would_push_the_audit_count_past_the_backup(admin):
+    """Why dr-test.sh counts rows before importing files: the import is audited
+    (SEC-009), so a count taken after it is one audit row over the manifest."""
+    from audit.models import Channel
+    from audit.services import record_event
+
+    counts = dr_test.manifest_counts()
+    manifest = dr_test.merge_manifest(counts, counts)
+    assert dr_test.check_row_counts(manifest)["ok"]
+    record_event("backup.files_imported", actor=None, channel=Channel.CLI, metadata={"count": 6})
+    result = dr_test.check_row_counts(manifest)
+    assert not result["ok"] and "audit_auditevent" in result["detail"]
+
+
+def test_dr_verify_runs_only_or_skips_named_checks(monkeypatch):
+    counts = dr_test.manifest_counts()
+    manifest = json.dumps(dr_test.merge_manifest(counts, counts))
+    monkeypatch.setattr("sys.stdin", StringIO(manifest))
+    out = StringIO()
+    call_command("dr_verify", "--only", "row_counts", stdout=out)
+    assert set(json.loads(out.getvalue())) == {"row_counts"}
+    monkeypatch.setattr("sys.stdin", StringIO(manifest))
+    out = StringIO()
+    call_command("dr_verify", "--skip", "row_counts", stdout=out)
+    assert set(json.loads(out.getvalue())) == {"migrations", "files", "append_only"}
+    monkeypatch.setattr("sys.stdin", StringIO(manifest))
+    out = StringIO()
+    with pytest.raises(CommandError):
+        call_command("dr_verify", "--only", "row_counts;drop", stdout=out)
+
+
+def test_the_script_counts_rows_before_the_file_import_and_reports_both():
+    script = (POC / "dr-test.sh").read_text()
+    early = script.index("dr_verify --only row_counts")
+    assert script.index('check migrations 1 "applied, none left"') < early
+    assert early < script.index("import_files --in -")
+    assert "dr_verify --skip row_counts" in script
+    assert '"$VERIFY" "$IMPORTED" "${COUNTS:-}"' in script

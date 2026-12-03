@@ -235,8 +235,10 @@ function portalMoneyPreview() {
 function portalButtonConfirm() {
   "use strict";
   document.addEventListener("submit", function (e) {
+    var form = e.target;
     var button = e.submitter;
     var message = button && button.getAttribute && button.getAttribute("data-confirm");
+    if (!form.getAttribute) return;
     // data-confirm-extra (on the form, or on the chosen home's option) adds
     // a sentence, e.g. that a ballot counts for the whole home (0.60.0).
     var extra = form.getAttribute("data-confirm-extra") || "";
@@ -767,4 +769,27 @@ portalButtonConfirm();
   }
   window.addEventListener("scroll", replace, { passive: true });
   window.addEventListener("resize", replace);
+})();
+
+// Checklist search (b068, WD-BOARD-023): a search box (data-check-filter =
+// the id of a list of checkboxes) hides the choices whose label does not
+// match. Ticked choices always stay visible. Without script the box stays
+// hidden and the whole list shows.
+(function () {
+  "use strict";
+  Array.prototype.forEach.call(document.querySelectorAll("[data-check-filter]"), function (input) {
+    var list = document.getElementById(input.getAttribute("data-check-filter"));
+    if (!list) return;
+    var box = input.closest("[data-check-filter-box]");
+    if (box) box.hidden = false;
+    input.addEventListener("input", function () {
+      var q = input.value.trim().toLowerCase();
+      Array.prototype.forEach.call(list.querySelectorAll("label"), function (label) {
+        var tick = label.querySelector("input[type=checkbox]");
+        if (!tick) return;
+        var hit = !q || tick.checked || label.textContent.toLowerCase().indexOf(q) !== -1;
+        label.parentElement.hidden = !hit;
+      });
+    });
+  });
 })();

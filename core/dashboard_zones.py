@@ -234,17 +234,23 @@ def ballot_group(ballots):
     from core.my_items import Item
 
     dues = [i.due for i in ballots if i.due]
+    # Only surveys (a tenant's, b068 WD-HOME-013): answered, never voted.
+    surveys_only = all(i.action_label == "Answer survey" for i in ballots)
     return Item(
         "Voting",
-        f"Votes and surveys: {len(ballots)} waiting for you",
-        "Your ballot or answer is waiting in each",
+        f"Surveys: {len(ballots)} waiting for you"
+        if surveys_only
+        else f"Votes and surveys: {len(ballots)} waiting for you",
+        "Your answer is waiting in each"
+        if surveys_only
+        else "Your ballot or answer is waiting in each",
         reverse("voting"),
         "info",
         min(dues) if dues else None,
         nav="voting",
         icon="vote",
         side=ballots[0].side,
-        action_label="Vote",
+        action_label="Answer surveys" if surveys_only else "Vote",
         action_url=reverse("voting"),
         kind=BALLOT_GROUP,
     )
@@ -940,8 +946,15 @@ def waiting_on_others(user, items, *, today: datetime.date | None = None) -> lis
     today = today or timezone.localdate()
     mine = {i.url.split("?", 1)[0] for i in items}
     out: list[dict] = []
+    # WD-BOARD-016: nobody is shown as waiting on themselves (the treasurer
+    # on the treasurer, the committee on the committee, the manager on the
+    # treasurer and manager).
+    roles = policy.roles_for(user)
+    treasurer = "treasurer" in roles.offices
+    reviewer = policy.ARC_REVIEWER in roles.groups
+    drafter = treasurer or policy.MANAGER in roles.groups
 
-    if policy.can(user, "books.view") and features.enabled("books"):
+    if policy.can(user, "books.view") and features.enabled("books") and not treasurer:
         from ledger.books import close
 
         for run_ in close.open_runs()[:2]:
@@ -958,7 +971,7 @@ def waiting_on_others(user, items, *, today: datetime.date | None = None) -> lis
                 }
             )
 
-    if policy.can(user, "arc.view_all"):
+    if policy.can(user, "arc.view_all") and not reviewer:
         from arc.models import ArcRequest
 
         reviews = list(
@@ -985,7 +998,7 @@ def waiting_on_others(user, items, *, today: datetime.date | None = None) -> lis
                 }
             )
 
-    if policy.can(user, "finance.view"):
+    if policy.can(user, "finance.view") and not drafter:
         from ledger.models import Budget, BudgetStatus
 
         draft = Budget.objects.filter(status=BudgetStatus.DRAFT, fiscal_year__gte=today.year)
@@ -1217,7 +1230,7 @@ def owner_tasks(user, *, request=None) -> list[dict]:
         tasks.append(
             {
                 "key": "arc",
-                "title": "Ask to change my home (ARC)",
+                "title": "Start a home change request (ARC)",
                 "sub": "A fence, shed, paint color, tree or other outside change, reviewed by"
                 " the Architectural Review Committee",
                 "sub_short": "Fence, shed, paint, trees",
@@ -1250,7 +1263,7 @@ def owner_tasks(user, *, request=None) -> list[dict]:
         help_url, help_sub = reverse("help"), "Short answers, or ask the board"
     else:
         # Help pages off (feature owner_help): Ask the board stays on.
-        help_url, help_sub = reverse("ask_board"), "Ask the board a question"
+        help_url, help_sub = reverse("ask_board"), "Ask the board"
     if policy.can(user, "request.submit") or on("help"):
         tasks.append(
             {
@@ -1264,3 +1277,22 @@ def owner_tasks(user, *, request=None) -> list[dict]:
             }
         )
     return tasks
+
+
+def association_health(user) -> dict | None:
+    """WD-BOARD-009 (0.68.0): conditions of the association, not tasks: shown
+    once on the board dashboard's "Association health" card, never counted
+    in My items. Today: actions fewer than two people with two-step sign-in
+    can take (decision D4), for those who manage the rules (as My items'
+    coverage note was). ``None`` when there is nothing to say."""
+    from core import policy
+
+    if not policy.can(user, "community.manage_rules"):
+        return None
+    thin = policy.thinly_covered_actions()
+    if not thin:
+        return None
+    return {
+        "thin": thin,
+        "can_invite": policy.can(user, "person.manage"),
+    }
