@@ -1794,6 +1794,9 @@ details.rule-edit > summary.secondary { color: var(--ink); }
 /* Homes and owners: the list's swap tabs, then People (another page) on the same row (owner 2026-12-02). */
 .subnav-row { display: flex; flex-wrap: wrap; align-items: flex-end; border-bottom: 1px solid var(--line); }
 .subnav-row > .subnav { border-bottom: 0; margin-bottom: 0; }
+/* On a phone the four tabs share one wrapping row: People follows Sign-ups on the
+   same line instead of falling onto a line of its own (owner 2026-12-03). */
+@media (max-width: 640px) { .subnav-row { gap: .25rem; margin-bottom: 1.25rem; } .subnav-row > .subnav { display: contents; } }
 
 /* Vendor requirements (0.47.0 simulation crawl): long citations and terms wrap; on a phone each
    kind of work is a card with one line per document (its name, the box, the citation). */

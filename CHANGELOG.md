@@ -6,6 +6,11 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.66.1 — 2026-12-03
+
+### Fixed
+- Homes and owners on a phone: the People tab no longer falls onto a line of its own; it follows Sign-ups on the same row (owner feedback).
+
 ## 0.66.0 — 2026-12-03
 
 ### Added
