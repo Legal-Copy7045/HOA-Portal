@@ -375,9 +375,17 @@ MEMBER_READS = {
                 # 0.55: loans between funds and petty cash, read only.
                 "interfund.view",
                 "petty_cash.view",
+                # 0.70.0: the association inbox, read only.
+                "inbox.view",
             },
         ),
-        ("arc", MEMBER_READS | {"arc.view_all", "arc.intake", "arc.decide"}),
+        (
+            "arc",
+            MEMBER_READS
+            | {"arc.view_all", "arc.intake", "arc.decide"}
+            # 0.70.0: the ARC topic's tab of the Inbox only (scoped querysets).
+            | {"inbox.view", "inbox.act"},
+        ),
         (
             "sysadmin",
             {
