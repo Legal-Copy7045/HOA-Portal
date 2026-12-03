@@ -160,8 +160,14 @@ x-app: &app
   pull_policy: never   # built locally by the web service, never pulled
   logging: *logging
   restart: unless-stopped
+  # Every app container (web, worker and the one-shots): read-only root
+  # filesystem, no Linux capabilities, no privilege gain, the image's
+  # unprivileged user named explicitly (also if the image's USER changed),
+  # and /tmp, the only place they write, in memory without set-uid files or
+  # devices (D-RLS, 0.65.0).
+  user: "10001:10001"
   read_only: true
-  tmpfs: [/tmp]
+  tmpfs: ["/tmp:mode=1777,nosuid,nodev"]
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
 
@@ -222,6 +228,10 @@ services:
       S3_BUCKET: ${S3_BUCKET:-hoa-private}
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?}
+      # D-STORE: the store's setup key (Admin on the bucket), for
+      # create-bucket only; web and worker get the object-only key above.
+      S3_ADMIN_ACCESS_KEY_ID: ${S3_ADMIN_ACCESS_KEY_ID:-}
+      S3_ADMIN_SECRET_ACCESS_KEY: ${S3_ADMIN_SECRET_ACCESS_KEY:-}
       GOMEMLIMIT: 400MiB
     volumes:
       - objectdata:/data
@@ -232,7 +242,12 @@ services:
     profiles: ["local-store"]
     restart: "no"
     command: ["python", "/app/docker/seaweedfs/create-bucket.py"]
-    environment: *app-env
+    environment:
+      <<: *app-env
+      # D-STORE: the one-time setup step alone holds the admin key (create
+      # the bucket, versioning on, old versions kept 30 days).
+      S3_ADMIN_ACCESS_KEY_ID: ${S3_ADMIN_ACCESS_KEY_ID:-}
+      S3_ADMIN_SECRET_ACCESS_KEY: ${S3_ADMIN_SECRET_ACCESS_KEY:-}
     depends_on: [seaweedfs]
 
   mailpit:
@@ -306,6 +321,11 @@ services:
     <<: *app
     command: ["worker"]
     mem_limit: 512m
+    # The worker holds the root key and the off-site keys (D-KEYS): the
+    # highest-value container by design. Besides the app hardening above, a
+    # process limit (two job slots and their threads need far fewer), no
+    # published port and only the default network (never `edge`).
+    pids_limit: 256
     environment:
       <<: *app-env
       USPS_IV_PASSWORD: ${USPS_IV_PASSWORD:-}

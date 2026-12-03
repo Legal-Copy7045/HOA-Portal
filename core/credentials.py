@@ -494,7 +494,14 @@ SERVICES: tuple[Service, ...] = (
                 max_length=32,
             ),
             Field("R2_FILES_BUCKET", "Bucket", TEXT, "e.g. hoa-portal-files", max_length=63),
-            Field("R2_ACCESS_KEY_ID", "Access key ID", TEXT, max_length=128),
+            Field(
+                "R2_ACCESS_KEY_ID",
+                "Access key ID",
+                TEXT,
+                "From an R2 API token with Object Read & Write applied to this bucket only "
+                "(never Admin): the test refuses a key that can manage buckets.",
+                max_length=128,
+            ),
             Field("R2_SECRET_ACCESS_KEY", "Secret access key", SECRET, max_length=128),
         ),
         approval=True,
