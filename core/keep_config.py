@@ -167,11 +167,12 @@ _RESET = {
         WorkflowEvent ErrorTally ErrorSignature AlertState DemoSeed DemoPersona OpsEvent
         OpsTally ProviderCheck GrowthSnapshot Incident IncidentEntry IncidentClosure
         DashboardVisit HostTaskDecision DrTest
+        ChainEpoch ChainSeal ChainWatermark ChainAnchor ChainVerification
     """,
     "accounts": """
         Invitation MfaReset AccessReview AccountRecovery RecoveryShortening
         RecoveryShorteningDecision RecoveryLink PhoneSignIn PhoneCodeEvent AuthenticatorHold
-        ReminderDismissal
+        ReminderDismissal LoginStatusEvent
     """,
     "audit": "AuditEvent AuditEventNetwork",
     "community": """
@@ -181,7 +182,8 @@ _RESET = {
         SetupStepRecord RegisterImport RegisterImportScan HelpMark GoverningSource
         DocumentReading RuleProposal RuleProposalDecision VendorTrade CommunityVendor
         VendorReview ReviewRevision ReviewDecision ReviewWithdrawal ReviewPhoto PhotoDecision
-        ReviewReport ReportDecision VendorMerge VendorMergeMember
+        ReviewReport ReportDecision VendorMerge VendorMergeMember PersonMerge
+        PersonMergeProposal
     """,
     "comms": """
         Announcement AnnouncementRead AnnouncementDismissal Event ThreadMessage FaqEntry
@@ -258,7 +260,7 @@ _RESET = {
         InvestmentDecision InvestmentEvent InvestmentBankLink LegalEvent ChargeReversalRequest
         ChargeReversalDecision WriteOff WriteOffCharge WriteOffDecision WriteOffPosting
         WriteOffRecovery YearEndProposal ReserveSweep ExpectedTransferLine ExpectedTransferMatch
-        YearEndOutcome
+        YearEndOutcome StatementSend
     """,
     "payments": """
         PendingCheckout StripePayment StripeEvent PaymentAlert StripeBalanceTransaction

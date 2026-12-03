@@ -2332,6 +2332,8 @@ Choices made in building it: a confirm window above the preset but below a windo
 
 **Trade-offs.** A change waiting for approval when the reseed runs is lost and must be made again. A reseed now takes about 10–20 minutes, said on the confirmation page and Server tasks.
 
+*0.65.0 integration (2026-12-03).* Models added beside this branch are classified as reset: the record chain's tables (a reseed starts a new chain run, D-CHAIN), person merges, statement sends and `accounts.LoginStatusEvent` (D-SUSPEND). A kept login that was suspended stays switched off (its active flag is kept, as every hold is) but loses the rows that say why, so it shows as switched off with no Lift offered, as a login switched off by the break-glass lock does (D-SUSPEND trade-off); keeping the suspension rows with the login is for the owner to decide.
+
 ## D-MENUS. One name for the voting pages, linked section headings, one My requests, a shorter owner dashboard (owner, 2026-12-02)
 
 **Owner's decision** (from the 0.60.0 walkthrough: WD-001, WD-004, WD-008, WD-009, WP-006, WP-007, WP-009, WP-010, WP-012). Four menu changes, nothing else in navigation:
