@@ -65,11 +65,22 @@
       "ops"
     ],
     "_admin_paths": "On the production host only the operations area is behind Access as well as the portal's own sign-in: System status, Keys and connections (/ops/status/keys/) and Server tasks (/ops/tasks/) all sit under /ops/. Owners never use it. The allowed emails (board members and sysadmins) are given at run time with --access-emails-file and never written to the repository.",
-    "admin_session": "12h"
+    "admin_session": "12h",
+    "test_site_app_id": "555cd1a8-23b5-4249-90a1-61501ef05772",
+    "_test_site_app_id": "The test site's whole-site Access application. --healthz-bypass makes the /healthz bypass only beside this application, so it can never open a path on another host (D-EDGE)."
   },
   "dns": {
     "_rule": "Each portal host is a proxied CNAME to <tunnel id>.cfargotunnel.com and nothing else: no A or AAAA record, so the server's address is never published. Checked, never changed."
   },
   "tunnel_service": "http://web:8000",
-  "_tunnel_service": "Cutover: where the tunnel sends the portal's hostnames (docker-compose.tunnel.yml: cloudflared reaches web on the edge network, port 8000)."
+  "_tunnel_service": "Cutover: where the tunnel sends the portal's hostnames (docker-compose.tunnel.yml: cloudflared reaches web on the edge network, port 8000).",
+  "production": {
+    "_about": "Only with --production, the run for the production zone (the 1.0 host; D-EDGE). The managed ruleset above is on in every run. Bot Fight Mode is zone-wide. The one rate-limit rule (Free plan) then also covers every page that takes a code or a password: allauth's re-authentication (password and authenticator) and the phone code pages (accounts/urls.py). The sign-in, emailed-code (/accounts/login/code/), authenticator (/accounts/2fa/authenticate/), invitation code (/invite/code/) and recovery (/sign-in-help/recover/) pages are already in rate_limit.paths.",
+    "bot_fight_mode": true,
+    "rate_limit_paths": [
+      "/accounts/reauthenticate/",
+      "/accounts/2fa/reauthenticate/",
+      "/account/phone/"
+    ]
+  }
 }

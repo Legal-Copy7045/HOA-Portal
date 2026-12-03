@@ -1,0 +1,22 @@
+# The setup wizard's order and contents (owner 2026-12-02): one step per
+# setting, features first, switched-off parts left out, examples never
+# saved, citations only for governing settings, a printable review.
+# `match` runs over "<stage>:<check>".
+- feature: "The wizard goes forward without jumping back: Community details, Governing documents, Branding, Features, Server and email, People and access, Security level, Account recovery, then the money steps (monthly charge, Late fees, Collections, payments, notices, assessments and plans, surplus, finance options, Books and close, history, anomaly checks, Vendors), then community operations, the optional sysadmin step and Review; Back, Next and Step N of M follow it, and progress kept by step key survives the new order"
+  since: "0.64.0"
+  match: ["^unit:community/tests/test_setup_wizard_order\\.py::test_(the_step_order|features_come_before|back_and_next|a_partly_completed|every_cross_reference|us_english|the_sysadmins_step)"]
+- feature: "Each setting is on exactly one step: Late fees shows only the late-fee rules, Collections takes the notice and courtesy-reminder days, the 1099 threshold and 1099-MISC categories are on Vendors, the invoice approval limit sits on Books and close beside the check limit, and no step shows another step's setting"
+  since: "0.64.0"
+  match: ["^unit:community/tests/test_setup_wizard_order\\.py::test_(every_rule_belongs|no_step_shows|a_feature_switch_is|the_late_fees_step|the_monthly_charge_step|collections_take|the_vendors_step|the_invoice_approval)", "^unit:community/tests/test_setup_wizard\\.py::test_every_rule_lands_in_exactly_one_step"]
+- feature: "A switched-off feature's step and settings are left out of setup (not shown, counted or flagged on Review); progress reaches the end without them and switching the feature on brings its step back as to do"
+  since: "0.64.0"
+  match: ["^unit:community/tests/test_setup_wizard_order\\.py::test_(a_switched_off|progress_reaches|settings_of_a_switched_off)", "^unit:community/tests/test_vendor_reviews\\.py::test_feature_is_off_by_default_and_in_the_setup_wizard"]
+- feature: "Examples are placeholders only: saving a step without typing records nothing, and a default is recorded only when its Use the default box is ticked; each setting's help is one line with the rest under More"
+  since: "0.64.0"
+  match: ["^unit:community/tests/test_setup_wizard_order\\.py::test_(saving_a_step_without|no_example_or_default|use_the_default|help_is_one_line)"]
+- feature: "Every rule is governing (cited) or operational; operational settings have no citation box and are never flagged for a missing citation, keeping any citation already recorded"
+  since: "0.64.0"
+  match: ["^unit:community/tests/test_setup_wizard_order\\.py::test_(every_rule_group_is_governing|an_operational_setting)", "^unit:community/tests/test_setup_wizard\\.py::test_each_rule_shows_its_pa_guidance"]
+- feature: "The Review is a printable summary: Needs attention first with links, one card per step in order (two columns, stacked on a phone, citations only for governing settings, Not set in muted text), the parts not in use once at the end, and a Print or save as PDF button with print CSS"
+  since: "0.64.0"
+  match: ["^unit:community/tests/test_setup_wizard_order\\.py::test_the_review_is_a_printable", "^unit:core/tests/test_long_pages_054\\.py::test_setup_review_lists_every_step_in_order", "^manual:setup wizard order, features first and the printed review"]

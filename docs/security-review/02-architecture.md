@@ -9,15 +9,16 @@ A summary for the tester. The rules in full are in `CLAUDE.md` and
 |---|---|---|
 | Browser | Owners, board, manager, ARC, auditor, sysadmin; the vendor onboarding visitor | Untrusted |
 | Cloudflare edge, Access and Tunnel | TLS, the Access allow list in front of the test server, the tunnel to the VM; `cloudflared` runs in the compose stack on its own `edge` network with a fixed address (`docker-compose.tunnel.yml`) | Trusted for client IP and scheme only, and only from `TRUSTED_PROXY_CIDRS` (`core/net.py`) |
-| web | Django 5.2 under gunicorn, one image; the only container on both the `edge` and default networks; publishes no port on the VM | Holds the runtime database role and `CREDENTIALS_KEK` |
-| worker | The same image; scheduled and queued jobs (email, scans, provider syncs, bank feed, reminders) | Same credentials as web, plus `.env`-only fallbacks for the USPS and bounce-mailbox passwords |
+| web | Django 5.2 under gunicorn, one image; the only container on both the `edge` and default networks; publishes no port on the VM | Holds the runtime database role, its own narrower `CREDENTIALS_WEB_KEK` (opens only the saved keys web needs while answering a request) and `CREDENTIALS_PUBLIC_KEY` (not a secret: seals what it saves for the worker); never `CREDENTIALS_KEK` (D-KEYS) |
+| worker | The same image; scheduled and queued jobs (email, scans, provider syncs, bank feed, reminders) | The runtime database role, the root key `CREDENTIALS_KEK` (opens every saved key; also `CREDENTIALS_WEB_KEK` to give web its copies), the off-site bucket's keys and the `.env`-only fallbacks (USPS, bounce mailbox, push, bank feed); the highest-value target by design (D-KEYS, D-RLS). Read-only root filesystem, no capabilities, no new privileges, non-root, no published port, not on the `edge` network |
 | migrate | One-shot container that applies migrations and the runtime-role grants | The only container with the database owner role |
+| keys-rewrap | One-shot container before web starts: gives each web-readable saved key its copy under the web key (`manage.py rewrap_credentials`) | `CREDENTIALS_KEK`, `CREDENTIALS_WEB_KEK`; runtime database role |
 | Postgres 16 | One database; two roles (`docker/postgres/init-roles.sh`): the owner (schema, migrations) and the runtime role (web and worker). Append-only tables have triggers and no UPDATE, DELETE or TRUNCATE grant for the runtime role (`core/append_only.py`, `core/db_roles.py`) | Not reachable from the internet; publishes no port |
-| Object store | SeaweedFS on the VM, or Cloudflare R2; one private bucket, random keys; files are streamed only through web after an authorization check | Not reachable from the internet |
+| Object store | SeaweedFS on the VM, or Cloudflare R2; one private bucket, random keys; files are streamed only through web after an authorization check; web and worker hold an object-only key for that one bucket (SeaweedFS: Read, Write, List; versioning on, set up by the one-shot `create-bucket` with the store's admin key, D-STORE) | Not reachable from the internet |
 | ClamAV | `clamav` container; every upload is scanned, only clean files can be downloaded in production and on the test server (`documents/scanning.py`, `documents/scan_queue.py`) | Internal |
 | Server agent | `infra/poc/portal-agent.sh` run by a root systemd timer on the VM; reads request rows (updates, server tasks) and runs a fixed script per kind (`infra/poc/host-tasks.sh`); writes back through psql variables | Root on the VM; uses the database owner role through `docker compose exec` |
 | Outbound firewall | Host rules limiting where the containers may connect (`infra/poc/egress-firewall.sh`): no private ranges, no port 25 | Host |
-| Providers | SMTP2Go or an SMTP relay (email), Twilio (texts), Stripe (hosted Checkout, pull only), SimpleFIN Bridge (bank feed), USPS, Google Gemini (document reading), browser push services, Cloudflare R2 (files, off-site backups) | External; keys entered on Keys and connections, sealed under `CREDENTIALS_KEK` (`core/credentials.py`) |
+| Providers | SMTP2Go or an SMTP relay (email), Twilio (texts), Stripe (hosted Checkout, pull only), SimpleFIN Bridge (bank feed), USPS, Google Gemini (document reading), browser push services, Cloudflare R2 (files, off-site backups) | External; keys entered on Keys and connections, sealed to the root key `CREDENTIALS_KEK` (worker only) and, for the ones web needs, also under `CREDENTIALS_WEB_KEK` (`core/credentials.py`, D-KEYS) |
 
 ## Data flow
 
@@ -37,8 +38,8 @@ flowchart LR
       CFD[cloudflared<br/>fixed address = trusted proxy]
     end
     subgraph def[default network]
-      WEB[web - Django<br/>runtime DB role<br/>CREDENTIALS_KEK]
-      WRK[worker<br/>runtime DB role]
+      WEB[web - Django<br/>runtime DB role<br/>CREDENTIALS_WEB_KEK + public key]
+      WRK[worker<br/>runtime DB role<br/>CREDENTIALS_KEK, off-site keys]
       MIG[migrate<br/>owner DB role, one-shot]
       PG[(Postgres 16<br/>owner role + runtime role<br/>append-only triggers)]
       OBJ[(Object store<br/>private bucket)]
@@ -88,7 +89,7 @@ The threat model (file 03) is organised by these boundaries.
 | TB4 | web/worker -> Postgres | All SQL | Runtime role without DDL, TRUNCATE or owner membership (`check_db_role` at start); append-only triggers and revoked grants; Postgres not exposed |
 | TB5 | web -> object store and ClamAV | Uploads and downloads | Content-type allowlist, size limits before buffering, Office macro checks, scan before download, random keys, streamed through the app only |
 | TB6 | web -> server agent (via the database) | Updates, server tasks, sealed secrets, recovery kit | Web only writes a request row; the agent maps each kind to a fixed script, re-checks the second board member's approval, takes sealed input once and clears it; only release tags install |
-| TB7 | Portal -> providers | Email, texts, payments, bank feed, USPS, AI, push, R2 | Keys write-only under `CREDENTIALS_KEK`; host allowlists (`PUSH_ALLOWED_HOSTS`, `SIMPLEFIN_HOSTS`, the USPS client); no redirects followed; Stripe pull only, no webhook; outbound firewall |
+| TB7 | Portal -> providers | Email, texts, payments, bank feed, USPS, AI, push, R2 | Keys write-only, sealed to the root key `CREDENTIALS_KEK` (worker and keys-rewrap only) and, for the ones web needs, under `CREDENTIALS_WEB_KEK` (D-KEYS); host allowlists (`PUSH_ALLOWED_HOSTS`, `SIMPLEFIN_HOSTS`, the USPS client); no redirects followed; Stripe pull only, no webhook; outbound firewall |
 | TB8 | Browser -> Stripe and back | Checkout start and return | The return carries only an opaque session id that must match a `PendingCheckout` this signed-in person started; the payment is recorded from a server-side fetch only (`payments/checkout.py`) |
 
 ## Things a tester should know

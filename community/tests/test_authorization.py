@@ -392,6 +392,8 @@ MEMBER_READS = {
                 "system.view_tasks",
                 # Keys and connections (D93)
                 "system.manage_keys",
+                # Configuration export, with service keys only for the sysadmin (D-CONFIG)
+                "config.export",
                 # Demo mode (D97, POC only)
                 "demo.switch",
                 # D111/D112: see the level; re-enter setup mode on the POC.
@@ -411,6 +413,9 @@ MEMBER_READS = {
                 "help.view",
                 # Getting started: the sysadmin setup checklist (2026-11-30).
                 "help.checklist",
+                # D-SUSPEND: an emergency suspension of a board or staff login.
+                "login.suspend",
+                "login.suspensions_view",
             },
         ),
         # Former owners read their old requests inside My history.

@@ -238,6 +238,13 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "mfa_reset.start": "Start a two-step sign-in reset for someone",
             "mfa_reset.approve": "Approve a two-step sign-in reset",
             "new_method.confirm": "Confirm a new passkey or app of someone with a role",
+            "login.suspend": "Suspend a login (a board or staff login: an emergency suspension "
+            "that lifts by itself after 24 hours unless confirmed)",
+            "login.suspend_confirm": "Confirm another board member's emergency suspension",
+            "login.lift": "Lift a login's suspension",
+            "login.remove_propose": "Propose removing a login for good, or decline a proposal",
+            "login.remove_approve": "Approve removing a login for good",
+            "login.suspensions_view": "See suspended and removed logins",
             "account_recovery.cancel": "Cancel a sign-in recovery that looks wrong",
             "account_recovery.shorten_propose": "Propose shortening an account recovery's wait",
             "account_recovery.shorten_approve": "Approve shortening an account recovery's wait",
@@ -417,6 +424,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "rolemap.view": "See the full role map",
             "board_permissions.view": "See which board offices may take each board action",
             "board_permissions.change": "Propose or agree to a change of the board permissions",
+            "config.export": "Export the community's configuration to a passphrase-locked file",
+            "config.import": "Start a new, empty portal from an exported configuration",
         },
     ),
     (
@@ -486,6 +495,11 @@ OWN_MATTER_ACTIONS = frozenset(
         "special_assessment.levy",
         "vendor_review.moderate",
         "person.merge",
+        "login.suspend",
+        "login.suspend_confirm",
+        "login.lift",
+        "login.remove_propose",
+        "login.remove_approve",
     }
 )
 # Staff roles for whom the own-matter refusal applies (people with staff powers).
@@ -514,6 +528,10 @@ PREVIOUS_STEP = {
     "capital_contribution.decide": "not the board member who recorded the transfer",
     "account_recovery.shorten_approve": "not the board member who proposed it",
     "person.merge": "not the board member who proposed the merge or its undo",
+    "login.suspend_confirm": "not the person who suspended it, nor for your own login",
+    "login.remove_approve": "not the board member who proposed it, nor for your own login",
+    "login.lift": "at the High security level, a board or staff login's suspension is lifted "
+    "by a board member who did not suspend or confirm it",
 }
 
 # Always needs a second person.
@@ -524,6 +542,8 @@ ALWAYS_SECOND = {
     "books.journal_approve": "a second board member approves an adjusting journal entry",
     "chargeback.approve": "a second board member approves a charge-back to a home's account",
     "interfund.approve": "a second board member approves a loan between funds",
+    "login.remove_approve": "a second board member approves removing a login (alone only in "
+    "initial setup mode)",
 }
 
 # Disposing of W-9s and records follows the security level (D111): two board
@@ -602,10 +622,17 @@ FRESH_MFA_ACTIONS = {
     "account_recovery.shorten_approve": "approving a shorter account recovery wait",
     "new_method.confirm": "confirming a passkey or app added from a phone-code session",
     "features.manage": "switching phone sign-in codes on or off",
+    "config.export": "exporting the community's configuration",
+    "config.import": "importing a configuration into a new, empty portal",
     "board_permissions.change": "proposing or agreeing to a change of the board permissions "
     "(which offices may take each board action)",
     "person.merge": "merging two records of the same person, proposing or approving a merge, "
     "and undoing one",
+    "login.suspend": "suspending a login",
+    "login.suspend_confirm": "confirming an emergency suspension",
+    "login.lift": "lifting a suspension",
+    "login.remove_propose": "proposing to remove a login",
+    "login.remove_approve": "approving the removal of a login",
 }
 # Self-service steps that ask too (D164, no policy action of their own).
 FRESH_MFA_SELF = (

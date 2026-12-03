@@ -26,6 +26,20 @@ class AccountAdapter(DefaultAccountAdapter):
         # review 2026-11: otherwise one client could lock out everyone).
         return client_ip(request) or "unknown"
 
+    def authenticate(self, request: HttpRequest, **credentials):
+        """A suspended or removed login (D-SUSPEND) fails like a wrong
+        password: allauth would otherwise send a correct password straight
+        to its "account inactive" page, telling a visitor who has only the
+        password that the login exists and is switched off."""
+        user = super().authenticate(request, **credentials)
+        if user is not None and not user.is_active:
+            # allauth rolled back this attempt's rate-limit use because the
+            # password was right; count it again, as for a wrong password.
+            self.pre_authenticate(request, **credentials)
+            self.authentication_failed(request, **credentials)
+            return None
+        return user
+
     def get_login_stages(self) -> list[str]:
         # D164: the phone-code step right after allauth's MFA step.
         from accounts.phone_stage import stages_with_phone

@@ -139,6 +139,26 @@ def test_copy_keys(timestamp: int) -> dict:
     return testcopy.publish_keys_and_heartbeat()
 
 
+@app.periodic(cron="17 * * * *")  # hourly
+@app.task(queue="maintenance", queueing_lock="record_chain_seal")
+def record_chain_seal(timestamp: int) -> int:
+    """Seal new append-only records into their tables' hash chains (D-CHAIN)."""
+    from core import record_chain
+
+    return record_chain.seal_all()["rows"]
+
+
+@schedule.local("47 3 * * *")  # nightly (community time)
+@app.task(queue="maintenance", queueing_lock="record_chain_nightly")
+def record_chain_nightly(timestamp: int) -> bool:
+    """Seal, verify every chain against its seals and the off-site anchors,
+    and anchor the heads off-site only when all match (D-CHAIN). A mismatch
+    is audited, put on the incident timeline and emailed; never repaired."""
+    from core import record_chain
+
+    return record_chain.nightly().ok
+
+
 # --- Keys only the worker opens (D-KEYS) ------------------------------------------------
 
 

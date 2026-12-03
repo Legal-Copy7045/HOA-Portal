@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Start from an exported configuration · Community setup · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / Start from an exported configuration</div>
+  <div class="page-head"><div><h1>Start from an exported configuration</h1>
+    <p class="subtitle">Instead of starting setup from scratch, bring in the settings exported from another portal. Then go through each setup step and check it. Only a new, empty portal can take a configuration.</p></div></div>
+  {% if problems %}
+    <div class="alert warning" role="alert" data-testid="config-not-blank">{% icon "alert" %}<div><strong>This portal is not new and empty, so a configuration can't be imported.</strong><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul><p>Use Community setup to change settings one step at a time.</p></div></div>
+    {% if error %}<div class="alert danger" role="alert" data-testid="config-import-error">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+  {% else %}
+  <section class="card"><h2>What it brings in</h2>
+    <ul>{% for line in contents %}<li>{{ line }}</li>{% endfor %}<li>Service keys, if the file holds them and you are also the sysadmin: saved on Keys and connections, locked with this server's own keys</li></ul>
+    <h3>Never in the file</h3>
+    <ul>{% for line in not_contents %}<li>{{ line }}</li>{% endfor %}</ul>
+  </section>
+  <section class="card"><h2>The file</h2>
+    {% include "partials/form_errors.html" %}
+    {% if error %}<div class="alert danger" role="alert" data-testid="config-import-error">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+    <form method="post" enctype="multipart/form-data" autocomplete="off">{% csrf_token %}
+      {% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.errors %}<p class="error">{{ f.errors|first }}</p>{% endif %}</div>{% endfor %}
+      <div class="form-actions"><button type="submit">Import and review each step</button><a class="btn secondary" href="{% url 'settings_hub' %}">Start from scratch instead</a></div>
+    </form>
+  </section>
+  {% endif %}
+{% endblock %}

@@ -161,6 +161,16 @@ class RuleStepForm(djforms.Form):
                 field.label += " (%)"
             field.initial = initial
             self.fields[f"{slug}__value"] = field
+            if default_of(spec) not in (None, ""):
+                # Owner 2026-12-02: a default is accepted on purpose, never
+                # by leaving a box empty (that keeps it unrecorded).
+                self.fields[f"{slug}__use_default"] = djforms.BooleanField(
+                    required=False, label=f"Use the default ({default})"
+                )
+            if not spec.cited:
+                # Operational (owner 2026-12-02): no citation box; one
+                # already recorded is kept as it is.
+                continue
             citation = row.citation if row else ""
             demo = is_demo_citation(citation)
             self.fields[f"{slug}__citation"] = djforms.CharField(
@@ -202,9 +212,19 @@ class RuleStepForm(djforms.Form):
                 ):
                     typed = ""  # still the default: nothing to record
             try:
-                value = validate_value(spec.key, to_stored(spec, typed))
+                raw = to_stored(spec, typed)
+                if (
+                    raw == ""
+                    and cleaned.get(f"{slug}__use_default")
+                    and not (row and row.value != "")
+                ):
+                    raw = default_of(spec) or ""
+                value = validate_value(spec.key, raw)
             except ValueError as exc:
                 self.add_error(f"{slug}__value", str(exc))
+                continue
+            if not spec.cited:
+                self.stored[spec.key] = (value, row.citation if row else "")
                 continue
             citation = (cleaned.get(f"{slug}__citation") or "").strip()
             if not citation and row and is_demo_citation(row.citation):
@@ -242,6 +262,16 @@ def _since():
     return record.at if record else None
 
 
+def _help_parts(text: str) -> tuple[str, str]:
+    """A setting's help as one line to show and the rest for "More" (owner
+    2026-12-02: each field's help in one line)."""
+    text = (text or "").strip()
+    m = re.search(r"(?<=[.!?])\s+(?=[A-Z(])", text)
+    if not m:
+        return text, ""
+    return text[: m.start()], text[m.end() :]
+
+
 def _rule_items(form, since, proposal_errors=None):
     """Template rows for a rule step, grouped under their group headings,
     each with the governing documents' proposal for it, if any (D103)."""
@@ -258,11 +288,17 @@ def _rule_items(form, since, proposal_errors=None):
         )
         row = form.rows.get(spec.key)
         slug = _slug(spec.key)
+        short, more = _help_parts(spec.shown_help)
         group["rules"].append(
             {
                 "spec": spec,
                 "value": form[f"{slug}__value"],
-                "citation": form[f"{slug}__citation"],
+                "use_default": form[f"{slug}__use_default"]
+                if f"{slug}__use_default" in form.fields
+                else None,
+                "help_short": short,
+                "help_more": more,
+                "citation": form[f"{slug}__citation"] if spec.cited else None,
                 "help": spec.shown_help,
                 "guide": pa_law.guide(spec.key),
                 "origin": rule_origin(spec.key),
@@ -292,7 +328,11 @@ SUMMARY_VALUES = 3
 def _fold_group(form, group) -> None:
     rules = group["rules"]
     errors = (
-        any(r["value"].errors or r["citation"].errors for r in rules) if form.is_bound else False
+        any(
+            r["value"].errors or (r["citation"] is not None and r["citation"].errors) for r in rules
+        )
+        if form.is_bound
+        else False
     )
     group["attention"] = sum(1 for r in rules if r["needs_attention"] or r["proposal"])
     group["open"] = bool(errors or group["attention"])
@@ -706,15 +746,22 @@ def _require(request):
     policy.require(request.user, setup.PERMISSION)
 
 
-def _step_list(states):
+def _step_list(states, current=None):
+    """The steps that are part of setup with today's features (owner
+    2026-12-02: a switched-off feature's step is left out)."""
+    from community.terms import term_text
+
+    keys = setup.active_keys()
     return [
         {
-            "step": s,
-            "number": setup.number(s.key),
-            "state": states.get(s.key, ""),
-            "url": reverse("setup_step", args=[s.key]),
+            "step": setup.BY_KEY[k],
+            "title": term_text(setup.BY_KEY[k].title),
+            "number": i,
+            "state": states.get(k, ""),
+            "url": reverse("setup_step", args=[k]),
+            "current": k == current,
         }
-        for s in setup.STEPS
+        for i, k in enumerate(keys, start=1)
     ]
 
 
@@ -724,7 +771,7 @@ def setup_front() -> dict:
     run = setup.current_run()
     done = setup.finished(run)
     states = setup.step_states(run) if run and not done else {}
-    resume = next((k for k in setup.WORK_STEPS if states.get(k) != "completed"), "review")
+    resume = next((k for k in setup.active_work_steps() if states.get(k) != "completed"), "review")
     steps = _step_list(states)
     # WD-019: the one step to show unfolded: the next to do in an open run,
     # else the first (a run not started, or a finished one is run again).
@@ -737,10 +784,10 @@ def setup_front() -> dict:
         "finished": done,
         "steps": steps,
         "next_step": next_step,
-        "left": setup.steps_left(run) if run and not done else len(setup.WORK_STEPS),
+        "left": setup.steps_left(run) if run and not done else len(setup.active_work_steps()),
         "resume_url": reverse("setup_step", args=[resume]),
         "last": setup.last_finished(),
-        "total": len(setup.STEPS),
+        "total": len(setup.active_keys()),
     }
 
 
@@ -789,8 +836,12 @@ def law_panel(step) -> dict:
     note. Data only; each rule's own PA guidance is shown beside it."""
     from community import pa_law, us_law
 
+    # A rule a step claims by key from another group (the 1099 threshold on
+    # Vendors) brings no note of that group: the step's own notes cover it.
     groups = list(step.groups) + [
-        s.group for s in setup.rules_for(step.key) if s.group not in step.groups
+        s.group
+        for s in setup.visible_rules(step.key)
+        if s.group not in step.groups and not step.claims(s.key)
     ]
     pa = []
     seen_text = set()
@@ -821,17 +872,28 @@ def law_panel(step) -> dict:
 
 
 def _context(request, step, run, states, **extra):
-    prev, _next = setup.neighbours(step.key)
     from community.terms import term_text
+
+    prev, _next = setup.neighbours(step.key)
+    total = len(setup.active_keys())
+    number = setup.number(step.key)
+    active = setup.step_active(step.key)
 
     return {
         "law": law_panel(step),
         "step": step,
         "title": term_text(step.title),
         "intro": term_text(step.intro),
-        "number": setup.number(step.key),
-        "total": len(setup.STEPS),
-        "percent": round(setup.number(step.key) * 100 / len(setup.STEPS)),
+        "number": number,
+        "total": total,
+        "percent": round(number * 100 / total) if active else 0,
+        # Owner 2026-12-02: a step of a switched-off feature is not part of
+        # setup; opened directly it says so and offers its switch.
+        "active": active,
+        "off_features": [features.BY_KEY[k].label for k in step.requires if k in features.BY_KEY]
+        if not active
+        else [],
+        "step_list": _step_list(states, current=step.key),
         "prev_url": (
             reverse("setup_step", args=[prev]) if prev else reverse("settings_hub") + "#setup"
         ),
@@ -873,7 +935,11 @@ def setup_step(request, step):
     profile_form = rule_form = area_form = None
     if s.kind == setup.PROFILE:
         profile_form = _profile_form(data)
-    specs = setup.rules_for(step) if s.kind in (setup.RULES, setup.SECURITY, setup.PEOPLE) else []
+    specs = (
+        setup.visible_rules(step)
+        if s.kind in (setup.RULES, setup.SECURITY, setup.PEOPLE) and setup.step_active(step)
+        else []
+    )
     if specs:
         rule_form = RuleStepForm(specs, _rule_rows(), data)
     if step == "common_areas":
@@ -1299,8 +1365,8 @@ def _review_rows(request):
     stored_features = set(FeatureSetting.objects.values_list("key", flat=True))
     out = []
     for s in setup.STEPS:
-        if s.kind == setup.REVIEW:
-            continue
+        if s.kind == setup.REVIEW or not setup.step_active(s.key, states_):
+            continue  # a switched-off feature's step is not part of setup
         lines = []
         if s.kind == setup.PROFILE:
             for field, label in (
@@ -1352,6 +1418,8 @@ def _review_rows(request):
 
             lines.append({"label": "Security level", "value": security_level.label(), "flag": ""})
         for spec in assigned.get(s.key, []):
+            if not setup.rule_active(spec, states_):
+                continue
             row = rows.get(spec.key)
             origin = rule_origin(spec.key)
             raw = row.value if row and row.value != "" else None
@@ -1370,27 +1438,24 @@ def _review_rows(request):
                 {
                     "label": term_text(spec.label),
                     "value": value,
-                    "citation": row.citation if row else "",
+                    # Owner 2026-12-02: a citation only for governing settings.
+                    "citation": (row.citation if row else "") if spec.cited else "",
                     "flag": flag,
                 }
             )
-        for key in _feature_keys(s) if s.kind != setup.FEATURES else []:
-            lines.append(_feature_line(key, states_, stored_features))
         if s.kind == setup.FEATURES:
-            for f in features.FEATURES:
-                lines.append(_feature_line(f.key, states_, stored_features))
+            # The features in use, once; those not in use are listed once
+            # at the end of the review (owner 2026-12-02).
+            on = [f.label for f in features.FEATURES if states_.get(f.key, f.default)]
+            lines.append(
+                {
+                    "label": "In use",
+                    "value": ", ".join(on),
+                    "flag": "" if stored_features else "Default",
+                }
+            )
         out.append({"step": s, "title": term_text(s.title), "lines": lines})
     return out
-
-
-def _feature_line(key, states_, stored):
-    f = features.BY_KEY[key]
-    on = states_.get(key, f.default)
-    return {
-        "label": f"Feature: {f.label}",
-        "value": "On" if on else "Off",
-        "flag": "" if key in stored else "Default",
-    }
 
 
 # Flags that only say a value is the default or the PA law fallback: worth a
@@ -1437,8 +1502,24 @@ def _review(request, s, run, states):
         # shown, flagged, under the step's other settings).
         section["problems"] = [ln for ln in section["lines"] if _is_problem(ln["flag"])]
         section["others"] = [ln for ln in section["lines"] if not _is_problem(ln["flag"])]
-        section["attention"] = bool(section["problems"]) or section["state"] != "completed"
+        section["attention"] = bool(section["problems"]) or (
+            section["state"] != "completed" and not section["step"].optional
+        )
     flagged = sum(1 for sec in sections for line in sec["lines"] if line["flag"])
+    # Owner 2026-12-02: one short "Needs attention" list at the top, each item
+    # linking to its step; the sections follow in the order of the steps.
+    needs = []
+    for sec in sections:
+        why = []
+        if sec["state"] != "completed" and not sec["step"].optional:
+            why.append("skipped" if sec["state"] == "skipped" else "not done yet")
+        if sec["problems"]:
+            n = len(sec["problems"])
+            why.append(f"{n} setting{'s' if n != 1 else ''} to check")
+        if why:
+            needs.append({"url": sec["url"], "step": sec["title"], "label": ", ".join(why)})
+    states_ = features.states(request)
+    not_in_use = [f.label for f in features.FEATURES if not states_.get(f.key, f.default)]
     return render(
         request,
         "community/setup/review.html",
@@ -1448,11 +1529,15 @@ def _review(request, s, run, states):
             run,
             states,
             sections=sections,
+            needs=needs,
+            not_in_use=not_in_use,
             attention=[sec for sec in sections if sec["attention"]],
             done=[sec for sec in sections if not sec["attention"]],
             flagged=flagged,
             finished=setup.finished(run),
-            not_done=[sec for sec in sections if sec["state"] != "completed"],
+            not_done=[
+                sec for sec in sections if sec["state"] != "completed" and not sec["step"].optional
+            ],
             kit=recovery_kit.status(),
             can_make_kit=core_policy.can(request.user, "system.run_task"),
         ),
@@ -1672,7 +1757,11 @@ def _proposal_action(request, s, run, states):
 
 def _proposal_error(request, s, run, states, proposal, message):
     """Show the step again with the refusal beside the proposal."""
-    specs = setup.rules_for(s.key) if s.kind in (setup.RULES, setup.SECURITY, setup.PEOPLE) else []
+    specs = (
+        setup.visible_rules(s.key)
+        if s.kind in (setup.RULES, setup.SECURITY, setup.PEOPLE) and setup.step_active(s.key)
+        else []
+    )
     rule_form = RuleStepForm(specs, _rule_rows()) if specs else None
     profile_form = _profile_form(None) if s.kind == setup.PROFILE else None
     area_form = _area_form(None) if s.key == "common_areas" else None

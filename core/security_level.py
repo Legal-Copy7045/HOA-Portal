@@ -158,6 +158,9 @@ ALWAYS_TWO: tuple[str, ...] = (
     "Lowering the security level itself",
     "Merging a person record that has a sign-in or any history, and undoing such a merge, "
     "approved by a board member other than the proposer (D-MERGE, community.merges)",
+    "Removing a login for good, approved by a board member other than the proposer "
+    "(D-SUSPEND, accounts.suspension); an emergency suspension of a board or staff login "
+    "lifts by itself after 24 hours unless a second board member confirms it",
     "Buying an investment (a CD, Treasury, money market or brokerage holding) with reserve "
     "money (ledger.investments.decide_purchase)",
     "Keeping fewer backups than the defaults (7 daily, 4 weekly, 12 monthly), then a 48-hour "

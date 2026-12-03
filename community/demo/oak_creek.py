@@ -54,9 +54,11 @@ def seed() -> SeedResult:
     # D111: the full demo seeds a record in every two-person state (an invoice
     # waiting for its second approval, a vendor with one of two approvals), so
     # it runs at the High security level; a fresh install starts at Medium.
+    from community import demo
     from core import security_level
 
-    security_level.set_initial(security_level.HIGH)
+    if not demo.config_kept():  # a reseed keeps the board's level (D-RESEED)
+        security_level.set_initial(security_level.HIGH)
     with transaction.atomic(), system_access("seed_demo"):
         owners_by_lot = {}
         for number in range(1, 45):
@@ -160,7 +162,8 @@ def seed() -> SeedResult:
     # D112: the full demo has setup complete, so two-person rules apply.
     from core import setup_mode
 
-    setup_mode.mark_complete_for_demo()
+    if not demo.config_kept():  # a reseed keeps the setup mode state (D-RESEED)
+        setup_mode.mark_complete_for_demo()
     return SeedResult(
         summary=(
             "Demo data created: 44 lots, joint owners on lots 7 and 23, lot 31 "

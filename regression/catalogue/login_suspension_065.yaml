@@ -1,0 +1,29 @@
+# Suspend and remove a login (D-SUSPEND, owner 2026-12-03).
+# `match` runs over "<stage>:<check>".
+- feature: "A board member suspends a homeowner's login with a reason and a fresh check: signed out everywhere, no powers, sign-in blocked until lifted, the person emailed without the reason; no automatic lift; audited with ids only"
+  since: "0.65.0"
+  match: ["^unit:accounts/tests/test_suspension.py::test_(board_suspends_a_homeowner|a_homeowner_suspension_never_lifts|every_step_needs_a_fresh|a_reason_category|suspending_twice|the_audit_carries)"]
+- feature: "Only the board and the sysadmin suspend; the sysadmin only board and staff logins; owners, contacts, tenants, former owners, the manager, ARC reviewers and auditors never suspend, confirm, lift or remove; never one's own login or household"
+  since: "0.65.0"
+  match: ["^unit:accounts/tests/test_suspension.py::test_(nobody_but_the_board|only_the_board_confirms|the_sysadmin_suspends|nobody_suspends_or_removes|nobody_acts_on_their_own)"]
+- feature: "A board or staff login's suspension is an emergency one: everyone emailed at once (who, whom, when it lifts; never the reason), lifts by itself after 24 hours unless a second board member confirms it (the worker); confirming or removing never leaves fewer than two board members who can approve"
+  since: "0.65.0"
+  match: ["^unit:accounts/tests/test_suspension.py::test_(a_staff_login_suspension|an_unconfirmed_emergency|a_second_board_member_confirms|the_worker_task|confirming_or_removing_never|a_homeowner_login_is_never_held)"]
+- feature: "Lifting by a board member (at High never the one who suspended or confirmed a board or staff login's suspension); removing for good needs a different board member, lapses after 7 days, is final; setup mode lets one board member complete it alone"
+  since: "0.65.0"
+  match: ["^unit:accounts/tests/test_suspension.py::test_(the_board_lifts|at_high|at_medium_and_low|removal_needs|removing_a_suspended|decline_and_lapse|a_waiting_proposal|setup_mode_lets|outside_setup_mode)"]
+- feature: "A suspended or removed login fails sign-in like a wrong password, its sessions end at once, the inactive page stays neutral; the suspension events are append-only (model and database trigger)"
+  since: "0.65.0"
+  match: ["^unit:accounts/tests/test_suspension.py::test_(a_suspended_login|the_inactive_page|a_lifted_login|events_are_append_only)"]
+- feature: "Pages: the Login card on a person's page, Suspended logins (board, and the sysadmin's staff-only form), My items asks the second board member, People shows a switched-off login; everyone else refused, owners get 403 or 404 everywhere"
+  since: "0.65.0"
+  match: ["^unit:accounts/tests/test_suspension.py::test_(person_page_shows|suspend_lift_and_remove_through|a_stale_check|the_sysadmin_page|the_pages_refuse|my_items_asks|people_list_shows)", "^unit:core/tests/test_url_matrix.py::test_.*\\[(suspended_logins|login_suspend|login_suspend_staff|login_remove_propose|login_suspension_confirm|login_suspension_lift|login_removal_decide)\\]"]
+- feature: "0.65.0 review BUG-001/EXP-001: a login switched off by other means (the break-glass lock) can't be suspended; the Login card shows 'Switched off' with no Suspend button and Suspended logins doesn't offer it; each suspension records whether it switched the login off, and a lift or the 24-hour automatic lift never switches on a login that was already off (audited switched_on, the board told it stays off)"
+  since: "0.65.0"
+  match: ["^unit:accounts/tests/test_suspension.py::test_(a_login_switched_off_by_other|a_suspension_records_that|lifting_never_switches_on|the_automatic_lift_never|the_person_page_shows_switched_off|suspended_logins_does_not_offer)"]
+- feature: "0.65.0 review BUG-002/EXP-002/SEC-002: an emergency suspension is refused (and audited) unless another board member with a passkey or app is left to confirm or lift it; the sysadmin can never suspend the whole board; alone only for a board member in setup mode; for 7 days after an emergency suspension ends the same person can't emergency-suspend that login again (another board member can)"
+  since: "0.65.0"
+  match: ["^unit:accounts/tests/test_suspension.py::test_(an_emergency_suspension_must_leave|the_sysadmin_can_never_suspend|a_staff_login_cannot_be_suspended_by_the_only|in_setup_mode_the_one_board_member|after_an_emergency_suspension_lifts|the_cool_down_follows|a_homeowner_suspension_has_no_cool|the_page_shows_the_cool_down)", "^manual:an emergency suspension can't lock out the whole board"]
+- feature: "0.65.0 review BUG-004: a suspension carried over a demo reseed keeps its kept suspender (who still can't confirm it alone); with the suspender unknown two board members confirm it (one confirmation still lifts by itself) and at High two lift it; alone only in setup mode"
+  since: "0.65.0"
+  match: ["^unit:accounts/tests/test_suspension.py::test_(a_carried_suspension|one_confirmation_of_a_carried|at_high_a_carried|at_medium_one_board_member_lifts|in_setup_mode_one_board_member_confirms)", "^unit:accounts/tests/test_keep_logins.py::test_(a_kept_suspender|a_suspender_who_is_not_kept)"]

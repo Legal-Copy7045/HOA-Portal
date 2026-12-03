@@ -13,8 +13,10 @@ registry) when a sysadmin reseeds the POC from Settings -> Demo data.
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 DEMO_SUFFIX = "(demo)"
@@ -92,6 +94,93 @@ def get(name: str) -> Dataset:
 
 def seed(name: str) -> SeedResult:
     return importlib.import_module(get(name).module).seed()
+
+
+# --- Settings: the dataset fills only what is unset (D-RESEED) ---------------------------
+# A reseed keeps the association's configuration (core.keep_config) and imports
+# it before the dataset is seeded; the board's values win over the dataset's.
+
+_kept_config: ContextVar[bool] = ContextVar("demo_kept_config", default=False)
+
+
+@contextlib.contextmanager
+def kept_config():
+    """Within the block (seed_demo --kept-config, run by a reseed) the dataset
+    leaves the security level and initial setup mode as they were kept."""
+    token = _kept_config.set(True)
+    try:
+        yield
+    finally:
+        _kept_config.reset(token)
+
+
+def config_kept() -> bool:
+    return _kept_config.get()
+
+
+def fill_rule(key: str, value: str, citation: str) -> bool:
+    """Set a governing rule for the demo unless it already has a value (the
+    board's configured value and citation win). True when it was set."""
+    from community import services
+    from community.models import GoverningRule
+    from core.policy import SYSTEM
+
+    if GoverningRule.objects.filter(key=key).exclude(value="").exists():
+        return False
+    services.set_rule(key=key, value=value, citation=citation, actor=SYSTEM)
+    return True
+
+
+def default_feature(key: str) -> bool:
+    """Switch an optional feature on for the demo unless the board already
+    chose (a FeatureSetting row exists, on or off). True when it was set."""
+    from core import features
+    from core.models import FeatureSetting
+    from core.policy import SYSTEM
+
+    if FeatureSetting.objects.filter(key=key).exists():
+        return False
+    features.set_feature(key, True, actor=SYSTEM)
+    return True
+
+
+def unset_fields(obj, values: dict) -> dict:
+    """The part of ``values`` whose field on ``obj`` is still unset (blank,
+    None or the field's default): what a dataset may fill in."""
+    out = {}
+    for name, value in values.items():
+        current = getattr(obj, name)
+        field = obj._meta.get_field(name)
+        default = field.get_default() if field.has_default() else None
+        if current in ("", None) or current == default:
+            out[name] = value
+    return out
+
+
+# The standard HOA accounts a dataset without books starts from when the chart
+# is empty (no chart kept by a reseed): the books' defaults plus a bank
+# account for each fund and a reserve expense account (D-RESEED).
+DEFAULT_FUND_ACCOUNTS = (
+    ("1005 Operating bank account", "asset", "operating"),
+    ("1010 Reserve bank account", "asset", "reserve"),
+    ("7000 Reserve expenditures", "expense", "reserve"),
+)
+
+
+def default_chart() -> bool:
+    """Give an empty chart of accounts the standard one (operating and
+    reserve funds). A kept or existing chart is left alone. True when made."""
+    from ledger import chart
+    from ledger.models_chart import ChartAccount
+
+    if ChartAccount.objects.exists():
+        return False
+    chart.sync()
+    for label, kind, fund in DEFAULT_FUND_ACCOUNTS:
+        account = chart.claim(label, kind=kind)
+        if account.fund != fund:
+            ChartAccount.objects.filter(pk=account.pk).update(fund=fund)
+    return True
 
 
 def is_demo_person(person) -> bool:

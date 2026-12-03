@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Suspended logins · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% if user|can:"person.manage" %}<a href="{% url 'people' %}">People</a> / {% endif %}Suspended logins</nav>
+  <div class="page-head"><div><h1>Suspended logins</h1>
+    <p class="subtitle">A suspended login is signed out everywhere and can't sign in until a board member lifts the suspension. Removing a login switches it off for good; the person's record, homes and history stay. Votes already cast are not changed.</p></div></div>
+
+  {% if waiting %}<section class="card" id="waiting" data-testid="suspension-waiting"><h2>{% icon "alert" %} Waiting for you</h2>
+    <ul class="list">{% for step, event, name in waiting %}<li><div class="grow">
+      {% if step == "confirm" %}<div class="title">Emergency suspension of {{ name }}'s login</div>
+        <div class="small muted">By {{ event.by.person.display_name|default:"a board member" }}, {{ event.at|date:"M j, g:i A" }}. Unless you confirm it, it lifts by itself on {{ event.expires_at|date:"M j, g:i A" }}.</div>
+        <form method="post" action="{% url 'login_suspension_confirm' event.pk %}" class="form-actions" data-confirm="Confirm this suspension? It then stays until a board member lifts it.">{% csrf_token %}<button type="submit">Confirm the suspension</button></form>
+      {% else %}<div class="title">Remove {{ name }}'s login for good</div>
+        <div class="small muted">Proposed by {{ event.by.person.display_name|default:"a board member" }}, {{ event.at|date:"M j" }}: {{ event.get_reason_display }}.{% if event.note %} Note: {{ event.note }}{% endif %}</div>
+        <div class="form-actions"><form method="post" action="{% url 'login_removal_decide' event.pk %}" class="inline" data-confirm="Remove this login for good? It can't sign in again; their record and history stay.">{% csrf_token %}<input type="hidden" name="decision" value="approve"><button type="submit" class="danger">Approve removal</button></form>
+        <form method="post" action="{% url 'login_removal_decide' event.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="decision" value="decline"><button type="submit" class="secondary">Decline</button></form></div>
+      {% endif %}</div></li>{% endfor %}</ul>
+    <p class="small muted">Each step asks you to confirm it's you with your passkey or authenticator app.</p>
+  </section>{% endif %}
+
+  <section class="card" data-testid="suspended-list"><h2>Suspended now</h2>
+    {% if suspended %}<ul class="list">{% for r in suspended %}<li><div class="grow">
+      <div class="title">{% if board and r.person_id %}<a href="{% url 'person_detail' r.person_id %}#login">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}
+        {% if r.state.waiting_confirmation %}<span class="status tone-danger">Emergency</span>{% else %}<span class="status tone-warning">Suspended</span>{% endif %}</div>
+      <div class="small muted">Since {{ r.state.suspension.at|date:"M j, Y g:i A" }} by {{ r.state.suspension.by.person.display_name|default:"a board member" }}{% if board %}: {{ r.state.suspension.get_reason_display }}{% if r.state.suspension.note %}. Note: {{ r.state.suspension.note }}{% endif %}{% endif %}.
+        {% if r.state.waiting_confirmation %}Lifts by itself on {{ r.state.lifts_at|date:"M j, g:i A" }} unless {% if r.state.needs_two %}two board members confirm it (who suspended it isn't known: it was carried over from before the demo reset){% else %}a second board member confirms it{% endif %}.{% elif r.state.confirmation %}Confirmed by {{ r.state.confirmation.by.person.display_name|default:"a board member" }}.{% endif %}</div>
+      {% if r.can_lift %}{% if r.lift_refusal %}<p class="small muted">{{ r.lift_refusal }}</p>{% else %}<form method="post" action="{% url 'login_suspension_lift' r.state.suspension.pk %}" class="form-actions" data-confirm="Lift this suspension? They can sign in again at once.">{% csrf_token %}<button type="submit" class="secondary">Lift suspension</button></form>{% endif %}{% endif %}
+    </div></li>{% endfor %}</ul>
+    {% else %}{% include "partials/empty.html" with icon="check-circle" title="No login is suspended" %}{% endif %}
+  </section>
+
+  {% if removals %}<section class="card"><h2>Removals waiting</h2><ul class="list">{% for r in removals %}<li><div class="grow"><div class="title">{{ r.name }}</div>
+    <div class="small muted">Proposed {{ r.state.proposal.at|date:"M j" }} by {{ r.state.proposal.by.person.display_name|default:"a board member" }}. A different board member approves it within 7 days, or it lapses.</div>
+    {% if board and r.state.proposal.pk not in waiting_ids and r.user.pk != user.pk %}<form method="post" action="{% url 'login_removal_decide' r.state.proposal.pk %}" class="form-actions">{% csrf_token %}<input type="hidden" name="decision" value="decline"><button type="submit" class="secondary">{% if r.state.proposal.by_id == user.pk %}Withdraw{% else %}Decline{% endif %}</button></form>{% endif %}
+  </div></li>{% endfor %}</ul></section>{% endif %}
+
+  {% if staff_logins %}<section class="card" id="suspend-staff" data-testid="suspend-staff"><h2>Suspend a board or staff login</h2>
+    <p class="small muted">For an emergency, such as a login someone else may be using. It takes effect at once and signs them out everywhere. Every board member and sysadmin is emailed, and so are they. Unless a second board member confirms it, it lifts by itself after 24 hours.{% if board %} To suspend a homeowner's login, open their page under People.{% endif %}</p>
+    <form method="post" action="{% url 'login_suspend_staff' %}" class="form-grid" id="suspend-staff-form" data-confirm="Suspend this login now? They are signed out everywhere at once.">{% csrf_token %}
+      <div class="field"><label for="staff-who">Whose login</label><select id="staff-who" name="who" required>
+        <option value="">Choose…</option>{% for u, name in staff_logins %}<option value="{{ u.pk }}">{{ name }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="staff-reason">Reason</label><select id="staff-reason" name="reason" required><option value="">Choose…</option>{% for value, label in reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+      <div class="field wide"><label for="staff-note">Note for the board (optional)</label><input id="staff-note" type="text" name="note" maxlength="300"><p class="help">Shown on this page only, never in emails.</p></div>
+      <div class="form-actions"><button type="submit" class="danger">Suspend now</button></div>
+    </form></section>{% endif %}
+
+  {% if removed %}<section class="card"><h2>Removed logins</h2><ul class="list">{% for r in removed %}<li><div class="grow"><div class="title">{% if board and r.person_id %}<a href="{% url 'person_detail' r.person_id %}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</div>
+    <div class="small muted">Removed {{ r.state.removed.at|date:"M j, Y" }}, approved by {{ r.state.removed.by.person.display_name|default:"a board member" }}.</div></div></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

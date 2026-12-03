@@ -8,10 +8,35 @@ from accounts import (
     reminder_views,
     rollout_views,
     signin_help,
+    suspension_views,
     views,
 )
 
 urlpatterns = [
+    # Suspend and remove a login (D-SUSPEND): the list, and the steps (POST only).
+    path("board/logins/suspended/", suspension_views.suspended_logins, name="suspended_logins"),
+    path("board/logins/<int:pk>/suspend/", suspension_views.login_suspend, name="login_suspend"),
+    path("board/logins/suspend/", suspension_views.login_suspend_staff, name="login_suspend_staff"),
+    path(
+        "board/logins/<int:pk>/remove/",
+        suspension_views.login_remove_propose,
+        name="login_remove_propose",
+    ),
+    path(
+        "board/logins/suspensions/<int:pk>/confirm/",
+        suspension_views.login_suspension_confirm,
+        name="login_suspension_confirm",
+    ),
+    path(
+        "board/logins/suspensions/<int:pk>/lift/",
+        suspension_views.login_suspension_lift,
+        name="login_suspension_lift",
+    ),
+    path(
+        "board/logins/removals/<int:pk>/decide/",
+        suspension_views.login_removal_decide,
+        name="login_removal_decide",
+    ),
     path("invite/accept/", views.invite_accept, name="invite_accept"),
     path("board/onboarding/", views.onboarding, name="onboarding"),
     # Printed invitation letters (0.55, feature paper_invitations): a sign-in

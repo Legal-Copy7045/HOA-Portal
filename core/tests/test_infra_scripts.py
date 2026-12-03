@@ -708,7 +708,7 @@ def test_update_script_and_agent_follow_release_tags():
     assert 'g merge --ff-only --quiet "$TARGET"' in update  # never past the tag, never a reset
     agent = (POC / "portal-agent.sh").read_text()
     assert "g tag --merged origin/main --list 'v*' | pick_release_tag" in agent
-    assert 'g rev-list --count "HEAD..$TARGET"' in agent
+    assert 'g rev-list --count "$RUN_BASE..$TARGET"' in agent
     assert '[ "$BRANCH" = "main" ] || UPDATE_ARGS=(--ref "$BRANCH")' in agent
 
 
@@ -728,7 +728,8 @@ def test_the_update_message_names_the_release_version():
     version: the release tag with the commit beside it."""
     text = (POC / "portal-agent.sh").read_text()
     assert "g describe --tags --exact-match HEAD" in text
-    assert 'MESSAGE="Running $TAG ($SHORT)"' in text
+    assert 'WANT_LABEL="$TAG ($SHORT)"' in text
+    assert 'MESSAGE="Running $WANT_LABEL"' in text
     assert "pre-release ($SHORT)" in text
 
 
@@ -751,3 +752,36 @@ def test_the_test_site_gets_a_year_of_hsts(tmp_path):
             capture_output=True,
         )
         assert env.read_text().splitlines() == ["A=1", f"SECURE_HSTS_SECONDS={after}", "B=2"]
+
+
+# --- D-RESEED: a reseed's kept logins and configuration are owner-only and shredded ------
+
+
+@pytestmark_bash
+def test_save_private_writes_mode_600_and_shred_private_removes(tmp_path):
+    kept = tmp_path / "config.json"
+    result = _lib(
+        'save_private "$1" printf "%s" "$2"; stat -c %a "$1"; shred_private "$1" "$3"; '
+        'test ! -e "$1" && echo gone',
+        str(kept),
+        '{"sealed": "x"}',
+        str(tmp_path / "never-made.json"),
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ["600", "gone"]
+
+
+@pytestmark_bash
+def test_save_private_fails_on_a_failed_or_empty_export(tmp_path):
+    kept = tmp_path / "config.json"
+    assert _lib('save_private "$1" false', str(kept)).returncode != 0
+    assert _lib('save_private "$1" true', str(kept)).returncode != 0
+    assert oct(kept.stat().st_mode & 0o777) == "0o600"
+
+
+@pytestmark_bash
+def test_save_private_file_is_never_readable_by_others_even_with_a_loose_umask(tmp_path):
+    kept = tmp_path / "logins.json"
+    result = _lib('umask 022; save_private "$1" echo secret; stat -c %a "$1"', str(kept))
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "600"

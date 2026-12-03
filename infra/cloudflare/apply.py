@@ -11,6 +11,9 @@
     ... --cutover --tunnel prod --check-url https://<host on prod>/healthz [--apply]
                                         # deployment day; rollback file first
     ... --rollback <file> --apply       # put back what a cutover changed
+    ... --production                    # the production zone only (D-EDGE): Bot Fight
+                                        # Mode and the sign-in rate limit on every code page
+    ... --healthz-bypass <dev host>     # the test site: /healthz past Access (D-EDGE)
 
 Dry run by default: it only reads, then prints item by item what it would
 change and what it could not read (with the token permission that item needs).
@@ -49,6 +52,7 @@ PERM_ACCESS = "Account → Access: Apps and Policies: Edit"
 PERM_ZONE_READ = "Zone → Zone: Read"
 PERM_TUNNEL = "Account → Cloudflare Tunnel: Edit"
 PERM_DNS_EDIT = "Zone → DNS: Edit"
+PERM_BOTS = "Zone → Bot Management: Edit"
 TUNNEL_SUFFIX = ".cfargotunnel.com"
 
 
@@ -163,9 +167,15 @@ def desired_custom_rules(policy: dict, hosts: list[str], countries: list[str]) -
     return rules
 
 
-def desired_rate_limit(policy: dict, hosts: list[str]) -> dict:
+def desired_rate_limit(policy: dict, hosts: list[str], production: bool = False) -> dict:
+    """The one rate-limit rule (Free plan). For the production zone it also
+    covers every page that takes a code or a password once signed in
+    (``production.rate_limit_paths``, D-EDGE)."""
     rl = policy["rate_limit"]
-    paths = " or ".join(f"starts_with(http.request.uri.path, {json.dumps(p)})" for p in rl["paths"])
+    wanted = list(rl["paths"])
+    if production:
+        wanted += [p for p in policy["production"]["rate_limit_paths"] if p not in wanted]
+    paths = " or ".join(f"starts_with(http.request.uri.path, {json.dumps(p)})" for p in wanted)
     return {
         "description": rl["description"],
         "action": rl["action"],
@@ -532,6 +542,99 @@ def access_items(cf, account_id, args, policy) -> list[Item]:
     return items
 
 
+def bot_fight_item(cf, zone_id) -> Item:
+    """Bot Fight Mode for the production zone (D-EDGE): Cloudflare challenges
+    traffic it recognises as automated, zone-wide (the Free plan's bot tool)."""
+    item = Item("Bot Fight Mode (production zone)", PERM_BOTS)
+    path = f"/zones/{zone_id}/bot_management"
+    try:
+        current = cf.get(path) or {}
+    except ApiError as exc:
+        if exc.denied:
+            item.status = "unreadable"
+            return item
+        raise
+    if current.get("fight_mode") is True:
+        item.lines.append("on")
+        return item
+    item.status = "change"
+    item.lines.append("off -> on")
+    item.lines.append(
+        "zone-wide: an outside uptime monitor of /healthz may be challenged; the VM's own "
+        "health timer is not affected (it runs on the server)"
+    )
+
+    def apply():
+        cf.call("PUT", path, {"fight_mode": True})
+
+    item.apply = apply
+    return item
+
+
+def healthz_bypass_item(cf, account_id, host: str, policy: dict) -> Item:
+    """The test site's /healthz past Cloudflare Access (D-EDGE): a separate
+    Access application for ``<host>/healthz`` with one bypass policy, made
+    only beside the test site's own whole-site application
+    (``access.test_site_app_id``), so an uptime monitor can read it. /healthz
+    answers a status word only; every other path stays behind Access."""
+    a = policy["access"]
+    domain = f"{host}/healthz"
+    item = Item(f"Access: {domain} bypassed (health check)", PERM_ACCESS)
+    try:
+        apps = cf.get(f"/accounts/{account_id}/access/apps?per_page=500") or []
+    except ApiError as exc:
+        if exc.denied:
+            item.status = "unreadable"
+            return item
+        raise
+    by_domain = {str(x.get("domain", "")).rstrip("/"): x for x in apps}
+    site = by_domain.get(host)
+    if site is None or site.get("id") != a["test_site_app_id"]:
+        item.status = "refused"
+        item.lines.append(
+            "the host's whole-site Access application is not the test site's known one: "
+            "no bypass made (it is for the test site only)"
+        )
+        return item
+    body = {
+        "name": f"HOA portal: {domain} (health check)",
+        "domain": domain,
+        "type": "self_hosted",
+        "session_duration": a["dev_session"],
+        "app_launcher_visible": False,
+        "policies": [{"name": "Health check", "decision": "bypass", "include": [{"everyone": {}}]}],
+    }
+    app = by_domain.get(domain)
+    if app is None:
+        item.status = "change"
+        item.lines.append("create: a bypass for this one path; the rest of the site keeps Access")
+
+        def apply_create():
+            cf.call("POST", f"/accounts/{account_id}/access/apps", body)
+
+        item.apply = apply_create
+        return item
+    try:
+        pols = cf.get(f"/accounts/{account_id}/access/apps/{app['id']}/policies") or []
+    except ApiError as exc:
+        if exc.denied:
+            item.status = "unreadable"
+            return item
+        raise
+    decisions = sorted(str(p.get("decision") or "").lower() for p in pols if isinstance(p, dict))
+    if decisions == ["bypass"]:
+        item.lines.append("in place")
+        return item
+    item.status = "change"
+    item.lines.append(f"policies {decisions or 'none'} -> one bypass")
+
+    def apply_update():
+        cf.call("PUT", f"/accounts/{account_id}/access/apps/{app['id']}", body)
+
+    item.apply = apply_update
+    return item
+
+
 def build_plan(cf: Client, args) -> list[Item]:
     policy = load_policy(args)
     try:
@@ -579,7 +682,7 @@ def build_plan(cf: Client, args) -> list[Item]:
             "Rate limit: sign-in steps",
             "http_ratelimit",
             PERM_WAF,
-            [desired_rate_limit(policy, hosts)],
+            [desired_rate_limit(policy, hosts, args.production)],
         ),
         ruleset_item(
             cf,
@@ -601,7 +704,11 @@ def build_plan(cf: Client, args) -> list[Item]:
                 [desired_redirect_rule(args.portal_host, args.alias_host)],
             )
         )
+    if args.production:
+        plan.append(bot_fight_item(cf, zone_id))
     plan += access_items(cf, account_id, args, policy)
+    for host in args.healthz_bypass:
+        plan.append(healthz_bypass_item(cf, account_id, host, policy))
     return plan
 
 
@@ -900,6 +1007,18 @@ def parse(argv):
     p.add_argument("--country-allow", default="", help="e.g. US,CA: challenge everyone else")
     p.add_argument("--ssl-strict", action="store_true")
     p.add_argument("--security-high", action="store_true")
+    p.add_argument(
+        "--production",
+        action="store_true",
+        help="this is the production zone (the 1.0 host): Bot Fight Mode and the wider "
+        "sign-in rate limit",
+    )
+    p.add_argument(
+        "--healthz-bypass",
+        action="append",
+        default=[],
+        help="a dev or test host whose /healthz gets past Access (the test site only)",
+    )
     p.add_argument("--cutover", action="store_true", help="move the portal hosts to the tunnel")
     p.add_argument("--tunnel", help="the production tunnel's name or id (cutover)")
     p.add_argument("--check-url", help="https://<host on that tunnel>/healthz (cutover)")
@@ -913,6 +1032,13 @@ def parse(argv):
         p.error("--cutover needs --tunnel")
     if args.cutover and args.rollback:
         p.error("--cutover and --rollback are separate runs")
+    if args.production and args.dev_host:
+        p.error("--production is a run for the production zone alone: no --dev-host")
+    if args.production and args.healthz_bypass:
+        p.error("--healthz-bypass is for the test site, never the production zone")
+    unknown = [h for h in args.healthz_bypass if h not in args.dev_host]
+    if unknown:
+        p.error("--healthz-bypass takes a host also given as --dev-host")
     args.countries = [c.strip().upper() for c in args.country_allow.split(",") if c.strip()]
     args.emails = read_emails(args.access_emails_file)
     return args
@@ -948,7 +1074,7 @@ def main(argv=None, transport=urllib_transport, fetch=default_fetch) -> int:
     if args.check:
         return 1 if changes else (2 if unreadable else 0)
     if refused:
-        print("Cutover refused: nothing changed.")
+        print("Refused (see REFUSED above): nothing changed.")
         return 1
     if not args.apply:
         print(

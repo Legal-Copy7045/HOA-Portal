@@ -73,7 +73,11 @@ def seed() -> SeedResult:
     first_sale = today() - datetime.timedelta(days=730)
     lots = {}
     with transaction.atomic(), system_access("seed_demo fresh_start"):
-        CommunityProfile.objects.update_or_create(pk=1, defaults={"home_town_line": TOWN_LINE})
+        # Only when still unset: a reseed keeps the board's town line (D-RESEED).
+        profile, _ = CommunityProfile.objects.get_or_create(pk=1)
+        if not profile.home_town_line:
+            profile.home_town_line = TOWN_LINE
+            profile.save(update_fields=["home_town_line"])
         for number in range(1, 45):
             lot = Lot.objects.create(number=number, street_address=address(number, STREETS))
             lots[number] = lot
@@ -124,6 +128,11 @@ def seed() -> SeedResult:
         # The declarant's development plan names each home's next-door
         # neighbors (owner 2026-12-02), so ARC acknowledgements work from day one.
         set_plan_neighbors(lots, actor=author)
+        # A chart of accounts from day one (operating and reserve funds),
+        # unless a reseed kept the board's own (D-RESEED).
+        from community.demo import default_chart
+
+        default_chart()
 
     return SeedResult(
         summary=(

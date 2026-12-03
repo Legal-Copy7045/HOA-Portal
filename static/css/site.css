@@ -866,6 +866,12 @@ details.list-filter > summary { width: max-content; }
 .setup-proposal-actions button { min-height: 44px; }
 .setup-flags { margin: 0 0 .3rem; }
 .setup-flags:empty { display: none; }
+.setup-steps { margin: 0 0 1rem; }
+.setup-steps ol { margin: .5rem 0 0; padding-left: 1.6rem; columns: 2 16rem; column-gap: 2rem; }
+.setup-steps li { break-inside: avoid; padding: .15rem 0; }
+.setup-steps li[aria-current="step"] > a { font-weight: 650; }
+.setup-steps summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.setup-use-default { margin: .25rem 0 .5rem; }
 .setup-features li { display: block; }
 .setup-links { display: flex; flex-wrap: wrap; gap: .5rem 1rem; padding: 0; list-style: none; margin: .5rem 0 1rem; }
 .setup-actions { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .5rem; padding: .75rem 0; background: var(--surface); border-top: 1px solid var(--line-2); }
@@ -1991,3 +1997,27 @@ details.rollout-recipients { margin-top: .75rem; }
 }
 @media (prefers-reduced-motion: reduce) { .explain-switch-track, .explain-switch-track::after { transition: none; } }
 /* ---------- end Finance words explained ---------- */
+/* Community setup review (owner 2026-12-02): one card per step in order,
+   label and value in two columns, stacked on a phone; printable. */
+.setup-review-tools { display: flex; justify-content: flex-end; margin: 0 0 .75rem; }
+.setup-needs-list { margin: .5rem 0 0; padding-left: 1.2rem; }
+.setup-needs-list li { padding: .15rem 0; }
+.setup-review-list { margin: .75rem 0 0; }
+.setup-review-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem 1.5rem; padding: .45rem 0; border-top: 1px solid var(--line-2); }
+.setup-review-row:first-child { border-top: 0; }
+.setup-review-row dt { font-weight: 500; color: var(--ink-2); margin: 0; }
+.setup-review-row dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.setup-review-value { font-weight: 600; }
+.setup-review-citation { display: block; }
+.setup-review-row .status { margin-left: .35rem; }
+@media (max-width: 640px) {
+  .setup-review-row { grid-template-columns: 1fr; gap: .1rem; }
+  .setup-review-row dd { text-align: left; }
+  .setup-review-row .status { margin-left: 0; }
+}
+@media print {
+  .no-print, .setup-progress, .crumbs, .setup-actions { display: none !important; }
+  .setup-review { break-inside: avoid-page; page-break-inside: avoid; border: 1px solid #999; margin: 0 0 .75rem; }
+  .setup-review-sections > .setup-review + .setup-review { break-before: auto; }
+  .setup-review-head .btn { display: none !important; }
+}

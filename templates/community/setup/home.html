@@ -3,7 +3,7 @@
 {% block title %}Settings · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {# The board's Settings: the editors its steps do not contain and Community settings (every rule, WD-001 of 0.53.0) as tiles first (WD-019), then Community setup with the next step and every step folded (WT-004). #}
-  <div class="page-head"><div><h1>Settings</h1><p class="subtitle">Change one thing on its own page, or read every rule with its citation in Community settings. Community setup walks the board through every decision the portal needs, one step at a time: the community's details, the monthly {% term "term" %}, late fees, payments, notices, reviews, features, people and the server. Each step shows today's values, so it can be run again at any time, and any step opens on its own.</p></div></div>
+  <div class="page-head"><div><h1>Settings</h1><p class="subtitle">Change one thing on its own page, or read every rule with its citation in Community settings. Community setup walks the board through every decision the portal needs, one step at a time: the community's details and documents, the server and email, people and security, the optional features, then the money (the monthly {% term "term" %}, late fees, collections, payments, notices, the books and vendors) and the community's reviews, meetings and records. Each step shows today's values, so it can be run again at any time, and any step opens on its own.</p></div></div>
 
   {% if links %}
   <section aria-labelledby="change-one-h"><h2 id="change-one-h">Change one thing</h2>
@@ -16,14 +16,14 @@
   <section class="card setup-card" id="setup" aria-labelledby="setup-h"><h2 id="setup-h">Community setup{% if setup_count %} <span class="badge-count" data-testid="tile-count">{{ setup_count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</h2>
     {% if not run %}
       <p>Setup has not been run yet. {{ left }} step{{ left|pluralize }} to go, then step {{ steps|length }}, the review of every decision.</p>
-      <form method="post" action="{% url 'setup_start' %}">{% csrf_token %}<div class="form-actions"><button type="submit">Start setup</button></div></form>
+      <form method="post" action="{% url 'setup_start' %}">{% csrf_token %}<div class="form-actions"><button type="submit">Start from scratch</button>{% if import_offered %}<a class="btn secondary" href="{% url 'setup_import' %}" data-testid="setup-import">Start from an exported configuration</a>{% endif %}</div></form>
     {% elif finished %}
       <p><span class="status tone-success">Finished</span> Setup run {{ run }} was finished {{ last.at|short_date }}.</p>
       <p class="small muted">Running it again starts run {{ run|add:1 }}: every step shows the current values, and anything changed since run {{ run }} is marked.</p>
       <form method="post" action="{% url 'setup_start' %}">{% csrf_token %}<div class="form-actions"><button type="submit">Run setup again</button><a class="btn secondary" href="{% url 'setup_step' 'review' %}">See the review</a></div></form>
     {% else %}
       <p><span class="status tone-warning">In progress</span> Setup run {{ run }}: {{ left }} step{{ left|pluralize }} left.</p>
-      <div class="form-actions"><a class="btn" href="{{ resume_url }}">Continue</a><a class="btn secondary" href="{% url 'setup_step' 'review' %}">Review and finish</a></div>
+      <div class="form-actions"><a class="btn" href="{{ resume_url }}">Continue</a><a class="btn secondary" href="{% url 'setup_step' 'review' %}">Review and finish</a>{% if import_offered %}<a class="btn secondary" href="{% url 'setup_import' %}" data-testid="setup-import">Start from an exported configuration</a>{% endif %}</div>
     {% endif %}
     {# WD-019: the step that is next, then every step folded under "See all steps". #}
     {% if next_step %}<p data-testid="setup-next-step">Next step: <a href="{{ next_step.url }}">{{ next_step.number }}. {{ next_step.step.title }}</a></p>{% endif %}

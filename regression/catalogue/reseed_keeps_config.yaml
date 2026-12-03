@@ -1,0 +1,32 @@
+# A demo reseed keeps the association's configuration and resets only the data (D-RESEED).
+# `match` runs over "<stage>:<check>".
+- feature: "Every model is classified once as configuration, kept with the logins, or reset; configuration points only at configuration or logins; every delayed action kind is classified"
+  since: "0.64.0"
+  match: ["^unit:core/tests/test_keep_config.py::test_(every_model_is_classified_once|configuration_points_only|every_delayed_action_kind)"]
+- feature: "keep_config export and import keep saved keys byte-identical (same change ids, pin and in use), Testers, feature toggles, rules with citations, letter and paper mail settings, backup schedule, security level, setup mode, push subscriptions and notification choices of kept logins; a login named by a kept record comes back as an inactive former login; no community data in the file; the monthly assessment goes with the data"
+  since: "0.64.0"
+  match: ["^unit:core/tests/test_keep_config.py::test_(export_holds|round_trip|kept_logins_get|delayed_actions_about_data|the_monthly_assessment)"]
+- feature: "Only key changes in effect and delayed actions that took effect are kept; waiting ones are dropped and counted in the audit event; demo bank connections and their rules are never kept; a kept bank account comes back unlinked from its bank; a demo connection never calls SimpleFIN or Stripe (sync, account list, daily sync)"
+  since: "0.64.0"
+  match: ["^unit:core/tests/test_keep_config.py::test_(only_delayed_actions|demo_bank_connections|a_demo_connection_never)"]
+- feature: "keep_logins keeps every security hold on kept logins: passkey and app holds, phone sign-in wait and counters, the lock after a recovery, sign-in lockouts and rate limits in the cache"
+  since: "0.64.0"
+  match: ["^unit:accounts/tests/test_keep_logins.py::test_security_holds_and_lockouts_are_kept"]
+- feature: "keep_config refuses another format, other code, a non-configuration table, records already present and a non-demo deployment; the command prints no values; one audit event names the groups only"
+  since: "0.64.0"
+  match: ["^unit:core/tests/test_keep_config.py::test_(import_refuses|only_on_a_demo|command_round_trip|import_records_one_audit)"]
+- feature: "A reseed keeps the books' structure (chart of accounts with ids, numbers, names, kinds and funds; bank accounts with fund and chart account and their connections; books categories and coding rules; expense lines; account mapping; reporting basis) and resets the activity, opening balances and the books' start"
+  since: "0.64.0"
+  match: ["^unit:core/tests/test_keep_config.py::test_books_"]
+- feature: "Fresh start and blank give an empty chart the standard accounts with operating and reserve funds; a kept chart is left alone"
+  since: "0.64.0"
+  match: ["^unit:community/tests/test_demo_kept_config.py::test_a_(dataset_without_books|kept_chart)"]
+- feature: "The demo seed fills only unset rules, features and profile fields and, with --kept-config, leaves the security level and setup mode as kept"
+  since: "0.64.0"
+  match: ["^unit:community/tests/test_demo_kept_config.py::"]
+- feature: "The reseed saves logins and configuration into owner-only (600) files shredded on every exit, checks both before stopping the portal, imports the configuration after the logins and before the seed; the confirmation page and Server tasks say what is kept, what is reset and about 10-20 minutes"
+  since: "0.64.0"
+  match: ["^unit:core/tests/test_infra_scripts.py::test_save_private", "^unit:core/tests/test_host_tasks_agent.py::test_reseed_(script_guards_and_order|case_entry)", "^unit:core/tests/test_demo_reseed.py::test_(page_lists_datasets|server_tasks_describe_the_reseed)"]
+- feature: "A reseed keeps a suspended login suspended with one new row by the portal (reason category, an unconfirmed emergency suspension's original lift time, so it still lifts by itself), a confirmed one as lasting, a removed one removed; a login switched off by the break-glass lock and an active login get no row"
+  since: "0.65.0"
+  match: ["^unit:accounts/tests/test_keep_logins.py::test_(a_suspended_login|a_confirmed_suspension|a_removed_login|an_active_login)"]

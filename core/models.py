@@ -1081,3 +1081,107 @@ class TestCopyState(models.Model):
     @classmethod
     def get(cls) -> TestCopyState:
         return cls.objects.get_or_create(pk=1)[0]
+
+
+# --- Tamper-evident record chain (D-CHAIN, core/record_chain.py) ----------------------------
+
+
+class ChainEpoch(AppendOnlyModel):
+    """One run of the record chain. A new epoch starts when there is none (a
+    new or emptied database: install, demo reseed, masked test copy) or when
+    a sysadmin starts one after a restore from a backup. Every start is
+    audited and emailed to the board and the sysadmins (D-CHAIN)."""
+
+    epoch = models.CharField(max_length=32, unique=True)  # random hex, not a secret
+    reason = models.CharField(max_length=24)  # a code: first / restore / restart
+    started_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["id"]
+
+
+class ChainSeal(AppendOnlyModel):
+    """One sealing step of one table's chain: the rows it covers (by key
+    range, or by key list for tables whose keys are not in insertion order),
+    how many, the columns hashed, and the running head hash. Hashes, counts
+    and row keys only: never a value from the rows themselves."""
+
+    MODE_SEQ = "seq"
+    MODE_SET = "set"
+
+    epoch = models.CharField(max_length=32)
+    chain = models.CharField(max_length=80)  # the table's name
+    seq = models.PositiveIntegerField()
+    mode = models.CharField(max_length=3)
+    from_pk = models.BigIntegerField(null=True, blank=True)  # seq: exclusive
+    to_pk = models.BigIntegerField(null=True, blank=True)  # seq: inclusive
+    pks = models.JSONField(default=list, blank=True)  # set: the keys, sorted
+    row_count = models.PositiveIntegerField()
+    total = models.PositiveBigIntegerField()  # rows sealed in this chain so far
+    columns = models.JSONField(default=list)
+    prev_head = models.CharField(max_length=64)
+    head = models.CharField(max_length=64)
+    sealed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["chain", "seq"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["epoch", "chain", "seq"], name="core_chainseal_one_step"
+            )
+        ]
+
+
+class ChainWatermark(models.Model):
+    """The highest key each sequential chain saw at the last sealing run:
+    the next run seals only up to it, so a row whose transaction was still
+    open at the last run (its key taken, not yet committed) is never skipped
+    and then mistaken for one inserted in the middle. Operational state,
+    not a record: changing it only delays sealing."""
+
+    epoch = models.CharField(max_length=32)
+    chain = models.CharField(max_length=80)
+    observed_max = models.BigIntegerField()
+    observed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["epoch", "chain"], name="core_chainwatermark_one")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.chain} up to {self.observed_max}"
+
+
+class ChainAnchor(AppendOnlyModel):
+    """The daily anchor: every chain's head (table, step, last key, count,
+    head hash), kept here and, where the off-site bucket is configured, also
+    written there under its lock. Hashes and counts only."""
+
+    epoch = models.CharField(max_length=32)
+    written_at = models.DateTimeField(default=timezone.now)
+    chains = models.JSONField(default=list)
+    digest = models.CharField(max_length=64)
+    offsite_key = models.CharField(max_length=200, blank=True)
+    offsite_state = models.CharField(max_length=60)  # written / not configured / failed (code)
+
+    class Meta:
+        ordering = ["-written_at", "-id"]
+
+
+class ChainVerification(AppendOnlyModel):
+    """One verification of the record chain (nightly or on demand): when,
+    the result, how many chains and rows, and the problems found in
+    operations words (table names, step numbers, counts; never a value)."""
+
+    epoch = models.CharField(max_length=32, blank=True)
+    ran_at = models.DateTimeField(default=timezone.now)
+    ok = models.BooleanField()
+    chains = models.PositiveIntegerField(default=0)
+    rows = models.PositiveBigIntegerField(default=0)
+    offsite = models.CharField(max_length=60)  # compared / none yet / not configured / failed
+    problems = models.JSONField(default=list, blank=True)
+    trigger = models.CharField(max_length=12)  # nightly / command
+
+    class Meta:
+        ordering = ["-ran_at", "-id"]

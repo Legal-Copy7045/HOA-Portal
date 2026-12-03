@@ -31,7 +31,11 @@ def test_no_product_code_builds_a_bare_urllib_request():
     found = []
     for path in ROOT.rglob("*.py"):
         rel = path.relative_to(ROOT).as_posix()
-        if rel.startswith((".venv", "node_modules", "regression/", "docker/", "infra/")):
+        # .github/scripts run on GitHub's runners, not in the portal (0.65.0: the
+        # outside watcher names itself "site-watcher" in its own requests).
+        if rel.startswith(
+            (".venv", "node_modules", "regression/", "docker/", "infra/", ".github/")
+        ):
             continue
         if "/tests/" in rel or rel == "core/outbound.py":
             continue
@@ -66,3 +70,23 @@ def test_postgrid_tells_a_blocked_request_from_a_refused_key(
     with pytest.raises(postgrid.PostGridError) as exc:
         postgrid.check_key()
     assert exc.value.code == code
+
+
+def test_github_scripts_name_themselves_in_every_request():
+    """Scripts that run on GitHub's runners (the outside watcher, 0.65.0) cannot use
+    core.outbound; each request they build still sets its own User-Agent."""
+    unnamed = []
+    for path in (ROOT / ".github").rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "Request"
+                and ast.unparse(node.func.value) == "urllib.request"
+            ):
+                headers = next((k.value for k in node.keywords if k.arg == "headers"), None)
+                if not isinstance(headers, ast.Dict) or not any(
+                    isinstance(k, ast.Constant) and k.value == "User-Agent" for k in headers.keys
+                ):
+                    unnamed.append(f"{path.relative_to(ROOT).as_posix()}:{node.lineno}")
+    assert not unnamed, unnamed

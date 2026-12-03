@@ -347,6 +347,15 @@ PROTECTED = {
     "person_merge_proposal": ("GET", "merge_proposal"),
     "person_merge_decide": ("POST", "merge_proposal"),
     "person_unmerge": ("GET", "person_merge"),
+    # D-SUSPEND: suspend and remove a login (board; the sysadmin suspends
+    # board and staff logins only); owners get 403 and nothing changes.
+    "suspended_logins": ("GET", None),
+    "login_suspend": ("POST", "login_b"),
+    "login_suspend_staff": ("POST", None),
+    "login_remove_propose": ("POST", "login_b"),
+    "login_suspension_confirm": ("POST", "suspension_b"),
+    "login_suspension_lift": ("POST", "suspension_b"),
+    "login_removal_decide": ("POST", "removal_b"),
     "owner_name_change": ("GET", "ownership"),
     "person_add_ownership": ("POST", "person"),
     "person_add_seat": ("POST", "person"),
@@ -477,6 +486,11 @@ PROTECTED = {
     "setup_home": ("GET", None),
     "setup_start": ("POST", None),
     "setup_step": ("GET", None),
+    # D-CONFIG: start from an exported configuration (board, a blank install
+    # only) and Settings -> Export configuration (board or sysadmin); both
+    # ask for a fresh check (community/tests/test_config_transfer.py).
+    "setup_import": ("POST", None),
+    "config_export": ("POST", None),
     # Import homes and owners (D54): board only.
     "register_import": ("GET", None),
     "register_template": ("GET", None),
@@ -1158,6 +1172,15 @@ def build_world():
             twin_keeper,
             actor=board,
         )
+        # D-SUSPEND: an emergency suspension of a staff login and a removal
+        # proposed for a homeowner's login.
+        from accounts import suspension as login_suspension
+
+        suspension_b = login_suspension.suspend(
+            make_member(roles=[Role.AUDITOR]), actor=SYSTEM, reason="compromised"
+        )
+        login_b_user = make_member(lots=[LotFactory(street_address="9 Login Way")])
+        removal_b = login_suspension.propose_removal(login_b_user, actor=SYSTEM, reason="duplicate")
         from arc import signoffs as arc_signoffs
         from arc.models import SignoffRequest
 
@@ -1487,6 +1510,9 @@ def build_world():
         "person_merge": person_merge.pk,
         "merged_person": person_merge.duplicate_id,
         "merge_proposal": merge_proposal.pk,
+        "suspension_b": suspension_b.pk,
+        "removal_b": removal_b.pk,
+        "login_b": login_b_user.pk,
         "contract": contract.pk,
         "change_b": change_b.pk,
         "owner_change_b": owner_change_b.pk,
@@ -1872,6 +1898,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "invitations",
                 "approvals",
                 "board_permissions",
+                "suspended_logins",
             ],
         ),
         (
@@ -1883,6 +1910,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "invitations",
                 "keys_connections",
                 "system_repair",
+                "suspended_logins",
             ],
             [
                 "lot_list",
@@ -1913,6 +1941,9 @@ def test_owner_sees_own_lot_detail(client, world):
                 "backup_now",
                 "my_lot",
                 "board_permissions",
+                "suspended_logins",
+                "config_export",
+                "setup_import",
             ],
         ),
     ],
@@ -1945,6 +1976,7 @@ def test_board_pages_load(client, world):
         "server_tasks",
         "backup_schedule",
         "board_permissions",
+        "suspended_logins",
     ):
         assert client.get(reverse(name)).status_code == 200, name
     for key, name in (("person", "person_detail"), ("lot", "lot_detail")):

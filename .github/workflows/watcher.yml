@@ -1,0 +1,39 @@
+# The outside watcher (0.65.0; docs/claude/operations.md, health and monitoring). Every 10 minutes, from
+# GitHub's own runners (never the server's own runner: it must see the site from outside, and keep working when
+# the server or its network is down), it asks https://<host>/healthz for each host in the repository
+# variable WATCH_HOSTS (commas or spaces; default the test site). A host failing every check for 25 minutes
+# opens one issue "Site down: <host>" (label watcher), which GitHub emails to the repository's watchers; when
+# it answers again the issue is commented and closed. .github/scripts/watcher.py does the work (standard
+# library only). Off the release path: never on pull requests or pushes, not part of ci-result.
+name: watcher
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time: a run that is waiting out a failure keeps the next one queued, not doubled.
+concurrency:
+  group: watcher
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40  # one 25-minute window for all failing hosts together, plus the checks
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Check each host's /healthz
+        env:
+          WATCH_HOSTS: ${{ vars.WATCH_HOSTS }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/watcher.py

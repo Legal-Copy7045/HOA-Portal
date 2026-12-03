@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Export configuration · Settings · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / Export configuration</div>
+  <div class="page-head"><div><h1>Export configuration</h1>
+    <p class="subtitle">Save this community's settings in a file locked with a passphrase, to start a new, empty portal the same way (for example, set it up on a test portal, then start the live one from it). The board is told each time.</p></div></div>
+  <section class="card"><h2>What the file holds</h2>
+    <ul>{% for line in contents %}<li>{{ line }}</li>{% endfor %}{% if keys_allowed %}<li>If you check the box below: the keys of {{ key_services|join:", " }}, as saved on Keys and connections</li>{% endif %}</ul>
+    <h3>Never in the file</h3>
+    <ul>{% for line in not_contents %}<li>{{ line }}</li>{% endfor %}</ul>
+  </section>
+  <section class="card"><h2>Lock and save the file</h2>
+    {% if not fresh %}<p data-testid="config-export-confirm">The file can hold keys, so first <a class="btn" href="{{ confirm_url }}">Confirm it's you</a> with your passkey or authenticator app.</p>{% else %}
+    {% include "partials/form_errors.html" %}
+    {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|first }}</span></div>{% endif %}
+    <form method="post" autocomplete="off">{% csrf_token %}
+      {% for f in form %}{% if f.name == "include_keys" %}<div class="field"><label class="check">{{ f }} {{ f.label }}</label><p class="small muted">Anyone with the file and its passphrase can read these keys. Leave it unchecked unless the new portal needs them.</p></div>{% else %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<p class="small muted">{{ f.help_text }}</p>{% endif %}{% if f.errors %}<p class="error">{{ f.errors|first }}</p>{% endif %}</div>{% endif %}{% endfor %}
+      <div class="form-actions"><button type="submit">{% icon "download" %} Export</button><a class="btn secondary" href="{% url 'settings_hub' %}">Cancel</a></div>
+    </form>{% endif %}
+  </section>
+{% endblock %}

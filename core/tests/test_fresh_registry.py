@@ -105,6 +105,15 @@ FRESH_ACTIONS = {
     "community.manage_rules",
     # D-MERGE (owner 2026-12-02): merging people records.
     "person.merge",
+    # D-SUSPEND (owner 2026-12-03): suspending, confirming, lifting and removing a login.
+    "login.suspend",
+    "login.suspend_confirm",
+    "login.lift",
+    "login.remove_propose",
+    "login.remove_approve",
+    # D-CONFIG (owner 2026-12-03): exporting and importing the configuration.
+    "config.export",
+    "config.import",
 }
 
 

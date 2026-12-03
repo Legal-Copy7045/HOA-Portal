@@ -12,7 +12,7 @@ from django.db import models
 from django.db.models.functions import Lower
 from django.utils import timezone
 
-from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel
+from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel, ScopedAppendOnlyQuerySet
 from core.scoping import ScopedModel, ScopedQuerySet
 
 
@@ -591,3 +591,78 @@ class ReminderDismissal(models.Model):
 
     def __str__(self) -> str:
         return f"reminder dismissal #{self.pk}"
+
+
+class LoginEventKind(models.TextChoices):
+    """Suspend and remove a login (D-SUSPEND, owner 2026-12-03)."""
+
+    SUSPENDED = "suspended", "Suspended"
+    CONFIRMED = "confirmed", "Emergency suspension confirmed"
+    LIFTED = "lifted", "Suspension lifted"
+    AUTO_LIFTED = "auto_lifted", "Lifted automatically (not confirmed within 24 hours)"
+    REMOVAL_PROPOSED = "removal_proposed", "Removal proposed"
+    REMOVAL_APPROVED = "removal_approved", "Removed"
+    REMOVAL_DECLINED = "removal_declined", "Removal declined"
+    REMOVAL_LAPSED = "removal_lapsed", "Removal proposal lapsed (not approved within 7 days)"
+    # One board member's agreement to lift a carried-over suspension whose
+    # suspender is not known: a second board member lifts it (BUG-004).
+    LIFT_AGREED = "lift_agreed", "Lift agreed (a second board member lifts it)"
+
+
+class LoginReason(models.TextChoices):
+    """Why a login is suspended or removed: a category, so emails and the
+    audit never carry free text (the optional note stays on the page)."""
+
+    COMPROMISED = "compromised", "It may be compromised (someone else may be using it)"
+    MISUSE = "misuse", "It was misused"
+    LEFT = "left", "They left the community or their role"
+    ASKED = "asked", "They asked for it"
+    DECEASED = "deceased", "They passed away"
+    DUPLICATE = "duplicate", "It is a duplicate or a mistake"
+    OTHER = "other", "Another reason (see the note)"
+
+
+class LoginStatusEvent(ScopedAppendOnlyModel):
+    """One step in a login's suspension or removal (D-SUSPEND): append-only
+    (model, database trigger, runtime-role grants). A login's state is read
+    from these rows (``accounts.suspension.state_of``); ``User.is_active`` is
+    the switch the sign-in and every session check, kept in step with them
+    in the same transaction.
+
+    ``refers_to`` ties a confirmation, a lift or an automatic lift to the
+    suspension, and a decision or a lapse to the removal proposal."""
+
+    subject = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=20, choices=LoginEventKind.choices)
+    reason = models.CharField(max_length=12, choices=LoginReason.choices, blank=True)
+    note = models.CharField(max_length=300, blank=True)
+    # An emergency suspension of a board or staff login lifts by itself at
+    # ``expires_at`` unless a second board member confirms it.
+    emergency = models.BooleanField(default=False)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    refers_to = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # None for the worker (automatic lift, lapse).
+    by = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    # Completed alone in initial setup mode (D112; also a SoloApproval row).
+    alone = models.BooleanField(default=False)
+    # A suspension: whether it switched the login off. Lifting (by a person
+    # or the worker) switches on only a login this suspension switched off,
+    # never one that was already off (the break-glass lock, BUG-001).
+    switched_off = models.BooleanField(default=False)
+    # A suspension carried over a demo reseed whose suspender is not a kept
+    # login: nobody counts as "not the suspender", so confirming it (and, at
+    # the High level, lifting it) takes two board members (BUG-004).
+    suspender_unknown = models.BooleanField(default=False)
+    at = models.DateTimeField(default=timezone.now)
+
+    objects = ScopedAppendOnlyQuerySet.as_manager()
+    scope_person_path = "subject__person"
+
+    class Meta:
+        ordering = ["-at", "-id"]
+        indexes = [models.Index(fields=["subject", "at"], name="login_event_subject_at")]
+
+    def __str__(self) -> str:
+        return f"Login event #{self.pk}"

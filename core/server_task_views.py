@@ -344,7 +344,8 @@ def demo_data(request):
             messages.success(
                 request,
                 f"Reseed with “{label}”: requested. The server starts within a minute and "
-                "the portal is unavailable for about a minute; then sign in again.",
+                "it takes about 10\u201320 minutes; the portal is unavailable meanwhile. Then sign "
+                "in again.",
             )
             return redirect("demo_data")
     status = host_tasks.current()
@@ -359,6 +360,9 @@ def demo_data(request):
             "reseeds": [HistoryRow(t) for t in demo_reseed.recent_reseeds()],
             "current": HistoryRow(status) if status else None,
             "confirm_text": host_tasks.RESEED_CONFIRM_TEXT,
+            "reseed_reset": host_tasks.RESEED_RESET.removeprefix("Replaced by fictional data: "),
+            "reseed_kept": host_tasks.RESEED_KEPT.removeprefix("Kept: "),
+            "reseed_time": host_tasks.RESEED_TIME,
             "word": host_tasks.RESEED_WORD,
             "agent_warning": not host_tasks.agent_ok()
             and not (status and status.state == HostTask.State.RUNNING),

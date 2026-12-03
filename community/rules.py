@@ -46,6 +46,18 @@ class RuleSpec:
     # Every value needs a citation (a board resolution), not only some values.
     citation_required: bool = False
 
+    # Owner 2026-12-02: whether the rule is governing (it comes from the
+    # Declaration, Bylaws, Rules and Regulations, a board resolution or the
+    # law, so it is recorded with a citation) or an operational choice the
+    # board or a sysadmin makes (no citation asked or flagged). Classified by
+    # group and key in GOVERNING_GROUPS, OPERATIONAL_GROUPS and
+    # OPERATIONAL_KEYS below (a test checks every group is classified).
+    @property
+    def cited(self) -> bool:
+        if self.citation_required or self.citation_required_for:
+            return True
+        return self.group not in OPERATIONAL_GROUPS and self.key not in OPERATIONAL_KEYS
+
     # Labels and help may name the monthly charge with {term}/{Terms}
     # placeholders (community/terms.py, D42); people always see these.
     @property
@@ -1961,9 +1973,11 @@ def rule_origin(key: str) -> str:
 
 
 def rules_needing_attention() -> list[RuleSpec]:
-    """Rules with no value, or a value but no citation. A statutory fallback
-    carries its own citation, so it does not need attention (though the
-    board should still check its documents don't set something stricter)."""
+    """Rules with no value, or a governing rule with a value but no citation.
+    An operational rule (``RuleSpec.cited`` false) needs only a value. A
+    statutory fallback carries its own citation, so it does not need
+    attention (though the board should still check its documents don't set
+    something stricter)."""
     from community.models import GoverningRule
     from community.pa_law import guide
 
@@ -1972,11 +1986,11 @@ def rules_needing_attention() -> list[RuleSpec]:
     for spec in REGISTRY.values():
         row = rows.get(spec.key)
         if row and row.value != "":
-            if not row.citation:
+            if spec.cited and not row.citation:
                 missing.append(spec)
             continue
         if default_of(spec) is not None:
-            if not (row and row.citation):
+            if spec.cited and not (row and row.citation):
                 missing.append(spec)
             continue
         g = guide(spec.key)
@@ -2099,4 +2113,105 @@ REGISTRY["welcome.after_sale"] = RuleSpec(
     "When an ownership is recorded after a sale, a new owner who already has a portal login "
     "gets the welcome letter by email (PDF attached). New owners without a login get it inside "
     "their invitation anyway.",
+)
+
+
+# --- Governing or operational (owner 2026-12-02) ------------------------------------------
+# Governing: the value comes from the Declaration, the Bylaws, the Rules and
+# Regulations, a board resolution (the board's financial controls included)
+# or the law, so the board records where it is written. Operational: a
+# working choice the board or a sysadmin makes (reminder timing, check
+# windows, link lifetimes, server warnings, prices); no citation is asked for
+# or flagged, and one already recorded is kept. A new group must be put in
+# one of the two lists (community/tests/test_rule_citations.py).
+GOVERNING_GROUPS: frozenset[str] = frozenset(
+    {
+        "Dues",
+        "Invoices",
+        "Architectural review",
+        "Violations",
+        "Meetings",
+        "Records",
+        "Resale",
+        "Voting",
+        "Online payments",
+        "Notices",
+        "Disbursements",
+        "Books and close",
+        "Special assessments",
+        "Payment plans",
+        "Reimbursements",
+        "Budget preparation",
+        "Vendors",
+        "Document retention",
+        "Interest on overdue balances",
+        "Collections legal",
+        "Capital projects",
+        "Insurance claims",
+        "Collection policy",
+        "Go-live grace period",
+        "Board decisions",
+        "Board offices",
+    }
+)
+OPERATIONAL_GROUPS: frozenset[str] = frozenset(
+    {
+        "Vendor reviews",
+        "Privacy",
+        "Account recovery",
+        "Server warnings",
+        "Releases",
+        "Owner requests",
+        "Invitations",
+        "Renewals",
+        "Cash-flow forecast",
+        "Security",
+        "Print and mail service",
+        "Anomaly checks",
+        "Governance calendar",
+    }
+)
+# Operational rules inside a governing group.
+OPERATIONAL_KEYS: frozenset[str] = frozenset(
+    {
+        # Dues: how the portal posts and reminds, not what is owed.
+        "dues.auto_post",
+        "late_fee.auto_apply",
+        "collections.courtesy_reminder_day",
+        # Invoices: flags for a person to look at.
+        "workorder.estimate_over_percent",
+        "contract.missing_invoice_grace_days",
+        # Architectural review: how neighbors are reminded and read.
+        "arc.signoff_auto_confirm",
+        "arc.signoff_first_reminder_days",
+        "arc.signoff_last_reminder_days",
+        # Voting: what the ballot page shows while open.
+        "vote.show_turnout_to_owners",
+        # Online payments: whether the check address is shown.
+        "payments.accept_checks",
+        # Notices: paper statements and the welcome email.
+        "statements.paper_frequency",
+        "statements.paper_only_due_or_activity",
+        "welcome.after_sale",
+        # Books and close: bookkeeping routines and coding.
+        "books.auto_close",
+        "books.auto_close_year",
+        "books.close_day",
+        "books.undeposited_days",
+        "books.stale_check_days",
+        "books.auto_match",
+        "books.rule_suggest_after",
+        "tax.nonqualifying_accounts",
+        "tax.1099_misc_categories",
+        # Budget preparation: rounding of the proposed amount.
+        "budget.assessment_rounding_cents",
+        # Vendors: the onboarding link and the insurance the board expects.
+        "vendor.onboarding_link_days",
+        "vendor.min_general_liability_cents",
+        "vendor.min_auto_liability_cents",
+        # Interest: the posting day.
+        "interest.posting_day",
+        # Board offices: how long an item waits for the chosen offices.
+        "board.permission_fallback_days",
+    }
 )

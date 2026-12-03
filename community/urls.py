@@ -4,6 +4,7 @@ from django.views.generic import RedirectView
 from community import (
     account_views,
     branding_views,
+    config_views,
     help_views,
     home_picker_views,
     merge_views,
@@ -111,6 +112,10 @@ urlpatterns = [
     # Community setup wizard (D51)
     path("board/community-setup/", setup_views.setup_home, name="setup_home"),
     path("board/community-setup/start/", setup_views.setup_start, name="setup_start"),
+    # D-CONFIG: start from an exported configuration (a blank install only),
+    # and Settings -> Export configuration.
+    path("board/community-setup/import/", config_views.setup_import, name="setup_import"),
+    path("settings/export-configuration/", config_views.config_export, name="config_export"),
     path("board/community-setup/<slug:step>/", setup_views.setup_step, name="setup_step"),
     path("board/branding/", branding_views.branding_settings, name="branding_settings"),
     path("branding/logo/", branding_views.branding_logo, name="branding_logo"),

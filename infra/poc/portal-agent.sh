@@ -199,7 +199,7 @@ update_target() {
 # not have the columns yet (an update pulls the agent before it migrates).
 record_release_notes() {
   local running_v out
-  running_v="$(g show HEAD:VERSION 2>/dev/null | head -1 | tr -cd '0-9.' | cut -c1-20)"
+  running_v="$(g show "${RUN_BASE:-HEAD}:VERSION" 2>/dev/null | head -1 | tr -cd '0-9.' | cut -c1-20)"
   [ -n "$running_v" ] && [ -n "$1" ] || return 0
   out="$(python3 "$APP_DIR/infra/poc/release_notes.py" --repo "$APP_DIR" --as-user "$REPO_OWNER" \
     --running "$running_v" --latest "$1" 2>/dev/null)" || return 0
@@ -216,12 +216,23 @@ check() {
   local running latest behind changes version TARGET
   TARGET="$(update_target)"
   [ -n "$TARGET" ] || TARGET=HEAD  # no release yet: nothing to offer
-  running="$(g rev-parse --short HEAD)"
+  # Task #91: measured from what web is running when that is older than the
+  # checkout (an update stopped before its rebuild), so System status offers
+  # the install again instead of "up to date".
+  RUN_BASE=HEAD
+  if ! running_is_current HEAD; then
+    local rc_full
+    rc_full="$(running_commit)"
+    if [ "${#rc_full}" -ge 7 ] && rc_full="$(g rev-parse --verify --quiet "$rc_full^{commit}" 2>/dev/null)"; then
+      RUN_BASE="$rc_full"
+    fi
+  fi
+  running="$(g rev-parse --short "$RUN_BASE")"
   latest="$(g rev-parse --short "$TARGET^{commit}")"
   # The release number of the newer code (D37): digits and dots only.
   version="$(g show "$TARGET:VERSION" 2>/dev/null | head -1 | tr -cd '0-9.' | cut -c1-20)"
-  behind="$(g rev-list --count "HEAD..$TARGET")"
-  changes="$(g log --format='%s' "HEAD..$TARGET" | head -20 | cut -c1-150)"
+  behind="$(g rev-list --count "$RUN_BASE..$TARGET")"
+  changes="$(g log --format='%s' "$RUN_BASE..$TARGET" | head -20 | cut -c1-150)"
   psql_run -v branch="$BRANCH" -v running="$running" -v latest="$latest" \
     -v behind="$behind" -v changes="$changes" -v version="$version" >/dev/null <<'SQL'
 UPDATE core_updatestatus
@@ -271,9 +282,15 @@ if [ "$STATE" = "running" ]; then
   # run stopped before it recorded its result (the 0.60.0 agent did so after
   # every successful update). Say what is running now and let the next
   # install start; the result email goes out as for any update.
+  # What web is serving (task #91), not what the checkout is at: the two
+  # differ exactly when an update stopped before its rebuild.
   SHORT="$(g rev-parse --short HEAD)"
-  if NOW_TAG="$(g describe --tags --exact-match HEAD 2>/dev/null)"; then NOW="$NOW_TAG ($SHORT)"
-  else NOW="$(tr -cd '0-9.' <"$APP_DIR/VERSION" 2>/dev/null | cut -c1-20) pre-release ($SHORT)"; fi
+  if running_is_current HEAD; then
+    if NOW_TAG="$(g describe --tags --exact-match HEAD 2>/dev/null)"; then NOW="$NOW_TAG ($SHORT)"
+    else NOW="$(tr -cd '0-9.' <"$APP_DIR/VERSION" 2>/dev/null | cut -c1-20) pre-release ($SHORT)"; fi
+  else
+    NOW="$(running_label)"
+  fi
   echo "=== $(date -u +%FT%TZ) the last update recorded no result; now running $NOW" >>"$LOG"
   psql_run -v message="The last update did not record its result, so whether it finished is not known. Now running $NOW: if that is not the version you meant to install, install it again." >/dev/null <<'SQL'
 UPDATE core_updatestatus SET state = 'failed', state_changed_at = now(), message = :'message'
@@ -319,15 +336,23 @@ SQL
   # (0.60.1: the 0.60.0 success branch lost its RESULT line, and set -u
   # stopped the agent before it recorded the result).
   RESULT=failed; MESSAGE="See $LOG on the VM"
-  if bash "$APP_DIR/infra/poc/update-portal.sh" "${UPDATE_ARGS[@]}" >>"$LOG" 2>&1; then
+  UPDATE_RC=0
+  bash "$APP_DIR/infra/poc/update-portal.sh" "${UPDATE_ARGS[@]}" >>"$LOG" 2>&1 || UPDATE_RC=$?
+  # Owner 2026-12-02: the version people know, with the commit beside it.
+  SHORT="$(g rev-parse --short HEAD)"
+  if TAG="$(g describe --tags --exact-match HEAD 2>/dev/null)"; then WANT_LABEL="$TAG ($SHORT)"
+  else WANT_LABEL="$(tr -cd '0-9.' <"$APP_DIR/VERSION" 2>/dev/null | cut -c1-20) pre-release ($SHORT)"; fi
+  # Task #91: succeeded only when the running web container reports the
+  # version the checkout is at (update-portal.sh waits for it and exits 3
+  # when it never came; checked again here, so no path records success on
+  # the checkout's word alone).
+  if [ "$UPDATE_RC" -eq 0 ] && running_is_current HEAD; then
     RESULT=succeeded
-    # Owner 2026-12-02: the version people know, with the commit beside it.
-    SHORT="$(g rev-parse --short HEAD)"
-    if TAG="$(g describe --tags --exact-match HEAD 2>/dev/null)"; then
-      MESSAGE="Running $TAG ($SHORT)"
-    else
-      MESSAGE="Running $(tr -cd '0-9.' <"$APP_DIR/VERSION" 2>/dev/null | cut -c1-20) pre-release ($SHORT)"
-    fi
+    MESSAGE="Running $WANT_LABEL"
+  elif [ "$UPDATE_RC" -eq 0 ] || [ "$UPDATE_RC" -eq 3 ]; then
+    RESULT=failed
+    MESSAGE="Not installed: after the update the portal is still running $(running_label), not $WANT_LABEL. Install it again; if this repeats, whoever manages the server should look at the update log."
+    echo "=== $(date -u +%FT%TZ) update did not take effect: still running $(running_label)" >>"$LOG"
   else
     RESULT=failed; MESSAGE="See $LOG on the VM"
   fi

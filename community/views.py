@@ -429,6 +429,7 @@ def person_detail(request, pk):
     from accounts.auth import has_strong_authenticator
     from accounts.board_forms import StartResetForm
     from accounts.models import Invitation
+    from accounts.suspension_views import person_card
     from core.preview import person_preview_allowed
     from core.preview import previewable as preview_refusal
 
@@ -484,6 +485,8 @@ def person_detail(request, pk):
             .filter(merged_into=person)
             .order_by("display_name"),
             "can_merge": policy.can(user, "person.merge"),
+            # D-SUSPEND: suspend, lift or remove the login.
+            "login_card": person_card(user, person),
         },
     )
 

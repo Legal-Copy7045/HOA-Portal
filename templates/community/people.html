@@ -17,6 +17,7 @@
     </section>
   {% endif %}
   {# Who has not signed up is answered in one place, by home: the Sign-ups view of Homes and owners (WT-001, D88). #}
+  {% if user|can:"login.suspensions_view" %}<p class="small muted" id="suspended-link">Logins switched off for now or for good: <a href="{% url 'suspended_logins' %}">Suspended logins</a>.</p>{% endif %}
   {% if user|can:"invite.send" %}<p class="small muted" id="signups-link">Who has signed up, and invitations: <a href="{% url 'lot_list' %}?view=signups">Sign-ups (by home)</a>.</p>{% endif %}
   {# WT-023 (0.54.0): the search stays at the top, sticky under the phone top bar; 25 people a page. #}
   <form method="get" class="inline-form list-search sticky-search" role="search" action="#results" data-testid="people-search"><div class="grow"><label for="people-q">Find a person</label><input id="people-q" type="search" name="q" value="{{ q }}" maxlength="100" placeholder="Name, email or home address" autocomplete="off"></div>{% if role %}<input type="hidden" name="role" value="{{ role }}">{% endif %}<button type="submit" class="secondary">Find</button>{% if q or role %}<a class="btn secondary" href="{% url 'people' %}#results">Show all {{ total }}</a>{% endif %}</form>
@@ -24,7 +25,7 @@
   <div data-swap-region id="results" class="swap-anchor">
   <div class="table-card"><div class="table-wrap"><table class="stack-sm">
     <thead><tr><th>Name</th><th>Homes</th><th>Roles</th><th>Login</th></tr></thead>
-    <tbody>{% for r in rows %}{% with p=r.person summary=r.summary %}<tr><td class="cell-title"><a href="{% url 'person_detail' p.pk %}">{{ p.display_name }}</a></td><td data-label="Homes">{% include "partials/person_homes.html" %}</td><td data-label="Roles">{% include "partials/person_roles.html" %}</td><td data-label="Login">{% if p.user_id %}<span class="status tone-success">Active</span>{% else %}<span class="status tone-neutral">Not yet</span>{% endif %}</td></tr>{% endwith %}
+    <tbody>{% for r in rows %}{% with p=r.person summary=r.summary %}<tr><td class="cell-title"><a href="{% url 'person_detail' p.pk %}">{{ p.display_name }}</a></td><td data-label="Homes">{% include "partials/person_homes.html" %}</td><td data-label="Roles">{% include "partials/person_roles.html" %}</td><td data-label="Login">{% if p.user_id and not p.user.is_active %}<span class="status tone-warning">Switched off</span>{% elif p.user_id %}<span class="status tone-success">Active</span>{% else %}<span class="status tone-neutral">Not yet</span>{% endif %}</td></tr>{% endwith %}
     {% empty %}<tr><td colspan="4">{% if q or role %}{% include "partials/empty.html" with icon="users" title="Nobody matches" %}{% else %}{% include "partials/empty.html" with icon="users" title="No people yet" %}{% endif %}</td></tr>{% endfor %}</tbody>
   </table></div></div>
   {% if page.has_other_pages %}<p class="small muted" data-testid="people-range">{{ page.start_index }} to {{ page.end_index }} of {{ matched }}</p>{% endif %}

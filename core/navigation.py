@@ -154,6 +154,14 @@ HUBS = {
             "How long each kind of document is kept, disposal by two board members, legal holds.",
         ),
         (
+            "Export configuration",
+            "config_export",
+            "download",
+            "config.export",
+            "Save this community's settings in a file locked with a passphrase, to start a new "
+            "portal the same way.",
+        ),
+        (
             "Demo data",
             "demo_data",
             "leaf",
@@ -173,7 +181,12 @@ def _demo_data_allowed() -> bool:
 # Hub pages shown only to some of the roles that may open them: the manager
 # reaches Paper mail settings from Paper mail (its first button), so the
 # manager's Settings has one page and the menu links straight to it (WT-009).
-TILE_GROUPS = {"paper_mail_settings": frozenset({policy.BOARD})}
+TILE_GROUPS = {
+    "paper_mail_settings": frozenset({policy.BOARD}),
+    # D-CONFIG: the sysadmin's Site settings keeps Branding alone (its menu
+    # links straight there); the sysadmin exports from Keys and connections.
+    "config_export": frozenset({policy.BOARD}),
+}
 
 # Pages the board's Settings front (the Community setup steps, WT-004) already
 # covers: still part of the hub (the Settings entry is current on them) but
@@ -280,7 +293,9 @@ SUBPAGES = {
     # D124: the published meeting archive opens from Resolutions and
     # policies and from each meeting page (the owner menu stays at 14).
     "resolutions": ["meetings_archive", "meetings_archive_meeting", "archive_resolutions"],
-    "people": ["access_review"],
+    # D-SUSPEND: Suspended logins opens from People (the board) and from
+    # System status (a sysadmin, who cannot open People).
+    "people": ["access_review", "suspended_logins"],
     # D140: writing, one's own reviews and a business's page open from the list.
     "vendor_reviews": ["vendor_review_write", "vendor_review_mine"],
     "vendor_review_moderation": ["vendor_review_merge"],

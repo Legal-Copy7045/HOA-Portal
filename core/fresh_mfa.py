@@ -326,6 +326,15 @@ REGISTRY: dict[str, str] = {
     # D-MERGE (owner 2026-12-02): merging two records of the same person.
     "community.merges:_require_fresh": "Merge two records of the same person, propose or "
     "approve a merge, or undo one",
+    # D-SUSPEND (owner 2026-12-03): suspending, confirming, lifting, and
+    # proposing or approving the removal of a login.
+    "accounts.suspension:_require_fresh": "Suspend a login, confirm an emergency suspension, "
+    "lift a suspension, or propose or approve removing a login",
+    # D-CONFIG (owner 2026-12-03): the configuration file can carry service keys.
+    "community.config_transfer:export": "Export the community's configuration",
+    "community.config_transfer:import_file": "Import a configuration into a new, empty portal",
+    "community.config_views:_export_page": "Export the community's configuration (its page)",
+    "community.config_views:_import_page": "Import a configuration (its page)",
     "community.views:sysadmin_nominate": "Nominate a sysadmin",
     "community.views:nomination_decide": "Approve a sysadmin nomination",
     "community.views:seat_nomination_decide": "Approve a proposed board seat",

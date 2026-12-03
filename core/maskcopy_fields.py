@@ -128,6 +128,13 @@ DROPPED: frozenset[str] = frozenset(
         "accounts.PhoneCodeEvent",
         # BUG-001: holds on new passkeys and apps (their authenticators are dropped).
         "accounts.AuthenticatorHold",
+        # D-CHAIN: production's record chain (seals, anchors, results); the
+        # copy was rewritten by the masker, so the test box starts its own.
+        "core.ChainEpoch",
+        "core.ChainSeal",
+        "core.ChainWatermark",
+        "core.ChainAnchor",
+        "core.ChainVerification",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -156,6 +163,11 @@ DROP_ORDER: tuple[str, ...] = (
     "comms.Tester",
     "governance.PendingSecretChoice",
     "accounts.PhoneCodeEvent",
+    "core.ChainEpoch",
+    "core.ChainSeal",
+    "core.ChainWatermark",
+    "core.ChainAnchor",
+    "core.ChainVerification",
 )
 
 K = KEEP
@@ -843,6 +855,8 @@ FIELDS: dict[str, dict[str, str]] = {
     # number; the whole line ("Owner of 12 ...") becomes placeholder text.
     "accounts.RecoveryShortening": {"identity_check": K, "identity_note": TEXT, "reason": TEXT},
     "accounts.RecoveryShorteningDecision": {"decision": K},
+    # D-SUSPEND (0.65.0): the reason is a category; the note is free text.
+    "accounts.LoginStatusEvent": {"kind": K, "reason": K, "note": TEXT},
     "arc.SignoffReminder": {"channel": K},
     "comms.BoardDigestItem": {"area": K, "link": K, "subject": TEXT},
     "community.BrandLogo": {"content_type": K, "file": FILE, "raster": FILE},

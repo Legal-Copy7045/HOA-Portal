@@ -38,6 +38,7 @@ class FakeCloudflare:
         self.dnssec = dnssec
         self.apps = apps if apps is not None else []
         self.rules = rules or {}
+        self.fight_mode = False
         self.calls: list[tuple[str, str, dict | None]] = []
 
     def __call__(self, method, url, headers, body):
@@ -76,6 +77,10 @@ class FakeCloudflare:
                 {"type": "A", "name": "www.example.org", "content": "192.0.2.8", "proxied": True},
             ]
             return 200, {"success": True, "result": rows}
+        if path == f"/zones/{ZONE}/bot_management":
+            if method == "PUT":
+                self.fight_mode = data["fight_mode"]
+            return 200, {"success": True, "result": {"fight_mode": self.fight_mode}}
         if "/rulesets/phases/" in path:
             phase = path.split("/phases/")[1].split("/")[0]
             if method == "PUT":
@@ -387,3 +392,92 @@ def test_unreadable_policies_are_reported_without_the_email_file(capsys, emails_
     capsys.readouterr()
     assert run(fake, "--check") == 2
     assert "CAN'T READ] Access:" in capsys.readouterr().out
+
+
+# --- D-EDGE (0.65.0): the production zone and the test site's /healthz ------------------
+
+TEST_SITE_APP = "555cd1a8-23b5-4249-90a1-61501ef05772"
+
+
+def run_production(fake, *extra):
+    args = ["--zone", "example.org", "--portal-host", "portal.example.org", "--production"]
+    return cf_apply.main([*args, *extra], transport=fake)
+
+
+def test_production_turns_bot_fight_mode_on_and_widens_the_sign_in_rate_limit(capsys):
+    fake = FakeCloudflare()
+    assert run_production(fake) == 0
+    assert fake.writes() == []
+    out = capsys.readouterr().out
+    assert "Bot Fight Mode (production zone)" in out and "off -> on" in out
+    assert run_production(fake, "--apply") == 0
+    assert ("PUT", f"/zones/{ZONE}/bot_management") in fake.writes()
+    assert fake.fight_mode is True
+    # The managed ruleset is on, and the one rate-limit rule covers every code page.
+    managed = fake.rules["http_request_firewall_managed"]
+    assert managed[0]["action"] == "execute" and managed[0]["enabled"] is True
+    expression = fake.rules["http_ratelimit"][0]["expression"]
+    for path in (
+        "/accounts/login/",
+        "/accounts/2fa/authenticate/",
+        "/account/phone/",
+        "/invite/",
+        "/sign-in-help/",
+        "/accounts/reauthenticate/",
+        "/accounts/2fa/reauthenticate/",
+    ):
+        assert json.dumps(path) in expression, path
+    fake.calls.clear()
+    assert run_production(fake, "--check") == 0
+
+
+def test_bot_fight_mode_and_the_wider_limit_are_for_the_production_zone_only(capsys):
+    fake = FakeCloudflare()
+    assert run(fake) == 0
+    assert "Bot Fight Mode" not in capsys.readouterr().out
+    assert not any("bot_management" in p for _m, p, _d in fake.calls)
+    policy = json.loads((ROOT / "infra/cloudflare/policy.json").read_text())
+    plain = cf_apply.desired_rate_limit(policy, ["p.example.org"])["expression"]
+    assert "/accounts/reauthenticate/" not in plain
+    with pytest.raises(SystemExit):
+        cf_apply.parse(["--zone", "z", "--portal-host", "p", "--production", "--dev-host", "d"])
+
+
+def test_an_unreadable_bot_setting_names_its_permission(capsys):
+    fake = FakeCloudflare(deny=["/bot_management"])
+    assert run_production(fake, "--check") == 1  # other items differ too
+    out = capsys.readouterr().out
+    assert "[CAN'T READ] Bot Fight Mode (production zone)" in out
+    assert "Missing token permissions: Zone → Bot Management: Edit" in out
+
+
+def test_the_test_sites_healthz_gets_a_bypass_beside_its_known_app(capsys):
+    fake = FakeCloudflare(
+        apps=[{"id": TEST_SITE_APP, "domain": "dev.example.org", "session_duration": "24h"}]
+    )
+    assert run(fake, "--healthz-bypass", "dev.example.org") == 0
+    assert fake.writes() == []
+    assert "dev.example.org/healthz bypassed" in capsys.readouterr().out
+    assert run(fake, "--healthz-bypass", "dev.example.org", "--apply") == 0
+    made = [a for a in fake.apps if a.get("domain") == "dev.example.org/healthz"]
+    assert len(made) == 1
+    assert made[0]["policies"] == [
+        {"name": "Health check", "decision": "bypass", "include": [{"everyone": {}}]}
+    ]
+    # The whole site keeps its own application; a second run changes nothing.
+    fake.calls.clear()
+    assert run(fake, "--healthz-bypass", "dev.example.org", "--apply") == 0
+    assert not [w for w in fake.writes() if "healthz" in str(w)]
+
+
+def test_no_bypass_beside_an_unknown_app_or_on_the_production_zone(capsys):
+    fake = FakeCloudflare(apps=[dict(DEV_APP, session_duration="24h")])
+    assert run(fake, "--healthz-bypass", "dev.example.org", "--apply") == 1
+    assert "REFUSED" in capsys.readouterr().out
+    assert fake.writes() == []
+    with pytest.raises(SystemExit):
+        cf_apply.parse(
+            ["--zone", "z", "--portal-host", "p", "--production", "--healthz-bypass", "p"]
+        )
+    with pytest.raises(SystemExit):
+        cf_apply.parse(["--zone", "z", "--portal-host", "p", "--healthz-bypass", "other"])
