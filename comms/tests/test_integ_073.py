@@ -114,8 +114,7 @@ def test_bulk_file_under_files_an_unchecked_outside_reply_as_a_board_note(
     email = _outside_reply(w, code, auth="fail", body="Unchecked outside 4471")
     assert email.hold == InboxHold.NOT_CHECKED and email.outside_code_id == code.pk
     tag, _ = inbox_tags.create_tag("Contractors", w["board"])
-    with system_access("test"):
-        emails = InboundEmail.objects.filter(pk=email.pk)
+    emails = InboundEmail.objects.for_user(w["board"]).filter(pk=email.pk)
     _item, results = inbox_filing.file_under(
         emails, w["board"], kind="request", subject_id=w["req"].pk, tags=[tag]
     )
