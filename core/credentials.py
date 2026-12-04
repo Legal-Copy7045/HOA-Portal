@@ -1749,6 +1749,8 @@ def save(
     if test is not None and not test.ok and not saved_anyway:
         raise CredentialError("The test failed, so nothing was saved: " + test.words)
     clean = {k: v for k, v in values.items() if k in service.names and v not in (None, "")}
+    if "INBOX_REPLY_ADDRESS" in clean:
+        clean["INBOX_REPLY_ADDRESS"] = clean_reply_address(clean["INBOX_REPLY_ADDRESS"])
     from core import setup_mode
 
     setup_mode.refuse_live_keys(service_key, clean)
@@ -1999,6 +2001,33 @@ def inbox_step() -> str:
     if any(server_set(name) for name in BY_KEY[INBOX].names):
         return INBOX_CHANGE
     return INBOX_FIRST
+
+
+REPLY_PLUS_WORDS = (
+    "Enter the address without a +, e.g. board@your-domain: the portal adds +code itself."
+)
+
+
+def clean_reply_address(value) -> str:
+    """The inbox's reply address (``INBOX_REPLY_ADDRESS``): one plain address,
+    no display name, no ``+`` in its local part (the portal adds ``+<code>``;
+    ``board+@`` made ``board++<code>@`` that never matched), at most 254
+    characters; returned in lower case. Else ``CredentialError`` in plain words."""
+    from comms.inbox_parse import normalize_address
+
+    raw = str(value or "").strip()
+    if any(ch in raw for ch in '<>",;') or any(ch.isspace() for ch in raw):
+        raise CredentialError(
+            "Enter one plain address, e.g. board@your-domain, without a name, quotes or <>."
+        )
+    if "+" in raw.rpartition("@")[0]:
+        raise CredentialError(REPLY_PLUS_WORDS)
+    address = normalize_address(raw)
+    if not address:
+        raise CredentialError(
+            "Enter one plain address of at most 254 characters, e.g. board@your-domain."
+        )
+    return address
 
 
 def inbox_rule_words(actor=None) -> str:

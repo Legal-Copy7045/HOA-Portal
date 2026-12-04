@@ -239,3 +239,46 @@ def test_the_setup_wizard_step_says_both_rules(client, admin, board):
     assert 'data-testid="setup-key-rule"' in page
     assert "First connection: live once the test passes" in page
     assert "24-hour notice" in page
+
+
+# --- the reply address (owner-reported 2026-12-04: "board+@" never matched) ------------------
+
+
+@pytest.mark.parametrize("typed", ["board+@oakcreek-test.example", "board+x@oakcreek-test.example"])
+def test_a_reply_address_with_a_plus_is_refused(typed, admin):
+    with pytest.raises(credentials.CredentialError, match="without a \\+"):
+        _save(admin, {**VALUES, "INBOX_REPLY_ADDRESS": typed})
+    assert not CredentialChange.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "Board <board@oakcreek-test.example>",
+        "board@oakcreek-test.example, arc@oakcreek-test.example",
+        "board",
+        "b" * 250 + "@oakcreek-test.example",
+    ],
+)
+def test_a_reply_address_must_be_one_plain_address(typed, admin):
+    with pytest.raises(credentials.CredentialError, match="Enter one plain address"):
+        _save(admin, {**VALUES, "INBOX_REPLY_ADDRESS": typed})
+
+
+def test_a_reply_address_is_trimmed_and_lower_cased(admin, board):
+    _save(admin, {**VALUES, "INBOX_REPLY_ADDRESS": " Board@OakCreek-Test.Example "})
+    assert credentials.get("INBOX_REPLY_ADDRESS") == "board@oakcreek-test.example"
+
+
+def test_the_page_refuses_a_plus_before_testing(client, admin, monkeypatch):
+    called = []
+    testers = dict(credential_checks.TESTERS)
+    testers["inbox"] = lambda: called.append(1) or OK
+    monkeypatch.setattr(credential_checks, "TESTERS", testers)
+    url = reverse("keys_service", args=["inbox"])
+    _mfa(client, admin)
+    data = {**CHECK, "action": "save", "confirm": "on", **VALUES}
+    data["INBOX_REPLY_ADDRESS"] = "board+@oakcreek-test.example"
+    page = client.post(url, data, follow=True).content.decode()
+    assert "the portal adds +code itself" in page
+    assert not called and not CredentialChange.objects.exists()

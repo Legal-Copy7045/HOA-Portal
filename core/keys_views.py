@@ -242,6 +242,11 @@ def _typed_values(service, form) -> dict:
             values[f.name] = credential_checks.pem_upload_b64(raw) if raw else ""
         else:
             values[f.name] = (raw or "").strip() if isinstance(raw, str) else raw
+    if values.get("INBOX_REPLY_ADDRESS"):
+        # Checked before the test sends to it (refused in plain words).
+        values["INBOX_REPLY_ADDRESS"] = credentials.clean_reply_address(
+            values["INBOX_REPLY_ADDRESS"]
+        )
     return {k: v for k, v in values.items() if v not in (None, "")}
 
 
