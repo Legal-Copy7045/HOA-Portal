@@ -1120,3 +1120,7 @@
   check: "As a board member who owns a home, a committee member who owns a home and an auditor (desktop 1280 px and a 390 px phone): the dashboard shows only the mode you are in, the switch moves between Board and My home, a board page has a one-line chip with the switch, the committee member's balance (when owed) is one line above Requests to review, and the auditor's start is read-only with Audit export, Reports and General ledger (0.69.0)."
   steps: "Sign in as each demo persona; open the dashboard and one board page; press the switch both ways; check there is no stacked second block and nothing is cut off on the phone."
   last: "not done yet"
+- key: setup parts and progress on a phone
+  check: "As a board member on a phone and a desktop: Settings > Community setup says Before opening (6 steps) and Optional, later with the same count as the My items card and the wizard; a step's page shows its part, 'Step N of M', a one-line 'If you skip it' note, and Save and next stays at the bottom while scrolling; the server step shows the email status with the other checks folded; no step is taller than a few screens (0.69.0)."
+  steps: "Sign in as a board member; open Settings; start setup; step through Before opening; skip an optional step and check its note and that the count does not change; open Features, Books and Meetings and voting on a phone."
+  last: "not done yet"

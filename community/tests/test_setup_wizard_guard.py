@@ -159,9 +159,9 @@ def test_the_server_step_shows_the_outbound_firewall(client, board):
 def test_the_board_permissions_wait_is_on_the_governance_step(client, board):
     """D170: the fallback wait is a governing rule on the Governance step,
     which links to Board permissions."""
-    keys = {s.key for s in setup.rules_for("governance")}
+    keys = {s.key for s in setup.rules_for("governance_records")}
     assert "board.permission_fallback_days" in keys
-    page = _page(client, "governance")
+    page = _page(client, "governance_records")
     assert "before any board member may act" in page
     assert reverse("board_permissions") in page
 

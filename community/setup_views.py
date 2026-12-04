@@ -752,16 +752,26 @@ def _step_list(states, current=None):
     from community.terms import term_text
 
     keys = setup.active_keys()
+    places: dict[str, int] = {}
+    out = []
+    for k in keys:
+        step = setup.BY_KEY[k]
+        part = step.part if step.kind != setup.REVIEW else "review"
+        places[part] = places.get(part, 0) + 1
+        out.append((k, part, places[part]))
     return [
         {
             "step": setup.BY_KEY[k],
+            "part": part,
+            "part_title": setup.PART_TITLES.get(part, "Finish"),
+            "skip": setup.BY_KEY[k].skip,
             "title": term_text(setup.BY_KEY[k].title),
-            "number": i,
+            "number": place,
             "state": states.get(k, ""),
             "url": reverse("setup_step", args=[k]),
             "current": k == current,
         }
-        for i, k in enumerate(keys, start=1)
+        for k, part, place in out
     ]
 
 
@@ -785,6 +795,18 @@ def setup_front() -> dict:
         "steps": steps,
         "next_step": next_step,
         "left": setup.steps_left(run) if run and not done else len(setup.active_work_steps()),
+        # One count per part, the same words on the Settings card, the
+        # dashboard card and in the wizard (0.69.0).
+        "progress": setup.progress(run if run and not done else None),
+        "parts": [
+            {
+                "key": part,
+                "title": setup.PART_TITLES[part],
+                "count": setup.part_progress(run if run and not done else None, part),
+                "steps": [s for s in steps if s["part"] == part],
+            }
+            for part in (setup.BEFORE, setup.LATER)
+        ],
         "resume_url": reverse("setup_step", args=[resume]),
         "last": setup.last_finished(),
         "total": len(setup.active_keys()),
@@ -875,9 +897,12 @@ def _context(request, step, run, states, **extra):
     from community.terms import term_text
 
     prev, _next = setup.neighbours(step.key)
-    total = len(setup.active_keys())
-    number = setup.number(step.key)
     active = setup.step_active(step.key)
+    is_review = step.kind == setup.REVIEW
+    if is_review:
+        number, total, part = 1, 1, ""
+    else:
+        number, total, part = setup.position(step.key)
 
     return {
         "law": law_panel(step),
@@ -887,6 +912,10 @@ def _context(request, step, run, states, **extra):
         "number": number,
         "total": total,
         "percent": round(number * 100 / total) if active else 0,
+        "part": part,
+        "part_title": setup.PART_TITLES.get(part, ""),
+        "skip_note": step.skip,
+        "progress": setup.progress(run if run and not setup.finished(run) else None),
         # Owner 2026-12-02: a step of a switched-off feature is not part of
         # setup; opened directly it says so and offers its switch.
         "active": active,

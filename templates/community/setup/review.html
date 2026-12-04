@@ -4,8 +4,8 @@
 {% block content %}
   <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / <a href="{% url 'settings_hub' %}#setup">Community setup</a></div>
   <div class="setup-progress">
-    <p class="small muted" id="setup-progress-label">Step {{ number }} of {{ total }}{% if run %} · setup run {{ run }}{% endif %}</p>
-    <progress max="{{ total }}" value="{{ number }}" aria-labelledby="setup-progress-label">Step {{ number }} of {{ total }}</progress>
+    <p class="small muted" id="setup-progress-label">Last step: review · {{ progress.text }}{% if run %} · setup run {{ run }}{% endif %}</p>
+    <progress max="1" value="1" aria-labelledby="setup-progress-label">Last step</progress>
   </div>
   <div class="page-head"><div><h1>{{ title }}</h1><p class="subtitle">{{ intro }}</p></div></div>
 
