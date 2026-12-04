@@ -38,7 +38,7 @@
 
   <section class="card" id="invite-one">
     <h2>Invite one person</h2>
-    <p>Open the person's record and choose <strong>Invite</strong>{% if can_open_people %}: <a href="{% url 'people' %}">find the person</a>, or <a href="{% url 'people' %}?add=1#add-person">add a new one</a> first{% endif %}. Or tick one or more owners in the list below and use <strong>Preview and send</strong>.</p>
+    <p>Open the person's record and choose <strong>Invite</strong>{% if can_open_people %}: <a href="{% url 'people' %}">find the person</a>, or <a href="{% url 'people' %}?add=1#add-person">add a new one</a> first{% endif %}. Or check one or more owners in the list below and use <strong>Preview and send</strong>.</p>
     {% if no_email_count %}<p class="small"><a href="{% url 'invitations' %}?letters=1">{% icon "download" %} Letters for owners without email ({{ no_email_count }})</a>: a letter that asks them for an email address.</p>{% endif %}
   </section>
 

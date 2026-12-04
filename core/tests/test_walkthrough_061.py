@@ -204,9 +204,7 @@ def test_templates_gate_every_sysadmin_only_link():
 
 
 def test_the_tour_tile_is_named_as_its_page(rf):
-    from community.help_views import _tour
+    # 0.69.0: the tour step is gone; the menu's own entry carries the name.
+    from core import navigation
 
-    owner = make_member(lots=[LotFactory()])
-    labels = {t["label"]: t["url"] for t in _tour(owner)}
-    assert labels.get("My requests") == reverse("requests") + "?mine=1"
-    assert "Requests" not in labels
+    assert "requests?mine=1" in [n for _t, items in navigation.SECTIONS for _l, n, *_r in items]

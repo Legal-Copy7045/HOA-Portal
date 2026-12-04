@@ -402,8 +402,8 @@ def test_settings_tiles_do_not_repeat_setup_steps(client, w):
 def test_people_links_to_sign_ups_instead_of_filtering(client, w):
     html = _html(client, w["board"], reverse("people"))
     assert "Not signed up yet</a>" not in html and "?login=" not in html
-    assert f'href="{reverse("lot_list")}?view=signups"' in html
-    signups = _html(client, w["board"], reverse("lot_list") + "?view=signups")
+    assert f'href="{reverse("rollout")}' in html  # 0.69.0: Invitations
+    signups = _html(client, w["board"], reverse("rollout"))
     assert "Signed up" in signups
 
 
