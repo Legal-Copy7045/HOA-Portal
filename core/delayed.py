@@ -92,6 +92,9 @@ def _handlers() -> dict[str, Handler]:
         from core import rule_guard
 
         rule_guard.register()
+        from comms import inbox_ui
+
+        inbox_ui.register_delayed()
     return HANDLERS
 
 

@@ -29,9 +29,9 @@
          phone (WT-027); each section folds away, and only the first needing attention
          starts open. A link to a rule opens its section and its edit panel (app.js). {% endcomment %}
       <p class="jump-section phone-only"><label for="jump-section">Jump to section</label>
-        <select id="jump-section" data-jump><option value="">(choose a section)</option>{% if not show %}<option value="#sec-association">Association</option>{% endif %}{% for group, rules in groups.items %}<option value="#sec-{{ forloop.counter }}">{{ group }}{% if group_attention|get_item:group %} ({{ group_attention|get_item:group }} need attention){% endif %}</option>{% endfor %}{% if not show %}<option value="#sec-areas">Common areas</option>{% endif %}</select></p>
+        <select id="jump-section" data-jump><option value="">(choose a section)</option>{% if not show %}<option value="#sec-association">Association</option>{% endif %}{% for group, rules in groups.items %}<option value="#sec-{{ forloop.counter }}">{{ group }}{% if group_attention|get_item:group %} ({{ group_attention|get_item:group }} need attention){% endif %}</option>{% endfor %}{% if not show %}<option value="#sec-areas">Common areas</option>{% if inbox %}<option value="#sec-inbox">Association inbox</option>{% endif %}{% endif %}</select></p>
       <nav class="page-index desktop-only" aria-label="Sections of this page" data-testid="settings-index">
-        {% if not show %}<a href="#sec-association" data-sec="sec-association">Association</a>{% endif %}{% for group, rules in groups.items %}<a href="#sec-{{ forloop.counter }}" data-sec="sec-{{ forloop.counter }}"><span>{{ group }}</span>{% with need=group_attention|get_item:group %}{% if need %}<span class="index-count" title="{{ need }} need attention">{{ need }}</span>{% endif %}{% endwith %}</a>{% endfor %}{% if not show %}<a href="#sec-areas" data-sec="sec-areas">Common areas</a>{% endif %}
+        {% if not show %}<a href="#sec-association" data-sec="sec-association">Association</a>{% endif %}{% for group, rules in groups.items %}<a href="#sec-{{ forloop.counter }}" data-sec="sec-{{ forloop.counter }}"><span>{{ group }}</span>{% with need=group_attention|get_item:group %}{% if need %}<span class="index-count" title="{{ need }} need attention">{{ need }}</span>{% endif %}{% endwith %}</a>{% endfor %}{% if not show %}<a href="#sec-areas" data-sec="sec-areas">Common areas</a>{% if inbox %}<a href="#sec-inbox" data-sec="sec-inbox">Association inbox</a>{% endif %}{% endif %}
       </nav>
     </aside>
 
@@ -100,6 +100,8 @@
     {% if booking_rules_on %}<p><a href="{% url 'reservation_settings' %}">{% icon "map" %} Edit the areas and their booking rules</a></p>{% endif %}
     {% if can_edit %}<details class="panel"><summary>Add a common area</summary><div class="panel-body"><form method="post" action="{% url 'common_area_save' %}" class="form-grid">{% csrf_token %}{{ area_form }}<div class="form-actions"><button type="submit">Add</button></div></form></div></details>{% endif %}
   </details>{% endif %}
+
+  {% if not show and inbox %}{% include "comms/inbox/_settings_section.html" %}{% endif %}
 
       <p class="small muted pa-law-about" id="pa-law-about">{% icon "book" %}<span>A <strong>PA law fallback</strong> is the value the Pennsylvania Uniform Planned Community Act supplies where your documents are silent; it is used until you record your own. {{ pa_disclaimer }}</span></p>
     </div>

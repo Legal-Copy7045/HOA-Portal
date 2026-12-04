@@ -305,7 +305,8 @@ REGISTRY: dict[str, str] = {
     "core.security_level:propose_window": "Propose a confirm window above the security "
     "level's preset",
     "core.delayed:agree": "Agree to lowering the security level, a longer confirm window, "
-    "keeping fewer backups or a change of the board permissions",
+    "keeping fewer backups, a change of the board permissions, or saving an address "
+    "from the Inbox",
     # Board permissions (D170): proposing a change (agreeing is delayed.agree).
     "core.board_matrix:propose": "Propose a change of the board permissions",
     "core.rule_guard:propose": "Propose loosening a control threshold",

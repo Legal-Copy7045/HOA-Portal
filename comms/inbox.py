@@ -365,33 +365,41 @@ def purge_originals(months: int, actor, *, request=None):
     return inbox_receive.purge_originals(months, actor, request=request)
 
 
-# --- Part 3 (Inbox and history): stubs until that branch is merged ---------------------------
+# --- Part 3 (Inbox and history): the bodies live in comms/inbox_ui.py ------------------------
 
 
 def link_person(email: InboundEmail, person, actor, *, request=None) -> InboxAction:
-    """Link an email to a person (an address the portal did not know).
-    Built by part 3 (Inbox and history)."""
-    raise NotImplementedError("Part 3 (Inbox and history) builds link_person.")
+    """Link an email to a person (an address the portal did not know)."""
+    from comms import inbox_ui
+
+    return inbox_ui.link_person(email, person, actor, request=request)
 
 
 def propose_save_address(email: InboundEmail, person, actor, *, request=None) -> InboxAction:
     """Propose saving the sender's address as ``person``'s address; a second
-    board member approves (``inbox.save_address_approve``). Built by part 3."""
-    raise NotImplementedError("Part 3 (Inbox and history) builds propose_save_address.")
+    board member approves (``inbox.save_address_approve``)."""
+    from comms import inbox_ui
+
+    return inbox_ui.propose_save_address(email, person, actor, request=request)
 
 
 def decide_save_address(proposal: InboxAction, actor, *, approve: bool, request=None):
-    """Approve or refuse a proposed address (never the proposer). Part 3."""
-    raise NotImplementedError("Part 3 (Inbox and history) builds decide_save_address.")
+    """Approve or refuse a proposed address (never the proposer)."""
+    from comms import inbox_ui
+
+    return inbox_ui.decide_save_address(proposal, actor, approve=approve, request=request)
 
 
 def new_item_prefill(email: InboundEmail, kind: str, actor) -> dict:
     """The form values to open "Make it a new item" with; nothing is saved
-    until a person presses Save. Built by part 3."""
-    raise NotImplementedError("Part 3 (Inbox and history) builds new_item_prefill.")
+    until a person presses Save."""
+    from comms import inbox_ui
+
+    return inbox_ui.new_item_prefill(email, kind, actor)
 
 
 def communication_for(person, user) -> list:
-    """Everything to and from ``person``, newest first (the Communication
-    tab). Built by part 3."""
-    raise NotImplementedError("Part 3 (Inbox and history) builds communication_for.")
+    """Everything to and from ``person``, newest first (the Communication tab)."""
+    from comms import inbox_ui
+
+    return inbox_ui.communication_for(person, user)

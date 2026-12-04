@@ -407,6 +407,14 @@ SECTION_HUBS = {
                 True,
             ),
             (
+                "Inbox",
+                "inbox",
+                "inbox",
+                "inbox.view",
+                "Email to the association that waits to be sorted.",
+                True,
+            ),
+            (
                 "ARC review queue",
                 "arc_list",
                 "pencil",
@@ -708,6 +716,9 @@ SECTIONS = [
             # tabs, Questions and problems (owner requests) and Records
             # requests (SUBPAGES), one count for both.
             ("Owner questions and problems", "requests", "mail", "request.manage"),
+            # The association inbox (0.70.0, feature "inbox"): email that did
+            # not land on a thread; ARC reviewers see the ARC tab only.
+            ("Inbox", "inbox", "inbox", "inbox.view"),
             ("ARC review queue", "arc_list", "pencil", "arc.view_all"),
             ("Violations", "violations", "flag", "violation.view_all"),
             ("Tasks and deadlines", "tasks", "list", "task.manage"),

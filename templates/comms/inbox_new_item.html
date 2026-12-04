@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Make it a new item · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'inbox' %}">Inbox</a> / <a href="{% url 'inbox_email' email.pk %}">Email</a> / New item</div>
+  <div class="page-head"><div><h1>Make it a new item</h1><p class="subtitle">Filled in from the email. Check it and press Save: nothing is saved until then. It is made in the name of the person who wrote.{% if kind == "arc" %} The review clock starts only when a board member or ARC reviewer marks it received complete.{% endif %}</p></div></div>
+  <nav class="subnav" aria-label="Kind of item">{% for k, label in kinds %}<a href="?kind={{ k }}"{% if k == kind %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  <section class="card"><form method="post" class="form-grid" data-testid="new-item-form">{% csrf_token %}<input type="hidden" name="kind" value="{{ kind }}">
+    <div class="field"><label for="ni-person">For</label><select id="ni-person" name="person" required><option value="">Choose the person</option>{% for p in people %}<option value="{{ p.pk }}"{% if p.pk|stringformat:"s" == values.person|stringformat:"s" %} selected{% endif %}>{{ p.display_name }}</option>{% endfor %}</select></div>
+    {% if kind != "records" %}<div class="field"><label for="ni-lot">Home</label><select id="ni-lot" name="lot" required><option value="">Choose the home</option>{% for l in lots %}<option value="{{ l.pk }}"{% if l.pk|stringformat:"s" == values.lot|stringformat:"s" %} selected{% endif %}>{{ l.label }}</option>{% endfor %}</select></div>{% endif %}
+    {% if kind == "request" %}<div class="field"><label for="ni-type">Kind of request</label><select id="ni-type" name="request_type">{% for v, label in request_types %}<option value="{{ v }}"{% if v == values.request_type %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>{% endif %}
+    {% if kind == "arc" %}<div class="field"><label for="ni-title">Project</label><input id="ni-title" name="title" value="{{ values.title }}" maxlength="200" required></div>
+    {% elif kind != "records" %}<div class="field"><label for="ni-subject">Subject</label><input id="ni-subject" name="subject" value="{{ values.subject }}" maxlength="200" required></div>{% endif %}
+    <div class="field"><label for="ni-description">Description</label><textarea id="ni-description" name="description" rows="10" required>{{ values.description }}</textarea></div>
+    {% if files and kind != "records" %}<p class="small">The email's files come along once they have passed the safety scan: {% for f in files %}{{ f.original_filename }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+    <div class="form-actions"><button type="submit">Save</button><a class="btn secondary" href="{% url 'inbox_email' email.pk %}">Cancel</a></div>
+  </form></section>
+{% endblock %}

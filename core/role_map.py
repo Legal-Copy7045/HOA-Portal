@@ -643,6 +643,9 @@ FRESH_MFA_ACTIONS = {
     "login.lift": "lifting a suspension",
     "login.remove_propose": "proposing to remove a login",
     "login.remove_approve": "approving the removal of a login",
+    # The association inbox (0.70.0 part 3): a second board member agreeing
+    # to save an emailed address for a person (core.delayed, agree_needs_fresh).
+    "inbox.save_address_approve": "approving a saved email address for a person from the Inbox",
 }
 # Self-service steps that ask too (D164, no policy action of their own).
 FRESH_MFA_SELF = (

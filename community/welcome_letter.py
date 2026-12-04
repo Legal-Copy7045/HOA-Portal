@@ -34,6 +34,7 @@ PLACEHOLDERS = {
     "term": "What the monthly charge is called (e.g. assessment)",
     "contact": "The contact line from Letters and certificates",
     "documents": "The governing documents in the library, by title",
+    "email_topics": "The association's topic email addresses (e.g. arc@...), when the inbox is on",
 }
 
 # The default wording (owner 2026-12-01): short, warm, a welcome to the
@@ -165,7 +166,20 @@ def values(person=None, lot=None) -> dict[str, str]:
         "term": charge_term().variants()["term"],
         "contact": (profile.letter_contact or profile.signin_help_contact or "the board").strip(),
         "documents": _documents(),
+        "email_topics": email_topics_line(),
     }
+
+
+def email_topics_line() -> str:
+    """The topic addresses owners may write to (0.70.0, when the association
+    inbox is on and has any), as one sentence; "" otherwise."""
+    from comms.inbox_ui import published_topics
+
+    topics = published_topics()
+    if not topics:
+        return ""
+    parts = [f"{address} ({what.lower()})" for address, what in topics]
+    return "You can also email the association by topic: " + "; ".join(parts) + "."
 
 
 def pdf_portal_address() -> str:
@@ -180,6 +194,10 @@ def rendered(person=None, lot=None) -> tuple[str, list[str]]:
     subject, body, _row = current()
     vals = values(person, lot)
     paras = [fill(p.strip(), vals) for p in body.split("\n\n") if p.strip()]
+    paras = [p for p in paras if p]
+    if vals["email_topics"] and "{email_topics}" not in body:
+        # 0.70.0: owners are told the topic addresses (after the body).
+        paras.append(vals["email_topics"])
     return fill(subject, vals), paras
 
 

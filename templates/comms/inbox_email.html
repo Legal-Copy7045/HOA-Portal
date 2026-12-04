@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Email · Inbox · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'inbox' %}">Inbox</a> / Email</div>
+  <div class="page-head"><div><h1>{{ email.subject|default:"(no subject)" }}</h1>
+    <div class="meta"><span>{% icon "mail" %}{{ email.sender_name|default:"" }} &lt;{{ email.sender_address }}&gt;</span><span>{{ email.received_at|date:"M j, Y g:i A" }}</span>
+      {% if email.auth == "checked" %}<span class="status tone-success">Email checked</span>{% else %}<span class="status tone-warning" data-testid="not-checked">Not checked: the mail server could not confirm the sender</span>{% endif %}
+      {% if email.to_address %}<span class="small muted">To {{ email.to_address }}</span>{% endif %}
+      {% if email.topic_kind %}<span class="status tone-neutral">{{ email.get_topic_kind_display }}</span>{% endif %}
+      <span class="status tone-neutral" data-testid="email-state">{% if state == "inbox" %}Waiting in the Inbox{% elif state == "filed" %}Filed{% elif state == "on_thread" %}Part of an item{% endif %}</span></div></div></div>
+  {% if email.hold %}<p class="small" data-testid="hold">Why it waits: {{ email.get_hold_display }}.</p>{% endif %}
+  {% if people %}<p class="small" data-testid="email-people">From: {% for p in people %}{% if p.pk %}<a href="{% url 'person_communication' p.pk %}">{{ p.display_name }}</a>{% endif %}{% if not forloop.last %} or {% endif %}{% endfor %}{% if people|length > 1 %} (they share this address: pick one when you act){% endif %}</p>{% endif %}
+  <section class="card" data-testid="email-text"><h2>The email</h2>
+    {% if email.encrypted %}<p>Encrypted: open in your mail program.</p>{% elif email.attachments_only and not email.text %}<p class="muted">(attachments only)</p>{% else %}<div class="prose">{{ email.text|linebreaksbr }}</div>{% endif %}
+    <p class="small muted">Shown as plain text: formatting, pictures from the web and clickable links are removed.</p>
+    {% if files %}<h3>Files</h3><ul class="list">{% for f in files %}<li><div class="grow">{{ f.original_filename }}</div>{% if f.quarantined %}<span class="status tone-danger">Blocked: failed the safety scan</span>{% elif f.released %}<a class="btn small secondary" href="{% url 'inbox_attachment' email.pk f.pk %}">Download</a>{% else %}<span class="status tone-neutral">Waiting for the safety scan</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  </section>
+  {% if pending %}<section class="card"><h2>Waiting for a second board member</h2><ul class="list">{% for p in pending %}<li><div class="grow">Save this address for {{ p.person.display_name }} (proposed by {{ p.by }})</div>{% if p.may_decide %}<form method="post" action="{% url 'inbox_address_decide' p.proposal.pk 'approve' %}" class="inline">{% csrf_token %}<button type="submit" class="small">Approve</button></form><form method="post" action="{% url 'inbox_address_decide' p.proposal.pk 'refuse' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Refuse</button></form>{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+  {% if may_act and state != "junk_deleted" %}
+  <section class="card" id="actions" data-testid="inbox-actions"><h2>Sort it</h2>
+    <details class="panel"><summary>Add to an item</summary><div class="panel-body">
+      <form method="post" action="{% url 'inbox_add' email.pk %}" class="form-grid">{% csrf_token %}
+        <div class="field"><label for="add-kind">Kind of item</label><select id="add-kind" name="kind">{% for k, label in add_kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="add-id">Its number</label><input type="number" min="1" id="add-id" name="subject_id" required></div>
+        {% if people|length > 1 %}<div class="field"><label for="add-person">Written by</label><select id="add-person" name="person">{% for p in people %}<option value="{{ p.pk }}">{{ p.display_name }}</option>{% endfor %}</select></div>{% endif %}
+        {% if email.auth == "not_checked" %}<div class="field"><label><input type="checkbox" name="confirmed" value="1"> The mail server could not confirm the sender: add it anyway (shown as "Sender not confirmed by the mail server")</label></div>{% endif %}
+        <div class="form-actions"><button type="submit">Add to the item</button></div></form></div></details>
+    {% if new_kinds %}<details class="panel"><summary>Make it a new item</summary><div class="panel-body"><p class="small">The form opens filled in from the email. Nothing is saved until you press Save.</p>
+      <ul class="list">{% for k, label in new_kinds %}<li><a href="{% url 'inbox_new_item' email.pk %}?kind={{ k }}"{% if k == default_kind %} class="title"{% endif %}>{{ label }}</a></li>{% endfor %}</ul></div></details>{% endif %}
+    <details class="panel"><summary>Link to a person</summary><div class="panel-body">
+      <form method="post" action="{% url 'inbox_link' email.pk %}" class="form-grid">{% csrf_token %}
+        <div class="field"><label for="link-person">Person</label><select id="link-person" name="person" required>{% for p in all_people %}<option value="{{ p.pk }}">{{ p.display_name }}</option>{% endfor %}</select></div>
+        {% if may_propose %}<div class="field"><label><input type="checkbox" name="save_address" value="1"> Also save this address as theirs (a second board member approves: a saved address lets future emails land on threads)</label></div>{% endif %}
+        <div class="form-actions"><button type="submit">Link</button></div></form></div></details>
+    {% if state == "inbox" %}<form method="post" action="{% url 'inbox_file' email.pk %}" class="inline">{% csrf_token %}<button type="submit" class="secondary">File it</button></form>{% endif %}
+    {% if may_junk %}<details class="panel" data-testid="inbox-block"><summary>Block sender</summary><div class="panel-body">
+      <form method="post" action="{% url 'inbox_block' email.pk %}" class="form-grid" data-confirm="Block this sender? Their mail stays in the mailbox and is not shown here again. Unblock it in Community settings.">{% csrf_token %}
+        <div class="field"><label><input type="radio" name="scope" value="address" checked> This address only</label><label><input type="radio" name="scope" value="domain"> The whole domain</label></div>
+        <div class="form-actions"><button type="submit" class="danger">Block</button></div></form></div></details>{% endif %}
+    {% if deletable %}<form method="post" action="{% url 'inbox_delete' email.pk %}" class="inline" data-confirm="Delete this email? It is removed from the portal and moved to the mailbox's Trash.">{% csrf_token %}<button type="submit" class="danger" data-testid="inbox-delete">Delete</button></form>{% endif %}
+  </section>{% endif %}
+  {% if history %}<section class="card"><h2>What was done</h2><ul class="list">{% for h in history %}<li><div class="grow">{{ h.what }}{% if h.person %}: {{ h.person.display_name }}{% endif %}{% if h.url %} · <a href="{{ h.url }}">Open the item</a>{% endif %}</div><div class="small muted">{{ h.who }} · {{ h.at|short_date }}</div></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

@@ -1146,4 +1146,19 @@
 - key: association inbox junk to Trash
   check: "Deleting junk in Other email moves the message from Portal imported to the mailbox's Trash within 2 minutes; blocking a sender leaves their next message in the mailbox, not imported."
   steps: "Send a fictional newsletter to board@; delete it in the Inbox; check Trash in the mail program; block the sender and send again."
+- key: inbox sorting with a real test mailbox
+  check: "On the test site with a real test mailbox and fictional senders: an email to arc@ waits in the arc@ tab; Make it a new item opens the ARC form filled in; Save makes a submitted request whose clock starts only when a board member marks it received complete."
+  steps: "Send from a fictional sender to arc@; open Inbox, arc@ tab; Make it a new item; Save; check the request has no review date until Complete: start review."
+  last: "not done yet (0.70.0)"
+- key: inbox other email block and delete
+  check: "Mail to a typo address (acr@) lands in Other email; Block sender (domain) stops the next one from showing; Delete moves it to the mailbox's Trash; a known owner's address cannot be blocked."
+  steps: "Send two emails from a fictional junk domain; block the domain on one; send again; check the mailbox's Trash after Delete; try to block a test owner's address."
+  last: "not done yet (0.70.0)"
+- key: inbox saved address and purge with two board members
+  check: "Link an unknown address to a person with Also save; a second board member approves with a passkey; the next reply from that address lands on its thread. At High, a purge waits for a second board member."
+  steps: "Two board logins on two devices; Inbox, Link to a person, Also save; approve from Decisions waiting; Community settings, Association inbox, Purge."
+  last: "not done yet (0.70.0)"
+- key: inbox phone layout
+  check: "The Inbox tabs, an email's actions and the Make it a new item form read and work at phone width with no sideways scroll."
+  steps: "Open Inbox on a phone; switch tabs; open an email; open each action."
   last: "not done yet (0.70.0)"

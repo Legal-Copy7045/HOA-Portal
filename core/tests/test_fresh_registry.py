@@ -117,6 +117,8 @@ FRESH_ACTIONS = {
     # The association inbox (0.70.0, owner 2026-12-03): purging stored originals.
     "inbox.purge",
     "inbox.purge_approve",
+    # Saving an address from the Inbox: core.delayed agreement (agree_needs_fresh).
+    "inbox.save_address_approve",
 }
 
 

@@ -503,7 +503,26 @@ FEATURES: list[Feature] = [
         "the Inbox for the board and the manager to sort. An email can only add words to a "
         "conversation; it never approves, votes, pays or changes anyone's details (needs the "
         "inbox's login on Keys and connections).",
-        {"thread_email_confirm"},
+        {
+            "thread_email_confirm",
+            "inbox",
+            "inbox_email",
+            "inbox_add",
+            "inbox_new_item",
+            "inbox_link",
+            "inbox_file",
+            "inbox_block",
+            "inbox_delete",
+            "inbox_attachment",
+            "inbox_address_decide",
+            "inbox_settings_save",
+            "inbox_topic_add",
+            "inbox_topic_toggle",
+            "inbox_unblock",
+            "inbox_purge",
+            "inbox_purge_decide",
+            "person_communication",
+        },
         default=False,
     ),
     # Roll-out (0.55): printed invitation letters with a one-time sign-up code

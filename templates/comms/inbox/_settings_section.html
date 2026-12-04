@@ -1,0 +1,37 @@
+{% load portal %}
+{# The association inbox's settings (0.70.0 part 3): the topic addresses, the block list (unblock), the management company name, keeping originals and the purge. Board edits (inbox.configure); the manager and the auditor read. #}
+<details class="card collapsible" id="sec-inbox" data-rule-other data-testid="inbox-settings"><summary><h2>Association inbox</h2></summary>
+  <h3>Name owners see on board replies</h3>
+  <p class="small">The management company's name when one is set, otherwise "The board". The same name everywhere: on the portal and in email.</p>
+  <h3>Keeping full original emails</h3>
+  <p class="small">The full original of each email is kept, unshown, for this long. What the portal shows (the text, the files and every action) is never removed.</p>
+  {% if inbox.may_configure %}<form method="post" action="{% url 'inbox_settings_save' %}" class="form-grid">{% csrf_token %}
+    <div class="field"><label for="inbox-company">Management company name</label><input id="inbox-company" name="company" value="{{ inbox.company }}" maxlength="120" aria-describedby="inbox-company-help"><p class="help" id="inbox-company-help">Blank: owners see "The board".</p></div>
+    <div class="field"><label for="inbox-keep">Keep full original emails for (months)</label><input type="number" id="inbox-keep" name="keep_months" min="{{ inbox.keep_min }}" max="{{ inbox.keep_max }}" value="{{ inbox.keep_months }}" required></div>
+    <div class="form-actions"><button type="submit">Save</button></div></form>
+  {% else %}<dl class="kv"><dt>Management company name</dt><dd>{{ inbox.company|default:"(none: owners see The board)" }}</dd><dt>Keep full original emails for</dt><dd>{{ inbox.keep_months }} months</dd></dl>{% endif %}
+
+  <h3>Topic addresses</h3>
+  <p class="small">Addresses the association publishes by topic. Mail to one waits in its own Inbox tab, tagged with its kind: a tag, never a decision. Owners see the list on the help page, in the welcome letter and in My requests.</p>
+  {% if inbox.topics %}<ul class="list" data-testid="inbox-topics">{% for t in inbox.topics %}<li><div class="grow"><div class="title">{{ t.local_part }}@{{ inbox.domain }}</div><div class="small muted">{{ t.label|default:t.get_kind_display }}{% if t.arc_reviewers_see %} · ARC reviewers see it{% endif %}{% if not t.active %} · off{% endif %}</div></div>
+    {% if inbox.may_configure %}<form method="post" action="{% url 'inbox_topic_toggle' t.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="active" value="{% if t.active %}0{% else %}1{% endif %}"><button type="submit" class="secondary small">{% if t.active %}Switch off{% else %}Switch on{% endif %}</button></form>{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">None yet.</p>{% endif %}
+  {% if inbox.may_configure %}<details class="panel"><summary>Add a topic address</summary><div class="panel-body"><form method="post" action="{% url 'inbox_topic_add' %}" class="form-grid">{% csrf_token %}
+    <div class="field"><label for="topic-local">Address (the part before the @)</label><input id="topic-local" name="local_part" maxlength="64" required placeholder="arc"></div>
+    <div class="field"><label for="topic-kind">Tagged as</label><select id="topic-kind" name="kind">{% for v, label in inbox.topic_kinds %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="topic-label">What owners read (optional)</label><input id="topic-label" name="label" maxlength="80"></div>
+    <div class="form-actions"><button type="submit">Add</button></div></form></div></details>{% endif %}
+
+  <h3>Blocked senders</h3>
+  <p class="small">Mail from these is never shown: it stays in the mailbox and is not imported. A known owner, contact or vendor can never be blocked.</p>
+  {% if inbox.blocks %}<ul class="list" data-testid="inbox-blocks">{% for b in inbox.blocks %}<li><div class="grow"><div class="title">{{ b.value }}</div><div class="small muted">{% if b.is_domain %}A whole domain · {% endif %}blocked {{ b.blocked_at|short_date }}</div></div>
+    {% if inbox.may_configure %}<form method="post" action="{% url 'inbox_unblock' b.pk %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Unblock</button></form>{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">Nobody is blocked.</p>{% endif %}
+
+  <h3>Purge stored originals</h3>
+  <p class="small">Removes the stored full originals older than the age you choose, now. It needs your passkey or app again, and at the High security level a second board member agrees first. The count and the date range are recorded. What the portal shows stays.</p>
+  {% for p in inbox.purge_pending %}<p class="small" data-testid="purge-pending">Waiting: purge originals older than {{ p.months }} months (proposed by {{ p.by }}).{% if p.may_decide %} <form method="post" action="{% url 'inbox_purge_decide' p.action.pk %}" class="inline" data-confirm="Approve this purge? It cannot be undone; what the portal shows stays.">{% csrf_token %}<button type="submit" class="small">Approve</button></form>{% endif %}</p>{% endfor %}
+  {% if inbox.may_purge %}<form method="post" action="{% url 'inbox_purge' %}" class="form-grid" data-confirm="Purge the stored originals older than this? This cannot be undone; what the portal shows stays.">{% csrf_token %}
+    <div class="field"><label for="purge-months">Purge originals older than (months)</label><input type="number" id="purge-months" name="months" min="{{ inbox.purge_min }}" max="{{ inbox.purge_max }}" required></div>
+    <div class="form-actions"><button type="submit" class="danger">Purge</button></div></form>{% endif %}
+</details>

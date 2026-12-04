@@ -195,6 +195,8 @@ def requests_list(request):
             "page": paginate(request, combined["rows"] if combined else qs),
             "combined": combined,
             "asked_count": asked,
+            # 0.70.0: "or email arc@..." on My requests (association inbox).
+            "email_topics": _email_topics() if mine or not staff else [],
             "show": show,
             "staff": staff and not mine,
             "is_staff": staff,
@@ -347,3 +349,9 @@ def request_work_order(request, pk):
         return redirect("request_detail", pk=req.pk)
     messages.success(request, f"Work order #{wo.pk} created.")
     return redirect("request_detail", pk=req.pk)
+
+
+def _email_topics() -> list:
+    from comms.inbox_ui import published_topics
+
+    return published_topics()
