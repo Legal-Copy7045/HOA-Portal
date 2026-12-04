@@ -18,10 +18,11 @@ def poll_open_checkouts(timestamp: int) -> int:
     still processing (owner, 2026-11-30: owners see a failure within the
     quarter hour Stripe reports it, not the next day)."""
     from payments.autopay import poll_setups
+    from payments.saved_bank import poll as poll_saved_bank
     from payments.sync import poll_open_checkouts as run
     from payments.sync import poll_processing
 
-    count = run() + poll_processing()
+    count = run() + poll_processing() + poll_saved_bank()
     if _autopay_on():
         count += poll_setups()
     return count

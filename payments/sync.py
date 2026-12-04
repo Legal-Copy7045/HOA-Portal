@@ -239,10 +239,14 @@ def _returned(payment: StripePayment) -> None:
             target=payment.checkout,
             metadata={"lot_id": payment.lot_id, "checkout_id": payment.checkout_id},
         )
-        # The payer is told once, with the "returned" mark above (owner,
-        # 2026-11-30); automatic payments tell theirs (autopay._failed).
+        from payments import saved_bank
         from payments.bank_status import email_returned
 
+        # D-SAVED-BANK: a returned payment that used or saved a bank makes
+        # that saved bank unusable (the email below says so).
+        saved_bank.debit_failed(payment.checkout, "returned")
+        # The payer is told once, with the "returned" mark above (owner,
+        # 2026-11-30); automatic payments tell theirs (autopay._failed).
         email_returned(payment, reversed_=done)
 
 

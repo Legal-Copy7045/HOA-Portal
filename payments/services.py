@@ -434,8 +434,10 @@ def record_refund(alert, *, actor, request=None):
 
 def ownership_changed(lot_id: int) -> int:
     """For ledger.services.account_periods_change: a sale or ended ownership
-    cancels automatic payments of every account of the lot that is now
-    closed (the new owners never inherit them)."""
+    cancels automatic payments and ends the saved bank of every account of
+    the lot that is now closed (the new owners never inherit them)."""
     from payments.autopay import ownership_changed as cancel_closed
+    from payments.saved_bank import ownership_changed as end_saved_banks
 
-    return cancel_closed(lot_id)
+    # D-SAVED-BANK: saved banks of closed accounts end too (detached).
+    return cancel_closed(lot_id) + end_saved_banks(lot_id)

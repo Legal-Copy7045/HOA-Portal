@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Pay from your saved bank · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'my_account' %}">My account</a> / Pay from your saved bank</div>
+  <div class="page-head"><div><h1>Pay {{ quote.base_cents|cents }} from {{ bank_label }}</h1><p class="subtitle">{{ lot.label }}. No fee. Nothing is taken until you confirm.</p></div></div>
+  {% if test_mode %}{% include "payments/_test_banner.html" %}{% endif %}
+  <section class="card" data-testid="saved-bank-confirm">
+    {% if unticked %}<div class="alert danger" role="alert">{% icon "alert" %}<div>Check the box to authorize the payment.</div></div>{% endif %}
+    <form method="post" action="{% url 'pay_saved_bank' lot.pk %}">{% csrf_token %}
+      {% for cid in quote.charge_ids %}<input type="hidden" name="charge" value="{{ cid }}">{% endfor %}
+      {% if amount %}<input type="hidden" name="amount" value="{{ amount }}">{% endif %}
+      <input type="hidden" name="confirm" value="1">
+      <p data-testid="saved-bank-authorization">{{ authorization }}</p>
+      <div class="field"><input type="checkbox" name="authorize" value="1" id="saved-bank-authorize" required> <label for="saved-bank-authorize">I authorize this payment</label></div>
+      <div class="form-actions"><button type="submit">{% icon "wallet" %} Pay {{ quote.base_cents|cents }} now</button> <a class="btn secondary" href="{{ back_url }}">Cancel</a></div>
+    </form>
+    <p class="small muted">Bank payments take a few business days to clear. If it doesn't go through, you are emailed, nothing is retried, and the saved bank can no longer be used.</p>
+  </section>
+{% endblock %}

@@ -306,6 +306,8 @@ FEATURES: list[Feature] = [
             "pay_start",
             "pay_online",
             "pay_checkout",
+            "pay_saved_bank",
+            "saved_bank_remove",
             "pay_return",
             "payment_receipt",
             "online_payments",

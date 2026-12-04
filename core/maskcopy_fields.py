@@ -874,6 +874,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "session_id": REF,
         "payment_intent_id": REF,
         "state": K,
+        "customer_id": REF,
     },
     "payments.StripePayment": {
         "payment_intent_id": REF,
@@ -934,6 +935,16 @@ FIELDS: dict[str, dict[str, str]] = {
         "last4": LAST4,
         "mandate_id": REF,
         "schedule": K,
+        "code": K,
+    },
+    # D-SAVED-BANK: as the automatic-payment method on AutopayEvent.
+    "payments.SavedBankEvent": {
+        "kind": K,
+        "customer_id": REF,
+        "payment_method_id": REF,
+        "bank_name": CLEAR,
+        "last4": LAST4,
+        "mandate_id": REF,
         "code": K,
     },
     "payments.AutopayReview": {
