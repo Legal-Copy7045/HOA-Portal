@@ -223,3 +223,24 @@ def seal_pro_token(task_id: int) -> bool:
     from core import host_tasks
 
     return host_tasks.seal_pro_token(task_id)
+
+
+@app.task(queue="default", retry=0)
+def background_run(run_id: int) -> str:
+    """One button press whose work runs here while the page shows its
+    progress (core/background.py). No retry: a failure is shown in plain
+    words and the person presses again; a worker restart is picked up by
+    background_resume."""
+    from core import background
+
+    return background.execute(run_id)
+
+
+@app.periodic(cron="*/5 * * * *")
+@app.task(queue="maintenance", queueing_lock="background_resume")
+def background_resume(timestamp: int) -> int:
+    """Runs a worker restart left waiting or half done are queued again
+    (or ended with a plain message), so no page shows "working" forever."""
+    from core import background
+
+    return background.resume_stalled()

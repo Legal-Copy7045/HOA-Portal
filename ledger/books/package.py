@@ -765,13 +765,49 @@ def handover_paragraphs(fiscal_year: int | None = None) -> list[tuple[str, str]]
 # --- Building ------------------------------------------------------------------------------------
 
 
+BUILD_RUN = "ledger.year_end_package"
+
+
+def queue_build(fiscal_year: int, *, actor, press: str, page: str = ""):
+    """Ask the worker to build the package (owner 2026-12-04: every file of
+    the year is read and zipped, never inside the page). One build at a time
+    per year; the form's token makes a double press or reload find the same
+    run. ``(run, created)``."""
+    from core import background
+
+    require(actor, "books.package")
+    start, _end = periods.year_bounds(fiscal_year)
+    if start > timezone.localdate():
+        raise PackageError("That fiscal year has not started.")
+    running = background.active(BUILD_RUN, f"{fiscal_year}:")
+    if running is not None:
+        return running, False
+    return background.start(
+        BUILD_RUN,
+        actor=actor,
+        key=f"{fiscal_year}:{press}",
+        params={"fiscal_year": fiscal_year},
+        page=page,
+    )
+
+
+def build_run(fiscal_year: int):
+    from core import background
+
+    return background.latest(BUILD_RUN, f"{fiscal_year}:")
+
+
 @internal("books: build")
-def build(fiscal_year: int, *, actor, automatic: bool = False, request=None) -> YearEndPackage:
+def build(
+    fiscal_year: int, *, actor, automatic: bool = False, request=None, progress=None
+) -> YearEndPackage:
     if actor is not SYSTEM:
         require(actor, "books.package")
     start, end = periods.year_bounds(fiscal_year)
     if start > timezone.localdate():
         raise PackageError("That fiscal year has not started.")
+    step = progress or (lambda **kw: None)
+    step(done=0, total=5, step="Making the financial statements…")
     closed = periods.is_closed_period(periods.year_key(fiscal_year), PeriodKind.YEAR)
     who = _Who()
     period = statements.period_for(year=fiscal_year)
@@ -814,11 +850,13 @@ def build(fiscal_year: int, *, actor, automatic: bool = False, request=None) -> 
             ["Note", t["note"]],
         ],
     )
+    step(done=1, total=5, step="Writing the journal, bank lines and reconciliations…")
     files.update(_journal_files(start, end, official))
     files.update(_reconciliation_files(fiscal_year, who))
     files["bank/bank-lines.csv"] = _bank_lines(start, end, who)
     files["owners/owner-subledger.csv"] = _owner_subledger(start, end)
     files.update(_disbursement_files(start, end, who))
+    step(done=2, total=5, step="Reading the year's invoice files…")
     invoice_files, docs, skipped = _invoice_files(start, end, who)
     files.update(invoice_files)
     files["approvals/approval-trail.csv"] = _approval_trail(start, end, who)
@@ -831,6 +869,7 @@ def build(fiscal_year: int, *, actor, automatic: bool = False, request=None) -> 
     for name, data in docs:
         files[name] = data
     files["README.txt"] = _readme(fiscal_year, closed, official).encode()
+    step(done=3, total=5, step="Packing and signing the files…")
     built_at = timezone.now()
     manifest = {
         "format": FORMAT,
@@ -859,6 +898,7 @@ def build(fiscal_year: int, *, actor, automatic: bool = False, request=None) -> 
             compress_type=zipfile.ZIP_DEFLATED,
         )
     data = buf.getvalue()
+    step(done=4, total=5, step="Saving the package…")
     stored = default_storage.save(f"books/packages/{_random_key()}", ContentFile(data))
     pkg = YearEndPackage.objects.create(
         fiscal_year=fiscal_year,

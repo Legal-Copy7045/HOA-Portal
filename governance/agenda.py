@@ -1241,8 +1241,9 @@ def schedule_with_items(
     waiting items on it, in one go (owner 2026-11-30). The meeting is made by
     ``governance.services.create_meeting`` (calendar, audit) and each item put
     on it by ``send``; all or nothing. With ``send_notice`` the owners'
-    notice goes out once everything is saved (``services.send_notice``).
-    Returns (meeting, items, notice result or None)."""
+    notice is queued on the worker once everything is saved
+    (``services.queue_notice``). Returns (meeting, items, the notice's
+    background run or None)."""
     from governance import services as gov
 
     require(actor, "agenda.send")
@@ -1271,7 +1272,13 @@ def schedule_with_items(
             send(item, path=DecisionPath.MEETING, meeting=meeting, actor=actor, request=request)
     notice = None
     if send_notice and kind == MeetingKind.BOARD:
-        notice = gov.send_notice(meeting, actor=actor, request=request)
+        # The owners' emails go out on the worker (owner 2026-12-04); the
+        # meeting page shows the progress.
+        from django.urls import reverse
+
+        notice, _ = gov.queue_notice(
+            meeting, actor=actor, page=reverse("meeting_detail", args=[meeting.pk])
+        )
     return meeting, items, notice
 
 

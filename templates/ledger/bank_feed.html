@@ -19,7 +19,7 @@
       </section>
 
       {% if can_import %}<section class="card" id="import-statement"><h2>Import a statement</h2>
-        {% if accounts %}<form method="post" action="{% url 'bank_import' %}" enctype="multipart/form-data">{% csrf_token %}
+        {% if accounts %}<form method="post" action="{% url 'bank_import' %}" enctype="multipart/form-data" data-busy="Uploading…">{% csrf_token %}
           <div class="field"><label for="ia">Account <span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><select id="ia" name="account" required>{% for a in accounts %}<option value="{{ a.pk }}">{{ a.label }}</option>{% endfor %}</select></div>
           <div class="field"><label for="if">Statement file (CSV, Excel .xlsx, OFX, QFX{% if ai_ready %} or PDF{% endif %}) <span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><input id="if" type="file" name="file" accept=".csv,.xlsx,.ofx,.qfx{% if ai_ready %},.pdf{% endif %}" required></div>
           <div class="inline-form"><div><label for="ips">Statement period from</label><input id="ips" type="date" name="period_start"></div><div><label for="ipe">to</label><input id="ipe" type="date" name="period_end"></div></div>

@@ -1193,3 +1193,7 @@
   check: "On a phone, My account's How to pay leads with paying online and autopay; the check line is small and last, and absent when checks are not accepted."
   steps: "Sign in as an owner on a phone; open My account with accept checks Yes and No."
   last: ""
+- key: background work shows its progress and survives a restart
+  check: "Send a meeting notice, a budget notice, the opening statements and a special assessment notice, build a year-end package, import a PDF bank statement and draft the president's letter with AI: each button turns to 'Sending…' (or Building…/Writing…/Uploading…) at once, the page comes back within a second with a panel that counts up ('Sending to owner 12 of 44') or says 'Waiting for Gemini…', updates by itself, and ends with Finished and the result (or a plain reason). Pressing twice or reloading makes no second run. Restarting the worker container part way through a notice finishes it within about 15 minutes after the worker is back, with nobody emailed twice (check the test mailbox)."
+  steps: "POC or local demo with fictional data and the test mailbox; as a board member; for the restart: docker compose restart worker while a notice is sending, then watch the panel."
+  last: "not done yet"

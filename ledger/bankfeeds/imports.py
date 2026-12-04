@@ -737,6 +737,11 @@ def start(
         # Scanner unavailable (the rescan is queued): read it once it is clean
         # (``read_when_scanned``), never before (EXP-002).
         return StatementImport.objects.get(pk=imp.pk)
+    if kind == ImportKind.PDF:
+        # Gemini can take two minutes: the worker reads it while the review
+        # page shows "Waiting for Gemini…" (owner 2026-12-04).
+        queue_read(imp, actor=actor)
+        return StatementImport.objects.get(pk=imp.pk)
     try:
         _read(imp, actor=actor)
     except BankFeedError:
@@ -764,8 +769,53 @@ def read_when_scanned(imp: StatementImport, *, actor) -> bool:
         return False  # nothing remembered: the person chooses the columns
     if not scan_clean(imp):
         return False
+    if imp.kind == ImportKind.PDF:
+        queue_read(imp, actor=actor)  # on the worker; the page shows its progress
+        return False
     _read(imp, actor=actor)
     return True
+
+
+READ_RUN = "ledger.bank_statement_read"
+
+
+def queue_read(imp: StatementImport, *, actor):
+    """Ask the worker to read a PDF statement with Gemini. One run per
+    import, so a reload or a second press finds the same one (a failed read
+    is tried again). ``(run, created)``."""
+    from django.urls import reverse
+
+    from core import background
+
+    require(actor, "bank_feed.import")
+    return background.start(
+        READ_RUN,
+        actor=actor,
+        key=str(imp.pk),
+        params={"import_id": imp.pk},
+        page=reverse("bank_import_review", args=[imp.pk]),
+    )
+
+
+def read_run(imp: StatementImport):
+    from core import background
+
+    return background.latest(READ_RUN, str(imp.pk)) if imp.kind == ImportKind.PDF else None
+
+
+def read_on_worker(imp: StatementImport, *, actor) -> str:
+    """The worker's read of a queued PDF statement. A statement that cannot
+    be read is discarded (as at upload) and the reason raised."""
+    require(actor, "bank_feed.import")
+    if imp.status != ImportStatus.MAPPING or imp.lines.exists():
+        return "The statement was already read."
+    try:
+        _read(imp, actor=actor)
+    except BankFeedError:
+        discard(imp, actor=actor)
+        raise
+    imp.refresh_from_db()
+    return f"Read {imp.lines.count()} line(s) from the statement: check them and import."
 
 
 def _read(imp: StatementImport, *, actor) -> None:

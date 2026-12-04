@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from core import conflicts, policy
+from core import background, conflicts, policy
 from core.dashboard import proxy_meetings
 from core.workflow_views import transition_view
 from documents.models import Document
@@ -277,6 +277,7 @@ def render_meeting(
     )
     workspace = meeting_workspace.wanted(request)
     extra = _workspace_context(request, meeting, approval, step, packet) if workspace else {}
+    notice_run = services.notice_run(meeting) if can_manage else None
     return render(
         request,
         "governance/meeting_detail.html",
@@ -287,6 +288,8 @@ def render_meeting(
             "workspace_link": not workspace and meeting_workspace.has_tools(user),
             "m": meeting,
             "can_manage": can_manage,
+            "notice_run": background.shown(notice_run),
+            "notice_run_busy": bool(notice_run and not notice_run.finished),
             "minutes_choices": minutes_choices,
             "minutes_form": minutes_form
             or (MinutesUploadForm() if can_upload and not meeting.minutes_document_id else None),
@@ -431,34 +434,20 @@ def meeting_action(request, pk, action):
     policy.require(request.user, "meeting.manage")
     meeting = get_object_or_404(Meeting.objects.for_user(request.user), pk=pk)
     if action == "notice":
+        # The emails go out on the worker (owner 2026-12-04): the meeting page
+        # shows the progress panel; a double press finds the same run.
         deadline_id = _form_id(request.POST.get("deadline"))
-        result = _flash(
-            request,
-            lambda: services.send_notice(meeting, actor=request.user, request=request),
-            "Notice sent.",
-        )
-        if result:
-            if result["paper"]:
-                messages.warning(
-                    request,
-                    f"{len(result['paper'])} owner(s) have not consented "
-                    "to email notice and need a paper notice: use Prepare paper notices "
-                    "in the Notice panel.",
-                )
-            if result["short_days"]:
-                messages.warning(
-                    request,
-                    f"Notice is {result['short_days']} day(s) shorter "
-                    "than the governing rule requires.",
-                )
-            if deadline_id:
-                _flash(
-                    request,
-                    lambda: services.complete_notice_deadline(
-                        meeting, deadline_id, actor=request.user, request=request
-                    ),
-                    "The deadline is marked done on Tasks and deadlines.",
-                )
+        page = reverse("meeting_detail", args=[meeting.pk])
+        try:
+            _, created = services.queue_notice(
+                meeting, actor=request.user, deadline_id=deadline_id, page=page
+            )
+        except services.GovernanceError as exc:
+            messages.error(request, str(exc))
+        else:
+            if created:
+                messages.success(request, "The notice is being sent: progress is shown below.")
+        return redirect(f"{page}#notice-run")
     elif action in ("held", "cancelled"):
         _flash(
             request,

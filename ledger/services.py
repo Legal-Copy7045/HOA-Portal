@@ -2578,15 +2578,11 @@ def budget_summary(budget: Budget) -> dict:
     }
 
 
-def send_budget_notice(budget: Budget, *, stage: str, actor, request=None) -> dict:
-    """Email owners who consented to electronic notice; list those needing
-    paper. ``stage`` is "proposed" (before the meeting) or "adopted" (with the
-    monthly dues). Counsel should confirm the notice period for your Bylaws."""
+BUDGET_NOTICE_RUN = "ledger.budget_notice"
+
+
+def _check_budget_notice(budget: Budget, stage: str, actor) -> None:
     require(actor, "budget.manage")
-    from django.core.mail import send_mail
-
-    from community.services import owner_notice_recipients
-
     if stage == "proposed":
         if budget.status != BudgetStatus.DRAFT or not budget.lines.exists():
             raise LedgerError("Send the proposed budget while it is a draft with lines.")
@@ -2595,6 +2591,49 @@ def send_budget_notice(budget: Budget, *, stage: str, actor, request=None) -> di
             raise LedgerError("Adopt the budget first.")
     else:
         raise LedgerError("Unknown notice.")
+
+
+def queue_budget_notice(budget: Budget, *, stage: str, actor, press: str, page: str = ""):
+    """Ask the worker to send the budget notice (owner 2026-12-04: one email
+    per owner never runs inside the page). Same checks as
+    ``send_budget_notice``. ``press`` is the form's one-time key, so a
+    double press or reload finds the same run; while one notice of this
+    budget and stage is on its way, that run is returned. ``(run, created)``."""
+    from core import background
+
+    _check_budget_notice(budget, stage, actor)
+    prefix = f"{budget.pk}:{stage}:"
+    running = background.active(BUDGET_NOTICE_RUN, prefix)
+    if running is not None:
+        return running, False
+    return background.start(
+        BUDGET_NOTICE_RUN,
+        actor=actor,
+        key=prefix + press,
+        params={"budget_id": budget.pk, "stage": stage},
+        page=page,
+    )
+
+
+def budget_notice_run(budget: Budget):
+    from core import background
+
+    return background.latest(BUDGET_NOTICE_RUN, f"{budget.pk}:")
+
+
+def send_budget_notice(
+    budget: Budget, *, stage: str, actor, request=None, progress=None, skip: int = 0
+) -> dict:
+    """Email owners who consented to electronic notice; list those needing
+    paper. ``stage`` is "proposed" (before the meeting) or "adopted" (with the
+    monthly dues). Counsel should confirm the notice period for your Bylaws.
+    On the worker (``queue_budget_notice``) ``progress`` reports each address
+    and ``skip`` passes over those a run stopped part way already emailed."""
+    _check_budget_notice(budget, stage, actor)
+    from django.core.mail import send_mail
+
+    from community.services import owner_notice_recipients
+
     summary = budget_summary(budget)
     link = settings.PORTAL_BASE_URL + reverse("owner_budget")
     dues, cite, start = _budget_dues(budget)
@@ -2622,9 +2661,16 @@ def send_budget_notice(budget: Budget, *, stage: str, actor, request=None) -> di
     emails, paper = owner_notice_recipients()
     from core.email import NOTICE, mail_kind
 
+    total = len(emails)
     with mail_kind(NOTICE):  # official notices: a bounce asks for a paper copy (D74)
-        for address in emails:
+        for index, address in enumerate(emails):
+            if index < skip:  # emailed before a restart
+                continue
+            if progress:
+                progress(index, total, f"Emailing address {index + 1} of {total}")
             send_mail(subject, body, None, [address], fail_silently=True)
+    if progress:
+        progress(total, total)
     field = "proposed_notice_sent_at" if stage == "proposed" else "adopted_notice_sent_at"
     Budget.objects.filter(pk=budget.pk).update(**{field: timezone.now()})
     record_event(

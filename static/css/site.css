@@ -2171,3 +2171,4 @@ details.rm-area:not([open]) { padding-top: .3rem; padding-bottom: .3rem; margin-
 .owed-line { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin: 0 0 .75rem; padding: .5rem .8rem; border-left: 4px solid var(--warning, #b26a00); background: var(--surface-2, #fff7e6); border-radius: var(--radius-sm); font-weight: 600; }
 .owed-line .btn { min-height: 44px; }
 .auditor-start .auditor-links { margin: .75rem 0; }
+.background-run progress { width: 100%; max-width: 32rem; height: 12px; accent-color: var(--green-700); }

@@ -241,6 +241,21 @@ def gemini(settings, monkeypatch):
     fake.reading = _reading()
     monkeypatch.setattr(ai, "read_bank_statement", fake)
     fake.sent = sent
+    # A PDF is read on the worker (owner 2026-12-04): here the worker runs
+    # the queued read at once (test_pdf_read_is_queued_on_the_worker checks
+    # the queueing itself).
+    from core import background
+
+    real_queue = imports.queue_read
+
+    def queue_and_run(imp, *, actor):
+        run, created = real_queue(imp, actor=actor)
+        if created:
+            background.execute(run.pk)
+        return run, created
+
+    monkeypatch.setattr(imports, "queue_read", queue_and_run)
+    monkeypatch.setattr(background, "_defer", lambda pk: None)
     return fake
 
 
@@ -320,6 +335,68 @@ def test_preview_is_confirmed_by_a_person_through_the_page(client, w, gemini):
     lines = list(imp.lines.values_list("pk", flat=True))
     client.post(response["Location"], {"action": "commit", "line": lines})
     assert BankTransaction.objects.count() == 3
+
+
+def test_pdf_read_is_queued_on_the_worker(client, w, settings, monkeypatch):
+    """Gemini can take two minutes: the upload only queues the read; the
+    review page shows "Waiting for Gemini…" and polls; a reload or second
+    look does not queue a second read; a failed read is plain words."""
+    from unittest import mock
+
+    from core import ai, background
+    from core.models import BackgroundRun
+
+    settings.GEMINI_API_KEY = "TESTONLY-gemini"  # nosec B105 - fictional
+    sent = []
+    monkeypatch.setattr(ai, "read_bank_statement", lambda data: sent.append(data) or _reading())
+    client.force_login(w["manager"])
+    with mock.patch("core.background._defer"):
+        response = client.post(
+            reverse("bank_import"), {"account": w["conn"].pk, "file": _upload("nov.pdf", PDF)}
+        )
+        imp = StatementImport.objects.get()
+        page = client.get(response["Location"]).content.decode()
+        client.get(response["Location"])  # a reload
+    assert sent == [] and imp.status == "mapping"  # nothing read inside the request
+    run = BackgroundRun.objects.get(kind=imports.READ_RUN)
+    assert BackgroundRun.objects.count() == 1 and run.step == "Waiting for Gemini…"
+    assert "data-poll=" in page and "Waiting for the background worker" in page
+    assert "Which column is which" not in page
+    assert background.execute(run.pk) == "done"
+    assert sent == [PDF]
+    imp.refresh_from_db()
+    assert imp.status == "preview" and imp.lines.count() == 3
+    page = client.get(response["Location"]).content.decode()
+    assert "It balances" in page and "Finished" in page and "data-poll=" not in page
+    client.force_login(w["owner"])
+    assert client.get(reverse("background_status", args=[run.pk])).status_code == 404
+
+
+def test_a_failed_pdf_read_is_plain_and_sets_the_upload_aside(client, w, settings, monkeypatch):
+    from unittest import mock
+
+    from core import ai, background
+    from core.models import BackgroundRun
+
+    settings.GEMINI_API_KEY = "TESTONLY-gemini"  # nosec B105 - fictional
+
+    def broken(data):
+        raise ai.AIError("Gemini did not answer in time.")
+
+    monkeypatch.setattr(ai, "read_bank_statement", broken)
+    client.force_login(w["manager"])
+    with mock.patch("core.background._defer"):
+        response = client.post(
+            reverse("bank_import"), {"account": w["conn"].pk, "file": _upload("nov.pdf", PDF)}
+        )
+    run = BackgroundRun.objects.get()
+    assert background.execute(run.pk) == "failed"
+    run.refresh_from_db()
+    assert run.error.startswith("Gemini did not answer in time.")
+    assert "upload the statement again" in run.error
+    assert StatementImport.objects.get().status == "discarded"
+    page = client.get(response["Location"]).content.decode()
+    assert "Did not finish" in page
 
 
 # --- The same pipeline, evidence and access -------------------------------------------------

@@ -15,7 +15,7 @@ from community.home_picker import HomeField
 from community.models import Lot
 from community.rules import rule, rule_with_citation
 from community.terms import term_text
-from core import conflicts, features, policy
+from core import background, conflicts, features, policy
 from core.money import MoneyField, format_cents, parse_cents
 from core.workflow import WorkflowError
 from documents import attachments
@@ -1425,19 +1425,25 @@ def budget_detail(request, pk):
     if request.method == "POST":
         policy.require(request.user, "budget.draft")
         if request.POST.get("notice") in ("proposed", "adopted"):
+            # The emails go out on the worker (owner 2026-12-04); this page
+            # shows the progress. The form's token makes a double press or a
+            # reload find the same run.
             policy.require(request.user, "budget.manage")
-            result = _flash(
-                request,
-                lambda: services.send_budget_notice(
-                    budget, stage=request.POST["notice"], actor=request.user, request=request
-                ),
-                "Notice sent to owners who accepted email notice.",
-            )
-            if result and result["paper"]:
-                messages.warning(
-                    request, f"{len(result['paper'])} owner(s) need a paper copy of this notice."
+            page = reverse("budget_detail", args=[budget.pk])
+            try:
+                _, created = services.queue_budget_notice(
+                    budget,
+                    stage=request.POST["notice"],
+                    actor=request.user,
+                    press=background.token_from(request),
+                    page=page,
                 )
-            return redirect("budget_detail", pk=budget.pk)
+            except services.LedgerError as exc:
+                messages.error(request, str(exc))
+            else:
+                if created:
+                    messages.success(request, "The notice is being sent: progress is shown below.")
+            return redirect(f"{page}#notice-run")
         if request.POST.get("adopt"):
             # 0.48.0: the board adopts a budget through the board agenda (a
             # written consent, or the next meeting where the rule
@@ -1507,6 +1513,10 @@ def _budget_detail_context(request, budget, *, line_forms=None, form=None, resta
         "form": form or LineForm(),
         "form_open": form is not None,
         "can_manage": policy.can(request.user, "budget.manage"),
+        "run_key": background.form_token(),
+        "notice_run": background.shown(services.budget_notice_run(budget))
+        if policy.can(request.user, "budget.manage")
+        else None,
         **extra,
         "reserve": _reserve_suggestion(request),
         # Paper copies of a notice already emailed (D55).
