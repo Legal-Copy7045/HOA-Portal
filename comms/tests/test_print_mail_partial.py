@@ -141,3 +141,17 @@ def test_owners_cannot_print_the_letters_not_sent(w, client):  # noqa: F811
     client.force_login(w["owner_a"])
     reply = client.get(reverse("paper_mail_letters", args=[mailing.pk]) + "?skipped=1")
     assert reply.status_code in (403, 404)
+
+
+def test_a_statement_batch_sends_the_letter_and_the_statement(w):  # noqa: F811
+    """Owner 2026-12-04: through PostGrid only the covering letter arrived;
+    each home's piece is now the letter, then that home's statement."""
+    from comms.paper_statements import BODY
+
+    _lot, mailing = _everyone(w)
+    letter = next(x for x in papermail.letters(mailing) if x["lot"].street_address != STREET)
+    data, pages = papermail.one_letter_pdf(mailing, letter)
+    text = pdf_text(data)
+    assert BODY.split(".")[0] in text  # the covering letter
+    assert "Account activity" in text  # the statement itself
+    assert pages >= 2
