@@ -395,6 +395,9 @@ def sync_balance(now=None, days: int = 7) -> dict:
                 ).date(),
                 status="paid",
                 livemode=cfg.livemode,
+                created=datetime.datetime.fromtimestamp(int(po["created"]), tz=datetime.UTC)
+                if po.get("created")
+                else None,
             )
             for bt in items:
                 if bt.get("type") != "payout" and bt.get("id"):
@@ -519,8 +522,9 @@ def reconcile(now=None) -> StripeReconciliation | None:
     # Differences two board members explained and closed are left out of the
     # count and the email; a new one, or the same one with other amounts, is
     # not (payments.differences, D-STRIPE-CLOSE).
-    from payments.differences import split
+    from payments.differences import close_for_test_resets, split
 
+    close_for_test_resets(problems, cfg.livemode)
     problems, closed = split(problems, cfg.livemode)
     run = StripeReconciliation.objects.create(
         ran_at=now,

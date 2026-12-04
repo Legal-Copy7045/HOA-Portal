@@ -265,6 +265,9 @@ class StripePayout(AppendOnlyModel):
     arrival_date = models.DateField()
     status = models.CharField(max_length=20)
     livemode = models.BooleanField(default=False)
+    # When Stripe created it (D-STRIPE-CLOSE: a test data reset closes what
+    # was made before it); empty for payouts copied before 0.70.
+    created = models.DateTimeField(null=True, blank=True)
     fetched_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -328,9 +331,11 @@ class StripeDifferenceClosure(AppendOnlyModel):
     amount_cents = models.BigIntegerField(null=True, blank=True)
     seen_on = models.DateField(null=True, blank=True)
     reason = models.CharField(max_length=500)
+    # Empty only for a closure the system made after a test data reset.
     proposed_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    automatic = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now)
 
     conflict_noun = "payment"  # own matters (D65)
@@ -372,7 +377,7 @@ class StripeDifferenceClosureDecision(AppendOnlyModel):
     note = models.CharField(max_length=500, blank=True)
     alone = models.BooleanField(default=False)
     decided_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -381,6 +386,22 @@ class StripeDifferenceClosureDecision(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"{self.outcome} closing #{self.closure_id}"
+
+
+class StripeTestReset(AppendOnlyModel):
+    """The test data was reset (a reseed) while Stripe was in test mode: a
+    difference about a Stripe object made before ``reset_at`` is closed by
+    the system (``payments.differences.close_for_test_resets``). Never
+    recorded in live mode."""
+
+    reset_at = models.DateTimeField(default=timezone.now)
+    dataset = models.CharField(max_length=40, blank=True)
+
+    class Meta:
+        ordering = ["-reset_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Test data reset {self.reset_at:%Y-%m-%d}"
 
 
 # --- Automatic payments (payments.autopay) ---------------------------------------------------

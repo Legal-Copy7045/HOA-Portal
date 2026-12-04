@@ -1536,6 +1536,17 @@ _SPECS = [
         "outcome",
         "how",
     ),
+    _spec(
+        "payments.difference_closed_automatically",
+        "Stripe difference closed by the system: test data reset (test mode only)",
+        "closure_id",
+        "code",
+        "livemode",
+        "reset_id",
+    ),
+    _spec(
+        "payments.test_reset_recorded", "Test data reset noted for Stripe (test mode)", "reset_id"
+    ),
     _spec("payments.receipt_downloaded", "Payment receipt downloaded", "checkout_id"),
     # Automatic payments (D46). Ids, codes and amounts only: never a
     # card brand, bank name or last four digits.

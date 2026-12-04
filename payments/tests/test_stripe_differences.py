@@ -38,6 +38,7 @@ from payments.models import (
     StripeDifferenceClosureDecision,
     StripePayment,
     StripeReconciliation,
+    StripeTestReset,
 )
 from payments.tests.test_stripe import _paid
 
@@ -60,7 +61,7 @@ def fresh(user):
     )
 
 
-def _orphan(w, sid=ORPHAN, amount=999, line=1):
+def _orphan(w, sid=ORPHAN, amount=999, line=1, days_ago=3):
     w["fake"].balance.append(
         {
             "id": f"txn_{sid}_{line}",
@@ -69,7 +70,7 @@ def _orphan(w, sid=ORPHAN, amount=999, line=1):
             "amount": amount,
             "fee": 59,
             "net": amount - 59,
-            "created": int(timezone.now().timestamp()) - 3 * 86400,
+            "created": int(timezone.now().timestamp() - days_ago * 86400),
             "livemode": False,
         }
     )
@@ -400,12 +401,67 @@ def test_closures_decisions_and_runs_are_append_only(d):
             obj.delete()
         with pytest.raises(AppendOnlyError):
             type(obj).objects.filter(pk=obj.pk).update(**{field: getattr(obj, field)})
-    for table in (
-        "payments_stripedifferenceclosure",
-        "payments_stripedifferenceclosuredecision",
+    for sql in (
+        "UPDATE payments_stripedifferenceclosure SET id = id",
+        "DELETE FROM payments_stripedifferenceclosure",
+        "UPDATE payments_stripedifferenceclosuredecision SET id = id",
+        "DELETE FROM payments_stripedifferenceclosuredecision",
+        "TRUNCATE payments_stripetestreset",
+        "TRUNCATE payments_stripedifferenceclosure CASCADE",
     ):
         with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cursor:
-            cursor.execute(f"UPDATE {table} SET id = id")
-        with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cursor:
-            cursor.execute(f"DELETE FROM {table}")
+            cursor.execute(sql)
     assert StripeDifferenceClosure.objects.count() == 1
+
+
+# --- A test data reset (owner 2026-12-04): test mode only ----------------------------------------
+
+
+def test_a_reseed_notes_a_test_data_reset_in_test_mode(d):
+    row = differences.record_test_reset(dataset="blank")
+    assert row is not None and StripeTestReset.objects.count() == 1
+    assert AuditEvent.objects.filter(
+        action="payments.test_reset_recorded", metadata__reset_id=row.pk
+    ).exists()
+
+
+def test_older_test_objects_close_automatically_newer_ones_still_alert(
+    client, d, django_capture_on_commit_callbacks
+):
+    StripeTestReset.objects.create(reset_at=timezone.now() - datetime.timedelta(days=2))
+    _orphan(d, sid="ch_test_after_reset", amount=1200, days_ago=1.5)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        run = sync.reconcile()
+    assert run.problems == [{"code": "stripe_without_ledger", "id": "ch_test_after_reset"}]
+    assert run.closed_problems == [{"code": "stripe_without_ledger", "id": ORPHAN}]
+    assert any("1 difference(s)" in m.body for m in mail.outbox)  # only the newer one
+    (closure,) = StripeDifferenceClosure.objects.all()
+    assert closure.automatic and closure.proposed_by is None
+    assert closure.decision.decided_by is None and closure.decision.outcome == "confirmed"
+    assert closure.reason.startswith("Test data reset on ")
+    event = AuditEvent.objects.get(action="payments.difference_closed_automatically")
+    assert event.actor_id is None and event.metadata["closure_id"] == closure.pk
+    assert sync.reconcile().closed_problems == run.closed_problems  # closed once, stays closed
+    assert StripeDifferenceClosure.objects.count() == 1
+    client.force_login(d["board"])
+    page = client.get(reverse("online_payments")).content.decode()
+    closed = page[page.index('data-testid="closed-differences"') :]
+    assert "Closed automatically: test data reset" in closed and ORPHAN in closed
+    assert "ch_test_after_reset" in page[: page.index('data-testid="closed-differences"')]
+
+
+def test_with_live_keys_a_reset_does_nothing_to_differences(d, settings):
+    settings.STRIPE_SECRET_KEY = "rk_live_" + "L" * 24
+    settings.DEPLOYMENT_STAGE = "production"
+    settings.PAYMENTS_LIVE_ALLOWED = True
+    from payments.providers import config
+
+    assert config().available and config().livemode
+    assert differences.record_test_reset(dataset="blank") is None
+    assert not StripeTestReset.objects.exists()
+    # Even with a reset on record, live differences are never closed by it.
+    StripeTestReset.objects.create(reset_at=timezone.now())
+    live = [{"code": "stripe_without_ledger", "id": "ch_live_x"}]
+    assert differences.close_for_test_resets(live, livemode=True) == 0
+    assert not StripeDifferenceClosure.objects.exists()

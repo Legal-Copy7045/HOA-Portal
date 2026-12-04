@@ -80,7 +80,7 @@ def _payment_types():
 def describe(code: str, stripe_id: str, livemode: bool) -> dict:
     """Amount and date where known, and the amounts' fingerprint: a closure
     covers the difference only while this fingerprint is unchanged."""
-    amount = seen = None
+    amount = seen = created = None
     fingerprint = ""
     with system_access("stripe difference: amounts"):
         if code == "ledger_without_stripe":
@@ -90,6 +90,7 @@ def describe(code: str, stripe_id: str, livemode: bool) -> dict:
             if sp is not None:
                 amount = sp.total_cents
                 seen = timezone.localdate(sp.recorded_at)
+                created = sp.recorded_at
                 fingerprint = f"{sp.base_cents}+{sp.surcharge_cents}"
         elif code == "stripe_without_ledger":
             row = StripeBalanceTransaction.objects.filter(
@@ -101,12 +102,14 @@ def describe(code: str, stripe_id: str, livemode: bool) -> dict:
                 ).count()
                 amount = int(row["total"])
                 seen = timezone.localdate(row["first"])
+                created = row["first"]
                 fingerprint = f"{amount}x{count}"
         elif code in ("payout_does_not_add_up", "payout_not_in_bank"):
             po = StripePayout.objects.filter(payout_id=stripe_id, livemode=livemode).first()
             if po is not None:
                 amount = po.amount_cents
                 seen = po.arrival_date
+                created = po.created  # unknown for payouts copied before 0.70
                 fingerprint = (
                     f"{po.amount_cents}/{po.gross_cents}/{po.refunds_cents}/"
                     f"{po.fees_cents}/{po.other_cents}"
@@ -119,6 +122,7 @@ def describe(code: str, stripe_id: str, livemode: bool) -> dict:
         "seen_on": seen,
         "fingerprint": fingerprint,
         "livemode": livemode,
+        "created": created,
     }
 
 
@@ -203,6 +207,79 @@ def open_problems(run: StripeReconciliation | None = None) -> list[dict]:
     if run is None:
         return []
     return split(list(run.problems or []), config().livemode)[0]
+
+
+# --- A test data reset (owner, 2026-12-04) -----------------------------------------------
+
+RESET_WORDS = "Closed automatically: test data reset"
+
+
+def record_test_reset(*, dataset: str = ""):
+    """After the test data is reset (a reseed), while Stripe is in test mode
+    only: note when, so the daily check closes differences about Stripe
+    objects made before it (``close_for_test_resets``). With live keys, or
+    without Stripe, nothing is recorded. Returns the record or None."""
+    from payments.models import StripeTestReset
+    from payments.providers import config
+
+    cfg = config()
+    if not cfg.available or cfg.livemode:
+        return None
+    with transaction.atomic():
+        row = StripeTestReset.objects.create(dataset=(dataset or "")[:40])
+        record_event(
+            "payments.test_reset_recorded",
+            actor=None,
+            target=row,
+            metadata={"reset_id": row.pk},
+        )
+    return row
+
+
+def close_for_test_resets(problems: list[dict], livemode: bool) -> int:
+    """Test mode only: each open difference about a Stripe object made
+    before the latest test data reset is closed by the system (a closure and
+    its confirmation, both append-only and audited, reason "Test data reset
+    on <date>"). Objects made after the reset are checked as normal; in live
+    mode nothing is closed. Returns how many were closed."""
+    from payments.models import StripeTestReset
+
+    if livemode:
+        return 0
+    reset = StripeTestReset.objects.first()
+    if reset is None:
+        return 0
+    still, _ = split(problems, livemode)
+    count = 0
+    for p in still:
+        d = describe(p.get("code", ""), p.get("id", ""), livemode)
+        if d["created"] is None or d["created"] >= reset.reset_at:
+            continue
+        with transaction.atomic():
+            lock(StripeDifferenceClosure, f"{d['code']}:{d['id']}")
+            closure = StripeDifferenceClosure.objects.create(
+                code=d["code"][:40],
+                stripe_id=d["id"][:255],
+                livemode=False,
+                amounts=d["fingerprint"],
+                amount_cents=d["amount_cents"],
+                seen_on=d["seen_on"],
+                reason=f"Test data reset on {timezone.localdate(reset.reset_at):%b %-d, %Y}",
+                proposed_by=None,
+                automatic=True,
+            )
+            StripeDifferenceClosureDecision.objects.create(
+                closure=closure, outcome=ClosureOutcome.CONFIRMED, decided_by=None
+            )
+            _audit(
+                "payments.difference_closed_automatically",
+                closure,
+                None,
+                None,
+                reset_id=reset.pk,
+            )
+        count += 1
+    return count
 
 
 # --- The page ----------------------------------------------------------------------------
