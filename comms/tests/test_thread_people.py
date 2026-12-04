@@ -272,7 +272,7 @@ def test_internal_notes_never_reach_outside_people(w, django_capture_on_commit_c
 
 
 def test_outside_needs_the_tick_a_valid_address_and_the_inbox(w, settings):
-    with pytest.raises(threads.ThreadError, match="Tick the box"):
+    with pytest.raises(threads.ThreadError, match="Check the box"):
         _reply(w, outside=OUTSIDE, confirm_outside=False)
     for bad in ("not-an-address", f"someone@{DOMAIN}", "a@b@c.example", "x" * 250 + "@a.example"):
         with pytest.raises(threads.ThreadError):

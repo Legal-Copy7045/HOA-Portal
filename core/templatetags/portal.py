@@ -174,6 +174,7 @@ _TONES = {
         "received",  # a paper ARC form checked and received (0.71.0)
         "minutes",  # a phone-vote dispute settled by correcting the minutes (0.71.0)
         "revote",  # a phone-vote dispute settled by a new vote (0.71.0)
+        "redirected",  # an outside thread email sent to testers only (0.73.0)
     },
     "warning": {
         "inbox",  # an inbound email waiting in the Inbox (0.70.0)
@@ -241,6 +242,7 @@ _TONES = {
         "mismatch",
         "unreachable",
         "refused",  # server task
+        "bouncing",  # an outside thread email not sent: the address bounces (0.73.0)
     },
     "neutral": {
         "filed",  # an inbound email filed (0.70.0)

@@ -504,7 +504,7 @@ def reply(
             )
         if not confirm_outside:
             raise _error(
-                "Tick the box to confirm that this reply goes by plain email to the people "
+                "Check the box to confirm that this reply goes by plain email to the people "
                 "outside the portal."
             )
         _check_caps(kind, obj, who, actor)
