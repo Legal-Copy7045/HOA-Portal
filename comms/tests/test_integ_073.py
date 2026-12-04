@@ -16,9 +16,7 @@ from django.core import mail  # noqa: F401 (outbox used by the imported fixture)
 
 from comms import inbox_filing, inbox_tags, thread_anonymity, threads
 from comms.models import InboundEmail, InboxHold, ThreadMessage
-from comms.tests.test_inbox_receiving import (  # noqa: F401 (the fixture)
-    setup,
-)
+from comms.tests.test_inbox_receiving import setup  # noqa: F401 (the fixture)
 from comms.tests.test_thread_people import (  # noqa: F401 (the fixture)
     OUTSIDE,
     _code,
@@ -33,8 +31,8 @@ from core.scoping import system_access
 pytestmark = pytest.mark.django_db
 
 
-def _bylines(w, viewer):
-    req = w["req"]
+def _bylines(ctx, viewer):
+    req = ctx["req"]
     acc = threads.access("request", req, viewer)
     rows = thread_anonymity.rows_for("request", req.pk)
     entries = [
@@ -46,7 +44,7 @@ def _bylines(w, viewer):
 
 
 @pytest.fixture
-def three_homeowners(w, django_capture_on_commit_callbacks):
+def three_homeowners(w, django_capture_on_commit_callbacks):  # noqa: F811
     """The item's owner, a neighbor and a third homeowner on one thread."""
     third = make_member()
     with system_access("test"):
@@ -61,7 +59,7 @@ def three_homeowners(w, django_capture_on_commit_callbacks):
 def test_named_homeowners_still_group_when_anonymous_mode_is_off(three_homeowners):
     """The control: without Anonymous mode a homeowner's two quick messages
     share one name line, so the next test proves the rule, not a no-op."""
-    w = three_homeowners
+    w = three_homeowners  # noqa: F811
     threads.post("request", w["req"], body="Neighbor one", actor=w["other"])
     threads.post("request", w["req"], body="Neighbor two", actor=w["other"])
     by = _bylines(w, w["owner"])
@@ -69,10 +67,8 @@ def test_named_homeowners_still_group_when_anonymous_mode_is_off(three_homeowner
     assert by["Neighbor two"]["grouped"] is True
 
 
-def test_another_homeowner_lines_never_group_or_ungroup_by_writer(
-    client, three_homeowners
-):
-    w = three_homeowners
+def test_another_homeowner_lines_never_group_or_ungroup_by_writer(client, three_homeowners):
+    w = three_homeowners  # noqa: F811
     thread_anonymity.turn_on("request", w["req"], actor=w["board"])
     # The same hidden writer twice, then a different hidden writer: the owner
     # must not be able to tell these apart from the name lines.
@@ -98,7 +94,7 @@ def test_another_homeowner_lines_never_group_or_ungroup_by_writer(
 
 
 def test_a_hidden_writer_never_groups_into_the_viewers_own_line(three_homeowners):
-    w = three_homeowners
+    w = three_homeowners  # noqa: F811
     thread_anonymity.turn_on("request", w["req"], actor=w["board"])
     threads.post("request", w["req"], body="Mine first", actor=w["other"])
     threads.post("request", w["req"], body="Hidden next", actor=w["third"])
@@ -109,7 +105,8 @@ def test_a_hidden_writer_never_groups_into_the_viewers_own_line(three_homeowners
 
 
 def test_bulk_file_under_files_an_unchecked_outside_reply_as_a_board_note(
-    w, django_capture_on_commit_callbacks
+    w,  # noqa: F811
+    django_capture_on_commit_callbacks,
 ):
     with django_capture_on_commit_callbacks(execute=True):
         _reply(w, outside=OUTSIDE, outside_name="Fence crew")
