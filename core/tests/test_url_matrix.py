@@ -464,6 +464,7 @@ PROTECTED = {
     "timeline_lot": ("GET", "lot"),
     # D119: the township permit upload and check (lot B's request: 404).
     "arc_permit": ("POST", "arc_b"),
+    "arc_size": ("POST", "arc_b"),
     "arc_permit_decide": ("POST", "arc_b"),
     # D120: documents of a vote, election or survey: the board manages them
     # (owners 403); the frozen files of a draft or one with none are 404.

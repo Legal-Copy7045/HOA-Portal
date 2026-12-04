@@ -160,7 +160,7 @@ class ArcRequest(ScopedModel):
 
     @property
     def permit_summary(self):
-        """The township permit hint (arc/permits.py). A list sets
+        """The township permit finding (arc/permits.py, D172). A list sets
         ``_permit_summary`` once for every row; otherwise it is worked out."""
         cached = getattr(self, "_permit_summary", None)
         if cached is None:
@@ -339,7 +339,7 @@ class ArcProjectType(models.Model):
     )
     citation = models.CharField(max_length=200, blank=True)
     # Township permit rule (0.73.0), set by the board; blank = not decided,
-    # which gives no hint. See arc/permits.py.
+    # which requires nothing. See arc/permits.py.
     permit_rule = models.CharField(
         max_length=12,
         blank=True,

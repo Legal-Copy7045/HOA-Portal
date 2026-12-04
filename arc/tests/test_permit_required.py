@@ -388,3 +388,222 @@ def test_after_a_return_only_newer_permits_count(w, kinds):
     _upload(req, w["owner"], "new.pdf")
     assert [f.original_filename for f in services.permit_files(req)] == ["new.pdf"]
     assert len(services.all_permit_files(req)) == 2  # both stay on record
+
+
+# --- Review fixes (ARCP-01..11, owner answers 2026-12-04) -----------------------------------
+
+
+def _scan(attachment, result):
+    from documents.models import AttachmentScan
+
+    with system_access("test"):
+        AttachmentScan.objects.create(attachment=attachment, result=result, scanner="test")
+
+
+def test_a_returned_permit_does_not_count_for_an_appeal_approval(w, kinds):  # ARCP-01
+    req = _req(w, ["Fence"])
+    _upload(req, w["owner"], "old.pdf")
+    services.decide(
+        req,
+        outcome=ArcState.APPROVED_PENDING_PERMIT,
+        conditions="Fence permit",
+        actor=w["reviewer"],
+    )
+    req.refresh_from_db()
+    services.ARC.apply(req, "submit_permit", actor=w["owner"])
+    services.decide_permit(req, outcome="returned", reasons="Wrong address", actor=w["reviewer"])
+    assert services.permit_gap(req) == ["Fence"]
+    assert services.permit_status(req)["on_file"] is False
+    # The request is later denied and appealed: the returned permit cannot carry the approval.
+    req = _state(req, ArcState.APPEAL)
+    with pytest.raises(services.ArcError, match="appeal cannot be approved"):
+        services.decide_appeal(req, outcome=ArcState.APPROVED, reasons="Fine", actor=w["board"])
+    _upload(req, w["owner"], "new.pdf")
+    assert services.permit_gap(req) == []
+
+
+@pytest.mark.parametrize("result", ["error", "infected"])
+def test_a_permit_whose_scan_did_not_pass_is_not_on_file(w, kinds, result):  # ARCP-02
+    req = _req(w, ["Fence"])
+    _upload(req, w["owner"])
+    _scan(services.all_permit_files(req)[0], result)
+    assert services.permit_gap(req) == ["Fence"]
+    with pytest.raises(services.ArcError, match="township permit for Fence"):
+        services.decide(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
+    status = services.permit_status(req)
+    assert status["on_file"] is False and status["files"][0].counts is False
+
+
+def test_an_unscanned_permit_is_not_on_file_when_clean_scans_are_required(w, kinds, settings):
+    settings.DOCUMENT_REQUIRE_CLEAN_SCAN = True
+    req = _req(w, ["Fence"])
+    _upload(req, w["owner"])
+    _scan(services.all_permit_files(req)[0], "unscanned")
+    assert services.permit_gap(req) == ["Fence"]
+    _scan(services.all_permit_files(req)[0], "clean")
+    assert services.permit_gap(req) == []
+
+
+def test_the_permit_check_needs_every_required_kind(w, kinds):  # ARCP-03
+    req = _req(w, ["Fence", "Shed"], {"Shed": "150"})
+    services.decide(
+        req, outcome=ArcState.APPROVED_PENDING_PERMIT, conditions="Permits", actor=w["reviewer"]
+    )
+    req.refresh_from_db()
+    _upload(req, w["owner"], kind="Fence")
+    with pytest.raises(Exception, match="township permit for Shed"):
+        services.ARC.apply(req, "submit_permit", actor=w["owner"])
+    _upload(req, w["owner"], "shed.pdf", kind="Shed")
+    req = services.ARC.apply(req, "submit_permit", actor=w["owner"])
+    # A reviewer cannot confirm if the permit for a kind went missing (a rule added since).
+    kinds["play"].permit_rule = "always"
+    kinds["play"].save()
+    with system_access("test"):
+        ArcRequest.objects.filter(pk=req.pk).update(
+            project_types=["Fence", "Shed", "Play equipment"]
+        )
+    req.refresh_from_db()
+    with pytest.raises(services.ArcError, match="cannot be confirmed"):
+        services.decide_permit(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
+    # Return and deny stay open.
+    services.decide_permit(
+        req, outcome="returned", reasons="Play permit missing", actor=w["reviewer"]
+    )
+
+
+def test_reviewers_and_the_letter_see_the_size_given(client, w, kinds):  # ARCP-04
+    req = _req(w, ["Shed"], {"Shed": "140"})  # an understated size: no permit required
+    assert services.permit_required_kinds(req) == []
+    for who in ("reviewer", "owner"):
+        page = _page(client, w[who], req)
+        assert "Shed: 140 sq ft (a permit is needed above 144 sq ft)" in page, who
+    client.force_login(w["reviewer"])
+    csv = client.get(reverse("arc_list"), {"show": "open", "export": "csv"}).content.decode()
+    assert "Size given" in csv and "Shed: 140 sq ft" in csv
+    decision = services.decide(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
+    req.refresh_from_db()
+    from core.tests.pdftext import pdf_text
+
+    assert "Size given: Shed: 140 sq ft" in pdf_text(services.decision_letter(req, decision))
+
+
+def test_the_required_filter_includes_requests_with_no_size_given(client, w, kinds):  # ARCP-05
+    unsized = _req(w, ["Shed"])
+    small = _req(w, ["Shed"], {"Shed": "10"})
+    client.force_login(w["reviewer"])
+    for value in ("required", "likely"):
+        page = client.get(reverse("arc_list"), {"show": "open", "permit": value}).content.decode()
+        assert f"/arc/{unsized.pk}/" in page and f"/arc/{small.pk}/" not in page
+    csv = client.get(
+        reverse("arc_list"), {"show": "open", "permit": "required", "export": "csv"}
+    ).content.decode()
+    assert f"ARC-{unsized.pk}" in csv and f"ARC-{small.pk}" not in csv
+
+
+def test_a_tiny_or_over_precise_limit_is_refused(w):  # ARCP-06
+    for bad in ("0.001", "0.004", "144.123", "0", "-5", "abc", "1e-100000"):
+        with pytest.raises(services.ArcError, match=r"at least 0\.01"):
+            services.save_project_type(
+                name="Gazebo",
+                permit_rule="above_size",
+                permit_threshold=bad,
+                permit_unit="sq ft",
+                actor=w["board"],
+            )
+    ok = services.save_project_type(
+        name="Gazebo",
+        permit_rule="above_size",
+        permit_threshold="0.01",
+        permit_unit="sq ft",
+        actor=w["board"],
+    )
+    assert ok.permit_threshold == Decimal("0.01")
+
+
+def test_changing_a_rule_records_the_old_and_new_values(w, kinds):  # ARCP-07 (kept as built)
+    from audit.models import AuditEvent
+
+    services.save_project_type(
+        name="Shed",
+        permit_rule="above_size",
+        permit_threshold="200",
+        permit_unit="sq ft",
+        project_type=kinds["shed"],
+        actor=w["board"],
+    )
+    event = AuditEvent.objects.filter(action="arc.project_type_saved").latest("pk")
+    meta = event.metadata
+    assert meta["was_permit_threshold"] == "144.00" and meta["permit_threshold"] == "200.00"
+    assert meta["was_permit_rule"] == "above_size" and meta["permit_rule"] == "above_size"
+    assert meta["was_permit_unit"] == "sq ft" == meta["permit_unit"]
+
+
+def test_the_settings_help_matches_the_requirement(client, w, kinds):  # ARCP-08
+    client.force_login(w["board"])
+    page = client.get(reverse("arc_project_types")).content.decode()
+    assert "nobody is bound" not in page
+    assert "full approval only with the permit on file" in page
+
+
+@pytest.mark.parametrize("state", [ArcState.NEIGHBORS, ArcState.SUBMITTED, ArcState.IN_REVIEW])
+def test_the_owner_can_give_or_correct_a_size_until_decided(client, w, kinds, state):  # ARCP-09
+    req = _req(w, ["Shed"], {"Shed": "100"}, state=state)
+    assert services.permit_required_kinds(req) == []
+    client.force_login(w["owner"])
+    page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
+    assert 'data-testid="arc-size-section"' in page
+    response = client.post(reverse("arc_size", args=[req.pk]), {f"size_{kinds['shed'].pk}": "200"})
+    assert response.status_code == 302
+    req.refresh_from_db()
+    assert req.project_sizes == {"Shed": "200"}
+    assert services.permit_required_kinds(req) == ["Shed"]  # the requirement follows
+    revision = req.revisions.get()  # the earlier value is kept, append-only
+    assert revision.project_sizes == {"Shed": "100"} and revision.was_submitted is not None
+    page = _page(client, w["reviewer"], req)
+    assert "Shed: 200 sq ft" in page and "Size then: Shed 100" in page
+    with pytest.raises(services.ArcError, match="number above zero"):
+        services.set_project_sizes(req, {"Shed": "-3"}, actor=w["owner"])
+    with pytest.raises(services.ArcError, match="does not ask"):
+        services.set_project_sizes(req, {"Fence": "5"}, actor=w["owner"])
+
+
+def test_no_size_change_after_a_decision_or_by_anyone_else(client, w, kinds):
+    decided = _req(w, ["Shed"], {"Shed": "100"}, state=ArcState.APPROVED)
+    with pytest.raises(services.ArcError, match="can no longer"):
+        services.set_project_sizes(decided, {"Shed": "10"}, actor=w["owner"])
+    client.force_login(w["owner"])
+    assert (
+        'data-testid="arc-size-section"'
+        not in client.get(reverse("arc_detail", args=[decided.pk])).content.decode()
+    )
+    open_req = _req(w, ["Shed"], {"Shed": "100"})
+    for who in (w["stranger"], w["reviewer"], w["manager"]):
+        client.force_login(who)
+        response = client.post(
+            reverse("arc_size", args=[open_req.pk]), {f"size_{kinds['shed'].pk}": "1"}
+        )
+        assert response.status_code == 404, who
+    open_req.refresh_from_db()
+    assert open_req.project_sizes == {"Shed": "100"}
+
+
+def test_sizes_are_rounded_to_cents_and_never_tiny(w, kinds):  # ARCP-10
+    from arc import permits
+
+    assert permits.parse_size("1e-100000") is None
+    assert permits.parse_size("0.004") is None
+    assert permits.parse_size("142.567") == Decimal("142.57")
+    assert permits.parse_size("144.00") == Decimal("144.00")
+    assert permits.parse_size("144.123", exact=True) is None
+    with pytest.raises(services.ArcError):
+        _req(w, ["Shed"], {"Shed": "1e-100000"})
+
+
+def test_a_permit_upload_is_audited_with_ids_only(w, kinds):  # ARCP-11
+    from audit.models import AuditEvent
+
+    req = _req(w, ["Fence", "Shed"], {"Shed": "150"})
+    _upload(req, w["owner"], kind="Fence")
+    event = AuditEvent.objects.filter(action="arc.permit_uploaded").get()
+    assert event.target_id == str(req.pk)
+    assert event.metadata == {"files": 1, "kind_tagged": True}

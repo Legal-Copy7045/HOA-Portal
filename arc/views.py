@@ -334,9 +334,10 @@ def arc_list(request):
     )
     if not mine:
         tools["action_filter"] = True
-    # Township permit hint (0.73.0): reviewers can show only the requests
-    # where a permit is likely. A hint, never a decision.
-    permit_filter = not mine and request.GET.get("permit") == "likely"
+    # Township permits (0.73.0, D172): reviewers can show only the requests the
+    # board requires a permit for (a missing size counts). "likely" is the
+    # 0.73.0 spelling of the same filter.
+    permit_filter = not mine and request.GET.get("permit") in ("likely", "required")
     tools["permit"] = "likely" if permit_filter else ""
     if action:
         rows = rows.filter(state__in=services.NEEDS_ACTION).order_by(
@@ -344,24 +345,40 @@ def arc_list(request):
         )
         tools["show"] = "action"
     if permit_filter:
-        rows = rows.filter(pk__in=services.permit_likely_ids(rows))
+        rows = rows.filter(pk__in=services.permit_required_ids(rows))
     if wants_csv(request) and can_view_all and not mine:
+        rules = services.permit_rules()
         return csv_response(
             request,
             "arc-requests",
-            ["Address", "Number", "Project", "Type", "Where", "Status", "Decision due", "Created"],
+            [
+                "Address",
+                "Number",
+                "Project",
+                "Type",
+                "Size given",
+                "Township permit",
+                "Where",
+                "Status",
+                "Decision due",
+                "Created",
+            ],
             (
                 [
                     r.lot.label,
                     f"ARC-{r.pk}",
                     r.title,
                     r.types_display,
+                    "; ".join(services.size_lines(r, rules)),
+                    ("Permit on file" if r.permit_on_file else "Permit required")
+                    if r.permit_summary.required
+                    else "",
                     r.locations_display,
                     r.get_state_display(),
                     r.review_due_on or "",
                     timezone.localdate(r.created_at),
                 ]
-                for r in rows
+                for r in services.with_permit_hints(rows.select_related("lot"))
             ),
             audit_kind="arc",
         )
@@ -492,8 +509,16 @@ def arc_detail(request, pk):
     # D172: the township permits section shows only while the board requires a
     # permit (or the committee asked for one); uploads already made stay listed.
     permit_state = services.permit_status(req)
-    for f in permit_state["files"]:
-        f.permit_kind = services.permit_kind(f.label)
+    size_items = (
+        [
+            {"kind": k, "value": (req.project_sizes or {}).get(k.name, "")}
+            for k in services.size_kinds(req)
+        ]
+        if services.owns_lot(user, req)
+        and policy.can(user, "arc.submit")
+        and req.state in services.SIZE_STATES - services.OWNER_EDIT_STATES
+        else []
+    )
     owner_can_upload = (
         services.owns_lot(user, req)
         and policy.can(user, "arc.submit")
@@ -564,6 +589,8 @@ def arc_detail(request, pk):
             "permit_form": PermitDecisionForm(),
             "can_upload_permit": can_upload_permit,
             "permit_state": permit_state,
+            "size_items": size_items,
+            "size_lines": permit_state["sizes"],
             "permit_kinds": permit_state["names"] or req.type_names,
             "staff_permit_view": staff_permit_view,
             "show_permit_section": show_permit_section,
@@ -684,6 +711,25 @@ def arc_permit(request, pk):
             messages.success(
                 request, "Permit uploaded. Send it to the committee when every permit is there."
             )
+    return redirect("arc_detail", pk=req.pk)
+
+
+@login_required
+@require_POST
+def arc_size(request, pk):
+    """D172: the owner gives or corrects a size while the request is open and
+    before a decision (each change is kept as a revision)."""
+    req = _get(request, pk)
+    if not (services.owns_lot(request.user, req) and policy.can(request.user, "arc.submit")):
+        raise Http404
+    rules = {t.pk: t.name for t in services.size_kinds(req)}
+    sizes = {name: request.POST.get(f"size_{pk_}", "") for pk_, name in rules.items()}
+    try:
+        services.set_project_sizes(req, sizes, actor=request.user, request=request)
+    except services.ArcError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "The size is saved. The committee sees it.")
     return redirect("arc_detail", pk=req.pk)
 
 

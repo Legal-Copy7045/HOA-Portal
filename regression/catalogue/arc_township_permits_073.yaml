@@ -29,3 +29,12 @@
 - feature: "Permits uploaded before the first conditional approval count at once so the owner can send them straight away; after a returned permit only newer ones count; every upload stays on record"
   since: "0.73.0"
   match: ["^unit:arc/tests/test_permit_required.py::test_(permits_uploaded_before|after_a_return)"]
+- feature: "Only a permit that counts is on file (D172 review): one the committee returned does not count again (also on appeal), and one whose scan did not pass (error, infected, unscanned when clean scans are required) is shown as not counted; the permit check and its confirmation need every required kind covered"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_permit_required.py::test_(a_returned_permit_does_not_count|a_permit_whose_scan|an_unscanned_permit|the_permit_check_needs)"]
+- feature: "Reviewers see the size the owner gave (request page, list export, decision letter); the Required filter includes requests with no size given; permit limits and sizes are held to cents and never below 0.01; the settings help states the requirement; a rule change records the old and new values in the audit; permit uploads and size changes have their own audit events (ids only)"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_permit_required.py::test_(reviewers_and_the_letter|the_required_filter|a_tiny_or_over|changing_a_rule|the_settings_help|sizes_are_rounded|a_permit_upload_is_audited)"]
+- feature: "The owner can give or correct the size of a kind with a size rule while the request is open and before a decision; each change is kept as a revision shown to reviewers; the requirement follows the new size; nobody else can, and not after a decision (D172, owner 2026-12-04)"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_permit_required.py::test_(the_owner_can_give_or_correct|no_size_change_after)", "^unit:core/tests/test_url_matrix\\.py::.*\\[arc_size"]

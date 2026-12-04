@@ -212,12 +212,16 @@ def _send_acknowledgement_requests(obj, actor):
 
 
 def _permit_uploaded(obj, actor):
-    """D119: the owner submits only once a permit file was added since the
-    conditional approval."""
+    """D119, D172: the owner submits only once a permit that counts is on file
+    (not one the committee returned, not one whose scan did not pass) for
+    every kind the board requires one for."""
     if not owns_lot(actor, obj):
         return "Only an owner of this home can submit the permit."
     if not permit_files(obj):
         return "Upload the township permit first."
+    missing = permit_gap(obj)
+    if missing:
+        return f"Upload the township permit for {permits.join_names(missing)} first."
     return None
 
 
@@ -1754,6 +1758,98 @@ def lapse_unresubmitted(today: datetime.date | None = None) -> int:
     return count
 
 
+def size_lines(req: ArcRequest, rules=None) -> list[str]:
+    """The sizes the owner gave, with the unit and the board's limit, for the
+    request page, the list's export and the decision letter (D172): the
+    requirement rests on a number, so the people deciding see it."""
+    rules = permit_rules() if rules is None else rules
+    out = []
+    for name, value in (req.project_sizes or {}).items():
+        rule = rules.get(name)
+        if rule is None or rule.permit_rule != permits.ABOVE_SIZE or not rule.permit_threshold:
+            continue
+        out.append(
+            f"{name}: {permits.show_number(value)} {rule.permit_unit} "
+            f"(a permit is needed above {permits.threshold_text(rule)})"
+        )
+    return out
+
+
+# The owner may give or correct a size while the request is open and before a
+# decision (owner 2026-12-04); a draft or a request sent back uses the edit page.
+SIZE_STATES = {
+    ArcState.DRAFT,
+    ArcState.NEIGHBORS,
+    ArcState.SUBMITTED,
+    ArcState.IN_REVIEW,
+    ArcState.CHANGES_REQUESTED,
+}
+
+
+def size_kinds(req: ArcRequest) -> list:
+    """The kinds on the request that the board asks a size for."""
+    rules = permit_rules()
+    return [
+        rules[n]
+        for n in req.type_names
+        if n in rules and rules[n].permit_rule == permits.ABOVE_SIZE and rules[n].permit_threshold
+    ]
+
+
+def set_project_sizes(req: ArcRequest, sizes: dict, *, actor, request=None) -> ArcRequest:
+    """The owner gives or corrects the size of a kind the board has a size rule
+    for, while the request is open and before a decision. Each change keeps
+    the earlier values as an append-only revision, shown to reviewers."""
+    from arc.models import ArcRequestRevision
+
+    require(actor, "arc.submit")
+    allowed = {k.name for k in size_kinds(req)}
+    clean = {}
+    for name, value in (sizes or {}).items():
+        if value in (None, ""):
+            continue
+        if name not in allowed:
+            raise ArcError("The board does not ask for a size for that kind of project.")
+        size = permits.parse_size(value)
+        if size is None:
+            raise ArcError(f"Enter the size of the {name.lower()} as a number above zero.")
+        clean[name] = permits.show_number(size)
+    with transaction.atomic(), system_access("arc project size"):
+        req = ArcRequest.objects.select_for_update().get(pk=req.pk)
+        if req.state not in SIZE_STATES:
+            raise ArcError("The size can no longer be changed: the committee has decided.")
+        if not owns_lot(actor, req):
+            raise ArcError("Only an owner of this home can give the size.")
+        current = dict(req.project_sizes or {})
+        merged = {**current, **clean}
+        if merged == current:
+            return req
+        ArcRequestRevision.objects.create(
+            request=req,
+            edited_by=actor,
+            was_submitted=req.submitted_at is not None,
+            title=req.title,
+            description=req.description,
+            project_types=req.type_names,
+            project_sizes=current,
+            planned_start=req.planned_start,
+            planned_completion=req.planned_completion,
+            locations=req.location_codes,
+            location_detail=req.location_detail,
+            materials=req.materials,
+        )
+        req.project_sizes = merged
+        req.save(update_fields=["project_sizes"])
+    record_event(
+        "arc.size_changed",
+        actor=actor,
+        request=request,
+        target=req,
+        metadata={"kinds": " ".join(sorted(clean))},
+    )
+    return req
+
+
 def permit_label(kind: str = "") -> str:
     """The label of a permit upload, optionally tagged with the kind it covers."""
     return f"{PERMIT_LABEL}: {kind}"[:200] if kind else PERMIT_LABEL
@@ -1774,13 +1870,9 @@ def all_permit_files(req: ArcRequest) -> list:
     )
 
 
-def permit_files(req: ArcRequest) -> list:
-    """Permit files that count for the permit check (D119, D172): everything
-    uploaded before or after the first conditional approval, so an owner who
-    uploaded early can submit straight away. A permit the committee returned
-    does not count again: only files added after the latest return do."""
-    with system_access("arc permit files"):
-        returned = (
+def _latest_return(req: ArcRequest):
+    with system_access("arc permit returns"):
+        return (
             WorkflowEvent.objects.filter(
                 workflow="arc", object_id=str(req.pk), action="return_permit"
             )
@@ -1788,8 +1880,28 @@ def permit_files(req: ArcRequest) -> list:
             .values_list("created_at", flat=True)
             .first()
         )
-    files = all_permit_files(req)
-    return [f for f in files if f.uploaded_at >= returned] if returned else files
+
+
+def _scan_passed(attachment) -> bool:
+    """The file may be opened by reviewers (one rule for every stored file)."""
+    from documents.attachments import current_scan
+    from documents.services import scan_allows_download
+
+    return scan_allows_download(current_scan(attachment))
+
+
+def permit_files(req: ArcRequest) -> list:
+    """The permit files that count (D119, D172): everything uploaded before or
+    after the first conditional approval, so an owner who uploaded early can
+    send it straight away. A permit the committee returned does not count
+    again (only files added after the latest return do), and a file whose scan
+    did not pass is not on file, because reviewers cannot open it."""
+    returned = _latest_return(req)
+    return [
+        f
+        for f in all_permit_files(req)
+        if (returned is None or f.uploaded_at >= returned) and _scan_passed(f)
+    ]
 
 
 def permit_required_kinds(req: ArcRequest, rules=None) -> list[str]:
@@ -1805,7 +1917,7 @@ def permit_gap(req: ArcRequest, rules=None, files=None) -> list[str]:
     required = permit_required_kinds(req, rules)
     if not required:
         return []
-    labels = [f.label for f in (all_permit_files(req) if files is None else files)]
+    labels = [f.label for f in (permit_files(req) if files is None else files)]
     if PERMIT_LABEL in labels:
         return []
     tagged = {permit_kind(label) for label in labels}
@@ -1816,10 +1928,15 @@ def permit_status(req: ArcRequest) -> dict:
     """What reviewers and the owner see: required or not, and on file or not."""
     required = permit_required_kinds(req)
     files = all_permit_files(req)
-    missing = permit_gap(req, files=files) if required else []
+    counted = {f.pk for f in permit_files(req)}
+    for f in files:
+        f.counts = f.pk in counted
+        f.permit_kind = permit_kind(f.label)
+    missing = permit_gap(req, files=[f for f in files if f.counts]) if required else []
     return {
         "required": bool(required),
         "names": required,
+        "sizes": size_lines(req),
         "files": files,
         "missing": missing,
         "on_file": bool(required) and not missing,
@@ -1827,7 +1944,9 @@ def permit_status(req: ArcRequest) -> dict:
     }
 
 
-def _require_permit_on_file(req: ArcRequest, outcome: str, *, appeal: bool) -> None:
+def _require_permit_on_file(
+    req: ArcRequest, outcome: str, *, appeal: bool, confirming: bool = False
+) -> None:
     """D172: no full approval while a required permit is not on file."""
     if outcome not in FULL_APPROVALS:
         return
@@ -1835,6 +1954,11 @@ def _require_permit_on_file(req: ArcRequest, outcome: str, *, appeal: bool) -> N
     if not missing:
         return
     names = permits.join_names(missing)
+    if confirming:
+        raise ArcError(
+            f"The board requires a township permit for {names} and it is not on file, so the "
+            "permit cannot be confirmed yet. Return it and ask the owner to upload the rest."
+        )
     if appeal:
         raise ArcError(
             f"The board requires a township permit for {names} and none is on file, so the "
@@ -1868,7 +1992,18 @@ def add_permit_files(req: ArcRequest, uploads, *, actor, request, kind: str = ""
         kind = (kind or "").strip()
         if kind and kind not in req.type_names:
             raise ArcError("Choose one of the kinds of project on this request.")
-        return attachments.attach_many(request, req, uploads, actor=actor, label=permit_label(kind))
+        added = attachments.attach_many(
+            request, req, uploads, actor=actor, label=permit_label(kind)
+        )
+    if added:
+        record_event(
+            "arc.permit_uploaded",
+            actor=actor,
+            request=request,
+            target=req,
+            metadata={"files": added, "kind_tagged": bool(kind)},
+        )
+    return added
 
 
 def decide_permit(
@@ -1898,6 +2033,7 @@ def decide_permit(
     if outcome != "returned" and not citation:
         raise ArcError("Cite the governing section (e.g. Declaration §9.3).")
     _refuse_recused(actor, req, action, request, WorkflowError)
+    _require_permit_on_file(req, outcome, appeal=False, confirming=True)
     with transaction.atomic():
         req = ARC.apply(req, action, actor=actor, note=reasons, request=request)
         if outcome == "returned":
@@ -2011,6 +2147,7 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
     )
     body += [
         ("para", f"Home: {pdf.plain(lot.legal_label)}"),
+        *[("para", f"Size given: {pdf.plain(line)}") for line in size_lines(req)],
         (
             "para",
             f"Decision: **{outcome}**"
@@ -2093,46 +2230,29 @@ def permit_rules() -> dict[str, ArcProjectType]:
 
 
 def permit_summary(req: ArcRequest, rules=None) -> permits.Summary:
-    """The township permit hint for a request: what the board's rules say
-    about the kinds and sizes on it. A hint only; nobody is bound by it."""
+    """The township permit rules applied to a request: what the board's rules
+    say about the kinds and sizes on it (D172: where a permit is required, a
+    full approval needs it on file)."""
     return permits.summarize(
         req.type_names, req.project_sizes, permit_rules() if rules is None else rules
     )
 
 
 def with_permit_hints(rows) -> list:
-    """Rows of ARC requests with their hint worked out once (lists)."""
-    from documents.models import Attachment
-
+    """Rows of ARC requests with their permit finding worked out once (lists)."""
     rules = permit_rules()
     rows = list(rows)
     for r in rows:
         r._permit_summary = permit_summary(r, rules)
-    # D172: "Permit required" or "Permit on file", from one query for the page.
-    flagged = [r for r in rows if r._permit_summary.required]
-    labels: dict[str, list[str]] = {}
-    if flagged:
-        with system_access("arc list permit files"):
-            for owner_id, label in Attachment.objects.filter(
-                owner_type=ArcRequest._meta.label_lower,
-                owner_id__in=[str(r.pk) for r in flagged],
-                label__startswith=PERMIT_LABEL,
-            ).values_list("owner_id", "label"):
-                labels.setdefault(owner_id, []).append(label)
+    # D172: "Permit required" or "Permit on file", by the same rule as the vote.
     for r in rows:
-        r.permit_on_file = False
-        if r in flagged:
-            have = labels.get(str(r.pk), [])
-            names = r._permit_summary.required_names
-            r.permit_on_file = PERMIT_LABEL in have or all(
-                n in {permit_kind(x) for x in have} for n in names
-            )
+        r.permit_on_file = bool(r._permit_summary.required) and not permit_gap(r, rules)
     return rows
 
 
-def permit_likely_ids(queryset) -> list[int]:
-    """The requests in ``queryset`` whose kinds and sizes make a township
-    permit likely, for the list's filter."""
+def permit_required_ids(queryset) -> list[int]:
+    """The requests in ``queryset`` the board requires a township permit for
+    (a size rule with no size given counts), for the list's filter."""
     rules = permit_rules()
     if not rules:
         return []
@@ -2140,9 +2260,12 @@ def permit_likely_ids(queryset) -> list[int]:
     for r in queryset.select_related(None).only(
         "pk", "project_type", "project_types", "project_sizes"
     ):
-        if permit_summary(r, rules).likely:
+        if permit_summary(r, rules).required:
             ids.append(r.pk)
     return ids
+
+
+permit_likely_ids = permit_required_ids  # the 0.73.0 name
 
 
 def save_project_type(
@@ -2169,9 +2292,12 @@ def save_project_type(
         raise ArcError("Choose whether a township permit is needed.")
     threshold = None
     if permit_rule == permits.ABOVE_SIZE:
-        threshold = permits.parse_size(permit_threshold)
+        threshold = permits.parse_size(permit_threshold, exact=True)
         if threshold is None:
-            raise ArcError("Enter the size above which a permit is needed, as a number above zero.")
+            raise ArcError(
+                "Enter the size above which a permit is needed, as a number of at least 0.01 "
+                "with at most two decimals."
+            )
         if (permit_unit or "") not in permits.UNITS:
             raise ArcError("Choose what the size is measured in.")
     else:
@@ -2193,6 +2319,13 @@ def save_project_type(
         "permit_note": " ".join((permit_note or "").split())[:300] if permit_rule else "",
         "permit_citation": " ".join((permit_citation or "").split())[:200] if permit_rule else "",
     }
+    before = {}
+    if project_type is not None:
+        before = {
+            "permit_rule": project_type.permit_rule or "unset",
+            "permit_threshold": str(project_type.permit_threshold or ""),
+            "permit_unit": project_type.permit_unit,
+        }
     try:
         with transaction.atomic():
             if project_type is None:
@@ -2210,6 +2343,10 @@ def save_project_type(
         metadata={
             "active": project_type.active,
             "permit_rule": project_type.permit_rule or "unset",
+            "permit_threshold": str(project_type.permit_threshold or ""),
+            "permit_unit": project_type.permit_unit,
+            # Rule settings, not personal data: what it was, so a change can be told.
+            **{f"was_{k}": v for k, v in before.items()},
         },
     )
     return project_type

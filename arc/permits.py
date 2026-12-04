@@ -1,4 +1,4 @@
-"""Township permit rules for ARC requests (0.73.0, a requirement since D172).
+"""Township permit rules for ARC requests (0.73.0; a requirement since D172).
 
 The board says, per kind of project, whether the township asks for a permit:
 not needed, always needed, or needed above a size (for example a shed over a
@@ -38,8 +38,16 @@ UNITS = {code for code, _label in UNIT_CHOICES}
 MAX_SIZE = Decimal("999999")
 
 
-def parse_size(value) -> Decimal | None:
-    """A positive size from what was typed or stored, else None."""
+CENT = Decimal("0.01")
+
+
+CENT = Decimal("0.01")
+
+
+def parse_size(value, *, exact: bool = False) -> Decimal | None:
+    """A positive size from what was typed or stored, to two decimals (never
+    below 0.01), else None. ``exact`` refuses more than two decimals instead
+    of rounding (a board's limit must be stored as it was typed)."""
     if value is None or isinstance(value, bool):
         return None
     try:
@@ -48,7 +56,10 @@ def parse_size(value) -> Decimal | None:
         return None
     if not size.is_finite() or size <= 0 or size > MAX_SIZE:
         return None
-    return size
+    rounded = size.quantize(CENT)
+    if rounded < CENT or (exact and rounded != size):
+        return None
+    return rounded
 
 
 def show_number(value) -> str:
