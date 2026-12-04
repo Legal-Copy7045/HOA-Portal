@@ -179,6 +179,27 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "committee.view": frozenset({BOARD, MANAGER, AUDITOR, COMMITTEE_MEMBER}),
     "committee.view_all": frozenset({BOARD, MANAGER, AUDITOR}),
     "committee.manage": frozenset({BOARD}),
+    # Social committee (owner 2026-12-04, 0.72.0). Each is checked per
+    # committee in governance.committee_settings / comms.social: only the
+    # active members of that (social) committee, never another committee's
+    # members, never a former owner (committee roles end with the home).
+    # The board's part (kind, sender name, budget line) is committee.manage.
+    # A committee approves no spending: none of these is a money action.
+    "committee.sender_propose": frozenset({COMMITTEE_MEMBER}),
+    "committee.spending_view": frozenset({BOARD, MANAGER, AUDITOR, COMMITTEE_MEMBER}),
+    # Answer replies to the committee's emails (its own conversations).
+    "committee.reply": frozenset({BOARD, COMMITTEE_MEMBER}),
+    # Create, change and cancel the committee's own Social events, with
+    # RSVP limits, guests and volunteer slots; publish their announcements.
+    "social.event_manage": frozenset({BOARD, COMMITTEE_MEMBER}),
+    "social.announce": frozenset({BOARD, COMMITTEE_MEMBER}),
+    # Who answered an RSVP: the running committee's members (the board has
+    # event.rsvp_names).
+    "social.rsvp_names": frozenset({COMMITTEE_MEMBER}),
+    # Bring lists: residents sign themselves up; the running committee's
+    # members add a line for someone else ("added by"), and change any line.
+    "event.bring": frozenset({OWNER, AUTHORIZED, TENANT}),
+    "event.bring_for_others": frozenset({COMMITTEE_MEMBER}),
     "ledger.manage": frozenset({BOARD, MANAGER}),
     # Moving a payment or credit to another ownership account of the lot
     # decides whose money it is: a board decision, not data entry.
@@ -625,6 +646,24 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "inbox.follow_up": frozenset({BOARD, MANAGER, ARC_REVIEWER}),
     "inbox.saved_reply_use": frozenset({BOARD, MANAGER, ARC_REVIEWER}),
     "inbox.digest": frozenset({BOARD}),
+    # Replies to several people on a thread (0.73.0, D-MULTI-REPLY, owner
+    # 2026-12-04): the board and the manager address a reply on a request,
+    # ARC request, notice or work order to more people (people on the
+    # thread, other People, outside addresses; outside ones get the text by
+    # plain email and their own reply code), take them off and revoke codes;
+    # only from the board side of that thread (never one's own matter).
+    # Anonymous mode on a thread ("Another Homeowner" for the owner side):
+    # the board decides, never the manager; switching it off needs a second
+    # board member at the High security level (comms.thread_anonymity).
+    # Owner 2026-12-04 (review F4): on ARC and violation threads only a
+    # board member adds people (``thread.recipients_notices``); the manager
+    # may on requests and work orders. "Discard as spam or phishing" on an
+    # outside or participant message (review F5): the same people who may
+    # add people to that thread, as the inbox's junk rules.
+    "thread.recipients": frozenset({BOARD, MANAGER}),
+    "thread.recipients_notices": frozenset({BOARD}),
+    "thread.discard": frozenset({BOARD, MANAGER}),
+    "thread.anonymous": frozenset({BOARD}),
     # --- Community vendor reviews (D140, optional feature "vendor_reviews") ---
     # Anyone with community pages reads approved reviews and may report one
     # (former owners keep no current community pages). Owners, authorized

@@ -70,6 +70,8 @@ pytestmark = pytest.mark.django_db
 # 0.71.0 integration (measured): board pages +2 in all (paper ARC forms waiting for a
 # check, +1; phone-vote disputes waiting for the other board members, +1); the dashboard
 # +1, opening_statements +3.
+# 0.72.1 (owner 2026-12-04): board pages +1: My items asks once for committee sender
+# names waiting for the board (the committee.manage permission, then one query).
 # 0.67.0 (WP-BOARD-010): the sysadmin's dashboard reads once whether the server's
 # agent answers, so a failing check's fix points to Repair while it is silent.
 # 0.74.0: +1 on every board page measured over its budget: My items reads the

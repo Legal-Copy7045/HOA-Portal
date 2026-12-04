@@ -110,6 +110,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "help.checklist": "Use the getting-started checklist",
             "rolemap.view_simple": "See the simplified Who can do what page",
             "event.rsvp": "Answer an event RSVP or volunteer sign-up",
+            "event.bring": "Sign up to bring something to an event",
             "vendor_review.view": "Read neighbors' reviews of businesses they hired",
             "vendor_review.report": "Report a review to the board",
             "vendor_review.write": "Write a review of a business you hired",
@@ -196,6 +197,13 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "inbox.follow_up": "Set a follow-up reminder on an Inbox email for yourself",
             "inbox.saved_reply_use": "Use the board's saved replies in a message box",
             "inbox.digest": "Get the daily Inbox email (each turns it off for their login)",
+            "thread.recipients": "Reply to several people on a thread, outside addresses "
+            "included (they get the text by email)",
+            "thread.recipients_notices": "Add people to an ARC request's or a notice's "
+            "conversation",
+            "thread.discard": "Discard an outside or added person's message as spam or phishing",
+            "thread.anonymous": "Turn Anonymous mode on or off on a thread (owners see "
+            '"Another Homeowner")',
             "letter.manage": "Prepare the President's letter (facts, draft, signer)",
             "letter.approve": "Approve another board member's President's letter",
             "letter.sign": "Sign and publish the President's letter (the signer)",
@@ -225,6 +233,13 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "committee.view": "Open a committee's space",
             "committee.view_all": "Open every committee's space",
             "committee.manage": "Create committees and appoint members",
+            "committee.sender_propose": "Propose a sender name for your committee's emails",
+            "committee.spending_view": "See a committee's budget line and spending",
+            "committee.reply": "Answer replies to your committee's emails",
+            "social.event_manage": "Create, change and cancel your social committee's events",
+            "social.announce": "Announce your social committee's events",
+            "social.rsvp_names": "See who answered your social committee's RSVPs",
+            "event.bring_for_others": "Add a bring-list line for someone else (shown as yours)",
         },
     ),
     (

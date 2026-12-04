@@ -54,8 +54,10 @@ CLOSED_STATES = frozenset(
     }
 )
 # Thread kinds an emailed reply may land on (spec: requests, ARC requests,
-# notices and work orders; committee discussions stay in the portal).
-EMAIL_KINDS = frozenset({"request", "arc", "violation", "work_order"})
+# notices and work orders; committee discussions stay in the portal). 0.72.0:
+# replies to a committee's emails land on that person's conversation with the
+# committee (``committee_mail``), never on a board thread.
+EMAIL_KINDS = frozenset({"request", "arc", "violation", "work_order", "committee_mail"})
 
 
 @dataclass
@@ -83,6 +85,9 @@ class Match:
     reply_code: object = None
     outgoing: object = None
     subject: object = None
+    # 0.73.0 (D-MULTI-REPLY): an outside address's own reply code.
+    outside_code: object = None
+    stop: bool = False  # the outside address asked to stop (filed, code revoked)
 
 
 # --- What is imported ------------------------------------------------------------------------
@@ -189,7 +194,12 @@ def _posting(kind: str, subject_id: int, user):
     try:
         obj = threads.subject_for(kind, subject_id, user)
     except Http404:
-        return None, False, False
+        # Someone the board added to the conversation (0.73.0): public only.
+        from comms import thread_people
+
+        if not thread_people.is_participant(kind, subject_id, user):
+            return None, False, False
+        return thread_people.conversation_for(kind, subject_id, user), True, False
     acc = threads.access(kind, obj, user)
     if not acc.post:
         return obj, False, False
@@ -218,6 +228,14 @@ def match(parsed: Parsed, route: Route, *, now=None) -> Match:
     outgoing = _outgoing_for(parsed.references)
     out = Match(reply_code=reply_code, outgoing=outgoing)
     if route.code and reply_code is None:
+        # An outside address's own code (0.73.0, D-MULTI-REPLY): valid only
+        # for mail from that address and only for its thread.
+        from comms import thread_people
+
+        outside = thread_people.outside_code_record(route.code)
+        if outside is not None:
+            by_id = inbox.thread_of_about(outgoing.about) if outgoing is not None else None
+            return thread_people.match_outside(parsed, outside, out, by_id=by_id, now=now)
         out.hold = InboxHold.NO_MATCH  # a code nobody was issued
         return out
     by_code = inbox.Thread(reply_code.subject_kind, reply_code.subject_id) if reply_code else None

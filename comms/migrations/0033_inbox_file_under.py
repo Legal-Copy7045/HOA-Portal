@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("comms", "0030_inbox_action_kinds"),
+        ("comms", "0032_bringitem_changed_by"),
     ]
 
     operations = [

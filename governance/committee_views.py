@@ -84,10 +84,13 @@ def render_committee(request, committee, *, survey_form=None):
             or policy.can(request.user, "survey.manage")
         )
     )
+    from governance.social_views import committee_page_extra
+
     return render(
         request,
         "governance/committee_detail.html",
         {
+            **committee_page_extra(request, committee),
             "committee": committee,
             "members": members,
             "topics": CommitteeTopic.objects.filter(committee=committee),

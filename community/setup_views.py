@@ -1087,6 +1087,12 @@ def _render_step(
         extra["profile_changed"] = bool(since and profile.updated_at > since)
     if s.key == "common_areas":
         extra["areas"] = CommonArea.objects.all()
+    if s.key == "committees":
+        from governance.models import Committee
+
+        extra["committee_rows"] = list(
+            Committee.objects.filter(active=True).select_related("budget_category")
+        )
     if s.kind == setup.BRANDING:
         extra["backgrounds"] = _branding_status()
         extra["logo"] = _logo_status()

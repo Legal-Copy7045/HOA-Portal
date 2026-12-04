@@ -75,16 +75,24 @@ def _model(kind: str):
         from governance.models import CommitteeTopic
 
         return CommitteeTopic
+    if kind == "committee_mail":
+        from governance.models import CommitteeConversation
+
+        return CommitteeConversation
     raise Http404
 
 
-KINDS = ("request", "arc", "violation", "work_order", "committee_topic")
+# ``committee_mail`` (0.72.0): one person's conversation with a committee;
+# replies to the committee's emails land here, never on the board's threads
+# (comms.social).
+KINDS = ("request", "arc", "violation", "work_order", "committee_topic", "committee_mail")
 LABELS = {
     "request": "request",
     "arc": "architectural request",
     "violation": "notice",
     "work_order": "work order",
     "committee_topic": "committee discussion",
+    "committee_mail": "conversation with a committee",
 }
 DETAIL_URLS = {
     "request": "request_detail",
@@ -92,7 +100,11 @@ DETAIL_URLS = {
     "violation": "violation_detail",
     "work_order": "work_order_detail",
     "committee_topic": "committee_topic_detail",
+    "committee_mail": "committee_conversation",
 }
+# Thread kinds that belong to a committee (no internal notes, never the
+# board's voice).
+COMMITTEE_KINDS = frozenset({"committee_topic", "committee_mail"})
 STAFF = {
     # kind: (view internal, post as staff)
     "request": ("request.manage", "request.manage"),
@@ -112,6 +124,10 @@ def subject_for(kind: str, pk: int, user):
         if topic is None or not can_view_committee(user, topic.committee):
             raise Http404
         return topic
+    if kind == "committee_mail":
+        from comms import social
+
+        return social.conversation_for_user(pk, user)
     if kind == "work_order":
         if not policy.can(user, "workorder.manage"):
             raise Http404
@@ -168,23 +184,40 @@ def access(kind: str, obj, user) -> Access:
         return Access(
             read=read, post=read and not obj.closed and can_work_in_committee(user, committee)
         )
+    if kind == "committee_mail":
+        from comms import social
+
+        read, post = social.conversation_access(obj, user)
+        return Access(read=read, post=post)
     view_perm, post_perm = STAFF[kind]
     if policy.can(user, view_perm) and not _recused(kind, obj, user):
         staff_post = policy.can(user, post_perm) or (
             kind == "arc" and policy.can(user, "arc.decide")
         )
         return Access(True, True, staff_post, staff_post)
-    return Access(read=True, post=_owner_side_may_post(kind, obj, user))
+    # 0.73.0 (D-MULTI-REPLY): someone the board added to the conversation
+    # posts on it (public messages only) while they stay on it.
+    from comms import thread_people
+
+    # Review F7: never on a closed item.
+    return Access(
+        read=True,
+        post=_owner_side_may_post(kind, obj, user)
+        or (
+            thread_people.is_participant(kind, obj.pk, user) and not thread_people.item_closed(obj)
+        ),
+    )
 
 
 def messages_for(kind: str, obj, user):
     acc = access(kind, obj, user)
     with system_access("thread messages"):
         qs = ThreadMessage.objects.filter(subject_kind=kind, subject_id=obj.pk).select_related(
-            "author", "added_by", "inbound_email"
+            "author", "added_by", "inbound_email", "outside_code__person"
         )
         if not acc.read_internal:
-            qs = qs.filter(internal=False)
+            # Discarded as spam or phishing (0.73.0): the board side only.
+            qs = qs.filter(internal=False, discarded__isnull=True)
         return list(qs)
 
 
@@ -200,7 +233,7 @@ def post(kind: str, obj, *, body: str, internal: bool = False, actor, request=No
         raise ThreadError("Write a message first.")
     if len(body) > MAX_BODY:
         raise ThreadError(f"Please keep messages under {MAX_BODY:,} characters.")
-    if kind == "committee_topic" and internal:
+    if kind in COMMITTEE_KINDS and internal:
         raise ThreadError("Committee discussions have no internal notes.")
     staff = acc.post_internal
     with transaction.atomic(), system_access("post thread message"):
@@ -210,7 +243,7 @@ def post(kind: str, obj, *, body: str, internal: bool = False, actor, request=No
             author=actor,
             body=body,
             internal=internal,
-            as_board=staff and kind != "committee_topic",
+            as_board=staff and kind not in COMMITTEE_KINDS,
         )
         record_event(
             "thread.message_posted",
@@ -234,12 +267,21 @@ def _after_post(kind: str, obj, message, *, actor, staff: bool) -> None:
         mark_request_responded(obj)
     if kind == "committee_topic":
         _notify_committee(obj, exclude=actor)
+    elif kind == "committee_mail":
+        from comms import social
+
+        social.after_conversation_post(obj, message, actor=actor)
     elif internal:
         pass  # internal notes notify nobody outside the staff page
     elif staff:
         notify_owner_side(kind, obj, exclude=actor, event="board_reply", message=message)
     else:
         notify_staff(kind, obj, exclude=actor)
+    if not internal:
+        # 0.73.0 (D-MULTI-REPLY): the people the board added to the thread.
+        from comms import thread_people
+
+        thread_people.after_message(kind, obj, message)
 
 
 def post_from_email(
@@ -278,7 +320,7 @@ def post_from_email(
             author=author,
             body=body,
             internal=internal,
-            as_board=staff and kind != "committee_topic",
+            as_board=staff and kind not in COMMITTEE_KINDS,
             inbound_email=inbound_email,
             added_by=added_by,
         )
@@ -308,7 +350,7 @@ def is_board_message(message) -> bool:
     how they were written."""
     if message.as_board is not None:
         return bool(message.as_board)
-    if message.subject_kind == "committee_topic":
+    if message.subject_kind in COMMITTEE_KINDS:
         return False
     if message.inbound_email_id:
         # Written by the inbox (comms.inbox_receive): a reply lands as an
@@ -337,7 +379,7 @@ def board_voice(*, capitalized: bool = True) -> str:
     return name
 
 
-def byline(message, viewer, acc: Access) -> dict:
+def byline(message, viewer, acc: Access, rows=None) -> dict:
     """How ``message`` is labeled for ``viewer`` on the thread: ``who`` (the
     name line), ``tag`` (board side: "Sent as the board · written by ..."),
     ``by_email`` ("sent by email", everyone), ``email_mark`` and ``sender``
@@ -347,8 +389,12 @@ def byline(message, viewer, acc: Access) -> dict:
     "Address added by ... on ..." for 30 days after the sender's address was
     saved from the Inbox, D-INBOX-ADDRESS) and ``after_closed``. The owner
     side never sees a board member's name (spec, 0.70.0)."""
-    board_side = acc.read_internal and message.subject_kind != "committee_topic"
+    board_side = acc.read_internal and message.subject_kind not in COMMITTEE_KINDS
     mine = viewer is not None and message.author_id == getattr(viewer, "pk", None)
+    if message.subject_kind == "committee_mail":
+        from comms import social
+
+        return social.conversation_byline(message, viewer, mine=mine)
     board_msg = is_board_message(message)
     out = {
         "who": "",
@@ -361,8 +407,24 @@ def byline(message, viewer, acc: Access) -> dict:
         "after_closed": False,
         # Shown as the one board voice on the owner side (grouping, review F4).
         "voice": False,
+        "outside": False,
+        # A generic label that hides who wrote it (Anonymous mode's "Another
+        # Homeowner", an unnamed outside writer, a former owner): such a
+        # line never groups, so grouping cannot tell who wrote what.
+        "anonymous": False,
     }
-    if board_side:
+    if message.outside_code_id:
+        # A reply from an outside address (0.73.0, D-MULTI-REPLY): the board
+        # side sees the address; everyone else the name the board gave it.
+        from comms import thread_people
+
+        out["outside"] = True
+        out["who"] = (
+            thread_people.board_side_outside_label(message.outside_code)
+            if board_side
+            else thread_people.writer_label(message, viewer=viewer, rows=rows)
+        )
+    elif board_side:
         out["who"] = "You" if mine else _display_name(message.author)
         if board_msg:
             out["tag"] = f"Sent as {board_voice(capitalized=False)} \u00b7 written by " + (
@@ -374,7 +436,15 @@ def byline(message, viewer, acc: Access) -> dict:
     elif mine:
         out["who"] = "You"
     else:
-        out["who"] = _owner_side_label(message.author, viewer)
+        out["who"] = _owner_side_label(message, viewer, rows)
+    if not board_side and not out["voice"]:
+        from comms import thread_anonymity, thread_people
+
+        out["anonymous"] = out["who"] in (
+            thread_anonymity.ANON_LABEL,
+            thread_people.OUTSIDE_LABEL,
+            thread_people.FORMER_LABEL,
+        )
     email = message.inbound_email if message.inbound_email_id else None
     if email is not None:
         out["by_email"] = True
@@ -407,36 +477,58 @@ def byline(message, viewer, acc: Access) -> dict:
 GROUP_MINUTES = 5
 
 
+def _writer_key(message):
+    """Who wrote ``message``, for grouping: the outside code for a reply
+    from an outside address (no login), else the login."""
+    if message.outside_code_id:
+        return ("code", message.outside_code_id)
+    return ("user", message.author_id)
+
+
 def group_bylines(entries: list) -> None:
     """Mark each ``(message, byline)`` whose name-and-time line can be left
     out: the same writer, shown under the same name, as the message just
     before, within ``GROUP_MINUTES``, and neither one by email nor an internal
-    note (those always keep their markers). Sets ``byline["grouped"]``."""
+    note (those always keep their markers). Sets ``byline["grouped"]``.
+
+    A line under a generic label that hides the writer (``anonymous``:
+    Anonymous mode's "Another Homeowner", an unnamed outside writer, a former
+    owner) never groups and never lets the next one group under it: grouping
+    two such lines would tell the reader they share a writer, and keeping
+    them apart only when the writers differ would tell the reverse
+    (0.73.0 integration, D-MULTI-REPLY with review F4)."""
     prev = None
     for message, by in entries:
         by["grouped"] = bool(
             prev is not None
+            and not (by.get("anonymous") or prev[1].get("anonymous"))
+            # A discarded message (board side) keeps its own line and note.
+            and not (by.get("discarded") or prev[1].get("discarded"))
             # The same writer; on the owner side any two board replies, so the
             # grouping never tells an owner whether one member wrote both
             # (owner 2026-12-04, review F4).
-            and (prev[0].author_id == message.author_id or (by["voice"] and prev[1]["voice"]))
-            and prev[1]["who"] == by["who"]
+            and (
+                _writer_key(prev[0]) == _writer_key(message)
+                or (by.get("voice") and prev[1].get("voice"))
+            )
+            and prev[1].get("who") == by.get("who")
             and not (message.internal or prev[0].internal)
-            and not (by["by_email"] or prev[1]["by_email"])
-            and by["tag"] == prev[1]["tag"]
-            and not by["after_closed"]
+            and not (by.get("by_email") or prev[1].get("by_email"))
+            and by.get("tag") == prev[1].get("tag")
+            and not by.get("after_closed")
             and (message.created_at - prev[0].created_at).total_seconds() <= GROUP_MINUTES * 60
         )
         prev = (message, by)
 
 
-def _owner_side_label(author, viewer) -> str:
-    """An owner-side writer as another owner-side reader sees them: the
-    existing rule (a role, never a staff member's or previous owner's
-    address; core.templatetags.portal.actor_label)."""
-    if viewer is not None and policy.can(viewer, "lot.view_all"):
-        return _display_name(author)
-    return "An owner"
+def _owner_side_label(message, viewer, rows=None) -> str:
+    """An owner-side writer as another owner-side reader sees them (owner
+    2026-12-04, D-MULTI-REPLY): by name, so a thread with several homeowners
+    shows who said what; "Another Homeowner" while the thread's Anonymous
+    mode hides them (``comms.thread_anonymity``). Never an address."""
+    from comms import thread_people
+
+    return thread_people.writer_label(message, viewer=viewer, rows=rows)
 
 
 # --- Notifications (never the message text) --------------------------------------------------
@@ -512,6 +604,12 @@ COMMITTEE_EVENT = (
     "A committee member posted a new message in {name}.",
     "Read it on the page and reply there if you wish.",
 )
+# 0.72.0: a person wrote to the committee (its members are told).
+COMMITTEE_MAIL_EVENT = (
+    "new message to the committee",
+    "There is a new message in {name}.",
+    "Read it on the page and answer there for the committee.",
+)
 
 
 def _quoted(text: str) -> str:
@@ -536,6 +634,11 @@ def describe(kind: str, obj, *, yours: bool = False) -> tuple[str, str]:
     staff with access and its own owner side) and its status. Never a
     message's text."""
     whose = "your " if yours else ""
+    if kind == "committee_mail":
+        # Sent to the committee's members (the person is emailed by
+        # comms.social under the committee's sender name).
+        name = f"a conversation with the {obj.committee.name} committee (#{obj.pk})"
+        return name, f"Conversation with the {obj.committee.name} committee."
     if kind == "committee_topic":
         name = f"the {obj.committee.name} committee discussion {_quoted(obj.title)}"
         return name, f"Committee discussion: {_quoted(obj.title)} ({obj.committee.name})."
@@ -563,17 +666,21 @@ def compose(
     button opens (``#msg-<id>``)."""
     if kind == "committee_topic":
         words, happened, todo = COMMITTEE_EVENT
+    elif kind == "committee_mail":
+        words, happened, todo = COMMITTEE_MAIL_EVENT
     elif board:
         words, happened, todo = STAFF_EVENTS.get(event, STAFF_EVENTS["message"])
     else:
         words, happened, todo = OWNER_EVENTS.get(event, OWNER_EVENTS["message"])
-    name, details = describe(kind, obj, yours=not board and kind != "committee_topic")
+    name, details = describe(kind, obj, yours=not board and kind not in COMMITTEE_KINDS)
     voice = {"board": board_voice(), "label": LABELS[kind]}
     sentence = happened.format(name=name, **voice)
     sentence = sentence[0].upper() + sentence[1:]
     todo = todo.format(**voice)
     if kind == "committee_topic":
         head = f"{obj.committee.name} committee discussion #{obj.pk}"
+    elif kind == "committee_mail":
+        head = f"{obj.committee.name} committee"
     else:
         head = name[0].upper() + name[1:]
     if event == "board_reply" and not board and kind != "committee_topic":

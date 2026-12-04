@@ -105,7 +105,7 @@ def test_defaults_seeded_once():
     assert {"Maintenance", "Snow removal", "Architectural (ARC)", "Other"} <= names
     from importlib import import_module
 
-    migration = import_module("comms.migrations.0032_inbox_tags")
+    migration = import_module("comms.migrations.0034_inbox_tags")
     from django.apps import apps
 
     migration.seed_tags(apps, None)  # run again: nothing doubles

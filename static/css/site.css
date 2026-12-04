@@ -2251,6 +2251,20 @@ label.tap-choice input { flex: none; }
 .status { white-space: normal; text-align: left; }
 .status::before { flex: none; }
 .prose, .page-head h1, .list .grow, .meta > * { overflow-wrap: anywhere; min-width: 0; }
+
+/* 0.72.0 (owner 2026-12-04): the social committee's event and bring-list pages on a phone. */
+.social-head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; margin: 0 0 .75rem; }
+.social-head form { margin: 0; }
+.social-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1rem; }
+.bring-list .bring-row { flex-wrap: wrap; }
+.bring-list .bring-row .title, .bring-list .bring-row .small { overflow-wrap: anywhere; }
+.bring-list .bring-change { flex: 1 1 100%; }
+.bring-list .bring-change form { margin: 0 0 .5rem; }
+@media (max-width: 640px) {
+  .social-head button, .social-actions .btn, .bring-list button, .social-form button { min-height: 44px; }
+  .social-actions .btn { flex: 1 1 auto; justify-content: center; }
+  .bring-list .bring-change input, .social-form input, .social-form textarea { width: 100%; }
+}
 /* The Inbox item picker and "File under..." (0.73.0, comms/_item_picker.html):
    closed items stay hidden until "Show closed" is ticked; every choice is a
    44 px tap target; the rows wrap on a phone. */

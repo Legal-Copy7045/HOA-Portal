@@ -6,6 +6,51 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.73.0 — 2026-12-04
+
+Easier item pages and Inbox filing, and replies to several people on one conversation.
+
+### Added
+- Item pages (owner requests, ARC requests, notices, work orders and committee topics) use the whole screen: the conversation is the main column, with the status, next step and details beside it on a wide screen. On a phone everything is one column, with the status and next step first.
+- Messages look like a chat: yours on the right, everyone else's on the left, with the name and time shown once for quick messages from the same writer. Internal notes look different and are never shown to owners. Bubbles keep their light colors in dark mode so the text stays easy to read.
+- Inbox, Link and Add to an item: "Add to an item" lists the sender's and their homes' items (open first, closed under "Show closed"), with a search for any other item. "Link to a person" only shows when the sender is not known, and "Not this person?" fixes a wrong match.
+- Inbox, file several at once: tick several emails (or all on the page) and "File under…" one item of any kind. Mail the server could not check is always filed as the board's own note, never as the owner's words.
+- Inbox tags: the board keeps a list of tags (for example Maintenance or Snow removal), every filed email gets at least one, tags can be changed later with the history kept, and Filed can be counted and filtered by tag.
+- Inbox count: the Inbox menu entry, its tile and the phone tab show how many emails are waiting, for the people who read the Inbox.
+- Replies to several people: the board or the manager can send a reply on a request, ARC request, notice or work order to more people. Portal members get the usual notice to read it in the portal; anyone else gets the text by email with their own reply address, so their answer comes back to the same conversation, marked "From outside". On ARC requests and notices only a board member adds people.
+- An outside person's reply address stops working 180 days after the last email sent to it, when the board takes them off, or when they reply STOP (each email to them says how).
+- Anonymous mode: the board can turn it on for a conversation so homeowners see each other as "Another Homeowner", on the page and in emails. The board still sees names. At the High security level, turning it off needs a second board member.
+- Owners are told who was added to their conversation ("<name> was added to this conversation"), respecting Anonymous mode.
+- A message from an outside person or an added person can be discarded as spam or phishing, with the option to block the sender. It is hidden from everyone off the board side and kept for the record.
+
+## 0.72.1 — 2026-12-04
+
+Four owner-reported fixes: a clearer Portal update card, open incidents at the top of System status, a more honest "New since" count and a committee's proposed sender name in My items.
+
+### Changed
+- The Portal update card on Server tasks now matches Backups and shows what is running (the version, with the build in small print), the newest release (or "Same as running"), when the portal last checked for updates and how the last update went, with an OK, Update available or Needs attention label. A check older than a day, or a server agent that is not answering, is shown as out of date instead of "Up to date".
+- From the card, a sysadmin can Check now, Install now or Install tonight (both open the release notes first, as on System status) and cancel tonight's update. Each returns to Server tasks. Board members see the facts only.
+- Open incidents now lead System status instead of sitting in the middle of the folded sections. With none open, the Incidents and timeline card says so and links to declaring one.
+- The dashboard's "New since" counts only owner requests and architectural review submissions that still need the association's action.
+
+### Added
+- A committee's proposed sender name now appears in board members' My items under Committees ("Sender name proposed for the Social committee: ..."), with Accept or decline on the committee's settings. The member who proposed it never sees it as their own to decide.
+
+## 0.72.0 — 2026-12-04
+
+A social committee: its own events, announcements, bring lists and bookings, with spending still decided by the board.
+
+### Added
+- Social events: members of a social committee create, change and cancel their own events, set limits on RSVPs, guests and volunteer slots, and see who answered, without board sign-off. Other committees and non-members cannot.
+- The committee's own announcements go out without board sign-off. Each email shows the committee's sender name with the association's usual address.
+- Bring list for each event: owners sign themselves up, and a committee member can add a line for a current owner. Each line shows "Added by" and, after the person edits it, "Changed by".
+- Committee bookings of common areas for events do not count against any member's home's monthly limit and show as booked for the committee. Only members of an active social committee can book this way, and each booking is tied to one of the committee's upcoming events.
+- Budget line view: the committee page and the spending page show the committee's budget line. Spending still goes to the board; a committee holds no spending approval.
+- A sender name for each committee, set by the board (a committee member may propose one; the board decides). It uses the same address, and replies land on that person's conversation with the committee in the association inbox.
+
+### Fixed
+- The security review's five findings (three medium, two low) are fixed in this release: committee roles, bring-list lines in another person's name, sender-name look-alikes, committee replies and booking limits.
+
 ## 0.71.0 — 2026-12-04
 
 Documents you can send, a guided board meeting, paper ARC forms by email, and a round of inbox and phone fixes.

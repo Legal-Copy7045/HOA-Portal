@@ -203,7 +203,9 @@ _RESET = {
         EmailDelivery EmailProviderState ProviderMailing ProviderPiece ProviderPieceEvent
         ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
-        InboxAction InboxPollState InboxActionTag InboxDigestChoice
+        InboxAction InboxActionTag InboxPollState BringItem ThreadParticipant ThreadParticipantEnd
+        ThreadOutsideCode ThreadOutsideCodeRevoke ThreadDelivery ThreadAnonymity
+        ThreadMessageDiscard InboxDigestChoice
     """,
     "operations": """
         BoardTask Vendor WorkOrder Contract Invoice InvoiceApproval
@@ -235,6 +237,7 @@ _RESET = {
         AgendaComment AgendaReply AgendaReplyAgreement GovernanceTopicCycle PresidentsLetter
         PresidentsLetterApproval PublishedLetter PublishedLetterDelivery
         LiveMeeting MeetingCheckIn LiveBallot PhoneVoteAnswer PhoneVoteDisputeResolution
+        CommitteeSenderProposal CommitteeConversation
     """,
     "arc": """
         ArcRequest ArcRequestRevision ReviewerVote Decision DecisionVote ArcProjectType
@@ -296,7 +299,13 @@ CONFIG_DELAYED_KINDS = frozenset(
     }
 )
 DATA_DELAYED_KINDS = frozenset(
-    {"vendor.w9_disposal", "records.disposal", "inbox_save_address", "inbox_purge"}
+    {
+        "vendor.w9_disposal",
+        "records.disposal",
+        "inbox_save_address",
+        "inbox_purge",
+        "thread_anonymous_off",
+    }
 )
 
 # Governing rules that are the books' activity rather than configuration: the

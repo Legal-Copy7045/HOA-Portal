@@ -1172,13 +1172,20 @@ def _owner_spoke_last(reqs) -> set[int]:
         return set()
     last: dict[int, int] = {}
     with system_access("requests: who spoke last"):
-        for subject_id, author_id in (
+        for subject_id, author_id, as_board in (
             ThreadMessage.objects.filter(
-                subject_kind="request", subject_id__in=list(by_pk), internal=False
+                subject_kind="request",
+                subject_id__in=list(by_pk),
+                internal=False,
+                # 0.73.0 (review F10): an outside writer or someone the board
+                # added is neither the board answering nor the owner.
+                outside_code__isnull=True,
             )
             .order_by("created_at", "id")
-            .values_list("subject_id", "author_id")
+            .values_list("subject_id", "author_id", "as_board")
         ):
+            if as_board is False and author_id != by_pk[subject_id].requested_by_id:
+                continue
             last[subject_id] = author_id
     return {pk for pk, author in last.items() if author == by_pk[pk].requested_by_id}
 

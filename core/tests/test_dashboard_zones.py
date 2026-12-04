@@ -399,3 +399,28 @@ def test_news_and_coming_up_use_the_equal_two_column_row(client, w):
     assert 'class="split dash split-even"' in html
     css = Path("static/css/site.css").read_text()
     assert ".split.split-even { grid-template-columns: repeat(2, minmax(0, 1fr));" in css
+
+
+def test_since_counts_only_requests_needing_action(w):
+    # Owner report 2026-12-04: a request already resolved, closed, withdrawn
+    # or waiting on the owner is not "new" work on the dashboard.
+    from community.models import Lot
+    from operations import services as ops
+    from operations.models import OwnerRequest, RequestState
+
+    before = timezone.now() - datetime.timedelta(hours=2)
+    with system_access("test"):
+        lot = Lot.objects.get(street_address="2 Zone Way")
+    for subject in ("Open", "In hand", "Done", "Closed", "Gone", "Asked owner"):
+        ops.submit_request(
+            lot=lot, request_type="general", subject=subject, description="?", actor=w["owner"]
+        )
+    with system_access("test"):
+        rows = OwnerRequest.objects.all()
+        rows.filter(subject="In hand").update(state=RequestState.IN_PROGRESS)
+        rows.filter(subject="Done").update(state=RequestState.RESOLVED)
+        rows.filter(subject="Closed").update(state=RequestState.CLOSED)
+        rows.filter(subject="Gone").update(state=RequestState.WITHDRAWN)
+        rows.filter(subject="Asked owner").update(state=RequestState.WAITING)
+    texts = [line["text"] for line in zones.since_lines(w["manager"], before)]
+    assert "2 new owner requests" in texts

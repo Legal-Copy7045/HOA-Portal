@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ committee.name }} spending · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'committee_detail' committee.pk %}">{{ committee.name }}</a> / Spending</div>
+  <div class="page-head"><div><h1>Spending</h1>
+    <p class="subtitle">The {{ committee.name }} committee's budget line, fiscal year {{ s.fiscal_year }}. A view only.</p></div></div>
+  <div class="alert info" role="note" data-testid="committee-spending-note">{% icon "info" %}<span><strong>Spending goes to the board.</strong> {{ spending_note }}</span></div>
+  <section class="card" data-testid="committee-spending">
+    {% if not s.category %}<p class="muted">The board has not linked a budget line to this committee yet.</p>
+    {% else %}
+    <dl class="kv">
+      <dt>Budget line</dt><dd>{{ s.category }}</dd>
+      <dt>Budgeted this year</dt><dd>{% if s.budget_cents is None %}<span class="muted">Not in this year's budget</span>{% else %}{{ s.budget_cents|cents }} <span class="small muted">({{ s.budget_status }})</span>{% endif %}</dd>
+      <dt>Approved or paid</dt><dd>{{ s.spent_cents|cents }} <span class="small muted">({{ s.spent_count }} bill{{ s.spent_count|pluralize }})</span></dd>
+      <dt>Waiting for the board</dt><dd>{{ s.waiting_cents|cents }} <span class="small muted">({{ s.waiting_count }} bill{{ s.waiting_count|pluralize }})</span></dd>
+      {% if s.left_cents is not None %}<dt>Left in the budget</dt><dd>{{ s.left_cents|cents }}</dd>{% endif %}
+    </dl>
+    {% endif %}
+    {% feature_on "reimbursements" as claims_on %}{% if claims_on and can_claim %}<p><a class="btn secondary small" href="{% url 'reimbursements' %}?mine=1">{% icon "receipt" %} Claim back an expense</a></p>{% endif %}
+  </section>
+{% endblock %}

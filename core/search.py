@@ -210,8 +210,14 @@ def thread_results(kind: str, subjects, user, q: str, *, title, limit: int = LIM
         subject_kind=kind, subject_id__in=subjects.values("pk"), body__icontains=q
     ).order_by("-created_at", "-id")
     if not view_internal:
-        rows = rows.filter(internal=False)
+        # Discarded as spam or phishing (0.73.0): the board side only.
+        rows = rows.filter(internal=False, discarded__isnull=True)
     rows = list(rows[: limit * 5])
+    discarded = set(
+        ThreadMessage.objects.filter(
+            pk__in=[m.pk for m in rows], discarded__isnull=False
+        ).values_list("pk", flat=True)
+    )
     if not rows:
         return []
     visible = {obj.pk: obj for obj in subjects.filter(pk__in={m.subject_id for m in rows})}
@@ -225,6 +231,8 @@ def thread_results(kind: str, subjects, user, q: str, *, title, limit: int = LIM
             access[obj.pk] = threads.access(kind, obj, user)
         allowed = access[obj.pk]
         if not allowed.read or (message.internal and not allowed.read_internal):
+            continue
+        if message.pk in discarded and not allowed.read_internal:
             continue
         out.append(
             Result(

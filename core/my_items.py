@@ -155,6 +155,7 @@ AREA_NAV = {
     "Paper mail": "paper_mail",
     "Signatures": "signatures",
     "Review moderation": "vendor_review_moderation",
+    "Committees": "committees",
     "Incidents": "sysadmin_activity",
     # Not in the sidebar: counted only in My items' own total.
     "Keys and connections": "",
@@ -192,6 +193,7 @@ AREA_ICONS = {
     "Paper mail": "mail",
     "Signatures": "pencil",
     "Review moderation": "flag",
+    "Committees": "users",
     "Incidents": "alert",
     "Keys and connections": "key",
     "Security": "lock",
@@ -227,6 +229,7 @@ AREAS = [
     "Paper mail",
     "Signatures",
     "Review moderation",
+    "Committees",
     "Incidents",
     "Keys and connections",
     "Security",
@@ -943,9 +946,25 @@ def items_for(user) -> list[Item]:
 
     # Reservations, access review (Milestone 4).
     if can(user, "reservation.manage"):
-        from community.reservations import pending_for_staff
+        from community.reservations import staff_items
 
-        for r in pending_for_staff(user):
+        pending, flagged = staff_items(user)
+        # 0.72.0: a committee canceled the event a booking was for.
+        for r in flagged:
+            if own(r):
+                continue
+            out.append(
+                Item(
+                    "Common area bookings",
+                    f"Event canceled: {r.area.name} ({r.lot.label})",
+                    f"Cancel or keep the booking · {timezone.localtime(r.starts_at):%b %-d}",
+                    reverse("reservation_detail", args=[r.pk]),
+                    "warning",
+                    timezone.localdate(r.starts_at),
+                    nav="reservations",
+                )
+            )
+        for r in pending:
             if own(r):
                 continue
             out.append(
@@ -1555,6 +1574,7 @@ def items_for(user) -> list[Item]:
     # feature on (the path check below hides them too).
     out.extend(_finance_option_items(user))
     out.extend(_vendor_review_items(user))
+    out.extend(_committee_sender_items(user))
     # Emailed replies that arrived after their item closed (association inbox,
     # 0.70.0): the item shows again here; it does not reopen by itself.
     if _feat.enabled("inbox"):
@@ -1600,6 +1620,32 @@ def items_for(user) -> list[Item]:
 
     states = features.states()  # one query, not one per item (optimization A9)
     return [i for i in out if features.path_enabled(i.url, states_=states)]
+
+
+def _committee_sender_items(user) -> list[Item]:
+    """A committee's proposed sender name waiting for the board (0.72.1): every
+    committee's waiting proposal for a board member with committee.manage,
+    except one they proposed themselves (the proposer never decides)."""
+    if not policy.can(user, "committee.manage"):
+        return []
+    from governance.models import CommitteeSenderProposal
+
+    rows = (
+        CommitteeSenderProposal.objects.filter(decided_at__isnull=True)
+        .exclude(proposed_by=user)
+        .select_related("committee")
+        .order_by("proposed_at", "id")
+    )
+    return [
+        Item(
+            "Committees",
+            f"Sender name proposed for {p.committee.name}: {p.name}",
+            "Accept or decline",
+            f"{reverse('committee_detail', args=[p.committee_id])}#committee-settings",
+            "warning",
+        )
+        for p in rows
+    ]
 
 
 def _vendor_review_items(user) -> list[Item]:
