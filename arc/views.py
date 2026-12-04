@@ -562,8 +562,7 @@ def arc_detail(request, pk):
     # it, or checking it), otherwise with the details beside the conversation.
     approval_top = bool(panel.get("can_acknowledge") or panel.get("can_stop_reminders"))
     permit_top = bool(
-        can_decide_permit
-        or (can_upload_permit and req.state == ArcState.APPROVED_PENDING_PERMIT)
+        can_decide_permit or (can_upload_permit and req.state == ArcState.APPROVED_PENDING_PERMIT)
     )
     return render(
         request,

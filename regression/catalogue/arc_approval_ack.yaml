@@ -1,23 +1,26 @@
 # ARC approval wording, the emailed letter and the owner's acknowledgment (D-ARC-ACK, owner 2026-12-04,
 # docs/claude/governance.md). `match` runs over "<stage>:<check>".
 - feature: "Every ARC approval (approved, with conditions, pending a township permit, the full approval after the permit, deemed) stores the exact 'About this approval' wording it was sent with (append-only, the association's legal name filled in) and the decision letter prints it; a denial has none"
-  since: "0.73.0"
+  since: "0.75.0"
   match: ["^unit:arc/tests/test_approval_acknowledgement.py::test_(every_approval_keeps|a_denial_has_no|the_full_approval_after|the_records_are_append_only)"]
 - feature: "The board edits the wording on ARC approval wording (arc.configure, citation required, placeholders checked, audited with the version id); each save is a new version used by later approvals, earlier letters keep theirs; the page and its settings are on the Community setup wizard's Architectural review step"
-  since: "0.73.0"
+  since: "0.75.0"
   match: ["^unit:arc/tests/test_approval_acknowledgement.py::test_(edited_wording_is_versioned|only_the_board_edits|the_setting_steps_are_in)", "^unit:community/tests/test_setup_wizard_guard.py::"]
 - feature: "An approval is emailed to the applicant and every owner of the home with the decision letter attached (PDF) and the wording in the text, asking them to acknowledge it on the request page (sign-in needed); never twice to one address; a denial stays link-only; on a test system only testers receive it (D163)"
-  since: "0.73.0"
+  since: "0.75.0"
   match: ["^unit:arc/tests/test_approval_acknowledgement.py::test_(the_approval_email_attaches|a_denial_email_stays|on_a_test_system)"]
 - feature: "Only a signed-in owner of the home acknowledges (the box ticked; one owner covers the home; append-only, audited with ids only; 'Acknowledged by <name> on <date>' on both sides); the board, manager, reviewer, tenant, neighbor and former owner are refused and another home's owner gets 404; it blocks nothing else; one acknowledgment covers the full approval sent with the same wording"
-  since: "0.73.0"
+  since: "0.75.0"
   match: ["^unit:arc/tests/test_approval_acknowledgement.py::test_(an_owner_acknowledges|the_board_and_staff_cannot|another_homes_owner|a_tenant_cannot|a_former_owner_cannot|the_acknowledgment_blocks|one_acknowledgment_covers|a_neighbor_lot)", "^unit:core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data\\[arc_approval_", "^unit:core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in\\[arc_approval_"]
 - feature: "Reminders every arc.approval_reminder_days (3) with the letter and the link, to the owners then and now, from a daily job paused on the test box; they stop on acknowledgment, withdrawal, completion and sale (the new owner is never reminded)"
-  since: "0.73.0"
+  since: "0.75.0"
   match: ["^unit:arc/tests/test_approval_acknowledgement.py::test_(reminder_cadence|the_cadence_is_a_setting|reminders_stop_on|reminders_stop_when|the_reminder_job_is_paused|a_former_owner_cannot)"]
 - feature: "After arc.approval_unacknowledged_days (30), or at once when no owner has an email, the board's My items shows 'Approval not acknowledged: <home>' with Stop reminders (audited; never on one's own home); reminders go on until stopped; a home without email gets one paper letter through Send by mail, never repeated; the owner's own My items asks them to acknowledge"
-  since: "0.73.0"
+  since: "0.75.0"
   match: ["^unit:arc/tests/test_approval_acknowledgement.py::test_(after_30_days|reminders_go_on_after|a_board_member_of_the_home|owners_without_email|the_owner_has_a_my_items)"]
 - feature: "Review fixes (regression/reviews/arc-approval-ack.md): the approval is an official notice under D44 (email only to owners who chose it, never to a bounced address; everyone else gets the letter once by Paper mail); the form is tied to the decision and wording it showed; My items reads a fixed number of queries; reminders every few days then weekly, paused during an appeal, a stop carried over like an acknowledgment; no acknowledgment on a closed request; the board emailed the old and new wording; the applicant's copy shows their own address; a reminder recorded only once sent; a letter that cannot be made never blocks the email and alerts the sysadmins"
-  since: "0.73.0"
+  since: "0.75.0"
   match: ["^unit:arc/tests/test_approval_acknowledgement.py::test_(h1_|m1_|m2_|m3_|m4_|l1_|l2_|l3_|l4_|l5_|l6_|l7_)"]
+- feature: "Permit rules and the approval wording together (0.75.0 integration): an approval pending a required township permit gets the wording, the email with the letter and the acknowledgment; the full approval after the permit is covered by the earlier acknowledgment only when the wording is the same; a deemed approval with a required permit missing stands pending the permit and gets the notice; on the request page the acknowledgment and the permit upload or check sit in the item-top when they are the viewer's next step, otherwise with the details"
+  since: "0.75.0"
+  match: ["^unit:arc/tests/test_permit_ack_integration.py::"]

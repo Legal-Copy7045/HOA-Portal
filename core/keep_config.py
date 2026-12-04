@@ -202,7 +202,8 @@ _RESET = {
         EmailDelivery EmailProviderState ProviderMailing ProviderPiece ProviderPieceEvent
         ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
-        InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant ThreadParticipantEnd
+        InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant
+        ThreadParticipantEnd
         ThreadOutsideCode ThreadOutsideCodeRevoke ThreadDelivery ThreadAnonymity
         ThreadMessageDiscard
     """,
