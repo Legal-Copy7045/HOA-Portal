@@ -29,8 +29,8 @@ from arc.models import (
 from arc.tests import test_arc
 from audit.models import AuditEvent
 from community import services as community
-from community.models import CommunityProfile, ContactKind
-from community.tests.factories import make_member
+from community.models import CommunityProfile, ContactKind, Role
+from community.tests.factories import LotFactory, make_member
 from core.append_only import AppendOnlyError
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -42,7 +42,30 @@ w = test_arc.w
 submitted = test_arc.submitted
 
 
-def _approve(w, outcome=ArcState.APPROVED, conditions=""):
+def _consent(*users):
+    """The owner chose official notices by email (D44)."""
+    from community.models import ContactProfile
+
+    with system_access("t"):
+        for u in users:
+            ContactProfile.objects.update_or_create(
+                person=u.person, defaults={"electronic_notice_consent": True}
+            )
+
+
+def _ids(req) -> dict:
+    with system_access("t"):
+        decision = an.current_approval(req)
+        return {"decision_id": decision.pk, "notice_id": an.notice_for(decision).pk}
+
+
+def _ack(req, user):
+    return an.acknowledge(req, read=True, actor=user, **_ids(req))
+
+
+def _approve(w, outcome=ArcState.APPROVED, conditions="", consent=True):
+    if consent:
+        _consent(w["owner"])
     req = submitted(w)
     decision = services.decide(req, outcome=outcome, conditions=conditions, actor=w["reviewer"])
     req.refresh_from_db()
@@ -189,6 +212,7 @@ def test_only_the_board_edits_the_wording(w, client):
 
 def test_the_approval_email_attaches_the_letter_with_the_wording(w):
     co_owner = make_member(lots=[w["lot"]])
+    _consent(co_owner)
     req, decision = _approve(w)
     mail.outbox.clear()
     assert notify.send_decision_email(decision.pk) == 2
@@ -227,6 +251,7 @@ def test_on_a_test_system_the_approval_email_reaches_testers_only(w, settings):
     settings.EMAIL_TRANSPORT_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
     settings.EMAIL_REDIRECT_ALL_TO = ""
     co_owner = make_member(lots=[w["lot"]])
+    _consent(co_owner)
     Tester.objects.create(email=w["owner"].email, label="Owner tester")
     _req, decision = _approve(w)
     mail.outbox.clear()
@@ -251,9 +276,11 @@ def test_an_owner_acknowledges_and_both_sides_see_it(w, client):
     page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
     assert 'data-testid="approval-ack-form"' in page and "I have read and understand this" in page
     # The box must be ticked.
-    client.post(reverse("arc_approval_acknowledge", args=[req.pk]), {})
+    client.post(reverse("arc_approval_acknowledge", args=[req.pk]), _ids(req))
     assert not ApprovalAcknowledgement.objects.exists()
-    response = client.post(reverse("arc_approval_acknowledge", args=[req.pk]), {"read": "on"})
+    response = client.post(
+        reverse("arc_approval_acknowledge", args=[req.pk]), {"read": "on", **_ids(req)}
+    )
     assert response.status_code == 302
     ack = ApprovalAcknowledgement.objects.get()
     assert ack.decision_id == decision.pk and ack.user_id == co_owner.pk
@@ -270,7 +297,7 @@ def test_an_owner_acknowledges_and_both_sides_see_it(w, client):
     page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
     assert f"Acknowledged by {name} on" in page and "approval-ack-form" not in page
     with pytest.raises(an.NoticeError, match="already"):
-        an.acknowledge(req, read=True, actor=w["owner"])
+        _ack(req, w["owner"])
     client.force_login(w["board"])
     page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
     assert f"Acknowledged by {name} on" in page
@@ -281,7 +308,7 @@ def test_the_board_and_staff_cannot_acknowledge_for_the_owner(w, client, who):
     req, _ = _approve(w)
     client.force_login(w[who])
     assert client.post(
-        reverse("arc_approval_acknowledge", args=[req.pk]), {"read": "on"}
+        reverse("arc_approval_acknowledge", args=[req.pk]), {"read": "on", **_ids(req)}
     ).status_code in (403, 404)
     assert not ApprovalAcknowledgement.objects.exists()
 
@@ -308,7 +335,7 @@ def test_a_tenant_cannot_acknowledge(w):
         account, person=tenant.person, kind=ContactKind.TENANT, actor=SYSTEM
     )
     with pytest.raises(PermissionDenied):
-        an.acknowledge(req, read=True, actor=tenant)
+        _ack(req, tenant)
     assert not ApprovalAcknowledgement.objects.exists()
 
 
@@ -321,7 +348,7 @@ def test_a_former_owner_cannot_acknowledge_and_the_new_owner_is_never_reminded(w
         )
     with _later(2):
         with pytest.raises(PermissionDenied):
-            an.acknowledge(req, read=True, actor=w["owner"])
+            _ack(req, w["owner"])
         assert an.sold(req, decision)
         with system_access("t"):
             assert an.waiting(req) is None
@@ -359,7 +386,7 @@ def test_reminder_cadence_and_stop_on_acknowledgment(w):
     assert [r.number for r in ApprovalReminder.objects.filter(decision=decision)] == [1, 2]
     metas = [e.metadata for e in AuditEvent.objects.filter(action="arc.approval_reminded")]
     assert {"decision_id": decision.pk, "number": 2, "emailed": 1} in metas
-    an.acknowledge(req, read=True, actor=w["owner"])
+    _ack(req, w["owner"])
     with _later(12):
         assert an.run_reminders()["reminded"] == 0
 
@@ -416,7 +443,7 @@ def _titles(user):
 def test_the_owner_has_a_my_items_entry_until_acknowledged(w):
     req, _ = _approve(w)
     assert f"Acknowledge the approval of request #{req.pk}" in _titles(w["owner"])
-    an.acknowledge(req, read=True, actor=w["owner"])
+    _ack(req, w["owner"])
     assert f"Acknowledge the approval of request #{req.pk}" not in _titles(w["owner"])
 
 
@@ -444,7 +471,7 @@ def test_after_30_days_the_board_is_asked_and_may_stop_reminders(w, client):
     with _later(33):
         assert an.run_reminders()["reminded"] == 0
     # Still not acknowledged: the owner can still acknowledge it.
-    an.acknowledge(req, read=True, actor=w["owner"])
+    _ack(req, w["owner"])
 
 
 def test_reminders_go_on_after_30_days_until_stopped(w):
@@ -504,7 +531,7 @@ def test_one_acknowledgment_covers_the_full_approval_with_the_same_wording(w):
     from arc.tests.test_permit_approval import _upload
 
     req, _ = _approve(w, ArcState.APPROVED_PENDING_PERMIT, "Township permit")
-    an.acknowledge(req, read=True, actor=w["owner"])
+    _ack(req, w["owner"])
     _upload(req, w["owner"])
     req = services.ARC.apply(req, "submit_permit", actor=w["owner"])
     final = services.decide_permit(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
@@ -527,4 +554,222 @@ def test_a_neighbor_lot_is_unchanged(w):
     neighbor = make_member(lots=[w["neighbor_lot"]])
     assert f"Acknowledge the approval of request #{req.pk}" not in _titles(neighbor)
     with pytest.raises(PermissionDenied):
-        an.acknowledge(req, read=True, actor=neighbor)
+        _ack(req, neighbor)
+
+
+# --- Review fixes (regression/reviews/arc-approval-ack.md) ----------------------------------
+
+
+def test_h1_an_owner_who_chose_paper_gets_no_email_and_the_letter_goes_by_mail(w):
+    """Owner 2026-12-04: the approval is an official notice and follows D44."""
+    co_owner = make_member(lots=[w["lot"]])  # never chose email: paper
+    req, decision = _approve(w)
+    mail.outbox.clear()
+    notify.send_decision_email(decision.pk)
+    assert {m.to[0] for m in mail.outbox} == {w["owner"].email}
+    with _later(3):
+        mail.outbox.clear()
+        an.run_reminders()
+        assert {m.to[0] for m in mail.outbox} == {w["owner"].email}
+    assert co_owner.email not in {m.to[0] for m in mail.outbox}
+    # The paper owner gets the letter once by Paper mail.
+    title = f"Mail the approval letter: {req.lot.label}"
+    assert title in _titles(w["board"])
+    # Somebody chose email: the board is asked only after 30 days.
+    assert f"Approval not acknowledged: {req.lot.label}" not in _titles(w["board"])
+
+
+def test_h1_no_consent_inactive_login_or_no_login_means_paper(w):
+    from accounts.models import User
+
+    req, decision = _approve(w, consent=False)
+    mail.outbox.clear()
+    assert notify.send_decision_email(decision.pk) == 0
+    _consent(w["owner"])
+    User.objects.filter(pk=w["owner"].pk).update(is_active=False)
+    with system_access("t"):
+        assert an.email_targets([w["owner"].person.pk]) == {}
+        w_ = an.waiting_for(req)
+    assert not w_.has_email and w_.needs_paper and w_.board_item_due()
+    no_login = make_member(lots=[LotFactory()])
+    with system_access("t"):
+        from community.models import Person
+
+        Person.objects.filter(pk=no_login.person.pk).update(user=None)
+        assert an.email_targets([no_login.person.pk]) == {}
+
+
+def test_m1_a_stale_or_replayed_form_is_refused(w, client):
+    req, first = _approve(w, ArcState.APPROVED_PENDING_PERMIT, "Township permit")
+    old = _ids(req)
+    from arc.tests.test_permit_approval import _upload
+
+    an.save(text="{association} approves the look.", citation="Res. 7", actor=w["board"])
+    _upload(req, w["owner"])
+    req = services.ARC.apply(req, "submit_permit", actor=w["owner"])
+    services.decide_permit(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
+    req.refresh_from_db()
+    client.force_login(w["owner"])
+    client.post(reverse("arc_approval_acknowledge", args=[req.pk]), {"read": "on", **old})
+    assert not ApprovalAcknowledgement.objects.exists()
+    with pytest.raises(an.NoticeError, match="changed"):
+        an.acknowledge(req, read=True, actor=w["owner"], **old)
+    with pytest.raises(an.NoticeError, match="changed"):
+        an.acknowledge(req, read=True, actor=w["owner"])  # no ids at all
+    _ack(req, w["owner"])
+    assert ApprovalAcknowledgement.objects.get().decision_id != first.pk
+
+
+def test_m2_my_items_reads_a_fixed_number_of_queries(w, django_assert_max_num_queries):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from core.my_items import items_for
+
+    _approve(w)
+
+    def count(user):
+        with CaptureQueriesContext(connection) as ctx:
+            items_for(user)
+        return len(ctx.captured_queries)
+
+    one = {who: count(w[who]) for who in ("owner", "board")}
+    _approve(w)
+    _approve(w)
+    three = {who: count(w[who]) for who in ("owner", "board")}
+    # Three waiting approvals cost what one does (nothing is due yet).
+    assert three["owner"] - one["owner"] <= 2
+    assert three["board"] - one["board"] <= 2
+
+
+def test_m3_a_bounced_address_gets_no_reminders_and_paper_is_offered(w):
+    from comms import bounces
+    from comms.models import EmailBounce
+
+    req, decision = _approve(w)
+    with system_access("t"):
+        EmailBounce.objects.create(
+            person=w["owner"].person,
+            address_hash=bounces.address_hash(w["owner"].email),
+            kind="hard",
+            mail_kind="notice",
+        )
+        found = an.waiting_for(req)
+    assert not found.has_email and found.needs_paper
+    with _later(3):
+        mail.outbox.clear()
+        assert an.run_reminders()["reminded"] == 0
+        assert not mail.outbox
+    assert f"Mail the approval letter: {req.lot.label}" in _titles(w["board"])
+    assert f"Approval not acknowledged: {req.lot.label}" in _titles(w["board"])
+
+
+def test_m4_reminders_every_few_days_then_weekly(w):
+    _approve(w)
+    with _later(30):
+        assert an.run_reminders()["reminded"] == 1
+    with _later(33):
+        assert an.run_reminders()["reminded"] == 0  # weekly now
+    with _later(37):
+        assert an.run_reminders()["reminded"] == 1
+
+
+def test_l1_a_stop_carries_over_to_the_full_approval_with_the_same_wording(w):
+    from arc.tests.test_permit_approval import _upload
+
+    req, _ = _approve(w, ArcState.APPROVED_PENDING_PERMIT, "Township permit")
+    with _later(30):
+        an.stop_reminders(req, actor=w["board"])
+        _upload(req, w["owner"])
+        req = services.ARC.apply(req, "submit_permit", actor=w["owner"])
+        final = services.decide_permit(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
+        assert an.stopped(final) is not None
+    with _later(34):
+        assert an.run_reminders()["reminded"] == 0
+    with _later(70):
+        assert f"Approval not acknowledged: {req.lot.label}" not in _titles(w["board"])
+
+
+def test_l2_reminders_pause_while_an_appeal_is_open(w):
+    req, _ = _approve(w, ArcState.APPROVED_WITH_CONDITIONS, "Black only")
+    services.ARC.apply(req, "appeal", actor=w["owner"], note="The color rule")
+    with _later(3):
+        assert an.run_reminders()["reminded"] == 0
+    with _later(31):
+        assert f"Approval not acknowledged: {req.lot.label}" not in _titles(w["board"])
+
+
+def test_l3_no_acknowledgment_on_a_closed_request(w):
+    from arc.models import ArcRequest
+
+    req, _ = _approve(w)
+    ids = _ids(req)
+    ArcRequest.objects.unscoped("t").filter(pk=req.pk).update(state=ArcState.WITHDRAWN)
+    req.refresh_from_db()
+    with pytest.raises(an.NoticeError, match="closed"):
+        an.acknowledge(req, read=True, actor=w["owner"], **ids)
+    assert not ApprovalAcknowledgement.objects.exists()
+
+
+def test_l4_the_board_is_emailed_the_old_and_new_wording(w, django_capture_on_commit_callbacks):
+    other = make_member(board=True)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        an.save(text="{association} approves the look only.", citation="Res. 9", actor=w["board"])
+    told = [m for m in mail.outbox if "ARC approval wording changed" in m.subject]
+    assert {m.to[0] for m in told} >= {other.email, w["board"].email}
+    assert "This approval is not a building permit." in told[0].body  # before
+    assert "approves the look only." in told[0].body  # now
+    with pytest.raises(an.NoticeError, match=r"\*\*"):
+        an.save(text="**Bold** words", citation="x", actor=w["board"])
+
+
+def test_l5_the_applicant_gets_their_own_copy_and_co_owners_the_homes(w):
+    from unittest import mock
+
+    co_owner = make_member(lots=[w["lot"]])
+    _consent(co_owner)
+    req, decision = _approve(w)
+    calls = []
+
+    def fake(req_, decision_, *, private_address=False):
+        calls.append(private_address)
+        return b"%PDF-private" if private_address else b"%PDF-home"
+
+    with mock.patch("arc.approval_notice.letter_pdf", side_effect=fake):
+        mail.outbox.clear()
+        notify.send_decision_email(decision.pk)
+    by_to = {m.to[0]: _pdf_attachments(m)[0][1] for m in mail.outbox}
+    assert by_to[w["owner"].email] == b"%PDF-private"
+    assert by_to[co_owner.email] == b"%PDF-home"
+    assert sorted(calls) == [False, True]  # one render each
+
+
+def test_l6_a_relay_outage_does_not_use_up_a_reminder(w):
+    from unittest import mock
+
+    _approve(w)
+    with (
+        _later(3),
+        mock.patch("django.core.mail.EmailMessage.send", side_effect=OSError("relay down")),
+    ):
+        assert an.run_reminders()["reminded"] == 0
+    assert not ApprovalReminder.objects.exists()
+    with _later(4):
+        assert an.run_reminders() == {"reminded": 1, "emailed": 1}
+    assert ApprovalReminder.objects.get().recipients == 1
+
+
+def test_l7_a_letter_that_cannot_be_made_still_sends_the_email_and_alerts(w):
+    from unittest import mock
+
+    sysadmin = make_member(roles=[Role.SYSADMIN])
+    req, decision = _approve(w)
+    mail.outbox.clear()
+    with mock.patch("arc.approval_notice.letter_pdf", side_effect=ValueError("bad")):
+        assert notify.send_decision_email(decision.pk) == 1
+    owner_mail = [m for m in mail.outbox if m.to == [w["owner"].email]]
+    assert owner_mail and not _pdf_attachments(owner_mail[0])
+    assert "on the request's page" in owner_mail[0].body
+    alerts = [m for m in mail.outbox if "could not be made" in m.subject]
+    assert alerts and alerts[0].to == [sysadmin.email]

@@ -70,7 +70,7 @@ _TOKEN = re.compile(r"\{([a-z_]+)\}")
 APPROVALS = frozenset({"approved", "approved_with_conditions", "approved_pending_permit"})
 # The states where reminders no longer make sense: closed.
 CLOSED_STATES = frozenset({"withdrawn", "completed"})
-EMAIL, PAPER = "email", "paper"
+EMAIL = "email"  # the only reminder channel: paper goes once through Paper mail
 ABOUT = "arc_ack"  # core.email.mail_about tag of a reminder
 
 
@@ -148,6 +148,10 @@ def save(*, text: str, citation: str, actor, request=None):
         raise NoticeError(
             "These placeholders aren't known: " + ", ".join("{" + u + "}" for u in unknown) + "."
         )
+    if "**" in text:
+        # The letter would print it differently (review N1): plain text only.
+        raise NoticeError("Write plain text: ** is not allowed.")
+    before = current_text()
     row = ApprovalNoticeVersion.objects.create(text=text, citation=citation, saved_by=actor)
     record_event(
         "arc.approval_notice_saved",
@@ -156,7 +160,25 @@ def save(*, text: str, citation: str, actor, request=None):
         target=row,
         metadata={"version_id": row.pk},
     )
+    _tell_board(before, row, actor)
     return row
+
+
+def _tell_board(before: str, row, actor) -> None:
+    """Owner 2026-12-04 (review L4): one board member changes the wording,
+    and the whole board is emailed the old and the new wording."""
+    from django.urls import reverse
+
+    from core.delayed import tell_board
+
+    who = _user_name(actor.pk)
+    body = (
+        f"{who} changed the \u201c{HEADING}\u201d wording printed on every ARC approval "
+        f"(citation: {row.citation}). Approvals from now on use the new wording; earlier "
+        "approvals keep theirs.\n\n"
+        f"Before:\n\n{before}\n\nNow:\n\n{row.text}"
+    )
+    tell_board("ARC approval wording changed", body, reverse("arc_approval_wording"))
 
 
 def record_for(decision):
@@ -186,6 +208,10 @@ def paragraphs(text: str) -> list[str]:
 
 # --- Which approval, who, and whether it is acknowledged ---------------------------------
 
+# Reminders pause while the owner appeals the approval (review L2).
+PAUSED_STATES = frozenset({"appeal"})
+WEEKLY = 7  # owner 2026-12-04 (review M4): every few days for the first weeks, then weekly
+
 
 def latest_decision(req):
     from arc.models import Decision
@@ -203,91 +229,341 @@ def current_approval(req):
     return decision if notice_for(decision) else None
 
 
+def _same_wording_decisions(decision) -> list[int]:
+    """This decision and the earlier approvals of the same request sent with
+    exactly the same wording."""
+    from arc.models import DecisionNotice
+
+    notice = notice_for(decision)
+    if notice is None:
+        return [decision.pk]
+    return list(
+        DecisionNotice.objects.filter(
+            decision__request_id=decision.request_id,
+            text=notice.text,
+            decision__pk__lte=decision.pk,
+        ).values_list("decision_id", flat=True)
+    ) or [decision.pk]
+
+
 def acknowledgement_for(decision):
     """The acknowledgment that covers ``decision``: its own, or one of an
     earlier approval of the same request sent with exactly the same wording
     (the full approval after a permit needs no second acknowledgment)."""
-    from arc.models import ApprovalAcknowledgement, DecisionNotice
+    from arc.models import ApprovalAcknowledgement
 
-    own = ApprovalAcknowledgement.objects.filter(decision_id=decision.pk).first()
-    if own is not None:
-        return own
-    notice = notice_for(decision)
-    if notice is None:
-        return None
-    same = DecisionNotice.objects.filter(
-        decision__request_id=decision.request_id, text=notice.text, decision__pk__lt=decision.pk
-    ).values_list("decision_id", flat=True)
     return (
-        ApprovalAcknowledgement.objects.filter(decision_id__in=list(same))
+        ApprovalAcknowledgement.objects.filter(decision_id__in=_same_wording_decisions(decision))
         .order_by("created_at", "id")
         .first()
     )
 
 
-def _owners_on(lot_id: int, on: datetime.date) -> list[int]:
+def stopped(decision):
+    """The board's stop that covers ``decision``: its own, or one on an
+    earlier approval of the same request with the same wording (review L1)."""
+    from arc.models import ApprovalReminderStop
+
+    return (
+        ApprovalReminderStop.objects.filter(decision_id__in=_same_wording_decisions(decision))
+        .order_by("created_at", "id")
+        .first()
+    )
+
+
+def _active_on(rows, on: datetime.date) -> list[int]:
+    """Person ids of the ownership rows active on ``on`` (Ownership.active's
+    rule: started on or before, not ended on or before), oldest first."""
+    out = []
+    for r in rows:
+        active = r["start_date"] <= on and (r["end_date"] is None or r["end_date"] > on)
+        if active and r["person_id"] not in out:
+            out.append(r["person_id"])
+    return out
+
+
+def _ownerships(lot_ids) -> dict[int, list[dict]]:
     from community.models import Ownership
 
     with system_access("ARC approval: owners"):
-        return list(
-            dict.fromkeys(
-                Ownership.objects.active(on)
-                .filter(lot_id=lot_id)
-                .order_by("start_date", "pk")
-                .values_list("person_id", flat=True)
-            )
+        rows = list(
+            Ownership.objects.filter(lot_id__in=list(lot_ids))
+            .order_by("start_date", "pk")
+            .values("lot_id", "person_id", "start_date", "end_date")
         )
+    out: dict[int, list[dict]] = {}
+    for r in rows:
+        out.setdefault(r["lot_id"], []).append(r)
+    return out
+
+
+def _still(rows, decision, today=None) -> list[int]:
+    then = _active_on(rows, timezone.localdate(decision.decided_at))
+    now = set(_active_on(rows, today or timezone.localdate()))
+    return [p for p in then if p in now]
 
 
 def owners_still(req, decision) -> list[int]:
     """The people who owned the home when the approval was decided and
     still own it today (a new owner is never reminded)."""
-    then = _owners_on(req.lot_id, timezone.localdate(decision.decided_at))
-    now = set(_owners_on(req.lot_id, timezone.localdate()))
-    return [p for p in then if p in now]
+    return _still(_ownerships([req.lot_id]).get(req.lot_id, []), decision)
 
 
 def sold(req, decision) -> bool:
     return not owners_still(req, decision)
 
 
-def stopped(decision):
-    from arc.models import ApprovalReminderStop
+def email_targets(person_ids) -> dict[int, list[str]]:
+    """Person id -> the addresses an official notice may be emailed to
+    (D44, owner 2026-12-04 review H1): an active login with an email whose
+    owner agreed to notices by email, plus their consented notice copies;
+    never an address with a hard bounce (or complaint) since it was last
+    cleared (review M3). Everyone else gets paper. A few queries for any
+    number of people."""
+    from comms import bounces
+    from comms.models import BLOCKING_BOUNCES, EmailBounce, EmailBounceClear
+    from community.models import ContactMethod, ContactMethodKind, ContactProfile, Person
 
-    return ApprovalReminderStop.objects.filter(decision_id=decision.pk).first()
-
-
-def waiting(req):
-    """The approval waiting for an acknowledgment (reminders and My items),
-    or None: acknowledged, closed, replaced, or the home sold."""
-    if req.state in CLOSED_STATES:
-        return None
-    decision = current_approval(req)
-    if decision is None or acknowledgement_for(decision) is not None:
-        return None
-    if sold(req, decision):
-        return None
-    return decision
-
-
-def addresses(person_ids) -> list[str]:
-    """Each owner's email addresses (login, else on file, and notice
-    copies), once each."""
-    from arc.notify import _addresses
-    from community.models import Person
-
-    out: list[str] = []
-    with system_access("ARC approval: addresses"):
-        people = Person.objects.filter(pk__in=list(person_ids)).select_related("user")
-        for person in people:
-            for a in _addresses(person):
-                if a.lower() not in {x.lower() for x in out}:
+    ids = [i for i in dict.fromkeys(person_ids) if i]
+    if not ids:
+        return {}
+    with system_access("ARC approval: who chose email"):
+        consent = set(
+            ContactProfile.objects.filter(
+                person_id__in=ids, electronic_notice_consent=True
+            ).values_list("person_id", flat=True)
+        )
+        if not consent:
+            return {}
+        people = list(
+            Person.objects.filter(
+                pk__in=consent, user__is_active=True, user__email__gt=""
+            ).values_list("pk", "user__email")
+        )
+        copies: dict[int, list[str]] = {}
+        for pid, value in ContactMethod.objects.filter(
+            person_id__in=[p for p, _ in people], kind=ContactMethodKind.EMAIL, notices=True
+        ).values_list("person_id", "value"):
+            copies.setdefault(pid, []).append(value)
+        wanted: dict[int, list[str]] = {}
+        for pid, login in people:
+            out: list[str] = []
+            for a in [login, *copies.get(pid, [])]:
+                if a and a.lower() not in [x.lower() for x in out]:
                     out.append(a)
+            wanted[pid] = out
+        hashes = {bounces.address_hash(a) for addrs in wanted.values() for a in addrs}
+        bounced: dict[str, datetime.datetime] = {}
+        for h, at in EmailBounce.objects.filter(
+            address_hash__in=hashes, kind__in=BLOCKING_BOUNCES
+        ).values_list("address_hash", "received_at"):
+            bounced[h] = max(at, bounced.get(h, at))
+        cleared: dict[tuple, datetime.datetime] = {}
+        if bounced:
+            for pid, h, at in EmailBounceClear.objects.filter(
+                address_hash__in=list(bounced)
+            ).values_list("person_id", "address_hash", "cleared_at"):
+                cleared[(pid, h)] = max(at, cleared.get((pid, h), at))
+    result: dict[int, list[str]] = {}
+    for pid, addrs in wanted.items():
+        good = []
+        for a in addrs:
+            h = bounces.address_hash(a)
+            last = bounced.get(h)
+            if last is not None and not (cleared.get((pid, h)) and cleared[(pid, h)] > last):
+                continue
+            good.append(a)
+        if good:
+            result[pid] = good
+    return result
+
+
+class Waiting:
+    """One approval waiting for its home's acknowledgment, with everything
+    the job, My items and the page need, read in a fixed number of queries
+    for any number of approvals (review M2)."""
+
+    def __init__(self, req, decision, notice, owners, targets, stop, paper_sent, sent):
+        self.req = req
+        self.decision = decision
+        self.notice = notice
+        self.owners = owners  # owners then and still now
+        self.targets = targets  # person id -> addresses (D44, no bounces)
+        self.stop = stop
+        self.paper_sent = paper_sent
+        self.sent = sent  # [(number, sent_at)] of the email reminders
+
+    @property
+    def has_email(self) -> bool:
+        return bool(self.targets)
+
+    @property
+    def needs_paper(self) -> bool:
+        """Some owner gets paper (chose post, no login, or the address
+        bounced): the letter goes once by Paper mail."""
+        return any(p not in self.targets for p in self.owners)
+
+    @property
+    def paused(self) -> bool:
+        return self.req.state in PAUSED_STATES
+
+    def age(self, today=None) -> int:
+        return ((today or timezone.localdate()) - timezone.localdate(self.decision.decided_at)).days
+
+    def last_sent(self) -> datetime.datetime:
+        return max([self.decision.decided_at, *[at for _n, at in self.sent]])
+
+    def reminder_due(self, today=None) -> bool:
+        from community.rules import rule
+
+        if self.stop is not None or self.paused or not self.targets:
+            return False
+        today = today or timezone.localdate()
+        every = rule("arc.approval_reminder_days") or 3
+        if self.age(today) >= (rule("arc.approval_unacknowledged_days") or 30):
+            every = max(every, WEEKLY)
+        return timezone.localdate(self.last_sent()) + datetime.timedelta(days=every) <= today
+
+    def board_item_due(self, today=None) -> bool:
+        """The board is asked after the set number of days, or at once when
+        no owner gets email; not while stopped or under appeal."""
+        from community.rules import rule
+
+        if self.stop is not None or self.paused:
+            return False
+        if not self.targets:
+            return True
+        return self.age(today) >= (rule("arc.approval_unacknowledged_days") or 30)
+
+    def addresses(self) -> list[str]:
+        out: list[str] = []
+        for pid in self.owners:
+            for a in self.targets.get(pid, []):
+                if a.lower() not in [x.lower() for x in out]:
+                    out.append(a)
+        return out
+
+
+def collect(*, request_ids=None, lot_ids=None, today=None) -> list[Waiting]:
+    """The approvals waiting for an acknowledgment (system view: callers
+    filter by who may see each). Not closed, not covered by an
+    acknowledgment, the latest decision of the request, the home not sold.
+    One query when nothing waits."""
+    from django.db.models import Exists, OuterRef
+
+    from arc.models import (
+        ApprovalAcknowledgement,
+        ApprovalReminder,
+        ApprovalReminderStop,
+        ArcRequest,
+        Decision,
+        DecisionNotice,
+    )
+    from comms.models import Mailing
+
+    with system_access("ARC approvals waiting"):
+        notices = DecisionNotice.objects.filter(decision__outcome__in=APPROVALS).exclude(
+            decision__request__state__in=CLOSED_STATES
+        )
+        notices = notices.exclude(
+            Exists(ApprovalAcknowledgement.objects.filter(decision_id=OuterRef("decision_id")))
+        )
+        if request_ids is not None:
+            notices = notices.filter(decision__request_id__in=list(request_ids))
+        if lot_ids is not None:
+            notices = notices.filter(decision__request__lot_id__in=list(lot_ids))
+        rows = list(notices.select_related("decision"))
+        if not rows:
+            return []
+        rids = {n.decision.request_id for n in rows}
+        latest: dict[int, int] = {}
+        for rid, did in (
+            Decision.objects.filter(request_id__in=rids)
+            .order_by("request_id", "-decided_at", "-id")
+            .values_list("request_id", "id")
+        ):
+            latest.setdefault(rid, did)
+        rows = [n for n in rows if latest.get(n.decision.request_id) == n.decision_id]
+        if not rows:
+            return []
+        rids = {n.decision.request_id for n in rows}
+        # Same-wording carry-over (acknowledgments and stops, review L1).
+        acked = set(
+            ApprovalAcknowledgement.objects.filter(decision__request_id__in=rids).values_list(
+                "decision__request_id", "notice__text"
+            )
+        )
+        stops: dict[tuple, object] = {}
+        for stop in (
+            ApprovalReminderStop.objects.filter(decision__request_id__in=rids)
+            .select_related("decision__approval_notice")
+            .order_by("created_at", "id")
+        ):
+            notice = getattr(stop.decision, "approval_notice", None)
+            key = (stop.decision.request_id, notice.text if notice else None)
+            stops.setdefault(key, stop)
+        reqs = {r.pk: r for r in ArcRequest.objects.filter(pk__in=rids).select_related("lot")}
+        owners_by_lot = _ownerships({r.lot_id for r in reqs.values()})
+        keys = [str(n.decision_id) for n in rows]
+        paper = set(
+            Mailing.objects.filter(
+                shared_values__document__kind="arc_decision",
+                shared_values__document__key__in=keys,
+            ).values_list("shared_values__document__key", flat=True)
+        )
+        sent: dict[int, list] = {}
+        for did, number, at in ApprovalReminder.objects.filter(
+            decision_id__in=[n.decision_id for n in rows], channel=EMAIL
+        ).values_list("decision_id", "number", "sent_at"):
+            sent.setdefault(did, []).append((number, at))
+    staged = []
+    everyone: set[int] = set()
+    for n in sorted(rows, key=lambda n: n.decision.request_id):
+        req = reqs[n.decision.request_id]
+        if (req.pk, n.text) in acked:
+            continue
+        owners = _still(owners_by_lot.get(req.lot_id, []), n.decision, today)
+        if not owners:
+            continue  # sold: nobody who owned it then still does
+        staged.append((req, n, owners))
+        everyone.update(owners)
+    targets = email_targets(everyone)
+    out = []
+    for req, n, owners in staged:
+        out.append(
+            Waiting(
+                req,
+                n.decision,
+                n,
+                owners,
+                {p: targets[p] for p in owners if p in targets},
+                stops.get((req.pk, n.text)),
+                str(n.decision_id) in paper,
+                sent.get(n.decision_id, []),
+            )
+        )
     return out
 
 
+def waiting_for(req, today=None) -> Waiting | None:
+    found = collect(request_ids=[req.pk], today=today)
+    return found[0] if found else None
+
+
+def waiting(req):
+    """The approval waiting for an acknowledgment, or None: acknowledged,
+    closed, replaced, or the home sold."""
+    w = waiting_for(req)
+    return w.decision if w else None
+
+
+def requests_waiting(lot_ids=None) -> list:
+    """(request, decision) pairs waiting for an acknowledgment."""
+    return [(w.req, w.decision) for w in collect(lot_ids=lot_ids)]
+
+
 def has_email(req, decision) -> bool:
-    return bool(addresses(owners_still(req, decision)))
+    return bool(email_targets(owners_still(req, decision)))
 
 
 # --- Acknowledging ---------------------------------------------------------------------
@@ -300,10 +576,18 @@ def may_acknowledge(user, req) -> bool:
     return can(user, "arc.submit") and owns_lot(user, req)
 
 
-def acknowledge(req, *, read: bool, actor, request=None):
-    """A signed-in owner of the home acknowledges the current approval's
-    wording. The caller fetched ``req`` through the owner's scoped queryset
-    (out of scope: 404)."""
+def _int(value) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def acknowledge(req, *, read: bool, actor, decision_id=None, notice_id=None, request=None):
+    """A signed-in owner of the home acknowledges the approval wording they
+    were shown: ``decision_id`` and ``notice_id`` come from the page and must
+    still be the current approval and its wording (review M1). The caller
+    fetched ``req`` through the owner's scoped queryset (out of scope: 404)."""
     from django.core.exceptions import PermissionDenied
 
     from arc.models import ApprovalAcknowledgement
@@ -314,9 +598,14 @@ def acknowledge(req, *, read: bool, actor, request=None):
         # Only an owner of this home: never the board for them, a tenant or
         # a former owner.
         raise PermissionDenied
+    if req.state in CLOSED_STATES:
+        raise NoticeError("This request is closed: there is nothing to acknowledge.")
     decision = current_approval(req)
     if decision is None:
         raise NoticeError("There is no approval to acknowledge.")
+    notice = notice_for(decision)
+    if _int(decision_id) != decision.pk or _int(notice_id) != notice.pk:
+        raise NoticeError("The approval has changed since the page was opened: read it again.")
     if acknowledgement_for(decision) is not None:
         raise NoticeError("This approval is already acknowledged.")
     if not read:
@@ -334,7 +623,7 @@ def acknowledge(req, *, read: bool, actor, request=None):
         with transaction.atomic():
             ack = ApprovalAcknowledgement.objects.create(
                 decision=decision,
-                notice=notice_for(decision),
+                notice=notice,
                 lot_id=req.lot_id,
                 person=ownership.person,
                 user=actor,
@@ -346,13 +635,69 @@ def acknowledge(req, *, read: bool, actor, request=None):
                 target=req,
                 metadata={
                     "decision_id": decision.pk,
-                    "version_id": ack.notice.version_id,
+                    "version_id": notice.version_id,
                     "lot_id": req.lot_id,
                 },
             )
     except IntegrityError:
         raise NoticeError("This approval is already acknowledged.") from None
     return ack
+
+
+# --- The letter ------------------------------------------------------------------------
+
+
+def letter_pdf(req, decision, *, private_address: bool = False) -> bytes:
+    """The decision letter; the applicant's own copy shows their own mailing
+    address (``private_address``, review L5), the other owners' the home's."""
+    from arc.services import decision_letter
+
+    with system_access("ARC approval: the letter"):
+        return decision_letter(req, decision, private_address=private_address)
+
+
+def letter_filename(req, decision) -> str:
+    return f"arc-decision-{req.pk}-{decision.pk}.pdf"
+
+
+class Letters:
+    """The rendered letters for one email run: at most two renders (the
+    applicant's copy and everyone else's). A render error is logged and the
+    sysadmins are alerted once; the email then goes link-only (review L7)."""
+
+    def __init__(self, req, decision):
+        self.req, self.decision = req, decision
+        self._copies: dict[bool, bytes | None] = {}
+        self.failed = False
+
+    def for_person(self, person_id) -> bytes | None:
+        private = person_id == self.req.applicant_id
+        if private not in self._copies:
+            try:
+                self._copies[private] = letter_pdf(self.req, self.decision, private_address=private)
+            except Exception as exc:
+                self._copies[private] = None
+                if not self.failed:
+                    self.failed = True
+                    _alert_sysadmins(self.decision, exc)
+        return self._copies[private]
+
+
+def _alert_sysadmins(decision, exc) -> None:
+    from core.health import sysadmin_emails
+    from core.task_mail import _send
+
+    logger.warning(
+        "arc.decision_letter_failed",
+        extra={"decision_id": decision.pk, "exc_type": type(exc).__name__},
+    )
+    _send(
+        sysadmin_emails(),
+        "ARC decision letter could not be made",
+        f"The decision letter of ARC decision #{decision.pk} could not be made "
+        f"({type(exc).__name__}). The owners were emailed without the attachment and can "
+        "read the letter on the request's page. Check the server's log.",
+    )
 
 
 # --- Reminders -------------------------------------------------------------------------
@@ -364,47 +709,17 @@ def reminders(decision) -> list:
     return list(ApprovalReminder.objects.filter(decision_id=decision.pk).order_by("number"))
 
 
-def _last_sent(decision) -> datetime.datetime:
-    sent = [r.sent_at for r in reminders(decision) if r.channel == EMAIL]
-    return max([decision.decided_at, *sent])
-
-
 def reminder_due(req, decision, today: datetime.date | None = None) -> bool:
-    from community.rules import rule
-
-    if stopped(decision):
-        return False
-    today = today or timezone.localdate()
-    days = rule("arc.approval_reminder_days") or 3
-    return timezone.localdate(_last_sent(decision)) + datetime.timedelta(days=days) <= today
+    w = waiting_for(req, today)
+    return bool(w and w.decision.pk == decision.pk and w.reminder_due(today))
 
 
 def board_item_due(req, decision, today: datetime.date | None = None) -> bool:
-    """Whether the board is asked about it now: after the set number of
-    days, or at once when the owners have no email."""
-    from community.rules import rule
-
-    if stopped(decision):
-        return False
-    if not has_email(req, decision):
-        return True
-    today = today or timezone.localdate()
-    days = rule("arc.approval_unacknowledged_days") or 30
-    return timezone.localdate(decision.decided_at) + datetime.timedelta(days=days) <= today
+    w = waiting_for(req, today)
+    return bool(w and w.decision.pk == decision.pk and w.board_item_due(today))
 
 
-def letter_pdf(req, decision) -> bytes:
-    from arc.services import decision_letter
-
-    with system_access("ARC approval: the letter"):
-        return decision_letter(req, decision)
-
-
-def letter_filename(req, decision) -> str:
-    return f"arc-decision-{req.pk}-{decision.pk}.pdf"
-
-
-def _reminder_email(req, decision, notice) -> tuple[str, str]:
+def _reminder_email(req, decision, notice, *, attached: bool) -> tuple[str, str]:
     from django.conf import settings
     from django.urls import reverse
 
@@ -418,51 +733,63 @@ def _reminder_email(req, decision, notice) -> tuple[str, str]:
     at = f" at {home}" if home else ""
     link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk]) + "#approval-notice"
     subject = f"[{short_name()}] Reminder: please acknowledge the approval of “{short_title}”"
+    letter = (
+        "The decision letter is attached (PDF)."
+        if attached
+        else "The decision letter is on the request's page."
+    )
     body = (
         f"Your architectural request “{title}”{at} was approved on {day:%B} {day.day}, "
         f"{day.year}. Nobody from your home has acknowledged the approval yet.\n\n"
         "What to do: sign in, read “About this approval” on the request's page, check "
         f"“{CHECKBOX}” and press Acknowledge:\n{link}\n\n"
         f"{HEADING}\n\n{notice.text}\n\n"
-        "The decision letter is attached (PDF). This reminder is sent every few days until "
-        f"someone from your home acknowledges it.\n\n-- \n{settings.SITE_NAME}"
+        f"{letter} We will keep reminding you until someone from your home acknowledges "
+        f"it.\n\n-- \n{settings.SITE_NAME}"
     )
     return subject[:200], body
 
 
-def send_reminder(req, decision) -> int:
-    """Email the reminder (the letter attached) to the owners then and now.
-    Returns how many messages went."""
+def send_reminder(w: Waiting) -> int:
+    """Email the reminder (the letter attached) to the owners then and now
+    who chose email. The reminder is recorded only once a message went
+    (review L6), with the number actually sent."""
     from django.core.mail import EmailMessage, get_connection
 
     from arc.models import ApprovalReminder
+    from audit.services import record_event
     from core.email import NOTICE, mail_about, mail_kind
 
-    targets = addresses(owners_still(req, decision))
-    if not targets:
-        return 0
-    notice = notice_for(decision)
-    subject, body = _reminder_email(req, decision, notice)
-    data = letter_pdf(req, decision)
-    number = len(reminders(decision)) + 1
-    try:
-        reminder = ApprovalReminder.objects.create(
-            decision=decision, number=number, channel=EMAIL, recipients=len(targets)
-        )
-    except IntegrityError:
-        return 0  # another run sent this one
+    req, decision = w.req, w.decision
+    letters = Letters(req, decision)
     connection = get_connection(fail_silently=False)
     sent = 0
-    for address in targets:
-        message = EmailMessage(subject, body, None, [address], connection=connection)
-        message.attach(letter_filename(req, decision), data, "application/pdf")
-        try:
-            with mail_kind(NOTICE), mail_about(ABOUT, decision.pk):
-                sent += message.send()
-        except Exception:  # one bad address never stops the rest
-            logger.warning("arc.approval_reminder_email_failed", extra={"decision_id": decision.pk})
-    from audit.services import record_event
-
+    done: set[str] = set()
+    for pid in w.owners:
+        for address in w.targets.get(pid, []):
+            if address.lower() in done:
+                continue
+            done.add(address.lower())
+            data = letters.for_person(pid)
+            subject, body = _reminder_email(req, decision, w.notice, attached=data is not None)
+            message = EmailMessage(subject, body, None, [address], connection=connection)
+            if data is not None:
+                message.attach(letter_filename(req, decision), data, "application/pdf")
+            try:
+                with mail_kind(NOTICE), mail_about(ABOUT, decision.pk):
+                    sent += message.send()
+            except Exception:  # one bad address never stops the rest
+                logger.warning(
+                    "arc.approval_reminder_email_failed", extra={"decision_id": decision.pk}
+                )
+    if not sent:
+        return 0  # nothing went: tried again on the next run
+    try:
+        reminder = ApprovalReminder.objects.create(
+            decision=decision, number=len(w.sent) + 1, channel=EMAIL, recipients=sent
+        )
+    except IntegrityError:
+        return sent
     record_event(
         "arc.approval_reminded",
         target=req,
@@ -471,50 +798,19 @@ def send_reminder(req, decision) -> int:
     return sent
 
 
-def requests_waiting(lot_ids=None) -> list:
-    """Every request with an approval waiting for an acknowledgment (system
-    view: the job and My items filter by who may see it)."""
-    from django.db.models import Exists, OuterRef
-
-    from arc.models import ApprovalAcknowledgement, ArcRequest, DecisionNotice
-
-    with system_access("ARC approvals waiting"):
-        ids = set(
-            DecisionNotice.objects.filter(decision__outcome__in=APPROVALS)
-            .exclude(decision__request__state__in=CLOSED_STATES)
-            .exclude(
-                Exists(ApprovalAcknowledgement.objects.filter(decision_id=OuterRef("decision_id")))
-            )
-            .values_list("decision__request_id", flat=True)
-        )
-        if not ids:
-            return []
-        reqs = ArcRequest.objects.filter(pk__in=ids).select_related("lot").order_by("pk")
-        if lot_ids is not None:
-            reqs = reqs.filter(lot_id__in=list(lot_ids))
-        reqs = list(reqs)
-    out = []
-    for req in reqs:
-        with system_access("ARC approvals waiting"):
-            decision = waiting(req)
-        if decision is not None:
-            out.append((req, decision))
-    return out
-
-
 def run_reminders(today: datetime.date | None = None) -> dict:
     """Daily: email the reminders that are due. One request's failure never
     stops the rest."""
     today = today or timezone.localdate()
     reminded = emailed = 0
-    for req, decision in requests_waiting():
+    for w in collect(today=today):
         try:
+            if not w.reminder_due(today):
+                continue
             with system_access("ARC approval reminders"):
-                if not reminder_due(req, decision, today):
-                    continue
-                n = send_reminder(req, decision)
+                n = send_reminder(w)
         except Exception:
-            logger.exception("arc.approval_reminder_failed", extra={"request_id": req.pk})
+            logger.exception("arc.approval_reminder_failed", extra={"request_id": w.req.pk})
             continue
         if n:
             reminded += 1
@@ -532,22 +828,22 @@ def stop_reminders(req, *, actor, request=None):
 
     require(actor, "arc.configure")
     _refuse_recused(actor, req, "stop_approval_reminders", request, NoticeError)
-    decision = waiting(req)
-    if decision is None:
+    w = waiting_for(req)
+    if w is None:
         raise NoticeError("Nothing is waiting: the approval is acknowledged or closed.")
-    if stopped(decision):
+    if w.stop is not None:
         raise NoticeError("The reminders are already stopped.")
-    if not board_item_due(req, decision):
+    if not w.board_item_due():
         raise NoticeError("The reminders can be stopped once the board is asked about them.")
     try:
         with transaction.atomic():
-            row = ApprovalReminderStop.objects.create(decision=decision, stopped_by=actor)
+            row = ApprovalReminderStop.objects.create(decision=w.decision, stopped_by=actor)
             record_event(
                 "arc.approval_reminders_stopped",
                 actor=actor,
                 request=request,
                 target=req,
-                metadata={"decision_id": decision.pk},
+                metadata={"decision_id": w.decision.pk},
             )
     except IntegrityError:
         raise NoticeError("The reminders are already stopped.") from None
@@ -592,21 +888,21 @@ def page_context(user, req) -> dict:
         "approval_staff": staff,
     }
     if staff and ack is None:
-        stop = stopped(decision)
+        w = waiting_for(req)
+        stop = w.stop if w else stopped(decision)
         out.update(
             {
-                "approval_reminders": len([r for r in reminders(decision) if r.channel == EMAIL]),
+                "approval_reminders": len(w.sent) if w else 0,
                 "approval_stopped": stop,
                 "approval_stopped_name": _user_name(stop.stopped_by_id) if stop else "",
-                "approval_waiting": waiting(req) is not None,
-                "approval_sold": sold(req, decision),
-                "can_stop_reminders": (
-                    stop is None
-                    and can(user, "arc.configure")
-                    and waiting(req) is not None
-                    and board_item_due(req, decision)
+                "approval_waiting": w is not None,
+                "approval_paused": bool(w and w.paused),
+                "approval_sold": w is None and req.state not in CLOSED_STATES,
+                "can_stop_reminders": bool(
+                    w and stop is None and can(user, "arc.configure") and w.board_item_due()
                 ),
-                "approval_no_email": not has_email(req, decision),
+                "approval_no_email": bool(w and not w.has_email),
+                "approval_needs_paper": bool(w and w.needs_paper and not w.paper_sent),
             }
         )
     return out
@@ -623,7 +919,7 @@ def _name(ack) -> str:
 def _user_name(user_id) -> str:
     from community.models import Person
 
-    with system_access("ARC approval: who stopped"):
+    with system_access("ARC approval: who"):
         person = Person.objects.filter(user_id=user_id).first()
     return person.display_name if person else "A board member"
 
@@ -640,8 +936,10 @@ def decision_notices(req) -> dict:
 
 def my_items(user) -> list:
     """My items (core/my_items.py): the owner side's "Acknowledge the
-    approval", and the board's "Approval not acknowledged" and the one paper
-    letter for a home whose owners have no email."""
+    approval", the board's "Approval not acknowledged" and, for those who
+    print mail, the one paper letter for owners who get paper. A fixed
+    number of queries however many approvals wait (review M2); the recusal
+    check runs only for an item that would be shown."""
     from django.urls import reverse
 
     from arc.services import is_recused, owns_lot
@@ -655,18 +953,18 @@ def my_items(user) -> list:
     owner = can(user, "arc.submit")
     if not (owner or board or mail):
         return out
-    waiting_now = requests_waiting()  # one query when nothing waits
-    if owner and waiting_now:
+    found = collect()  # one query when nothing waits
+    if owner and found:
         owned = set(roles_for(user).owned_lot_ids)
-        for req, _decision in waiting_now:
-            if req.lot_id not in owned or not owns_lot(user, req):
+        for w in found:
+            if w.req.lot_id not in owned or not owns_lot(user, w.req):
                 continue
             out.append(
                 Item(
                     "My home",
-                    f"Acknowledge the approval of request #{req.pk}",
-                    f"{req.title}: read \u201cAbout this approval\u201d and acknowledge it",
-                    reverse("arc_detail", args=[req.pk]) + "#approval-notice",
+                    f"Acknowledge the approval of request #{w.req.pk}",
+                    f"{w.req.title}: read “About this approval” and acknowledge it",
+                    reverse("arc_detail", args=[w.req.pk]) + "#approval-notice",
                     "warning",
                     nav="arc_list?mine=1",
                     icon="check-circle",
@@ -674,34 +972,32 @@ def my_items(user) -> list:
             )
     if not (board or mail):
         return out
-    for req, decision in waiting_now:
-        if is_recused(user, req):
+    for w in found:
+        paper = mail and w.needs_paper and not w.paper_sent
+        due = board and w.board_item_due()
+        if not (paper or due) or is_recused(user, w.req):
             continue
-        with system_access("ARC approvals: board items"):
-            no_email = not has_email(req, decision)
-            is_stopped = stopped(decision) is not None
-            due = board_item_due(req, decision)
-            paper_done = paper_letter_sent(decision) if no_email and mail else True
-        url = reverse("arc_detail", args=[req.pk])
-        if mail and no_email and not paper_done and not is_stopped:
+        req, url = w.req, reverse("arc_detail", args=[w.req.pk])
+        if paper:
             out.append(
                 Item(
                     "Paper mail",
                     f"Mail the approval letter: {req.lot.label}",
-                    f"Request #{req.pk} · {req.title}: no owner of the home has an email. Send "
-                    "the decision letter by mail once (Decisions, Send by mail).",
+                    f"Request #{req.pk} · {req.title}: an owner of the home gets official "
+                    "notices on paper. Send the decision letter by mail once (Decisions, Send "
+                    "by mail).",
                     url + "#approval-notice",
                     "warning",
-                    timezone.localdate(decision.decided_at),
+                    timezone.localdate(w.decision.decided_at),
                 )
             )
-        if board and due:
+        if due:
             out.append(
                 Item(
                     "Architectural review",
                     f"Approval not acknowledged: {req.lot.label}",
                     f"Request #{req.pk} · {req.title}: approved "
-                    f"{short_date(timezone.localdate(decision.decided_at))}; no owner has "
+                    f"{short_date(timezone.localdate(w.decision.decided_at))}; no owner has "
                     "acknowledged it. Reminders go on until you stop them.",
                     url + "#approval-notice",
                     "warning",

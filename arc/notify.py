@@ -61,42 +61,42 @@ def send_decision_email(decision_id: int) -> int:
     decision = Decision.objects.filter(pk=decision_id).select_related("request").first()
     if decision is None:
         return 0
+    from arc import approval_notice
+
     with system_access("ARC decision email"):
         req = decision.request
         applicant = req.applicant
-        addresses = _addresses(applicant)
+        notice = approval_notice.notice_for(decision)
+        if notice is None:
+            recipients = [(applicant.pk, a) for a in _addresses(applicant)]
+        else:
+            # D-ARC-ACK (owner 2026-12-04): an approval is an official notice
+            # to every owner of the home then and now, by email only to those
+            # who chose it (D44, review H1) and never to a bounced address;
+            # the others get the letter once by Paper mail.
+            owners = approval_notice.owners_still(req, decision)
+            targets = approval_notice.email_targets(owners)
+            recipients = [(pid, a) for pid in owners for a in targets.get(pid, [])]
         done = set(
             OutgoingEmail.objects.filter(about=about(decision)).values_list(
                 "address_hash", flat=True
             )
         )
-    subject, body = decision_email(decision, req)
-    from arc import approval_notice
-
-    with system_access("ARC decision email: approval wording"):
-        notice = approval_notice.notice_for(decision)
-        attachment = None
-        if notice is not None:
-            # D-ARC-ACK (owner 2026-12-04): an approval goes to the owner side
-            # (the applicant and every owner of the home), with the letter
-            # attached and the wording to acknowledge.
-            for address in approval_notice.addresses(approval_notice.owners_still(req, decision)):
-                if address.lower() not in [a.lower() for a in addresses]:
-                    addresses.append(address)
-            attachment = (
-                approval_notice.letter_filename(req, decision),
-                approval_notice.letter_pdf(req, decision),
-            )
+    letters = approval_notice.Letters(req, decision) if notice is not None else None
     sent = 0
-    for address in addresses:
-        if bounces.address_hash(address) in done:
-            continue  # this address already got it (a retry)
+    seen: set[str] = set()
+    for person_id, address in recipients:
+        if address.lower() in seen or bounces.address_hash(address) in done:
+            continue  # this address already got it (a retry, or twice listed)
+        seen.add(address.lower())
+        data = letters.for_person(person_id) if letters is not None else None
+        subject, body = decision_email(decision, req, attached=data is not None)
         with mail_kind(NOTICE), mail_about(ABOUT, decision.pk):
-            if attachment is None:
+            if data is None:
                 sent += send_mail(subject, body, None, [address])
                 continue
             message = EmailMessage(subject, body, None, [address])
-            message.attach(attachment[0], attachment[1], "application/pdf")
+            message.attach(approval_notice.letter_filename(req, decision), data, "application/pdf")
             # A failure raises, as send_mail does: the worker retries, and an
             # address that already got it is skipped then.
             sent += message.send()
@@ -125,7 +125,7 @@ def _home(req) -> str:
     return lot.street_address if lot is not None and lot.street_address else ""
 
 
-def decision_email(decision, req) -> tuple[str, str]:
+def decision_email(decision, req, *, attached: bool = True) -> tuple[str, str]:
     """The applicant's decision email: the project and home, who decided and
     when, the outcome, what to do next and the link (the letter itself, with
     the reasons and conditions, stays behind the sign-in)."""
@@ -168,8 +168,13 @@ def decision_email(decision, req) -> tuple[str, str]:
             f"on the request's page, check \u201c{approval_notice.CHECKBOX}\u201d and press "
             f"Acknowledge:\n{link}#approval-notice\n\n"
             f"{approval_notice.HEADING}\n\n{notice.text}\n\n"
-            "The decision letter is attached (PDF): the conditions, if any, and how to appeal. "
-            "Until someone from your home acknowledges the approval, we will remind you every "
+            + (
+                "The decision letter is attached (PDF): the conditions, if any, and how to appeal. "
+                if attached
+                else "The decision letter (the conditions, if any, and how to appeal) is on the "
+                "request's page. "
+            )
+            + "Until someone from your home acknowledges the approval, we will remind you every "
             f"few days.\n\n-- \n{settings.SITE_NAME}"
         )
         return subject[:200], body

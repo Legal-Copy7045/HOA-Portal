@@ -681,7 +681,12 @@ def arc_approval_acknowledge(request, pk):
     req = _get(request, pk)
     try:
         approval_notice.acknowledge(
-            req, read=request.POST.get("read") == "on", actor=request.user, request=request
+            req,
+            read=request.POST.get("read") == "on",
+            decision_id=request.POST.get("decision_id"),
+            notice_id=request.POST.get("notice_id"),
+            actor=request.user,
+            request=request,
         )
     except approval_notice.NoticeError as exc:
         messages.error(request, str(exc))

@@ -823,13 +823,14 @@ class ApprovalAcknowledgement(AppendOnlyModel):
 
 
 class ApprovalReminder(AppendOnlyModel):
-    """A reminder to acknowledge an approval: by email (the letter attached),
-    or the one paper letter for a home whose owners have no email."""
+    """A reminder to acknowledge an approval, emailed with the letter attached
+    (recorded once a message went). Paper goes once through Paper mail and is
+    not recorded here."""
 
     decision = models.ForeignKey(Decision, on_delete=models.PROTECT, related_name="+")
     number = models.PositiveSmallIntegerField()
-    channel = models.CharField(max_length=8)  # email | paper
-    recipients = models.PositiveSmallIntegerField(default=0)
+    channel = models.CharField(max_length=8)  # email
+    recipients = models.PositiveSmallIntegerField(default=0)  # messages actually sent
     sent_at = models.DateTimeField(default=timezone.now)
 
     class Meta:

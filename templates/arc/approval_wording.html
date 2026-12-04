@@ -12,7 +12,7 @@
       <div class="form-actions"><button type="submit">Save a new version</button></div>
     </form>
   </section>
-  <section class="card" data-testid="approval-wording-preview"><h2>How owners see it</h2>{% for p in preview %}<p>{{ p }}</p>{% endfor %}</section>
+  <section class="card" data-testid="approval-wording-preview"><h2>How owners see it</h2>{% for p in preview %}<p>{{ p|linebreaksbr }}</p>{% endfor %}</section>
   <details class="panel"><summary>The original wording</summary><div class="panel-body"><div class="notice small">{{ default_text|linebreaks }}</div></div></details>
   <details class="panel"><summary>Earlier versions ({{ history|length }})</summary><div class="panel-body">
     {% for v in history %}<div class="notice small"><div class="muted">Version {{ v.pk }} · {{ v.saved_at|date:"M j, Y g:i A" }} · {% if v.saved_by_id %}{% actor_label v.saved_by %}{% else %}the portal's default{% endif %}{% if v.citation %} · {{ v.citation }}{% endif %}</div>{{ v.text|linebreaks }}</div>{% empty %}<p class="muted">None yet: the default wording is used.</p>{% endfor %}
