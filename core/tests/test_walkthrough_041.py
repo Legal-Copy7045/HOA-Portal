@@ -151,6 +151,10 @@ def test_arc_reviewer_dashboard_heading_has_no_doubled_word(client):
     reviewer = make_member(roles=[Role.ARC_REVIEWER], lots=[LotFactory()])
     html = _html(client, reviewer, reverse("home"))
     assert "Staff Staff" not in html and ">Staff</span> work" not in html
+    # 0.69.0: with no reviews waiting a reviewer who owns a home opens on My
+    # home; the menu's work heading shows in the work mode.
+    client.post(reverse("ui_mode"), {"mode": "board", "next": reverse("home"), "page_side": "home"})
+    html = _html(client, reviewer, reverse("home"))
     assert '<div class="nav-work-heading" id="nav-work-h">ARC</div>' in html
     # The zone band is the heading; the card under it does not repeat it.
     assert '<span class="board-badge">ARC</span> work' not in html
@@ -159,7 +163,7 @@ def test_arc_reviewer_dashboard_heading_has_no_doubled_word(client):
 def test_board_dashboard_heading_reads_board_work_once(client, w):
     _invoice(w["manager"])
     html = _html(client, w["board"], reverse("home"))
-    assert 'aria-label="Board work"' in html and 'class="zone-title"' in html
+    assert 'aria-label="Board work"' in html  # 0.69.0: one block per mode, no zone band
     assert '<span class="board-badge">Board</span> work</h2>' not in html
     assert "Board Board" not in html
 

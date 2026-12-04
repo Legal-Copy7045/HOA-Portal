@@ -274,7 +274,8 @@ def test_steps_a_reviewer_can_never_take_are_hidden(w, in_review):
 def test_auditor_and_sysadmin_get_shortcuts_instead_of_an_empty_card(client, w):
     client.force_login(w["auditor"])
     html = client.get(reverse("home")).content.decode()
-    assert 'id="shortcuts"' in html and "You're all caught up" not in html
+    # 0.69.0: the auditor's read-only start page replaces the shortcuts card.
+    assert 'id="auditor-start"' in html and "You're all caught up" not in html
     for name in ("reports", "sysadmin_activity", "community_settings"):
         assert f'href="{reverse(name)}"' in html
     client.force_login(w["sysadmin"])
