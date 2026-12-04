@@ -853,3 +853,72 @@ portalButtonConfirm();
     sync();
   });
 })();
+// Inbox tag picker (0.73.0): type to narrow the tags; a board member creates a
+// tag in place (it is added and ticked, the page and its ticks stay).
+(function () {
+  function csrf() {
+    var m = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
+    if (m) { return decodeURIComponent(m[1]); }
+    var i = document.querySelector("input[name=csrfmiddlewaretoken]");
+    return i ? i.value : "";
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-tag-picker]"), function (box) {
+    var filter = box.querySelector("[data-tag-filter]");
+    var list = box.querySelector("[data-tag-list]");
+    var input = box.querySelector("[data-tag-new]");
+    var button = box.querySelector("[data-tag-create]");
+    var status = box.querySelector("[data-tag-status]");
+    var url = box.getAttribute("data-create-url");
+    var formId = box.getAttribute("data-form");
+    if (filter) {
+      filter.hidden = false;
+      filter.addEventListener("input", function () {
+        var q = filter.value.trim().toLowerCase();
+        Array.prototype.forEach.call(list.children, function (li) {
+          var hit = !q || li.textContent.toLowerCase().indexOf(q) !== -1 || li.querySelector("input:checked");
+          li.hidden = !hit;
+        });
+        if (input && q && !input.value) { input.placeholder = filter.value.trim(); }
+      });
+    }
+    if (!(url && input && button && window.fetch)) { return; }
+    button.hidden = false;
+    function label() {
+      var name = input.value.trim() || (filter && filter.value.trim()) || "";
+      button.textContent = name ? "Create tag “" + name + "”" : "Create tag";
+    }
+    input.addEventListener("input", label);
+    if (filter) { filter.addEventListener("input", label); }
+    button.addEventListener("click", function (e) {
+      e.preventDefault();
+      var name = input.value.trim() || (filter && filter.value.trim()) || "";
+      if (!name) { input.focus(); return; }
+      var body = new FormData();
+      body.append("name", name);
+      fetch(url, { method: "POST", body: body, credentials: "same-origin",
+        headers: { "Accept": "application/json", "X-CSRFToken": csrf() } })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data.error) { status.textContent = data.error; return; }
+          var existing = list.querySelector('input[value="' + data.id + '"]');
+          if (!existing) {
+            var li = document.createElement("li");
+            var lab = document.createElement("label");
+            lab.className = "tag-chip";
+            existing = document.createElement("input");
+            existing.type = "checkbox"; existing.name = "tags"; existing.value = String(data.id);
+            if (formId) { existing.setAttribute("form", formId); }
+            var span = document.createElement("span");
+            span.textContent = data.name;
+            lab.appendChild(existing); lab.appendChild(document.createTextNode(" ")); lab.appendChild(span);
+            li.appendChild(lab); list.appendChild(li);
+          }
+          existing.checked = true;
+          existing.closest("li").hidden = false;
+          input.value = ""; label();
+          status.textContent = "Tag “" + data.name + "” " + (data.created ? "created and chosen." : "chosen.");
+        })
+        .catch(function () { status.textContent = "The tag could not be created. Try again."; });
+    });
+  });
+})();

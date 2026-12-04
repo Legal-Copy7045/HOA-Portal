@@ -8,6 +8,7 @@
       {% if email.auth == "checked" %}<span class="status tone-success">Email checked</span>{% else %}<span class="status tone-warning" data-testid="not-checked">Not checked: the mail server could not confirm the sender</span><span class="small" data-testid="not-checked-reason">{{ email.auth_reason }}.</span>{% endif %}
       {% if email.to_address %}<span class="small muted">To {{ email.to_address }}</span>{% endif %}
       {% if bulk %}<span class="status tone-neutral" data-testid="inbox-bulk">{{ bulk_label }}</span>{% elif email.topic_kind %}<span class="status tone-neutral">{{ email.get_topic_kind_display }}</span>{% endif %}
+      {% if current_tags %}<span class="tags-line" data-testid="email-tags">{% for t in current_tags %}<span class="tag-badge{% if not t.active %} is-archived{% endif %}">{{ t.name }}{% if not t.active %} (archived){% endif %}</span>{% endfor %}</span>{% endif %}
       <span class="status tone-neutral" data-testid="email-state">{% if state == "inbox" %}Waiting in the Inbox{% elif state == "filed" %}Filed{% elif state == "on_thread" %}Part of an item{% endif %}</span></div></div></div>
   {% if paper_application %}<div class="alert info" data-testid="paper-application">{% icon "home" %}<span>Paper ARC application <strong>{{ paper_application.reference }}</strong>, printed for {{ paper_application.lot_label }}{% if paper_application.person_name %} ({{ paper_application.person_name }}){% endif %}. Check the scan, then {% if may_act %}<a href="{% url 'inbox_new_item' email.pk %}?kind=arc">make it an ARC request</a>{% else %}a board member, ARC reviewer or the manager makes it an ARC request{% endif %}: nothing is filed in the owner's name until then, and the review clock starts only when it is marked received complete.</span></div>{% endif %}
   {% if email.hold %}<p class="small" data-testid="hold">Why it waits: {{ email.get_hold_display }}.</p>{% endif %}
@@ -38,7 +39,14 @@
         <div class="field"><label for="link-person">Person</label><select id="link-person" name="person" required>{% for p in all_people %}<option value="{{ p.pk }}">{{ p.display_name }}</option>{% endfor %}</select></div>
         {% if may_propose %}<div class="field"><label class="choice"><input type="checkbox" name="save_address" value="1" data-testid="save-address"> Also save this address as theirs: future emails from it go on their requests as them. They're emailed about it.</label><p class="small muted">Linking needs nobody else. Saving the address asks you to confirm it's you first.</p></div>{% endif %}
         <div class="form-actions"><button type="submit">Link</button></div></form></div></details>{% endif %}
-    {% if state == "inbox" %}<form method="post" action="{% url 'inbox_file' email.pk %}" class="inline">{% csrf_token %}<button type="submit" class="secondary">File it</button></form>{% endif %}
+    {% if state == "inbox" %}<details class="panel" data-testid="inbox-file"><summary>File it</summary><div class="panel-body">
+      <form method="post" action="{% url 'inbox_file' email.pk %}">{% csrf_token %}
+        {% include "comms/_tag_picker.html" with chosen=current_tag_ids %}
+        <div class="form-actions"><button type="submit" class="secondary">File it</button></div></form></div></details>
+    {% elif state == "filed" or current_tags %}<details class="panel" data-testid="inbox-retag"><summary>Change tags</summary><div class="panel-body">
+      <form method="post" action="{% url 'inbox_retag' email.pk %}">{% csrf_token %}
+        {% include "comms/_tag_picker.html" with chosen=current_tag_ids %}
+        <div class="form-actions"><button type="submit" class="secondary">Save the tags</button></div></form></div></details>{% endif %}
     {% if may_junk %}<details class="panel" data-testid="inbox-block"><summary>Block sender</summary><div class="panel-body">
       <form method="post" action="{% url 'inbox_block' email.pk %}" class="form-grid inbox-junk" data-confirm="Block this sender? Their new mail stays in the mailbox and is not shown here again; email already kept is not deleted unless you chose Block and delete. Unblock it in Community settings.">{% csrf_token %}
         <div class="field"><label class="choice"><input type="radio" name="scope" value="address" checked> This address only</label><label class="choice"><input type="radio" name="scope" value="domain"> The whole domain</label></div>

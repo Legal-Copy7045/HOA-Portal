@@ -330,12 +330,12 @@ def add_to_thread(
     )
 
 
-def file_email(email: InboundEmail, actor, *, request=None) -> InboxAction:
+def file_email(email: InboundEmail, actor, *, request=None, tags=()) -> InboxAction:
     """File an email: it stays searchable and on the person's history, never
     deleted. Part 1."""
     from comms import inbox_receive
 
-    return inbox_receive.file_email(email, actor, request=request)
+    return inbox_receive.file_email(email, actor, request=request, tags=tags)
 
 
 def block_sender(value: str, actor, *, request=None):

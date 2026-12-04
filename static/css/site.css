@@ -2273,3 +2273,16 @@ label.tap-choice input { flex: none; }
 .inbox-select input { width: 1.2rem; height: 1.2rem; }
 .inbox-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin: 0 0 .5rem; }
 .inbox-bulk-bar label { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
+/* Inbox tags (0.73.0): chips to tick, 44 px targets, wrapping on a phone. */
+.tag-picker { border: 0; padding: 0; margin: 0 0 .75rem; min-width: 0; }
+.tag-picker legend { font-weight: 600; padding: 0; margin-bottom: .35rem; }
+.tag-choices { list-style: none; margin: .35rem 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.tag-chip { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; padding: 0 .75rem; border: 1px solid var(--line); border-radius: 99px; background: var(--surface-2); cursor: pointer; overflow-wrap: anywhere; }
+.tag-chip:has(input:checked) { border-color: var(--green-700); background: var(--green-100); font-weight: 600; }
+.tag-new { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .4rem .75rem; }
+.tag-new label { flex-basis: 100%; }
+.tag-new input { max-width: 20rem; }
+.tag-filter { max-width: 20rem; margin-bottom: .25rem; }
+.tags-line { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .2rem; }
+.tag-badge { display: inline-block; padding: 0 .55rem; border-radius: 99px; background: var(--green-50); border: 1px solid var(--line); font-size: .8rem; color: var(--ink-2); }
+.tag-badge.is-archived { border-style: dashed; }

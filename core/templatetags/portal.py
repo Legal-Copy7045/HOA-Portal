@@ -818,3 +818,13 @@ def related_emails(context, kind, obj):
 
     user = context.get("user")
     return {"rows": rows(kind, obj, user) if user is not None else []}
+
+
+@register.filter
+def cap99(value):
+    """A menu count as shown on its chip: "99+" past 99 (the Inbox, 0.73.0)."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return value
+    return "99+" if n > 99 else str(n)

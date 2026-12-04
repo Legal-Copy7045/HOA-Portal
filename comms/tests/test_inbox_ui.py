@@ -536,7 +536,13 @@ def test_file_it_stays_searchable(client, world):
 
     email = mail(subject="Newsletter")
     client.force_login(world["manager"])
-    client.post(reverse("inbox_file", args=[email.pk]))
+    from comms.models import InboxTag
+
+    # 0.73.0: filing asks for at least one tag.
+    client.post(
+        reverse("inbox_file", args=[email.pk]),
+        {"tags": [InboxTag.objects.get(name_key="other").pk]},
+    )
     assert current_state(email) == InboxState.FILED
     assert "Newsletter" not in client.get(reverse("inbox") + "?tab=other").content.decode()
     page = client.get(reverse("inbox") + "?tab=filed&q=newsletter").content.decode()

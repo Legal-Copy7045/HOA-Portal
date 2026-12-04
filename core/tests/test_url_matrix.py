@@ -945,6 +945,11 @@ PROTECTED = {
     # (inbox.file_many); owners, the auditor and ARC reviewers get 403
     # (comms/tests/test_inbox_filing_073.py).
     "inbox_bulk": ("POST", None),
+    # Inbox tags (0.73.0): board only (inbox.configure) to create or archive;
+    # changing an email's tags is inbox.act (comms/tests/test_inbox_tags_073.py).
+    "inbox_tag_create": ("POST", None),
+    "inbox_tag_toggle": ("POST", None),
+    "inbox_retag": ("POST", None),
     "person_communication": ("GET", "person"),
 }
 # Pages refused before their record is looked up: any id will do (D72).
@@ -977,6 +982,8 @@ PK_ONE = {
     "inbox_new_item",
     "inbox_link",
     "inbox_file",
+    "inbox_retag",
+    "inbox_tag_toggle",
     "inbox_block",
     "inbox_delete",
     "inbox_topic_toggle",

@@ -447,7 +447,9 @@ class Outcome:
     message: str
 
 
-def file_under(emails, actor, *, kind: str, subject_id, confirmed: bool = False, request=None):
+def file_under(
+    emails, actor, *, kind: str, subject_id, confirmed: bool = False, request=None, tags=()
+):
     """File each of ``emails`` (InboundEmail rows fetched through the actor's
     scoping) under one item. Returns ``(item, [Outcome])``: one bad email
     never stops the rest. Raises FilingError / PermissionDenied / Http404 for
@@ -471,9 +473,9 @@ def file_under(emails, actor, *, kind: str, subject_id, confirmed: bool = False,
     for email in emails:
         try:
             if spec.thread:
-                _to_thread(email, actor, kind, obj, confirmed=confirmed, request=request)
+                _to_thread(email, actor, kind, obj, confirmed=confirmed, request=request, tags=tags)
             else:
-                _to_related(email, actor, kind, obj, request=request)
+                _to_related(email, actor, kind, obj, request=request, tags=tags)
         except (ValueError, PermissionDenied, Http404) as exc:
             message = str(exc) if isinstance(exc, ValueError) else "Not allowed."
             results.append(Outcome(email.pk, False, message or "That could not be done."))
@@ -482,7 +484,7 @@ def file_under(emails, actor, *, kind: str, subject_id, confirmed: bool = False,
     return obj, results
 
 
-def _to_thread(email, actor, kind, obj, *, confirmed: bool, request) -> None:
+def _to_thread(email, actor, kind, obj, *, confirmed: bool, request, tags=()) -> None:
     from comms import inbox, inbox_receive
 
     person = None
@@ -494,7 +496,7 @@ def _to_thread(email, actor, kind, obj, *, confirmed: bool, request) -> None:
     writers = [p for p in matched if inbox_receive.may_write_as(email, p, rows)]
     if len(writers) == 1:
         person = writers[0]
-    inbox.add_to_thread(
+    message = inbox.add_to_thread(
         email,
         actor,
         kind=kind,
@@ -505,9 +507,16 @@ def _to_thread(email, actor, kind, obj, *, confirmed: bool, request) -> None:
         request=request,
         staff_note=_staff_note(email, actor),
     )
+    if tags:
+        from comms import inbox_tags
+
+        with system_access("inbox tags"):
+            action = InboxAction.objects.filter(thread_message=message).first()
+        if action is not None:
+            inbox_tags.attach(action, tags)
 
 
-def _to_related(email, actor, kind, obj, *, request) -> None:
+def _to_related(email, actor, kind, obj, *, request, tags=()) -> None:
     from comms import inbox
 
     with system_access("inbox file under"):
@@ -522,7 +531,7 @@ def _to_related(email, actor, kind, obj, *, request) -> None:
         ).exists():
             raise FilingError("Already filed under this item.")
         with transaction.atomic():
-            InboxAction.objects.create(
+            action = InboxAction.objects.create(
                 email=email,
                 kind=InboxActionKind.FILE_UNDER,
                 actor=actor,
@@ -531,12 +540,19 @@ def _to_related(email, actor, kind, obj, *, request) -> None:
                 subject_kind=kind,
                 subject_id=obj.pk,
             )
+            if tags:
+                from comms import inbox_tags
+
+                inbox_tags.attach(action, tags)
+    metadata = {"email_id": email.pk, "kind": kind, "object_id": obj.pk}
+    if tags:
+        metadata["tag_ids"] = ",".join(str(t.pk) for t in sorted(tags, key=lambda t: t.pk))
     record_event(
         "inbox.filed_under",
         actor=actor,
         request=request,
         target=obj if hasattr(obj, "_meta") else None,
-        metadata={"email_id": email.pk, "kind": kind, "object_id": obj.pk},
+        metadata=metadata,
     )
 
 
@@ -560,3 +576,28 @@ def related_emails(kind: str, obj, user) -> list[dict]:
         )
     emails = rows.filter(pk__in=ids).exclude(pk__in=junk).order_by("-received_at", "-id")
     return [{"email": e} for e in emails]
+
+
+def file_many(emails, actor, *, tags, request=None) -> list[Outcome]:
+    """File each of ``emails`` with ``tags`` (at least one). One bad email never
+    stops the rest."""
+    from comms import inbox_tags, inbox_ui
+
+    policy.require(actor, "inbox.file_many")
+    emails = list(emails)
+    if not emails:
+        raise FilingError("Choose at least one email.")
+    if len(emails) > MAX_BULK:
+        raise FilingError(f"File at most {MAX_BULK} emails at once.")
+    if not tags:
+        raise inbox_tags.TagError("Choose at least one tag.")
+    results = []
+    for email in emails:
+        try:
+            inbox_ui.file_email(email, actor, request=request, tags=tags)
+        except (ValueError, PermissionDenied, Http404) as exc:
+            message = str(exc) if isinstance(exc, ValueError) else "Not allowed."
+            results.append(Outcome(email.pk, False, message or "That could not be done."))
+        else:
+            results.append(Outcome(email.pk, True, "Filed."))
+    return results

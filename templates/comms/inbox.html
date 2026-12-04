@@ -11,19 +11,21 @@
   <nav class="subnav" aria-label="Inbox tabs" data-testid="inbox-tabs">{% for t in tabs %}<a href="?tab={{ t.key }}"{% if t.key == tab %} aria-current="page"{% endif %} title="{{ t.help }}">{{ t.label }}{% if t.count and t.key != "filed" %} <span class="badge-count">{{ t.count }}</span>{% endif %}</a>{% endfor %}</nav>
   {% if current %}<p class="small muted" data-testid="inbox-tab-help">{{ current.help }}.{% if tab == "other" %} Spam, typos and mail from senders the portal does not know. Block a sender or delete junk here; anything else is filed.{% elif tab == "filed" %} Bulk and marketing mail, automatic replies and bounces are filed automatically: open one to delete it or block the sender.{% endif %}</p>{% endif %}
   {% if tab == "filed" %}<nav class="subnav" aria-label="Show in Filed" data-testid="inbox-filed-filter"><a href="?tab=filed"{% if not show %} aria-current="page"{% endif %}>All filed</a><a href="?tab=filed&amp;show=bulk"{% if show == "bulk" %} aria-current="page"{% endif %}>{{ bulk_label }}</a></nav>{% endif %}
-  <form method="get" class="inline-form" role="search"><input type="hidden" name="tab" value="{{ tab }}">{% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}<label class="sr-only" for="inbox-q">Search</label><input type="search" id="inbox-q" name="q" value="{{ q }}" placeholder="Sender, subject or text"><button type="submit" class="secondary small">Search</button></form>
+  {% if tab == "filed" and tag_counts or tab == "filed" and untagged %}<nav class="subnav tag-filter-nav" aria-label="Filed by tag" data-testid="inbox-tag-filter"><a href="?tab=filed"{% if not tag %} aria-current="page"{% endif %}>All tags</a>{% for t, n in tag_counts %}<a href="?tab=filed&amp;tag={{ t.pk }}"{% if tag == t.pk|stringformat:"d" %} aria-current="page"{% endif %} data-testid="tag-count-{{ t.pk }}">{{ t.name }} ({{ n }})</a>{% endfor %}{% if untagged %}<a href="?tab=filed&amp;tag=none"{% if tag == "none" %} aria-current="page"{% endif %} data-testid="tag-count-none">No tag ({{ untagged }})</a>{% endif %}</nav>{% endif %}
+  <form method="get" class="inline-form" role="search"><input type="hidden" name="tab" value="{{ tab }}">{% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}{% if tag %}<input type="hidden" name="tag" value="{{ tag }}">{% endif %}<label class="sr-only" for="inbox-q">Search</label><input type="search" id="inbox-q" name="q" value="{{ q }}" placeholder="Sender, subject, text or tag"><button type="submit" class="secondary small">Search</button></form>
   {% if may_file_many and items %}<form method="post" action="{% url 'inbox_bulk' %}" id="inbox-bulk" data-testid="inbox-bulk-form">{% csrf_token %}
-    <input type="hidden" name="tab" value="{{ tab }}">{% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}{% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}<input type="hidden" name="page" value="{{ page.number }}">
+    <input type="hidden" name="tab" value="{{ tab }}">{% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}{% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}{% if tag %}<input type="hidden" name="tag" value="{{ tag }}">{% endif %}<input type="hidden" name="page" value="{{ page.number }}">
     {% for it in items %}<input type="hidden" name="page_ids" value="{{ it.email.pk }}">{% endfor %}
   </form>{% endif %}
   <section class="card" data-testid="inbox-list">
     {% if items %}
-      {% if may_file_many %}<div class="inbox-bulk-bar"><label><input type="checkbox" name="all_on_page" value="1" form="inbox-bulk" data-select-all="inbox-pick" data-testid="inbox-select-all"> Select all on this page</label><a href="#file-under" class="small">File the selected under an item</a></div>{% endif %}
+      {% if may_file_many %}<div class="inbox-bulk-bar"><label><input type="checkbox" name="all_on_page" value="1" form="inbox-bulk" data-select-all="inbox-pick" data-testid="inbox-select-all"> Select all on this page</label><a href="#file-under" class="small">File the selected</a></div>{% endif %}
       <ul class="list">{% for it in items %}{% with e=it.email %}<li>
       {% if may_file_many %}<label class="inbox-select"><input type="checkbox" name="emails" value="{{ e.pk }}" form="inbox-bulk" data-select-item="inbox-pick"{% if it.selected %} checked{% endif %} data-testid="inbox-select-{{ e.pk }}"><span class="sr-only">Select “{{ e.subject|default:"(no subject)" }}”</span></label>{% endif %}
       <div class="grow"><a class="title" href="{% url 'inbox_email' e.pk %}">{{ e.subject|default:"(no subject)" }}</a>
         <div class="small">{{ e.sender_name|default:"" }} &lt;{{ e.sender_address }}&gt;{% if it.bulk %} · <span class="status tone-neutral" data-testid="inbox-bulk">{{ bulk_label }}</span>{% endif %}{% if it.people %} · {% for p in it.people %}{{ p.display_name }}{% if not forloop.last %} or {% endif %}{% endfor %}{% endif %}</div>
-        <div class="small muted">{{ it.first_line }}</div></div>
+        <div class="small muted">{{ it.first_line }}</div>
+        {% if it.tags %}<div class="tags-line" data-testid="row-tags-{{ e.pk }}">{% for t in it.tags %}<a class="tag-badge{% if not t.active %} is-archived{% endif %}" href="?tab=filed&amp;tag={{ t.pk }}">{{ t.name }}</a>{% endfor %}</div>{% endif %}</div>
       <div class="small muted">{{ e.received_at|short_date }}{% if it.files %} · {% icon "file" %}{{ it.files }}{% endif %}</div>
       {% if e.auth == "not_checked" %}<span class="status tone-warning" data-testid="not-checked">Not checked</span>{% endif %}
       {% if e.hold == "vote_reply" %}<span class="status tone-neutral">Replies cannot vote or answer</span>{% endif %}
@@ -32,8 +34,11 @@
     {% else %}<p class="muted">Nothing here.</p>{% endif %}
   </section>
   {% if may_file_many and items %}
-  <details class="panel" id="file-under" data-testid="inbox-file-under"{% if find or selected_count %} open{% endif %}><summary>File under…</summary><div class="panel-body">
-    <p class="small">Tick emails above (they can be from different people), find the item, then file them. On an owner request, ARC request, notice or work order each email goes on the thread as an internal note, or as the sender's own message when the mail server confirmed it is theirs; on anything else it is listed under the item's Related emails for the board side. Nothing is approved or changed by an email.</p>
+  <details class="panel" id="file-under" data-testid="inbox-file-under"{% if find or selected_count %} open{% endif %}><summary>File the selected…</summary><div class="panel-body">
+    {% include "comms/_tag_picker.html" with form="inbox-bulk" chosen=chosen_tags step_create=True %}
+    {% if tab != "filed" %}<div class="form-actions"><button type="submit" name="step" value="file_tags" form="inbox-bulk" data-testid="bulk-file-tags">File the selected with these tags</button></div>{% endif %}
+    <h3>File under an item</h3>
+    <p class="small">Tick emails above (they can be from different people), find the item, then file them; the tags above are optional here. On an owner request, ARC request, notice or work order each email goes on the thread as an internal note, or as the sender's own message when the mail server confirmed it is theirs; on anything else it is listed under the item's Related emails for the board side. Nothing is approved or changed by an email.</p>
     <div class="field"><label for="bulk-find">Find the item: home, person, title or number</label><input type="search" id="bulk-find" name="find" value="{{ find }}" maxlength="100" form="inbox-bulk"></div>
     <div class="form-actions"><button type="submit" name="step" value="find" class="secondary" form="inbox-bulk" formnovalidate data-testid="bulk-find">Find items</button></div>
     {% if find_results %}{% include "comms/_item_picker.html" with choices=find_results form="inbox-bulk" %}

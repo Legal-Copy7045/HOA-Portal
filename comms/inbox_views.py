@@ -18,7 +18,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from comms import inbox as inbox_svc
-from comms import inbox_filing, inbox_ui
+from comms import inbox_filing, inbox_tags, inbox_ui
 from comms.inbox_ui import InboxUIError
 from comms.models import InboxAction, InboxActionKind, InboxBlockedSender, InboxTopicAddress
 from core import fresh_mfa, policy
@@ -51,8 +51,16 @@ def _list_context(request, params, *, selected=(), find="", results=None) -> dic
     else:
         show = ""
     q = params.get("q", "")
-    rows = inbox_ui.search(rows, q).order_by("-received_at", "-id")
+    rows = inbox_ui.search(rows, q)
+    # Tags (0.73.0): Filed shows the counts per tag and filters by one ("none":
+    # filed before tags, or never tagged).
+    tag = params.get("tag", "") if key == "filed" else ""
+    tag_counts, untagged = inbox_tags.counts(rows) if key == "filed" else ([], 0)
+    if tag:
+        rows = inbox_tags.filter_by_tag(rows, tag)
+    rows = rows.order_by("-received_at", "-id")
     page = Paginator(rows, inbox_ui.PAGE_SIZE).get_page(params.get("page"))
+    tags_of = inbox_tags.current_tags(list(page))
     selected = set(selected)
     items = [
         {
@@ -62,6 +70,7 @@ def _list_context(request, params, *, selected=(), find="", results=None) -> dic
             "files": len(inbox_ui.files_of(e, user)),
             "bulk": inbox_ui.filed_automatically(e),
             "selected": e.pk in selected,
+            "tags": tags_of.get(e.pk, []),
         }
         for e in page
     ]
@@ -82,6 +91,14 @@ def _list_context(request, params, *, selected=(), find="", results=None) -> dic
         "find": find,
         "find_results": results,
         "selected_count": len(selected),
+        "tag": tag,
+        "tag_counts": tag_counts,
+        "untagged": untagged,
+        "tag_choices": list(inbox_tags.active_tags()) if inbox_ui.may_act(user) else [],
+        "chosen_tags": set(_int_list(params.getlist("tags")))
+        if hasattr(params, "getlist")
+        else set(),
+        "may_create_tag": inbox_tags.may_manage(user),
     }
 
 
@@ -103,7 +120,49 @@ def inbox_bulk(request):
     if request.POST.get("all_on_page") == "1":
         ids += _int_list(request.POST.getlist("page_ids"))
     ids = list(dict.fromkeys(ids))[: inbox_filing.MAX_BULK]
-    if request.POST.get("step") == "find":
+    step = request.POST.get("step")
+    if step == "create_tag":
+        # Without JavaScript: make the tag, then show the list again with the
+        # ticks kept and the new tag chosen.
+        post = request.POST.copy()
+        try:
+            new_tag, _ = inbox_tags.create_tag(post.get("new_tag", ""), user, request=request)
+        except PermissionDenied:
+            messages.error(request, "Only a board member can create tags.")
+        except inbox_tags.TagError as exc:
+            _error(request, exc)
+        else:
+            post.setlist("tags", [*post.getlist("tags"), str(new_tag.pk)])
+            messages.success(request, f"Tag “{new_tag.name}” created and chosen.")
+        find = post.get("find", "")
+        ctx = _list_context(
+            request,
+            post,
+            selected=ids,
+            find=find,
+            results=inbox_filing.search(find, user) if find else None,
+        )
+        return render(request, "comms/inbox.html", ctx)
+    if step == "file_tags":
+        back = reverse("inbox") + _list_query(request.POST)
+        if not ids:
+            messages.error(request, "Tick at least one email first.")
+            return redirect(back)
+        emails = {e.pk: e for e in inbox_ui.visible_emails(user).filter(pk__in=ids)}
+        try:
+            tags = _tags_from_post(request)
+            results = inbox_filing.file_many(
+                [emails[i] for i in ids if i in emails], user, tags=tags, request=request
+            )
+        except PermissionDenied:
+            messages.error(request, "Only a board member can create tags.")
+            return redirect(back)
+        except REFUSALS as exc:
+            _error(request, exc)
+            return redirect(back)
+        _report(request, results, emails, ids, "Filed")
+        return redirect(back)
+    if step == "find":
         find = request.POST.get("find", "")
         ctx = _list_context(
             request,
@@ -132,6 +191,7 @@ def inbox_bulk(request):
             subject_id=pk,
             confirmed=request.POST.get("confirmed") == "1",
             request=request,
+            tags=_tags_from_post(request, required=False),  # optional under an item
         )
     except PermissionDenied:
         messages.error(request, "You cannot file email under that item.")
@@ -139,19 +199,36 @@ def inbox_bulk(request):
     except REFUSALS as exc:
         _error(request, exc)
         return redirect(back)
-    missing = [i for i in ids if i not in emails]
+    _report(request, results, emails, ids, "Filed under the chosen item")
+    return redirect(back)
+
+
+def _report(request, results, emails, ids, done_words: str) -> None:
+    """One message for what was done and one per email that was not."""
     done = sum(1 for r in results if r.ok)
     if done:
-        messages.success(
-            request, f"Filed {done} email{'' if done == 1 else 's'} under the chosen item."
-        )
+        messages.success(request, f"{done_words}: {done} email{'' if done == 1 else 's'}.")
     for r in results:
         if not r.ok:
             subject = emails[r.email_id].subject or "(no subject)"
             messages.error(request, f"Not filed: “{subject[:80]}”: {r.message}")
-    for _ in missing:
-        messages.error(request, "Not filed: an email that is no longer in the Inbox.")
-    return redirect(back)
+    for i in ids:
+        if i not in emails:
+            messages.error(request, "Not filed: an email that is no longer in the Inbox.")
+
+
+def _tags_from_post(request, *, required: bool = True) -> list:
+    """The chosen active tags, plus a new one typed in ``new_tag`` (a board
+    member with inbox.configure only: anyone else is refused)."""
+    tags = inbox_tags.chosen(request.POST.getlist("tags"))
+    new_name = (request.POST.get("new_tag") or "").strip()
+    if new_name:
+        tag, _ = inbox_tags.create_tag(new_name, request.user, request=request)
+        if tag not in tags:
+            tags.append(tag)
+    if required and not tags:
+        raise inbox_tags.TagError("Choose at least one tag.")
+    return tags
 
 
 def _int_list(values) -> list[int]:
@@ -188,6 +265,7 @@ def inbox_email(request, pk):
     from_people = people or known
     link_to = "" if len(known) == 1 else ("shared" if known else "anyone")
     find = request.GET.get("find", "") if may_act else ""
+    current_tags = inbox_tags.current_tags([email]).get(email.pk, [])
     picker = None
     if may_act:
         pick_people = list({p.pk: p for p in [*people, *known]}.values())
@@ -219,6 +297,10 @@ def inbox_email(request, pk):
             "link_to": link_to,
             "known": known,
             "picker": picker,
+            "current_tags": current_tags,
+            "current_tag_ids": {t.pk for t in current_tags},
+            "tag_choices": list(inbox_tags.active_tags()) if may_act else [],
+            "may_create_tag": inbox_tags.may_manage(user),
             "find": find,
             "new_kinds": inbox_ui.new_kinds_for(user),
             "default_kind": inbox_ui.default_kind(email),
@@ -410,7 +492,11 @@ def inbox_address_decide(request, pk, decision):
 def inbox_file(request, pk):
     email = _email_post(request, pk)
     try:
-        inbox_ui.file_email(email, request.user, request=request)
+        tags = _tags_from_post(request)
+        inbox_ui.file_email(email, request.user, request=request, tags=tags)
+    except PermissionDenied:
+        messages.error(request, "Only a board member can create tags.")
+        return redirect(_back(email))
     except REFUSALS as exc:
         _error(request, exc)
         return redirect(_back(email))
@@ -460,6 +546,66 @@ def inbox_delete(request, pk):
         return redirect(_back(email))
     messages.success(request, "Deleted: moved to the mailbox's Trash.")
     return redirect(back)
+
+
+@login_required
+@require_POST
+def inbox_retag(request, pk):
+    """Change a filed email's tags (0.73.0): a new action with the new set."""
+    email = _email_post(request, pk)
+    try:
+        tags = _tags_from_post(request)
+        inbox_tags.retag(email, tags, request.user, request=request)
+    except PermissionDenied:
+        messages.error(request, "Only a board member can create tags.")
+    except REFUSALS as exc:
+        _error(request, exc)
+    else:
+        messages.success(request, "Tags changed. The earlier ones stay in What was done.")
+    return redirect(_back(email))
+
+
+@login_required
+@require_POST
+def inbox_tag_create(request):
+    """Create a tag (board, inbox.configure): from Community settings, or from
+    a tag picker while filing (static/js/app.js asks for JSON and adds the new
+    tag to the picker, chosen, without leaving the page)."""
+    from django.http import JsonResponse
+
+    policy.require(request.user, "inbox.configure")
+    wants_json = "application/json" in request.headers.get("Accept", "")
+    try:
+        tag, created = inbox_tags.create_tag(
+            request.POST.get("name", ""),
+            request.user,
+            description=request.POST.get("description", ""),
+            request=request,
+        )
+    except inbox_tags.TagError as exc:
+        if wants_json:
+            return JsonResponse({"error": str(exc)}, status=400)
+        _error(request, exc)
+        return redirect(_settings_back())
+    if wants_json:
+        return JsonResponse({"id": tag.pk, "name": tag.name, "created": created})
+    messages.success(request, "Tag created." if created else "That tag already exists.")
+    return redirect(_settings_back())
+
+
+@login_required
+@require_POST
+def inbox_tag_toggle(request, pk):
+    policy.require(request.user, "inbox.configure")
+    from comms.models import InboxTag
+
+    tag = get_object_or_404(InboxTag, pk=pk)
+    inbox_tags.set_active(
+        tag, active=request.POST.get("active") == "1", actor=request.user, request=request
+    )
+    state = "unarchived" if tag.active else "archived"
+    messages.success(request, f"Tag “{tag.name}” {state}.")
+    return redirect(_settings_back())
 
 
 def _list_after(email) -> str:

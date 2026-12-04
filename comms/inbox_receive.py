@@ -461,8 +461,9 @@ def _may_see(kind, obj, user) -> bool:
     return True
 
 
-def file_email(email: InboundEmail, actor, *, request=None) -> InboxAction:
-    """File it: it stays searchable and on the person's history."""
+def file_email(email: InboundEmail, actor, *, request=None, tags=()) -> InboxAction:
+    """File it: it stays searchable and on the person's history. ``tags``
+    (0.73.0): the board's categories, kept on the filing action."""
     policy.require(actor, "inbox.act")
     with system_access("inbox file"):
         email = InboundEmail.objects.for_user(actor).filter(pk=email.pk).first()
@@ -470,10 +471,18 @@ def file_email(email: InboundEmail, actor, *, request=None) -> InboxAction:
             raise inbox.InboxError("Not found.")
         if inbox.current_state(email) != InboxState.INBOX:
             raise inbox.InboxError("Only an email waiting in the Inbox can be filed.")
-        action = InboxAction.objects.create(
-            email=email, kind=InboxActionKind.FILE, actor=actor, state=InboxState.FILED
-        )
-    record_event("inbox.filed", actor=actor, request=request, metadata={"email_id": email.pk})
+        with transaction.atomic():
+            action = InboxAction.objects.create(
+                email=email, kind=InboxActionKind.FILE, actor=actor, state=InboxState.FILED
+            )
+            if tags:
+                from comms import inbox_tags
+
+                inbox_tags.attach(action, tags)
+    metadata = {"email_id": email.pk}
+    if tags:
+        metadata["tag_ids"] = ",".join(str(t.pk) for t in sorted(tags, key=lambda t: t.pk))
+    record_event("inbox.filed", actor=actor, request=request, metadata=metadata)
     return action
 
 
