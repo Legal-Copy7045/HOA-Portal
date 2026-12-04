@@ -1147,8 +1147,11 @@ _SPECS = [
     _spec("event.cancelled", "Calendar event canceled", "committee_id"),
     # The social committee (owner 2026-12-04, 0.72.0): ids, counts and field
     # names only; never a name, an item brought or a sender name.
-    _spec("event.changed", "Social event changed by its committee", "fields", "committee_id"),
-    _spec("event.bring_added", "Bring list line added", "line_id", "for_someone_else"),
+    _spec("event.changed", "Event changed by its committee", "fields", "committee_id"),
+    _spec("event.bring_added", "Bring list line added", "line_id", "for_someone_else", "want_id"),
+    _spec("event.want_added", "Item wanted at an event added", "want_id", "committee_id"),
+    _spec("event.want_changed", "Item wanted at an event changed", "want_id", "fields"),
+    _spec("event.want_removed", "Item wanted at an event removed", "want_id"),
     _spec("event.bring_changed", "Bring list line changed", "line_id", "fields", "by_committee"),
     _spec("event.bring_removed", "Bring list line removed", "line_id", "by_committee"),
     _spec("committee.settings_changed", "Committee settings changed", "fields", "kind"),

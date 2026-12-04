@@ -5,7 +5,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from comms import services
+from comms import event_types, services
 from comms.models import Announcement, AnnouncementRead, Audience, Event
 from core import policy
 
@@ -291,6 +291,7 @@ def _calendar_rows(user, shown: str) -> list[dict]:
             rows.append(
                 {
                     "kind": "event",
+                    "type": event_types.for_event(e),
                     "event": e,
                     "title": e.title,
                     "starts_at": e.starts_at,
@@ -320,6 +321,7 @@ def _meeting_row(meeting, event=None) -> dict:
 
     return {
         "kind": "meeting",
+        "type": event_types.for_meeting(meeting),
         "meeting": meeting,
         "event": event,
         "title": meeting.title,

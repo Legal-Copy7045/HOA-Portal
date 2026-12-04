@@ -1289,6 +1289,13 @@
   check: "A message from an outside address discarded as phishing with Also block the sender disappears from the owner's page and the other outside people's next email, stays on the board side marked Discarded, the address no longer gets mail, and its next email is not imported."
   steps: "Board login; on an outside message, Discard as spam or phishing, Phishing, Also block; check the owner's page, the other outside mailbox and the Inbox block list."
   last: "not done yet (0.73.0)"
+- key: calendar type chips readable and distinct
+  check: "On the Calendar and an event page, every type chip (Social, Board meeting, Annual meeting, Special meeting, Executive session, Committee meeting, Committee with the committee's name, Community) is readable, shows its name beside its color, and the colors are easy to tell apart, on a desktop and a phone, in light mode and in dark mode (the chips keep their light colors in dark mode for now, owner 2026-12-04); the Board only, RSVP, You're going and Canceled badges still show beside the chip (0.73.0)."
+  steps: "Local demo with fictional data; a board login and an owner login; switch the device between light and dark (the chips stay light); open the Calendar (All filter) and a Social event, a committee event and a meeting."
+  last: "not done yet"
+- key: committee event form and sign-up sheet on a phone
+  check: "On a phone, a social committee member adds an event with the full form (times, join link, RSVP limits, items wanted such as Chairs x10), an owner signs up for an item from the event page with a quantity, a member enters a sign-up for another owner (shown Added by), and the committee page of a general committee tells its members in plain words that the board sets the committee's kind to Social for community events; buttons are easy to tap and nothing runs off the screen (0.73.0)."
+  steps: "Local demo with fictional data; a phone or phone-size window; a social committee member, a general committee member, an owner and a board login."
 - key: portal update card on Server tasks desktop and phone
   check: "Server tasks' Portal update card sits level with Backups in the same stat-list rows and never stretches into a tall empty box; on a phone (390 px) the rows, the status pill and the buttons wrap without sideways scrolling and every button is easy to tap; it shows the release number with the build small, the newest release or Same as running, how long ago it was checked, the last update, and an OK, Update available or Needs attention pill; a board member who cannot run tasks sees the facts and no buttons (0.72.1)."
   steps: "Demo POC with fictional data; a sysadmin login and a board-only login on a desktop window and a phone-size window."

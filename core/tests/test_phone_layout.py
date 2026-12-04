@@ -408,12 +408,14 @@ def test_committee_forms_have_visible_labels(client, w):
     page = _page(client, w["board"], reverse("committee_detail", args=[committee.pk]))
     for text in (
         "Due date (optional)",
-        "Starts",
-        "Where (optional)",
         "<summary>Add a task</summary>",
     ):
         assert text in page
     assert 'placeholder="New task"' not in page
+    # Events open their own page, whose fields all have labels (0.73.0).
+    event_page = _page(client, w["board"], reverse("committee_event_new", args=[committee.pk]))
+    for text in ("Title", "Starts", "Place"):
+        assert text in event_page
 
 
 def test_collection_list_filters_sit_behind_a_disclosure(client, w):

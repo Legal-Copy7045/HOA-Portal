@@ -368,6 +368,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "comms.VolunteerSignup": {},
     # Bring lists (0.72.0): what someone brings and their note are their words.
     "comms.BringItem": {"item": TEXT, "note": TEXT},
+    # Items the committee wants brought (0.73.0): its own words.
+    "comms.BringWant": {"item": TEXT},
     "comms.PaperMailSettings": {"window": K, "mailer_id": K, "barcode_id": K, "service_type": K},
     "comms.Mailing": {
         "kind": K,
