@@ -630,6 +630,8 @@ def test_an_emailed_application_waits_in_the_inbox_until_staff_save_it(client, w
     client.force_login(w["reviewer"])
     page = client.get(reverse("inbox_email", args=[email.pk])).content.decode()
     assert 'data-testid="paper-application"' in page and ref.text in page
+    # The board saves it (ARC reviewers do not see the homes register, 0.70.0).
+    client.force_login(w["board"])
     form = client.get(reverse("inbox_new_item", args=[email.pk]) + "?kind=arc").content.decode()
     assert f'value="{w["far_lot"].pk}" selected' in form
     assert arc.ArcRequest.objects.unscoped("t").count() == before
