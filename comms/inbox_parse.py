@@ -46,7 +46,10 @@ ATTACHMENTS_ONLY = "(attachments only)"
 ENCRYPTED = "Encrypted: open in your mail program."
 TOO_LARGE = "This email was too large to import. Open it in your mail program."
 
-_ADDRESS_RE = re.compile(r"^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$")
+_ADDRESS_RE = re.compile(
+    r"^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+$"
+)
+MAX_ADDRESS = 254  # RFC 5321: the longest usable address (and the column's size)
 _MSGID_RE = re.compile(r"<([^<>\s]{1,250})>")
 # Characters never kept: controls (but newline and tab) and the bidi and
 # zero-width ones that make text read differently from what it is.
@@ -112,7 +115,12 @@ def one_line(value, limit: int) -> str:
 
 
 def normalize_address(value: str) -> str:
+    """A usable address, else "". An over-long one (more than 254 characters
+    in all, or a domain label over 63) is no usable sender: the email is
+    still kept, held as unmatched."""
     value = (value or "").strip().strip("<>").strip().lower()
+    if len(value) > MAX_ADDRESS:
+        return ""
     return value if _ADDRESS_RE.match(value) else ""
 
 
@@ -259,6 +267,32 @@ _PROP_RE = re.compile(
 )
 
 
+def strip_comments(value: str) -> str:
+    """RFC 8601 / RFC 5322 comments removed: parenthesised text, possibly
+    nested, with backslash escapes. A comment never counts as a result or a
+    property, and a ";" inside one never splits the header. An unclosed
+    comment runs to the end."""
+    out, depth, escaped = [], 0, False
+    for ch in value:
+        if depth:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if not depth:
+                    out.append(" ")
+            continue
+        if ch == "(":
+            depth = 1
+            continue
+        out.append(ch)
+    return "".join(out)
+
+
 def _aligned(domain: str, sender_domain: str) -> bool:
     domain = domain.lstrip("@").rpartition("@")[2].strip(".").lower()
     return bool(domain) and (sender_domain == domain or sender_domain.endswith("." + domain))
@@ -281,9 +315,10 @@ def auth_result(msg, sender_domain: str, trusted: str) -> Auth:
     """The receiving server's verdict. Only the topmost Authentication-Results
     header above the first Received line counts (the receiving server adds its
     own on top; anything below came with the message), and only when its
-    authserv-id is the mail server's. Checked when DMARC passed for the From domain, or (no DMARC
-    result) when DKIM passed for a signature aligned with the From domain and
-    SPF passed."""
+    authserv-id is the mail server's. Checked when DMARC passed and names the
+    From domain (``header.from``, aligned with it; a pass without it is not
+    checked), or (no DMARC result) when DKIM passed for a signature aligned
+    with the From domain and SPF passed. Comments are removed first."""
     # Only headers above the first Received line: the receiving server adds
     # its Received line on arrival and its verdict above it, so a header that
     # came with the message always sits below (RFC 8601 section 5).
@@ -296,7 +331,7 @@ def auth_result(msg, sender_domain: str, trusted: str) -> Auth:
             headers.append(value)
     if not headers or not sender_domain:
         return Auth(False, "no result")
-    top = one_line(headers[0], 1000)
+    top = strip_comments(one_line(headers[0], 1000))
     authserv = top.split(";", 1)[0].strip().split()[0] if top.split(";", 1)[0].strip() else ""
     if not trusted_authserv(authserv, trusted):
         return Auth(False, "result not from the mail server")
@@ -310,7 +345,7 @@ def auth_result(msg, sender_domain: str, trusted: str) -> Auth:
         for verdict, props in dmarc:
             if verdict == "pass":
                 hfrom = props.get("header.from", "")
-                if not hfrom or _aligned(hfrom, sender_domain):
+                if hfrom and _aligned(hfrom, sender_domain):
                     return Auth(True, words[:120])
         return Auth(False, words[:120])
     if dmarc and any(v in ("fail", "quarantine", "reject") for v, _ in dmarc):

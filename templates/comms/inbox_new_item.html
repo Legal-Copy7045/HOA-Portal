@@ -12,6 +12,8 @@
     {% if kind == "arc" %}<div class="field"><label for="ni-title">Project</label><input id="ni-title" name="title" value="{{ values.title }}" maxlength="200" required></div>
     {% elif kind != "records" %}<div class="field"><label for="ni-subject">Subject</label><input id="ni-subject" name="subject" value="{{ values.subject }}" maxlength="200" required></div>{% endif %}
     <div class="field"><label for="ni-description">Description</label><textarea id="ni-description" name="description" rows="10" required>{{ values.description }}</textarea></div>
+    {% if email.auth != "checked" %}<p class="status tone-warning" data-testid="not-checked">Not checked: the mail server could not confirm the sender</p>{% endif %}
+    <div class="field" data-testid="staff-filed-confirm"><label><input type="checkbox" name="confirmed" value="1"{% if values.confirmed == "1" %} checked{% endif %}> {% if trusted %}If you choose someone other than {% for p in trusted %}{{ p.display_name }}{% if not forloop.last %} or {% endif %}{% endfor %}, file{% else %}The sender is not confirmed as anyone on the register: file{% endif %} it as staff (marked "Filed by staff", never as the person's own words)</label></div>
     {% if files and kind != "records" %}<p class="small">The email's files come along once they have passed the safety scan: {% for f in files %}{{ f.original_filename }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
     <div class="form-actions"><button type="submit">Save</button><a class="btn secondary" href="{% url 'inbox_email' email.pk %}">Cancel</a></div>
   </form></section>

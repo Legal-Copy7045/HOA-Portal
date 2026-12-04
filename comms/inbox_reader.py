@@ -293,7 +293,7 @@ def poll(*, factory=None, now=None) -> dict:
     state = InboxPollState.get()
     state.last_attempt_at = now
     counts = dict.fromkeys(
-        ("read", "imported", "landed", "held", "filed", "skipped", "duplicates"), 0
+        ("read", "imported", "landed", "held", "filed", "skipped", "duplicates", "failed"), 0
     )
     try:
         with Mailbox(cfg, factory) as box:
@@ -306,7 +306,15 @@ def poll(*, factory=None, now=None) -> dict:
                 size = box.size(uid)
                 large = size > MAX_MESSAGE_BYTES
                 raw = box.fetch(uid, headers_only=large)
-                outcome = _one(raw, uid, cfg, large=large, now=now, topics=topics, state=state)
+                try:
+                    outcome = _one(raw, uid, cfg, large=large, now=now, topics=topics, state=state)
+                except Exception as exc:
+                    # One bad message never stops the inbox: it is left in the
+                    # mailbox (never moved, never deleted), the read goes on
+                    # and last_uid passes it, so it is not read again. Only
+                    # the error's type is logged (no address, subject or text).
+                    logger.warning("inbox.message_failed", extra={"exc_type": type(exc).__name__})
+                    outcome = {"count": "failed"}
                 topics = outcome.get("topics", topics)
                 counts[outcome["count"]] += 1
                 counts["imported"] += 1 if outcome.get("imported") else 0

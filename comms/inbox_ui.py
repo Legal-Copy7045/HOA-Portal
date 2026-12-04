@@ -57,6 +57,9 @@ PAGE_SIZE = 50
 FIRST_LINE_CHARS = 140
 
 
+STAFF_FILED = "(Filed by staff from an email; the sender is not confirmed as this person.)\n\n"
+
+
 class InboxUIError(ValueError):
     """A refused step; the message is safe to show."""
 
@@ -566,7 +569,11 @@ def new_item_prefill(email: InboundEmail, kind: str, actor) -> dict:
     policy.require(actor, "inbox.act")
     if kind not in NEW_KINDS:
         raise InboxUIError("Choose the kind of item.")
-    people = people_of(email)
+    from comms.inbox_receive import may_write_as
+
+    # Prefilled only with a person the email is confirmed to be from (never
+    # one linked by hand).
+    people = [p for p in people_of(email) if may_write_as(email, p)]
     person = people[0] if len(people) == 1 else None
     lots = lots_of(person) if person is not None else []
     text = (email.text or "").strip()
@@ -620,6 +627,13 @@ def _copy_attachments(email: InboundEmail, obj, actor, request) -> int:
     return copied
 
 
+def trusted_people(email: InboundEmail) -> list:
+    """The people an item from this email may be filed for in their own name."""
+    from comms.inbox_receive import may_write_as
+
+    return [p for p in people_of(email) if may_write_as(email, p)]
+
+
 def make_new_item(email: InboundEmail, kind: str, actor, *, data: dict, request=None):
     """Save the new item the person filled in (the Save button). Returns the
     item. Records ``InboxAction(new_item)``: the email is part of the item
@@ -636,6 +650,21 @@ def make_new_item(email: InboundEmail, kind: str, actor, *, data: dict, request=
     person = Person.objects.for_user(actor).filter(pk=data.get("person") or 0).first()
     if person is None:
         raise InboxUIError("Choose the person this is for.")
+    from comms.inbox_receive import may_write_as
+
+    # In the person's name only when the email is confirmed to be theirs (the
+    # portal's own match, and checked by the mail server or from an address
+    # already known for them). Otherwise only as an item filed by staff,
+    # marked as such, after the same confirmation as "Confirm and add".
+    staff_filed = not may_write_as(email, person)
+    if staff_filed and str(data.get("confirmed") or "") != "1":
+        raise InboxUIError(
+            "This person is not confirmed as the sender. Tick the box to file it as staff "
+            "(marked as filed by staff, not as their own words), or link and save their "
+            "address first."
+        )
+    if staff_filed:
+        data = {**data, "description": STAFF_FILED + (data.get("description") or "")}
     lot = None
     if kind in ("request", "topic", "arc"):
         lot = Lot.objects.for_user(actor).filter(pk=data.get("lot") or 0).first()
@@ -692,7 +721,13 @@ def make_new_item(email: InboundEmail, kind: str, actor, *, data: dict, request=
         actor=actor,
         request=request,
         target=item,
-        metadata={"email_id": email.pk, "kind": subject_kind, "item_id": item.pk, "files": files},
+        metadata={
+            "email_id": email.pk,
+            "kind": subject_kind,
+            "item_id": item.pk,
+            "files": files,
+            "staff_filed": staff_filed,
+        },
     )
     return item
 
@@ -1038,24 +1073,33 @@ def decide_purge(proposal: InboxAction, actor, *, request=None):
 
 
 def _purge_pending(user) -> list[dict]:
+    """Purges waiting for a second board member (``core.delayed``, open and
+    not lapsed)."""
+    from comms.inbox_receive import PURGE_KIND
     from core import delayed
 
-    with system_access("inbox purge proposals"):
-        answered = InboxAction.objects.filter(answers__isnull=False).values("answers_id")
-        rows = list(
-            InboxAction.objects.filter(kind=InboxActionKind.PURGE_PROPOSE)
-            .exclude(pk__in=answered)
-            .select_related("actor")
+    out = []
+    for pending in delayed.open_actions(PURGE_KIND):
+        with system_access("inbox purge proposals"):
+            r = (
+                InboxAction.objects.filter(
+                    pk=pending.payload.get("proposal_id"), kind=InboxActionKind.PURGE_PROPOSE
+                )
+                .select_related("actor")
+                .first()
+            )
+        if r is None:
+            continue
+        out.append(
+            {
+                "action": r,
+                "months": r.months,
+                "by": delayed.name(r.actor),
+                "lapses": delayed.expires_at(pending),
+                "may_decide": policy.can(user, "inbox.purge_approve") and r.actor_id != user.pk,
+            }
         )
-    return [
-        {
-            "action": r,
-            "months": r.months,
-            "by": delayed.name(r.actor),
-            "may_decide": policy.can(user, "inbox.purge_approve") and r.actor_id != user.pk,
-        }
-        for r in rows
-    ]
+    return out
 
 
 def register_delayed() -> None:
@@ -1067,3 +1111,6 @@ def register_delayed() -> None:
             apply=_apply_save_address, url=_url_email, area="Inbox", agree_needs_fresh=True
         ),
     )
+    from comms import inbox_receive
+
+    inbox_receive.register_delayed()

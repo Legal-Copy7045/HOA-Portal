@@ -879,6 +879,7 @@ _SPECS = [
         "filed",
         "skipped",
         "duplicates",
+        "failed",
     ),
     _spec(
         "inbox.add_to_thread",
@@ -895,7 +896,11 @@ _SPECS = [
     _spec("inbox.unblocked", "Inbox sender unblocked", "value_hash", "domain", "block_id"),
     _spec("inbox.junk_deleted", "Junk email deleted from the inbox", "email_id", "sender_hash"),
     _spec(
-        "inbox.purge_proposed", "Purge of stored original emails proposed", "action_id", "months"
+        "inbox.purge_proposed",
+        "Purge of stored original emails proposed",
+        "action_id",
+        "months",
+        "delayed_id",
     ),
     _spec(
         "inbox.purged",
@@ -2112,6 +2117,12 @@ _SPECS = [
     ),
     _spec("delayed.agreed", "Delayed action agreed by a second board member", "kind", "delayed_id"),
     _spec("delayed.cancelled", "Delayed action canceled", "kind", "delayed_id"),
+    _spec(
+        "delayed.expired",
+        "Delayed action lapsed: no second board member agreed in time",
+        "kind",
+        "delayed_id",
+    ),
     _spec(
         "delayed.applied",
         "Delayed action took effect",

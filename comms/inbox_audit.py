@@ -21,7 +21,7 @@ _ACTIONS = (
     (
         "inbox.new_item",
         "An item made from an Inbox email",
-        ("email_id", "kind", "item_id", "files"),
+        ("email_id", "kind", "item_id", "files", "staff_filed"),
     ),
     (
         "inbox.settings_changed",

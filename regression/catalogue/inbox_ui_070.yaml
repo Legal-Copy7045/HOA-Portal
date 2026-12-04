@@ -49,3 +49,6 @@
   since: "0.70"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:comms/tests/test_inbox_ui\\.py::test_the_setup_wizard_has", "^unit:community/tests/test_setup_wizard_guard"]
+- feature: "Inbox security review fix S2 (0.70.0): Make it a new item files in a person's name only when the email is matched to them and checked or from an address already theirs; otherwise only as an item filed by staff, marked as such, after confirming, with the Not checked warning on the form"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_ui.py::test_s2_"]

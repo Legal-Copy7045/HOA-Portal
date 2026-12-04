@@ -748,3 +748,85 @@ def test_the_setup_wizard_has_the_optional_inbox_step(client, world):
     assert 'name="feature__inbox"' in page
     assert "Keys and connections" in page
     assert "sudo" not in page and ".sh" not in page
+
+
+# --- 0.70.0 security review S2: a new item in someone's name --------------------------------
+
+
+def _new_request(client, email, world, **extra):
+    return client.post(
+        reverse("inbox_new_item", args=[email.pk]),
+        {
+            "kind": "request",
+            "person": world["person_a"].pk,
+            "lot": world["lot_a"].pk,
+            "request_type": "general",
+            "subject": "Fence",
+            "description": "The fence is down.",
+            **extra,
+        },
+    )
+
+
+def test_s2_no_item_in_a_hand_linked_persons_name(client, world):
+    from operations.models import OwnerRequest
+
+    email = mail(sender="pat.work@else.example")
+    inbox_ui.link_person(email, world["person_a"], world["manager"])
+    client.force_login(world["manager"])
+    page = client.get(reverse("inbox_new_item", args=[email.pk])).content.decode()
+    assert 'data-testid="staff-filed-confirm"' in page
+    before = OwnerRequest.objects.unscoped("t").count()
+    _new_request(client, email, world)  # not confirmed: refused, nothing saved
+    assert OwnerRequest.objects.unscoped("t").count() == before
+    assert not InboxAction.objects.unscoped("t").filter(kind=InboxActionKind.NEW_ITEM).exists()
+    _new_request(client, email, world, confirmed="1")  # confirmed: filed by staff, marked
+    req = OwnerRequest.objects.unscoped("t").latest("pk")
+    assert req.description.startswith(inbox_ui.STAFF_FILED)
+    event = AuditEvent.objects.filter(action="inbox.new_item").latest("pk")
+    assert event.metadata["staff_filed"] is True
+
+
+def test_s2_no_item_for_a_person_the_email_is_not_matched_to(world):
+    email = mail(sender="pat@owners.example", people=[world["person_a"]])
+    with system_access("t"):
+        other = Person.objects.get(user=world["owner_b"])
+    with pytest.raises(inbox_ui.InboxUIError):
+        inbox_ui.make_new_item(
+            email,
+            "request",
+            world["board"],
+            data={"person": other.pk, "lot": world["lot_b"].pk, "subject": "x", "description": "y"},
+        )
+
+
+def test_s2_an_unchecked_email_from_an_unknown_address_shows_not_checked(client, world):
+    email = mail(
+        sender="someone@else.example", auth=InboxAuth.NOT_CHECKED, people=[world["person_a"]]
+    )
+    client.force_login(world["board"])
+    page = client.get(reverse("inbox_new_item", args=[email.pk])).content.decode()
+    assert 'data-testid="not-checked"' in page
+    _new_request(client, email, world)
+    assert not InboxAction.objects.unscoped("t").filter(kind=InboxActionKind.NEW_ITEM).exists()
+
+
+def test_s2_a_confirmed_sender_files_in_their_own_name(client, world):
+    from operations.models import OwnerRequest
+
+    email = mail(
+        sender="pat@owners.example", auth=InboxAuth.NOT_CHECKED, people=[world["person_a"]]
+    )  # not checked, but the address is already theirs
+    client.force_login(world["board"])
+    _new_request(client, email, world)
+    req = OwnerRequest.objects.unscoped("t").latest("pk")
+    assert not req.description.startswith(inbox_ui.STAFF_FILED)
+    event = AuditEvent.objects.filter(action="inbox.new_item").latest("pk")
+    assert event.metadata["staff_filed"] is False
+
+
+def test_s2_another_owner_cannot_open_the_new_item_form(client, world):
+    email = mail(sender="pat@owners.example", people=[world["person_a"]])
+    client.force_login(world["owner_b"])
+    assert client.get(reverse("inbox_new_item", args=[email.pk])).status_code in (403, 404)
+    assert _new_request(client, email, world, confirmed="1").status_code in (403, 404)

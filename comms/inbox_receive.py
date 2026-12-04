@@ -49,6 +49,9 @@ logger = logging.getLogger(__name__)
 # Attachments: the same allowed types as uploads (documents.validation).
 ALLOWED_TYPES = {"pdf", "png", "jpg", "jpeg", "docx", "xlsx", "txt", "csv"}
 BODY_NOTE = "\n\n(Shortened: the full text is in the Inbox.)"
+# An email a staff member put on a thread as their own internal note (the
+# sender is not confirmed as the person): never shown as the owner's words.
+STAFF_ADDED = "(Received by email and added by staff; not confirmed as the sender's own words.)\n\n"
 
 
 # --- Storing an email ------------------------------------------------------------------------
@@ -60,13 +63,14 @@ def _reserve_email_pk() -> int:
         return int(cursor.fetchone()[0])
 
 
-def _body(parsed_text: str) -> str:
+def _body(parsed_text: str, prefix: str = "") -> str:
     from comms.threads import MAX_BODY
 
     text = parsed_text or "(no text)"
-    if len(text) > MAX_BODY:
-        text = text[: MAX_BODY - len(BODY_NOTE)].rstrip() + BODY_NOTE
-    return text
+    room = MAX_BODY - len(prefix)
+    if len(text) > room:
+        text = text[: room - len(BODY_NOTE)].rstrip() + BODY_NOTE
+    return prefix + text
 
 
 def _scan_attachment(email: InboundEmail, item) -> InboundAttachment:
@@ -148,6 +152,10 @@ def store(
             state, hold = InboxState.INBOX, match.hold
         else:
             state, hold = InboxState.ON_THREAD, InboxHold.NONE
+        # Files written to the store while keeping this email: removed again
+        # when the row is not kept (a duplicate, or any error), so a failed
+        # import never leaves an orphaned copy behind.
+        written: list[str] = []
         try:
             with transaction.atomic():
                 pk = _reserve_email_pk()
@@ -196,6 +204,7 @@ def store(
                     mailbox_uid=mailbox_uid[:40],
                 )
                 email.original.save("original", ContentFile(raw), save=False)
+                written.append(email.original.name)
                 email.save()
                 people = inbox.people_for_address(parsed.sender_address)
                 if match.person is not None and match.person not in people:
@@ -203,7 +212,9 @@ def store(
                 for person in people[:10]:
                     InboundEmailPerson.objects.create(email=email, person=person)
                 for item in parsed.attachments:
-                    _scan_attachment(email, item)
+                    attachment = _scan_attachment(email, item)
+                    if attachment.file:
+                        written.append(attachment.file.name)
                 if message is not None:
                     InboxAction.objects.create(
                         email=email,
@@ -216,7 +227,11 @@ def store(
                         at=now,
                     )
         except IntegrityError:  # read twice at the same moment
+            _forget(written)
             return InboundEmail.objects.filter(dedupe=dedupe).first(), False
+        except Exception:
+            _forget(written)
+            raise
     if message is not None:
         record_event(
             "inbox.add_to_thread",
@@ -233,6 +248,12 @@ def store(
         )
         _notify(match.kind, match.subject, match.user, internal=match.internal)
     return email, True
+
+
+def _forget(names: list[str]) -> None:
+    """Remove files written for an email whose row was not kept."""
+    for name in names:
+        _delete_file(name)
 
 
 def _notify(kind: str, obj, user, *, internal: bool) -> None:
@@ -353,12 +374,17 @@ def add_to_thread(
     if kind in ("request", "arc", "violation") and conflicts.own_matter(actor, obj):
         raise inbox.InboxError("This is your own matter: another board member adds it.")
     with system_access("inbox people"):
-        matched = [p.person for p in email.people.select_related("person__user")]
+        rows = list(email.people.select_related("person__user"))
+    matched = [row.person for row in rows]
     if person is not None and person not in matched:
         raise inbox.InboxError("That person is not linked to this email.")
     person = person or (matched[0] if len(matched) == 1 else None)
     author, internal = actor, True
-    writer = _person_user(person)
+    # The words go in the person's name only when the email is theirs by
+    # the portal's own match (never a link a staff member made by hand) and
+    # the mail server confirmed it or it came from an address already known
+    # for them. Otherwise it is the actor's internal note, marked as staff-added.
+    writer = _person_user(person) if may_write_as(email, person, rows) else None
     if writer is not None:
         writer_access = threads.access(kind, obj, writer) if _may_see(kind, obj, writer) else None
         if writer_access is not None and writer_access.post:
@@ -368,7 +394,7 @@ def add_to_thread(
             subject_kind=kind,
             subject_id=obj.pk,
             author=author,
-            body=_body(email.text),
+            body=_body(email.text, STAFF_ADDED if author is actor else ""),
             internal=internal,
             inbound_email=email,
             added_by=_actor_or_none(actor),
@@ -400,6 +426,25 @@ def add_to_thread(
     if not internal and author is not actor:
         _notify(kind, obj, author, internal=False)
     return message
+
+
+def may_write_as(email: InboundEmail, person, rows=None) -> bool:
+    """Whether words from ``email`` may be recorded as ``person``'s own: the
+    person is among the email's matched people (not linked by hand) and the
+    mail server confirmed the sender, or the address is already one of
+    theirs. A hand-made link never makes someone the writer (two-person
+    address rule: saving an address needs a second board member)."""
+    if person is None:
+        return False
+    if rows is None:
+        with system_access("inbox people"):
+            rows = list(email.people.all())
+    if not any(r.person_id == person.pk and r.linked_by_id is None for r in rows):
+        return False
+    if email.auth == InboxAuth.CHECKED:
+        return True
+    address = inbox.normalize_address(email.sender_address)
+    return bool(address) and address in inbox.known_addresses(person)
 
 
 def _may_see(kind, obj, user) -> bool:
@@ -577,8 +622,10 @@ def delete_junk(email: InboundEmail, actor, *, request=None) -> InboxAction:
 
 
 def originals_cutoff() -> datetime.datetime | None:
-    """Originals received before this are gone (the newest purge or
-    retention run's cutoff), else None."""
+    """Originals imported before this are gone (the newest purge or
+    retention run's cutoff), else None. Purges and the keeping period go by
+    when the portal imported the email (``imported_at``, the portal's own
+    clock), never by the sender's Date header, which a sender can backdate."""
     with system_access("inbox originals cutoff"):
         return (
             InboxAction.objects.filter(
@@ -597,21 +644,23 @@ def original_kept(email: InboundEmail) -> bool:
     if not email.original:
         return False
     cutoff = originals_cutoff()
-    if cutoff is not None and email.received_at < cutoff:
+    if cutoff is not None and email.imported_at < cutoff:
         return False
     return inbox.current_state(email) != InboxState.JUNK_DELETED
 
 
 def _remove_originals(cutoff: datetime.datetime) -> tuple[int, object, object]:
-    """Delete every stored original received before ``cutoff``; the records
-    and what the portal shows stay. (count, oldest, newest)."""
+    """Delete every stored original imported before ``cutoff``; the records
+    and what the portal shows stay. (count, oldest, newest). By import time:
+    every email imported before the previous cutoff was already imported
+    when that run happened, so it was removed then."""
     previous = originals_cutoff()
     with system_access("inbox purge"):
-        qs = InboundEmail.objects.filter(received_at__lt=cutoff).exclude(original="")
+        qs = InboundEmail.objects.filter(imported_at__lt=cutoff).exclude(original="")
         if previous is not None:
-            qs = qs.filter(received_at__gte=previous)
+            qs = qs.filter(imported_at__gte=previous)
         count, oldest, newest = 0, None, None
-        for name, received in qs.values_list("original", "received_at").iterator():
+        for name, received in qs.values_list("original", "imported_at").iterator():
             if _delete_file(name):
                 count += 1
                 oldest = received if oldest is None or received < oldest else oldest
@@ -633,52 +682,136 @@ def _cutoff_for(months: int, now=None) -> datetime.datetime:
     return (now or timezone.now()) - datetime.timedelta(days=round(months * 30.44))
 
 
+PURGE_KIND = "inbox_purge"  # core.delayed
+PURGE_EXPIRES_HOURS = 7 * 24  # a purge nobody agreed to within 7 days lapses
+
+
 def purge_originals(months, actor, *, request=None) -> InboxAction:
     """ "Purge originals older than X months": a board member with a fresh
-    second factor. At the High security level a second board member approves
-    (the action returned is then a proposal); in initial setup mode one board
-    member completes it alone (D112). What the portal shows is never touched."""
-    from core import fresh_mfa, security_level, setup_mode
+    second factor. At the High security level a second board member agrees
+    through ``core.delayed`` (``inbox_purge``: the board is told, it is in
+    their My items, it lapses after 7 days; the action returned is then the
+    proposal); in initial setup mode one board member completes it alone
+    (D112). What the portal shows is never touched."""
+    from core import delayed, fresh_mfa, security_level, setup_mode
 
     policy.require(actor, "inbox.purge")
     fresh_mfa.require(request, error=inbox.InboxError)
     months = _check_months(months)
     alone = setup_mode.may_act_alone(actor, request)
     if security_level.is_high() and not alone:
-        with system_access("inbox purge proposal"):
+        with transaction.atomic(), system_access("inbox purge proposal"):
             proposal = InboxAction.objects.create(
                 kind=InboxActionKind.PURGE_PROPOSE, actor=actor, months=months
+            )
+            pending = delayed.propose(
+                PURGE_KIND,
+                actor=actor,
+                request=request,
+                target=proposal,
+                payload={"proposal_id": proposal.pk, "months": months},
+                summary=f"Purge stored original emails older than {months} months",
+                delay_hours=0,
+                approvals_needed=1,
             )
         record_event(
             "inbox.purge_proposed",
             actor=actor,
             request=request,
-            metadata={"action_id": proposal.pk, "months": months},
+            metadata={"action_id": proposal.pk, "months": months, "delayed_id": pending.pk},
         )
         return proposal
     return _purge(months, actor, request=request, alone=alone)
 
 
+def purge_pending_for(proposal: InboxAction):
+    """The open ``core.delayed`` action of a purge proposal, else None."""
+    from core import delayed
+
+    for action in delayed.open_actions(PURGE_KIND):
+        if action.payload.get("proposal_id") == proposal.pk:
+            return action
+    return None
+
+
 def approve_purge(proposal: InboxAction, actor, *, request=None) -> InboxAction:
-    """A second board member approves a purge proposed at High (never the
-    proposer), with a fresh second factor; a proposal is answered once."""
-    from core import fresh_mfa
-    from core.locks import lock
+    """A second board member agrees to a purge proposed at High (never the
+    proposer), with a fresh second factor; a proposal is answered once, and
+    one that lapsed can no longer be agreed to."""
+    from core import delayed, fresh_mfa
 
     policy.require(actor, "inbox.purge_approve")
     fresh_mfa.require(request, error=inbox.InboxError)
-    with transaction.atomic(), system_access("inbox purge approval"):
-        lock(InboxAction, proposal.pk)
+    with system_access("inbox purge approval"):
         proposal = InboxAction.objects.filter(
             pk=proposal.pk, kind=InboxActionKind.PURGE_PROPOSE
         ).first()
+    if proposal is None:
+        raise inbox.InboxError("Not found.")
+    if proposal.actor_id == actor.pk:
+        raise inbox.InboxError("Another board member approves this purge.")
+    pending = purge_pending_for(proposal)
+    if pending is None:
+        raise inbox.InboxError("This purge was already decided or has lapsed.")
+    try:
+        delayed.agree(pending, actor=actor, request=request)
+    except delayed.DelayedError as exc:
+        raise inbox.InboxError(str(exc)) from exc
+    with system_access("inbox purge approval"):
+        done = InboxAction.objects.filter(
+            kind=InboxActionKind.PURGE_ORIGINALS, answers=proposal
+        ).first()
+    if done is None:
+        raise inbox.InboxError("The purge did not take effect.")
+    return done
+
+
+def _apply_purge(action) -> str:
+    """``core.delayed`` handler: the second board member agreed."""
+    from core import delayed
+    from core.locks import lock
+    from core.models import DelayedActionEvent
+
+    # Fresh from the database: the caller's copy of the action may hold its
+    # events from before this agreement.
+    st = delayed.state(action, list(DelayedActionEvent.objects.filter(action=action)))
+    with system_access("inbox purge apply"):
+        proposal = InboxAction.objects.filter(
+            pk=action.payload.get("proposal_id"), kind=InboxActionKind.PURGE_PROPOSE
+        ).first()
         if proposal is None:
-            raise inbox.InboxError("Not found.")
-        if proposal.actor_id == actor.pk:
-            raise inbox.InboxError("Another board member approves this purge.")
+            return "The proposal is no longer there."
+        lock(InboxAction, proposal.pk)
         if InboxAction.objects.filter(answers=proposal).exists():
-            raise inbox.InboxError("This purge was already decided.")
-        return _purge(proposal.months, actor, request=request, answers=proposal)
+            return "This purge was already decided."
+        agreed = None
+        if st.agreed_by_id:
+            from django.contrib.auth import get_user_model
+
+            agreed = get_user_model().objects.filter(pk=st.agreed_by_id).first()
+    _purge(proposal.months, agreed, answers=proposal, alone=st.alone)
+    return ""
+
+
+def _purge_url(action) -> str:
+    from django.urls import reverse
+
+    return reverse("community_settings") + "#sec-inbox"
+
+
+def register_delayed() -> None:
+    from core import delayed
+
+    delayed.register(
+        PURGE_KIND,
+        delayed.Handler(
+            apply=_apply_purge,
+            url=_purge_url,
+            area="Inbox",
+            agree_needs_fresh=True,
+            expires_hours=PURGE_EXPIRES_HOURS,
+        ),
+    )
 
 
 def _purge(months, actor, *, request=None, alone=False, answers=None) -> InboxAction:

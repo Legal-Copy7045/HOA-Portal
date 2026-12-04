@@ -29,3 +29,18 @@
 - feature: "Inbox settings: management company name as the board's name, the Association inbox key card under the email-key rule, feature off by default"
   since: "0.70.0"
   match: ["^unit:comms/tests/test_inbox_receiving.py::test_(board_name|the_inbox_key_card|the_inbox_feature)"]
+- feature: "Inbox security review fixes (0.70.0): an over-long sender address is held as unmatched and never stops the reader (one failing message is logged by error type only, skipped and passed); a file written for an email not kept is removed"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_s1_"]
+- feature: "Inbox security review fixes (0.70.0): an email linked to a person by hand, or not checked and from an address not known for them, goes on a thread as the staff member's internal note marked as added by staff, never as the owner's words; scoping still 404"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_s2_"]
+- feature: "Inbox security review fixes (0.70.0): DMARC pass counts only with an aligned header.from; comments in Authentication-Results are removed before reading"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_s3_"]
+- feature: "Inbox security review fixes (0.70.0): purges and the keeping period go by the portal's import time, so a backdated email is still purged and the page says truthfully whether the original is kept"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_s4_"]
+- feature: "Inbox security review fixes (0.70.0): a purge at High goes through the board's delayed approvals (notice to the board, My items, lapses after 7 days, never the proposer, fresh check); audit fields listed"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_s5_"]

@@ -30,6 +30,13 @@ The association's shared email inbox, so email from owners lands in the portal i
 - Paper statements sent through a print service (PostGrid, Click2Mail): each home now gets its statement with the covering letter; before, only the letter was sent.
 - President's Letter: the fact sheet now includes years from the imported history (marked as such, with the accounting basis), and a year that straddles the start of the books counts each part once.
 
+### Security
+- Association inbox: an email with an impossibly long sender address no longer stops the inbox from being read or fills the server's disk; it waits in the Inbox as from an unknown sender, and any one email that cannot be imported is skipped and left in the mailbox instead of being read again every two minutes.
+- Association inbox: a staff member can no longer put words or a new request in an owner's name just by linking an email to them; unless the email is confirmed as that owner's, it goes on as the staff member's own note, or a request marked "filed by staff", after a confirmation step.
+- Association inbox: the mail server's check of the sender counts only when it names the sender's own domain, and notes inside that check can no longer be mistaken for a pass.
+- Association inbox: old original emails are removed by when the portal received them, not by the date the sender wrote on them, so a backdated email is removed on time and the page no longer says one was removed when it was not.
+- Association inbox: at the High security level a purge of original emails now goes to the board like other two-person changes: every board member is told, it waits in a second board member's My items, the proposer cannot approve it, and it lapses after 7 days if nobody agrees.
+
 ## 0.69.0 — 2026-12-04
 
 Board decisions of 2026-12-03 on dashboards, menus, meetings and setup.

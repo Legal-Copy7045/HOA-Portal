@@ -821,7 +821,8 @@ def _old_email(days: int, message_id: str):
     with system_access("test"):
         route = inbox_match.classify(parsed)
     match = inbox_match.match(parsed, route)
-    return inbox_receive.store(parsed, raw, route, match)[0]
+    # Imported then too: purges go by the portal's import time (0.70.0 S4).
+    return inbox_receive.store(parsed, raw, route, match, now=parsed.date)[0]
 
 
 def test_purge_removes_originals_never_the_records(setup):
@@ -847,12 +848,14 @@ def test_purge_at_high_needs_a_second_board_member(setup, high_security_level):
     proposal = inbox_receive.purge_originals(6, w["board"])
     assert proposal.kind == InboxActionKind.PURGE_PROPOSE
     assert default_storage.exists(old.original.name)
+    from operations.tests.vendor_helpers import fresh_request
+
     with pytest.raises(inbox.InboxError):
-        inbox_receive.approve_purge(proposal, w["board"])  # never the proposer
-    done = inbox_receive.approve_purge(proposal, w["board2"])
+        inbox_receive.approve_purge(proposal, w["board"], request=fresh_request(w["board"]))
+    done = inbox_receive.approve_purge(proposal, w["board2"], request=fresh_request(w["board2"]))
     assert done.answers == proposal and not default_storage.exists(old.original.name)
-    with pytest.raises(inbox.InboxError):
-        inbox_receive.approve_purge(proposal, w["board2"])  # answered once
+    with pytest.raises(inbox.InboxError):  # answered once
+        inbox_receive.approve_purge(proposal, w["board2"], request=fresh_request(w["board2"]))
 
 
 def test_purge_needs_a_fresh_second_factor(setup, rf):
@@ -924,3 +927,243 @@ def test_nothing_is_read_while_the_feature_is_off(setup):
 
     features.set_feature(inbox.FEATURE, False, actor=SYSTEM)
     assert poll_inbox(timestamp=0) == {"state": "off"}
+
+
+# --- 0.70.0 security review fixes (S1 to S5) -------------------------------------------------
+
+LONG_DOMAIN = ".".join(["a" * 60] * 5) + ".example"  # 313 characters, every label valid
+LONG_SENDER = f"pat@{LONG_DOMAIN}"
+
+
+def test_s1_an_over_long_address_is_no_usable_sender():
+    assert len(LONG_SENDER) > 254
+    assert inbox_parse.normalize_address(LONG_SENDER) == ""
+    assert inbox_parse.normalize_address(f"pat@{'b' * 64}.example") == ""  # label over 63
+    assert inbox_parse.normalize_address(OWNER_ADDR) == OWNER_ADDR
+
+
+def test_s1_an_over_long_sender_is_kept_held_and_unmatched(setup):
+    email = receive(raw_email(sender=LONG_SENDER, message_id="<long1@x>"))
+    assert email is not None and email.sender_address == ""
+    assert email.state == InboxState.INBOX and email.hold
+    assert default_storage.exists(email.original.name)
+
+
+def test_s1_an_over_long_sender_does_not_stop_the_reader(setup):
+    box = FakeMailbox()
+    box.deliver(raw_email(sender=LONG_SENDER, message_id="<long2@x>"))
+    box.deliver(raw_email(to=REPLY, message_id="<after-long@x>"))
+    result = inbox_reader.poll(factory=box.factory())
+    assert result["state"] == "ok" and result["imported"] == 2
+    assert InboxPollState.get().last_uid == 2
+
+
+def test_s1_a_message_whose_store_raises_still_advances_last_uid(setup, monkeypatch, caplog):
+    from django.db import DataError
+
+    real = inbox_receive.store
+
+    def store(parsed, raw, *args, **kwargs):
+        if parsed.message_id == "bad@x":
+            raise DataError("value too long")
+        return real(parsed, raw, *args, **kwargs)
+
+    monkeypatch.setattr(inbox_receive, "store", store)
+    box = FakeMailbox()
+    box.deliver(raw_email(to=REPLY, message_id="<bad@x>"))
+    box.deliver(raw_email(to=REPLY, message_id="<good@x>"))
+    result = inbox_reader.poll(factory=box.factory())
+    assert result["state"] == "ok" and result["failed"] == 1 and result["imported"] == 1
+    assert InboxPollState.get().last_uid == 2
+    assert len(box.folders["INBOX"]) == 1 and not box.deleted_anything()  # left where it was
+    assert inbox_reader.poll(factory=box.factory())["read"] == 0  # never read again
+    logged = " ".join(r.getMessage() + str(r.__dict__) for r in caplog.records)
+    assert "inbox.message_failed" in logged and OWNER_ADDR not in logged
+    assert AuditEvent.objects.filter(action="inbox.read").first().metadata["failed"] == 1
+
+
+def test_s1_an_email_not_kept_leaves_no_stored_original(setup, monkeypatch):
+    from django.db import DataError
+
+    written = []
+    real_save = default_storage.save
+
+    def save(name, content, *args, **kwargs):
+        name = real_save(name, content, *args, **kwargs)
+        written.append(name)
+        return name
+
+    monkeypatch.setattr(default_storage, "save", save)
+
+    def refuse(self, *args, **kwargs):
+        raise DataError("value too long")
+
+    monkeypatch.setattr(InboundEmail, "save", refuse)
+    with pytest.raises(DataError):
+        receive(raw_email(to=REPLY, message_id="<orphan@x>"))
+    assert written and not any(default_storage.exists(n) for n in written)
+
+
+def test_s2_a_hand_linked_owner_is_never_the_writer(setup):
+    from comms import inbox_ui
+
+    w = setup
+    manager = make_member(roles=[Role.MANAGER])
+    email = receive(raw_email(sender="stranger@else.example", message_id="<hl1@x>"))
+    assert email.auth == InboxAuth.CHECKED
+    inbox_ui.link_person(email, w["owner_person"], manager)
+    assert not inbox_receive.may_write_as(email, w["owner_person"])
+    message = inbox_receive.add_to_thread(
+        email, manager, kind="request", subject_id=w["req"].pk, person=w["owner_person"]
+    )
+    assert message.author == manager and message.internal
+    assert message.body.startswith(inbox_receive.STAFF_ADDED)
+    assert all(m.author != w["owner"] for m in thread_messages(w["req"]))
+
+
+def test_s2_an_unchecked_email_from_an_unknown_address_is_a_staff_note(setup):
+    w = setup
+    code = code_for(w)
+    # A reply code names the owner, but the address is not theirs and the
+    # mail server could not confirm it.
+    email = receive(
+        raw_email(
+            to=f"board+{code}@{DOMAIN}",
+            sender="pat.other@else.example",
+            auth="fail",
+            message_id="<uc1@x>",
+        )
+    )
+    assert email.thread_message_id is None
+    message = inbox_receive.add_to_thread(
+        email, w["board"], kind="request", subject_id=w["req"].pk, confirmed=True
+    )
+    assert message.author == w["board"] and message.internal
+
+
+def test_s2_adding_out_of_scope_is_still_404(setup):
+    from comms import inbox_ui
+
+    w = setup
+    reviewer = make_member(roles=[Role.ARC_REVIEWER])
+    email = receive(raw_email(to=f"arc@{DOMAIN}", message_id="<s2scope@x>"))
+    with pytest.raises(Http404):
+        inbox_ui.add_to_item(
+            email, reviewer, kind="request", subject_id=w["other_req"].pk, confirmed=True
+        )
+
+
+def _auth_raw(results: str, sender="pat@mail.example") -> bytes:
+    return (
+        f"Authentication-Results: mx.mailhost.example; {results}\r\n"
+        "Received: from mail.example by mx.mailhost.example; Thu, 03 Dec 2026 10:00:01 -0500\r\n"
+        f"From: Pat <{sender}>\r\nTo: {REPLY}\r\nSubject: Hi\r\nMessage-ID: <a1@x>\r\n\r\nHello"
+    ).encode()
+
+
+def _checked(results: str) -> bool:
+    parsed = inbox_parse.parse(_auth_raw(results), trusted_authserv_id="mx.mailhost.example")
+    return parsed.auth.checked
+
+
+def test_s3_dmarc_pass_needs_the_from_domain():
+    assert not _checked("dmarc=pass")
+    assert not _checked("dmarc=pass header.from=other.example")
+    assert _checked("dmarc=pass header.from=mail.example")
+
+
+def test_s3_comments_are_removed_before_reading_the_results():
+    assert inbox_parse.strip_comments("a (b (c; d) e) f").split() == ["a", "f"]
+    # A pass hidden inside a comment never counts.
+    assert not _checked(
+        "dmarc=fail (reason; dmarc=pass header.from=mail.example) header.from=x.example"
+    )
+    assert not _checked("spf=pass (dkim=pass header.d=mail.example) smtp.mailfrom=mail.example")
+    assert _checked("dmarc=pass (p=none (nested; x)) header.from=mail.example")
+
+
+def test_s4_a_backdated_email_after_a_purge_is_purged_later(setup):
+    w = setup
+    inbox_receive.purge_originals(6, w["board"])  # nothing to purge yet
+    raw = raw_email(to=REPLY, message_id="<backdated@x>")
+    parsed = inbox_parse.parse(raw)
+    parsed.date = timezone.now() - datetime.timedelta(days=400)  # a backdated Date header
+    with system_access("test"):
+        route = inbox_match.classify(parsed)
+    email = inbox_receive.store(parsed, raw, route, inbox_match.match(parsed, route))[0]
+    # Imported after the purge: still kept, and the page says so truthfully.
+    assert default_storage.exists(email.original.name) and inbox_receive.original_kept(email)
+    later = timezone.now() + datetime.timedelta(days=30 * 31)
+    assert inbox_receive.retention(now=later) >= 1
+    assert not default_storage.exists(email.original.name)
+    assert not inbox_receive.original_kept(email)
+
+
+def test_s5_purge_at_high_is_a_delayed_action(
+    setup, high_security_level, django_capture_on_commit_callbacks
+):
+    from core import delayed
+    from core.models import DelayedAction
+    from operations.tests.vendor_helpers import fresh_request
+
+    w = setup
+    old = _old_email(400, "<s5a@x>")
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        proposal = inbox_receive.purge_originals(6, w["board"], request=fresh_request(w["board"]))
+    pending = DelayedAction.objects.get(kind=inbox_receive.PURGE_KIND)
+    assert delayed.state(pending).state == delayed.WAITING_AGREEMENT
+    assert any("Notice: Purge stored original emails" in m.subject for m in mail.outbox)
+    assert any(i.title == pending.summary for i in delayed.board_items(w["board2"]))
+    assert not any(i.title == pending.summary for i in delayed.board_items(w["board"]))
+    event = AuditEvent.objects.get(action="inbox.purge_proposed")
+    assert event.metadata["delayed_id"] == pending.pk
+    assert all(isinstance(v, (int, str, bool)) for v in event.metadata.values())
+    # The proposer never approves their own purge, by either way in.
+    with pytest.raises(inbox.InboxError):
+        inbox_receive.approve_purge(proposal, w["board"], request=fresh_request(w["board"]))
+    with pytest.raises(delayed.DelayedError):
+        delayed.agree(pending, actor=w["board"], request=fresh_request(w["board"]))
+    # A second board member needs a fresh check.
+    with pytest.raises(inbox.InboxError):
+        inbox_receive.approve_purge(proposal, w["board2"])
+    assert default_storage.exists(old.original.name)
+    done = inbox_receive.approve_purge(proposal, w["board2"], request=fresh_request(w["board2"]))
+    assert done.answers_id == proposal.pk and done.actor == w["board2"]
+    assert not default_storage.exists(old.original.name)
+    assert delayed.state(pending).state == delayed.APPLIED
+
+
+def test_s5_a_purge_nobody_agreed_to_lapses(
+    setup, high_security_level, django_capture_on_commit_callbacks
+):
+    from core import delayed
+    from core.models import DelayedAction
+    from operations.tests.vendor_helpers import fresh_request
+
+    w = setup
+    old = _old_email(400, "<s5b@x>")
+    proposal = inbox_receive.purge_originals(6, w["board"], request=fresh_request(w["board"]))
+    pending = DelayedAction.objects.get(kind=inbox_receive.PURGE_KIND)
+    assert delayed.apply_due(now=timezone.now() + datetime.timedelta(days=6)) == 0
+    assert delayed.state(pending).is_open
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        delayed.apply_due(now=timezone.now() + datetime.timedelta(days=8))
+    assert delayed.state(pending).state == delayed.CANCELLED
+    assert any("Expired: Purge stored original emails" in m.subject for m in mail.outbox)
+    assert AuditEvent.objects.filter(action="delayed.expired").exists()
+    with pytest.raises(inbox.InboxError):
+        inbox_receive.approve_purge(proposal, w["board2"], request=fresh_request(w["board2"]))
+    assert default_storage.exists(old.original.name)
+    assert not any(i.title == pending.summary for i in delayed.board_items(w["board2"]))
+
+
+def test_s5_purge_audit_fields_are_listed():
+    from audit import actions
+
+    spec = actions.ACTIONS
+    assert "delayed_id" in spec["inbox.purge_proposed"].metadata_fields
+    assert spec["delayed.expired"].metadata_fields == {"kind", "delayed_id"}
+    assert "failed" in spec["inbox.read"].metadata_fields
+    assert "staff_filed" in spec["inbox.new_item"].metadata_fields

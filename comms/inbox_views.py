@@ -168,6 +168,7 @@ def inbox_new_item(request, pk):
     if request.method == "POST":
         data = {k: request.POST.get(k, "") for k in values}
         data["project_type"] = request.POST.get("project_type", "")
+        data["confirmed"] = request.POST.get("confirmed", "")
         try:
             item = inbox_ui.make_new_item(email, kind, user, data=data, request=request)
         except PermissionDenied as exc:
@@ -197,6 +198,7 @@ def inbox_new_item(request, pk):
             "lots": Lot.objects.for_user(user).order_by("street_address"),
             "request_types": RequestType.choices,
             "files": [a for a in inbox_ui.files_of(email, user) if not a.quarantined],
+            "trusted": inbox_ui.trusted_people(email),
         },
     )
 
