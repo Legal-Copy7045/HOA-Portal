@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     dependencies = [
         ("community", "0039_inbox_settings"),
-        ("governance", "0031_us_english_labels"),
+        ("governance", "0032_guided_meeting"),
     ]
 
     operations = [

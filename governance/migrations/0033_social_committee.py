@@ -9,7 +9,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     dependencies = [
         ("community", "0040_reservation_committee"),
-        ("governance", "0031_us_english_labels"),
+        ("governance", "0032_guided_meeting"),
         ("operations", "0022_us_english_labels"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]

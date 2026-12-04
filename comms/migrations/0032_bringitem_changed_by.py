@@ -7,7 +7,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("comms", "0026_social_committee"),
+        ("comms", "0031_social_committee"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

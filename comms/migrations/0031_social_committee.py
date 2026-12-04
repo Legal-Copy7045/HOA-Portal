@@ -9,9 +9,9 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("comms", "0025_thread_as_board"),
+        ("comms", "0030_inbox_action_kinds"),
         ("community", "0039_inbox_settings"),
-        ("governance", "0031_us_english_labels"),
+        ("governance", "0032_guided_meeting"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

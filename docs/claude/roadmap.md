@@ -25,7 +25,7 @@ Start here when picking up the project in a new conversation: what is queued, th
 | 0.70.0 | Released 2026-12-04 (v0.70.0) | |
 | 0.71.0 | Released 2026-12-04 (v0.71.0, PR #81) | |
 | 0.71.1 | Waiting for the owner: (1) refuse saving an emailed address already known for the actor's own household onto another owner (inbox review, low); (2) optional publicsuffixlist dependency for the sender check; owner to confirm Hostinger "checked" after the connection test (MAN-375) | |
-| 0.72.0 | Social committee: built from v0.70.0 (session_017GZi7uXrpcyDJwkcZYxJW1, MAN-340..359); next: Opus review, then an integrator merges it onto v0.71.0 | claude/b072-social |
+| 0.72.0 | Social committee | In PR |
 | later | Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe | |
 
 ## Owner decisions not yet built
@@ -50,12 +50,5 @@ Start here when picking up the project in a new conversation: what is queued, th
 - Owner 2026-12-04 (approved trade-off, record as a decision): no re-check during a live meeting. One fresh passkey/authenticator check at "I'm here" covers that member's votes in that meeting, on that browser session only, until the chair ends the meeting or 6 h, whichever first; sign-out or a new device needs a new check-in. Mitigations: a member can change their own vote until the chair closes it; every vote is shown by name live; the audit marks votes cast under the meeting check-in. Not extended to any other action (money, keys, permissions keep their own fresh checks).
 - Owner 2026-12-04: screen-share (presenter) view for Teams/Zoom. Separate window, read-only, no menus or personal data, large type, 16:9 friendly, dark/light. Shows: meeting title, agenda with current item highlighted, current item's motion, live tally by name once a vote opens, quorum (present / needed), result when closed. Private (executive) items show only "Executive session: confidential matters" unless the meeting itself is an executive session. Chair drives from their own screen; presenter view follows (poll). Board/manager only to open; shows only what owners may see in an open meeting.
 - Owner 2026-12-04: member on the call but can't use the portal (driving): chair marks them "present by phone" and records the votes they say aloud (how=recorded, recorded_by chair). At their next sign-in they see "Confirm the votes the chair recorded for you" -> Confirm, or "That's not what I said" with a note. Confirmation is recorded (append-only); a dispute does not change the result: it goes to the board as a My item and must be resolved before those minutes can be approved (correct the minutes / re-vote at next meeting). Not proxy voting: never for an absent member.
-
-### Social committee (owner 2026-12-04, later release)
-- Operates independently: creates/changes/cancels its own events (Social category), limits, guests, RSVPs; publishes its own event announcements (no board sign-off).
-- "Bring list" per event: owners sign up to bring things (e.g. beer, chairs); committee members can add entries on someone's behalf from word of mouth ("Bob is bringing beer", entered by Ben, recorded as added by Ben).
-- Committee bookings for events not counted against members' homes; budget line view.
-- Any contract or commitment where the association spends money goes to the board (existing approval paths); committee has no spending approval.
-- Sender name per committee (owner 2026-12-04): committee emails show a configurable name, e.g. "Oak Creek Social Committee <same portal address>", distinct from the board's. Same sending address (keeps SPF/DKIM/DMARC passing); only the display name changes. Set by the board on the committee's settings (committee can propose); must differ from the association/board sender name and may not contain "Board" or "Manager". Replies go to the committee's inbox thread (0.70.0 inbox), not the board's. Audited.
 
 - Stripe differences (owner 2026-12-04, 0.70.0): "Explain and close" per difference, test and live alike; a board member proposes with a reason, a second board member confirms (security level; setup mode one person with a fresh check); the manager may propose, never confirm; no blanket dismiss. A test-database fresh start closes, in Stripe test mode only, every difference from before the reset ("Closed automatically: test data reset").
