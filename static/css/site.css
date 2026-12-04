@@ -2191,3 +2191,11 @@ fieldset.choice-group > legend { font-weight: 600; font-size: .9rem; margin: 0 0
 label.tap-choice { min-height: 44px; margin: 0; padding: .25rem .1rem; cursor: pointer; }
 label.tap-choice input { flex: none; }
 @media (max-width: 640px) { label.tap-choice input[type=checkbox] { width: 24px; height: 24px; } }
+
+/* Owner 2026-12-04 (phone overflow): long status labels wrap inside the
+   screen instead of running off it, and long words (web addresses in
+   emails, messages and subjects) break rather than widen the page. */
+.status, .badge { max-width: 100%; }
+.status { white-space: normal; text-align: left; }
+.status::before { flex: none; }
+.prose, .page-head h1, .list .grow, .meta > * { overflow-wrap: anywhere; min-width: 0; }
