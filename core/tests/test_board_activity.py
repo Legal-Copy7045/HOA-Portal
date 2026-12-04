@@ -271,3 +271,18 @@ def test_the_recusal_pass_reads_only_the_page_shown(client, w, monkeypatch):
 # Measured on this fixture (the menu, My items and one query per feed source,
 # plus the recusal pass over the rows shown); see core/tests/test_query_budget.py.
 BUDGET = 230
+
+
+def test_new_since_counts_only_arc_submissions_needing_action(w):
+    # Owner 2026-12-04: a decided or withdrawn ARC request is not new work.
+    from arc.models import ArcRequest
+
+    since = timezone.now() - datetime.timedelta(hours=1)
+    with system_access("test"):
+        ArcRequest.objects.filter(title="Garden shed").update(state="approved")
+    lines = {line["text"] for line in zones.since_lines(w["board"], since)}
+    assert "1 new ARC submission" in lines
+    with system_access("test"):
+        ArcRequest.objects.filter(title="Own fence").update(state="withdrawn")
+    lines = {line["text"] for line in zones.since_lines(w["board"], since)}
+    assert not any("ARC submission" in t for t in lines)

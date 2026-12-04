@@ -263,6 +263,16 @@ def next_update_window(now=None):
     return at
 
 
+def _update_back(request, default="system_status"):
+    """Where an update action returns: Server tasks when the form came from
+    there (``next=server_tasks``), otherwise ``default``. Only that one known
+    page is ever honored, never a URL taken from the form."""
+    from django.shortcuts import redirect
+
+    next_ = request.POST.get("next") or request.GET.get("next")
+    return redirect("server_tasks" if next_ == "server_tasks" else default)
+
+
 def _update_action(request, action, review=None):
     """Ask the VM's update agent to check GitHub, or to install the update.
     The web app never touches the server itself: it records the request and
@@ -295,7 +305,7 @@ def _update_action(request, action, review=None):
                 outcome="denied",
                 metadata={"reason": "test_soak", "requested": action},
             )
-            return redirect("system_status")
+            return _update_back(request)
     if action in ("install_update", "schedule_update") and review is None:
         return redirect("system_update_review")
     metadata: dict = {}
@@ -368,7 +378,8 @@ def _update_action(request, action, review=None):
                 "the site may be unavailable for a few seconds at the end.",
             )
     record_event(f"system.{action}", actor=request.user, request=request, metadata=metadata)
-    return redirect("system_status")
+    # Server tasks' Portal update card comes back there (0.72.1).
+    return _update_back(request)
 
 
 @login_required
@@ -385,11 +396,16 @@ def system_update_review(request):
 
     policy.require(request.user, "system.view_status")
     status = UpdateStatus.objects.filter(pk=1).first() or UpdateStatus()
+    back = (
+        "server_tasks"
+        if (request.POST.get("next") or request.GET.get("next")) == "server_tasks"
+        else ""
+    )
     if not status.behind:
         if request.method == "POST":
             messages.info(request, "The portal is already up to date.")
-            return redirect("system_status")
-        return render(request, "core/system_update_review.html", {"review": None})
+            return _update_back(request)
+        return render(request, "core/system_update_review.html", {"review": None, "back": back})
     rev = update_notes.review(status)
     error = ""
     if request.method == "POST":
@@ -398,7 +414,11 @@ def system_update_review(request):
         demo_mode.refuse_switched(request)
         action = request.POST.get("action")
         if action not in ("install_update", "schedule_update"):
-            return redirect("system_update_review")
+            return redirect(
+                f"{reverse('system_update_review')}?next=server_tasks"
+                if back
+                else "system_update_review"
+            )
         if request.POST.get("confirm_notes") != "yes":
             error = (
                 "Check the box to say you have read the release notes, then choose when to install."
@@ -412,6 +432,7 @@ def system_update_review(request):
         "core/system_update_review.html",
         {
             "review": rev,
+            "back": back,
             "update": status,
             "error": error,
             "nightly_hour_label": f"{settings.UPDATE_NIGHTLY_HOUR % 12 or 12}:00 "

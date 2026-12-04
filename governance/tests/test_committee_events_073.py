@@ -463,27 +463,25 @@ def _contrast(a, b):
     return (la + 0.05) / (lb + 0.05)
 
 
-def _chip_colors():
+def css_block():
     css = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
     start = css.index("Event type chips")
-    block = css[start:]
-    dark_at = block.index("prefers-color-scheme: dark")
-    light, dark = block[:dark_at], block[dark_at:]
-    pat = re.compile(r"--type-([a-z-]+)-(bg|ink): (#[0-9a-f]{6})")
-
-    def collect(text):
-        out = {}
-        for key, part, value in pat.findall(text):
-            out.setdefault(key, {})[part] = value
-        return out
-
-    return collect(light), collect(dark)
+    return css[start : css.index("Committee event form and sign-up sheet")]
 
 
-def test_chip_colors_are_readable_in_light_and_dark_and_distinct():
-    light, dark = _chip_colors()
-    assert set(light) == set(dark) == set(event_types.KEYS)
-    for mode in (light, dark):
-        for key, c in mode.items():
-            assert _contrast(c["bg"], c["ink"]) >= 4.5, key
-        assert len({c["bg"] for c in mode.values()}) == len(mode)  # each type its own color
+def _chip_colors():
+    block = css_block()
+    out = {}
+    for key, part, value in re.findall(r"--type-([a-z-]+)-(bg|ink): (#[0-9a-f]{6})", block):
+        out.setdefault(key, {})[part] = value
+    return out
+
+
+def test_chip_colors_are_readable_and_distinct_and_stay_light_in_dark_mode():
+    colors = _chip_colors()
+    assert set(colors) == set(event_types.KEYS)
+    for key, c in colors.items():
+        assert _contrast(c["bg"], c["ink"]) >= 4.5, key
+        assert _contrast(c["bg"], "#ffffff") < 1.4  # tints, so the text carries the meaning
+    assert len({c["bg"] for c in colors.values()}) == len(colors)  # each type its own color
+    assert "prefers-color-scheme" not in css_block()  # no dark palette: the chips stay light

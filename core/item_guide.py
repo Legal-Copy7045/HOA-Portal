@@ -60,6 +60,9 @@ AREAS: dict[str, Guide] = {
     "Paper mail": Guide(5, "an official notice must still reach an owner by mail."),
     "Signatures": Guide(3, "a document waits for your signature to become the official record."),
     "Review moderation": Guide(4, "a vendor review waits for the board before owners can see it."),
+    "Committees": Guide(
+        2, "a committee's proposed sender name waits for a board member to accept or decline it."
+    ),
     "Incidents": Guide(15, "an incident with the portal is still open."),
     "Keys and connections": Guide(5, "a service connection needs a check before it works again."),
     "Security": Guide(5, "a security setting needs a board member to confirm it."),

@@ -1233,11 +1233,22 @@
   check: "Replying from a real mailbox to a committee's email appears on that person's conversation with the committee, seen by the person and the committee's members, never on a board thread (0.72.0)."
   steps: "POC with the Association inbox connected; send a committee email to a test owner address and reply from that mailbox."
   last: "not done yet"
-- key: calendar type chips readable in light and dark mode
-  check: "On the Calendar and an event page, every type chip (Social, Board meeting, Annual meeting, Special meeting, Executive session, Committee meeting, Committee with the committee's name, Community) is readable, shows its name beside its color, and the colors are easy to tell apart, in light mode and in dark mode, on a desktop and a phone; the Board only, RSVP, You're going and Canceled badges still show beside the chip (0.73.0)."
-  steps: "Local demo with fictional data; a board login and an owner login; switch the device between light and dark; open the Calendar (All filter) and a Social event, a committee event and a meeting."
+- key: calendar type chips readable and distinct
+  check: "On the Calendar and an event page, every type chip (Social, Board meeting, Annual meeting, Special meeting, Executive session, Committee meeting, Committee with the committee's name, Community) is readable, shows its name beside its color, and the colors are easy to tell apart, on a desktop and a phone, in light mode and in dark mode (the chips keep their light colors in dark mode for now, owner 2026-12-04); the Board only, RSVP, You're going and Canceled badges still show beside the chip (0.73.0)."
+  steps: "Local demo with fictional data; a board login and an owner login; switch the device between light and dark (the chips stay light); open the Calendar (All filter) and a Social event, a committee event and a meeting."
   last: "not done yet"
 - key: committee event form and sign-up sheet on a phone
   check: "On a phone, a social committee member adds an event with the full form (times, join link, RSVP limits, items wanted such as Chairs x10), an owner signs up for an item from the event page with a quantity, a member enters a sign-up for another owner (shown Added by), and the committee page of a general committee tells its members in plain words that the board sets the committee's kind to Social for community events; buttons are easy to tap and nothing runs off the screen (0.73.0)."
   steps: "Local demo with fictional data; a phone or phone-size window; a social committee member, a general committee member, an owner and a board login."
+- key: portal update card on Server tasks desktop and phone
+  check: "Server tasks' Portal update card sits level with Backups in the same stat-list rows and never stretches into a tall empty box; on a phone (390 px) the rows, the status pill and the buttons wrap without sideways scrolling and every button is easy to tap; it shows the release number with the build small, the newest release or Same as running, how long ago it was checked, the last update, and an OK, Update available or Needs attention pill; a board member who cannot run tasks sees the facts and no buttons (0.72.1)."
+  steps: "Demo POC with fictional data; a sysadmin login and a board-only login on a desktop window and a phone-size window."
+  last: "not done yet"
+- key: portal update card check now on the server
+  check: "On the live server, Check now on the Portal update card returns to Server tasks; within a minute Last checked reads just now (or under a minute) and Newest release matches the newest release on GitHub; with the server's update agent stopped for over five minutes, or a check older than a day, the card says the check is out of date and does not say Up to date (0.72.1)."
+  steps: "POC VM with the update agent; a sysadmin login; stop the agent's timer to see the stale state, then start it again."
+  last: "not done yet"
+- key: portal update card install tonight and cancel from Server tasks
+  check: "With a newer release available, Install now and Install tonight on the card open the release notes review; after the box is ticked, installing or scheduling returns to Server tasks and the card shows the update requested or scheduled; Cancel tonight's update on the card clears the schedule and stays on Server tasks (0.72.1)."
+  steps: "POC VM one release behind; a sysadmin login; schedule tonight's update from the card, then cancel it."
   last: "not done yet"
