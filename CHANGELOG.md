@@ -6,6 +6,19 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.72.1 — 2026-12-04
+
+Four owner-reported fixes: a clearer Portal update card, open incidents at the top of System status, a more honest "New since" count and a committee's proposed sender name in My items.
+
+### Changed
+- The Portal update card on Server tasks now matches Backups and shows what is running (the version, with the build in small print), the newest release (or "Same as running"), when the portal last checked for updates and how the last update went, with an OK, Update available or Needs attention label. A check older than a day, or a server agent that is not answering, is shown as out of date instead of "Up to date".
+- From the card, a sysadmin can Check now, Install now or Install tonight (both open the release notes first, as on System status) and cancel tonight's update. Each returns to Server tasks. Board members see the facts only.
+- Open incidents now lead System status instead of sitting in the middle of the folded sections. With none open, the Incidents and timeline card says so and links to declaring one.
+- The dashboard's "New since" counts only owner requests and architectural review submissions that still need the association's action.
+
+### Added
+- A committee's proposed sender name now appears in board members' My items under Committees ("Sender name proposed for the Social committee: ..."), with Accept or decline on the committee's settings. The member who proposed it never sees it as their own to decide.
+
 ## 0.72.0 — 2026-12-04
 
 A social committee: its own events, announcements, bring lists and bookings, with spending still decided by the board.

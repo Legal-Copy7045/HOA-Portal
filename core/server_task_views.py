@@ -6,12 +6,15 @@ Backups -> Restore from a backup (D98): a sysadmin restores one backup point."""
 
 from __future__ import annotations
 
+import datetime
+
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.html import escape
 
 from community import demo
@@ -341,10 +344,104 @@ def _dr_overview():
         return None
 
 
-def _update_summary():
-    from core.models import UpdateStatus
+# The check is out of date after a day, or while the agent is not answering.
+UPDATE_CHECK_STALE = datetime.timedelta(days=1)
 
-    return UpdateStatus.objects.filter(pk=1).first()
+
+def _update_summary(now=None):
+    """The Portal update card (0.72.1): what runs, the newest release, how
+    fresh the check is, the last update and one pill. The agent and status
+    logic is System status's own (``core.views._update_status``)."""
+    from django.conf import settings
+    from django.utils.timesince import timesince
+
+    from core.views import _update_status
+
+    now = now or timezone.now()
+    info = _update_status()
+    if info is None:
+        return None
+    s = info["s"]
+    agent_ok = info["agent_ok"]
+    running = settings.APP_RELEASE
+    checked = s.checked_at
+    stale = not checked or checked < now - UPDATE_CHECK_STALE
+    out_of_date = stale or not agent_ok
+    latest = (s.latest_version or "").strip()
+    plural = "s" if s.behind != 1 else ""
+    if latest and latest != running:
+        newest = f"Version {latest}"
+    elif s.behind and latest:
+        newest = f"Same release, {s.behind} newer change{plural}"
+    elif s.behind:
+        newest = f"{s.behind} newer change{plural}"
+    elif not checked:
+        newest = "Not known yet"
+    else:
+        newest = "Same as running"
+    if not checked:
+        checked_text = "Never"
+    else:
+        ago = timesince(checked, now).split(",")[0].replace("\xa0", " ")
+        checked_text = "just now" if ago.startswith("0 ") else f"{ago} ago"
+    failed_unrecorded = s.state == "failed" and "did not record its result" in s.message
+    when = s.state_changed_at
+    stamp = timezone.localtime(when).strftime("%b %-d, %-I:%M %p") if when else ""
+    if s.state == "succeeded":
+        last = f"Succeeded{f', {stamp}' if stamp else ''}"
+    elif s.state == "failed":
+        msg = s.message.strip()
+        if msg and not msg.endswith("."):
+            msg += "."
+        last = msg if failed_unrecorded else f"Failed{f', {stamp}' if stamp else ''}. {msg}".strip()
+    elif s.state == "scheduled" and s.scheduled_for:
+        sf = timezone.localtime(s.scheduled_for)
+        last = f"Scheduled for {sf.strftime('%b %-d, %-I:%M %p')}"
+    elif s.state == "requested":
+        last = "Requested; starting within a minute"
+    elif s.state == "running":
+        last = f"Running now{f', since {stamp}' if stamp else ''}"
+    else:
+        last = "None recorded yet"
+    if s.state == "failed":
+        tone, pill = ("warning" if failed_unrecorded else "danger"), "Needs attention"
+    elif out_of_date:
+        tone, pill = "warning", "Needs attention"
+    elif s.behind or s.state in ("requested", "running", "scheduled"):
+        tone, pill = "warning", "Update available"
+    else:
+        tone, pill = "success", "OK"
+    if s.state == "failed":
+        detail = "The last update did not finish."
+    elif not agent_ok:
+        detail = "The server's update agent is not answering, so this check is out of date."
+    elif stale:
+        detail = "The last check is out of date."
+    elif s.behind and latest and latest != running:
+        detail = f"Version {latest} is available."
+    elif s.behind:
+        detail = f"An update is available: {s.behind} newer change{plural}."
+    elif s.state in ("requested", "running", "scheduled"):
+        detail = "An update is on its way."
+    else:
+        detail = "Up to date."
+    return {
+        "running": running,
+        "build": settings.APP_VERSION,
+        "newest": newest,
+        "checked": checked_text,
+        "out_of_date": out_of_date,
+        "agent_ok": agent_ok,
+        "last": last,
+        "tone": tone,
+        "pill": pill,
+        "detail": detail,
+        "behind": bool(s.behind),
+        "busy": s.state in ("requested", "running"),
+        "scheduled": s.state == "scheduled",
+        "nightly": f"{settings.UPDATE_NIGHTLY_HOUR % 12 or 12}:00 "
+        f"{'am' if settings.UPDATE_NIGHTLY_HOUR < 12 else 'pm'}",
+    }
 
 
 @login_required
