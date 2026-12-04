@@ -233,4 +233,4 @@ def test_owner_resale_crumb_stays_my_account(client):
 
 
 def test_records_requests_is_a_tab_of_requests():
-    assert "records_requests" in navigation.SUBPAGES["requests"]
+    assert "records_requests" not in navigation.SUBPAGES.get("requests", [])  # 0.69.0

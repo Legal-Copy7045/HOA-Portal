@@ -270,18 +270,17 @@ SUBPAGES = {
     # marks Calendar current.
     "calendar": ["meetings"],
     "arc_list?mine=1": ["signoffs_mine"],
-    # WD-007: the board's Records requests is the second tab of Requests.
-    "requests": ["records_requests"],
+    # 0.69.0 (owner 2026-12-03): Records requests has its own menu entry (the
+    # board's Requests page still links it as its second tab).
     # Owners' records requests are a section of My requests (D95). D-MENUS
     # (owner 2026-12-02): My requests also lists one's ARC requests and
     # violations (filter chips), so their own lists and the neighbor
     # acknowledgements open from it and count in its bubble.
+    # 0.69.0 (owner 2026-12-03): Home change requests and Violation notices
+    # are menu entries of their own (My home); the rest still open from here.
     "requests?mine=1": [
         "records_requests?mine=1",
         "my_topic_requests",
-        "arc_list?mine=1",
-        "violations?mine=1",
-        "signoffs_mine",
     ],
     # D124: a meeting's board agenda opens from the Board agenda.
     "board_agenda": ["agenda_item", "meeting_agenda"],
@@ -299,13 +298,17 @@ SUBPAGES = {
     # D140: writing, one's own reviews and a business's page open from the list.
     "vendor_reviews": ["vendor_review_write", "vendor_review_mine"],
     "vendor_review_moderation": ["vendor_review_merge"],
-    "lot_list": ["invitations", "rollout", "rollout_send"],
+    # 0.69.0 (owner 2026-12-03): one "Invitations" (Roll-out, Sign-ups and the
+    # old Invitations page); the old addresses redirect there.
+    "rollout": ["rollout_send", "rollout_remind", "rollout_letters", "rollout_letters_mailed"],
     "tasks": ["compliance"],
     # Committee workspaces open from Board and committees (WT-008).
     "community_info": ["committees"],
     "paper_mail": ["paper_mail_settings", "print_mail_choice", "postgrid_bill"],
     # The incident timeline opens from System status (D74).
-    "system_status": ["ops_timeline", "system_restart"],
+    # A sysadmin re-sends and revokes invitations from System status (0.69.0:
+    # no menu entry of its own, it was empty most of the time).
+    "system_status": ["ops_timeline", "system_restart", "invitations"],
     # The board reads server task history on Sysadmin activity (WT-007);
     # sysadmins, who cannot open that page, keep Server tasks in the menu.
     "sysadmin_activity": ["server_tasks", "incidents", "incident_detail"],
@@ -432,7 +435,15 @@ SECTION_HUBS = {
                 "lot_list",
                 "map",
                 "lot.view_all",
-                "Every home, its owners and contacts, and sign-ups.",
+                "Every home, its owners and contacts.",
+                True,
+            ),
+            (
+                "Invitations",
+                "rollout",
+                "send",
+                "invite.send",
+                "Invite owners one by one or in batches, and see who has signed up.",
                 True,
             ),
             (
@@ -451,7 +462,7 @@ SECTION_HUBS = {
                 "users",
                 "person.manage",
                 "Board seats, offices and roles, and the access review.",
-                False,
+                True,
             ),
             # Records requests is the second tab of Requests (WD-007); its own
             # tile is for someone who has that list alone.
@@ -461,7 +472,7 @@ SECTION_HUBS = {
                 "archive",
                 "records_request.manage",
                 "Owners' requests to inspect the association's records.",
-                False,
+                True,
             ),
             # Letters, envelopes and labels for owners who get paper (D55).
             (
@@ -652,6 +663,11 @@ SECTIONS = [
             # violations (filter chips on the page); Home change requests (ARC) and My
             # violations left the menu and open from it (SUBPAGES).
             ("My requests", "requests?mine=1", "mail", ("lot.view_own", "request.submit")),
+            # 0.69.0 (owner 2026-12-03): asking for a home change and the
+            # violation notices have their own entries (they were hidden
+            # inside My requests); each counts its own waiting items.
+            ("Home change requests (ARC)", "arc_list?mine=1", "pencil", "arc.submit"),
+            ("Violation notices", "violations?mine=1", "flag", "lot.view_own"),
             ("My history", "my_history", "clock", "history.view_own"),
             # My reimbursements (D77) left the menu in 0.43.0: claims are board
             # and committee work, reached from the Finance overview, a
@@ -697,6 +713,11 @@ SECTIONS = [
             ("Tasks and deadlines", "tasks", "list", "task.manage"),
             # Sign-ups are a tab of it for the board (WT-002).
             ("Homes and owners", "lot_list", "map", "lot.view_all"),
+            # 0.69.0 (owner 2026-12-03): Roll-out, Sign-ups and Invitations are
+            # one page, "Invitations" (board; a sysadmin opens it from System status).
+            ("Invitations", "rollout", "send", "invite.send"),
+            ("People", "people", "users", "person.manage"),
+            ("Records requests", "records_requests", "archive", "records_request.manage"),
         ],
     ),
     (
@@ -766,9 +787,6 @@ SECTIONS = [
             # For a board member who is not a sysadmin it holds the task
             # history (SUBPAGES), so Server tasks is not a second entry (WT-007).
             ("Sysadmin activity", "sysadmin_activity", "terminal", "audit.view_sysadmin_activity"),
-            # Sysadmins re-send and revoke (D9); the board has them on the
-            # Sign-ups tab of Homes and owners, its SUBPAGE (WT-002, WT-018).
-            ("Invitations", "invitations", "send", "invite.resend"),
             ("Settings", "settings_hub", "sliders", HUB),
         ],
     ),
@@ -909,6 +927,8 @@ OWNER_GROUPS = (
             "my_lot",
             "my_account",
             "requests?mine=1",
+            "arc_list?mine=1",
+            "violations?mine=1",
             "my_history",
         ),
     ),
@@ -1609,6 +1629,12 @@ def build(request) -> dict:
         # pages they read, without repeating the Board tools entries.
         sections, best = _build_side(request, roles.groups, counts, "", staff)
         _drop_board_tool_twins(sections)
+        # 0.69.0 (owner 2026-12-03): the Community group repeats the pages
+        # owners read; it starts folded (also on desktop, even with waiting
+        # items) until the person opens it or is on one of its pages.
+        for s in sections:
+            if s["title"] == "Community":
+                s["open"] = s["open_wide"] = False
         if best[1] is not None and not any(best[1] in entries(s) for s in sections):
             best = ("", None, None)
     else:

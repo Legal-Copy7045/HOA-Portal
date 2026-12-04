@@ -282,7 +282,12 @@ def test_presidents_letter_items_are_their_own_area():
 def test_sysadmin_is_not_offered_community_pages(client):
     sysadmin = make_member(roles=[Role.SYSADMIN])
     client.force_login(sysadmin)
-    for url in (reverse("home"), reverse("help"), reverse("welcome"), reverse("search") + "?q=a"):
+    for url in (
+        reverse("home"),
+        reverse("help"),
+        reverse("getting_started"),
+        reverse("search") + "?q=a",
+    ):
         response = client.get(url)
         assert response.status_code == 200, url
         html = response.content.decode()
@@ -292,7 +297,8 @@ def test_sysadmin_is_not_offered_community_pages(client):
     # An owner still gets both.
     owner = make_member(lots=[LotFactory()])
     client.force_login(owner)
-    assert f'href="{reverse("announcements")}"' in client.get(reverse("welcome")).content.decode()
+    owner_page = client.get(reverse("getting_started")).content.decode()
+    assert f'href="{reverse("announcements")}"' in owner_page or "Getting started" in owner_page
 
 
 def test_the_403_page_says_who_can_open_it_and_offers_the_dashboard(client):

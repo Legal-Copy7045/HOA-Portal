@@ -48,7 +48,6 @@ def help_index(request):
         "community/help.html",
         {
             "topics": _topic_cards(request),
-            "guide": helpdocs.menu_guide(request),
             "faq_on": features.enabled("faq", request),
             "checklist": checklist.for_user(request.user, request),
             **_ask_context(request),
@@ -111,12 +110,17 @@ def help_text_save(request, slug):
 
 @login_required
 def welcome(request):
-    """Shown once after the guided first sign-in (and any time from Help).
-    Never a blocking step: an ordinary page with links."""
+    """Welcome: for someone with a checklist it is Getting started (redirect);
+    shown once after the guided first sign-in for anyone without one."""
     from community.models import HelpMark
 
     policy.require(request.user, "help.view")
     checklist.mark(request.user, HelpMark.Kind.WELCOME)
+    # 0.69.0 (owner 2026-12-03): Welcome is part of Getting started. Anyone
+    # with a checklist goes there (the old address redirects); this page stays
+    # only for someone who has none.
+    if checklist.for_user(request.user, request) is not None:
+        return redirect(reverse("getting_started"))
     roles = policy.roles_for(request.user)
     return render(
         request,
@@ -196,6 +200,7 @@ def getting_started(request):
         "community/getting_started.html",
         {
             "checklist": found,
+            "welcome_letter": _own_welcome_letter(request.user),
             "documents": docs,
             "on_dashboard": checklist.for_dashboard(request.user, request) is not None,
             **_ask_context(request),
@@ -291,31 +296,9 @@ def _payments_extra(user, request) -> list[dict]:
     return out
 
 
-TOUR_TEXT = {
-    "my_account": "Your balance, statements and how to pay.",
-    "requests": "Questions and problems for the board, with the replies.",
-    "voting": "Votes, board elections and surveys.",
-    "documents": "The Declaration, bylaws, rules, minutes and forms.",
-}
-
-
-def _tour(user) -> list[dict]:
-    tiles = []
-    for label, name, icon, perm, text in (
-        ("My account", "my_account", "wallet", "ledger.view_own", TOUR_TEXT["my_account"]),
-        ("My requests", "requests", "mail", "request.submit", TOUR_TEXT["requests"]),
-        ("Votes and surveys", "voting", "vote", "vote.view", TOUR_TEXT["voting"]),
-        ("Documents", "documents", "folder", "document.view_owner", TOUR_TEXT["documents"]),
-    ):
-        if policy.can(user, perm):
-            url = reverse(name) + ("?mine=1" if name == "requests" else "")
-            tiles.append({"key": name, "label": label, "url": url, "icon": icon, "text": text})
-    return tiles
-
-
 def _flow_choices(user, request, key: str) -> dict[str, str]:
     """The extra links a step screen offers (the autopay step's payment
-    options per home, the tour step's tiles), by choice name, recomputed
+    options per home), by choice name, recomputed
     from what this person may open now. ``getting_started_go`` opens only
     an exact match, so the flow never redirects to an address it was given
     (owner report 2026-12-03: these links skipped the way back)."""
@@ -325,8 +308,6 @@ def _flow_choices(user, request, key: str) -> dict[str, str]:
             for p in _payments_extra(user, request)
             for option in ("pay", "monthly", "annual")
         }
-    if key == "tour":
-        return {t["key"]: t["url"] for t in _tour(user)}
     return {}
 
 
@@ -408,10 +389,6 @@ def getting_started_step(request, key):
                     },
                 }
                 for p in (_payments_extra(request.user, request) if key == "autopay" else [])
-            ],
-            "tour": [
-                {**t, "url": _go_url(key, t["key"])}
-                for t in (_tour(request.user) if key == "tour" else [])
             ],
         },
     )

@@ -318,22 +318,22 @@ def test_owner_menu_has_one_my_requests_and_a_community_group(client, board):
     nav = _get(client, owner).context["nav"]
     groups = {s["title"]: [i["label"] for i in s["items"]] for s in nav["sections"]}
     assert "My requests" in groups["My home"]
-    assert not {"Home change requests (ARC)", "My violations"} & {
-        x for v in groups.values() for x in v
-    }
+    # 0.69.0 (owner 2026-12-03): they have their own entries again.
+    assert {"Home change requests (ARC)", "Violation notices"} <= set(groups["My home"])
+    assert "My violations" not in {x for v in groups.values() for x in v}
     assert "More" not in groups
     assert "Common area bookings" not in groups["My home"]
     community = next(s for s in nav["sections"] if s["title"] == "Community")
     assert community["open"] is False  # the catch-all group starts closed
-    # The ARC and violation lists still open, and mark My requests current.
-    for url in (
-        reverse("arc_list") + "?mine=1",
-        reverse("violations") + "?mine=1",
-        reverse("signoffs_mine"),
+    # The ARC and violation lists mark their own entries current.
+    for url, label in (
+        (reverse("arc_list") + "?mine=1", "Home change requests (ARC)"),
+        (reverse("violations") + "?mine=1", "Violation notices"),
+        (reverse("signoffs_mine"), "Home change requests (ARC)"),
     ):
         nav = _get(client, owner, url).context["nav"]
         current = [i["label"] for s in nav["sections"] for i in s["items"] if i["current"]]
-        assert current == ["My requests"], url
+        assert current == [label], url
 
 
 def test_my_requests_bubble_counts_arc_and_violation_items(client, board, monkeypatch):
@@ -345,8 +345,11 @@ def test_my_requests_bubble_counts_arc_and_violation_items(client, board, monkey
     ]
     monkeypatch.setattr(my_items, "items_for", lambda user: list(items))
     nav = _get(client, owner).context["nav"]
-    entry = next(i for s in nav["sections"] for i in s["items"] if i["label"] == "My requests")
-    assert entry["count"] == 3
+    by_label = {i["label"]: i["count"] for s in nav["sections"] for i in s["items"]}
+    # 0.69.0: each entry counts its own items; the My home heading counts all three.
+    assert by_label["My requests"] == 1
+    assert by_label["Home change requests (ARC)"] == 1 and by_label["Violation notices"] == 1
+    assert next(s for s in nav["sections"] if s["title"] == "My home")["count"] == 3
 
 
 # --- 4. What you need to do -----------------------------------------------------------------

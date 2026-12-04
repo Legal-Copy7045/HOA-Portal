@@ -59,23 +59,23 @@ def test_menu_lengths(client, board):
     without Publish and decide and the overviews, now the section headings'
     links (33 before D-MENUS; 35 before D145; 36 before D144)."""
     users = role_users(board)
-    assert len(_labels(menu(client, users["owner"]))) == 12
-    assert len(_labels(menu(client, board))) == 28
+    assert len(_labels(menu(client, users["owner"]))) == 14
+    assert len(_labels(menu(client, board))) == 33
 
 
-def test_owner_violations_entry_is_named_my_violations(client, board):
+def test_owner_violations_entry_is_named_violation_notices(client, board):
     users = role_users(board)
-    # D-MENUS: one's violations are a chip of My requests, not an entry.
+    # 0.69.0 (owner 2026-12-03): Violation notices is an entry of My home again.
     for role in ("owner", "authorized", "view_only", "board"):
         home = menu(client, users[role])["My home"]
-        assert "My requests" in home and "My violations" not in home, role
+        assert "My requests" in home and "Violation notices" in home, role
     # The board's list keeps its name: no two entries read "Violations".
     labels = _labels(menu(client, board))
     assert labels.count("Violations") == 1 and labels.count("My violations") == 0
     client.force_login(users["owner"])
     page = client.get(reverse("violations") + "?mine=1").content.decode()
-    assert "<h1>My violations</h1>" in page
-    assert "My violations" in client.get(reverse("my_lot")).content.decode()
+    assert "<h1>Violation notices</h1>" in page
+    assert "Violation notices" in client.get(reverse("my_lot")).content.decode()
 
 
 def test_committee_member_menu_has_no_reimbursements_entry(client, board):

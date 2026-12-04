@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Roll-out · {{ SHORT_NAME }}{% endblock %}
+{% block title %}Invitations · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>Roll-out</h1>
-    <p class="subtitle">Invite every home's owners in batches and see who has signed up. Invitations go only to the email on each person's record{% if letters_on %}, or as a printed letter to the mailing address on record{% endif %}, and only link a login to an existing person.</p></div>
-    <div class="actions"><a class="btn secondary" href="{% url 'lot_list' %}?view=signups">Sign-ups</a></div></div>
+  <div class="page-head"><div><h1>Invitations</h1>
+    <p class="subtitle">Invite owners and see who has signed up. Invitations go only to the email on each person's record{% if letters_on %}, or as a printed letter to the mailing address on record{% endif %}, and only link a login to an existing person.</p></div>
+    <div class="actions">{% if can_open_people %}<a class="btn" href="{% url 'people' %}?add=1#add-person" data-testid="add-person">{% icon "plus" %} Add a person</a>{% endif %}</div></div>
+  <nav class="filters" aria-label="On this page"><a href="#invite-many">Invite many</a><a href="#invite-one">Invite one</a><a href="#who-signed-up">Who has signed up</a></nav>
 
   <div class="grid grid-4" data-testid="rollout-counts">
     <div class="stat tone-success"><div class="label">Signed up</div><div class="value">{{ ov.signed }} of {{ ov.total }}</div><div class="hint" data-testid="rollout-headline">{{ ov.signed }} of {{ ov.total }} owner{{ ov.total|pluralize }} signed up ({{ signed_percent }}%){% if ov.counts.backup_set %}; {{ ov.counts.backup_set }} with a backup sign-in{% endif %}</div></div>
@@ -13,11 +14,12 @@
     <div class="stat {% if ov.counts.no_email or ov.counts.bounced %}tone-warning{% endif %}"><div class="label">No email or bouncing</div><div class="value">{{ ov.counts.no_email|add:ov.counts.bounced }}</div></div>
   </div>
 
-  <section class="card" data-testid="rollout-cap">
-    <h2>Send in batches</h2>
+  <section class="card" id="invite-many" data-testid="rollout-cap">
+    <h2>Invite many</h2>
     <p>Today: <strong>{{ sent_today }}</strong> of <strong>{{ cap }}</strong> invitation emails sent; <strong>{{ remaining }}</strong> left. The limit protects the association's email reputation; change it in Community setup, People and access.</p>
     <div class="form-actions">
       {% for n in next_sizes %}<a class="btn{% if not forloop.first %} secondary{% endif %}" href="{% url 'rollout_send' %}?next={{ n }}"{% if not sendable %} aria-disabled="true"{% endif %}>Preview the next {{ n }} not yet invited</a>{% endfor %}
+      <form method="post" action="{% url 'invitations' %}" data-confirm="Send an invitation to every owner with an email who hasn't been invited (or whose invitation expired)?">{% csrf_token %}<input type="hidden" name="action" value="invite_all"><button type="submit" class="secondary"{% if not invite_all_count %} disabled{% endif %}>Invite everyone not yet invited ({{ invite_all_count }})</button></form>
       <form method="post" action="{% url 'rollout_remind' %}" data-confirm="Email a gentle reminder with a new link to {{ remind_count }} owner{{ remind_count|pluralize }} who {% if remind_count == 1 %}hasn't{% else %}haven't{% endif %} signed up? Their old links stop working.">{% csrf_token %}<button type="submit" class="secondary"{% if not remind_count or not remaining %} disabled{% endif %}>Remind those who haven't signed up ({{ remind_count }})</button></form>
     </div>
     <details class="panel"><summary>The reminder email</summary><div class="panel-body small"><p><strong>{{ reminder.subject }}</strong></p><pre class="wrap">{{ reminder.body }}</pre></div></details>
@@ -34,8 +36,15 @@
   </section>
   {% endif %}
 
-  <h2 id="rollout-homes">Homes and owners</h2>
-  <nav class="filters" aria-label="Roll-out status">
+  <section class="card" id="invite-one">
+    <h2>Invite one person</h2>
+    <p>Open the person's record and choose <strong>Invite</strong>{% if can_open_people %}: <a href="{% url 'people' %}">find the person</a>, or <a href="{% url 'people' %}?add=1#add-person">add a new one</a> first{% endif %}. Or check one or more owners in the list below and use <strong>Preview and send</strong>.</p>
+    {% if no_email_count %}<p class="small"><a href="{% url 'invitations' %}?letters=1">{% icon "download" %} Letters for owners without email ({{ no_email_count }})</a>: a letter that asks them for an email address.</p>{% endif %}
+  </section>
+
+  <h2 id="who-signed-up">Who has signed up</h2>
+  <div id="rollout-homes"></div>
+  <nav class="filters" aria-label="Sign-up status">
     <a href="?#rollout-homes"{% if not status_filter %} aria-current="true"{% endif %}>Everyone ({{ ov.total }})</a>
     {% for f in filters %}{% if f.count %}<a href="?status={{ f.key }}#rollout-homes"{% if status_filter == f.key %} aria-current="true"{% endif %}>{{ f.label }} ({{ f.count }})</a>{% endif %}{% endfor %}
     {% if stale_count %}<a href="?status=stale#rollout-homes"{% if status_filter == "stale" %} aria-current="true"{% endif %}>Not signed up after {{ nudge_days }} days ({{ stale_count }})</a>{% endif %}
@@ -47,7 +56,7 @@
       <td data-label="Choose">{% if e.can_email or e.can_letter and letters_on %}<label class="tap-check"><input type="checkbox" name="person" value="{{ e.person.pk }}" aria-label="Choose {{ e.person.display_name }}"></label>{% endif %}</td>
       <td class="muted-sm" data-label="Home">{% if forloop.first %}<a href="{% url 'lot_detail' home.lot.pk %}">{{ home.lot.label }}</a>{% endif %}</td>
       <td class="cell-title" data-label="Owner"><a href="{% url 'person_detail' e.person.pk %}">{{ e.person.display_name }}</a></td>
-      <td data-label="Status"><span class="badge tone-{{ e.tone }}">{{ e.label }}</span>{% if e.invitation.channel == "paper" and e.status in "invited opened" %} <span class="small muted">by letter{% if e.invitation.mailed_at %}, mailed {{ e.invitation.mailed_at|short_date }}{% endif %}</span>{% endif %}</td>
+      <td data-label="Status"><span class="badge tone-{{ e.tone }}">{{ e.label }}</span>{% if e.status == "no_authenticator" %}{% if e.setup_link_open %}<div class="small muted">New setup link {% if e.invitation.sent_at %}sent {{ e.invitation.sent_at|short_date }}{% else %}queued{% endif %} · expires {{ e.invitation.expires_at|short_date }}</div>{% elif e.setup_refusal %}<div class="small muted">{{ e.setup_refusal }}</div>{% else %}<form method="post" action="{% url 'invite_person' e.person.pk %}" class="inline" data-confirm="Email {{ e.person.display_name }} a new setup link? They choose a password again and add a passkey or app; any earlier link stops working.">{% csrf_token %}<input type="hidden" name="back" value="signups"><button type="submit" class="secondary small">Send a new setup link</button></form>{% endif %}{% endif %}{% if e.invitation.channel == "paper" and e.status in "invited opened" %} <span class="small muted">by letter{% if e.invitation.mailed_at %}, mailed {{ e.invitation.mailed_at|short_date }}{% endif %}</span>{% endif %}</td>
       <td class="small muted" data-label="Last action">{% if e.last_at %}{{ e.last_label }} · {{ e.last_at|short_date }}{% else %}-{% endif %}</td></tr>
     {% empty %}{% if not status_filter %}<tr><td></td><td class="muted-sm" data-label="Home"><a href="{% url 'lot_detail' home.lot.pk %}">{{ home.lot.label }}</a></td><td colspan="3"><span class="status tone-warning">No owner recorded</span></td></tr>{% endif %}{% endfor %}
     {% empty %}<tr><td colspan="5">{% include "partials/empty.html" with icon="users" title="Nobody here" %}</td></tr>{% endfor %}</tbody>
@@ -59,5 +68,15 @@
   </div>
   {% if can_edit_welcome %}<p class="small muted">Every invitation, emailed or printed, opens with the board's welcome letter.</p>{% endif %}
   </form>
+  <h2 id="notice-counts">Official notices</h2>
+  <p class="small muted">Per home: email if an owner on the deed chose email; otherwise the home gets paper. Homes not answered get paper until someone chooses.</p>
+  <div class="grid grid-3">
+    <div class="stat tone-success"><div class="label">Email notices</div><div class="value">{{ notice_counts.email }}</div><div class="hint">home{{ notice_counts.email|pluralize }}</div></div>
+    <div class="stat"><div class="label">Paper</div><div class="value">{{ notice_counts.paper }}</div><div class="hint">home{{ notice_counts.paper|pluralize }}</div></div>
+    <div class="stat {% if notice_counts.unanswered %}tone-warning{% endif %}"><div class="label">Not answered</div><div class="value">{{ notice_counts.unanswered }}</div><div class="hint">home{{ notice_counts.unanswered|pluralize }}</div></div>
+  </div>
+  <details class="panel"><summary>What owners agree to (wording version {{ notice_version }})</summary><div class="panel-body small">{{ notice_wording|linebreaks }}</div></details>
+  <h2>Every invitation</h2>
+  {% include "accounts/board/_invitation_table.html" %}
   {% if not letters_on and ov.counts.no_email|add:ov.counts.bounced %}<p class="small muted">Owners with no email or a bouncing one can get a printed letter with a sign-up code once the board switches on Printed invitation letters (Community setup, Features). Until then, the Sign-ups page's letters ask them for an email address.</p>{% endif %}
 {% endblock %}

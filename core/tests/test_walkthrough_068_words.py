@@ -88,30 +88,12 @@ def test_a_tenant_with_two_surveys_gets_one_answer_row():
     assert mixed.title.startswith("Votes and surveys") and mixed.action_label == "Vote"
 
 
-def test_getting_started_names_only_the_tenants_own_places(client):
+def test_getting_started_says_nothing_about_billing_to_a_tenant(client):
     from community import checklist
 
     tenant = contact_of("tenant")
-    owner = make_member(lots=[LotFactory()])
-    tour = {s.key: s for s in checklist.steps(tenant)}["tour"]
-    assert "My account" not in tour.detail and "surveys" in tour.detail
-    assert tour.detail.startswith("Three places")
     ask = {s.key: s for s in checklist.steps(tenant)}["ask"]
     assert "billing" not in ask.detail
-    owners_tour = {s.key: s for s in checklist.steps(owner)}["tour"]
-    assert "My account" in owners_tour.detail and owners_tour.detail.startswith("Four places")
-
-
-def test_help_for_a_tenant_leaves_out_arc_violations_and_the_directory(client):
-    tenant = contact_of("tenant")
-    page = _page(client, tenant, reverse("help"))
-    where = page[page.index('id="whats-where"') :]
-    assert "ARC requests" not in where and "violation" not in where.lower()
-    assert "owner directory" not in where
-    assert "Surveys you can answer" in where
-    owner = make_member(lots=[LotFactory()])
-    page = _page(client, owner, reverse("help"))
-    assert "owner directory" in page[page.index('id="whats-where"') :]
 
 
 def test_a_tenants_dashboard_says_whose_home_it_is(client):

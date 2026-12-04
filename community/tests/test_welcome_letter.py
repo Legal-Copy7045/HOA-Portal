@@ -179,12 +179,13 @@ def test_the_welcome_page_shows_the_owners_own_letter(client, board):
     lot = LotFactory()
     _other_person, other_lot = _owner("Other Owner", "other.owner@example.org")
     client.force_login(make_member(lots=[lot]))
-    html = client.get(reverse("welcome")).content.decode()
+    html = client.get(reverse("getting_started")).content.decode()
     assert 'data-testid="welcome-letter"' in html and f"Welcome to {lot.street_address}" in html
     assert other_lot.street_address not in html
     # Someone with no home of record sees no letter.
     client.force_login(make_member(board=True))
-    assert 'data-testid="welcome-letter"' not in client.get(reverse("welcome")).content.decode()
+    page = client.get(reverse("getting_started"))
+    assert 'data-testid="welcome-letter"' not in page.content.decode()
 
 
 # --- After a sale ---------------------------------------------------------------

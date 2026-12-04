@@ -536,7 +536,7 @@ def test_people_find_by_name_or_home_and_sign_up_filter(client, w):
     page = client.get(reverse("people")).content.decode()
     # Sign-up status lives on Homes and owners' Sign-ups view (WT-001).
     assert 'name="q"' in page and "?login=none" not in page
-    assert f'href="{reverse("lot_list")}?view=signups"' in page
+    assert f'href="{reverse("rollout")}' in page
     response = client.get(reverse("people"), {"q": "zion"})
     names = [p.display_name for p in response.context["people"]]
     assert names == ["Zion Example"]

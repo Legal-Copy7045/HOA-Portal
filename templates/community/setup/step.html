@@ -145,7 +145,7 @@
           {% if user|can:"person.manage" %}<li><a href="{% url 'people' %}">People</a></li>{% endif %}
           <li><a href="{% url 'lot_list' %}">Homes and owners</a></li>
           <li><a href="{% url 'lot_list' %}?view=signups">Invitations and sign-ups</a></li>
-          {% if user|can:"invite.send" %}<li><a href="{% url 'rollout' %}">Roll-out</a> (invite the owners in batches, remind, print letters)</li>{% endif %}
+          {% if user|can:"invite.send" %}<li><a href="{% url 'rollout' %}">Invitations</a> (invite the owners in batches, remind, print letters, see who has signed up)</li>{% endif %}
         </ul>
       </section>
     {% endif %}

@@ -394,15 +394,15 @@ def test_signups_show_the_stuck_login_with_a_setup_link_button(client, stuck, bo
     assert {r["person"].pk: r["status"] for r in services.onboarding_rows()}[
         stuck.pk
     ] == "no_authenticator"
-    page = client.get(reverse("lot_list"), {"view": "signups"}).content.decode()
+    page = client.get(reverse("rollout")).content.decode()
     assert "Signed in, no passkey or app yet" in page
     assert "Send a new setup link" in page
-    page = client.get(reverse("lot_list"), {"view": "signups", "status": "no_authenticator"})
+    page = client.get(reverse("rollout"), {"status": "started"})
     assert stuck.display_name in page.content.decode()
     with mock.patch("accounts.tasks.send_invitation.defer"):
         response = client.post(reverse("invite_person", args=[stuck.pk]), {"back": "signups"})
-    assert response["Location"].startswith(reverse("lot_list") + "?view=signups")
-    page = client.get(reverse("lot_list"), {"view": "signups"}).content.decode()
+    assert response["Location"].startswith(reverse("rollout"))
+    page = client.get(reverse("rollout")).content.decode()
     assert "New setup link queued" in page
 
 

@@ -1124,3 +1124,7 @@
   check: "As a board member on a phone and a desktop: Settings > Community setup says Before opening (6 steps) and Optional, later with the same count as the My items card and the wizard; a step's page shows its part, 'Step N of M', a one-line 'If you skip it' note, and Save and next stays at the bottom while scrolling; the server step shows the email status with the other checks folded; no step is taller than a few screens (0.69.0)."
   steps: "Sign in as a board member; open Settings; start setup; step through Before opening; skip an optional step and check its note and that the count does not change; open Features, Books and Meetings and voting on a phone."
   last: "not done yet"
+- key: menus invitations and help read well on a phone (0.69.0)
+  check: "On a phone (390 px) and a laptop, each role's menu is short and plain: an owner sees Home change requests and Violation notices under My home; the board sees Invitations, People and Records requests under Association with no '... overview' rows; the manager's and auditor's Community group is folded; Invitations reads top to bottom (Add a person, invite many, invite one, who has signed up) without sideways scrolling; Help ends with a large Ask the board button and is a short page."
+  steps: "Demo portal: sign in as an owner, board member, manager, auditor and sysadmin; open the menu on each device; open Invitations, Help and Getting started."
+  last: "not done yet"
