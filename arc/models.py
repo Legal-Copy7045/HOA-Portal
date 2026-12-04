@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from arc import choices
+from arc import choices, permits
 from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel, ScopedAppendOnlyQuerySet
 from core.capacity import SigningCapacityFields
 from core.scoping import ScopedModel, ScopedQuerySet
@@ -71,6 +71,8 @@ class ArcRequest(ScopedModel):
     project_types = models.JSONField(
         default=list, blank=True, help_text="The kinds of project chosen (names), one or more."
     )
+    # Size the owner gave for a kind that has a size rule: {"Shed": "150"}.
+    project_sizes = models.JSONField(default=dict, blank=True)
     planned_start = models.DateField(null=True, blank=True)
     # From the association's alteration request form (Milestone 4).
     planned_completion = models.DateField(null=True, blank=True)
@@ -156,6 +158,17 @@ class ArcRequest(ScopedModel):
     def locations_display(self) -> str:
         return choices.join_locations(self.location_codes)
 
+    @property
+    def permit_summary(self):
+        """The township permit finding (arc/permits.py, D172). A list sets
+        ``_permit_summary`` once for every row; otherwise it is worked out."""
+        cached = getattr(self, "_permit_summary", None)
+        if cached is None:
+            from arc import services
+
+            cached = self._permit_summary = services.permit_summary(self)
+        return cached
+
     def conflict_of_interest(self, user) -> bool:
         """Own matters (D65) include the ARC recusal rule: an owner of an
         affected or neighboring home takes no staff step on it either."""
@@ -188,6 +201,7 @@ class ArcRequestRevision(AppendOnlyModel):
     description = models.TextField()
     project_type = models.CharField(max_length=60, blank=True)
     project_types = models.JSONField(default=list, blank=True)
+    project_sizes = models.JSONField(default=dict, blank=True)
     planned_start = models.DateField(null=True, blank=True)
     planned_completion = models.DateField(null=True, blank=True)
     location = models.CharField(max_length=8, blank=True)
@@ -324,6 +338,26 @@ class ArcProjectType(models.Model):
         blank=True, help_text="What to include: drawings, materials, colors, a plot plan..."
     )
     citation = models.CharField(max_length=200, blank=True)
+    # Township permit rule (0.73.0), set by the board; blank = not decided,
+    # which requires nothing. See arc/permits.py.
+    permit_rule = models.CharField(
+        max_length=12,
+        blank=True,
+        choices=permits.RULE_CHOICES[1:],
+        help_text="Does the township ask for a permit for this kind of project?",
+    )
+    permit_threshold = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="With 'needed above a size': a permit is needed above this size.",
+    )
+    permit_unit = models.CharField(max_length=10, blank=True, choices=permits.UNIT_CHOICES)
+    permit_note = models.CharField(max_length=300, blank=True)
+    permit_citation = models.CharField(
+        max_length=200, blank=True, help_text="Township code section or ordinance."
+    )
     active = models.BooleanField(default=True)
     sort_order = models.PositiveSmallIntegerField(default=100)
 
@@ -759,3 +793,103 @@ class ArcPaperCheck(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"paper check #{self.pk}"
+
+
+# --- The approval notice and the owner's acknowledgment (D-ARC-ACK, owner 2026-12-04) ---
+
+
+class ApprovalNoticeVersion(AppendOnlyModel):
+    """The board's wording of "About this approval", printed on every ARC
+    approval (letter, request page and email). Every save is a new row; the
+    newest is used. ``{association}`` is filled with the association's legal
+    name when a decision is recorded. Never changed."""
+
+    text = models.TextField()
+    citation = models.CharField(max_length=200, blank=True)
+    saved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    saved_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-saved_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"approval notice version #{self.pk}"
+
+
+class DecisionNotice(AppendOnlyModel):
+    """The exact approval wording an approval decision was sent with: the
+    version and the filled text, written with the decision. Later edits of
+    the wording never change it. Never changed."""
+
+    decision = models.OneToOneField(
+        Decision, on_delete=models.PROTECT, related_name="approval_notice"
+    )
+    version = models.ForeignKey(ApprovalNoticeVersion, on_delete=models.PROTECT, related_name="+")
+    text = models.TextField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"decision notice #{self.pk}"
+
+
+class ApprovalAcknowledgement(AppendOnlyModel):
+    """An owner of the home read and acknowledged the approval wording
+    (who, when, which decision, which wording). One owner's acknowledgment
+    covers the home. Never changed."""
+
+    decision = models.ForeignKey(Decision, on_delete=models.PROTECT, related_name="+")
+    notice = models.ForeignKey(DecisionNotice, on_delete=models.PROTECT, related_name="+")
+    lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
+    person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["decision"], name="arc_approval_ack_once"),
+        ]
+
+    def __str__(self) -> str:
+        return f"approval acknowledgment #{self.pk}"
+
+
+class ApprovalReminder(AppendOnlyModel):
+    """A reminder to acknowledge an approval, emailed with the letter attached
+    (recorded once a message went). Paper goes once through Paper mail and is
+    not recorded here."""
+
+    decision = models.ForeignKey(Decision, on_delete=models.PROTECT, related_name="+")
+    number = models.PositiveSmallIntegerField()
+    channel = models.CharField(max_length=8)  # email
+    recipients = models.PositiveSmallIntegerField(default=0)  # messages actually sent
+    sent_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["sent_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["decision", "number"], name="arc_approval_reminder_once"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"approval reminder #{self.pk}"
+
+
+class ApprovalReminderStop(AppendOnlyModel):
+    """A board member stopped the reminders for an approval nobody
+    acknowledged. Never changed."""
+
+    decision = models.OneToOneField(
+        Decision, on_delete=models.PROTECT, related_name="approval_reminders_stopped"
+    )
+    stopped_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"approval reminders stopped #{self.pk}"

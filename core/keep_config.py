@@ -101,6 +101,8 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("ledger.LetterTemplate", "letters_and_mail"),
     ("ledger.CheckPrintSettings", "letters_and_mail"),
     ("community.WelcomeLetterVersion", "letters_and_mail"),
+    # D-ARC-ACK: the board's "About this approval" wording (its versions).
+    ("arc.ApprovalNoticeVersion", "letters_and_mail"),
     ("community.CommunityProfile", "community_settings"),
     ("community.GoverningRule", "community_settings"),
     ("community.HelpText", "community_settings"),
@@ -203,7 +205,8 @@ _RESET = {
         EmailDelivery EmailProviderState ProviderMailing ProviderPiece ProviderPieceEvent
         ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
-        InboxAction InboxActionTag InboxPollState BringItem ThreadParticipant ThreadParticipantEnd
+        InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant
+        ThreadParticipantEnd
         ThreadOutsideCode ThreadOutsideCodeRevoke ThreadDelivery ThreadAnonymity
         ThreadMessageDiscard InboxDigestChoice
     """,
@@ -242,7 +245,8 @@ _RESET = {
     "arc": """
         ArcRequest ArcRequestRevision ReviewerVote Decision DecisionVote ArcProjectType
         LotNeighbor SignoffRequest SignoffResponse ScanReading SignoffProposal SignoffReminder
-        SignoffLapse ArcPaperReference ArcPaperScan ArcPaperCheck
+        SignoffLapse ArcPaperReference ArcPaperScan ArcPaperCheck DecisionNotice
+        ApprovalAcknowledgement ApprovalReminder ApprovalReminderStop
     """,
     "compliance": "Violation OwnerResponse",
     "ledger": """

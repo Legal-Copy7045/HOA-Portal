@@ -666,7 +666,21 @@ _SPECS = [
         "name_change_id",
         "change_request_id",
     ),
-    _spec("arc.project_type_saved", "ARC project type saved", "active"),
+    _spec(
+        "arc.project_type_saved",
+        "ARC project type saved",
+        "active",
+        "permit_rule",
+        "permit_threshold",
+        "permit_unit",
+        "was_permit_rule",
+        "was_permit_threshold",
+        "was_permit_unit",
+    ),
+    _spec(
+        "arc.permit_uploaded", "Township permit uploaded to an ARC request", "files", "kind_tagged"
+    ),
+    _spec("arc.size_changed", "Size for the township permit rule given or changed", "kinds"),
     _spec(
         "register.imported",
         "Home and owner register imported",
@@ -1147,8 +1161,11 @@ _SPECS = [
     _spec("event.cancelled", "Calendar event canceled", "committee_id"),
     # The social committee (owner 2026-12-04, 0.72.0): ids, counts and field
     # names only; never a name, an item brought or a sender name.
-    _spec("event.changed", "Social event changed by its committee", "fields", "committee_id"),
-    _spec("event.bring_added", "Bring list line added", "line_id", "for_someone_else"),
+    _spec("event.changed", "Event changed by its committee", "fields", "committee_id"),
+    _spec("event.bring_added", "Bring list line added", "line_id", "for_someone_else", "want_id"),
+    _spec("event.want_added", "Item wanted at an event added", "want_id", "committee_id"),
+    _spec("event.want_changed", "Item wanted at an event changed", "want_id", "fields"),
+    _spec("event.want_removed", "Item wanted at an event removed", "want_id"),
     _spec("event.bring_changed", "Bring list line changed", "line_id", "fields", "by_committee"),
     _spec("event.bring_removed", "Bring list line removed", "line_id", "by_committee"),
     _spec("committee.settings_changed", "Committee settings changed", "fields", "kind"),
@@ -1368,6 +1385,27 @@ _SPECS = [
     _spec("arc.decision_vote", "ARC decision vote recorded", "stage", "outcome", "round"),
     _spec("arc.referred_to_meeting", "ARC request referred to the next board meeting", "stage"),
     _spec("arc.letter_downloaded", "ARC decision letter downloaded"),
+    # D-ARC-ACK (owner 2026-12-04): the approval wording and its acknowledgment.
+    _spec("arc.approval_notice_saved", "ARC approval wording saved (a new version)", "version_id"),
+    _spec(
+        "arc.approval_acknowledged",
+        "ARC approval acknowledged by an owner of the home",
+        "decision_id",
+        "version_id",
+        "lot_id",
+    ),
+    _spec(
+        "arc.approval_reminded",
+        "Reminder to acknowledge an ARC approval emailed",
+        "decision_id",
+        "number",
+        "emailed",
+    ),
+    _spec(
+        "arc.approval_reminders_stopped",
+        "Reminders to acknowledge an ARC approval stopped by the board",
+        "decision_id",
+    ),
     _spec("violation.reported", "Violation reported", "lot_id", "category"),
     _spec("violation.letter_downloaded", "Violation notice downloaded"),
     _spec("vendor.saved", "Vendor saved", "payee_changed"),

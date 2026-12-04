@@ -244,6 +244,15 @@ def test_the_server_step_shows_the_environment(client, board, settings):
     assert "This is the test box" in page and "TEST_EMAIL_INBOX is not set" in page
 
 
+def test_the_arc_step_lists_the_permit_rules(client, board):
+    """0.73.0: the township permit rule per kind of project is set on ARC
+    request types; the Architectural review step links to it and says so."""
+    page = _page(client, "arc")
+    assert "Township permit rules by kind of project" in page
+    assert reverse("arc_project_types") in page
+    assert "needed above a size" in page
+
+
 def test_the_inbox_speed_settings_are_on_the_inbox_step(client, board):
     """0.74.0: filing rules, saved replies, age colors (the records response
     time) and the daily Inbox email are named on the Association inbox step,

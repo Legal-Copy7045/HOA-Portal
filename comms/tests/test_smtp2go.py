@@ -402,6 +402,13 @@ def arc(fake):
     board = make_member(board=True)
     community.set_rule(key="arc.review_days", value="45", citation="Decl. §9.3", actor=board)
     owner = make_member(lots=[lot], email=OWNER_EMAIL)
+    # An approval is an official notice (D44, D-ARC-ACK): this owner chose email.
+    from community.models import ContactProfile
+
+    with system_access("test setup"):
+        ContactProfile.objects.update_or_create(
+            person=owner.person, defaults={"electronic_notice_consent": True}
+        )
     manager = make_member(roles=[Role.MANAGER])
     req = services.create_request(lot=lot, title="Fence", description="4 ft", actor=owner)
     services.ARC.apply(req, "submit", actor=owner)
