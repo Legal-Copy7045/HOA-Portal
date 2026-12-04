@@ -138,8 +138,10 @@ def test_notice_step_keeps_the_timing_rule_and_its_citation(client, w):
     assert response.status_code == 302
     # (0.71.0: the notice goes out on the worker, so the page also points at its progress panel.)
     assert response["Location"] == _url(m, "step=notice") + "#notice-run"
-    m.refresh_from_db()
-    assert m.notice_sent_at is not None
+    # It is queued, not sent in the request (0.71.0, background work).
+    from core.models import BackgroundRun
+
+    assert BackgroundRun.objects.filter(kind=gov.NOTICE_RUN).exists()
 
 
 def test_executive_session_skips_the_notice_and_stays_board_only(client, w):
