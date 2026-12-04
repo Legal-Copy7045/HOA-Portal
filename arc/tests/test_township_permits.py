@@ -199,12 +199,14 @@ def test_the_owner_and_reviewers_see_the_same_plain_hint(client, w, kinds):
     for who in ("owner", "reviewer", "board"):
         client.force_login(w[who])
         page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
-        assert "A township permit is likely needed for: Fence; Shed (over 144 sq ft)." in page, who
-        assert "Apply at the township office." in page and "pending the township permit" in page
+        assert "The board requires a township permit for Fence and Shed before" in page or (
+            "The board requires a township permit for Fence, Shed before" in page
+        ), who
+        assert "Apply at the township office." in page and "pending the permit" in page
     small = _req(w, ["Shed"], {"Shed": "100"})
     client.force_login(w["owner"])
     assert (
-        "township permit is likely"
+        "The board requires a township permit"
         not in client.get(reverse("arc_detail", args=[small.pk])).content.decode()
     )
 
@@ -237,7 +239,7 @@ def test_the_reviewer_list_flags_and_filters(client, w, kinds):
     unlikely = _req(w, ["Paint"])
     client.force_login(w["reviewer"])
     page = client.get(reverse("arc_list"), {"show": "open"}).content.decode()
-    assert page.count('data-testid="arc-permit-badge"') == 1 and "Permit likely" in page
+    assert page.count('data-testid="arc-permit-badge"') == 1 and "Permit required" in page
     assert 'data-testid="arc-permit-filter"' in page
     page = client.get(reverse("arc_list"), {"show": "open", "permit": "likely"}).content.decode()
     assert likely.title in page and f"/arc/{likely.pk}/" in page

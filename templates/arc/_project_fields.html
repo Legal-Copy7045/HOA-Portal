@@ -18,7 +18,7 @@
     {% if form.size_items %}<div class="size-group" data-guidance-for="{{ f.auto_id }}">
       {% for item in form.size_items %}<div class="size-field" data-type="{{ item.name }}"{% if item.hidden %} hidden{% endif %}>{{ item.field.as_field_group }}</div>{% endfor %}
     </div>{% endif %}
-    {% include "arc/_permit_flag.html" with permit=form.permit_hint %}
+    {% include "arc/_permit_flag.html" with permit=form.permit_hint on_form=True %}
   {% endif %}
   {% elif f.name == "location_detail" %}<div data-show-if="locations=other">{{ f.as_field_group }}</div>
   {% elif f.name == "planned_start" %}<div class="field-pair">{{ f.as_field_group }}

@@ -1,10 +1,12 @@
-"""Township permit hints for ARC requests (0.73.0).
+"""Township permit rules for ARC requests (0.73.0, a requirement since D172).
 
 The board says, per kind of project, whether the township asks for a permit:
 not needed, always needed, or needed above a size (for example a shed over a
 number of square feet). Nothing is guessed: a kind with no rule set gives no
-hint. The result is only a hint on the request and in the list; the reviewers
-stay free to decide (D119 covers approving pending the permit).
+finding. A kind whose rule says a permit is needed (a size rule with the size
+not given counts as needed until it is given) is a requirement: the committee
+may give full approval only with the permit on file (arc.services.decide),
+and approves pending the permit until then (D119).
 """
 
 from __future__ import annotations
@@ -93,6 +95,20 @@ class Summary:
         return [(f.name, f.note) for f in (*self.needed, *self.maybe) if f.note]
 
     @property
+    def required(self) -> list[Finding]:
+        """The kinds the board requires a permit for: needed, or a size rule
+        with no size given yet."""
+        return [*self.needed, *self.maybe]
+
+    @property
+    def required_names(self) -> list[str]:
+        return [f.name for f in self.required]
+
+    @property
+    def requirement_text(self) -> str:
+        return requirement_sentence(self.required_names)
+
+    @property
     def short(self) -> str:
         """One line for lists and mail: "Permit likely: Fence; Shed (over 144 sq ft)"."""
         if self.needed:
@@ -100,6 +116,23 @@ class Summary:
         if self.maybe:
             return f"Permit may be needed: {self.maybe_text}"
         return ""
+
+
+def join_names(names) -> str:
+    """ "Fence", "Fence and Shed", "Fence, Shed and Deck"."""
+    names = list(names)
+    if len(names) <= 2:
+        return " and ".join(names)
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def requirement_sentence(names) -> str:
+    """What the owner reads when the board requires a permit (owner 2026-12-04)."""
+    return (
+        f"The board requires a township permit for {join_names(names)} before it can give "
+        "full approval. Upload it here when you have it; until then the committee can only "
+        "approve pending the permit."
+    )
 
 
 def threshold_text(rule) -> str:

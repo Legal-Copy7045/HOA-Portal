@@ -767,6 +767,19 @@ DECISION_ACTIONS = {
 # D119: the owner's permit uploads carry this label.
 PERMIT_LABEL = "Township permit"
 PERMIT_STATES = {ArcState.APPROVED_PENDING_PERMIT, ArcState.PERMIT_REVIEW}
+# D172: the owner may upload a required permit in any open state (an appeal
+# included: a full approval on appeal needs the permit on file too).
+PERMIT_UPLOAD_STATES = {
+    ArcState.DRAFT,
+    ArcState.NEIGHBORS,
+    ArcState.SUBMITTED,
+    ArcState.IN_REVIEW,
+    ArcState.CHANGES_REQUESTED,
+    ArcState.APPROVED_PENDING_PERMIT,
+    ArcState.PERMIT_REVIEW,
+    ArcState.APPEAL,
+}
+FULL_APPROVALS = (ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS)
 
 
 # The owner revises a draft, or a request sent back for changes.
@@ -1070,6 +1083,13 @@ def _ask_neighbors_again(req: ArcRequest) -> int:
     )
 
 
+def check_plain_label(label: str) -> None:
+    """Ordinary attachments may not carry the permit label: a typed label
+    must never pass for a township permit on file (D172)."""
+    if (label or "").strip().lower().startswith(PERMIT_LABEL.lower()):
+        raise ArcError('Choose another description: "Township permit" is kept for permit uploads.')
+
+
 def add_owner_files(req: ArcRequest, uploads, *, actor, request, label: str = "") -> int:
     """The lot owner adds plans or photos to their draft. Every owner path that
     adds files to a draft goes through here: new files change what the
@@ -1081,6 +1101,7 @@ def add_owner_files(req: ArcRequest, uploads, *, actor, request, label: str = ""
     from documents import attachments
 
     require(actor, "arc.submit")
+    check_plain_label(label)
     with transaction.atomic(), system_access("add files to arc draft"):
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in OWNER_EDIT_STATES:
@@ -1457,6 +1478,7 @@ def _vote(
         wanted = ArcState.APPEAL if stage == VoteStage.APPEAL else ArcState.IN_REVIEW
         if locked.state != wanted:
             raise ArcError("This request is not waiting for that decision.")
+        _require_permit_on_file(locked, outcome, appeal=stage == VoteStage.APPEAL)
         DecisionVote.objects.create(
             request=locked,
             stage=stage,
@@ -1732,18 +1754,32 @@ def lapse_unresubmitted(today: datetime.date | None = None) -> int:
     return count
 
 
-def permit_files(req: ArcRequest) -> list:
-    """Permit files the owner uploaded since the latest conditional approval
-    (D119); an earlier, returned permit does not count again."""
+def permit_label(kind: str = "") -> str:
+    """The label of a permit upload, optionally tagged with the kind it covers."""
+    return f"{PERMIT_LABEL}: {kind}"[:200] if kind else PERMIT_LABEL
+
+
+def permit_kind(label: str) -> str:
+    """The kind a permit label is tagged with ("" = the whole request)."""
+    return label[len(PERMIT_LABEL) :].lstrip(": ").strip() if label.startswith(PERMIT_LABEL) else ""
+
+
+def all_permit_files(req: ArcRequest) -> list:
+    """Every permit upload, whenever it was added and whatever the state:
+    uploaded files stay, listed on the board side too (D172)."""
     from documents.attachments import attachments_for
 
+    return list(
+        attachments_for(req).filter(label__startswith=PERMIT_LABEL).order_by("uploaded_at", "pk")
+    )
+
+
+def permit_files(req: ArcRequest) -> list:
+    """Permit files that count for the permit check (D119, D172): everything
+    uploaded before or after the first conditional approval, so an owner who
+    uploaded early can submit straight away. A permit the committee returned
+    does not count again: only files added after the latest return do."""
     with system_access("arc permit files"):
-        since = (
-            Decision.objects.filter(request=req, outcome=ArcState.APPROVED_PENDING_PERMIT)
-            .order_by("-decided_at")
-            .values_list("decided_at", flat=True)
-            .first()
-        )
         returned = (
             WorkflowEvent.objects.filter(
                 workflow="arc", object_id=str(req.pk), action="return_permit"
@@ -1752,25 +1788,87 @@ def permit_files(req: ArcRequest) -> list:
             .values_list("created_at", flat=True)
             .first()
         )
-    start = max(t for t in (since, returned) if t is not None) if (since or returned) else None
-    files = attachments_for(req).filter(label=PERMIT_LABEL)
-    return list(files.filter(uploaded_at__gte=start) if start else files)
+    files = all_permit_files(req)
+    return [f for f in files if f.uploaded_at >= returned] if returned else files
 
 
-def add_permit_files(req: ArcRequest, uploads, *, actor, request) -> int:
-    """D119: the owner uploads the township permit(s) through the normal
-    upload path (type check, scan, private storage) while the approval
-    waits for them."""
+def permit_required_kinds(req: ArcRequest, rules=None) -> list[str]:
+    """The kinds the board's rules require a permit for now (a size rule with
+    no size given counts until the size is given). Computed from the current
+    rules each time, so a rule or size change takes effect at once."""
+    return permit_summary(req, rules).required_names
+
+
+def permit_gap(req: ArcRequest, rules=None, files=None) -> list[str]:
+    """The required kinds with no permit on file. A permit upload that names
+    no kind covers the whole request; one tagged with a kind covers that kind."""
+    required = permit_required_kinds(req, rules)
+    if not required:
+        return []
+    labels = [f.label for f in (all_permit_files(req) if files is None else files)]
+    if PERMIT_LABEL in labels:
+        return []
+    tagged = {permit_kind(label) for label in labels}
+    return [name for name in required if name not in tagged]
+
+
+def permit_status(req: ArcRequest) -> dict:
+    """What reviewers and the owner see: required or not, and on file or not."""
+    required = permit_required_kinds(req)
+    files = all_permit_files(req)
+    missing = permit_gap(req, files=files) if required else []
+    return {
+        "required": bool(required),
+        "names": required,
+        "files": files,
+        "missing": missing,
+        "on_file": bool(required) and not missing,
+        "text": permits.requirement_sentence(required) if required else "",
+    }
+
+
+def _require_permit_on_file(req: ArcRequest, outcome: str, *, appeal: bool) -> None:
+    """D172: no full approval while a required permit is not on file."""
+    if outcome not in FULL_APPROVALS:
+        return
+    missing = permit_gap(req)
+    if not missing:
+        return
+    names = permits.join_names(missing)
+    if appeal:
+        raise ArcError(
+            f"The board requires a township permit for {names} and none is on file, so the "
+            "appeal cannot be approved yet. The owner can upload it on the request page; "
+            "until then you can deny or wait."
+        )
+    raise ArcError(
+        f"The board requires a township permit for {names} and none is on file, so this "
+        "cannot be fully approved yet. Approve pending the township permit instead (the "
+        "owner then uploads it), send it back, or deny."
+    )
+
+
+def add_permit_files(req: ArcRequest, uploads, *, actor, request, kind: str = "") -> int:
+    """D119, D172: the owner of the home uploads the township permit(s)
+    through the normal upload path (type check, scan, private storage), in
+    any open state, as permit files kept apart from the ordinary
+    attachments. Outside the states where the committee asked for the permit,
+    only while the board's rules require one."""
     from documents import attachments
 
     require(actor, "arc.submit")
     with transaction.atomic(), system_access("add permit to arc request"):
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
-        if req.state != ArcState.APPROVED_PENDING_PERMIT:
-            raise ArcError("The permit can be uploaded only while the approval waits for it.")
+        if req.state not in PERMIT_UPLOAD_STATES:
+            raise ArcError("A permit cannot be added to a request that is closed.")
         if not owns_lot(actor, req):
             raise ArcError("Only an owner of this home can upload the permit.")
-        return attachments.attach_many(request, req, uploads, actor=actor, label=PERMIT_LABEL)
+        if req.state not in PERMIT_STATES and not permit_required_kinds(req):
+            raise ArcError("The board does not require a township permit for this request.")
+        kind = (kind or "").strip()
+        if kind and kind not in req.type_names:
+            raise ArcError("Choose one of the kinds of project on this request.")
+        return attachments.attach_many(request, req, uploads, actor=actor, label=permit_label(kind))
 
 
 def decide_permit(
@@ -1824,7 +1922,9 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
     approval pending a township permit (D119) is a decision made within the
     review period, so the clock has been met; the permit check that follows
     is never deemed approved (the full approval needs a person to confirm
-    the permit)."""
+    the permit). D172: when a permit the board requires is not on file, the
+    expired clock gives a deemed approval pending the permit, never a full
+    one, so the requirement cannot be bypassed by waiting."""
     if not rule("arc.deemed_approval"):
         return 0
     today = today or timezone.localdate()
@@ -1835,14 +1935,26 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
     for req in overdue:
         try:
             with transaction.atomic():
+                # D172: a required permit cannot be bypassed by the clock. The
+                # deemed approval then stands pending the permit; a person
+                # still confirms it before the full approval.
+                missing = permit_gap(req)
+                if missing:
+                    outcome = ArcState.APPROVED_PENDING_PERMIT
+                    action = "approve_pending_permit"
+                    conditions = (
+                        "Upload the township permit for " + permits.join_names(missing) + "."
+                    )
+                else:
+                    outcome, action, conditions = ArcState.APPROVED, "approve", ""
                 req = ARC.apply(
-                    req, "approve", actor=SYSTEM, note="Deemed approved: review period expired."
+                    req, action, actor=SYSTEM, note="Deemed approved: review period expired."
                 )
                 _record_decision(
                     req,
-                    outcome=ArcState.APPROVED,
+                    outcome=outcome,
                     reasons="Review period expired.",
-                    conditions="",
+                    conditions=conditions,
                     citation=citation or "deemed-approval rule",
                     actor=SYSTEM,
                     deemed=True,
@@ -1990,10 +2102,31 @@ def permit_summary(req: ArcRequest, rules=None) -> permits.Summary:
 
 def with_permit_hints(rows) -> list:
     """Rows of ARC requests with their hint worked out once (lists)."""
+    from documents.models import Attachment
+
     rules = permit_rules()
     rows = list(rows)
     for r in rows:
         r._permit_summary = permit_summary(r, rules)
+    # D172: "Permit required" or "Permit on file", from one query for the page.
+    flagged = [r for r in rows if r._permit_summary.required]
+    labels: dict[str, list[str]] = {}
+    if flagged:
+        with system_access("arc list permit files"):
+            for owner_id, label in Attachment.objects.filter(
+                owner_type=ArcRequest._meta.label_lower,
+                owner_id__in=[str(r.pk) for r in flagged],
+                label__startswith=PERMIT_LABEL,
+            ).values_list("owner_id", "label"):
+                labels.setdefault(owner_id, []).append(label)
+    for r in rows:
+        r.permit_on_file = False
+        if r in flagged:
+            have = labels.get(str(r.pk), [])
+            names = r._permit_summary.required_names
+            r.permit_on_file = PERMIT_LABEL in have or all(
+                n in {permit_kind(x) for x in have} for n in names
+            )
     return rows
 
 

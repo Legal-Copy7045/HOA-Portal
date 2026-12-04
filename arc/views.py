@@ -411,7 +411,8 @@ def _files(req):
     """Plans and photos, with a thumbnail for images the scanner has cleared."""
     from documents.services import scan_allows_download
 
-    files = list(attachments.attachments_for(req))
+    # Permit uploads (D172) are kept apart: they have their own section.
+    files = list(attachments.attachments_for(req).exclude(label__startswith=services.PERMIT_LABEL))
     for f in files:
         f.thumbnail = f.content_type.startswith("image/") and scan_allows_download(
             attachments.current_scan(f)
@@ -488,6 +489,29 @@ def arc_detail(request, pk):
         and not own["own_matter"]
         and req.state not in (ArcState.COMPLETED, ArcState.WITHDRAWN)
     )
+    # D172: the township permits section shows only while the board requires a
+    # permit (or the committee asked for one); uploads already made stay listed.
+    permit_state = services.permit_status(req)
+    for f in permit_state["files"]:
+        f.permit_kind = services.permit_kind(f.label)
+    owner_can_upload = (
+        services.owns_lot(user, req)
+        and policy.can(user, "arc.submit")
+        and req.state in services.PERMIT_UPLOAD_STATES
+    )
+    can_upload_permit = owner_can_upload and (
+        permit_state["required"] or req.state in services.PERMIT_STATES
+    )
+    staff_permit_view = staff_view and not own["own_matter"]
+    show_permit_section = bool(
+        can_upload_permit
+        or can_decide_permit
+        or (staff_permit_view and (permit_state["required"] or permit_state["files"]))
+        or (
+            permit_state["files"]
+            and (permit_state["required"] or req.state in services.PERMIT_STATES)
+        )
+    )
     panel = panel_context(user, req)
     from arc import paper_views
 
@@ -538,12 +562,11 @@ def arc_detail(request, pk):
             "can_decide_permit": can_decide_permit,
             "appeal_form": AppealForm(),
             "permit_form": PermitDecisionForm(),
-            "can_upload_permit": req.state == ArcState.APPROVED_PENDING_PERMIT
-            and services.owns_lot(user, req)
-            and policy.can(user, "arc.submit"),
-            "permit_files": services.permit_files(req)
-            if req.state in services.PERMIT_STATES
-            else [],
+            "can_upload_permit": can_upload_permit,
+            "permit_state": permit_state,
+            "permit_kinds": permit_state["names"] or req.type_names,
+            "staff_permit_view": staff_permit_view,
+            "show_permit_section": show_permit_section,
             "decision_form": DecisionForm(),
             "positions": Position.choices,
             "can_set_affected": policy.can(user, "arc.intake")
@@ -644,12 +667,16 @@ def arc_decide(request, pk, kind):
 def arc_permit(request, pk):
     """D119: the owner uploads the township permit(s) (scanned, private)."""
     req = _get(request, pk)
+    if not (services.owns_lot(request.user, req) and policy.can(request.user, "arc.submit")):
+        raise Http404  # a tenant, a former owner, another home or staff: not theirs to upload
     uploads = request.FILES.getlist("file")
     if not uploads:
         messages.error(request, "Choose the permit file(s) to upload.")
         return redirect("arc_detail", pk=req.pk)
     try:
-        added = services.add_permit_files(req, uploads, actor=request.user, request=request)
+        added = services.add_permit_files(
+            req, uploads, actor=request.user, request=request, kind=request.POST.get("kind", "")
+        )
     except services.ArcError as exc:
         messages.error(request, str(exc))
     else:
@@ -727,7 +754,12 @@ def arc_attach(request, pk):
         except services.ArcError as exc:
             messages.error(request, str(exc))
     else:
-        attachments.attach_many(request, req, uploads, actor=request.user, label=label)
+        try:
+            services.check_plain_label(label)
+        except services.ArcError as exc:
+            messages.error(request, str(exc))
+        else:
+            attachments.attach_many(request, req, uploads, actor=request.user, label=label)
     return redirect("arc_detail", pk=req.pk)
 
 

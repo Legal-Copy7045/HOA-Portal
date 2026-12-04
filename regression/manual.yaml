@@ -1245,3 +1245,19 @@
   check: "The board looks up the township's own code for each kind of project, sets Not needed, Always needed or Needed above a size on ARC request types with the code section as the citation, and confirms the wording owners and reviewers read on a test request matches the township's rule (0.73.0). Nothing is set for the board; a kind left unset shows no hint."
   steps: "Board login on the real association's system; the township's zoning or building code in hand."
   last: "not done yet"
+- key: township permit section and uploads on a desktop
+  check: "On a desktop browser, as an owner of a home, a request whose kind the board requires a permit for (Fence, or a Shed over its limit) shows the sentence 'The board requires a township permit for ... before it can give full approval. Upload it here when you have it; until then the committee can only approve pending the permit.' on the form and the request page, and a separate Township permits section (not the Plans and photos card) where a PDF or photo uploads as a permit, optionally for one kind; the section is there in a draft, while it is with the committee and after approval pending the permit, and gone on a finished request; a request whose kind needs no permit shows no such section (D172)."
+  steps: "Local demo with fictional data; an owner login; a board login to set Fence (always needed) and Shed (above 144 sq ft) first."
+  last: "not done yet"
+- key: township permit section and uploads on a phone
+  check: "On a phone (about 390 px wide) the requirement sentence and the Township permits section fit the screen with no sideways scrolling, the choose-file button and the optional 'which project' list are easy to tap (44 px), and an upload of a photo of a permit from the phone camera appears under the section (D172)."
+  steps: "Phone or a 390 px wide browser window; local demo with fictional data; an owner login with a Fence request."
+  last: "not done yet"
+- key: reviewer sees permit required or on file and cannot approve fully without it
+  check: "As a committee member, the list and the request show 'Permit required' until the owner uploads a permit, then 'Permit on file' with 'Permits are on file: you can approve fully.'; approving or approving with conditions before that gives a clear refusal naming the kind, while approve pending permit, send back and deny still work; the words read clearly to a non-technical person (D172)."
+  steps: "Local demo with fictional data; an ARC reviewer login and the owner's login for a Fence request in review."
+  last: "not done yet"
+- key: deemed approval pending a required permit reads correctly in the letter and email
+  check: "When the committee's review time runs out on a request whose required permit is not on file, the owner's letter and email say the approval is deemed but conditional on the permit, name the kind, tell the owner to upload it, and give no appeal deadline; the board confirms the wording is acceptable under the Declaration's deemed-approval rule (D172, the owner is asked to confirm this choice)."
+  steps: "Local demo with fictional data; a Fence request past its review date; the daily task run once."
+  last: "not done yet"
