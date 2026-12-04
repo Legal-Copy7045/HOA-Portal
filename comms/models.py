@@ -45,6 +45,15 @@ class Announcement(models.Model):
     # announcement leaves the dashboard and stays on Announcements, marked
     # expired.
     expires_at = models.DateTimeField(null=True, blank=True)
+    # Social committee (0.72.0): an announcement a committee published itself
+    # (no board sign-off), about one of its events; emailed under the
+    # committee's sender name, replies going to the committee.
+    from_committee = models.ForeignKey(
+        "governance.Committee", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    event = models.ForeignKey(
+        "comms.Event", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
 
     objects = AudienceQuerySet.as_manager()
 
@@ -94,6 +103,12 @@ class AnnouncementDismissal(AppendOnlyModel):
         return f"announcement dismissal #{self.pk}"
 
 
+class EventCategory(models.TextChoices):
+    GENERAL = "", "General"
+    # Owner 2026-12-04 (0.72.0): events a social committee runs itself.
+    SOCIAL = "social", "Social"
+
+
 class Event(models.Model):
     title = models.CharField(max_length=200)
     starts_at = models.DateTimeField(db_index=True)
@@ -126,6 +141,16 @@ class Event(models.Model):
     )
     rsvp_remind = models.BooleanField(default=False)
     rsvp_reminded_at = models.DateTimeField(null=True, blank=True)
+    # Social committee (0.72.0): the category on the calendar, and the
+    # committee that runs a community-wide event (its members change and
+    # cancel it, take RSVPs and keep its bring list; comms.social). Unlike
+    # ``committee`` (a committee-only event), the audience stays everyone.
+    category = models.CharField(
+        max_length=12, choices=EventCategory.choices, default="", blank=True
+    )
+    hosted_by = models.ForeignKey(
+        "governance.Committee", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
 
     objects = AudienceQuerySet.as_manager()
 
@@ -437,6 +462,40 @@ class VolunteerSignup(ScopedModel):
 
     def __str__(self) -> str:
         return f"signup #{self.pk}"
+
+
+class BringItem(ScopedModel):
+    """One line of an event's bring list ("Bob: beer, 2 cases"), owner
+    2026-12-04 (0.72.0). ``person`` brings it; ``added_by`` is the login that
+    wrote the line: the person themselves, or a member of the committee
+    running the event who heard it by word of mouth (shown as "added by").
+    Changed only through comms.social (with history); removed lines stay as
+    a record."""
+
+    event = models.ForeignKey(Event, on_delete=models.PROTECT, related_name="+")
+    person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
+    item = models.CharField(max_length=80)
+    note = models.CharField(max_length=200, blank=True)
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(default=timezone.now)
+    removed = models.BooleanField(default=False)
+    history = HistoricalRecords()
+
+    objects = ScopedQuerySet.as_manager()
+    scope_person_path = "person"
+
+    class Meta:
+        ordering = ["event", "created_at", "id"]
+        indexes = [models.Index(fields=["event", "removed"])]
+
+    def __str__(self) -> str:
+        return f"bring item #{self.pk}"
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Bring list lines are removed, not deleted.")
 
 
 # --- Paper mail (D55) ----------------------------------------------------------------

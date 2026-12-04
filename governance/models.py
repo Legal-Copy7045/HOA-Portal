@@ -463,6 +463,18 @@ class SecretChoice(AppendOnlyModel):
 from community.models import NeverDeleteMixin  # noqa: E402
 
 
+class CommitteeKind(models.TextChoices):
+    GENERAL = "general", "General"
+    # Social committee (owner 2026-12-04, 0.72.0): runs its own community
+    # events (Social category), RSVPs, bring lists and event announcements
+    # without board sign-off; never approves spending.
+    SOCIAL = "social", "Social (runs its own community events)"
+
+
+# Longest committee sender display name (owner 2026-12-04, decision 5).
+SENDER_NAME_MAX = 60
+
+
 class Committee(models.Model):
     """A board-created committee (social, landscaping, ARC...) with a space of
     its own: discussion topics, a document folder, tasks and events."""
@@ -476,6 +488,23 @@ class Committee(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
     created_at = models.DateTimeField(default=timezone.now)
+    # 0.72.0 (owner 2026-12-04). Set by the board on the committee's
+    # settings (governance.committee_settings), each change audited.
+    kind = models.CharField(
+        max_length=12, choices=CommitteeKind.choices, default=CommitteeKind.GENERAL
+    )
+    # The display name on the committee's emails ("Oak Creek Social
+    # Committee"); the sending address stays the association's. Blank: the
+    # association's own sender. Rules: committee_settings.check_sender_name.
+    sender_name = models.CharField(max_length=SENDER_NAME_MAX, blank=True)
+    # The expense category of its budget line (the spending view).
+    budget_category = models.ForeignKey(
+        "operations.ExpenseCategory",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
 
     class Meta:
         ordering = ["name"]
@@ -485,6 +514,10 @@ class Committee(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Committees are retired, not deleted.")
+
+    @property
+    def is_social(self) -> bool:
+        return self.kind == CommitteeKind.SOCIAL
 
 
 class CommitteeRole(models.TextChoices):
@@ -559,6 +592,74 @@ class CommitteeTopic(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Topics are closed, not deleted.")
+
+
+class CommitteeSenderProposal(models.Model):
+    """A committee member proposes a sender name; the board decides
+    (owner 2026-12-04, decision 5). Kept, never deleted; one waiting
+    proposal per committee."""
+
+    committee = models.ForeignKey(Committee, on_delete=models.PROTECT, related_name="+")
+    name = models.CharField(max_length=SENDER_NAME_MAX)
+    proposed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    proposed_at = models.DateTimeField(default=timezone.now)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    accepted = models.BooleanField(null=True)
+
+    class Meta:
+        ordering = ["-proposed_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["committee"],
+                condition=models.Q(decided_at__isnull=True),
+                name="committee_one_waiting_sender_proposal",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"sender name proposal #{self.pk}"
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Proposals are decided, not deleted.")
+
+
+class CommitteeConversation(ScopedModel):
+    """One person's email conversation with a committee (0.72.0): replies to
+    the committee's emails land on its thread (``comms.threads`` kind
+    ``committee_mail``), never on the board's. The person sees their own;
+    the committee's members (and the board) see the committee's."""
+
+    committee = models.ForeignKey(Committee, on_delete=models.PROTECT, related_name="+")
+    person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    objects = ScopedQuerySet.as_manager()
+    scope_person_path = "person"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        """Your own conversations and those of your committees."""
+        mine = models.Q(person_id=roles.person_id) if roles.person_id else models.Q(pk__in=[])
+        return queryset.filter(mine | models.Q(committee_id__in=roles.committee_ids))
+
+    class Meta:
+        ordering = ["committee", "-created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["committee", "person"], name="committee_conversation_once"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"committee conversation #{self.pk}"
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Conversations are kept.")
 
 
 # --- Elections, proxies and written consent (Milestone 4) -------------------------------

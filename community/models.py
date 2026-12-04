@@ -1135,6 +1135,12 @@ class Reservation(NeverDeleteMixin, ScopedModel):
     )
     decided_at = models.DateTimeField(null=True, blank=True)
     note = models.TextField(blank=True, help_text="Reason for declining or canceling.")
+    # Owner 2026-12-04 (0.72.0): booked by a committee member for that
+    # committee's event. The member's home is still recorded (who to contact)
+    # but the booking never counts against that home's monthly limit.
+    committee = models.ForeignKey(
+        "governance.Committee", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     history = HistoricalRecords()
 
     objects = ScopedQuerySet.as_manager()

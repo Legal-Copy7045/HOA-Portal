@@ -440,7 +440,7 @@ def thread_panel(context, kind, obj, reply_hint=""):
         "entries": entries,
         "messages_list": [m for m, _ in entries],
         # One board voice (0.70.0): how a staff reply is signed to the owner.
-        "board_voice": threads.board_voice() if kind != "committee_topic" else "",
+        "board_voice": threads.board_voice() if kind not in threads.COMMITTEE_KINDS else "",
         # Emailed replies held in the Inbox for this thread (board side, 0.70.0).
         "held": threads.held_emails(kind, obj, user),
         "acc": acc,

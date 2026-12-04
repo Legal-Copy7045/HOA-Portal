@@ -1,0 +1,847 @@
+"""The social committee (owner 2026-12-04, 0.72.0).
+
+A committee whose kind is *social* runs its own community events, without
+board sign-off:
+
+* its active members create, change and cancel the committee's events
+  (category Social, open to everyone who sees the calendar), set the RSVP
+  limit, guests, deadline and volunteer slots (``comms.rsvp`` asks
+  ``can_manage_event``), see who answered, and publish announcements about
+  those events (no board sign-off; emailed under the committee's sender
+  name, ``governance.committee_settings.from_address``);
+* each event has a bring list: residents sign themselves up to bring
+  something; a member of the committee running the event may add a line
+  for an owner who told them by word of mouth, recorded and shown as
+  "added by" that member; the person named may change or remove their own
+  line, the committee's members any line. Audited with ids only;
+* replies to the committee's emails go to that person's conversation with
+  the committee (thread kind ``committee_mail``), never the board's;
+* the committee approves no spending. Every contract or purchase the
+  association pays for goes to the board through the existing paths
+  (expense claims, invoices); nothing here moves money.
+
+Never: another committee's members, non-members, or former owners (their
+committee roles end with the home, ``core.policy._committees``). Out of
+scope is 404 (``PermissionDenied`` from a service becomes 404 in the views).
+"""
+
+from __future__ import annotations
+
+import datetime
+from dataclasses import dataclass
+
+from django.conf import settings
+from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, transaction
+from django.http import Http404
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.services import record_event
+from comms.models import Announcement, Audience, BringItem, Event, EventCategory
+from core import policy
+from core.policy import SYSTEM
+from core.scoping import system_access
+from core.text import single_line
+
+TITLE_MAX = 200
+LOCATION_MAX = 200
+DESCRIPTION_MAX = 4000
+ANNOUNCEMENT_BODY_MAX = 5000
+BRING_ITEM_MAX = 80
+BRING_NOTE_MAX = 200
+BRING_LINES_PER_EVENT = 300
+BRING_LINES_PER_PERSON = 10
+
+
+class SocialError(ValueError):
+    """A step that breaks a rule. The message is safe to show."""
+
+
+def _user(actor):
+    return None if actor is SYSTEM else actor
+
+
+def _refuse_read_only(actor) -> None:
+    from community.services import _refuse_read_only
+
+    _refuse_read_only(actor)
+
+
+def _text(value: str, limit: int, what: str, *, required: bool = False, one_line=True) -> str:
+    value = single_line(value or "") if one_line else (value or "").strip()
+    if required and not value:
+        raise SocialError(f"Add {what}.")
+    if len(value) > limit:
+        raise SocialError(f"Keep {what} to {limit:,} characters or fewer.")
+    return value
+
+
+# --- Who may run what -------------------------------------------------------------------------
+
+
+def runs(user, committee) -> bool:
+    """``user`` runs this social committee's events: an active member of
+    this active social committee, or the board (committee.manage)."""
+    from governance.services import is_committee_member
+
+    if user is SYSTEM:
+        return True
+    if committee is None or not committee.active or not committee.is_social:
+        return False
+    if not policy.can(user, "social.event_manage"):
+        return False
+    return is_committee_member(user, committee) or policy.can(user, "committee.manage")
+
+
+def is_member_of(user, committee) -> bool:
+    """An active member of this committee (the board as such is not)."""
+    if user is SYSTEM or committee is None:
+        return False
+    return committee.pk in policy.roles_for(user).committee_ids
+
+
+def can_manage_event(user, event: Event) -> bool:
+    return event.hosted_by_id is not None and runs(user, event.hosted_by)
+
+
+def can_see_names(user, event: Event) -> bool:
+    """Who answered: the board (event.rsvp_names), and the members of the
+    committee running the event."""
+    if policy.can(user, "event.rsvp_names"):
+        return True
+    return (
+        event.hosted_by_id is not None
+        and policy.can(user, "social.rsvp_names")
+        and is_member_of(user, event.hosted_by)
+    )
+
+
+def require_runs(user, committee) -> None:
+    if not runs(user, committee):
+        raise PermissionDenied("committee")
+
+
+def social_committees_for(user) -> list:
+    """The social committees whose events this person runs."""
+    from governance.models import Committee, CommitteeKind
+
+    rows = Committee.objects.filter(active=True, kind=CommitteeKind.SOCIAL)
+    return [c for c in rows if runs(user, c)]
+
+
+# --- Events -----------------------------------------------------------------------------------
+
+
+def _times(starts_at, ends_at) -> None:
+    if starts_at is None:
+        raise SocialError("Enter a date and time.")
+    if ends_at is not None and ends_at < starts_at:
+        raise SocialError("An event cannot end before it starts.")
+
+
+def create_event(
+    committee,
+    *,
+    title: str,
+    starts_at,
+    ends_at=None,
+    location: str = "",
+    description: str = "",
+    actor,
+    request=None,
+) -> Event:
+    """A Social event the committee runs, on everyone's calendar."""
+    require_runs(actor, committee)
+    _refuse_read_only(actor)
+    title = _text(title, TITLE_MAX, "a title", required=True)
+    location = _text(location, LOCATION_MAX, "the place")
+    description = _text(description, DESCRIPTION_MAX, "the description", one_line=False)
+    _times(starts_at, ends_at)
+    if starts_at <= timezone.now():
+        raise SocialError("Choose a time in the future.")
+    event = Event.objects.create(
+        title=title,
+        starts_at=starts_at,
+        ends_at=ends_at,
+        location=location,
+        description=description,
+        audience=Audience.MEMBERS,
+        category=EventCategory.SOCIAL,
+        hosted_by=committee,
+        created_by=actor,
+    )
+    record_event(
+        "event.created",
+        actor=_user(actor),
+        request=request,
+        target=event,
+        metadata={"audience": Audience.MEMBERS, "category": "social", "committee_id": committee.pk},
+    )
+    return event
+
+
+EDITABLE = ("title", "starts_at", "ends_at", "location", "description")
+
+
+def update_event(event: Event, *, actor, request=None, **fields) -> Event:
+    """Change a Social event (title, times, place, description) until it
+    starts. Audited with the names of the fields changed."""
+    unknown = set(fields) - set(EDITABLE)
+    if unknown:
+        raise SocialError("Unknown field.")
+    with transaction.atomic():
+        event = Event.objects.select_for_update().get(pk=event.pk)
+        if not can_manage_event(actor, event):
+            raise PermissionDenied("event")
+        _refuse_read_only(actor)
+        if event.cancelled:
+            raise SocialError("This event was canceled.")
+        if event.starts_at <= timezone.now():
+            raise SocialError("This event has started; it can no longer be changed.")
+        clean = {
+            "title": lambda v: _text(v, TITLE_MAX, "a title", required=True),
+            "location": lambda v: _text(v, LOCATION_MAX, "the place"),
+            "description": lambda v: _text(v, DESCRIPTION_MAX, "the description", one_line=False),
+            "starts_at": lambda v: v,
+            "ends_at": lambda v: v,
+        }
+        changed = []
+        for name, value in fields.items():
+            value = clean[name](value)
+            if getattr(event, name) != value:
+                setattr(event, name, value)
+                changed.append(name)
+        _times(event.starts_at, event.ends_at)
+        if "starts_at" in changed and event.starts_at <= timezone.now():
+            raise SocialError("Choose a time in the future.")
+        if event.rsvp_deadline and event.rsvp_deadline > event.starts_at:
+            event.rsvp_deadline = None
+            changed.append("rsvp_deadline")
+        if changed:
+            event.save(update_fields=changed)
+            record_event(
+                "event.changed",
+                actor=_user(actor),
+                request=request,
+                target=event,
+                metadata={"fields": " ".join(sorted(changed)), "committee_id": event.hosted_by_id},
+            )
+    return event
+
+
+def cancel_event(event: Event, *, actor, request=None) -> Event:
+    """Cancel a Social event; people going are told by email."""
+    with transaction.atomic():
+        event = Event.objects.select_for_update().get(pk=event.pk)
+        if not can_manage_event(actor, event):
+            raise PermissionDenied("event")
+        _refuse_read_only(actor)
+        if event.cancelled:
+            raise SocialError("Already canceled.")
+        event.cancelled = True
+        event.save(update_fields=["cancelled"])
+        record_event(
+            "event.cancelled",
+            actor=_user(actor),
+            request=request,
+            target=event,
+            metadata={"committee_id": event.hosted_by_id},
+        )
+        _tell_going_cancelled(event)
+    return event
+
+
+def _tell_going_cancelled(event: Event) -> None:
+    from comms.rsvp import _going_emails
+
+    emails = _going_emails(event)
+    if not emails:
+        return
+    from core.site_name import short_name
+
+    link = settings.PORTAL_BASE_URL + reverse("event_detail", args=[event.pk])
+    subject = f"[{short_name()}] Canceled: {single_line(event.title)}"[:200]
+    body = (
+        f"The {event.hosted_by.name} committee canceled an event you said you were going to:\n\n"
+        f"  {single_line(event.title)}\n\nSee it here (sign-in required):\n{link}\n\n-- \n"
+        f"{settings.SITE_NAME}"
+    )
+    _send_from_committee(event.hosted_by, [(e, None) for e in emails], subject, body)
+
+
+def hosted_events(committee, *, upcoming_only: bool = True):
+    rows = Event.objects.filter(hosted_by=committee)
+    if upcoming_only:
+        rows = rows.filter(starts_at__gte=timezone.now() - datetime.timedelta(hours=6))
+    return rows.order_by("starts_at", "id")
+
+
+# --- Bring list -------------------------------------------------------------------------------
+
+
+@dataclass
+class BringRow:
+    line: BringItem
+    who: str
+    added_by: str  # "" when the person wrote it themselves
+    mine: bool
+    can_change: bool
+
+
+def _visible_event(event: Event, actor) -> Event:
+    found = Event.objects.for_user(actor).select_for_update().filter(pk=event.pk).first()
+    if found is None or found.hosted_by_id is None:
+        raise PermissionDenied("event")
+    return found
+
+
+def bring_open(event: Event) -> bool:
+    return not event.cancelled and timezone.now() < event.starts_at
+
+
+def _check_open(event: Event) -> None:
+    if event.cancelled:
+        raise SocialError("This event was canceled.")
+    if timezone.now() >= event.starts_at:
+        raise SocialError("The event has started; the bring list is closed.")
+
+
+def _own_person_id(actor) -> int | None:
+    return policy.roles_for(actor).person_id if actor is not SYSTEM else None
+
+
+def _may_sign_up_self(actor) -> bool:
+    return actor is not SYSTEM and policy.can(actor, "event.bring")
+
+
+def may_add_for_others(actor, event: Event) -> bool:
+    """A member of the committee running this event (never another
+    committee's, never the board as such)."""
+    return (
+        event.hosted_by_id is not None
+        and event.hosted_by.active
+        and policy.can(actor, "event.bring_for_others")
+        and is_member_of(actor, event.hosted_by)
+    )
+
+
+def owners_to_name(event: Event, actor) -> list:
+    """The people a committee member may name on a line: current owners
+    (names and homes are public within the community, D96), nobody else."""
+    from community.models import Ownership, Person
+
+    if not may_add_for_others(actor, event):
+        return []
+    with system_access("bring list: current owners"):
+        ids = Ownership.objects.active().values_list("person_id", flat=True)
+        return list(
+            Person.objects.filter(pk__in=list(ids), merged_into__isnull=True).order_by(
+                "display_name", "pk"
+            )
+        )
+
+
+def _current_owner(person_id: int) -> bool:
+    from community.models import Ownership
+
+    with system_access("bring list: is a current owner"):
+        return Ownership.objects.active().filter(person_id=person_id).exists()
+
+
+def add_bring_item(
+    event: Event, *, item: str, note: str = "", person=None, actor, request=None
+) -> BringItem:
+    """Put a line on the bring list. Without ``person`` (or naming oneself):
+    the actor signs themselves up. Naming someone else: only a member of the
+    committee running the event, for a current owner; shown as "added by"
+    that member."""
+    if actor is SYSTEM:
+        raise PermissionDenied("bring")
+    item = _text(item, BRING_ITEM_MAX, "what you are bringing", required=True)
+    note = _text(note, BRING_NOTE_MAX, "the note")
+    own = _own_person_id(actor)
+    for_other = person is not None and person.pk != own
+    with transaction.atomic():
+        event = _visible_event(event, actor)
+        _refuse_read_only(actor)
+        if for_other:
+            if not may_add_for_others(actor, event):
+                raise PermissionDenied("bring_for_others")
+            if not _current_owner(person.pk):
+                raise SocialError("Choose a current owner.")
+            person_id = person.pk
+        else:
+            if not _may_sign_up_self(actor) or own is None:
+                raise PermissionDenied("bring")
+            person_id = own
+        _check_open(event)
+        with system_access("bring list limits"):
+            lines = BringItem.objects.filter(event=event, removed=False)
+            if lines.count() >= BRING_LINES_PER_EVENT:
+                raise SocialError(f"{BRING_LINES_PER_EVENT} lines is the most for one event.")
+            if lines.filter(person_id=person_id).count() >= BRING_LINES_PER_PERSON:
+                raise SocialError(
+                    f"{BRING_LINES_PER_PERSON} lines is the most for one person on this list."
+                )
+            line = BringItem.objects.create(
+                event=event, person_id=person_id, item=item, note=note, added_by=actor
+            )
+        record_event(
+            "event.bring_added",
+            actor=actor,
+            request=request,
+            target=event,
+            metadata={"line_id": line.pk, "for_someone_else": for_other},
+        )
+    return line
+
+
+def _locked_line(line: BringItem) -> BringItem:
+    with system_access("bring list: lock line"):
+        return BringItem.objects.select_for_update().select_related("event").get(pk=line.pk)
+
+
+def can_change_line(actor, line: BringItem, event: Event | None = None) -> bool:
+    """The person named on the line (their own), or a member of the
+    committee running the event (any line)."""
+    if actor is SYSTEM:
+        return False
+    event = event or line.event
+    if line.removed or not bring_open(event):
+        return False
+    if line.person_id == _own_person_id(actor) and _may_sign_up_self(actor):
+        return True
+    return may_add_for_others(actor, event)
+
+
+def _check_change(actor, line: BringItem, event: Event) -> bool:
+    """True when a committee member changes someone else's line."""
+    if line.removed:
+        raise SocialError("That line was already removed.")
+    own = line.person_id == _own_person_id(actor) and _may_sign_up_self(actor)
+    if own:
+        return False
+    if may_add_for_others(actor, event):
+        return True
+    raise PermissionDenied("bring_line")
+
+
+def change_bring_item(line: BringItem, *, item: str, note: str = "", actor, request=None):
+    item = _text(item, BRING_ITEM_MAX, "what you are bringing", required=True)
+    note = _text(note, BRING_NOTE_MAX, "the note")
+    with transaction.atomic():
+        line = _locked_line(line)
+        event = _visible_event(line.event, actor)
+        _refuse_read_only(actor)
+        by_committee = _check_change(actor, line, event)
+        _check_open(event)
+        changed = [f for f, v in (("item", item), ("note", note)) if getattr(line, f) != v]
+        if not changed:
+            return line
+        line.item, line.note, line.updated_at = item, note, timezone.now()
+        with system_access("bring list: change line"):
+            line.save(update_fields=["item", "note", "updated_at"])
+        record_event(
+            "event.bring_changed",
+            actor=actor,
+            request=request,
+            target=event,
+            metadata={
+                "line_id": line.pk,
+                "fields": " ".join(changed),
+                "by_committee": by_committee,
+            },
+        )
+    return line
+
+
+def remove_bring_item(line: BringItem, *, actor, request=None) -> BringItem:
+    with transaction.atomic():
+        line = _locked_line(line)
+        event = _visible_event(line.event, actor)
+        _refuse_read_only(actor)
+        by_committee = _check_change(actor, line, event)
+        _check_open(event)
+        line.removed, line.updated_at = True, timezone.now()
+        with system_access("bring list: remove line"):
+            line.save(update_fields=["removed", "updated_at"])
+        record_event(
+            "event.bring_removed",
+            actor=actor,
+            request=request,
+            target=event,
+            metadata={"line_id": line.pk, "by_committee": by_committee},
+        )
+    return line
+
+
+def bring_list(event: Event, user) -> list[BringRow]:
+    """The event's bring list for someone who can see the event (the caller
+    fetched it through ``Event.objects.for_user``): who brings what, and
+    "added by" when a committee member wrote the line for them."""
+    from core.people import display_name
+
+    own = _own_person_id(user)
+    with system_access("bring list"):
+        lines = list(
+            BringItem.objects.filter(event=event, removed=False)
+            .select_related("person", "added_by")
+            .order_by("created_at", "id")
+        )
+        people_users = {}
+        for line in lines:
+            people_users.setdefault(line.person_id, line.person.user_id)
+    rows = []
+    for line in lines:
+        wrote_own = line.added_by_id == people_users.get(line.person_id)
+        rows.append(
+            BringRow(
+                line=line,
+                who=line.person.display_name,
+                added_by="" if wrote_own else display_name(line.added_by),
+                mine=line.person_id == own,
+                can_change=can_change_line(user, line, event),
+            )
+        )
+    return rows
+
+
+def line_for_user(pk: int, user) -> BringItem:
+    """A bring-list line on an event this person can see; else 404."""
+    with system_access("bring list: line"):
+        line = BringItem.objects.select_related("event", "event__hosted_by").filter(pk=pk).first()
+    if line is None or line.removed:
+        raise Http404
+    if not Event.objects.for_user(user).filter(pk=line.event_id).exists():
+        raise Http404
+    return line
+
+
+# --- Announcements (no board sign-off) ---------------------------------------------------------
+
+
+def publish_announcement(
+    event: Event, *, title: str, body: str, actor, request=None
+) -> Announcement:
+    """The committee announces one of its own events to everyone: published
+    at once, emailed under the committee's sender name, replies going to
+    the committee."""
+    if not can_manage_event(actor, event):
+        raise PermissionDenied("event")
+    if not policy.can(actor, "social.announce"):
+        raise PermissionDenied("announce")
+    _refuse_read_only(actor)
+    title = _text(title, TITLE_MAX, "a title", required=True)
+    body = _text(body, ANNOUNCEMENT_BODY_MAX, "the message", required=True, one_line=False)
+    with transaction.atomic():
+        announcement = Announcement.objects.create(
+            title=title,
+            body=body,
+            audience=Audience.MEMBERS,
+            published_by=actor,
+            from_committee=event.hosted_by,
+            event=event,
+        )
+        record_event(
+            "announcement.published",
+            actor=actor,
+            request=request,
+            target=announcement,
+            metadata={
+                "audience": Audience.MEMBERS,
+                "urgent": False,
+                "expires": False,
+                "committee_id": event.hosted_by_id,
+                "event_id": event.pk,
+            },
+        )
+        from comms.tasks import email_committee_announcement
+
+        pk = announcement.pk
+        transaction.on_commit(lambda: email_committee_announcement.defer(announcement_id=pk))
+    return announcement
+
+
+def committee_recipients() -> list[tuple[str, object]]:
+    """(address, person) for everyone who sees community announcements:
+    each active login's own address and the extra notice addresses its
+    person chose."""
+    from accounts.models import User
+    from community.models import ContactMethod, ContactMethodKind
+
+    out: list[tuple[str, object]] = []
+    seen: set[str] = set()
+    with system_access("committee email recipients"):
+        users = [
+            u
+            for u in User.objects.filter(is_active=True).select_related("person")
+            if policy.can(u, "announcement.view")
+        ]
+        for u in users:
+            person = getattr(u, "person", None)
+            addresses = [u.email]
+            if person is not None:
+                addresses += list(
+                    ContactMethod.objects.filter(
+                        person=person, kind=ContactMethodKind.EMAIL, notices=True
+                    ).values_list("value", flat=True)
+                )
+            for address in addresses:
+                key = (address or "").strip().lower()
+                if key and key not in seen:
+                    seen.add(key)
+                    out.append((address, person))
+    return out
+
+
+def email_announcement(announcement: Announcement) -> int:
+    from core.site_name import short_name
+
+    link = settings.PORTAL_BASE_URL + reverse("announcement_detail", args=[announcement.pk])
+    committee = announcement.from_committee
+    body = (
+        f"The {committee.name} committee posted an announcement on the "
+        f"{settings.SITE_NAME} portal:\n\n  {single_line(announcement.title)}\n\n"
+        f"Read it here (sign-in required):\n{link}\n\n"
+        f"Replies to this email go to the {committee.name} committee.\n\n-- \n"
+        f"{settings.SITE_NAME}"
+    )
+    subject = f"[{short_name()}] {single_line(announcement.title)}"[:200]
+    return _send_from_committee(committee, committee_recipients(), subject, body)
+
+
+def _send_from_committee(committee, recipients, subject: str, body: str) -> int:
+    """One email per address, From the committee's sender name (the
+    association's own address), each with its own reply address on that
+    person's conversation with the committee when the inbox is set up."""
+    from django.core.mail import EmailMessage
+
+    from comms import inbox
+    from core.email import mail_about
+    from governance.committee_settings import from_address
+
+    sender = from_address(committee)
+    inbox_ready = inbox.feature_on() and bool(inbox.configured_reply_address())
+    sent = 0
+    for address, person in recipients:
+        if person is None:
+            person = _person_for_address(address)
+        reply_to = []
+        about = None
+        if person is not None:
+            conversation = conversation_for(committee, person)
+            about = conversation.pk
+            if inbox_ready:
+                reply = inbox.reply_address(person, "committee_mail", conversation.pk)
+                if reply:
+                    reply_to = [reply]
+        message = EmailMessage(subject, body, sender, [address], reply_to=reply_to or None)
+        if about is not None:
+            with mail_about(inbox.thread_about("committee_mail"), about):
+                message.send(fail_silently=True)
+        else:
+            message.send(fail_silently=True)
+        sent += 1
+    return sent
+
+
+def _person_for_address(address: str):
+    from accounts.models import User
+
+    with system_access("committee email person"):
+        user = User.objects.filter(email__iexact=address).select_related("person").first()
+    return getattr(user, "person", None) if user is not None else None
+
+
+# --- Conversations: replies to the committee's emails ------------------------------------------
+
+
+def conversation_for(committee, person):
+    """The one conversation between ``person`` and ``committee`` (made on
+    first use)."""
+    from governance.models import CommitteeConversation
+
+    with system_access("committee conversation"):
+        found = CommitteeConversation.objects.filter(committee=committee, person=person).first()
+        if found is not None:
+            return found
+        try:
+            with transaction.atomic():
+                return CommitteeConversation.objects.create(committee=committee, person=person)
+        except IntegrityError:
+            return CommitteeConversation.objects.get(committee=committee, person=person)
+
+
+def conversation_for_user(pk: int, user):
+    """The conversation, through its scoping: one's own, or one of a
+    committee one may open. 404 otherwise."""
+    from governance.models import CommitteeConversation
+    from governance.services import can_view_committee
+
+    found = (
+        CommitteeConversation.objects.for_user(user)
+        .select_related("committee", "person")
+        .filter(pk=pk)
+        .first()
+    )
+    if found is None:
+        raise Http404
+    own = found.person_id == policy.roles_for(user).person_id
+    if not own and not can_view_committee(user, found.committee):
+        raise Http404
+    return found
+
+
+def _side(conversation, user) -> str:
+    """'person', 'committee' or ''."""
+    from governance.services import can_view_committee
+
+    if user is SYSTEM:
+        return "committee"
+    if conversation.person_id == policy.roles_for(user).person_id:
+        return "person"
+    if can_view_committee(user, conversation.committee):
+        return "committee"
+    return ""
+
+
+def conversation_access(conversation, user) -> tuple[bool, bool]:
+    """(read, post). The person reads and writes their own (not while their
+    login is read-only); the committee's members answer (committee.reply);
+    the board, manager and auditor read every one, the board answers."""
+    side = _side(conversation, user)
+    if side == "person":
+        groups = policy.roles_for(user).groups
+        may = bool(groups & (policy.RESIDENTS | {policy.BOARD}))
+        return True, may
+    if side == "committee":
+        committee = conversation.committee
+        post = (
+            committee.active
+            and policy.can(user, "committee.reply")
+            and (is_member_of(user, committee) or policy.can(user, "committee.manage"))
+        )
+        return True, bool(post)
+    return False, False
+
+
+def committee_voice(committee) -> str:
+    """How the committee signs to the person: its sender name, else
+    "<name> committee"."""
+    return committee.sender_name or f"{committee.name} committee"
+
+
+def conversation_byline(message, viewer, *, mine: bool) -> dict:
+    from core.people import display_name
+    from governance.models import CommitteeConversation
+
+    out = {
+        "who": "",
+        "tag": "",
+        "by_email": bool(message.inbound_email_id),
+        "email_mark": "",
+        "sender": "",
+        "added": "",
+        "after_closed": False,
+    }
+    with system_access("conversation byline"):
+        conversation = (
+            CommitteeConversation.objects.select_related("committee", "person")
+            .filter(pk=message.subject_id)
+            .first()
+        )
+    if conversation is None:
+        return out
+    from_person = message.author_id == conversation.person.user_id
+    viewer_side = _side(conversation, viewer) if viewer is not None else ""
+    if mine:
+        out["who"] = "You"
+    elif from_person:
+        out["who"] = conversation.person.display_name
+    elif viewer_side == "person":
+        out["who"] = committee_voice(conversation.committee)
+    else:
+        out["who"] = display_name(message.author)
+        out["tag"] = f"Sent for the {conversation.committee.name} committee"
+    return out
+
+
+def after_conversation_post(conversation, message, *, actor) -> None:
+    """Tell the other side (never the text): the person's message goes to
+    the committee's members; a committee answer goes to the person, From
+    the committee's sender name, with their own reply address."""
+    from core.site_name import short_name
+
+    committee = conversation.committee
+    link = settings.PORTAL_BASE_URL + reverse("committee_conversation", args=[conversation.pk])
+    from_person = actor is not SYSTEM and conversation.person.user_id == actor.pk
+    if from_person:
+        _notify_members(conversation, exclude=actor)
+        return
+    user = conversation.person.user if conversation.person.user_id else None
+    if user is None or not user.is_active:
+        return
+    subject = f"[{short_name()}] The {committee.name} committee answered you"[:200]
+    body = (
+        f"The {committee.name} committee answered your message.\n\n"
+        f"Open it (sign-in required):\n{link}#msg-{message.pk}\n\n-- \n{settings.SITE_NAME}"
+    )
+    transaction.on_commit(
+        lambda: _send_from_committee(committee, [(user.email, conversation.person)], subject, body)
+    )
+
+
+def _notify_members(conversation, *, exclude=None) -> None:
+    from comms.threads import _send
+    from governance.services import committee_members
+
+    with system_access("committee conversation emails"):
+        emails = {
+            m.person.user.email
+            for m in committee_members(conversation.committee)
+            if m.person.user_id and m.person.user.is_active
+        }
+    if exclude is not None:
+        emails.discard(exclude.email)
+    _send("committee_mail", conversation, emails, board=False, event="message")
+
+
+def conversations_of(committee, user) -> list:
+    """The committee's conversations, newest message first, for its
+    members and the board side."""
+    from django.db.models import Max, OuterRef, Subquery
+
+    from comms.models import ThreadMessage
+    from governance.models import CommitteeConversation
+    from governance.services import can_view_committee
+
+    if not can_view_committee(user, committee):
+        raise PermissionDenied("committee")
+    with system_access("committee conversations"):
+        last = (
+            ThreadMessage.objects.filter(subject_kind="committee_mail", subject_id=OuterRef("pk"))
+            .values("subject_id")
+            .annotate(at=Max("created_at"))
+            .values("at")
+        )
+        rows = (
+            CommitteeConversation.objects.filter(committee=committee)
+            .annotate(last_at=Subquery(last))
+            .filter(last_at__isnull=False)
+            .select_related("person")
+            .order_by("-last_at", "-pk")
+        )
+        return list(rows[:200])
+
+
+# --- Common-area bookings for an event (decision 3) --------------------------------------------
+
+
+def bookable_committees(user) -> list:
+    """Committees this person may book common areas for: the active
+    committees they are a member of."""
+    from governance.models import Committee
+
+    ids = policy.roles_for(user).committee_ids if user is not SYSTEM else frozenset()
+    return list(Committee.objects.filter(pk__in=ids, active=True).order_by("name"))

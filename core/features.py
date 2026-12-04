@@ -50,6 +50,9 @@ FEATURES: list[Feature] = [
             "event_slot_add",
             "event_slot_action",
             "event_rsvp_export",
+            # Bring lists (0.72.0)
+            "event_bring_add",
+            "event_bring_action",
         },
     ),
     _f("faq", "FAQ", "Frequently asked questions page.", {"faq"}),
@@ -89,6 +92,18 @@ FEATURES: list[Feature] = [
             "committee_topic_detail",
             "committee_member_end",
             "committee_upload",
+            # The social committee (0.72.0)
+            "committee_settings_save",
+            "committee_sender_propose",
+            "committee_sender_decide",
+            "committee_spending",
+            "committee_inbox",
+            "committee_conversation",
+            "committee_conversation_start",
+            "social_event_new",
+            "social_event_edit",
+            "social_event_cancel",
+            "social_event_announce",
         },
     ),
     _f(
@@ -722,6 +737,7 @@ SHARED_BY_KIND = {
         "violation": "violations",
         "work_order": "work_orders",
         "committee_topic": "committees",
+        "committee_mail": "committees",
     },
     "follow_up_set": {"violation": "violations", "work_order": "work_orders"},
 }

@@ -312,6 +312,22 @@ PROTECTED = {
     "committee_topic_detail": ("GET", "topic_b"),
     "committee_member_end": ("POST", "membership_b"),
     "committee_upload": ("POST", "committee_b"),
+    # The social committee (owner 2026-12-04, 0.72.0): another committee's
+    # settings, proposals, spending, inbox and events are 404; a person's
+    # conversation with a committee is theirs and the committee's only.
+    "committee_settings_save": ("POST", "social_b"),
+    "committee_sender_propose": ("POST", "social_b"),
+    "committee_sender_decide": ("POST", "sender_proposal_b"),
+    "committee_spending": ("GET", "social_b"),
+    "committee_inbox": ("GET", "social_b"),
+    "committee_conversation": ("GET", "conversation_b"),
+    # Writing to a committee needs a social committee (owner A may write to
+    # one: their own conversation); a general committee is 404.
+    "committee_conversation_start": ("POST", "committee_b"),
+    "social_event_new": ("GET", "social_b"),
+    "social_event_edit": ("GET", "social_event_b"),
+    "social_event_cancel": ("POST", "social_event_b"),
+    "social_event_announce": ("GET", "social_event_b"),
     "folder_create": ("POST", None),
     "document_move": ("POST", "board_document"),
     "request_detail": ("GET", "request_b"),
@@ -658,6 +674,10 @@ PROTECTED = {
     "event_rsvp_export": ("GET", "event"),
     # Add to calendar (D49): the .ics file is scoped like its page.
     "event_ics": ("GET", "event"),
+    # Bring lists (0.72.0): a board-only event is 404; owner B's line on a
+    # Social event owner A can see is not A's to change (404).
+    "event_bring_add": ("POST", "event"),
+    "event_bring_action": ("POST", "bring_line_b"),
     "meeting_ics": ("GET", "executive_meeting"),
     # Reserve plan (reserves)
     "reserve_plan": ("GET", None),
@@ -1562,6 +1582,7 @@ def build_world():
         "request_b": request_b.pk,
         "request_b_file": request_b_file.pk,
         "committee_b": committee_b.pk,
+        **_social_targets(board, owner_b, person_b),
         "topic_b": topic_b.pk,
         "task_b": task_b.pk,
         "membership_b": membership_b.pk,
@@ -1626,6 +1647,35 @@ def build_world():
 @pytest.fixture
 def world():
     return build_world()
+
+
+def _social_targets(board, owner_b, person_b) -> dict:
+    """Owner B's social committee (0.72.0): its event, B's bring-list line,
+    B's conversation with it and B's proposed sender name."""
+    from comms import social
+    from governance import committee_settings
+    from governance import services as gov
+
+    social_b = gov.create_committee(name="Lot B social committee", actor=board)
+    committee_settings.update_settings(social_b, kind="social", actor=board)
+    gov.appoint_committee_member(social_b, person=person_b, actor=board)
+    event_b = social.create_event(
+        social_b,
+        title="Lot B block party",
+        starts_at=timezone.now() + timedelta(days=5),
+        actor=owner_b,
+    )
+    line_b = social.add_bring_item(event_b, item="Lot B lemonade", actor=owner_b)
+    proposal_b = committee_settings.propose_sender_name(
+        social_b, name="Lot B Social Crew", actor=owner_b
+    )
+    return {
+        "social_b": social_b.pk,
+        "social_event_b": event_b.pk,
+        "bring_line_b": line_b.pk,
+        "conversation_b": social.conversation_for(social_b, person_b).pk,
+        "sender_proposal_b": proposal_b.pk,
+    }
 
 
 def _recovery_for(user):
@@ -1783,6 +1833,10 @@ def _url(name, key, targets):
         kwargs = {"pk": targets["packet_meeting"], "packet_id": targets["board_packet"]}
     elif name == "event_slot_action":
         kwargs["action"] = "join"
+    elif name == "event_bring_action":
+        kwargs["action"] = "change"
+    elif name == "committee_sender_decide":
+        kwargs["decision"] = "accept"
     elif name == "setup_step":
         kwargs["step"] = "charge"
     elif name in ("help_topic", "help_text_save"):

@@ -2,6 +2,7 @@ from django.urls import path, re_path
 
 from comms import (
     bounce_views,
+    bring_views,
     inbox_views,
     papermail_views,
     pwa_views,
@@ -142,8 +143,15 @@ urlpatterns = [
         name="event_slot_action",
     ),
     path("calendar/<int:pk>/rsvps.csv", rsvp_views.event_rsvp_export, name="event_rsvp_export"),
+    # Bring lists on Social events (0.72.0)
+    path("calendar/<int:pk>/bring/", bring_views.event_bring_add, name="event_bring_add"),
+    path(
+        "calendar/bring/<int:pk>/<str:action>/",
+        bring_views.event_bring_action,
+        name="event_bring_action",
+    ),
     re_path(
-        r"^threads/(?P<kind>request|arc|violation|work_order|committee_topic)/(?P<pk>[0-9]+)/post/$",
+        r"^threads/(?P<kind>request|arc|violation|work_order|committee_topic|committee_mail)/(?P<pk>[0-9]+)/post/$",
         views.thread_post,
         name="thread_post",
     ),

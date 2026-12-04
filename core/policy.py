@@ -176,6 +176,27 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "committee.view": frozenset({BOARD, MANAGER, AUDITOR, COMMITTEE_MEMBER}),
     "committee.view_all": frozenset({BOARD, MANAGER, AUDITOR}),
     "committee.manage": frozenset({BOARD}),
+    # Social committee (owner 2026-12-04, 0.72.0). Each is checked per
+    # committee in governance.committee_settings / comms.social: only the
+    # active members of that (social) committee, never another committee's
+    # members, never a former owner (committee roles end with the home).
+    # The board's part (kind, sender name, budget line) is committee.manage.
+    # A committee approves no spending: none of these is a money action.
+    "committee.sender_propose": frozenset({COMMITTEE_MEMBER}),
+    "committee.spending_view": frozenset({BOARD, MANAGER, AUDITOR, COMMITTEE_MEMBER}),
+    # Answer replies to the committee's emails (its own conversations).
+    "committee.reply": frozenset({BOARD, COMMITTEE_MEMBER}),
+    # Create, change and cancel the committee's own Social events, with
+    # RSVP limits, guests and volunteer slots; publish their announcements.
+    "social.event_manage": frozenset({BOARD, COMMITTEE_MEMBER}),
+    "social.announce": frozenset({BOARD, COMMITTEE_MEMBER}),
+    # Who answered an RSVP: the running committee's members (the board has
+    # event.rsvp_names).
+    "social.rsvp_names": frozenset({COMMITTEE_MEMBER}),
+    # Bring lists: residents sign themselves up; the running committee's
+    # members add a line for someone else ("added by"), and change any line.
+    "event.bring": frozenset({OWNER, AUTHORIZED, TENANT}),
+    "event.bring_for_others": frozenset({COMMITTEE_MEMBER}),
     "ledger.manage": frozenset({BOARD, MANAGER}),
     # Moving a payment or credit to another ownership account of the lot
     # decides whose money it is: a board decision, not data entry.

@@ -75,16 +75,24 @@ def _model(kind: str):
         from governance.models import CommitteeTopic
 
         return CommitteeTopic
+    if kind == "committee_mail":
+        from governance.models import CommitteeConversation
+
+        return CommitteeConversation
     raise Http404
 
 
-KINDS = ("request", "arc", "violation", "work_order", "committee_topic")
+# ``committee_mail`` (0.72.0): one person's conversation with a committee;
+# replies to the committee's emails land here, never on the board's threads
+# (comms.social).
+KINDS = ("request", "arc", "violation", "work_order", "committee_topic", "committee_mail")
 LABELS = {
     "request": "request",
     "arc": "architectural request",
     "violation": "notice",
     "work_order": "work order",
     "committee_topic": "committee discussion",
+    "committee_mail": "conversation with a committee",
 }
 DETAIL_URLS = {
     "request": "request_detail",
@@ -92,7 +100,11 @@ DETAIL_URLS = {
     "violation": "violation_detail",
     "work_order": "work_order_detail",
     "committee_topic": "committee_topic_detail",
+    "committee_mail": "committee_conversation",
 }
+# Thread kinds that belong to a committee (no internal notes, never the
+# board's voice).
+COMMITTEE_KINDS = frozenset({"committee_topic", "committee_mail"})
 STAFF = {
     # kind: (view internal, post as staff)
     "request": ("request.manage", "request.manage"),
@@ -112,6 +124,10 @@ def subject_for(kind: str, pk: int, user):
         if topic is None or not can_view_committee(user, topic.committee):
             raise Http404
         return topic
+    if kind == "committee_mail":
+        from comms import social
+
+        return social.conversation_for_user(pk, user)
     if kind == "work_order":
         if not policy.can(user, "workorder.manage"):
             raise Http404
@@ -168,6 +184,11 @@ def access(kind: str, obj, user) -> Access:
         return Access(
             read=read, post=read and not obj.closed and can_work_in_committee(user, committee)
         )
+    if kind == "committee_mail":
+        from comms import social
+
+        read, post = social.conversation_access(obj, user)
+        return Access(read=read, post=post)
     view_perm, post_perm = STAFF[kind]
     if policy.can(user, view_perm) and not _recused(kind, obj, user):
         staff_post = policy.can(user, post_perm) or (
@@ -200,7 +221,7 @@ def post(kind: str, obj, *, body: str, internal: bool = False, actor, request=No
         raise ThreadError("Write a message first.")
     if len(body) > MAX_BODY:
         raise ThreadError(f"Please keep messages under {MAX_BODY:,} characters.")
-    if kind == "committee_topic" and internal:
+    if kind in COMMITTEE_KINDS and internal:
         raise ThreadError("Committee discussions have no internal notes.")
     staff = acc.post_internal
     with transaction.atomic(), system_access("post thread message"):
@@ -210,7 +231,7 @@ def post(kind: str, obj, *, body: str, internal: bool = False, actor, request=No
             author=actor,
             body=body,
             internal=internal,
-            as_board=staff and kind != "committee_topic",
+            as_board=staff and kind not in COMMITTEE_KINDS,
         )
         record_event(
             "thread.message_posted",
@@ -234,6 +255,10 @@ def _after_post(kind: str, obj, message, *, actor, staff: bool) -> None:
         mark_request_responded(obj)
     if kind == "committee_topic":
         _notify_committee(obj, exclude=actor)
+    elif kind == "committee_mail":
+        from comms import social
+
+        social.after_conversation_post(obj, message, actor=actor)
     elif internal:
         pass  # internal notes notify nobody outside the staff page
     elif staff:
@@ -278,7 +303,7 @@ def post_from_email(
             author=author,
             body=body,
             internal=internal,
-            as_board=staff and kind != "committee_topic",
+            as_board=staff and kind not in COMMITTEE_KINDS,
             inbound_email=inbound_email,
             added_by=added_by,
         )
@@ -308,7 +333,7 @@ def is_board_message(message) -> bool:
     how they were written."""
     if message.as_board is not None:
         return bool(message.as_board)
-    if message.subject_kind == "committee_topic":
+    if message.subject_kind in COMMITTEE_KINDS:
         return False
     if message.inbound_email_id:
         # Written by the inbox (comms.inbox_receive): a reply lands as an
@@ -345,8 +370,12 @@ def byline(message, viewer, acc: Access) -> dict:
     ``added`` (board side: "Sender not confirmed by the mail server · added
     by ..." or "Added from the Inbox by ...") and ``after_closed``. The owner
     side never sees a board member's name (spec, 0.70.0)."""
-    board_side = acc.read_internal and message.subject_kind != "committee_topic"
+    board_side = acc.read_internal and message.subject_kind not in COMMITTEE_KINDS
     mine = viewer is not None and message.author_id == getattr(viewer, "pk", None)
+    if message.subject_kind == "committee_mail":
+        from comms import social
+
+        return social.conversation_byline(message, viewer, mine=mine)
     board_msg = is_board_message(message)
     out = {
         "who": "",
@@ -475,6 +504,12 @@ COMMITTEE_EVENT = (
     "A committee member posted a new message in {name}.",
     "Read it on the page and reply there if you wish.",
 )
+# 0.72.0: a person wrote to the committee (its members are told).
+COMMITTEE_MAIL_EVENT = (
+    "new message to the committee",
+    "There is a new message in {name}.",
+    "Read it on the page and answer there for the committee.",
+)
 
 
 def _quoted(text: str) -> str:
@@ -499,6 +534,11 @@ def describe(kind: str, obj, *, yours: bool = False) -> tuple[str, str]:
     staff with access and its own owner side) and its status. Never a
     message's text."""
     whose = "your " if yours else ""
+    if kind == "committee_mail":
+        # Sent to the committee's members (the person is emailed by
+        # comms.social under the committee's sender name).
+        name = f"a conversation with the {obj.committee.name} committee (#{obj.pk})"
+        return name, f"Conversation with the {obj.committee.name} committee."
     if kind == "committee_topic":
         name = f"the {obj.committee.name} committee discussion {_quoted(obj.title)}"
         return name, f"Committee discussion: {_quoted(obj.title)} ({obj.committee.name})."
@@ -526,17 +566,21 @@ def compose(
     button opens (``#msg-<id>``)."""
     if kind == "committee_topic":
         words, happened, todo = COMMITTEE_EVENT
+    elif kind == "committee_mail":
+        words, happened, todo = COMMITTEE_MAIL_EVENT
     elif board:
         words, happened, todo = STAFF_EVENTS.get(event, STAFF_EVENTS["message"])
     else:
         words, happened, todo = OWNER_EVENTS.get(event, OWNER_EVENTS["message"])
-    name, details = describe(kind, obj, yours=not board and kind != "committee_topic")
+    name, details = describe(kind, obj, yours=not board and kind not in COMMITTEE_KINDS)
     voice = {"board": board_voice(), "label": LABELS[kind]}
     sentence = happened.format(name=name, **voice)
     sentence = sentence[0].upper() + sentence[1:]
     todo = todo.format(**voice)
     if kind == "committee_topic":
         head = f"{obj.committee.name} committee discussion #{obj.pk}"
+    elif kind == "committee_mail":
+        head = f"{obj.committee.name} committee"
     else:
         head = name[0].upper() + name[1:]
     if event == "board_reply" and not board and kind != "committee_topic":

@@ -90,6 +90,12 @@
       </fieldset>
     {% endif %}
 
+    {% if step.key == "committees" %}
+      <fieldset class="card setup-group"><legend><h2>Committees</h2></legend>
+        {% if committee_rows %}<ul class="list" data-testid="setup-committees">{% for c in committee_rows %}<li><div class="grow"><div class="title"><a href="{% url 'committee_detail' c.pk %}#committee-settings">{{ c.name }}</a></div><div class="small muted">{{ c.get_kind_display }} · Sender name: {% if c.sender_name %}{{ c.sender_name }}{% else %}the association's own{% endif %} · Budget line: {% if c.budget_category %}{{ c.budget_category }}{% else %}none{% endif %}</div></div></li>{% endfor %}</ul>
+        {% else %}<p class="muted">No committees yet. Create them on Committees; that is fine to do later.</p>{% endif %}
+      </fieldset>
+    {% endif %}
     {% if step.key == "notices" %}
       <section class="card setup-group"><h2>Statements and the weekly summary</h2>
         <p>The monthly statement email goes out when the month's {% term "term" %} is posted. It is on for everyone by default; each owner can uncheck it on My profile. There is no community-wide switch.</p>

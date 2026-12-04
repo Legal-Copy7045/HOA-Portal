@@ -9,6 +9,17 @@
     {% feature_on "reimbursements" as claims_on %}{% if can_manage or claims_on and can_work and user|can:"reimbursement.menu" %}<div class="actions">{% if claims_on and can_work and user|can:"reimbursement.menu" %}<a class="btn secondary small" href="{% url 'reimbursements' %}?mine=1" data-testid="my-reimbursements-link">{% icon "receipt" %} My reimbursements</a>{% endif %}{% if can_manage %}<form method="post" action="{% url 'committee_action' committee.pk committee.active|yesno:'retire,reactivate' %}">{% csrf_token %}<button type="submit" class="secondary small">{% if committee.active %}Retire committee{% else %}Reactivate{% endif %}</button></form>{% endif %}</div>{% endif %}</div>
   <div class="split">
     <div>
+      {% if committee.is_social %}
+      {# Social committee (owner 2026-12-04, 0.72.0): its own community events, no board sign-off. #}
+      <section class="card" id="social-events" data-testid="social-events"><div class="card-head"><h2>Community events</h2>
+        {% if social_runs %}<a class="btn small" href="{% url 'social_event_new' committee.pk %}" data-testid="social-event-new">{% icon "plus" %} New community event</a>{% endif %}</div>
+        {% if social_events %}<ul class="list">{% for e in social_events %}<li><div class="todo-icon">{% icon "calendar" %}</div><div class="grow"><a class="title" href="{% url 'event_detail' e.pk %}">{% if e.cancelled %}<s>{{ e.title }}</s>{% else %}{{ e.title }}{% endif %}</a><div class="small muted">{{ e.starts_at|date:"D M j, g:i A" }}{% if e.location %} · {{ e.location }}{% endif %}{% if e.cancelled %} · canceled{% endif %}</div></div>
+          {% if social_runs and not e.cancelled %}<a class="btn secondary small" href="{% url 'social_event_edit' e.pk %}">Change</a>{% endif %}</li>{% endfor %}</ul>
+        {% else %}<p class="muted small">No community events scheduled.</p>{% endif %}
+        {% if social_runs %}<p class="small muted">Your committee runs its own events: it adds them to everyone's calendar, takes RSVPs and keeps a bring list, and announces them, without waiting for the board.</p>{% endif %}
+        <div class="alert info" role="note" data-testid="committee-spending-note">{% icon "info" %}<span><strong>Spending goes to the board.</strong> {{ spending_note }}</span></div>
+      </section>
+      {% endif %}
       <section class="card"><h2>Discussions</h2>
         {% if topics %}<ul class="list">{% for t in topics %}<li><div class="todo-icon">{% icon "mail" %}</div><div class="grow"><a class="title" href="{% url 'committee_topic_detail' t.pk %}">{{ t.title }}</a><div class="small muted">Started {{ t.created_at|date:"M j, Y" }}{% if t.closed %} · closed{% endif %}</div></div></li>{% endfor %}</ul>{% else %}<p class="muted small">No discussions yet.</p>{% endif %}
         {% if can_work %}<details class="panel"><summary>Start a discussion</summary><div class="panel-body">
@@ -34,6 +45,21 @@
       </section>
     </div>
     <aside>
+      <section class="card" id="committee-settings" data-testid="committee-settings"><h3>Settings</h3>
+        <dl class="kv small">
+          <dt>Kind</dt><dd>{{ committee.get_kind_display }}</dd>
+          <dt>Sender name on its emails</dt><dd>{% if committee.sender_name %}{{ committee.sender_name }}{% else %}<span class="muted">The association's own</span>{% endif %}</dd>
+          <dt>Budget line</dt><dd>{% if committee.budget_category %}{{ committee.budget_category }}{% else %}<span class="muted">None</span>{% endif %}</dd>
+        </dl>
+        <p class="small"><a href="{% url 'committee_inbox' committee.pk %}" data-testid="committee-inbox-link">{% icon "mail" %} Replies to the committee's emails</a>{% if can_view_spending %} · <a href="{% url 'committee_spending' committee.pk %}" data-testid="committee-spending-link">Spending</a>{% endif %}</p>
+        {% if sender_proposal %}<div class="alert info" role="status" data-testid="sender-proposal">{% icon "info" %}<span>Proposed sender name: <strong>{{ sender_proposal.name }}</strong>, waiting for the board.</span></div>
+          {% if can_decide_proposal %}<div class="actions"><form method="post" action="{% url 'committee_sender_decide' sender_proposal.pk 'accept' %}" class="inline">{% csrf_token %}<button type="submit" class="small">Use this name</button></form><form method="post" action="{% url 'committee_sender_decide' sender_proposal.pk 'decline' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Decline</button></form></div>{% endif %}{% endif %}
+        {% if can_propose %}<details class="panel"><summary>Propose a sender name</summary><div class="panel-body"><form method="post" action="{% url 'committee_sender_propose' committee.pk %}">{% csrf_token %}
+          <div class="field"><label for="cs-propose">Sender name</label><input id="cs-propose" type="text" name="name" maxlength="{{ sender_max }}" required placeholder="e.g. Oak Creek Social Committee"><div class="help">The board decides. It may not contain Board or Manager and must differ from the association's own name.</div></div>
+          <div class="form-actions"><button type="submit" class="secondary">Propose</button></div></form></div></details>{% endif %}
+        {% if settings_form %}<details class="panel board-panel"><summary>{% include "partials/board_cue.html" %} Change settings</summary><div class="panel-body"><form method="post" action="{% url 'committee_settings_save' committee.pk %}" class="form-grid">{% csrf_token %}{{ settings_form }}
+          <div class="form-actions field wide"><button type="submit" class="secondary">Save settings</button></div></form></div></details>{% endif %}
+      </section>
       <section class="card"><h3>Members</h3>
         <ul class="list">{% for m in members %}<li><span class="grow">{{ m.person.display_name }}{% if m.role == "chair" %} <span class="badge tone-info">Chair</span>{% endif %}</span>
           {% if can_manage %}<form method="post" action="{% url 'committee_member_end' m.pk %}" data-confirm="End this membership?">{% csrf_token %}<button type="submit" class="danger small">End</button></form>{% endif %}</li>{% empty %}<li class="muted small">No members yet.</li>{% endfor %}</ul>

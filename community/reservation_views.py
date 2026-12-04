@@ -9,6 +9,7 @@ from __future__ import annotations
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -32,10 +33,27 @@ class ReservationForm(forms.Form):
         required=False,
     )
 
-    def __init__(self, *args, areas, lots, **kwargs):
+    # Owner 2026-12-04 (0.72.0): a committee member books for the
+    # committee's event; it never counts against their home's monthly limit.
+    committee = forms.TypedChoiceField(
+        label="For a committee event (optional)",
+        coerce=int,
+        required=False,
+        empty_value=None,
+        help_text="Booked for the committee: it does not count against your home's monthly "
+        "limit. Any fee the association pays still goes to the board.",
+    )
+
+    def __init__(self, *args, areas, lots, committees=(), **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["area"].choices = [(a.pk, a.name) for a, _rules in areas]
         self.fields["lot"].choices = [(lot.pk, lot.label) for lot in lots]
+        if committees:
+            self.fields["committee"].choices = [("", "No, for my home")] + [
+                (c.pk, c.name) for c in committees
+            ]
+        else:
+            del self.fields["committee"]
 
 
 class AreaRulesForm(forms.Form):
@@ -115,8 +133,13 @@ def reservations_page(request):
                 lot_ids |= ids
     lots = list(Lot.objects.unscoped("lots the user may book for").filter(pk__in=lot_ids))
     form = None
+    from comms.social import bookable_committees
+
+    committees = bookable_committees(user) if bookable else []
     if bookable:
-        form = ReservationForm(request.POST or None, areas=bookable, lots=lots)
+        form = ReservationForm(
+            request.POST or None, areas=bookable, lots=lots, committees=committees
+        )
     if request.method == "POST":
         policy.require(user, "reservation.request")
         if form is None or not form.is_valid():
@@ -126,6 +149,13 @@ def reservations_page(request):
                 messages.error(request, "There is nothing you can book right now.")
             return redirect("reservations")
         area = get_object_or_404(CommonArea, pk=form.cleaned_data["area"])
+        committee = None
+        if form.cleaned_data.get("committee"):
+            committee = next(
+                (c for c in committees if c.pk == form.cleaned_data["committee"]), None
+            )
+            if committee is None:
+                raise Http404
         try:
             res = reservations.request_reservation(
                 area=area,
@@ -133,6 +163,7 @@ def reservations_page(request):
                 starts_at=form.cleaned_data["starts_at"],
                 ends_at=form.cleaned_data["ends_at"],
                 purpose=form.cleaned_data["purpose"],
+                committee=committee,
                 actor=user,
                 request=request,
             )

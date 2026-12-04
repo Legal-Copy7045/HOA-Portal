@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{% if own %}{{ voice }}{% else %}{{ conversation.person.display_name }}{% endif %} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {% if own %}<div class="crumbs">Messages / {{ voice }}</div>
+  {% else %}<div class="crumbs"><a href="{% url 'committee_detail' committee.pk %}">{{ committee.name }}</a> / <a href="{% url 'committee_inbox' committee.pk %}">Replies</a> / {{ conversation.person.display_name }}</div>{% endif %}
+  <div class="page-head"><div><h1>{% if own %}Your messages with the {{ committee.name }} committee{% else %}{{ conversation.person.display_name }}{% endif %}</h1>
+    <p class="subtitle">{% if own %}Only you and the committee's members see these messages. The committee runs community events; questions for the board go through a request.{% else %}A conversation with the {{ committee.name }} committee. Answers are signed "{{ voice }}".{% endif %}</p></div></div>
+  {% thread_panel "committee_mail" conversation %}
+{% endblock %}
