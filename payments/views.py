@@ -135,6 +135,7 @@ def pay_checkout(request, lot_id):
             method=request.POST.get("method", ""),
             charge_ids=chosen,
             amount_cents=amount,
+            save_bank=request.POST.get("save_bank") == "1",
             request=request,
         )
     except PermissionDenied:
@@ -145,6 +146,77 @@ def pay_checkout(request, lot_id):
             request, lot, error=message, chosen=_picked(chosen), amount=raw_amount
         )
     return _to_stripe(request, url)
+
+
+@login_required
+@require_POST
+def pay_saved_bank(request, lot_id):
+    """Pay from the account's saved bank (D-SAVED-BANK): first a confirm
+    step showing the amount and the debit authorization, then (confirmed
+    and ticked) the debit, started here with no Stripe page. Which charges
+    and how much are worked out again on the server, as Pay online."""
+    from payments import saved_bank
+
+    policy.require(request.user, "payments.pay")
+    _available_or_404()
+    lot = _lot_for_payer(request, lot_id)
+    chosen = request.POST.getlist("charge")
+    raw_amount = (request.POST.get("amount") or "").strip()
+    try:
+        amount = parse_cents(raw_amount) if raw_amount else None
+        if request.POST.get("confirm") != "1" or not request.POST.get("authorize"):
+            event, q = saved_bank.prepare(request.user, lot, charge_ids=chosen, amount_cents=amount)
+            return render(
+                request,
+                "payments/saved_bank_confirm.html",
+                {
+                    "lot": lot,
+                    "quote": q,
+                    "amount": raw_amount if not q.charge_ids else "",
+                    "bank_label": saved_bank.label(event),
+                    "authorization": saved_bank.authorization_text(event, q.base_cents, lot.label),
+                    "unticked": request.POST.get("confirm") == "1",
+                    "test_mode": not config().livemode,
+                    "back_url": hub.option_url(lot.pk, hub.PAY),
+                },
+            )
+        checkout = saved_bank.start(
+            request.user, lot, charge_ids=chosen, amount_cents=amount, request=request
+        )
+    except PermissionDenied:
+        raise
+    except ValueError as exc:
+        message = (
+            str(exc)
+            if isinstance(exc, flow.PaymentError | saved_bank.SavedBankError)
+            else "Enter dollars, e.g. 45.00."
+        )
+        return _on_my_account(
+            request, lot, error=message, chosen=_picked(chosen), amount=raw_amount
+        )
+    return redirect("pay_return", pk=checkout.pk)
+
+
+@login_required
+@require_POST
+def saved_bank_remove(request, lot_id):
+    """A payer of the account removes its saved bank (D-SAVED-BANK)."""
+    from payments import saved_bank
+
+    policy.require(request.user, "payments.pay")
+    _available_or_404()
+    lot = _lot_for_payer(request, lot_id)
+    try:
+        saved_bank.remove(request.user, lot, request=request)
+    except saved_bank.SavedBankError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            "The saved bank account was removed. Nothing more can be taken from it through "
+            "the portal.",
+        )
+    return redirect(hub.panel_url(lot.pk))
 
 
 def _own_checkout(request, pk) -> PendingCheckout:

@@ -7,9 +7,9 @@ what is shown: who may pay, which charges and how much are always worked out
 again on the server, and a ``home`` the person may not pay for opens nothing.
 
 The forms post to the existing endpoints (``pay_online`` for the quote,
-``pay_checkout``, ``autopay_start``, ``autopay_schedule``,
-``autopay_cancel``); the old pages (``pay_online`` and ``autopay`` by GET)
-redirect here.
+``pay_checkout``, ``pay_saved_bank``, ``saved_bank_remove``,
+``autopay_start``, ``autopay_schedule``, ``autopay_cancel``); the old
+pages (``pay_online`` and ``autopay`` by GET) redirect here.
 """
 
 from __future__ import annotations
@@ -68,6 +68,7 @@ def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict
     a quote or an error from a posted form (``quote``, ``error``, ``amount``,
     ``chosen``, ``paying_all``, ``choose``)."""
     from payments import autopay as auto
+    from payments import saved_bank
 
     monthly = auto._monthly_cents()
     year = auto.yearly_cents()
@@ -94,6 +95,9 @@ def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict
         "surcharge_bp": fees.surcharge_bp(),
         "surcharge_text": fees.percent_text(fees.surcharge_bp()),
         "review_cents": auto.review_cents(),
+        # D-SAVED-BANK: the account's saved bank (or a failed one) and
+        # whether this payer may pay from it.
+        "saved_bank": saved_bank.for_payer(request.user, lot),
     }
     if option == PAY:
         out.update(_one_time(request, lot, due, **state))

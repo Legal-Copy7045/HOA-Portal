@@ -4,6 +4,10 @@
   <nav class="make-payment-options" aria-label="Ways to pay" data-pay-swap>
     {% for b in mp.buttons %}<a class="btn{% if b.option != mp.option %} secondary{% endif %}" href="{{ b.url }}" data-testid="option-{{ b.option }}" aria-controls="{{ mp.anchor }}-open" aria-expanded="{% if b.option == mp.option %}true{% else %}false{% endif %}"{% if b.option == mp.option %} aria-current="true"{% endif %}>{% icon "wallet" %} {{ b.label }}</a>{% endfor %}
   </nav>
+  {% with sb=mp.saved_bank %}{% if sb.saved %}
+  <div class="saved-bank" data-testid="saved-bank"><p>Saved bank: <strong>{{ sb.label }}</strong>{% if sb.mine %} (saved by you for one-time payments){% else %} (saved by another payer of this home; only they can pay from it){% endif %}.</p>
+    <form method="post" action="{% url 'saved_bank_remove' mp.lot.pk %}" data-confirm="Remove the saved bank account? Nothing more can be taken from it through the portal, and it is removed at Stripe.">{% csrf_token %}<button type="submit" class="secondary" data-testid="saved-bank-remove">Remove</button></form></div>
+  {% elif sb.failed %}<p class="alert warning" role="note" data-testid="saved-bank-failed">{% icon "alert" %}<span>A payment from your saved bank ({{ sb.failed.label }}) didn't go through on {{ sb.failed.on|date:"M j" }}, so it can no longer be used. Pay another way; you can save a bank account again on your next bank payment.</span></p>{% endif %}{% endwith %}
   <div id="{{ mp.anchor }}-open" data-testid="make-payment-open">
   {% if mp.option == "pay" %}
   <section class="make-payment-form" data-testid="one-time" aria-labelledby="{{ mp.anchor }}-pay">
@@ -42,9 +46,20 @@
         <div class="label">{{ o.label }}</div>
         <div class="small">{{ mp.quote.base_cents|cents }}{% if o.fee_cents %} + {{ o.fee_cents|cents }} surcharge{% else %}, no fee{% endif %}</div>
         <div class="value">{{ o.total_cents|cents }}</div>
+        {% if o.method == "bank" and mp.saved_bank.can_save %}<div class="small"><input type="checkbox" name="save_bank" value="1" id="{{ mp.anchor }}-save-bank" data-testid="save-bank"> <label for="{{ mp.anchor }}-save-bank">Save this bank for future payments</label><br><span class="muted">Stripe asks you to agree to a standing debit authorization. Later payments are then taken from this bank here, without Stripe's page; you can remove it any time.</span></div>{% endif %}
         <button type="submit">Pay {{ o.total_cents|cents }}</button>
       </form>
     {% endfor %}
+    {% if mp.saved_bank.usable %}
+      <form method="post" action="{% url 'pay_saved_bank' mp.lot.pk %}" class="stat pay-method" data-testid="pay-saved-bank">{% csrf_token %}
+        {% for cid in mp.quote.charge_ids %}<input type="hidden" name="charge" value="{{ cid }}">{% endfor %}
+        {% if not mp.quote.charge_ids %}<input type="hidden" name="amount" value="{{ mp.amount }}">{% endif %}
+        <div class="label">Saved bank</div>
+        <div class="small">{{ mp.saved_bank.label }}, no fee</div>
+        <div class="value">{{ mp.quote.base_cents|cents }}</div>
+        <button type="submit">Pay {{ mp.quote.base_cents|cents }} from {{ mp.saved_bank.label }}</button>
+      </form>
+    {% endif %}
     </div>
     <p class="small muted">You pay on Stripe's secure page; the portal never sees your card or bank details. Bank payments take a few business days to clear. If a debit card is charged a surcharge by mistake, the board refunds it.</p>
     {% if not mp.paying_all %}<p><a href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}#{{ mp.anchor }}" data-pay-swap>Change what to pay</a></p>{% endif %}

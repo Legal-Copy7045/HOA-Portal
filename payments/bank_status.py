@@ -117,6 +117,7 @@ def email_failed(checkout: PendingCheckout) -> bool:
             "Your bank did not send the money, so nothing was taken and nothing changed on "
             "your account. What you meant to pay is still due.",
             "",
+            *_saved_bank_lines(checkout),
             _another_way(),
             _pay_url(lot.pk),
             "",
@@ -129,6 +130,25 @@ def email_failed(checkout: PendingCheckout) -> bool:
         body=body,
     )
     return True
+
+
+def _saved_bank_lines(checkout: PendingCheckout) -> list[str]:
+    """D-SAVED-BANK: the saved bank this payment used or saved can no longer
+    be used (made unusable just before this email)."""
+    from payments.models import SavedBankEvent, SavedBankKind
+    from payments.saved_bank import label
+
+    event = SavedBankEvent.objects.filter(
+        checkout_id=checkout.pk, kind=SavedBankKind.UNUSABLE
+    ).first()
+    if event is None:
+        return []
+    return [
+        f"Your saved bank account ({label(event)}) can no longer be used to pay in the "
+        "portal, and nothing will be taken from it again. You can save a bank account again "
+        "the next time you pay by bank.",
+        "",
+    ]
 
 
 def _another_way() -> str:
@@ -172,6 +192,7 @@ def email_returned(payment, *, reversed_: bool) -> bool:
             "",
             what,
             "",
+            *_saved_bank_lines(checkout),
             _another_way(),
             _pay_url(lot.pk),
             "",

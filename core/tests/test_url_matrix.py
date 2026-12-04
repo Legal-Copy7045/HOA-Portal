@@ -741,6 +741,9 @@ PROTECTED = {
     "pay_online": ("GET", "lot_id_b"),
     "pay_checkout": ("POST", "lot_id_b"),
     "pay_return": ("GET", "checkout_b"),
+    # Saved bank (D-SAVED-BANK): pay from it and remove it, payers only.
+    "pay_saved_bank": ("POST", "lot_id_b"),
+    "saved_bank_remove": ("POST", "lot_id_b"),
     "payment_receipt": ("GET", "payment_b"),
     "online_payments": ("GET", None),
     "payment_alert_resolve": ("POST", "alert_b"),
@@ -1886,6 +1889,8 @@ def _url(name, key, targets):
         in (
             "pay_online",
             "pay_checkout",
+            "pay_saved_bank",
+            "saved_bank_remove",
             "autopay",
             "autopay_start",
             "autopay_cancel",

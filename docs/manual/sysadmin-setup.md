@@ -250,15 +250,16 @@ In a Stripe account in **Test mode**: **Developers → API keys → Create restr
 | Resource | Right |
 |---|---|
 | Checkout Sessions | **Write** |
-| PaymentIntents | Read (**Write** once Automatic payments are used) |
+| PaymentIntents | Read (**Write** once Automatic payments or saved banks are used) |
 | Charges | Read |
 | Balance transactions (Balance) | Read |
 | Payouts | Read |
 | Disputes | Read |
 | Refunds | **Read** (never Write) |
-| Customers | **Write** (Automatic payments only) |
+| Customers | **Write** (Automatic payments and saved banks) |
 | SetupIntents | Read (Automatic payments only) |
-| PaymentMethods | **Write** (Automatic payments only: detaches a method when a payer turns autopay off or the home is sold) |
+| PaymentMethods | **Write** (Automatic payments and saved banks: reads a saved bank back, and detaches a method when a payer turns autopay off, removes a saved bank, or the home is sold) |
+| Mandates | Read (saved banks: the bank debit authorization is checked before a bank is kept) |
 
 Only a restricted key (`rk_test_...` or `rk_live_...`) is accepted; a full secret key (`sk_...`) is refused everywhere (D87). With these rights a stolen key can only create checkouts that pay the association, never send money out or refund. The Account and Balance read rights are what the portal's test uses.
 
