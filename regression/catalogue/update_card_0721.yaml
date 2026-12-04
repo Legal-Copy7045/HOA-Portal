@@ -1,0 +1,10 @@
+# 0.72.1: the Portal update card on Server tasks (owner report 2026-12-04).
+# `match` runs over "<stage>:<check>".
+- feature: "Server tasks, Portal update card: the running release with the build small, the newest release (or Same as running), how long ago it was checked, the last update (succeeded, failed with its message, scheduled, requested, running) and an OK, Update available or Needs attention pill, in the Backups card's rows; a check older than a day, never made, or an update agent that is not answering is out of date and never says Up to date; no script or command is named"
+  since: 0.72.1
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_update_card\\.py::test_(no_status|up_to_date|a_check_|never_checked|an_agent_that|behind_|failed_|succeeded|scheduled|requested_and|the_card_names)", "^manual:portal update card on Server tasks desktop and phone"]
+- feature: "Server tasks, Portal update card actions: a sysadmin gets Check now, Install now and Install tonight (both through the release notes review, the same views, permission checks and confirmation as System status) or Cancel tonight's update when one is scheduled, and each returns to Server tasks (only the one known next value is honored, anything else returns to System status); the board and everyone else see the facts and no buttons"
+  since: 0.72.1
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_update_card\\.py::test_(a_sysadmin_sees|the_board_|the_review_page|install_|check_now_|cancel_tonights|an_owner_cannot)", "^manual:portal update card (check now|install tonight)"]

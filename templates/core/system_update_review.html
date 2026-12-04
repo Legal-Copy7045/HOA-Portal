@@ -2,9 +2,9 @@
 {% load portal %}
 {% block title %}Review the release notes · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'system_status' %}">System status</a> / Review the release notes</div>
+  <div class="crumbs">{% if back %}<a href="{% url 'server_tasks' %}">Server tasks</a>{% else %}<a href="{% url 'system_status' %}">System status</a>{% endif %} / Review the release notes</div>
   <div class="page-head"><div><h1>Review the release notes</h1>
-    {% if not review %}<p class="subtitle" data-testid="up-to-date">The portal is up to date: there is nothing to install. <a href="{% url 'system_status' %}">Back to System status</a>.</p></div></div>{% else %}
+    {% if not review %}<p class="subtitle" data-testid="up-to-date">The portal is up to date: there is nothing to install. {% if back %}<a href="{% url 'server_tasks' %}">Back to Server tasks</a>{% else %}<a href="{% url 'system_status' %}">Back to System status</a>{% endif %}.</p></div></div>{% else %}
     <p class="subtitle">Read what changes before the portal installs the update. Installed now: <strong data-testid="installed-version">{{ review.installed }}</strong>{% if review.latest %} · will install: <strong data-testid="latest-version">{{ review.latest }}</strong>{% endif %}.</p></div></div>
   {% if error %}<div class="alert danger" role="alert" data-testid="review-error">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
   {% if busy %}<div class="alert info" role="status">{% icon "alert" %}<span>An update is already on its way.</span></div>{% endif %}
@@ -26,12 +26,12 @@
 
   <section class="card" id="confirm"><h2>Install</h2>
     <form method="post">{% csrf_token %}
-      <input type="hidden" name="latest_version" value="{{ review.latest }}">
+      <input type="hidden" name="latest_version" value="{{ review.latest }}">{% if back %}<input type="hidden" name="next" value="server_tasks">{% endif %}
       <p><label><input type="checkbox" name="confirm_notes" value="yes" data-gate data-testid="confirm-notes"> I've read the release notes for these versions</label></p>
       <div class="actions">
         <button type="submit" name="action" value="install_update" data-gated disabled data-testid="install-now">Install now</button>
         {% if not scheduled %}<button type="submit" name="action" value="schedule_update" class="secondary" data-gated disabled data-testid="install-tonight">Install at {{ nightly_hour_label }} tonight</button>{% endif %}
-        <a class="btn secondary" href="{% url 'system_status' %}">Not now</a>
+        <a class="btn secondary" href="{% if back %}{% url 'server_tasks' %}{% else %}{% url 'system_status' %}{% endif %}">Not now</a>
       </div>
       <p class="small muted">The portal restarts at the end and may be unavailable for a few seconds. Installing tonight takes the newest version at that time.</p>
     </form></section>
