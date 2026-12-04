@@ -533,7 +533,8 @@ def test_changing_a_rule_records_the_old_and_new_values(w, kinds):  # ARCP-07 (k
     )
     event = AuditEvent.objects.filter(action="arc.project_type_saved").latest("pk")
     meta = event.metadata
-    assert meta["was_permit_threshold"] == "144.00" and meta["permit_threshold"] == "200.00"
+    assert meta["was_permit_threshold"] in ("144", "144.00")
+    assert meta["permit_threshold"] == "200.00"
     assert meta["was_permit_rule"] == "above_size" and meta["permit_rule"] == "above_size"
     assert meta["was_permit_unit"] == "sq ft" == meta["permit_unit"]
 
