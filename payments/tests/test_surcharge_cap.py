@@ -35,8 +35,13 @@ def _flat(cents):
 
 
 def _reference(cents):
-    """Brute force: the largest s up to 3% that the cost on cents + s covers."""
-    return max(s for s in range(_flat(cents) + 1) if s <= costs.cost(cents + s, "credit"))
+    """Brute force: the largest s up to 3% that the cost on cents + s covers
+    (counting down from 3%; the cost schedule read once)."""
+    bp, fixed, cap = costs.schedule(costs.CREDIT)
+    for s in range(_flat(cents), -1, -1):
+        if s <= costs.calculate(cents + s, bp=bp, fixed_cents=fixed, cap_cents=cap):
+            return s
+    return 0
 
 
 def test_small_payments_are_unchanged():
@@ -69,7 +74,7 @@ def test_five_thousand_dollars():
 
 def test_a_lower_credit_cost_lowers_the_surcharge():
     _credit_cost(200, 0)  # 2%
-    assert surcharge(10_000, "credit") == 200
+    assert surcharge(10_000, "credit") == 204  # 2% of $102.04, the amount charged
     _credit_cost(0, 25)  # a fixed $0.25
     assert surcharge(10_000, "credit") == 25
     _rule(costs.cap_key(costs.CREDIT), "100")  # at most $1.00 per payment
@@ -111,19 +116,19 @@ def test_the_disclosure_stays_true_for_a_sweep_of_amounts():
 
 
 def test_the_checkout_charges_what_the_quote_shows(client, w):  # noqa: F811
-    _credit_cost(100, 0)  # 1%: $1.50 on the $150.00 open
+    _credit_cost(100, 0)  # 1% of $151.52 charged: $1.52 on the $150.00 open
     client.force_login(w["owner"])
     page = client.post(
         reverse("pay_online", args=[w["lot"].pk]), {"charge": [w["c1"].pk, w["c2"].pk]}
     ).content.decode()
-    assert "$151.50" in page and "+ $1.50 surcharge" in page
+    assert "$151.52" in page and "+ $1.52 surcharge" in page
     flow.start(w["owner"], w["lot"], method="credit", charge_ids=[w["c1"].pk, w["c2"].pk])
     with system_access("t"):
         checkout = PendingCheckout.objects.latest("id")
     assert (checkout.base_cents, checkout.surcharge_cents, checkout.total_cents) == (
         15_000,
-        150,
-        15_150,
+        152,
+        15_152,
     )
     body = w["fake"].sessions[checkout.session_id]["_body"]
     names = [i["price_data"]["product_data"]["name"] for i in body["line_items"]]
