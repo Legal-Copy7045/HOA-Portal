@@ -10,8 +10,8 @@ from core.append_only import append_only_trigger_operations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arc", "0014_us_english_labels"),
-        ("comms", "0026_inbox_arc_paper_actions"),
+        ("arc", "0016_carry_single_values_to_lists"),
+        ("comms", "0028_inbox_arc_paper_actions"),
         ("community", "0039_inbox_settings"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]

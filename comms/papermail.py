@@ -997,7 +997,6 @@ def has_enclosure(mailing: Mailing) -> bool:
     return bool(shared.get(ENCLOSURE) or shared.get(DOCUMENT))
 
 
-
 # Letters and certificates wording that encloses the home's account
 # statement ("please review the attached statement of your account"), as
 # ``ledger.letters.notice_pdf`` does on its page 2.

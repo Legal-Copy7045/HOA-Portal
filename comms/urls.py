@@ -2,8 +2,8 @@ from django.urls import path, re_path
 
 from comms import (
     bounce_views,
-    inbox_views,
     document_send_views,
+    inbox_views,
     papermail_views,
     pwa_views,
     rsvp_views,
