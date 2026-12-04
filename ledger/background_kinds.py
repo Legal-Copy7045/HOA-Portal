@@ -108,3 +108,26 @@ def bank_statement_read(run, progress):
             f"{exc} The upload was set aside; upload the statement again."
         ) from exc
     return words, reverse("bank_import_review", args=[imp.pk])
+
+
+@background.register(
+    "ledger.year_end_package",
+    label="Building the year-end package",
+    permission="books.package",
+    resumable=False,  # a restart part way: the person presses again
+)
+def year_end_package(run, progress):
+    from ledger.books import package
+
+    try:
+        pkg = package.build(
+            int(run.params["fiscal_year"]), actor=run.requested_by, progress=progress
+        )
+    except package.PackageError as exc:
+        raise background.RunError(str(exc)) from exc
+    from django.urls import reverse
+
+    return (
+        f"Package built: {pkg.file_count} files.",
+        reverse("year_end_package") + f"?id={pkg.pk}",
+    )
