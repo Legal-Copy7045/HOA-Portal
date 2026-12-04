@@ -215,7 +215,7 @@ def test_the_edit_page_shows_the_hint_and_keeps_the_size(client, w, kinds):
     req = _req(w, ["Shed"], {"Shed": "150"}, draft=True)
     client.force_login(w["owner"])
     page = client.get(reverse("arc_edit", args=[req.pk])).content.decode()
-    assert "Shed (over 144 sq ft)" in page and 'value="150' in page
+    assert "The board requires a township permit for Shed before" in page and 'value="150' in page
 
 
 def test_guidance_lists_only_the_ticked_kinds_once_something_is_ticked(w, kinds):
