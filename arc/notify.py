@@ -16,8 +16,6 @@ request's page (arc/approval_notice.py); a denial stays link-only.
 
 from __future__ import annotations
 
-import logging
-
 from django.conf import settings
 from django.core.mail import EmailMessage, send_mail
 from django.db import transaction
@@ -27,7 +25,6 @@ from core.scoping import system_access
 from core.site_name import short_name
 
 ABOUT = "arc_decision"
-logger = logging.getLogger(__name__)
 
 
 def about(decision) -> str:
@@ -100,10 +97,9 @@ def send_decision_email(decision_id: int) -> int:
                 continue
             message = EmailMessage(subject, body, None, [address])
             message.attach(attachment[0], attachment[1], "application/pdf")
-            try:
-                sent += message.send()
-            except Exception:  # one bad address never stops the rest
-                logger.warning("arc.decision_email_failed", extra={"decision_id": decision.pk})
+            # A failure raises, as send_mail does: the worker retries, and an
+            # address that already got it is skipped then.
+            sent += message.send()
     return sent
 
 
