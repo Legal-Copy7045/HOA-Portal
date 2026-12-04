@@ -8,3 +8,11 @@
   since: 0.72.1
   docs: docs/claude/deployment.md
   match: ["^unit:core/tests/test_update_card\\.py::test_(a_sysadmin_sees|the_board_|the_review_page|install_|check_now_|cancel_tonights|an_owner_cannot)", "^manual:portal update card (check now|install tonight)"]
+- feature: "My items: a committee's proposed sender name waits for the board: every board member (committee.manage) sees 'Sender name proposed for <committee>: <name>' (Accept or decline, warning) under Committees, linked to the committee's settings; the proposer never sees their own, a committee member without committee.manage sees none, it goes once decided, and the Committees menu entry's count includes it (owner report 2026-12-04)"
+  since: 0.72.1
+  docs: docs/claude/governance.md
+  match: ["^unit:core/tests/test_committee_sender_item\\.py::"]
+- feature: "Dashboard 'New since' counts only owner requests and ARC submissions that still need the association's action (owner report 2026-12-04)"
+  since: 0.72.1
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_dashboard_zones\\.py::", "^unit:core/tests/test_board_activity\\.py::"]
