@@ -410,7 +410,9 @@ def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
     (owner 2026-12-02). ``only``: just these sign-off ids (a home added later)."""
     _require_arrange(actor, req)
     base = settings.PORTAL_BASE_URL
-    sent = {"portal": 0, "no_contact": 0}
+    # "recent": neighbors skipped because they were emailed in the last day,
+    # so the page can say so instead of "Reminders sent" (owner 2026-12-04).
+    sent = {"portal": 0, "no_contact": 0, "recent": 0}
     messages: list[tuple[str, str]] = []
     # A neighbor is emailed at most once a day, however often the button is
     # pressed (SEC-006).
@@ -434,6 +436,7 @@ def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
                     SignoffRequest.objects.filter(pk=signoff.pk).update(sent_at=timezone.now())
                 continue
             if signoff.sent_at and signoff.sent_at > recent:
+                sent["recent"] += 1
                 continue
             link = base + reverse("signoff_detail", args=[signoff.pk])
             for email in emails:
