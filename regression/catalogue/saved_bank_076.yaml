@@ -7,3 +7,8 @@
     - "^unit:payments/tests/test_saved_bank\\.py::test_"
     - "^unit:core/tests/test_url_matrix\\.py::.*\\[(pay_saved_bank|saved_bank_remove)\\]"
     - "^manual:saved bank "
+- feature: "Saved bank, 0.76.0 security review fixes (regression/reviews/saved-bank.md): a second debit for the same charges or amount is refused while one is on its way and the confirm button stops a second press (SB-1); saving waits out the D58 lock and never replaces a bank already saved (SB-2); an unanswered debit is never resent after Remove, an unusable mark or a sale (SB-3); a bank not kept is detached from the customer (SB-4); Stripe refusals that are not the bank keep the bank and tell the board, and the debit's description is fixed for the checkout (SB-5)"
+  since: "0.76.0"
+  docs: docs/claude/finance.md
+  match:
+    - "^unit:payments/tests/test_saved_bank_review\\.py::test_"

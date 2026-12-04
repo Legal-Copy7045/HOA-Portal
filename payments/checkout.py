@@ -391,6 +391,18 @@ def start(
 
         if account is None:
             raise PaymentError("This home has no account yet, so a bank cannot be saved.")
+        # Security review SB-2: saving is a payment-method change (the D58
+        # recovery lock, as Remove and auto-pay), and never replaces a bank
+        # already saved for the account: it is removed first.
+        try:
+            saved_bank._refuse_if_locked(user)
+        except saved_bank.SavedBankError as exc:
+            raise PaymentError(str(exc)) from exc
+        if saved_bank.current(account.pk) is not None:
+            raise PaymentError(
+                "A bank is already saved for this home. Remove it on My account before "
+                "saving another, or pay without saving."
+            )
         customer_id = saved_bank.customer_for(account, cfg.livemode)
     checkout = PendingCheckout.objects.create(
         nonce=secrets.token_hex(32),
@@ -653,6 +665,12 @@ def _from_payment_intent(checkout: PendingCheckout, pi: dict) -> str:
                 saved_bank.debit_failed(
                     checkout, str(error.get("decline_code") or error.get("code") or status)
                 )
+            elif checkout.save_bank:
+                # D-SAVED-BANK: a bank whose first payment failed is never
+                # kept; nor left on the customer at Stripe (review SB-4).
+                from payments import saved_bank
+
+                saved_bank.discard_unkept(checkout, pi)
             from payments.bank_status import email_failed
 
             email_failed(checkout)

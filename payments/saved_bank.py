@@ -235,11 +235,31 @@ def save_from_payment(checkout: PendingCheckout, pi: dict, charge: dict) -> Save
         details = _details(checkout, pi, charge)
     except flow.Mismatch as exc:
         _not_saved(checkout, exc.code)
+        discard_unkept(checkout, pi)
         return None
     except stripe_api.StripeError as exc:
         _not_saved(checkout, exc.code or f"http_{exc.status}")
+        discard_unkept(checkout, pi)
         return None
     return _keep(checkout, details)
+
+
+def discard_unkept(checkout: PendingCheckout, pi: dict) -> None:
+    """Security review SB-4: a bank Stripe attached to the account's customer
+    for a "save" payment that the portal did not keep (no match, an error,
+    or its first payment failed) is detached, so no mandate is left at Stripe
+    that nothing here tracks. Only for this checkout's own customer, and
+    never the account's current saved bank or auto-pay method."""
+    if not checkout.save_bank or not checkout.customer_id or checkout.account_id is None:
+        return
+    pm_id = _id_of(pi.get("payment_method"))
+    if not pm_id.startswith("pm_") or _id_of(pi.get("customer")) != checkout.customer_id:
+        return
+    kept = current(checkout.account_id)
+    if kept is not None and kept.payment_method_id == pm_id:
+        return
+    account_id = checkout.account_id
+    transaction.on_commit(lambda: _detach(pm_id, account_id=account_id))
 
 
 def _keep(checkout: PendingCheckout, details: dict) -> SavedBankEvent | None:
@@ -464,6 +484,24 @@ def start(user, lot, *, charge_ids=None, amount_cents=None, request=None) -> Pen
         event = current(account.pk)
         if not _usable_by(event, user, lot) or event.account_id != account.pk:
             raise SavedBankError("There is no saved bank account you can pay from for this home.")
+        # Security review SB-1: pressing Pay twice (or Back and again) must
+        # not debit the bank twice. A debit from the saved bank for the same
+        # charges (or the same typed amount) still on its way is refused.
+        on_its_way = PendingCheckout.objects.filter(
+            account=account,
+            saved_bank__isnull=False,
+            state__in=[CheckoutState.OPEN, CheckoutState.PROCESSING],
+        )
+        on_its_way = (
+            on_its_way.filter(charge_ids=q.charge_ids)
+            if q.charge_ids
+            else on_its_way.filter(charge_ids=[], base_cents=q.base_cents)
+        )
+        if on_its_way.exists():
+            raise SavedBankError(
+                "A payment from your saved bank for this is already on its way. It shows on "
+                "your account once the bank sends it."
+            )
         checkout = PendingCheckout.objects.create(
             nonce=secrets.token_hex(32),
             lot=lot,
@@ -514,7 +552,9 @@ def intent_params(checkout: PendingCheckout, event: SavedBankEvent) -> dict:
         "off_session": True,
         "confirm": True,
         "metadata": metadata,
-        "description": f"HOA payment, {checkout.lot.label} (saved bank)",
+        # Fixed for the checkout (security review SB-5): a resend with the
+        # same idempotency key must send the same parameters.
+        "description": f"HOA payment #{checkout.pk} (saved bank)",
     }
     if event.mandate_id:
         params["mandate"] = event.mandate_id
@@ -539,6 +579,16 @@ def submit(checkout: PendingCheckout) -> None:
             return  # no answer: sent again on the next poll (same key)
         if exc.object_id and autopay._bind(checkout, exc.object_id):
             _read_back(checkout, fallback=exc.decline_code or exc.code)
+            return
+        if exc.status in (401, 403, 409) or exc.code == "idempotency_error":
+            # Security review SB-5: the key's rights or Stripe's own state,
+            # not the payer's bank. The debit may exist at Stripe: the board
+            # checks; the bank stays saved and the payer is not told it failed.
+            _unreachable(
+                checkout,
+                f"Stripe refused saved-bank payment #{checkout.pk} "
+                f"({exc.code or 'http_' + str(exc.status)}).",
+            )
             return
         _failed(checkout, exc.decline_code or exc.code or f"http_{exc.status}")
         return
@@ -639,26 +689,44 @@ def poll(now=None) -> int:
         if checkout.payment_intent_id:
             _read_back(checkout)
             continue
-        if checkout.created_at >= now - datetime.timedelta(hours=REPOST_HOURS):
+        # Security review SB-3: removed, made unusable or the home sold since:
+        # never sent again. The first send may have reached Stripe, so the
+        # board checks, as after 20 hours.
+        recent = checkout.created_at >= now - datetime.timedelta(hours=REPOST_HOURS)
+        if recent and _still_current(checkout):
             submit(checkout)
             continue
-        flow._alert(
-            flow.AlertKind.MISMATCH,
-            f"unanswered-{checkout.pk}",
-            lot_id=checkout.lot_id,
-            amount=checkout.total_cents,
-            detail=f"Stripe did not answer about saved-bank payment #{checkout.pk}. Check "
-            "the Stripe dashboard for a payment from the account's customer before the payer "
-            "pays again.",
-        )
-        flow._set_state(checkout, CheckoutState.UNREACHABLE)
-        record_event(
-            "payments.unreachable",
-            actor=None,
-            target=checkout,
-            metadata={"lot_id": checkout.lot_id, "checkout_id": checkout.pk},
-        )
+        _unreachable(checkout, f"Stripe did not answer about saved-bank payment #{checkout.pk}.")
     return count
+
+
+def _still_current(checkout: PendingCheckout) -> bool:
+    """The checkout's saved bank is still the account's current one and the
+    account is still open (security review SB-3)."""
+    from community.models import Account
+
+    open_account = Account.objects.filter(pk=checkout.account_id, closed_on__isnull=True).exists()
+    kept = current(checkout.account_id) if checkout.account_id else None
+    return open_account and kept is not None and kept.pk == checkout.saved_bank_id
+
+
+def _unreachable(checkout: PendingCheckout, words: str) -> None:
+    """Not sent again and no longer asked about; the board checks Stripe."""
+    flow._alert(
+        flow.AlertKind.MISMATCH,
+        f"unanswered-{checkout.pk}",
+        lot_id=checkout.lot_id,
+        amount=checkout.total_cents,
+        detail=f"{words} Check the Stripe dashboard for a payment from the account's "
+        "customer before the payer pays again.",
+    )
+    flow._set_state(checkout, CheckoutState.UNREACHABLE)
+    record_event(
+        "payments.unreachable",
+        actor=None,
+        target=checkout,
+        metadata={"lot_id": checkout.lot_id, "checkout_id": checkout.pk},
+    )
 
 
 def check(checkout: PendingCheckout) -> str:

@@ -309,10 +309,14 @@ def test_the_health_check_says_whether_the_test_email_came_back_checked(inbox_on
         assert "came back Not checked" in words
         assert "Your mail provider's check was not found" in words
         assert "Keys and connections" in words
-    # A new test keeps the last result until its own email comes back, so
+    # The daily test keeps the last result until its own email comes back, so
     # mail read meanwhile is judged as before (owner 2026-12-04).
-    inbox_reader.send_connection_test()
+    inbox_reader.send_connection_test(keep_evidence=True)
     assert InboxPollState.get().test_auth == ("checked" if checked else "not_checked")
+    # A check of the connection (run when it is saved, perhaps for another
+    # provider) clears it: evidence never carries over (review IA-1).
+    inbox_reader.send_connection_test()
+    assert InboxPollState.get().test_auth == ""
 
 
 # --- Public suffixes: never trust a whole country's suffix ------------------------------------
@@ -538,3 +542,17 @@ def test_a_checked_coded_reply_through_hostinger_lands_on_its_thread(settings, s
         message = ThreadMessage.objects.get(pk=email.thread_message_id)
     assert email.auth == InboxAuth.CHECKED and email.state == InboxState.ON_THREAD
     assert message.author == w["owner"] and message.added_by_id is None
+
+
+@pytest.mark.django_db
+def test_the_daily_test_keeps_the_evidence_and_a_connection_check_clears_it(inbox_on):
+    # Security review IA-1: the daily job keeps provider_stamps' evidence; the
+    # check that runs when the connection is saved starts again.
+    state = InboxPollState.get()
+    state.test_auth, state.test_auth_detail = "checked", "spf=pass dkim=pass dmarc=pass"
+    state.save()
+    assert inbox_reader.provider_stamps(InboxPollState.get())
+    inbox_reader.daily(now=timezone.now())
+    assert inbox_reader.provider_stamps(InboxPollState.get())
+    inbox_reader.send_connection_test()
+    assert not inbox_reader.provider_stamps(InboxPollState.get())

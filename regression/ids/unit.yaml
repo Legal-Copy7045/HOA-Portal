@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-17013
+# highest issued: UNIT-17023
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -12901,3 +12901,13 @@ UNIT-17010: "payments/tests/test_saved_bank_costs.py::test_a_cheaper_card_takes_
 UNIT-17011: "payments/tests/test_saved_bank_costs.py::test_another_payer_gets_no_saved_bank_card_and_the_bank_is_cheapest"
 UNIT-17012: "payments/tests/test_saved_bank_costs.py::test_another_home_never_sees_the_saved_bank_or_its_cost"
 UNIT-17013: "payments/tests/test_saved_bank_costs.py::test_the_quote_keeps_its_own_options"
+UNIT-17014: "payments/tests/test_saved_bank_review.py::test_pressing_pay_twice_debits_the_bank_once"
+UNIT-17015: "payments/tests/test_saved_bank_review.py::test_the_confirm_step_stops_a_second_press"
+UNIT-17016: "payments/tests/test_saved_bank_review.py::test_saving_needs_no_bank_already_saved_and_waits_out_a_recovery_lock"
+UNIT-17017: "payments/tests/test_saved_bank_review.py::test_an_unanswered_debit_is_not_sent_again_after_remove"
+UNIT-17018: "payments/tests/test_saved_bank_review.py::test_a_bank_not_kept_is_detached_from_the_customer"
+UNIT-17019: "payments/tests/test_saved_bank_review.py::test_a_bank_kept_is_never_detached_by_the_not_kept_path"
+UNIT-17020: "payments/tests/test_saved_bank_review.py::test_a_stripe_refusal_that_is_not_the_bank_keeps_the_bank[failure0]"
+UNIT-17021: "payments/tests/test_saved_bank_review.py::test_a_stripe_refusal_that_is_not_the_bank_keeps_the_bank[failure1]"
+UNIT-17022: "payments/tests/test_saved_bank_review.py::test_the_debit_description_is_fixed_for_the_checkout"
+UNIT-17023: "comms/tests/test_inbox_auth.py::test_the_daily_test_keeps_the_evidence_and_a_connection_check_clears_it"

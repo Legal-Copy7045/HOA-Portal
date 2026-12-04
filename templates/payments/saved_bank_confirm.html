@@ -7,7 +7,7 @@
   {% if test_mode %}{% include "payments/_test_banner.html" %}{% endif %}
   <section class="card" data-testid="saved-bank-confirm">
     {% if unticked %}<div class="alert danger" role="alert">{% icon "alert" %}<div>Check the box to authorize the payment.</div></div>{% endif %}
-    <form method="post" action="{% url 'pay_saved_bank' lot.pk %}">{% csrf_token %}
+    <form method="post" action="{% url 'pay_saved_bank' lot.pk %}" data-busy="Sending…">{% csrf_token %}
       {% for cid in quote.charge_ids %}<input type="hidden" name="charge" value="{{ cid }}">{% endfor %}
       {% if amount %}<input type="hidden" name="amount" value="{{ amount }}">{% endif %}
       <input type="hidden" name="confirm" value="1">
