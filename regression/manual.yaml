@@ -1335,3 +1335,27 @@
   check: "With a newer release available, Install now and Install tonight on the card open the release notes review; after the box is ticked, installing or scheduling returns to Server tasks and the card shows the update requested or scheduled; Cancel tonight's update on the card clears the schedule and stays on Server tasks (0.72.1)."
   steps: "POC VM one release behind; a sysadmin login; schedule tonight's update from the card, then cancel it."
   last: "not done yet"
+- key: arc approval email with the letter attached in a real mailbox
+  check: "An ARC approval's email arrives in a real mailbox (desktop and phone mail apps) with the decision letter attached as a PDF that opens; the email and the letter both show About this approval with the association's name, and the link opens the request page after sign-in at About this approval (D-ARC-ACK)."
+  steps: "POC with fictional data, a tester owner address on the Testers list; approve a test request with the committee member and wait for the worker."
+  last: "not done yet"
+- key: arc approval acknowledgment on a phone
+  check: "On a phone (390 px) the owner's request page shows About this approval in full, the I have read and understand this box and the Acknowledge button are easy to tap, nothing scrolls sideways, and after Acknowledge the card reads Acknowledged by <name> on <date> for the owner and for the board (D-ARC-ACK)."
+  steps: "Demo POC; an owner login and a board login; an approved request of that owner's home."
+  last: "not done yet"
+- key: arc approval wording page on desktop and phone
+  check: "Settings, ARC approval wording (also linked from the Community setup wizard's Architectural review step): the board edits the wording with a citation, How owners see it shows the association's name in place of {association}, Earlier versions lists each version with who saved it, and a later approval's letter uses the new wording while an earlier letter keeps its own (D-ARC-ACK)."
+  steps: "Demo POC; a board login on a desktop window and a phone-size window."
+  last: "not done yet"
+- key: arc approval reminders from the paused job on the test box
+  check: "On the test box the reminder job does not run by itself; run by hand from Server tasks, Paused jobs, it emails the tester owner a reminder with the letter attached once the reminder days have passed, and none after an owner acknowledges (D-ARC-ACK)."
+  steps: "Test box with a tester owner; set the reminder days to 1 in the setup wizard; approve a request, wait a day, run the paused job."
+  last: "not done yet"
+- key: arc approval paper letter for a home without email
+  check: "For a home whose owners have no email, My items shows Mail the approval letter and Approval not acknowledged at once; Send by mail on the decision prints the letter with About this approval and the address in the envelope window, the My items entry goes away and no second letter is ever asked for (D-ARC-ACK)."
+  steps: "Demo POC with a fictional owner without an email address; a board login; Paper mail without a print service."
+  last: "not done yet"
+- key: arc approval not acknowledged board item and stop reminders on a phone
+  check: "After the set number of days (try 1) the board's My items shows Approval not acknowledged: <home> with Stop reminders; on a phone the button is easy to tap, it opens the request at About this approval, Stop reminders asks to confirm and then shows Reminders stopped by <name> on <date>; a board member who owns that home sees neither the item nor the button (D-ARC-ACK)."
+  steps: "Demo POC; set the board-item days to 1; a board login and a board login that owns the home."
+  last: "not done yet"

@@ -309,6 +309,7 @@ PROTECTED = {
     "account_change_decide": ("POST", "change_b"),
     "account_change_deed": ("GET", "owner_change_b"),
     "arc_project_types": ("GET", None),
+    "arc_approval_wording": ("GET", None),
     "committees": ("GET", None),
     "committee_detail": ("GET", "committee_b"),
     "committee_action": ("POST", "committee_b"),
@@ -602,6 +603,9 @@ PROTECTED = {
     "arc_attach": ("POST", "arc_b"),
     "arc_file": ("GET", "arc_b"),
     "arc_letter": ("GET", "arc_b"),
+    # D-ARC-ACK: an owner of the home acknowledges; the board stops reminders.
+    "arc_approval_acknowledge": ("POST", "arc_b"),
+    "arc_approval_stop": ("POST", "arc_b"),
     "arc_affected": ("POST", "arc_b"),
     "violation_detail": ("GET", "violation_b"),
     "violation_action": ("POST", "violation_b"),

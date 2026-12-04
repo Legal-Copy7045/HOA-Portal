@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-476
+# highest issued: MAN-482
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -341,3 +341,9 @@ MAN-473: "township permit section and uploads on a desktop"
 MAN-474: "township permit section and uploads on a phone"
 MAN-475: "reviewer sees permit required or on file and cannot approve fully without it"
 MAN-476: "deemed approval pending a required permit reads correctly in the letter and email"
+MAN-477: "arc approval email with the letter attached in a real mailbox"
+MAN-478: "arc approval acknowledgment on a phone"
+MAN-479: "arc approval wording page on desktop and phone"
+MAN-480: "arc approval reminders from the paused job on the test box"
+MAN-481: "arc approval paper letter for a home without email"
+MAN-482: "arc approval not acknowledged board item and stop reminders on a phone"

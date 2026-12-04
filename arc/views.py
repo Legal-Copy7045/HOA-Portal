@@ -553,6 +553,18 @@ def arc_detail(request, pk):
     ]
     roles = policy.roles_for(user)
     deliberation = services.deliberation(req, user)
+    from arc import approval_notice
+
+    panel.update(approval_notice.page_context(user, req))
+    # 0.75.0 item layout: a card goes in the item-top when it holds the
+    # viewer's next step (acknowledging an approval, stopping reminders the
+    # board was told about; uploading the permit after an approval pending
+    # it, or checking it), otherwise with the details beside the conversation.
+    approval_top = bool(panel.get("can_acknowledge") or panel.get("can_stop_reminders"))
+    permit_top = bool(
+        can_decide_permit
+        or (can_upload_permit and req.state == ArcState.APPROVED_PENDING_PERMIT)
+    )
     return render(
         request,
         "arc/detail.html",
@@ -568,6 +580,7 @@ def arc_detail(request, pk):
             "history": services.ARC.history(req),
             "action_url_name": "arc_action",
             "decisions": req.decisions.all(),
+            "decision_notices": approval_notice.decision_notices(req),
             "decision_delivery": arc_notify.delivery_for(req, user),
             "files": files,
             "revisions": req.revisions.all(),
@@ -594,6 +607,8 @@ def arc_detail(request, pk):
             "permit_kinds": permit_state["names"] or req.type_names,
             "staff_permit_view": staff_permit_view,
             "show_permit_section": show_permit_section,
+            "approval_top": approval_top,
+            "permit_top": permit_top,
             "decision_form": DecisionForm(),
             "positions": Position.choices,
             "can_set_affected": policy.can(user, "arc.intake")
@@ -828,6 +843,84 @@ def arc_letter(request, pk, decision_id):
             private_address=services.letter_shows_mailing_address(request.user, req),
         ),
         f"arc-decision-{req.pk}-{decision.pk}.pdf",
+    )
+
+
+@login_required
+@require_POST
+def arc_approval_acknowledge(request, pk):
+    """D-ARC-ACK: a signed-in owner of the home acknowledges the approval
+    wording (the request comes through their scoped queryset: 404 out of
+    scope; anyone else who can see it is refused)."""
+    from arc import approval_notice
+
+    req = _get(request, pk)
+    try:
+        approval_notice.acknowledge(
+            req,
+            read=request.POST.get("read") == "on",
+            decision_id=request.POST.get("decision_id"),
+            notice_id=request.POST.get("notice_id"),
+            actor=request.user,
+            request=request,
+        )
+    except approval_notice.NoticeError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Thank you: the approval is acknowledged for your home.")
+    return redirect(reverse("arc_detail", args=[req.pk]) + "#approval-notice")
+
+
+@login_required
+@require_POST
+def arc_approval_stop(request, pk):
+    """D-ARC-ACK: the board stops the reminders for an approval nobody
+    acknowledged (audited)."""
+    from arc import approval_notice
+
+    req = _get(request, pk)
+    try:
+        approval_notice.stop_reminders(req, actor=request.user, request=request)
+    except approval_notice.NoticeError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Reminders stopped.")
+    return redirect(reverse("arc_detail", args=[req.pk]) + "#approval-notice")
+
+
+@login_required
+def approval_wording(request):
+    """Board: the "About this approval" wording printed on every approval."""
+    from arc import approval_notice
+
+    policy.require(request.user, "arc.configure")
+    text = approval_notice.current_text()
+    citation = approval_notice.current_citation()
+    if request.method == "POST":
+        text = request.POST.get("text", "")
+        citation = request.POST.get("citation", "")
+        try:
+            approval_notice.save(text=text, citation=citation, actor=request.user, request=request)
+        except approval_notice.NoticeError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(
+                request,
+                "Wording saved. Approvals from now on use it; earlier approvals keep the "
+                "wording they were sent with.",
+            )
+            return redirect("arc_approval_wording")
+    return render(
+        request,
+        "arc/approval_wording.html",
+        {
+            "text": text,
+            "citation": citation,
+            "preview": approval_notice.paragraphs(approval_notice.fill(text)),
+            "history": approval_notice.history(),
+            "max_length": approval_notice.MAX_LENGTH,
+            "default_text": approval_notice.DEFAULT_TEXT,
+        },
     )
 
 

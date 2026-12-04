@@ -122,6 +122,8 @@ NOT_CONTROLS = frozenset(
         "arc.signoff_respond_days",
         "arc.signoff_first_reminder_days",
         "arc.signoff_last_reminder_days",
+        "arc.approval_reminder_days",
+        "arc.approval_unacknowledged_days",
         "payments.credit_card_surcharge_bp",
         "books.close_day",
         "books.reserve_monthly_cents",

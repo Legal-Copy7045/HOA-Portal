@@ -688,6 +688,13 @@ def items_for(user) -> list[Item]:
                     )
                 )
 
+    # D-ARC-ACK (owner 2026-12-04): approvals waiting for the home's
+    # acknowledgment (owner side), and the board's follow-up.
+    if can(user, "arc.submit") or can(user, "arc.configure") or can(user, "mail.print"):
+        from arc import approval_notice
+
+        out.extend(approval_notice.my_items(user))
+
     # Follow-ups due (today or earlier) and owner responses to review.
     if can(user, "violation.manage"):
         from compliance.models import Violation
