@@ -24,7 +24,7 @@ def _street_only_mailing(w):  # noqa: F811
 
 
 def _home_problems(plan, lot):
-    return [p for p in plan.problems if lot.label in p]
+    return [s["reason"] for s in plan.skipped if lot.label in s["reason"]]
 
 
 def test_a_street_only_home_fails_and_says_where_to_add_the_town(w):  # noqa: F811

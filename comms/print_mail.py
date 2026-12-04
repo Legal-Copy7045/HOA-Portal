@@ -200,8 +200,17 @@ class PlannedPiece:
 class Plan:
     pieces: list[PlannedPiece] = field(default_factory=list)
     letters: int = 0
+    # What stops the whole mailing (the return address: every letter needs it).
     problems: list[str] = field(default_factory=list)
+    # Letters the service cannot take (an address it cannot read): the rest
+    # still go (owner 2026-12-04: "if one is wrong, it shouldn't hold up the
+    # rest of the batch"); these are printed from the mailing's page.
+    skipped: list[dict] = field(default_factory=list)  # {"index", "lot", "reason"}
     certified: bool = False
+
+    @property
+    def sendable(self) -> int:
+        return self.letters - len(self.skipped)
 
     @property
     def total_cents(self) -> int:
@@ -291,7 +300,9 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
         )
     for letter in letters:
         if _recipient(letter) is None:
-            out.problems.append(_address_problem(letter))
+            out.skipped.append(
+                {"index": letter["index"], "lot": letter["lot"], "reason": _address_problem(letter)}
+            )
             continue
         pages = papermail.one_letter_pdf(mailing, letter)[1] if render else 1
         for copy, mailing_class in _copies(certified, receipt):
@@ -305,6 +316,37 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
                     cost_cents=price(pages, copy, receipt=receipt),
                 )
             )
+    return out
+
+
+def _refuse_plan(the_plan: Plan) -> None:
+    """Refuse when nothing can go: the return address cannot be read, or no
+    letter's address can."""
+    if the_plan.problems:
+        raise PrintMailError(" ".join(the_plan.problems))
+    if not the_plan.pieces:
+        if the_plan.skipped:
+            raise PrintMailError(" ".join(s["reason"] for s in the_plan.skipped))
+        raise PrintMailError("This mailing has no letters to send.")
+
+
+def skipped_letters(mailing: Mailing) -> list[dict]:
+    """After a send: the mailing's letters the service did not take (no
+    piece for them), each with why it cannot take it now, for printing by
+    hand. [] before a send, or for DocuPost before it accepts."""
+    row = provider_mailing(mailing)
+    if row is None:
+        return []
+    with system_access("service pieces"):
+        sent = set(
+            ProviderPiece.objects.filter(provider_mailing=row).values_list("group", flat=True)
+        )
+    out = []
+    for letter in papermail.letters(mailing):
+        if letter["index"] in sent:
+            continue
+        reason = "" if _recipient(letter) is not None else _address_problem(letter)
+        out.append({"index": letter["index"], "lot": letter["lot"], "reason": reason})
     return out
 
 
@@ -361,6 +403,7 @@ class Result:
     charge_problem: str = ""
     provider: str = POSTGRID
     estimated_delivery: str = ""
+    skipped: list = field(default_factory=list)  # skipped_letters(): print these by hand
 
 
 def _refuse_own(mailing: Mailing, actor, request) -> None:
@@ -395,7 +438,7 @@ def send(
             "mailing."
         )
     if provider() == DOCUPOST:
-        return _send_docupost(
+        result = _send_docupost(
             mailing,
             actor=actor,
             category=category,
@@ -404,8 +447,8 @@ def send(
             quoted_cents=quoted_cents,
             request=request,
         )
-    if provider() == CLICK2MAIL:
-        return _send_click2mail(
+    elif provider() == CLICK2MAIL:
+        result = _send_click2mail(
             mailing,
             actor=actor,
             category=category,
@@ -413,14 +456,17 @@ def send(
             double_sided=double_sided,
             request=request,
         )
-    return _send_postgrid(
-        mailing,
-        actor=actor,
-        category=category,
-        receipt=receipt,
-        double_sided=double_sided,
-        request=request,
-    )
+    else:
+        result = _send_postgrid(
+            mailing,
+            actor=actor,
+            category=category,
+            receipt=receipt,
+            double_sided=double_sided,
+            request=request,
+        )
+    result.skipped = skipped_letters(mailing)
+    return result
 
 
 def _send_postgrid(
@@ -448,10 +494,7 @@ def _send_postgrid(
         raise PrintMailError("Choose the expense line for the service's invoice.")
     sender = sender_address()
     the_plan = plan(mailing, receipt=receipt, render=False)
-    if the_plan.problems:
-        raise PrintMailError(" ".join(the_plan.problems))
-    if not the_plan.pieces:
-        raise PrintMailError("This mailing has no letters to send.")
+    _refuse_plan(the_plan)
     letters = {letter["index"]: letter for letter in papermail.letters(mailing)}
 
     # 1. Every letter to the service; on a failure, cancel what was accepted.
@@ -678,10 +721,7 @@ def _send_click2mail(
         raise PrintMailError("Choose the expense line for the service's invoice.")
     sender = sender_address()
     the_plan = plan(mailing, receipt=receipt, render=False)
-    if the_plan.problems:
-        raise PrintMailError(" ".join(the_plan.problems))
-    if not the_plan.pieces:
-        raise PrintMailError("This mailing has no letters to send.")
+    _refuse_plan(the_plan)
     letters = {letter["index"]: letter for letter in papermail.letters(mailing)}
 
     # 1. Every letter to Click2Mail; on a failure, cancel what was submitted
@@ -880,10 +920,7 @@ def quote(mailing: Mailing, *, receipt: bool = True, double_sided: bool = False)
     """Ask DocuPost what sending ``mailing`` costs (sends nothing). Raises
     PrintMailError in plain words when it cannot be quoted."""
     the_plan = plan(mailing, receipt=receipt, render=True)
-    if the_plan.problems:
-        raise PrintMailError(" ".join(the_plan.problems))
-    if not the_plan.pieces:
-        raise PrintMailError("This mailing has no letters to send.")
+    _refuse_plan(the_plan)
     counts: dict[tuple[int, str], int] = {}
     for piece in the_plan.pieces:
         key = (piece.pages, _extra_service(piece.copy, piece.mailing_class))

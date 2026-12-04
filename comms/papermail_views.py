@@ -340,8 +340,19 @@ def paper_mail_letters(request, pk):
     mailing = _mailing(request, pk)
     first_only = request.GET.get("first") == "1"
     duplex = request.GET.get("duplex") == "1"
+    only = None
+    if request.GET.get("skipped") == "1":
+        # The letters the print-and-mail service did not take (owner 2026-12-04).
+        from comms import print_mail
+
+        only = {x["index"] for x in print_mail.skipped_letters(mailing)}
+        if not only:
+            messages.info(request, "The service took every letter of this mailing.")
+            return redirect("paper_mail_detail", pk=mailing.pk)
     try:
-        data, pages = papermail.letters_pdf(mailing, duplex=duplex, first_only=first_only)
+        data, pages = papermail.letters_pdf(
+            mailing, duplex=duplex, first_only=first_only, only=only
+        )
     except papermail.PaperMailError as exc:
         messages.error(request, str(exc))
         return redirect("paper_mail_detail", pk=mailing.pk)
@@ -349,10 +360,11 @@ def paper_mail_letters(request, pk):
         mailing,
         actor=request.user,
         request=request,
-        fmt="letter_preview" if first_only else "letters",
+        fmt="letter_preview" if first_only else ("letters_skipped" if only else "letters"),
         pages=pages,
     )
-    return pdf_response(data, f"paper-mail-{mailing.pk}-letters.pdf")
+    suffix = "-not-sent" if only else ""
+    return pdf_response(data, f"paper-mail-{mailing.pk}-letters{suffix}.pdf")
 
 
 @login_required
@@ -510,6 +522,8 @@ def _service_context(request, mailing, closing) -> dict | None:
         "sent": sent,
         "settlement": settlement,
         "rows": print_mail.piece_rows(sent) if sent else [],
+        # Letters the service did not take: printed by hand (owner 2026-12-04).
+        "skipped": print_mail.skipped_letters(mailing) if sent else [],
         "provider": which,
         "name": print_mail.provider_name(which),
         "docupost": which == print_mail.DOCUPOST,
@@ -576,6 +590,15 @@ def paper_mail_send(request, pk):
     except print_mail.PrintMailError as exc:
         messages.error(request, str(exc))
         return redirect("paper_mail_detail", pk=mailing.pk)
+    if result.skipped:
+        n = len(result.skipped)
+        messages.warning(
+            request,
+            f"{n} letter{'s' if n != 1 else ''} could not go through the service and "
+            f"{'were' if n != 1 else 'was'} not sent: print {'them' if n != 1 else 'it'} from "
+            "this page (Letters not sent through the service) and mail by hand, or fix the "
+            "address and send again.",
+        )
     if result.provider == print_mail.DOCUPOST:
         text = (
             f"Queued {result.pieces} piece(s) at DocuPost for "

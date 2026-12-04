@@ -282,13 +282,18 @@ def _one_line(text: str) -> str:
     return ", ".join(" ".join(line.split()) for line in (text or "").splitlines() if line.strip())
 
 
-def batch_pdf(mailing: Mailing, *, duplex: bool, first_only: bool = False) -> tuple[bytes, int]:
+def batch_pdf(
+    mailing: Mailing, *, duplex: bool, first_only: bool = False, only=None
+) -> tuple[bytes, int]:
     """(PDF, pages): a cover list, then one statement per letter, each on a
-    new sheet (with ``duplex``, a blank back after an odd page count)."""
+    new sheet (with ``duplex``, a blank back after an odd page count).
+    ``only``: the letter indexes to print."""
     from comms.papermail import _letters
     from ledger.services import paper_statement_paragraphs
 
     letters = _letters(mailing)
+    if only is not None:
+        letters = [x for x in letters if x["index"] in only]
     if first_only:
         letters = letters[:1]
     opening_on = _opening_on(mailing)
