@@ -26,7 +26,7 @@ Start here when picking up the project in a new conversation: what is queued, th
 | 0.71.0 | Released 2026-12-04 (v0.71.0, PR #81) | |
 | 0.71.1 | Waiting for the owner: (1) refuse saving an emailed address already known for the actor's own household onto another owner (inbox review, low); (2) optional publicsuffixlist dependency for the sender check; owner to confirm Hostinger "checked" after the connection test (MAN-375) | |
 | 0.72.0 | Social committee: built from v0.70.0 (session_017GZi7uXrpcyDJwkcZYxJW1, MAN-340..359); next: Opus review, then an integrator merges it onto v0.71.0 | claude/b072-social |
-| 0.73.0 | Owner 2026-12-04: wide request/item pages (two columns), chat-style messages (own right), inbox: no Link to a person when matched, Add to an item picker (Not closed by default, Show closed), multi-select File under any HOA item | claude/b073-inbox-ux (MAN-400..419) |
+| 0.73.0 | Owner 2026-12-04: wide request/item pages (two columns), chat-style messages (own right), inbox: no Link to a person when matched, Add to an item picker (Not closed by default, Show closed), multi-select File under any HOA item; File with board-made tags (defaults: Maintenance, Snow removal, Landscaping and more) | claude/b073-inbox-ux (MAN-400..419) |
 | later | Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe | |
 
 ## Owner decisions not yet built
