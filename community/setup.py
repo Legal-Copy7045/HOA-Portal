@@ -575,6 +575,7 @@ SKIP_NOTES: dict[str, str] = {
     "vendor_reviews": "Residents cannot review vendors; it stays off.",
     "records": "Renewal reminders and document retention use the defaults.",
     "privacy": "Former residents' contact details are kept for the default time.",
+    "inbox": "Board mail stays in the outside mailbox; replies by email are not added to requests.",
     "monitoring": "The sysadmin keeps the default server warnings.",
 }
 

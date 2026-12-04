@@ -659,7 +659,7 @@ def make_new_item(email: InboundEmail, kind: str, actor, *, data: dict, request=
     staff_filed = not may_write_as(email, person)
     if staff_filed and str(data.get("confirmed") or "") != "1":
         raise InboxUIError(
-            "This person is not confirmed as the sender. Tick the box to file it as staff "
+            "This person is not confirmed as the sender. Check the box to file it as staff "
             "(marked as filed by staff, not as their own words), or link and save their "
             "address first."
         )

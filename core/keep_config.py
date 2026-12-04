@@ -290,7 +290,9 @@ CONFIG_DELAYED_KINDS = frozenset(
         "rules.loosen",
     }
 )
-DATA_DELAYED_KINDS = frozenset({"vendor.w9_disposal", "records.disposal", "inbox_save_address"})
+DATA_DELAYED_KINDS = frozenset(
+    {"vendor.w9_disposal", "records.disposal", "inbox_save_address", "inbox_purge"}
+)
 
 # Governing rules that are the books' activity rather than configuration: the
 # monthly assessment is scheduled in the ledger (D149) and every dataset's
