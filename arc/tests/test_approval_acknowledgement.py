@@ -646,7 +646,7 @@ def test_m3_a_bounced_address_gets_no_reminders_and_paper_is_offered(w):
     from comms import bounces
     from comms.models import EmailBounce
 
-    req, decision = _approve(w)
+    req, _decision = _approve(w)
     with system_access("t"):
         EmailBounce.objects.create(
             person=w["owner"].person,
@@ -729,7 +729,7 @@ def test_l5_the_applicant_gets_their_own_copy_and_co_owners_the_homes(w):
 
     co_owner = make_member(lots=[w["lot"]])
     _consent(co_owner)
-    req, decision = _approve(w)
+    _req, decision = _approve(w)
     calls = []
 
     def fake(req_, decision_, *, private_address=False):
@@ -764,7 +764,7 @@ def test_l7_a_letter_that_cannot_be_made_still_sends_the_email_and_alerts(w):
     from unittest import mock
 
     sysadmin = make_member(roles=[Role.SYSADMIN])
-    req, decision = _approve(w)
+    _req, decision = _approve(w)
     mail.outbox.clear()
     with mock.patch("arc.approval_notice.letter_pdf", side_effect=ValueError("bad")):
         assert notify.send_decision_email(decision.pk) == 1
