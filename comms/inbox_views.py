@@ -65,9 +65,14 @@ def _list_context(request, params, *, selected=(), find="", results=None) -> dic
     # waiting mail oldest first with its age, and who is handling it.
     default_sort = "newest" if key == "filed" else "oldest"
     sort = params.get("sort") if params.get("sort") in ("oldest", "newest") else default_sort
-    grouped = params.get("group") != "0"
+    # Filed (which takes all bulk mail) shows each email unless asked; a
+    # grouped list reads at most GROUP_ROWS_MAX rows and says so (review B4).
+    grouped = params.get("group") == "1" if key == "filed" else params.get("group") != "0"
+    capped = False
     if grouped:
-        light = list(rows.values(*inbox_speed.LIGHT)[: inbox_speed.GROUP_ROWS_MAX])
+        light = list(rows.values(*inbox_speed.LIGHT)[: inbox_speed.GROUP_ROWS_MAX + 1])
+        capped = len(light) > inbox_speed.GROUP_ROWS_MAX
+        light = light[: inbox_speed.GROUP_ROWS_MAX]
         groups = inbox_speed.sort_groups(inbox_speed.group(light), sort)
         page = Paginator(groups, inbox_ui.PAGE_SIZE).get_page(params.get("page"))
         found = {e.pk: e for e in rows.filter(pk__in=[g.newest for g in page])}
@@ -138,6 +143,8 @@ def _list_context(request, params, *, selected=(), find="", results=None) -> dic
         "sort": sort,
         "default_sort": default_sort,
         "grouped": grouped,
+        "capped": capped,
+        "group_max": inbox_speed.GROUP_ROWS_MAX,
         "keep": _list_query(params, with_page=False).lstrip("?"),
         "see_claims": see_claims,
         "response_days": days,
@@ -354,6 +361,7 @@ def inbox_email(request, pk):
     see_claims = inbox_speed.may_see_claims(user)
     holder = inbox_speed.current_claim(email) if see_claims else None
     may_snooze = policy.can(user, "inbox.snooze")
+    may_follow_up = policy.can(user, "inbox.follow_up")
     snoozed = inbox_speed.current_snooze(email)
     return render(
         request,
@@ -374,7 +382,8 @@ def inbox_email(request, pk):
             "snoozed": snoozed,
             "snoozed_by": inbox_speed.holder_name(snoozed, user),
             "returned_snooze": inbox_speed.returned_snooze(email, user) if may_snooze else None,
-            "follow_ups": inbox_speed.open_follow_ups(email, user) if may_snooze else [],
+            "may_follow_up": may_follow_up,
+            "follow_ups": inbox_speed.open_follow_ups(email, user) if may_follow_up else [],
             "conversation": inbox_speed.conversation_of(email, user),
             "age": inbox_speed.age(email.imported_at, inbox_speed.response_days())
             if state == "inbox"
@@ -383,7 +392,7 @@ def inbox_email(request, pk):
             "week": timezone.localdate() + datetime.timedelta(days=7),
             "people": people,
             "files": files,
-            "history": inbox_ui.history(email),
+            "history": inbox_ui.history(email, user),
             "may_act": may_act,
             "may_junk": policy.can(user, "inbox.junk") and inbox_ui.may_block(email),
             "deletable": policy.can(user, "inbox.junk") and inbox_ui.is_deletable(email),
@@ -777,7 +786,7 @@ def inbox_unsnooze(request, pk):
 @login_required
 @require_POST
 def inbox_follow_up(request, pk):
-    email = _email_post(request, pk, "inbox.snooze")
+    email = _email_post(request, pk, "inbox.follow_up")
     until = request.POST.get("until", "")
     note = request.POST.get("note", "")
     return _speed(
@@ -791,7 +800,7 @@ def inbox_follow_up(request, pk):
 @login_required
 @require_POST
 def inbox_follow_up_done(request, pk, action_id):
-    email = _email_post(request, pk, "inbox.snooze")
+    email = _email_post(request, pk, "inbox.follow_up")
     reminder = get_object_or_404(
         InboxAction.objects.for_user(request.user),
         pk=action_id,

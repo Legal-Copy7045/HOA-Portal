@@ -960,8 +960,13 @@ def item_url(kind: str, pk) -> str:
 # --- History of one email --------------------------------------------------------------------
 
 
-def history(email: InboundEmail) -> list[dict]:
-    """Who did what with this email, oldest first."""
+PRIVATE_NOTE_KINDS = (InboxActionKind.SNOOZE, InboxActionKind.FOLLOW_UP)
+
+
+def history(email: InboundEmail, viewer=None) -> list[dict]:
+    """Who did what with this email, oldest first. A snooze's or reminder's
+    note shows to its writer only (owner 2026-12-04, review S2); a
+    take-over's note is meant to be read by everyone who sees the email."""
     from core import delayed
 
     with system_access("inbox email history"):
@@ -979,7 +984,9 @@ def history(email: InboundEmail) -> list[dict]:
             "url": item_url(r.subject_kind, r.subject_id),
             # 0.74.0: a snooze or reminder date, and a take-over's note.
             "until": r.until,
-            "note": r.note,
+            "note": r.note
+            if r.kind not in PRIVATE_NOTE_KINDS or (viewer is not None and r.actor_id == viewer.pk)
+            else "",
         }
         for r in rows
     ]
@@ -1139,7 +1146,9 @@ def settings_context(user) -> dict:
 def _rule_item_kinds() -> list[tuple[str, str]]:
     from comms import inbox_filing
 
-    return [(k, spec.label) for k, spec in inbox_filing.KINDS.items()]
+    return [
+        (k, spec.label) for k, spec in inbox_filing.KINDS.items() if k in inbox_filing.THREAD_KINDS
+    ]
 
 
 def save_settings(*, actor, company: str | None = None, months=None, request=None) -> None:

@@ -121,7 +121,7 @@ def mail(
     with system_access("test"):
         email = InboundEmail.objects.create(
             dedupe=f"s{n}",
-            message_id=message_id or f"<s{n}@x>",
+            message_id=message_id or f"s{n}@mail.example",
             in_reply_to=refs,
             sender_address=sender,
             sender_hash=sender_hash or f"sh{n}",
@@ -330,7 +330,7 @@ def test_board_keeps_saved_replies_filled_in_for_the_thread(client, w):
     reply = InboxSavedReply.objects.get()
     assert events("inbox.saved_reply_created").filter(metadata__reply_id=reply.pk).exists()
     url = reverse("request_detail", args=[w["req_a"].pk])
-    html = page(client, w["board"], url + f"?saved_reply={reply.pk}")
+    html = page(client, w["board"], url + f"?saved_reply={reply.pk}&for=request-{w['req_a'].pk}")
     assert 'data-testid="saved-replies"' in html
     name = w["person_a"].display_name
     assert f"Hello {name}, the gate at 1 Alpha Way is fixed." in html
@@ -448,8 +448,12 @@ def test_own_household_email_is_refused_and_audited(client, w):
 
 
 def test_claim_covers_the_waiting_conversation(w):
-    first = mail(sender="pat@else.example", sender_hash="pat", subject="Fence", message_id="<a@x>")
-    reply = mail(sender="pat@else.example", sender_hash="pat", subject="Re: Fence", refs="<a@x>")
+    first = mail(
+        sender="pat@else.example", sender_hash="pat", subject="Fence", message_id="a@mail.example"
+    )
+    reply = mail(
+        sender="pat@else.example", sender_hash="pat", subject="Re: Fence", refs="a@mail.example"
+    )
     unrelated = mail(sender="pat@else.example", sender_hash="pat", subject="Pool")
     inbox_speed.claim(reply, w["board"])
     held = inbox_speed.claims_for([first.pk, reply.pk, unrelated.pk])
@@ -501,8 +505,12 @@ def test_grouping_by_headers_then_subject_and_sender():
 
 
 def test_the_list_shows_one_row_per_conversation_and_files_it_whole(client, w):
-    first = mail(sender="x@else.example", sender_hash="x", subject="Fence", message_id="<q@x>")
-    second = mail(sender="x@else.example", sender_hash="x", subject="Re: Fence", refs="<q@x>")
+    first = mail(
+        sender="x@else.example", sender_hash="x", subject="Fence", message_id="q@mail.example"
+    )
+    second = mail(
+        sender="x@else.example", sender_hash="x", subject="Re: Fence", refs="q@mail.example"
+    )
     html = page(client, w["board"], reverse("inbox") + "?tab=other")
     assert "2 emails" in html
     assert f'value="{second.pk},{first.pk}"' in html
@@ -576,7 +584,7 @@ def test_unsnooze_and_snooze_limits(client, w):
         client.post(reverse("inbox_snooze", args=[email.pk]), {"until": bad})
     assert not actions(email, InboxActionKind.SNOOZE)
     client.post(reverse("inbox_snooze", args=[email.pk]), {"until": _days(2)})
-    client.force_login(w["manager"])
+    client.force_login(w["board2"])  # another board member may bring it back
     client.post(reverse("inbox_unsnooze", args=[email.pk]))
     assert inbox_ui._waiting(w["board"]).filter(pk=email.pk).exists()
     # A filed email is not snoozed.
@@ -675,7 +683,6 @@ def test_list_is_oldest_first_with_ages(client, w):
 
 
 def test_daily_email_counts_and_numbers_only(w, settings):
-    settings.SITE_URL = "https://portal.example"
     mail(subject="Private subject", sender="secret.sender@else.example", imported_days_ago=5)
     claimed = mail(subject="Another private one")
     inbox_speed.claim(claimed, w["board2"])
@@ -689,6 +696,8 @@ def test_daily_email_counts_and_numbers_only(w, settings):
     assert sent == len(outbox.outbox)
     body = next(m for m in outbox.outbox if "jane.board@example.com" in m.to).body
     assert "Waiting: 2" in body and "Email #" in body and "nobody yet" in body
+    base = settings.PORTAL_BASE_URL.rstrip("/")
+    assert base.startswith("http") and f"{base}/board/inbox/" in body  # absolute links
     for private in ("Private subject", "secret.sender", "Hello there", "Another private"):
         assert private not in body
     assert events("inbox.digest_sent").exists()
@@ -760,6 +769,175 @@ def test_an_arc_reviewer_cannot_reach_other_email(client, w):
     client.force_login(w["arc"])
     for name in ("inbox_snooze", "inbox_follow_up", "inbox_unsnooze"):
         response = client.post(reverse(name, args=[other.pk]), {"until": _days(2)})
-        assert response.status_code == 404, name
+        assert response.status_code in (403, 404), name
     with system_access("t"):
         assert not InboxAction.objects.filter(email=other).exists()
+
+
+# --- Review 0.74.0 (owner decisions S1-S3, fixes B1-B7, N1-N2) ----------------------------------
+
+
+def test_a_reply_all_from_another_sender_gets_its_own_row(client, w):
+    """S1 (owner: group only the same sender): a neighbor's Reply all keeps
+    its own row, claim and checkbox; the email page still lists it."""
+    first = mail(sender="pat@owners.example", sender_hash="pat", message_id="m1@mail.example")
+    neighbor = mail(
+        sender="sam@owners.example", sender_hash="sam", subject="Re: Hi", refs="m1@mail.example"
+    )
+    groups = {
+        tuple(sorted(g.ids))
+        for g in inbox_speed.group(inbox_ui.visible_emails(w["board"]).values(*inbox_speed.LIGHT))
+    }
+    assert (first.pk,) in groups and (neighbor.pk,) in groups
+    html = page(client, w["board"], reverse("inbox") + "?tab=other")
+    assert "2 emails" not in html
+    assert f'value="{first.pk}"' in html and f'value="{neighbor.pk}"' in html
+    # Listed as the same conversation on the page, but a claim covers one sender.
+    assert [e.pk for e in inbox_speed.conversation_of(first, w["board"])] == [neighbor.pk]
+    inbox_speed.claim(first, w["board"])
+    assert set(inbox_speed.claims_for([first.pk, neighbor.pk])) == {first.pk}
+
+
+def test_the_earlier_email_of_a_reply_is_found(w):
+    """B2: message ids are stored without brackets, as the parser stores them."""
+    first = mail(sender_hash="x", message_id="root@mail.example", subject="Fence")
+    reply = mail(sender_hash="x", subject="Re: Fence", refs="root@mail.example")
+    assert [e.pk for e in inbox_speed.conversation_of(reply, w["board"])] == [first.pk]
+
+
+def test_snooze_and_reminder_notes_show_to_their_writer_only(client, w):
+    """S2 (owner: only the person who wrote it); a take-over note is shared."""
+    email = mail()
+    inbox_speed.snooze(email, w["board"], _days(3), note="Private snooze words")
+    inbox_speed.follow_up(email, w["board"], _days(2), note="Private reminder words")
+    inbox_speed.claim(email, w["board2"])
+    inbox_speed.claim(email, w["manager"], note="Shared take-over words")
+    mine = page(client, w["board"], reverse("inbox_email", args=[email.pk]))
+    assert "Private snooze words" in mine and "Private reminder words" in mine
+    for who in ("board2", "manager", "auditor"):
+        html = page(client, w[who], reverse("inbox_email", args=[email.pk]))
+        assert "Private snooze words" not in html and "Private reminder words" not in html, who
+        assert "Shared take-over words" in html, who
+        if who != "auditor":
+            assert "Snoozed until" in html
+
+
+def test_arc_reviewers_set_reminders_but_never_snooze(client, w):
+    """S3 (owner: board and manager only)."""
+    topic = InboxTopicAddress.objects.create(local_part="arc", kind=InboxTopicKind.ARC)
+    email = mail(topic=topic, hold=InboxHold.TOPIC)
+    client.force_login(w["arc"])
+    assert (
+        client.post(reverse("inbox_snooze", args=[email.pk]), {"until": _days(2)}).status_code
+        == 403
+    )
+    client.post(reverse("inbox_follow_up", args=[email.pk]), {"until": _days(2)})
+    assert actions(email, InboxActionKind.FOLLOW_UP)
+    html = page(client, w["arc"], reverse("inbox_email", args=[email.pk]))
+    assert 'data-testid="inbox-snooze"' not in html and 'data-testid="inbox-follow-up"' in html
+
+
+def test_the_take_over_email_carries_an_absolute_link(
+    w, settings, django_capture_on_commit_callbacks
+):
+    """B3."""
+    email = mail()
+    inbox_speed.claim(email, w["board"])
+    outbox.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        inbox_speed.claim(email, w["manager"], note="Covering this week")
+    body = next(m for m in outbox.outbox if "jane.board@example.com" in m.to).body
+    assert f"{settings.PORTAL_BASE_URL.rstrip('/')}/board/inbox/{email.pk}/" in body
+
+
+def test_filed_shows_each_email_and_a_capped_grouping_says_so(client, w, monkeypatch):
+    """B4."""
+    a = mail(sender_hash="z", message_id="f1@mail.example", subject="Fence")
+    b = mail(sender_hash="z", subject="Re: Fence", refs="f1@mail.example")
+    tag = InboxTag.objects.first()
+    for e in (a, b):
+        inbox_ui.file_email(e, w["board"], tags=[tag])
+    html = page(client, w["board"], reverse("inbox") + "?tab=filed")
+    assert "2 emails" not in html
+    html = page(client, w["board"], reverse("inbox") + "?tab=filed&group=1")
+    assert "2 emails" in html
+    mail(), mail()
+    monkeypatch.setattr(inbox_speed, "GROUP_ROWS_MAX", 1)
+    html = page(client, w["board"], reverse("inbox") + "?tab=other")
+    assert 'data-testid="inbox-capped"' in html
+
+
+def test_rules_suggest_only_items_with_a_thread(w):
+    """B5."""
+    from operations.models import Vendor
+
+    with system_access("t"):
+        vendor = Vendor.objects.first()
+    if vendor is not None:
+        with pytest.raises(inbox_speed.SpeedError):
+            inbox_speed.create_rule(
+                w["board"], name="V", match="subject", value="pool", item=f"vendor:{vendor.pk}"
+            )
+    with pytest.raises(inbox_speed.SpeedError):
+        inbox_speed.create_rule(
+            w["board"], name="V", match="subject", value="pool", item="vendor:1"
+        )
+
+
+def test_my_items_reads_nothing_with_the_feature_off(w, monkeypatch):
+    """B6."""
+    from core.models import FeatureSetting
+
+    email = mail()
+    inbox_speed.follow_up(email, w["board"], _days(1))
+    monkeypatch.setattr(
+        inbox_speed, "_today", lambda: timezone.localdate() + datetime.timedelta(days=1)
+    )
+    assert inbox_speed.my_items(w["board"])
+    FeatureSetting.objects.filter(key="inbox").update(enabled=False)
+    assert inbox_speed.my_items(w["board"]) == []
+
+
+def test_ending_a_snooze(w, monkeypatch):
+    """B7: the snoozer or a board member while it is snoozed; its setter
+    only once it came back; never on one's own household."""
+    email = mail()
+    inbox_speed.snooze(email, w["manager"], _days(2))
+    inbox_speed.end_snooze(email, w["board"])  # a board member
+    inbox_speed.snooze(email, w["board"], _days(2))
+    with pytest.raises(inbox_speed.SpeedError):
+        inbox_speed.end_snooze(email, w["manager"])  # not the snoozer, not board
+    monkeypatch.setattr(
+        inbox_speed, "_today", lambda: timezone.localdate() + datetime.timedelta(days=2)
+    )
+    with pytest.raises(inbox_speed.SpeedError):
+        inbox_speed.end_snooze(email, w["board2"])  # came back: setter only
+    inbox_speed.end_snooze(email, w["board"])
+    own = mail(sender="pat@owners.example", people=[w["person_a"]])
+    with system_access("t"):
+        InboxAction.objects.create(
+            email=own, kind=InboxActionKind.SNOOZE, actor=w["board"], until=_date_in(5)
+        )
+    with pytest.raises(inbox_speed.SpeedError):
+        inbox_speed.end_snooze(own, w["board_at_a"])
+
+
+def _date_in(n):
+    return timezone.localdate() + datetime.timedelta(days=n)
+
+
+def test_placeholders_are_filled_once():
+    """N1."""
+    assert inbox_speed.fill("{name} at {home}", name="A {home}", home="1 Way", board="") == (
+        "A {home} at 1 Way"
+    )
+
+
+def test_a_saved_reply_fills_only_its_own_threads_box(client, w):
+    """N2."""
+    reply = InboxSavedReply.objects.create(title="T", title_key="t", body="Filled text")
+    url = reverse("request_detail", args=[w["req_a"].pk])
+    other = f"?saved_reply={reply.pk}&for=request-{w['req_b'].pk}"
+    assert "Filled text</textarea>" not in page(client, w["board"], url + other)
+    mine = f"?saved_reply={reply.pk}&for=request-{w['req_a'].pk}"
+    assert "Filled text</textarea>" in page(client, w["board"], url + mine)

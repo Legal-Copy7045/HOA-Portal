@@ -40,7 +40,7 @@
     <div class="field"><label for="rule-value">This</label><input id="rule-value" name="value" maxlength="200" required aria-describedby="rule-value-help"><p class="help" id="rule-value-help">An address (billing@pool.example), a domain (pool.example) or up to 8 words.</p></div>
     <div class="field"><label for="rule-tag">Tag</label><select id="rule-tag" name="tag"><option value="">(none)</option>{% for t in inbox.active_tags %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}</select></div>
     <div class="field"><label class="choice"><input type="checkbox" name="precheck" value="1" checked> Check the tag in advance in File it (otherwise it is only suggested)</label></div>
-    <div class="field"><label for="rule-item">Suggest an item <span class="muted">(optional)</span></label><input id="rule-item" name="item" maxlength="40" aria-describedby="rule-item-help"><p class="help" id="rule-item-help">Its kind and number, like request:12 or vendor:3. Kinds: {% for k, label in inbox.item_kinds %}{{ k }} ({{ label|lower }}){% if not forloop.last %}, {% endif %}{% endfor %}.</p></div>
+    <div class="field"><label for="rule-item">Suggest an item <span class="muted">(optional)</span></label><input id="rule-item" name="item" maxlength="40" aria-describedby="rule-item-help"><p class="help" id="rule-item-help">Its kind and number, like request:12. Kinds: {% for k, label in inbox.item_kinds %}{{ k }} ({{ label|lower }}){% if not forloop.last %}, {% endif %}{% endfor %}.</p></div>
     <div class="form-actions"><button type="submit" class="secondary">Add the rule</button></div></form></div></details>{% endif %}
 
   <h3>Saved replies</h3>

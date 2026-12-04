@@ -185,10 +185,10 @@ LIGHT = ("pk", "message_id", "in_reply_to", "subject", "sender_hash", "imported_
 
 
 def group(rows) -> list[Group]:
-    """Join ``rows`` (dicts or tuples of ``LIGHT``) into conversations: by
-    Message-ID, In-Reply-To and References first; an email without those
-    headers joins one from the same sender with the same subject (Re:/Fwd:
-    removed). Each group lists its emails newest first."""
+    """Join ``rows`` (dicts or tuples of ``LIGHT``) into conversations of one
+    sender each: by Message-ID, In-Reply-To and References first; an email
+    without those headers joins the same sender's mail with the same subject
+    (Re:/Fwd: removed). Each group lists its emails newest first."""
     rows = [r if isinstance(r, dict) else dict(zip(LIGHT, r, strict=True)) for r in rows]
     parent = {r["pk"]: r["pk"] for r in rows}
 
@@ -203,14 +203,18 @@ def group(rows) -> list[Group]:
         if ra != rb:
             parent[max(ra, rb)] = min(ra, rb)
 
-    by_ref: dict[str, int] = {}
+    # Owner 2026-12-04 (review S1): one row holds one sender's emails only, so
+    # a neighbor's Reply all (or a forged References id) never joins another
+    # person's row, claim or bulk File.
+    by_ref: dict[tuple, int] = {}
     by_subject: dict[tuple, list[dict]] = {}
     for r in rows:
         for ref in _ids(r["message_id"]) + _ids(r["in_reply_to"]):
-            if ref in by_ref:
-                union(r["pk"], by_ref[ref])
+            key = (ref, r["sender_hash"])
+            if key in by_ref:
+                union(r["pk"], by_ref[key])
             else:
-                by_ref[ref] = r["pk"]
+                by_ref[key] = r["pk"]
         key = (subject_key(r["subject"]), r["sender_hash"])
         if key[0] and key[1]:
             by_subject.setdefault(key, []).append(r)
@@ -245,9 +249,11 @@ def sort_groups(groups: list[Group], order: str) -> list[Group]:
     return sorted(groups, key=lambda g: (g.newest_at, g.newest), reverse=True)
 
 
-def conversation_of(email: InboundEmail, user) -> list[InboundEmail]:
+def conversation_of(email: InboundEmail, user, *, same_sender: bool = False) -> list[InboundEmail]:
     """The other emails ``user`` may see in ``email``'s conversation (the
-    email itself left out), newest first."""
+    email itself left out), newest first. Others' replies are listed on the
+    email page ("same conversation"); ``same_sender`` keeps the sender's own
+    (what a claim covers)."""
     from comms import inbox_ui
 
     rows = inbox_ui.visible_emails(user)
@@ -255,16 +261,44 @@ def conversation_of(email: InboundEmail, user) -> list[InboundEmail]:
     refs = set(_ids(email.message_id) + _ids(email.in_reply_to))
     q = Q(sender_hash=email.sender_hash, subject__icontains=key) if key else Q(pk__in=[])
     for ref in list(refs)[:20]:
-        q |= Q(message_id__iexact=f"<{ref}>") | Q(in_reply_to__icontains=ref)
+        # Stored as the parser stores them: without angle brackets (review B2).
+        q |= Q(message_id__iexact=ref) | Q(in_reply_to__icontains=ref)
     candidates = list(rows.filter(q).values(*LIGHT)[:200])
     if not any(c["pk"] == email.pk for c in candidates):
-        candidates.append({k: getattr(email, "pk" if k == "pk" else k) for k in LIGHT})
+        candidates.append({k: getattr(email, k) for k in LIGHT})
+    # Linked by headers whoever sent them, for the page; one sender for claims.
+    linked = _linked_ids(email, candidates)
+    if same_sender:
+        mine = {g_id for g in group(candidates) if email.pk in g.ids for g_id in g.ids}
+        linked = [i for i in linked if i in mine]
+    found = {e.pk: e for e in rows.filter(pk__in=linked)}
+    others = sorted(found.values(), key=lambda e: (e.received_at, e.pk), reverse=True)
+    return others
+
+
+def _linked_ids(email, candidates) -> list[int]:
+    """Ids of ``candidates`` joined to ``email`` through header ids (any
+    sender) or, for mail without headers, the same sender and subject."""
+    parent = {c["pk"]: c["pk"] for c in candidates}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    by_ref: dict[str, int] = {}
+    for c in candidates:
+        for ref in _ids(c["message_id"]) + _ids(c["in_reply_to"]):
+            if ref in by_ref:
+                parent[find(c["pk"])] = find(by_ref[ref])
+            else:
+                by_ref[ref] = c["pk"]
     for g in group(candidates):
-        if email.pk in g.ids:
-            others = [i for i in g.ids if i != email.pk]
-            found = {e.pk: e for e in rows.filter(pk__in=others)}
-            return [found[i] for i in others if i in found]
-    return []
+        for other in g.ids[1:]:
+            parent[find(other)] = find(g.ids[0])
+    root = find(email.pk)
+    return [c["pk"] for c in candidates if c["pk"] != email.pk and find(c["pk"]) == root]
 
 
 # --- 4. Claims --------------------------------------------------------------------------------
@@ -330,7 +364,11 @@ def claim_annotation(queryset):
 def _waiting_in_conversation(email: InboundEmail, actor) -> list[InboundEmail]:
     from comms.inbox import current_state
 
-    return [e for e in conversation_of(email, actor) if current_state(e) == InboxState.INBOX]
+    return [
+        e
+        for e in conversation_of(email, actor, same_sender=True)
+        if current_state(e) == InboxState.INBOX
+    ]
 
 
 def claim(email: InboundEmail, actor, *, note: str = "", request=None) -> list[InboxAction]:
@@ -395,7 +433,7 @@ def _tell_taken_over(email: InboundEmail, actor, user_ids: set[int]) -> None:
         .objects.filter(pk__in=user_ids, is_active=True)
         .values_list("email", flat=True)
     )
-    link = reverse("inbox_email", args=[email.pk])
+    link = _absolute(reverse("inbox_email", args=[email.pk]))
     send_now(
         emails,
         subject="Someone took over an Inbox email you were handling",
@@ -406,6 +444,13 @@ def _tell_taken_over(email: InboundEmail, actor, user_ids: set[int]) -> None:
         board=True,
         area="Inbox",
     )
+
+
+def _absolute(path: str) -> str:
+    """A link an email can carry: the portal's own address first (review B1)."""
+    from django.conf import settings
+
+    return getattr(settings, "PORTAL_BASE_URL", "").rstrip("/") + path
 
 
 def release(email: InboundEmail, actor, *, request=None) -> list[InboxAction]:
@@ -571,9 +616,11 @@ def snooze(email: InboundEmail, actor, until, *, note: str = "", request=None) -
 
 
 def end_snooze(email: InboundEmail, actor, *, request=None) -> InboxAction:
-    """Back now (anyone who may snooze), or "Done" on the My items reminder
-    of a snooze that already came back (its setter)."""
+    """Back now (the snoozer or a board member), or "Done" on the My items
+    reminder of a snooze that already came back (its setter only); never on
+    the actor's own household (review B7)."""
     policy.require(actor, "inbox.snooze")
+    _refuse_own(actor, email, "snooze_end", request)
     with system_access("inbox snooze"):
         newest = (
             InboxAction.objects.filter(email=email, kind__in=SNOOZE_KINDS)
@@ -582,6 +629,10 @@ def end_snooze(email: InboundEmail, actor, *, request=None) -> InboxAction:
         )
     if newest is None or newest.kind != InboxActionKind.SNOOZE:
         raise SpeedError("That email isn't snoozed.")
+    mine = newest.actor_id == actor.pk
+    came_back = newest.until is not None and newest.until <= _today()
+    if not mine and (came_back or not policy.roles_for(actor).has(policy.BOARD)):
+        raise SpeedError("Only the person who snoozed it, or a board member, can end the snooze.")
     with transaction.atomic():
         action = InboxAction.objects.create(
             email=email, kind=InboxActionKind.SNOOZE_END, actor=actor, answers=newest
@@ -598,7 +649,7 @@ def end_snooze(email: InboundEmail, actor, *, request=None) -> InboxAction:
 def follow_up(email: InboundEmail, actor, until, *, note: str = "", request=None) -> InboxAction:
     """A reminder in ``actor``'s My items on ``until`` (the email stays where
     it is). Any email they can see, junk deletes excepted."""
-    policy.require(actor, "inbox.snooze")
+    policy.require(actor, "inbox.follow_up")
     _not_junk(email)
     _refuse_own(actor, email, "follow_up", request)
     day = _future(until)
@@ -632,7 +683,7 @@ def open_follow_ups(email: InboundEmail, user) -> list[InboxAction]:
 
 
 def follow_up_done(reminder: InboxAction, actor, *, request=None) -> InboxAction:
-    policy.require(actor, "inbox.snooze")
+    policy.require(actor, "inbox.follow_up")
     if reminder.kind != InboxActionKind.FOLLOW_UP or reminder.actor_id != actor.pk:
         raise SpeedError("That isn't one of your reminders.")
     with system_access("inbox follow-ups"):
@@ -664,11 +715,11 @@ def my_items(user, today=None) -> list:
     from django.urls import reverse
 
     from comms import inbox_ui
-    from comms.inbox import in_state
+    from comms.inbox import feature_on, in_state
     from core.my_items import Item
 
-    if not policy.can(user, "inbox.view"):
-        return []
+    if not policy.can(user, "inbox.view") or not feature_on():
+        return []  # nothing of the Inbox shows with the feature off (review B6)
     today = today or _today()
     visible = inbox_ui.visible_emails(user)
     out = []
@@ -797,9 +848,14 @@ def create_rule(
     if (item or "").strip():
         try:
             kind, pk = inbox_filing.parse_choice(item.strip())
+            if kind not in inbox_filing.THREAD_KINDS:
+                raise inbox_filing.FilingError("not a thread kind")  # never suggested (B5)
             inbox_filing.item_for(kind, pk, actor)
         except (Http404, inbox_filing.FilingError) as exc:  # a bad value, or out of scope
-            raise SpeedError("That item was not found: use its kind and number.") from exc
+            raise SpeedError(
+                "That item was not found: use request, arc, violation or work_order and its "
+                "number, like request:12."
+            ) from exc
     if tag is None and not kind:
         raise SpeedError("A rule suggests a tag, an item or both.")
     if InboxFilingRule.objects.filter(active=True).count() >= RULES_MAX:
@@ -997,10 +1053,9 @@ def set_reply_active(reply: InboxSavedReply, *, active: bool, actor, request=Non
 def fill(body: str, *, name: str, home: str, board: str) -> str:
     """The saved reply with its placeholders filled (plain replacement: no
     other brace or format code is read)."""
-    out = body
-    for token, value in (("{name}", name), ("{home}", home), ("{board}", board)):
-        out = out.replace(token, value or "")
-    return out
+    values = {"name": name or "", "home": home or "", "board": board or ""}
+    # One pass, so a name containing "{home}" is not filled again (review N1).
+    return re.sub(r"\{(name|home|board)\}", lambda m: values[m.group(1)], body)
 
 
 def thread_person_home(kind: str, obj) -> tuple[str, str]:
@@ -1101,7 +1156,6 @@ def digest_body(user, today=None) -> str | None:
     due = list(my_items(user, today))
     if not total and not due:
         return None
-    base = getattr(settings, "SITE_URL", "").rstrip("/")
     days = response_days()
     rows = list(waiting.order_by("imported_at", "id").values("pk", "imported_at", "topic_id")[:500])
     ages = [age(r["imported_at"], days, today) for r in rows]
@@ -1131,9 +1185,9 @@ def digest_body(user, today=None) -> str | None:
         for r, a in zip(oldest, ages, strict=False):
             who = holder_name(held.get(r["pk"]), user) if r["pk"] in held else "nobody yet"
             handled = f", handled by {who}" if may_see_claims(user) else ""
-            link = base + reverse("inbox_email", args=[r["pk"]])
+            link = _absolute(reverse("inbox_email", args=[r["pk"]]))
             lines.append(f"- Email #{r['pk']}: {a.text}{handled}\n  {link}")
-    lines.append(f"\nOpen the Inbox: {base}{reverse('inbox')}")
+    lines.append(f"\nOpen the Inbox: {_absolute(reverse('inbox'))}")
     lines.append(
         "You get this once a day as a board member. Turn it off for your own login on the "
         "Inbox page (Daily Inbox email)."

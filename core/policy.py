@@ -618,7 +618,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # The daily Inbox email: board members (each turns it off for their own
     # login). Filing rules and saved replies are kept with inbox.configure.
     "inbox.claim": frozenset({BOARD, MANAGER}),
-    "inbox.snooze": frozenset({BOARD, MANAGER, ARC_REVIEWER}),
+    # Owner 2026-12-04 (review S3): snoozing hides mail from everyone's
+    # waiting list, so board and manager only; reminders for oneself also
+    # for ARC reviewers.
+    "inbox.snooze": frozenset({BOARD, MANAGER}),
+    "inbox.follow_up": frozenset({BOARD, MANAGER, ARC_REVIEWER}),
     "inbox.saved_reply_use": frozenset({BOARD, MANAGER, ARC_REVIEWER}),
     "inbox.digest": frozenset({BOARD}),
     # --- Community vendor reviews (D140, optional feature "vendor_reviews") ---

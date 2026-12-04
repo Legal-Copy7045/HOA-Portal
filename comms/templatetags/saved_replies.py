@@ -21,4 +21,8 @@ def saved_reply_box(context, kind, obj):
     user = context.get("user")
     if request is None or user is None or not getattr(user, "is_authenticated", False):
         return {}
-    return inbox_speed.saved_reply_box(kind, obj, user, request.GET.get("saved_reply"), request)
+    # The chosen reply fills only its own thread's box (review N2).
+    chosen = request.GET.get("saved_reply")
+    if request.GET.get("for") != f"{kind}-{obj.pk}":
+        chosen = None
+    return inbox_speed.saved_reply_box(kind, obj, user, chosen, request)
