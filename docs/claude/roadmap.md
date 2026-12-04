@@ -32,6 +32,8 @@ Start here when picking up the project in a new conversation: what is queued, th
 
 ### Owner 2026-12-04: association inbox first connection (0.71.0 part H)
 - Approved trade-off after explanation: the first connection of the Association inbox needs no board approval and no 24 h notice: one sysadmin, fresh passkey/authenticator check, live once the connection test passes, board emailed at once (like Stripe's first keys, D135). Every later change of the inbox login or reply address keeps the email-key rule (D111). Risk accepted: whoever connects the mailbox decides where owners' replies go.
+- Same part H: the Reply address field refuses a "+" (the portal adds +code itself).
+- Owner 2026-12-04 (narrow exception to D163, approved): on a test system the inbox connection test's own emails (fixed text, current test token, sent only by the connection test, one recipient: the reply address +code or an active topic address at the configured domain) go out unredirected so the test can pass; every other email stays testers-only.
 
 ### Owner 2026-12-04: send PDFs + ARC paper sign-off (0.71.0; the ARC part after the inbox)
 - Send by email / Send by mail on owner-addressed PDFs (statement, violation notice, collection reprint, ARC decision letter, resale certificate, payment-plan agreement, invitation letters, ARC sign-off form). Show the person's chosen way ("X's chosen way is email") but allow both. Mail asks: First-Class / Certified + First-Class / Certified with return receipt + First-Class; via chosen service, else Paper mail. Download stays (PDF icon button where tight).
