@@ -326,18 +326,7 @@ def _check_notes(notes: str) -> str:
     return notes
 
 
-def draft(
-    letter: PresidentsLetter,
-    *,
-    tone: str,
-    length_words: int,
-    notes: str,
-    use_ai: bool = True,
-    actor,
-    request=None,
-) -> dict:
-    """Write a new draft from the approved facts sheet. Returns
-    {"source", "fallback" (why the template was used, or ""), "unverified"}."""
+def _check_draft(letter, *, tone: str, length_words: int, notes: str, actor) -> str:
     require(actor, "letter.manage")
     _refuse_locked(letter)
     if letter.state != LetterState.DRAFTING or letter.facts_approved_at is None:
@@ -350,6 +339,61 @@ def draft(
     problems = privacy_problems(letter.facts)
     if problems:
         raise LetterError(f"The facts sheet holds {problems[0]}: take it out first.")
+    return notes
+
+
+DRAFT_RUN = "governance.letter_draft"
+
+
+def queue_draft(
+    letter: PresidentsLetter,
+    *,
+    tone: str,
+    length_words: int,
+    notes: str,
+    actor,
+    token: str,
+    page: str = "",
+):
+    """Ask the worker to write the draft with Gemini (owner 2026-12-04: up
+    to 90 seconds never runs inside the page). Same checks as ``draft``,
+    first; one draft at a time per letter; the form's token makes a double
+    press or reload find the same run. ``notes`` holds no owner data
+    (``_check_notes``). ``(run, created)``."""
+    from core import background
+
+    notes = _check_draft(letter, tone=tone, length_words=length_words, notes=notes, actor=actor)
+    running = background.active(DRAFT_RUN, f"{letter.pk}:")
+    if running is not None:
+        return running, False
+    return background.start(
+        DRAFT_RUN,
+        actor=actor,
+        key=f"{letter.pk}:{token}",
+        params={"letter_id": letter.pk, "tone": tone, "length_words": length_words, "notes": notes},
+        page=page,
+    )
+
+
+def draft_run(letter: PresidentsLetter):
+    from core import background
+
+    return background.latest(DRAFT_RUN, f"{letter.pk}:")
+
+
+def draft(
+    letter: PresidentsLetter,
+    *,
+    tone: str,
+    length_words: int,
+    notes: str,
+    use_ai: bool = True,
+    actor,
+    request=None,
+) -> dict:
+    """Write a new draft from the approved facts sheet. Returns
+    {"source", "fallback" (why the template was used, or ""), "unverified"}."""
+    notes = _check_draft(letter, tone=tone, length_words=length_words, notes=notes, actor=actor)
     fallback = ""
     source = DraftSource.TEMPLATE
     text = ""
