@@ -199,7 +199,7 @@ _RESET = {
         EmailDelivery EmailProviderState ProviderMailing ProviderPiece ProviderPieceEvent
         ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
-        InboxAction InboxPollState
+        InboxAction InboxPollState BringItem
     """,
     "operations": """
         BoardTask Vendor WorkOrder Contract Invoice InvoiceApproval
@@ -231,6 +231,7 @@ _RESET = {
         AgendaComment AgendaReply AgendaReplyAgreement GovernanceTopicCycle PresidentsLetter
         PresidentsLetterApproval PublishedLetter PublishedLetterDelivery
         LiveMeeting MeetingCheckIn LiveBallot PhoneVoteAnswer PhoneVoteDisputeResolution
+        CommitteeSenderProposal CommitteeConversation
     """,
     "arc": """
         ArcRequest ArcRequestRevision ReviewerVote Decision DecisionVote ArcProjectType

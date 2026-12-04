@@ -357,6 +357,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "join_url": CLEAR,
         "description": TEXT,
         "audience": K,
+        "category": K,
     },
     "comms.ThreadMessage": {"subject_kind": K, "body": TEXT},
     "comms.FaqEntry": {"question": K, "answer": K, "category": K},
@@ -365,6 +366,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "comms.EventRsvp": {"answer": K},
     "comms.VolunteerSlot": {"title": K},
     "comms.VolunteerSignup": {},
+    # Bring lists (0.72.0): what someone brings and their note are their words.
+    "comms.BringItem": {"item": TEXT, "note": TEXT},
     "comms.PaperMailSettings": {"window": K, "mailer_id": K, "barcode_id": K, "service_type": K},
     "comms.Mailing": {
         "kind": K,
@@ -643,7 +646,14 @@ FIELDS: dict[str, dict[str, str]] = {
         "rules_citation": K,
     },
     "governance.VoteOption": {"label": K},
-    "governance.Committee": {"name": K, "purpose": K, "citation": K},
+    "governance.Committee": {
+        "name": K,
+        "purpose": K,
+        "citation": K,
+        "kind": K,
+        "sender_name": K,  # a committee's name on its emails (0.72.0), like its name
+    },
+    "governance.CommitteeSenderProposal": {"name": K},
     "governance.CommitteeMembership": {"role": K},
     "governance.CommitteeTopic": {"title": TEXT},
     "governance.Election": {

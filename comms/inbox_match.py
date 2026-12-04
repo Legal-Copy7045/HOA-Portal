@@ -54,8 +54,10 @@ CLOSED_STATES = frozenset(
     }
 )
 # Thread kinds an emailed reply may land on (spec: requests, ARC requests,
-# notices and work orders; committee discussions stay in the portal).
-EMAIL_KINDS = frozenset({"request", "arc", "violation", "work_order"})
+# notices and work orders; committee discussions stay in the portal). 0.72.0:
+# replies to a committee's emails land on that person's conversation with the
+# committee (``committee_mail``), never on a board thread.
+EMAIL_KINDS = frozenset({"request", "arc", "violation", "work_order", "committee_mail"})
 
 
 @dataclass

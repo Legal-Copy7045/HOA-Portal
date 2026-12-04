@@ -176,7 +176,7 @@ def _overlapping(area_id, starts_at, ends_at, states, exclude_pk=None):
         return qs.exists()
 
 
-def _check_rules(rules, lot_id, starts_at, ends_at, now) -> None:
+def _check_rules(rules, lot_id, starts_at, ends_at, now, *, for_committee: bool = False) -> None:
     if ends_at <= starts_at:
         raise ReservationError("The end must be after the start.")
     if starts_at <= now:
@@ -188,12 +188,15 @@ def _check_rules(rules, lot_id, starts_at, ends_at, now) -> None:
         latest = timezone.localdate(now) + datetime.timedelta(days=rules.advance_days)
         if timezone.localdate(starts_at) > latest:
             raise ReservationError(f"Bookings open {rules.advance_days} days ahead.")
-    if rules.monthly_limit_per_lot:
+    # Owner 2026-12-04 (0.72.0): a committee's booking for its event is not
+    # the home's: it neither counts against nor is held to the home's limit.
+    if rules.monthly_limit_per_lot and not for_committee:
         local = timezone.localtime(starts_at)
         with system_access("reservations: monthly limit"):
             used = Reservation.objects.filter(
                 area_id=rules.area_id,
                 lot_id=lot_id,
+                committee__isnull=True,
                 state__in=OPEN_RESERVATION_STATES,
                 starts_at__year=local.year,
                 starts_at__month=local.month,
@@ -218,12 +221,31 @@ def _confirmed_insert(fn):
 
 
 def request_reservation(
-    *, area: CommonArea, lot_id: int, starts_at, ends_at, purpose: str = "", actor, request=None
+    *,
+    area: CommonArea,
+    lot_id: int,
+    starts_at,
+    ends_at,
+    purpose: str = "",
+    committee=None,
+    actor,
+    request=None,
 ) -> Reservation:
+    """``committee``: booked by one of its active members for its event
+    (0.72.0); the member's home is recorded as the contact, and the booking
+    does not count against that home's monthly limit. Approval, fees and
+    deposits follow the area's rules as for any booking."""
     require(actor, "reservation.request")
     from community.services import _refuse_read_only
 
     _refuse_read_only(actor)
+    if committee is not None and (
+        actor is SYSTEM
+        or not committee.active
+        or not committee.is_social
+        or committee.pk not in policy.roles_for(actor).committee_ids
+    ):
+        raise ReservationError("You can book only for a social committee you are a member of.")
     purpose = " ".join((purpose or "").split())[:200]
     with transaction.atomic():
         rules = (
@@ -236,7 +258,9 @@ def request_reservation(
             raise ReservationError("This area cannot be booked.")
         if lot_id not in bookable_lot_ids(actor, rules):
             raise ReservationError("You cannot book this area for that home.")
-        _check_rules(rules, lot_id, starts_at, ends_at, timezone.now())
+        _check_rules(
+            rules, lot_id, starts_at, ends_at, timezone.now(), for_committee=committee is not None
+        )
         if _overlapping(area.pk, starts_at, ends_at, [ReservationState.CONFIRMED]):
             raise ReservationError("That time is already booked. Choose another time.")
         state = ReservationState.PENDING if rules.needs_approval else ReservationState.CONFIRMED
@@ -251,6 +275,7 @@ def request_reservation(
                 purpose=purpose,
                 state=state,
                 decided_at=None if rules.needs_approval else timezone.now(),
+                committee=committee,
             )
 
         res = _confirmed_insert(create)
@@ -259,7 +284,12 @@ def request_reservation(
             actor=actor,
             request=request,
             target=res,
-            metadata={"area_id": area.pk, "lot_id": lot_id, "state": state},
+            metadata={
+                "area_id": area.pk,
+                "lot_id": lot_id,
+                "state": state,
+                "committee_id": committee.pk if committee is not None else None,
+            },
         )
         _email(res, "received" if state == ReservationState.PENDING else "confirmed")
     return res
@@ -399,7 +429,7 @@ def schedule(user, *, days: int = 60, start=None) -> list[dict]:
             Reservation.objects.filter(
                 state__in=OPEN_RESERVATION_STATES, ends_at__gt=start, starts_at__lt=end
             )
-            .select_related("area", "lot", "requested_by__person")
+            .select_related("area", "lot", "requested_by__person", "committee")
             .order_by("starts_at")
         )
     out = []
@@ -416,9 +446,15 @@ def schedule(user, *, days: int = 60, start=None) -> list[dict]:
             "pk": r.pk if (staff or mine) else None,
             "label": "Your booking" if mine else "Booked",
         }
+        if r.committee_id:
+            # A committee's booking is the committee's, not a home's (0.72.0):
+            # its name is shown to everyone, never the member's home.
+            row["label"] = f"Booked for the {r.committee.name} committee"
         if staff:
             person = getattr(r.requested_by, "person", None)
             row["label"] = r.lot.label + (f" · {person.display_name}" if person is not None else "")
+            if r.committee_id:
+                row["label"] += f" · for the {r.committee.name} committee"
             row["purpose"] = r.purpose
         out.append(row)
     return out

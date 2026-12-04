@@ -1,0 +1,29 @@
+# The social committee (0.72.0, owner's decisions 2026-12-04).
+# `match` runs over "<stage>:<check>". Manual checks MAN-340 to MAN-359 are issued at integration.
+- feature: "A social committee's members create, change and cancel their own Social events, set RSVP limits, guests and volunteer slots and see who answered, without board sign-off; other committees' members, non-members, a general committee and former owners cannot"
+  since: "0.72.0"
+  match: ["^unit:governance/tests/test_social_committee.py::test_(members_create_change_and_cancel|non_members_and_other_committees_cannot|a_general_committee_does_not|a_former_owner_on_the_committee|members_set_limits_guests|event_pages_for_members_and_others|new_event_form_through_the_page)"]
+- feature: "A social committee publishes its own event announcements without board sign-off; emailed under the committee's sender name from the association's unchanged address"
+  since: "0.72.0"
+  match: ["^unit:governance/tests/test_social_committee.py::test_(members_announce_their_events|committee_email_uses_its_sender_name)"]
+- feature: "Bring list per Social event: owners sign themselves up; a member of the committee running the event adds a line for a current owner, shown as added by them; the person named changes or removes their own line, committee members any line; a committee member's change to someone's line shows as changed by them, never as the person's own; nobody else posts in another's name; lengths limited, hostile input escaped, closed after start or cancel; audited with ids only"
+  since: "0.72.0"
+  match: ["^unit:governance/tests/test_social_committee.py::test_(owners_sign_themselves_up|a_member_adds_a_line_for_someone|the_person_named_changes|nobody_else_posts_in_anothers_name|a_member_can_only_name_a_current_owner|bring_list_lengths_and_closing|hostile_input_is_escaped|a_former_owner_cannot_sign_up|bring_pages_refuse_other_peoples_lines|a_member_cannot_add_lines_to_another_committees_event|a_committee_change_to_someones_own_line)"]
+- feature: "Committee bookings of common areas for events never count against the member's home's monthly limit and show as booked for the committee; only members of a social committee book for it"
+  since: "0.72.0"
+  match: ["^unit:governance/tests/test_social_committee.py::test_(committee_bookings_do_not_count|only_members_book_for_their_committee|only_a_social_committee_books_outside)"]
+- feature: "A committee has no spending approval: no money permission for committee members, the rule stated on the committee page, event form, event page and spending page; the spending view shows the budget line's totals only, to the committee and the board side"
+  since: "0.72.0"
+  match: ["^unit:governance/tests/test_social_committee.py::test_(a_committee_has_no_spending_approval|a_committee_member_holds_no_money_power|the_spending_rule_is_stated|spending_view_shows_the_budget_line)"]
+- feature: "Committee sender name: set by the board (the committee proposes, never decided by the proposer); 3 to 60 plain characters; Latin letters only (accents allowed); never Board or Manager in any case or with look-alike characters; never the association's or the board's own name; audited without the name"
+  since: "0.72.0"
+  match: ["^unit:governance/tests/test_social_committee.py::test_(allowed_sender_names|sender_names_with_board_or_manager|sender_name_must_differ|sender_name_shape|look_alike_letters_outside_the_folding_table|accented_latin_sender_names|only_the_board_sets_it|the_committee_proposes_and_the_board_decides|a_board_member_never_decides_their_own|settings_page_for_the_board)"]
+- feature: "Replies to a committee's emails land on that person's conversation with the committee, never a board thread; the person and the committee's members see it, the manager reads only, others get 404; the page and the email say who reads it and promise replies to the committee only when the inbox delivers them"
+  since: "0.72.0"
+  match: ["^unit:governance/tests/test_social_committee.py::test_(the_person_and_the_committee_share|a_reply_to_a_committee_email_lands|the_conversation_page_says_who_else|the_email_promises_replies|with_the_inbox_the_email_says)"]
+- feature: "Committee settings in the Community setup wizard (step order, skip note); owner help for events and the bring list; phone layout of the event and bring-list pages"
+  since: "0.72.0"
+  match: ["^unit:governance/tests/test_social_committee.py::test_(the_setup_wizard_shows|owner_help_explains_events|phone_layout_for_event)", "^unit:community/tests/test_setup_wizard_order.py"]
+- feature: "Every new social committee page refuses another owner's or committee's data (404/403) and sends anonymous visitors to sign in"
+  since: "0.72.0"
+  match: ["^unit:core/tests/test_url_matrix.py::test_(owner_a_cannot_reach_owner_b_data|anonymous_visitors_are_sent_to_sign_in)\\[(committee_settings_save|committee_sender_propose|committee_sender_decide|committee_spending|committee_inbox|committee_conversation|committee_conversation_start|social_event_new|social_event_edit|social_event_cancel|social_event_announce|event_bring_add|event_bring_action)\\]"]

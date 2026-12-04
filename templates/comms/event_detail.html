@@ -11,6 +11,15 @@
 
   {% if e.cancelled %}<div class="alert danger" role="alert">{% icon "alert" %}<span>This event was canceled.</span></div>{% endif %}
 
+  {% if social %}
+  {# A Social event a committee runs (0.72.0). #}
+  <div class="social-head" data-testid="social-host"><span class="badge tone-info">Social</span> <span class="small">Run by the {{ social.committee.name }} committee</span>
+    {% if social.may_message %}<form method="post" action="{% url 'committee_conversation_start' social.committee.pk %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small" data-testid="message-committee">{% icon "mail" %} Message the committee</button></form>{% endif %}</div>
+  {% if social.runs and not e.cancelled %}
+  <div class="actions social-actions" data-testid="social-actions"><a class="btn secondary small" href="{% url 'social_event_edit' e.pk %}">{% icon "pencil" %} Change or cancel</a><a class="btn secondary small" href="{% url 'social_event_announce' e.pk %}">{% icon "megaphone" %} Announce</a><a class="btn secondary small" href="{% url 'committee_detail' social.committee.pk %}">Committee page</a></div>
+  {% endif %}
+  {% endif %}
+
   {% if e.description %}<section class="card"><div class="prose">{{ e.description|linebreaks }}</div></section>{% endif %}
 
   {% if e.rsvp_enabled %}
@@ -37,7 +46,7 @@
     {% if names_ok %}
       {# Names are the board's (event.rsvp_names): the Board cue on this part (WT-013). #}
       <div class="board-panel" id="rsvp-names">
-      <h3>{% include "partials/board_cue.html" %} Who answered</h3>
+      <h3>{% if user|can:"event.rsvp_names" %}{% include "partials/board_cue.html" %} {% endif %}Who answered</h3>
       {% if names %}<ul class="list">{% for r in names %}<li><div class="grow"><div class="title">{{ r.person.display_name }}</div><div class="small muted">{{ r.updated_at|short_date }}</div></div>{% status r.answer r.get_answer_display %}{% if r.guests %} <span class="small">+{{ r.guests }} guest{{ r.guests|pluralize }}</span>{% endif %}</li>{% endfor %}</ul>
       {% else %}<p class="small muted">No answers yet.</p>{% endif %}
       <p class="small"><a href="{% url 'event_rsvp_export' e.pk %}">Download RSVPs and volunteers (CSV)</a></p>
@@ -63,15 +72,42 @@
   </section>
   {% endif %}
 
+  {% if social %}
+  <section class="card bring-list" id="bring" data-testid="bring-list">
+    <div class="card-head"><h2>Bring list</h2><span class="small muted">{% if social.bring_open %}Open until the event starts{% else %}Closed{% endif %}</span></div>
+    {% if social.bring %}<ul class="list">{% for r in social.bring %}<li class="bring-row" data-testid="bring-row">
+      <div class="grow"><div class="title">{{ r.who }}{% if r.mine %} <span class="small muted">(you)</span>{% endif %}: {{ r.line.item }}</div>
+        {% if r.line.note %}<div class="small">{{ r.line.note }}</div>{% endif %}
+        {% if r.added_by %}<div class="small muted" data-testid="bring-added-by">Added by {{ r.added_by }}</div>{% endif %}{% if r.changed_by %}<div class="small muted" data-testid="bring-changed-by">Changed by {{ r.changed_by }}</div>{% endif %}</div>
+      {% if r.can_change %}<details class="panel bring-change"><summary>Change</summary><div class="panel-body">
+        <form method="post" action="{% url 'event_bring_action' r.line.pk 'change' %}">{% csrf_token %}
+          <div class="field"><label for="bi-{{ r.line.pk }}">What</label><input id="bi-{{ r.line.pk }}" type="text" name="item" value="{{ r.line.item }}" maxlength="80" required></div>
+          <div class="field"><label for="bn-{{ r.line.pk }}">Note</label><input id="bn-{{ r.line.pk }}" type="text" name="note" value="{{ r.line.note }}" maxlength="200"></div>
+          <div class="form-actions"><button type="submit" class="small">Save</button></div></form>
+        <form method="post" action="{% url 'event_bring_action' r.line.pk 'remove' %}" data-confirm="Take this off the bring list?">{% csrf_token %}<button type="submit" class="danger small">Remove</button></form>
+      </div></details>{% endif %}
+    </li>{% endfor %}</ul>
+    {% else %}<p class="small muted">Nobody has signed up to bring anything yet.</p>{% endif %}
+    {% if social.bring_form %}<details class="panel"{% if social.bring_form.errors %} open{% endif %}><summary>{% icon "plus" %} I'll bring something{% if social.for_others %} (or add someone else's){% endif %}</summary><div class="panel-body">
+      <form method="post" action="{% url 'event_bring_add' e.pk %}#bring" class="form-grid">{% csrf_token %}
+        {% include "partials/form_errors.html" with form=social.bring_form %}
+        {% if social.bring_form.non_field_errors %}<div class="alert danger field wide" role="alert">{% icon "alert" %}<span>{{ social.bring_form.non_field_errors|join:" " }}</span></div>{% endif %}
+        {{ social.bring_form }}
+        <div class="form-actions field wide"><button type="submit">Add to the list</button></div></form>
+    </div></details>{% endif %}
+  </section>
+  {% if social.runs %}<div class="alert info" role="note" data-testid="committee-spending-note">{% icon "info" %}<span><strong>Spending goes to the board.</strong> The committee cannot approve spending: any purchase or booking fee the association pays goes to the board first.</span></div>{% endif %}
+  {% endif %}
+
   {% if can_manage and not e.cancelled %}
     {# Board controls carry the Board cue (WT-013, D88). #}
-    <details class="panel board-panel" id="rsvp-settings"{% if settings_form.errors %} open{% endif %}><summary>{% include "partials/board_cue.html" %} RSVP settings</summary><div class="panel-body">
+    <details class="panel board-panel" id="rsvp-settings"{% if settings_form.errors %} open{% endif %}><summary>{% if user|can:"event.rsvp_manage" %}{% include "partials/board_cue.html" %} {% endif %}RSVP settings</summary><div class="panel-body">
       <form method="post" action="{% url 'event_rsvp_settings' e.pk %}" class="form-grid">{% csrf_token %}
         {% include "partials/form_errors.html" with form=settings_form %}
         {{ settings_form }}
         <div class="form-actions field wide"><button type="submit">Save RSVP settings</button></div></form>
     </div></details>
-    <details class="panel board-panel" id="add-slot"{% if slot_form.errors %} open{% endif %}><summary>{% include "partials/board_cue.html" %} Add a volunteer slot</summary><div class="panel-body">
+    <details class="panel board-panel" id="add-slot"{% if slot_form.errors %} open{% endif %}><summary>{% if user|can:"event.rsvp_manage" %}{% include "partials/board_cue.html" %} {% endif %}Add a volunteer slot</summary><div class="panel-body">
       <form method="post" action="{% url 'event_slot_add' e.pk %}" class="form-grid">{% csrf_token %}
         {% include "partials/form_errors.html" with form=slot_form %}
         {{ slot_form }}

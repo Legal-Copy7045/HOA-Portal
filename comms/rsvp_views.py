@@ -68,6 +68,13 @@ def _event(request, pk) -> Event:
     return get_object_or_404(Event.objects.for_user(request.user), pk=pk)
 
 
+def _require_manage(request, event) -> None:
+    """The board or manager, or the members of the committee running this
+    Social event (0.72.0); anyone else is refused."""
+    if not rsvp.can_manage(request.user, event):
+        raise PermissionDenied("event.rsvp_manage")
+
+
 def _settings_initial(event: Event) -> dict:
     deadline = event.rsvp_deadline
     return {
@@ -79,12 +86,21 @@ def _settings_initial(event: Event) -> dict:
     }
 
 
-def _render(request, event, *, rsvp_form=None, settings_form=None, slot_form=None, status=200):
+def _render(
+    request,
+    event,
+    *,
+    rsvp_form=None,
+    settings_form=None,
+    slot_form=None,
+    bring_form=None,
+    status=200,
+):
     user = request.user
     mine = rsvp.own_answer(event, user)
     can_answer = policy.can(user, "event.rsvp")
-    can_manage = policy.can(user, "event.rsvp_manage")
-    names_ok = policy.can(user, "event.rsvp_names")
+    can_manage = rsvp.can_manage(user, event)
+    names_ok = rsvp.can_see_names(user, event)
     if rsvp_form is None:
         initial = {"answer": mine.answer, "guests": mine.guests} if mine else {}
         rsvp_form = RsvpForm(initial=initial)
@@ -105,7 +121,37 @@ def _render(request, event, *, rsvp_form=None, settings_form=None, slot_form=Non
         "meeting": meeting,
         "cal": _calendar_menu(event, meeting),
     }
+    context.update(_social_context(request, event, bring_form=bring_form))
     return render(request, "comms/event_detail.html", context, status=status)
+
+
+def _social_context(request, event, *, bring_form=None) -> dict:
+    """A Social event a committee runs (0.72.0): the bring list, and the
+    committee's own controls for its members."""
+    from comms import social
+    from comms.bring_views import BringForm
+
+    if event.hosted_by_id is None:
+        return {"social": None}
+    user = request.user
+    runs = social.can_manage_event(user, event)
+    for_others = social.may_add_for_others(user, event)
+    is_open = social.bring_open(event)
+    can_bring = (policy.can(user, "event.bring") or for_others) and is_open
+    form = bring_form or BringForm(owners=social.owners_to_name(event, user) if for_others else [])
+    return {
+        "social": {
+            "committee": event.hosted_by,
+            "runs": runs,
+            "bring": social.bring_list(event, user),
+            "bring_open": is_open,
+            "can_bring": can_bring,
+            "for_others": for_others,
+            "bring_form": form if can_bring else None,
+            "may_message": policy.roles_for(user).person_id is not None
+            and policy.can(user, "event.bring"),
+        }
+    }
 
 
 def _calendar_menu(event, meeting) -> dict:
@@ -164,8 +210,8 @@ def event_rsvp(request, pk):
 @login_required
 @require_POST
 def event_rsvp_settings(request, pk):
-    policy.require(request.user, "event.rsvp_manage")
     event = _event(request, pk)
+    _require_manage(request, event)
     form = RsvpSettingsForm(request.POST)
     if form.is_valid():
         data = form.cleaned_data
@@ -191,8 +237,8 @@ def event_rsvp_settings(request, pk):
 @login_required
 @require_POST
 def event_slot_add(request, pk):
-    policy.require(request.user, "event.rsvp_manage")
     event = _event(request, pk)
+    _require_manage(request, event)
     form = SlotForm(request.POST)
     if form.is_valid():
         try:
@@ -227,7 +273,7 @@ def event_slot_action(request, pk, action):
             rsvp.leave(slot, actor=request.user, request=request)
             messages.success(request, "You have left that slot.")
         elif action == "remove":
-            policy.require(request.user, "event.rsvp_manage")
+            _require_manage(request, event)
             rsvp.remove_slot(slot, actor=request.user, request=request)
             messages.success(request, "Slot removed.")
         else:
@@ -240,7 +286,8 @@ def event_slot_action(request, pk, action):
 @login_required
 @require_GET
 def event_rsvp_export(request, pk):
-    policy.require(request.user, "event.rsvp_names")
     event = _event(request, pk)
+    if not rsvp.can_see_names(request.user, event):
+        raise PermissionDenied("event.rsvp_names")
     header, rows = rsvp.export_rows(event, request.user)
     return csv_response(request, f"event-{event.pk}-rsvps", header, rows, audit_kind="event_rsvps")

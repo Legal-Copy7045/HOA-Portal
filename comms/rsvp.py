@@ -83,6 +83,33 @@ def _check_open(event: Event) -> None:
 # --- Setting up an event (board or manager) ----------------------------------------
 
 
+def can_manage(actor, event: Event) -> bool:
+    """The board or manager (event.rsvp_manage), or, for a Social event a
+    committee runs, that committee's members (comms.social, 0.72.0)."""
+    if actor is SYSTEM or policy.can(actor, "event.rsvp_manage"):
+        return True
+    from comms import social
+
+    return social.can_manage_event(actor, event)
+
+
+def _require_manage(actor, event: Event) -> None:
+    if actor is SYSTEM or policy.can(actor, "event.rsvp_manage"):
+        require(actor, "event.rsvp_manage")
+        return
+    from comms import social
+
+    if not social.can_manage_event(actor, event):
+        raise PermissionDenied("event.rsvp_manage")
+    _refuse_read_only(actor)
+
+
+def can_see_names(user, event: Event) -> bool:
+    from comms import social
+
+    return social.can_see_names(user, event)
+
+
 def save_settings(
     event: Event,
     *,
@@ -94,7 +121,7 @@ def save_settings(
     actor,
     request=None,
 ) -> Event:
-    require(actor, "event.rsvp_manage")
+    _require_manage(actor, event)
     if cap is not None and not 1 <= cap <= 10_000:
         raise RsvpError("The headcount limit must be between 1 and 10,000, or left empty.")
     if not 0 <= (max_guests or 0) <= MAX_GUESTS_LIMIT:
@@ -138,7 +165,7 @@ def save_settings(
 
 
 def add_slot(event: Event, *, title: str, capacity: int, actor, request=None) -> VolunteerSlot:
-    require(actor, "event.rsvp_manage")
+    _require_manage(actor, event)
     title = single_line(title)[:200]
     if not title:
         raise RsvpError("Say what the volunteers will do.")
@@ -165,7 +192,7 @@ def add_slot(event: Event, *, title: str, capacity: int, actor, request=None) ->
 
 def remove_slot(slot: VolunteerSlot, *, actor, request=None) -> VolunteerSlot:
     """Hide a slot. Its sign-ups stay in the database as a record."""
-    require(actor, "event.rsvp_manage")
+    _require_manage(actor, slot.event)
     with transaction.atomic():
         slot = VolunteerSlot.objects.select_for_update().get(pk=slot.pk)
         if slot.removed:
@@ -350,7 +377,7 @@ def counts(event: Event) -> dict:
 
 def slots_for(event: Event, user) -> list[SlotView]:
     person_id = policy.roles_for(user).person_id
-    names_ok = policy.can(user, "event.rsvp_names")
+    names_ok = can_see_names(user, event)
     slots = list(VolunteerSlot.objects.filter(event=event, removed=False))
     with system_access("volunteer slot fill"):
         signups = list(
@@ -371,8 +398,10 @@ def slots_for(event: Event, user) -> list[SlotView]:
 
 
 def answers_with_names(event: Event, user) -> list[EventRsvp]:
-    """Every answer with the person's name: the board only."""
-    require(user, "event.rsvp_names")
+    """Every answer with the person's name: the board, and the members of
+    the committee running a Social event (0.72.0)."""
+    if not can_see_names(user, event):
+        require(user, "event.rsvp_names")
     with system_access("rsvp names for the board"):
         return list(
             EventRsvp.objects.filter(event=event)
@@ -384,7 +413,8 @@ def answers_with_names(event: Event, user) -> list[EventRsvp]:
 def export_rows(event: Event, user, request=None) -> tuple[list[str], list[list]]:
     """CSV rows for the board (names, answers, guests, volunteer slots);
     recorded in the audit log by the caller's CSV response."""
-    require(user, "event.rsvp_names")
+    if not can_see_names(user, event):
+        require(user, "event.rsvp_names")
     header = ["Kind", "Name", "Answer or slot", "Guests", "Updated"]
     rows = []
     for r in answers_with_names(event, user):

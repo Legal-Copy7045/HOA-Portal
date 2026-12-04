@@ -6,6 +6,7 @@ from governance import election_views as ev
 from governance import letter_views as lv
 from governance import live_views as lmv
 from governance import packet_views as pv
+from governance import social_views as socv
 from governance import survey_views as sv
 from governance import views
 from governance import vote_document_views as vdv
@@ -39,6 +40,40 @@ urlpatterns = [
         name="committee_task_close",
     ),
     path("committees/topics/<int:pk>/", cv.committee_topic_detail, name="committee_topic_detail"),
+    # The social committee (owner 2026-12-04, 0.72.0)
+    path(
+        "committees/<int:pk>/settings/",
+        socv.committee_settings_save,
+        name="committee_settings_save",
+    ),
+    path(
+        "committees/<int:pk>/sender-name/",
+        socv.committee_sender_propose,
+        name="committee_sender_propose",
+    ),
+    path(
+        "committees/sender-names/<int:pk>/<str:decision>/",
+        socv.committee_sender_decide,
+        name="committee_sender_decide",
+    ),
+    path("committees/<int:pk>/spending/", socv.committee_spending, name="committee_spending"),
+    path("committees/<int:pk>/inbox/", socv.committee_inbox, name="committee_inbox"),
+    path(
+        "committees/<int:pk>/write/",
+        socv.committee_conversation_start,
+        name="committee_conversation_start",
+    ),
+    path("committees/mail/<int:pk>/", socv.committee_conversation, name="committee_conversation"),
+    path("committees/<int:pk>/events/new/", socv.social_event_new, name="social_event_new"),
+    path("committees/events/<int:pk>/edit/", socv.social_event_edit, name="social_event_edit"),
+    path(
+        "committees/events/<int:pk>/cancel/", socv.social_event_cancel, name="social_event_cancel"
+    ),
+    path(
+        "committees/events/<int:pk>/announce/",
+        socv.social_event_announce,
+        name="social_event_announce",
+    ),
     path(
         "board/committee-members/<int:pk>/end/",
         cv.committee_member_end,

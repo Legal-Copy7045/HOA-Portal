@@ -35,6 +35,21 @@ def email_announcement(announcement_id: int) -> int:
     return sent
 
 
+@app.task(queue="email", retry=3)
+def email_committee_announcement(announcement_id: int) -> int:
+    """A social committee's own announcement (0.72.0): sent under the
+    committee's sender name, each reply going to that person's conversation
+    with the committee (comms.social)."""
+    from comms import social
+
+    announcement = Announcement.objects.get(pk=announcement_id)
+    if announcement.from_committee_id is None or announcement.emailed_count:
+        return 0
+    sent = social.email_announcement(announcement)
+    Announcement.objects.filter(pk=announcement.pk).update(emailed_count=sent)
+    return sent
+
+
 @schedule.local("13 7 * * 1")  # Monday mornings (community time)
 @app.task(queue="email", queueing_lock="weekly_digest")
 def weekly_digest(timestamp: int) -> int:
