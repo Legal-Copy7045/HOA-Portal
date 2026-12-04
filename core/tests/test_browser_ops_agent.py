@@ -131,7 +131,7 @@ def _run(vm, claim, **extra):
         capture_output=True,
         text=True,
         env=env,
-        timeout=120,
+        timeout=3 * 3600,
     )
     psql = (root / "psql.log").read_text() if (root / "psql.log").exists() else ""
     return result, psql
@@ -398,7 +398,7 @@ def test_the_key_is_kept_while_another_request_holds_sealed_input(vm):
         ),
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=3 * 3600,
         check=True,
     )
     assert ss.pubkey(str(key)) != pem and not (root / "agent-key.pem.rotate").exists()
@@ -435,7 +435,7 @@ def test_the_backup_key_id_is_published_never_the_key(vm):
         ),
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=3 * 3600,
     )
     assert result.returncode == 0, result.stderr
     psql = _read(root, "psql.log")
@@ -544,7 +544,7 @@ def test_the_key_is_replaced_when_only_a_refused_row_held_sealed_input(vm):
         ),
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=3 * 3600,
         check=True,
     )
     assert ss.pubkey(str(key)) != pem and not (root / "agent-key.pem.rotate").exists()

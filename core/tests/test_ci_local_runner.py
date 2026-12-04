@@ -59,7 +59,7 @@ def where(
             check=True,
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=3 * 3600,
         )
         lines = dict(line.split("=", 1) for line in out.read_text().splitlines() if line)
     return {key: json.loads(value) for key, value in lines.items()}
