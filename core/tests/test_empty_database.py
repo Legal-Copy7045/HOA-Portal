@@ -139,7 +139,11 @@ def test_a_schema_bigger_than_one_transaction_may_lock_is_emptied(scratch_db):
         capture_output=True,
         text=True,
         env={"PGPASSWORD": params["password"], "PATH": "/usr/bin:/bin"},
-        timeout=600,
+        # The schema is sized from the CI server's lock table (512 x 300 =
+        # 153,600 locks, so about 17,000 tables with triggers). Emptying it
+        # took over 600 s on a busy two-shard run (PR #81 and #84, 0.73.0),
+        # while the other shard loaded the same server; the work, not a hang.
+        timeout=1800,
     )
     assert result.returncode == 0, result.stderr[-2000:]
     with psycopg.connect(dbname=name, autocommit=True, **params) as conn:
