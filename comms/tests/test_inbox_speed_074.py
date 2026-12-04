@@ -461,7 +461,10 @@ def test_count_chip_words_say_who_has_it(client, w):
     inbox_speed.claim(a, w["board"])
     inbox_speed.claim(b, w["manager"])
     html = page(client, w["board"], reverse("inbox"))
-    assert "3 waiting: 1 yours, 1 handled by others, 1 nobody is handling" in html
+    assert 'title="3 waiting: 1 yours, 1 handled by others, 1 nobody is handling"' in html
+    assert (
+        '<span class="sr-only">: 1 yours, 1 handled by others, 1 nobody is handling</span>' in html
+    )
     assert c.pk
 
 
