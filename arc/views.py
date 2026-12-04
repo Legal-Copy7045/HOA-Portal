@@ -129,7 +129,14 @@ class ProjectForm(forms.Form):
 
     def _checked_names(self) -> list[str]:
         if self.is_bound:
-            return [n for n in self.data.getlist("project_types") if n]
+            raw = (
+                self.data.getlist("project_types")
+                if hasattr(self.data, "getlist")
+                else self.data.get("project_types") or []
+            )
+            if isinstance(raw, str):
+                raw = [raw]
+            return [n for n in raw if n]
         return list(self.initial.get("project_types") or [])
 
     @property
