@@ -29,7 +29,7 @@ def arc(user, q):
         return []
     subjects = ArcRequest.objects.for_user(user)
     rows = (
-        subjects.filter(matching(q, "title", "description", "project_type"))
+        subjects.filter(matching(q, "title", "description", "project_type", "project_types"))
         .select_related("lot")
         .order_by("-created_at")[:LIMIT]
     )
@@ -37,7 +37,7 @@ def arc(user, q):
         Result(
             title=_title(r),
             url=reverse("my_history") if history_only else reverse("arc_detail", args=[r.pk]),
-            snippet=snippet(q, r.description, r.project_type),
+            snippet=snippet(q, r.description, r.types_display),
             date=r.created_at,
             detail=f"{r.lot.label} · {r.get_state_display()}",
         )
