@@ -298,6 +298,9 @@ class StripeReconciliation(AppendOnlyModel):
     ran_at = models.DateTimeField(default=timezone.now)
     ok = models.BooleanField()
     problems = models.JSONField(default=list, blank=True)  # codes and Stripe ids only
+    # Differences the board explained and closed (payments.differences,
+    # D-STRIPE-CLOSE): seen again, left out of the count and the email.
+    closed_problems = models.JSONField(default=list, blank=True)
     checked_payments = models.PositiveIntegerField(default=0)
     checked_payouts = models.PositiveIntegerField(default=0)
 
@@ -306,6 +309,78 @@ class StripeReconciliation(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Stripe reconciliation {self.ran_at:%Y-%m-%d}"
+
+
+# --- Explained and closed differences (payments.differences, D-STRIPE-CLOSE) ---------------
+
+
+class StripeDifferenceClosure(AppendOnlyModel):
+    """A board member's (or the manager's) proposal to close one difference
+    the reconciliation found, with the reason it is understood. It covers
+    exactly its (code, Stripe id) at the amounts seen (``amounts``); once a
+    different board member confirms it (``StripeDifferenceClosureDecision``)
+    the daily check leaves it out of the count. Never edited or deleted."""
+
+    code = models.CharField(max_length=40)
+    stripe_id = models.CharField(max_length=255)
+    livemode = models.BooleanField(default=False)
+    amounts = models.CharField(max_length=120, blank=True)  # the amounts' fingerprint
+    amount_cents = models.BigIntegerField(null=True, blank=True)
+    seen_on = models.DateField(null=True, blank=True)
+    reason = models.CharField(max_length=500)
+    proposed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    conflict_noun = "payment"  # own matters (D65)
+
+    def conflict_message(self, actor) -> str:
+        from payments.differences import OWN_WORDS
+
+        return OWN_WORDS
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Closing {self.code} {self.stripe_id}"
+
+    def conflict_of_interest(self, user) -> bool:
+        """Own matters (D65): the difference concerns a payment for a home the
+        user is a party to, or an account they are or were on the deed of."""
+        from payments.differences import tied_to_user
+
+        return tied_to_user(user, self.stripe_id)
+
+
+class ClosureOutcome(models.TextChoices):
+    CONFIRMED = "confirmed", "Confirmed"
+    REFUSED = "refused", "Refused"
+    WITHDRAWN = "withdrawn", "Withdrawn"
+
+
+class StripeDifferenceClosureDecision(AppendOnlyModel):
+    """The answer to a ``StripeDifferenceClosure``, once: confirmed by a
+    different board member (or alone in initial setup mode, ``alone``),
+    refused with a note, or withdrawn by the proposer."""
+
+    closure = models.OneToOneField(
+        StripeDifferenceClosure, on_delete=models.PROTECT, related_name="decision"
+    )
+    outcome = models.CharField(max_length=10, choices=ClosureOutcome.choices)
+    note = models.CharField(max_length=500, blank=True)
+    alone = models.BooleanField(default=False)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"{self.outcome} closing #{self.closure_id}"
 
 
 # --- Automatic payments (payments.autopay) ---------------------------------------------------

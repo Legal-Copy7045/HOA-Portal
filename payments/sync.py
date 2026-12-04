@@ -516,17 +516,24 @@ def reconcile(now=None) -> StripeReconciliation | None:
         if not po.adds_up:
             problems.append({"code": "payout_does_not_add_up", "id": po.payout_id})
     problems += check_payouts_against_bank(payouts)
+    # Differences two board members explained and closed are left out of the
+    # count and the email; a new one, or the same one with other amounts, is
+    # not (payments.differences, D-STRIPE-CLOSE).
+    from payments.differences import split
+
+    problems, closed = split(problems, cfg.livemode)
     run = StripeReconciliation.objects.create(
         ran_at=now,
         ok=not problems,
         problems=problems[:200],
+        closed_problems=closed[:200],
         checked_payments=len(payments),
         checked_payouts=len(payouts),
     )
     record_event(
         "payments.reconciled",
         actor=None,
-        metadata={"ok": run.ok, "problems": len(problems)},
+        metadata={"ok": run.ok, "problems": len(problems), "closed": len(closed)},
     )
     if problems:
         _alert(
@@ -580,8 +587,11 @@ def health() -> tuple[bool, str]:
             return False, f"{mismatches} payment problem(s) waiting for the board"
         return True, f"{cfg.mode_label}; not reconciled yet"
     hours = int((timezone.now() - last.ran_at).total_seconds() // 3600)
-    if not last.ok:
-        return False, f"{len(last.problems)} difference(s) with Stripe ({hours} h ago)"
+    from payments.differences import open_problems
+
+    still = open_problems(last)  # less any closed since the run (D-STRIPE-CLOSE)
+    if still:
+        return False, f"{len(still)} difference(s) with Stripe ({hours} h ago)"
     if mismatches:
         return False, f"{mismatches} payment problem(s) waiting for the board"
     if hours > 36:

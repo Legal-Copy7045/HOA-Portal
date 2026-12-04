@@ -1518,7 +1518,24 @@ _SPECS = [
         "amount_cents",
     ),
     _spec("payments.alert_resolved", "Online payment item closed", "alert_id", "kind"),
-    _spec("payments.reconciled", "Ledger compared with Stripe", "ok", "problems"),
+    _spec("payments.reconciled", "Ledger compared with Stripe", "ok", "problems", "closed"),
+    # Explain and close a Stripe difference (D-STRIPE-CLOSE): ids and codes only.
+    _spec(
+        "payments.difference_close_proposed",
+        "Closing a Stripe difference proposed, with a reason",
+        "closure_id",
+        "code",
+        "livemode",
+    ),
+    _spec(
+        "payments.difference_close_decided",
+        "Closing a Stripe difference confirmed, refused or withdrawn",
+        "closure_id",
+        "code",
+        "livemode",
+        "outcome",
+        "how",
+    ),
     _spec("payments.receipt_downloaded", "Payment receipt downloaded", "checkout_id"),
     # Automatic payments (D46). Ids, codes and amounts only: never a
     # card brand, bank name or last four digits.

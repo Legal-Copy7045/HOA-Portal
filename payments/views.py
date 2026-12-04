@@ -20,13 +20,14 @@ from core import policy
 from core.money import parse_cents
 from documents.attachments import pdf_response
 from payments import checkout as flow
-from payments import hub
+from payments import differences, hub
 from payments import services as fees
 from payments.models import (
     AlertKind,
     CheckoutState,
     PaymentAlert,
     PendingCheckout,
+    StripeDifferenceClosure,
     StripePayment,
     StripePayout,
     StripeReconciliation,
@@ -244,8 +245,63 @@ def online_payments(request):
             "disclosure": fees.disclosure(),
             "surcharge_bp": fees.surcharge_bp(),
             "autopay": _autopay_board(request),
+            "differences": differences.page(request.user),
         },
     )
+
+
+@login_required
+@require_POST
+def stripe_difference_propose(request):
+    """Propose closing one difference with a reason (D-STRIPE-CLOSE)."""
+    policy.require(request.user, differences.PROPOSE)
+    try:
+        closure = differences.propose(
+            code=request.POST.get("code", ""),
+            stripe_id=request.POST.get("stripe_id", ""),
+            reason=request.POST.get("reason", ""),
+            actor=request.user,
+            request=request,
+        )
+    except differences.DifferenceError as exc:
+        messages.error(request, str(exc))
+    else:
+        if hasattr(closure, "decision"):
+            messages.success(request, "Closed (approved alone in setup mode).")
+        else:
+            messages.success(
+                request, "Proposed. It closes once a different board member confirms it."
+            )
+    return redirect(reverse("online_payments") + "#stripe-differences")
+
+
+@login_required
+@require_POST
+def stripe_difference_decide(request, pk):
+    """Confirm, refuse or withdraw a proposed closure (D-STRIPE-CLOSE)."""
+    if not (
+        policy.can(request.user, differences.CONFIRM)
+        or policy.can(request.user, differences.PROPOSE)
+    ):
+        raise PermissionDenied
+    closure = get_object_or_404(StripeDifferenceClosure, pk=pk, decision__isnull=True)
+    decision = request.POST.get("decision", "")
+    try:
+        if decision == "confirm":
+            differences.confirm(
+                closure, note=request.POST.get("note", ""), actor=request.user, request=request
+            )
+            messages.success(request, "Confirmed. The difference is closed.")
+        elif decision == "refuse":
+            outcome = differences.refuse(
+                closure, note=request.POST.get("note", ""), actor=request.user, request=request
+            ).outcome
+            messages.success(request, "Withdrawn." if outcome == "withdrawn" else "Refused.")
+        else:
+            messages.error(request, "Choose confirm or refuse.")
+    except differences.DifferenceError as exc:
+        messages.error(request, str(exc))
+    return redirect(reverse("online_payments") + "#stripe-differences")
 
 
 def _autopay_board(request) -> dict | None:

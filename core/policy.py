@@ -293,6 +293,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "payments.pay": frozenset({OWNER, AUTHORIZED}),
     # Closing online-payment problems (mismatches, refunds, disputes): board.
     "payments.manage": frozenset({BOARD}),
+    # Explain and close a Stripe reconciliation difference (D-STRIPE-CLOSE):
+    # the board or the manager proposes with a reason; a different board
+    # member confirms (the manager never decides).
+    "payments.difference_propose": frozenset({BOARD, MANAGER}),
+    "payments.difference_confirm": frozenset({BOARD}),
     # --- Community streamlining (community builder) ---
     # Board and committees: names, offices and committee members only (no
     # contact details), for everyone who sees the community pages.

@@ -695,6 +695,10 @@ PROTECTED = {
     "payment_receipt": ("GET", "payment_b"),
     "online_payments": ("GET", None),
     "payment_alert_resolve": ("POST", "alert_b"),
+    # Explain and close a Stripe difference (D-STRIPE-CLOSE): board and
+    # manager propose, a second board member decides; refused before lookup.
+    "stripe_difference_propose": ("POST", None),
+    "stripe_difference_decide": ("POST", None),
     # Automatic payments (D46; the feature is switched on in world()).
     "autopay": ("GET", "lot_id_b"),
     "autopay_start": ("POST", "lot_id_b"),
@@ -923,6 +927,7 @@ PK_ONE = {
     "historic_correction_decide",
     # Investments (0.54.0): refused before the holding is looked up.
     "investment_detail",
+    "stripe_difference_decide",
 }
 
 

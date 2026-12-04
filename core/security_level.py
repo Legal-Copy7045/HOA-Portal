@@ -165,6 +165,9 @@ ALWAYS_TWO: tuple[str, ...] = (
     # ledger.chargebacks
     "Charging an association cost to an owner's account (a charge-back), approved by a second "
     "board member",
+    # payments.differences (D-STRIPE-CLOSE)
+    "Closing an explained difference between the portal and Stripe, confirmed by a board member "
+    "other than the one who proposed it",
     # ledger.interfund
     "A loan between funds (usually the operating fund borrowing from the reserve), approved by "
     "a board member other than the one who proposed it",

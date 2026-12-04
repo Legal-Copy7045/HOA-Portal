@@ -96,6 +96,7 @@ LOCKED: dict[str, str] = {
     "books.journal_approve": SECOND_PERSON,
     "books.difference_agree": SECOND_PERSON,
     "chargeback.approve": SECOND_PERSON,
+    "payments.difference_confirm": SECOND_PERSON,
     "interfund.approve": SECOND_PERSON,
     "investments.approve": SECOND_PERSON,
     "system.approve_keys": SECOND_PERSON,
