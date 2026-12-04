@@ -22,7 +22,7 @@ pytestmark = pytest.mark.django_db
 
 
 def _post(client, press="p1"):
-    return client.post(reverse("year_end_package"), {"year": "2025", "run_token": press})
+    return client.post(reverse("year_end_package"), {"year": "2025", "run_key": press})
 
 
 def test_the_press_queues_the_build_and_the_page_shows_it(client, fy):  # noqa: F811
@@ -67,7 +67,7 @@ def test_a_failed_or_interrupted_build_is_plain(client, fy):  # noqa: F811
 
 def test_only_the_board_and_auditor_build_or_watch(client, fy):  # noqa: F811
     with mock.patch("core.background._defer"):
-        run, _ = package.queue_build(2025, actor=fy["board"], token="t")
+        run, _ = package.queue_build(2025, actor=fy["board"], press="t")
     client.force_login(fy["manager"])
     assert _post(client, press="m").status_code == 403
     assert client.get(reverse("background_status", args=[run.pk])).status_code == 404

@@ -604,7 +604,7 @@ def financial_statements(request):
             "package_run": background.shown(package.build_run(period["fiscal_year"]))
             if policy.can(request.user, "books.package")
             else None,
-            "run_token": background.form_token(),
+            "run_key": background.form_token(),
             "key_configured": package.key_is_configured(),
             "basis": shown,
             "official_basis": official,
@@ -796,7 +796,7 @@ def year_end_package(request):
             year = int(request.POST.get("year") or 0)
             page = reverse("financial_statements") + f"?year={year}"
             _, created = package.queue_build(
-                year, actor=request.user, token=background.token_from(request), page=page
+                year, actor=request.user, press=background.token_from(request), page=page
             )
             if created:
                 messages.success(request, "The package is being built: see its progress below.")

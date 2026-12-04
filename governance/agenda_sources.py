@@ -142,7 +142,7 @@ def _adopt_budget(budget, resolution, actor, request, fingerprint="") -> str:
         budget,
         stage="adopted",
         actor=actor,
-        token=background.form_token(),
+        press=background.form_token(),
         page=reverse("budget_detail", args=[budget.pk]),
     )
     number = f", Resolution {resolution.number}" if resolution else ""

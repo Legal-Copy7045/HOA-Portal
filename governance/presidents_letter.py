@@ -352,7 +352,7 @@ def queue_draft(
     length_words: int,
     notes: str,
     actor,
-    token: str,
+    press: str,
     page: str = "",
 ):
     """Ask the worker to write the draft with Gemini (owner 2026-12-04: up
@@ -369,7 +369,7 @@ def queue_draft(
     return background.start(
         DRAFT_RUN,
         actor=actor,
-        key=f"{letter.pk}:{token}",
+        key=f"{letter.pk}:{press}",
         params={"letter_id": letter.pk, "tone": tone, "length_words": length_words, "notes": notes},
         page=page,
     )

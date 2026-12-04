@@ -2593,10 +2593,10 @@ def _check_budget_notice(budget: Budget, stage: str, actor) -> None:
         raise LedgerError("Unknown notice.")
 
 
-def queue_budget_notice(budget: Budget, *, stage: str, actor, token: str, page: str = ""):
+def queue_budget_notice(budget: Budget, *, stage: str, actor, press: str, page: str = ""):
     """Ask the worker to send the budget notice (owner 2026-12-04: one email
     per owner never runs inside the page). Same checks as
-    ``send_budget_notice``. ``token`` is the form's one-time token, so a
+    ``send_budget_notice``. ``press`` is the form's one-time key, so a
     double press or reload finds the same run; while one notice of this
     budget and stage is on its way, that run is returned. ``(run, created)``."""
     from core import background
@@ -2609,7 +2609,7 @@ def queue_budget_notice(budget: Budget, *, stage: str, actor, token: str, page: 
     return background.start(
         BUDGET_NOTICE_RUN,
         actor=actor,
-        key=prefix + token,
+        key=prefix + press,
         params={"budget_id": budget.pk, "stage": stage},
         page=page,
     )

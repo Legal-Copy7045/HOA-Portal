@@ -174,7 +174,7 @@ def test_a_finished_fragment_stops_polling(client, board):
 
 
 def test_the_form_token_is_checked(rf):
-    request = rf.post("/", {"run_token": "abc_DEF-123"})
+    request = rf.post("/", {"run_key": "abc_DEF-123"})
     assert background.token_from(request) == "abc_DEF-123"
-    bad = rf.post("/", {"run_token": "<script>"})
+    bad = rf.post("/", {"run_key": "<script>"})
     assert background.token_from(bad) != "<script>"

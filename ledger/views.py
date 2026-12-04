@@ -1425,7 +1425,7 @@ def budget_detail(request, pk):
                     budget,
                     stage=request.POST["notice"],
                     actor=request.user,
-                    token=background.token_from(request),
+                    press=background.token_from(request),
                     page=page,
                 )
             except services.LedgerError as exc:
@@ -1503,7 +1503,7 @@ def _budget_detail_context(request, budget, *, line_forms=None, form=None, resta
         "form": form or LineForm(),
         "form_open": form is not None,
         "can_manage": policy.can(request.user, "budget.manage"),
-        "run_token": background.form_token(),
+        "run_key": background.form_token(),
         "notice_run": background.shown(services.budget_notice_run(budget))
         if policy.can(request.user, "budget.manage")
         else None,

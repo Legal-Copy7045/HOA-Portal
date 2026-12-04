@@ -92,7 +92,7 @@ def _context(request, letter: PresidentsLetter, **extra) -> dict:
         "editable": letter.state != LetterState.PUBLISHED,
         "draft_run": background.shown(run),
         "draft_busy": bool(run and not run.finished),
-        "run_token": background.form_token(),
+        "run_key": background.form_token(),
         **extra,
     }
 
@@ -145,7 +145,7 @@ def presidents_letter_action(request, pk, action):
                 length_words=length,
                 notes=post.get("notes", ""),
                 actor=user,
-                token=background.token_from(request),
+                press=background.token_from(request),
                 page=page,
             )
             if created:

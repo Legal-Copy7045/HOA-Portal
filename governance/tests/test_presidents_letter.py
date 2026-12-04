@@ -359,11 +359,11 @@ def test_the_ai_draft_is_written_on_the_worker(client, w, settings, monkeypatch)
     letter = _ready(w)
     client.force_login(w["pres"])
     url = reverse("presidents_letter_action", args=[letter.pk, "draft"])
-    data = {"tone": "warm", "length_words": "600", "notes": "", "use_ai": "1", "run_token": "t1"}
+    data = {"tone": "warm", "length_words": "600", "notes": "", "use_ai": "1", "run_key": "t1"}
     with mock.patch("core.background._defer"):
         response = client.post(url, data)
         client.post(url, data)  # double press
-        client.post(url, {**data, "run_token": "t2"})  # a new press while it runs
+        client.post(url, {**data, "run_key": "t2"})  # a new press while it runs
     assert response["Location"].endswith("#draft-run")
     assert fake.sent == []  # nothing sent to Gemini inside the request
     run = BackgroundRun.objects.get(kind=service.DRAFT_RUN)

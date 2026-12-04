@@ -24,7 +24,7 @@ pytestmark = pytest.mark.django_db
 
 def _post(client, budget, press="tok-1"):  # noqa: F811
     return client.post(
-        reverse("budget_detail", args=[budget.pk]), {"notice": "proposed", "run_token": press}
+        reverse("budget_detail", args=[budget.pk]), {"notice": "proposed", "run_key": press}
     )
 
 
@@ -41,7 +41,7 @@ def test_the_press_queues_the_notice_and_the_page_shows_progress(
     _consenting_owner()
     client.force_login(board)
     page = client.get(reverse("budget_detail", args=[budget.pk])).content.decode()
-    assert 'name="run_token"' in page and 'data-busy="Sending…"' in page
+    assert 'name="run_key"' in page and 'data-busy="Sending…"' in page
     with (
         mock.patch("core.background._defer") as defer,
         django_capture_on_commit_callbacks(execute=True),
@@ -106,7 +106,7 @@ def test_a_failure_is_plain_and_a_second_press_resumes(client, board, budget):  
 @pytest.mark.parametrize("role", [Role.MANAGER, Role.AUDITOR, None])
 def test_only_the_board_sends_or_watches_it(client, board, budget, role):  # noqa: F811
     with mock.patch("core.background._defer"):
-        run, _ = ledger.queue_budget_notice(budget, stage="proposed", actor=board, token="t")
+        run, _ = ledger.queue_budget_notice(budget, stage="proposed", actor=board, press="t")
     user = make_member(roles=[role]) if role else make_member(lots=[LotFactory()])
     client.force_login(user)
     assert _post(client, budget, press="x").status_code in (403, 404)
@@ -116,5 +116,5 @@ def test_only_the_board_sends_or_watches_it(client, board, budget, role):  # noq
 
 def test_the_adopted_notice_is_refused_for_a_draft_before_queueing(board, budget):  # noqa: F811
     with pytest.raises(ledger.LedgerError):
-        ledger.queue_budget_notice(budget, stage="adopted", actor=board, token="t")
+        ledger.queue_budget_notice(budget, stage="adopted", actor=board, press="t")
     assert not BackgroundRun.objects.exists()

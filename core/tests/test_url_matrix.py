@@ -263,6 +263,7 @@ NAMES_AND_OFFICES = {"board_and_committees"}
 # name -> (method, kwargs builder key). Every one must refuse owner A when
 # pointed at owner B's data, and send anonymous visitors to sign in.
 PROTECTED = {
+    "background_status": ("GET", "background_b"),
     "my_lot": ("GET", None),
     "lot_list": ("GET", None),
     "lot_detail": ("GET", "lot"),
@@ -945,6 +946,14 @@ def test_every_named_url_is_classified():
     assert unclassified == set(), f"Classify these URLs in {__name__}: {sorted(unclassified)}"
 
 
+def _background_run_for(user):
+    from core.models import BackgroundRun
+
+    return BackgroundRun.objects.create(
+        kind="governance.meeting_notice", key="matrix:1", requested_by=user, params={}
+    )
+
+
 def build_world():
     """Owners A and B, the board and a target of every kind (the `world`
     fixture; also built once per module by core/tests/test_mode_switch_sweep.py)."""
@@ -1538,6 +1547,9 @@ def build_world():
         "recovery_b": (recovery_b := _recovery_for(owner_b)).pk,
         "shorten_b": _shortening_for(recovery_b, board).pk,
         "board_announcement": board_note.pk,
+        # A background run's progress (owner 2026-12-04): only the person
+        # who pressed or someone allowed to do the work reads it.
+        "background_b": _background_run_for(board).pk,
         "event": board_event.pk,
         "event_slot": event_slot.pk,
         "task": task.pk,

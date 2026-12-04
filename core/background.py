@@ -114,13 +114,13 @@ def _load() -> None:
 
 
 def form_token() -> str:
-    """A one-time token for a form's hidden ``run_token`` field: the same
+    """A one-time token for a form's hidden ``run_key`` field: the same
     token comes back on a double press or a reload of the POST."""
     return secrets.token_urlsafe(16)
 
 
 def token_from(request) -> str:
-    token = (request.POST.get("run_token") or "").strip()
+    token = (request.POST.get("run_key") or "").strip()
     if not token or len(token) > 64 or not token.replace("-", "").replace("_", "").isalnum():
         return form_token()
     return token

@@ -768,7 +768,7 @@ def handover_paragraphs(fiscal_year: int | None = None) -> list[tuple[str, str]]
 BUILD_RUN = "ledger.year_end_package"
 
 
-def queue_build(fiscal_year: int, *, actor, token: str, page: str = ""):
+def queue_build(fiscal_year: int, *, actor, press: str, page: str = ""):
     """Ask the worker to build the package (owner 2026-12-04: every file of
     the year is read and zipped, never inside the page). One build at a time
     per year; the form's token makes a double press or reload find the same
@@ -785,7 +785,7 @@ def queue_build(fiscal_year: int, *, actor, token: str, page: str = ""):
     return background.start(
         BUILD_RUN,
         actor=actor,
-        key=f"{fiscal_year}:{token}",
+        key=f"{fiscal_year}:{press}",
         params={"fiscal_year": fiscal_year},
         page=page,
     )
