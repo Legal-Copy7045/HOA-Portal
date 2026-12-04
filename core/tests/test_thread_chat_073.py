@@ -133,29 +133,31 @@ def _ratio(a: str, b: str) -> float:
     return (la + 0.05) / (lb + 0.05)
 
 
-def _schemes():
+def _light():
     start = CSS.index("--bubble-mine-bg")
-    light = _vars(CSS[CSS.rindex(":root {", 0, start) : CSS.index("}", start)])
-    dark_at = CSS.index("@media (prefers-color-scheme: dark)", start)
-    dark = _vars(CSS[dark_at : CSS.index("}", CSS.index("--bubble-mine-bg", dark_at))])
-    return {"light": light, "dark": dark}
+    return _vars(CSS[CSS.rindex(":root {", 0, start) : CSS.index("}", start)])
 
 
-@pytest.mark.parametrize("scheme", ["light", "dark"])
 @pytest.mark.parametrize("kind", ["mine", "other", "internal"])
-def test_bubble_text_passes_aa(scheme, kind):
-    colors = _schemes()[scheme]
+def test_bubble_text_passes_aa(kind):
+    colors = _light()
     bg = colors[f"bubble-{kind}-bg"]
     assert _ratio(colors[f"bubble-{kind}-ink"], bg) >= 4.5
     assert _ratio(colors[f"bubble-{kind}-muted"], bg) >= 4.5
+    # On the portal's white cards the bubble stays visible (a different color).
+    assert bg.lower() != "#ffffff"
 
 
-def test_both_schemes_define_every_bubble_color():
-    schemes = _schemes()
-    assert set(schemes["light"]) == set(schemes["dark"])
-    assert len(schemes["light"]) == 12
-    assert schemes["light"]["bubble-mine-bg"] != schemes["light"]["bubble-other-bg"]
-    assert schemes["dark"]["bubble-mine-bg"] != schemes["dark"]["bubble-other-bg"]
+def test_bubbles_stay_light_in_dark_mode():
+    # Owner 2026-12-04: no dark bubble colors until a site-wide dark theme.
+    assert CSS.count("--bubble-mine-bg") == 2  # defined once, used once
+    for m in re.finditer(r"@media \(prefers-color-scheme: dark\)", CSS):
+        assert "--bubble-" not in CSS[m.end() : m.end() + 400]
+    colors = _light()
+    assert len(colors) == 12
+    assert colors["bubble-mine-bg"] != colors["bubble-other-bg"]
+    for kind in ("mine", "other", "internal"):
+        assert _lum(colors[f"bubble-{kind}-bg"]) > 0.5  # light
 
 
 def test_alignment_is_not_the_only_cue():

@@ -503,20 +503,15 @@ details.coverage ul { columns: 2; column-gap: 2rem; }
 /* Message threads (M3; chat bubbles 0.73.0, owner 2026-12-04): the viewer's own
    messages on the right in a tinted bubble, everyone else's on the left in a
    neutral one; internal notes dashed and amber. Each bubble sets its own text,
-   muted-text and border colors from the pairs below, so both pass WCAG AA in
-   light and dark (core/tests/test_thread_chat_073.py computes the ratios).
+   muted-text and border colors from the pairs below, each WCAG AA
+   (core/tests/test_thread_chat_073.py computes the ratios). The owner
+   (2026-12-04): bubbles keep these light colors in dark mode too, on the
+   portal's white cards, until a site-wide dark theme is planned.
    The alignment is never the only cue: the name line says "You" or the writer. */
 :root {
   --bubble-mine-bg: #e3efe8; --bubble-mine-ink: #1b2420; --bubble-mine-muted: #3c4842; --bubble-mine-line: #b9d3c4;
   --bubble-other-bg: #f1f0eb; --bubble-other-ink: #1b2420; --bubble-other-muted: #4f5b55; --bubble-other-line: #e2e1da;
   --bubble-internal-bg: #fdf2d8; --bubble-internal-ink: #2b2100; --bubble-internal-muted: #5c4300; --bubble-internal-line: #8a5a00;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bubble-mine-bg: #1d4434; --bubble-mine-ink: #eef5f1; --bubble-mine-muted: #c3d8cc; --bubble-mine-line: #3d7a5f;
-    --bubble-other-bg: #2b302d; --bubble-other-ink: #eceeed; --bubble-other-muted: #c2c9c5; --bubble-other-line: #4a524d;
-    --bubble-internal-bg: #3d300c; --bubble-internal-ink: #fbecc6; --bubble-internal-muted: #e8d29a; --bubble-internal-line: #c99a2e;
-  }
 }
 .thread { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: .75rem; }
 .thread-msg { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
