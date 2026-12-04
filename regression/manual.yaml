@@ -1128,3 +1128,11 @@
   check: "On a phone (390 px) and a laptop, each role's menu is short and plain: an owner sees Home change requests and Violation notices under My home; the board sees Invitations, People and Records requests under Association with no '... overview' rows; the manager's and auditor's Community group is folded; Invitations reads top to bottom (Add a person, invite many, invite one, who has signed up) without sideways scrolling; Help ends with a large Ask the board button and is a short page."
   steps: "Demo portal: sign in as an owner, board member, manager, auditor and sysadmin; open the menu on each device; open Invitations, Help and Getting started."
   last: "not done yet"
+- key: multi-select on a phone
+  check: "On a phone (390 px), the new home change request and the edit page show Kind of project and Where on your property as tick-boxes, each row at least 44 px tall and easy to tap with a thumb; ticking Side and Back (rear) and Patio and Hot tub saves, and the request page reads 'Side and back' and 'Patio, hot tub'; ticking Other shows 'If other, where?'; saving with nothing ticked says what to tick and keeps what was typed (0.71.0)."
+  steps: "Demo POC as an owner on a phone: Home change requests > Start a home change request; tick two kinds and two places, save; open the request; Edit; change the ticks, save; check the earlier wording folds under Earlier wording."
+  last: "not done yet"
+- key: upload progress bar on a slow phone upload
+  check: "On a phone with a throttled connection, adding a large photo or PDF on an ARC request, a capital project and an insurance claim shows a progress bar with a percent, then 'Checking the file...', then the saved page with its message; the button is disabled meanwhile and a second tap does nothing; switching to airplane mode during the upload shows 'The upload did not go through' and the button works again; with JavaScript turned off the same form still uploads (0.71.0)."
+  steps: "Demo POC on a phone with the browser's network set to Slow 3G (or a real weak signal): choose a 5 MB photo on each of the three pages and press Add files; watch the bar, the status line and the result; repeat with a blocked file type to see the server's refusal shown on the page."
+  last: "not done yet"

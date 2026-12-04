@@ -2171,3 +2171,18 @@ details.rm-area:not([open]) { padding-top: .3rem; padding-bottom: .3rem; margin-
 .owed-line { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin: 0 0 .75rem; padding: .5rem .8rem; border-left: 4px solid var(--warning, #b26a00); background: var(--surface-2, #fff7e6); border-radius: var(--radius-sm); font-weight: 600; }
 .owed-line .btn { min-height: 44px; }
 .auditor-start .auditor-links { margin: .75rem 0; }
+
+/* ---------- Upload progress (static/js/upload-progress.js) and tick-box groups ---------- */
+.upload-progress { margin: .6rem 0 0; max-width: 32rem; }
+.upload-row { display: flex; align-items: center; gap: .6rem; }
+.upload-track { flex: 1; height: 14px; background: var(--surface-2); border: 1px solid #8a8f88; border-radius: 8px; overflow: hidden; }
+.upload-fill { height: 100%; width: 0; background: var(--green-700); transition: width .15s linear; }
+.upload-percent { min-width: 3.2rem; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.upload-status { margin: .4rem 0 0; min-height: 1.2em; }
+.upload-status.upload-error { color: var(--danger); font-weight: 600; }
+form[aria-busy="true"] button:disabled, form[aria-busy="true"] input[type=submit]:disabled { cursor: progress; }
+fieldset.choice-group { margin: 0 0 1rem; }
+fieldset.choice-group > legend { font-weight: 600; font-size: .9rem; margin: 0 0 .3rem; padding: 0; color: var(--ink); }
+label.tap-choice { min-height: 44px; margin: 0; padding: .25rem .1rem; cursor: pointer; }
+label.tap-choice input { flex: none; }
+@media (max-width: 640px) { label.tap-choice input[type=checkbox] { width: 24px; height: 24px; } }

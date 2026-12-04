@@ -4,6 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from arc import choices
 from core.append_only import AppendOnlyModel
 from core.capacity import SigningCapacityFields
 from core.scoping import ScopedModel, ScopedQuerySet
@@ -64,7 +65,12 @@ class ArcRequest(ScopedModel):
     applicant = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
     title = models.CharField(max_length=200)
     description = models.TextField()
+    # Legacy single kind (before 0.71.0); new rows keep the choices in
+    # ``project_types``. Read both through ``type_names``.
     project_type = models.CharField(max_length=60, blank=True)
+    project_types = models.JSONField(
+        default=list, blank=True, help_text="The kinds of project chosen (names), one or more."
+    )
     planned_start = models.DateField(null=True, blank=True)
     # From the association's alteration request form (Milestone 4).
     planned_completion = models.DateField(null=True, blank=True)
@@ -73,6 +79,10 @@ class ArcRequest(ScopedModel):
         blank=True,
         choices=[("front", "Front"), ("side", "Side"), ("rear", "Rear"), ("other", "Other")],
         help_text="Where the alteration is, with respect to the nearest unit.",
+    )
+    # Legacy single place (before 0.71.0); see ``location_codes``.
+    locations = models.JSONField(
+        default=list, blank=True, help_text="Where the alteration is: one or more place codes."
     )
     location_detail = models.CharField(max_length=200, blank=True)
     materials = models.TextField(
@@ -130,6 +140,22 @@ class ArcRequest(ScopedModel):
     def __str__(self) -> str:
         return f"ARC #{self.pk}: {self.title}"
 
+    @property
+    def type_names(self) -> list[str]:
+        return choices.type_names(self.project_types, self.project_type)
+
+    @property
+    def location_codes(self) -> list[str]:
+        return choices.location_codes(self.locations, self.location)
+
+    @property
+    def types_display(self) -> str:
+        return choices.join_types(self.type_names)
+
+    @property
+    def locations_display(self) -> str:
+        return choices.join_locations(self.location_codes)
+
     def conflict_of_interest(self, user) -> bool:
         """Own matters (D65) include the ARC recusal rule: an owner of an
         affected or neighboring home takes no staff step on it either."""
@@ -161,9 +187,11 @@ class ArcRequestRevision(AppendOnlyModel):
     title = models.CharField(max_length=200)
     description = models.TextField()
     project_type = models.CharField(max_length=60, blank=True)
+    project_types = models.JSONField(default=list, blank=True)
     planned_start = models.DateField(null=True, blank=True)
     planned_completion = models.DateField(null=True, blank=True)
     location = models.CharField(max_length=8, blank=True)
+    locations = models.JSONField(default=list, blank=True)
     location_detail = models.CharField(max_length=200, blank=True)
     materials = models.TextField(blank=True)
     was_submitted = models.BooleanField(
@@ -179,6 +207,24 @@ class ArcRequestRevision(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"ARC revision #{self.pk}"
+
+    # Rows from before 0.71.0 hold one value in the old columns (append-only,
+    # so never rewritten): they read as one-item lists.
+    @property
+    def type_names(self) -> list[str]:
+        return choices.type_names(self.project_types, self.project_type)
+
+    @property
+    def location_codes(self) -> list[str]:
+        return choices.location_codes(self.locations, self.location)
+
+    @property
+    def types_display(self) -> str:
+        return choices.join_types(self.type_names)
+
+    @property
+    def locations_display(self) -> str:
+        return choices.join_locations(self.location_codes)
 
 
 class Position(models.TextChoices):

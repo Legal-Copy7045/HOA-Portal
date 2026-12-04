@@ -787,7 +787,7 @@ def signoff_form_pdf(req: ArcRequest) -> bytes:
     order = {"left": 0, "right": 1}
     rows.sort(key=lambda r: (order.get(sides.get(r.lot_id), 2), r.pk))
     types = [t.name for t in ArcProjectType.objects.filter(active=True)] or DEFAULT_TYPES
-    chosen = (req.project_type or "").strip().lower()
+    chosen = [n.lower() for n in req.type_names]
     neighbors = []
     for row in rows:
         if row.lot_id:
@@ -826,11 +826,11 @@ def signoff_form_pdf(req: ArcRequest) -> bytes:
             "finish": form_pdf.long_date(req.planned_completion),
             "phone": contact.phone if contact else "",
             "email": email or "",
-            "types": [(t, t.lower() == chosen) for t in types],
-            "other_type": req.project_type
-            if chosen and chosen not in [t.lower() for t in types]
-            else "",
-            "locations": [(label, req.location == v) for v, label in LOCATIONS],
+            "types": [(t, t.lower() in chosen) for t in types],
+            "other_type": ", ".join(
+                n for n in req.type_names if n.lower() not in [t.lower() for t in types]
+            ),
+            "locations": [(label, v in req.location_codes) for v, label in LOCATIONS],
             "location_detail": req.location_detail or "",
             "scope": f"{req.title}. {req.description}"[:1800],
             "materials": (req.materials or "")[:1200],

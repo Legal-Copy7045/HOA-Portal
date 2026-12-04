@@ -87,7 +87,8 @@ def test_board_owner_raises_their_own_arc_from_the_homeowner_side(client, w):
             "lot": w["lot"].pk,
             "title": "My fence",
             "description": "Rear, 4 ft",
-            "project_type": "Fence",
+            "project_types": ["Fence"],
+            "locations": ["rear"],
             "planned_start": "2027-04-01",
         },
     )
@@ -233,12 +234,12 @@ def test_board_configures_types_and_owners_must_choose_one(client, w):
     )
     with pytest.raises(arc.ArcError):
         arc.create_request(
-            lot=w["other"], title="x", description="y", project_type="Moat", actor=w["owner"]
+            lot=w["other"], title="x", description="y", project_types=["Moat"], actor=w["owner"]
         )
     req = arc.create_request(
-        lot=w["other"], title="x", description="y", project_type="Gazebo", actor=w["owner"]
+        lot=w["other"], title="x", description="y", project_types=["Gazebo"], actor=w["owner"]
     )
-    assert req.project_type == "Gazebo"
+    assert req.project_types == ["Gazebo"]
     client.force_login(w["owner"])
     page = client.get(reverse("arc_list"), {"mine": "1"}).content
     assert b"Kind of project" in page and b"Gazebo" in page and b"Fence" in page
@@ -250,7 +251,7 @@ def test_new_request_form_needs_a_kind_and_a_start_and_shows_the_address(client,
 
     form = NewRequestForm({"lot": w["other"].pk, "title": "t", "description": "d"}, user=w["owner"])
     assert not form.is_valid()
-    assert {"project_type", "planned_start"} <= set(form.errors)
+    assert {"project_types", "locations", "planned_start"} <= set(form.errors)
     assert form.only_lot == w["other"]  # one home: no dropdown
     client.force_login(w["owner"])
     page = client.get(reverse("arc_list"), {"mine": "1"}).content.decode()
