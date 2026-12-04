@@ -496,28 +496,32 @@ def file_under(
     return obj, results
 
 
-def _to_thread(email, actor, kind, obj, *, confirmed: bool, request, tags=()) -> None:
+def _to_thread(email, actor, kind, obj, *, confirmed: bool = False, request, tags=()) -> None:
     from comms import inbox, inbox_receive
 
+    # Owner 2026-12-04 (review F1): in bulk, mail the server could not check is
+    # always the actor's internal note, never posted as the sender; opened on
+    # its own it can still be confirmed and posted as the owner.
+    staff_only = email.auth != "checked"
     person = None
-    with system_access("inbox people"):
-        rows = list(email.people.select_related("person__user"))
-    matched = [r.person for r in rows if r.linked_by_id is None]
-    # Written as the person only when exactly one matched person may be the
-    # writer (add_to_thread's may_write_as); otherwise the actor's internal note.
-    writers = [p for p in matched if inbox_receive.may_write_as(email, p, rows)]
-    if len(writers) == 1:
-        person = writers[0]
+    if not staff_only:
+        with system_access("inbox people"):
+            rows = list(email.people.select_related("person__user"))
+        matched = [r.person for r in rows if r.linked_by_id is None]
+        # Written as the person only when exactly one matched person may be the
+        # writer (add_to_thread's may_write_as); otherwise the actor's internal note.
+        writers = [p for p in matched if inbox_receive.may_write_as(email, p, rows)]
+        if len(writers) == 1:
+            person = writers[0]
     message = inbox.add_to_thread(
         email,
         actor,
         kind=kind,
         subject_id=obj.pk,
         person=person,
-        # "Confirm" applies only to mail the server could not check (as on one email).
-        confirmed=confirmed and email.auth != "checked",
         request=request,
         staff_note=_staff_note(email, actor),
+        staff_only=staff_only,
     )
     if tags:
         from comms import inbox_tags

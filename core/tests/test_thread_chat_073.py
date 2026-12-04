@@ -314,3 +314,19 @@ def test_committee_topic_page_has_the_layout(client):
     client.force_login(board)
     html = client.get(reverse("committee_topic_detail", args=[topic.pk])).content.decode()
     assert 'data-testid="item-layout"' in html and 'data-testid="topic-details"' in html
+
+
+@pytest.mark.django_db
+def test_owner_side_groups_board_replies_whoever_wrote_them(client, w):
+    """Owner 2026-12-04 (review F4): grouping never tells an owner whether one
+    board member wrote two replies."""
+    first = _post(w, "board", "First reply")
+    second = _post(w, "board2", "Second reply by someone else")
+    html = _page(client, w["owner"], w)
+    li = html[html.index(f'id="msg-{second.pk}"') :]
+    assert 'class="thread-head sr-only"' in li[: li.index('<div class="bubble">')]
+    # On the board side the two writers keep their own lines.
+    html = _page(client, w["board"], w)
+    li = html[html.index(f'id="msg-{second.pk}"') :]
+    assert 'class="thread-head"' in li[: li.index('<div class="bubble">')]
+    assert first.pk

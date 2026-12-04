@@ -42,7 +42,7 @@
     <div class="field"><label for="bulk-find">Find the item: home, person, title or number</label><input type="search" id="bulk-find" name="find" value="{{ find }}" maxlength="100" form="inbox-bulk"></div>
     <div class="form-actions"><button type="submit" name="step" value="find" class="secondary" form="inbox-bulk" formnovalidate data-testid="bulk-find">Find items</button></div>
     {% if find_results %}{% include "comms/_item_picker.html" with choices=find_results form="inbox-bulk" %}
-      <div class="field"><label class="choice"><input type="checkbox" name="confirmed" value="1" form="inbox-bulk"> File emails the mail server could not check too (marked "Sender not confirmed by the mail server")</label></div>
+      <p class="small muted" data-testid="bulk-not-checked">Emails the mail server could not check are filed as your internal note, never as the sender's own words; to post one as the owner, open it and confirm it there.</p>
       <div class="form-actions"><button type="submit" name="step" value="file" form="inbox-bulk" data-testid="bulk-file">File the selected under this item</button></div>
     {% elif find %}<p class="small muted" data-testid="bulk-none">No item you can file under matches that.</p>{% endif %}
   </div></details>

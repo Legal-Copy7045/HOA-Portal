@@ -313,6 +313,7 @@ def add_to_thread(
     confirmed: bool = False,
     request=None,
     staff_note: str = "",
+    staff_only: bool = False,
 ):
     """Put ``email`` on a thread as a message "by email". Built in part 1
     (``comms/inbox_receive.py`` holds the body); see docs/claude/inbox.md."""
@@ -327,6 +328,7 @@ def add_to_thread(
         confirmed=confirmed,
         request=request,
         staff_note=staff_note,
+        staff_only=staff_only,
     )
 
 

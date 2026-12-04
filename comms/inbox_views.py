@@ -276,7 +276,9 @@ def inbox_email(request, pk):
     # and no "Link to a person"; several: link to pick one; none: link to anyone.
     known = inbox_svc.people_for_address(email.sender_address)
     from_people = people or known
-    link_to = "" if len(known) == 1 else ("shared" if known else "anyone")
+    # One known person: no "Link to a person" panel, but "Not this person?"
+    # under the From line opens the same picker (owner 2026-12-04, review F6).
+    link_to = "correct" if len(known) == 1 else ("shared" if known else "anyone")
     find = request.GET.get("find", "") if may_act else ""
     current_tags = inbox_tags.current_tags([email]).get(email.pk, [])
     picker = None
@@ -324,7 +326,7 @@ def inbox_email(request, pk):
             "new_kinds": inbox_ui.new_kinds_for(user),
             "default_kind": inbox_ui.default_kind(email),
             "all_people": Person.objects.for_user(user).filter(merged_into__isnull=True)
-            if may_act and link_to == "anyone"
+            if may_act and link_to in ("anyone", "correct")
             else [p for p in known if may_act],
             "pending": [p for p in inbox_ui.pending_addresses(user) if p["email_id"] == email.pk],
             "paper_application": _paper_application(email),

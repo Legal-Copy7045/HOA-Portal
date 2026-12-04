@@ -2282,3 +2282,4 @@ label.tap-choice input { flex: none; }
 .tags-line { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .2rem; }
 .tag-badge { display: inline-block; padding: 0 .55rem; border-radius: 99px; background: var(--green-50); border: 1px solid var(--line); font-size: .8rem; color: var(--ink-2); }
 .tag-badge.is-archived { border-style: dashed; }
+.not-this-person > summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--green-700); }
