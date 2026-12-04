@@ -41,6 +41,7 @@ from __future__ import annotations
 import calendar
 import datetime
 import logging
+import re
 from dataclasses import dataclass, field
 
 from django.conf import settings
@@ -112,10 +113,99 @@ def periods(account: Account, today: datetime.date | None = None) -> list[tuple[
     return out
 
 
+def offered(account: Account, key: str = "") -> list[tuple[str, str]]:
+    """The send page's choices: ``periods``, with a "Statement for..."
+    period first when one was asked for."""
+    out = periods(account)
+    if _custom_period(key or "") is not None:
+        out.insert(0, (key, "Statement" + period_label(key)))
+    return out
+
+
+def custom_key(data) -> str:
+    """The key of a "Statement for..." period (owner 2026-12-04: send it as
+    well as download it): ``y2025`` a calendar year, ``f2025`` a fiscal
+    year, ``r20250101-20250630`` a date range. StatementSendError when the
+    form cannot be read."""
+    from ledger import period_statements
+
+    try:
+        asked = period_statements.parse(data)
+    except period_statements.PeriodError as exc:
+        raise StatementSendError(str(exc)) from None
+    kind = (data.get("period") or "").strip()
+    if kind == "year":
+        return f"y{asked.start.year:04d}"
+    if kind == "fiscal":
+        return f"f{asked.start.year:04d}"
+    return f"r{asked.start:%Y%m%d}-{asked.end:%Y%m%d}"
+
+
+_CUSTOM_KEY = re.compile(r"[yf]\d{4}|r\d{8}-\d{8}")
+
+
+def _custom_period(key: str):
+    """The asked-for Period of a custom key; None when it is not one."""
+    from ledger import period_statements
+
+    if not _CUSTOM_KEY.fullmatch(key or ""):
+        return None
+    try:
+        if key[:1] == "y" and len(key) == 5:
+            return period_statements.parse({"period": "year", "year": key[1:]})
+        if key[:1] == "f" and len(key) == 5:
+            return period_statements.parse({"period": "fiscal", "year": key[1:]})
+        if key[:1] == "r" and len(key) == 18 and key[9] == "-":
+            start = datetime.datetime.strptime(key[1:9], "%Y%m%d").date()
+            end = datetime.datetime.strptime(key[10:], "%Y%m%d").date()
+            return period_statements.parse(
+                {"period": "range", "from": start.isoformat(), "to": end.isoformat()}
+            )
+    except (ValueError, period_statements.PeriodError):
+        return None
+    return None
+
+
+def _period_words(period) -> str:
+    """'for 2025', 'for fiscal year 2025 (Jul 2025 to Jun 2026)', 'for Jan 1, 2025 to ...'."""
+    label = period.label
+    if label.startswith("Year "):
+        return f"for {label[5:]}"
+    if label.startswith("Fiscal year"):
+        return f"for f{label[1:]}"
+    return f"from {label}"
+
+
+def _key_period(account: Account, key: str, today: datetime.date | None = None):
+    """The Period a non-current key covers, only the part within this
+    account (from its opening) and never after today; StatementSendError
+    otherwise."""
+    from ledger import period_statements
+
+    custom = _custom_period(key)
+    if custom is not None:
+        try:
+            period = period_statements.clamp(custom, account.opened_on, account.closed_on)
+        except period_statements.PeriodError as exc:
+            raise StatementSendError(str(exc)) from None
+        if today is not None and period.end > today:
+            period = period_statements.Period(period.start, today, period.label)
+        return period
+    return _month_period(account, key)
+
+
 def read_period(account: Account, key: str, today: datetime.date | None = None):
-    """(key, as_of, label) of an offered period; StatementSendError otherwise."""
+    """(key, as_of, label) of an offered period or a "Statement for..."
+    period; StatementSendError otherwise."""
     today = today or timezone.localdate()
     key = (key or CURRENT).strip()
+    custom = _custom_period(key)
+    if custom is not None:
+        period = _key_period(account, key, today)
+        if (period.start, period.end) != (custom.start, custom.end):
+            # Only part of it is this account's (bought since) or past.
+            return key, period.end, f"from {period.start:%b %-d, %Y} to {period.end:%b %-d, %Y}"
+        return key, period.end, _period_words(custom)
     offered = dict(periods(account, today))
     if key not in offered:
         raise StatementSendError("Choose today's statement or one of the past months listed.")
@@ -124,6 +214,19 @@ def read_period(account: Account, key: str, today: datetime.date | None = None):
     year, month = (int(x) for x in key.split("-"))
     end = _month_end(year, month)
     return key, end, f"for {end:%B %Y}"
+
+
+def period_label(key: str) -> str:
+    """' for March 2026', ' for 2025' and so on; '' for today's."""
+    if not key or key == CURRENT:
+        return ""
+    custom = _custom_period(key)
+    if custom is not None:
+        return " " + _period_words(custom)
+    try:
+        return f" for {_month_end(*map(int, key.split('-'))):%B %Y}"
+    except ValueError:
+        return ""
 
 
 def _owner_names(lot_id: int) -> str:
@@ -184,7 +287,8 @@ def statement_pdf(account: Account, key: str) -> bytes:
         lot=account.lot,
         account=account,
         name=_owner_names(account.lot_id),
-        period=_month_period(account, key),
+        period=_key_period(account, key),
+        clipped_from=_custom_period(key),  # "covers only..." when cut to the account or today
     )
 
 
@@ -232,7 +336,10 @@ def enclosure_paragraphs(spec: dict):
     if key == CURRENT:
         period = period_statements.Period(account.opened_on, as_of, f"as of {_long(as_of)}")
     else:
-        period = _month_period(account, key)
+        try:
+            period = _key_period(account, key, as_of)
+        except StatementSendError:
+            return None
     with system_access("paper mail: one home's statement"):
         statement = period_statements.statement(account.lot_id, account.pk, period)
     paras = letters.period_statement_paragraphs(
@@ -392,8 +499,13 @@ def _email_body(p: Plan) -> str:
     base = settings.PORTAL_BASE_URL
     owed = services.balance(p.lot.pk, account=p.account.pk)
     v = charge_term().variants()
-    what = "statement" if p.period == CURRENT else f"{p.as_of:%B %Y} {v['term']} statement"
-    lines = [f"Your {what} for {p.lot.street_address}.", ""]
+    if p.period == CURRENT:
+        lines = [f"Your statement for {p.lot.street_address}.", ""]
+    elif _custom_period(p.period) is not None:
+        lines = [f"Your statement for {p.lot.street_address} {p.period_label}.", ""]
+    else:
+        what = f"{p.as_of:%B %Y} {v['term']} statement"
+        lines = [f"Your {what} for {p.lot.street_address}.", ""]
     lines.append(f"Amount due now: {format_cents(max(owed, 0))}")
     grace = go_live.owner_line(p.lot.pk)
     if grace:
@@ -422,7 +534,7 @@ def _send_emails(p: Plan) -> tuple[int, int]:
     if not p.emails:
         return 0, 0
     data = statement_pdf(p.account, p.period)
-    when = "" if p.period == CURRENT else f" for {p.as_of:%B %Y}"
+    when = "" if p.period == CURRENT else f" {p.period_label}"
     subject = f"[{short_name()}] Your account statement{when}"
     body = _email_body(p)
     name = "statement.pdf" if p.period == CURRENT else f"statement-{p.period}.pdf"
@@ -568,6 +680,10 @@ def result_message(result: dict) -> str:
     if letters:
         what = f"{letters} letter{'s' if letters != 1 else ''}"
         post, name = result["post"], result["service"].get("name", "")
+        skipped = int(result["service"].get("skipped") or 0)
+        went_through = post in ("service", "service_test", "service_queued")
+        if skipped and went_through:
+            what = f"{letters - skipped} of {letters} letters"
         if post == "service":
             parts.append(f"{what} sent through {name}")
         elif post == "service_test":
@@ -581,6 +697,11 @@ def result_message(result: dict) -> str:
             )
         else:
             parts.append(f"{what} ready to print and mail by hand in Paper mail")
+        if skipped and went_through:
+            parts.append(
+                f"{skipped} could not go (an address {name} cannot read): print "
+                f"{'it' if skipped == 1 else 'them'} from Paper mail"
+            )
     return "Statement sent: " + "; ".join(parts) + "."
 
 
@@ -627,11 +748,7 @@ def history(lot_id: int, limit: int = 10) -> list[dict]:
                 "not_sent": "marked not sent",
                 "waiting": "waiting in Paper mail to print and mail by hand",
             }[state["state"]]
-        period = (
-            ""
-            if r.period == CURRENT
-            else f" for {_month_end(*map(int, r.period.split('-'))):%B %Y}"
-        )
+        period = period_label(r.period)
         out.append(
             {
                 "record": r,

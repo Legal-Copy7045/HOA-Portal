@@ -1,0 +1,9 @@
+# One unreadable address no longer holds up a mailing (owner 2026-12-04). `match` runs over "<stage>:<check>".
+- feature: "Print-and-mail service: the letters it can read go; each letter it cannot read is listed with the address it tried and where to fix it, and printed from the mailing's page (Print the letters not sent; audited as letters_skipped); an unreadable return address, or no readable letter at all, still refuses the whole mailing; one home's statement says how many letters went and how many to print; owners cannot print or send"
+  since: "0.68.1"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_print_mail_partial\\.py::test_"]
+- feature: "Send a Statement for... period (a calendar year, a fiscal year or a date range) from the box on the home's account page, by email or mail, through the same confirm page as Send statement; only the current owners' account, only its own dates and never after today; another home's owner gets 404 and an owner of the home cannot send"
+  since: "0.68.1"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_statement_send_period\\.py::test_"]

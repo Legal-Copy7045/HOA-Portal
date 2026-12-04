@@ -1,4 +1,4 @@
-{% load portal %}{# "Statement for..." (0.55): a calendar year, a fiscal year or a date range, as a PDF. Params: action, years, prefix (unique ids), accounts (board only). #}
+{% load portal %}{# "Statement for..." (0.55): a calendar year, a fiscal year or a date range, as a PDF. Params: action, years, prefix (unique ids), accounts (board only), send_action (the board's Send, owner 2026-12-04). #}
 <details class="panel period-statement" data-testid="period-statement"><summary>Statement for…</summary><div class="panel-body">
   <form method="get" action="{{ action }}" class="stack">
     <p class="small muted">A statement for a whole year or the dates you choose, with what was charged, paid and credited in that time: for taxes, escrow, a refinance or a rental's books.{% if limit_note %} {{ limit_note }}{% endif %}</p>
@@ -11,6 +11,7 @@
     <div class="form-grid"><p><label for="period-{{ prefix }}-from">From (for a date range)</label><input id="period-{{ prefix }}-from" type="date" name="from"></p>
       <p><label for="period-{{ prefix }}-to">To (for a date range)</label><input id="period-{{ prefix }}-to" type="date" name="to"></p></div>
     {% if accounts %}<p><label for="period-{{ prefix }}-account">Account</label><select id="period-{{ prefix }}-account" name="account">{% for a in accounts %}<option value="{{ a.pk }}">Account {{ a.number }}{% if a.is_active %} (current owners){% else %} (former owners, {{ a.opened_on|date:"M j, Y" }} – {{ a.closed_on|date:"M j, Y" }}){% endif %}</option>{% endfor %}</select></p>{% endif %}
-    <div class="form-actions"><button type="submit" class="secondary">{% icon "download" %} Download statement (PDF)</button></div>
+    <div class="form-actions"><button type="submit" class="secondary">{% icon "download" %} Download statement (PDF)</button>{% if send_action %} <button type="submit" class="secondary" formaction="{{ send_action }}" data-testid="period-statement-send">{% icon "send" %} Send by mail or email…</button>{% endif %}</div>
+    {% if send_action %}<p class="small muted">Send shows who gets it, how, and the print-and-mail cost before anything goes. It sends the current owners' statement; a former owners' statement is downloaded and printed.</p>{% endif %}
   </form>
 </div></details>

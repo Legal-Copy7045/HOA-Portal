@@ -967,6 +967,21 @@ def lot_statement_send(request, pk):
     data = request.POST if request.method == "POST" else request.GET
     channel = data.get("channel", "")
     period = data.get("period", "") or statement_send.CURRENT
+    if period in ("year", "fiscal", "range"):
+        # From "Statement for..." on the home's account page (owner 2026-12-04).
+        chosen = str(data.get("account") or "")
+        if account is not None and chosen and chosen != str(account.pk):
+            messages.error(
+                request,
+                "Send goes to the current owners only. Download a former owners' "
+                "statement and print it.",
+            )
+            return redirect(back)
+        try:
+            period = statement_send.custom_key(data)
+        except statement_send.StatementSendError as exc:
+            messages.error(request, str(exc))
+            return redirect(back)
     if request.method == "POST":
         try:
             result = statement_send.send(
@@ -1003,7 +1018,7 @@ def lot_statement_send(request, pk):
             "channels": statement_send.StatementSend.CHANNELS,
             "channel": channel or statement_send.CHOSEN,
             "period": period,
-            "periods": statement_send.periods(account) if account else [],
+            "periods": statement_send.offered(account, period) if account else [],
             "plan": plan,
             "error": error,
             "again": data.get("again") == "1",

@@ -292,6 +292,15 @@ class Address:
 _CITY_LINE = re.compile(
     r"^(?P<city>.+?),?\s+(?P<state>[A-Za-z]{2})\.?,?\s+(?P<zip>\d{5}(?:-\d{4})?)$"
 )
+# "PA 16055" on a line of its own, under the town (owner 2026-12-04).
+_STATE_ZIP_LINE = re.compile(r"^[A-Za-z]{2}\.?,?\s+\d{5}(?:-\d{4})?$")
+
+
+def _join_town(lines: list[str]) -> list[str]:
+    """The town and "ST 12345" written on two lines, joined into one."""
+    if len(lines) >= 3 and _STATE_ZIP_LINE.match(lines[-1]) and not _CITY_LINE.match(lines[-2]):
+        return [*lines[:-2], f"{lines[-2].rstrip(' ,')}, {lines[-1]}"]
+    return lines
 
 
 def is_city_line(value: str) -> bool:
@@ -322,6 +331,7 @@ def parse_address(name: str, lines: list[str], *, company: bool = False) -> Addr
     if len(lines) == 1 and (whole := split_one_line(lines[0])):
         # A whole address typed on one line (an older free-text address).
         lines = whole
+    lines = _join_town(lines)
     if len(lines) < 2 or len(lines) > 4:
         return None
     match = _CITY_LINE.match(lines[-1])

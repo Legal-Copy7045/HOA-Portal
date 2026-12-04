@@ -6,6 +6,16 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.68.1 — 2026-12-04
+
+### Changed
+- Paper statements through a print service: one statement whose address cannot be read no longer holds up the rest. The service takes every statement it can read; the others are listed on the mailing's page with the address it tried and where to fix it, "Print the letters not sent" prints just those, and the home's account page says "Not sent" instead of "Mailed". A notice every owner must get (a meeting, vote or budget notice, a collection letter, certified mail) still goes to all owners together or not at all, so its mailed record stays true. An unreadable return address still stops any mailing.
+- A home's account page: the "Statement for…" box also sends the statement (a calendar year, a fiscal year or a date range) by email or mail, through the same confirm page as Send statement. Sending covers the current owners; a former owners' statement is still downloaded.
+
+### Fixed
+- Paper mail through a print service: a return address or mailing address with the town on one line and "PA 16055" on the next now reads as a US address.
+- The print service's address warning shows the address it could not read, and says when a letter keeps the address it was made with (an address-change letter or a seller's forwarding address), so changing the owner's page does not change it.
+
 ## 0.68.0 — 2026-12-03
 
 Fixes from the walkthrough of 0.67.0: knowing where you are in a process, long pages that lead with what to do, plain words for each person, and one-step board decisions. Also the disaster recovery test's row count and paper mail addresses.

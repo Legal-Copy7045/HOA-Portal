@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import logging
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -48,6 +49,7 @@ from comms import click2mail, docupost, papermail, postgrid
 from comms.models import (
     CaseLetterCopy,
     Mailing,
+    MailingKind,
     PrintMailState,
     ProviderMailing,
     ProviderPiece,
@@ -57,6 +59,8 @@ from comms.models import (
 from core import locks
 from core.policy import require
 from core.scoping import system_access
+
+logger = logging.getLogger(__name__)
 
 FEATURE = "print_mail_service"
 POLL_DAYS = 60  # a letter not final after this long is no longer read
@@ -200,8 +204,18 @@ class PlannedPiece:
 class Plan:
     pieces: list[PlannedPiece] = field(default_factory=list)
     letters: int = 0
+    # What stops the whole mailing (the return address: every letter needs it).
     problems: list[str] = field(default_factory=list)
+    # Letters the service cannot take (an address it cannot read): the rest
+    # still go (owner 2026-12-04: "if one is wrong, it shouldn't hold up the
+    # rest of the batch"); these are printed from the mailing's page.
+    skipped: list[dict] = field(default_factory=list)  # {"index", "lot", "reason"}
     certified: bool = False
+    partial_ok: bool = False  # may the readable letters go without the others?
+
+    @property
+    def sendable(self) -> int:
+        return self.letters - len(self.skipped)
 
     @property
     def total_cents(self) -> int:
@@ -231,7 +245,7 @@ def sender_address() -> postgrid.Address | None:
         candidates.append(remit)
     for body in candidates:
         for end in range(len(body), 0, -1):
-            for start in range(max(0, end - 3), end):
+            for start in range(max(0, end - 4), end):
                 found = postgrid.parse_address(name, body[start:end], company=True)
                 if found:
                     return found
@@ -243,17 +257,25 @@ def _recipient(letter: dict) -> postgrid.Address | None:
 
 
 def _address_problem(letter: dict) -> str:
-    """Why a letter's address cannot be mailed, and where to fix it: the
+    """Why a letter's address cannot be mailed, the address it read (one
+    line), and where to fix it: a copy kept with the letter when it was made
+    (owner 2026-12-04: a forwarding or changed address stays as it was); the
     homes' town line in Community settings when it is the home's own street
-    (a home's address is one street line, 0.64.1), else the owner's address."""
+    (a home's address is one street line, 0.64.1); else the owner's address."""
     from community.services import home_mailing_address
 
     lot = letter["lot"]
-    head = (
-        f"The mailing address for {lot.label} does not read as a US address "
-        '(street, then "City, ST 12345")'
-    )
     address = " ".join(letter["address"].split())
+    shown = ", ".join(x.strip() for x in letter["address"].splitlines() if x.strip())
+    head = (
+        f"The mailing address for {lot.label} (\u201c{shown or 'none'}\u201d) does not read as "
+        'a US address (street, then "City, ST 12345")'
+    )
+    if letter.get("kept"):
+        return (
+            f"{head}. This letter keeps the address it was made with, so changing the "
+            "owner's page does not change it: print this mailing instead, or make a new one."
+        )
     if address in (
         " ".join(lot.street_address.split()),
         " ".join(home_mailing_address(lot).split()),
@@ -272,7 +294,7 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
     ``render`` makes each letter's PDF to count its pages (otherwise one page
     is assumed per letter for the estimate)."""
     certified = papermail.certified(mailing)
-    out = Plan(certified=certified)
+    out = Plan(certified=certified, partial_ok=partial_ok(mailing))
     letters = papermail.letters(mailing)
     out.letters = len(letters)
     if sender_address() is None:
@@ -283,7 +305,9 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
         )
     for letter in letters:
         if _recipient(letter) is None:
-            out.problems.append(_address_problem(letter))
+            out.skipped.append(
+                {"index": letter["index"], "lot": letter["lot"], "reason": _address_problem(letter)}
+            )
             continue
         pages = papermail.one_letter_pdf(mailing, letter)[1] if render else 1
         for copy, mailing_class in _copies(certified, receipt):
@@ -297,6 +321,63 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
                     cost_cents=price(pages, copy, receipt=receipt),
                 )
             )
+    return out
+
+
+# Why a notice cannot go to some owners only (review F1, 0.68.1).
+ALL_OR_NOTHING = (
+    "This is a notice every owner must get (a meeting, vote or budget notice, a collection "
+    "letter or certified mail), so it goes to all of them together or not at all: fix the "
+    "address, or print this mailing."
+)
+
+
+def partial_ok(mailing: Mailing) -> bool:
+    """May the service send the letters it can read and leave the others
+    (owner 2026-12-04)? Only paper statements: a statement batch, or one
+    home's statement with its enclosure. Never a notice whose delivery is a
+    legal record (meeting, vote, budget, a collection-case letter or
+    certified mail): those still go to everyone or not at all, so the
+    mailing's "mailed" record stays true for every home."""
+    if papermail.certified(mailing) or case_letter(mailing) is not None:
+        return False
+    if mailing.kind == MailingKind.STATEMENT:
+        return True
+    spec = (mailing.shared_values or {}).get(papermail.ENCLOSURE) or {}
+    return mailing.kind == MailingKind.LETTER and spec.get("kind") == "home_statement"
+
+
+def _refuse_plan(the_plan: Plan) -> None:
+    """Refuse when nothing can go: the return address cannot be read, no
+    letter's address can, or some cannot and the mailing is a notice every
+    owner must get."""
+    if the_plan.problems:
+        raise PrintMailError(" ".join(the_plan.problems))
+    if the_plan.skipped and not the_plan.partial_ok:
+        raise PrintMailError(" ".join(s["reason"] for s in the_plan.skipped) + " " + ALL_OR_NOTHING)
+    if not the_plan.pieces:
+        if the_plan.skipped:
+            raise PrintMailError(" ".join(s["reason"] for s in the_plan.skipped))
+        raise PrintMailError("This mailing has no letters to send.")
+
+
+def skipped_letters(mailing: Mailing) -> list[dict]:
+    """After a send: the mailing's letters the service did not take (no
+    piece for them), each with why it cannot take it now, for printing by
+    hand. [] before a send, or for DocuPost before it accepts."""
+    row = provider_mailing(mailing)
+    if row is None:
+        return []
+    with system_access("service pieces"):
+        sent = set(
+            ProviderPiece.objects.filter(provider_mailing=row).values_list("group", flat=True)
+        )
+    out = []
+    for letter in papermail.letters(mailing):
+        if letter["index"] in sent:
+            continue
+        reason = "" if _recipient(letter) is not None else _address_problem(letter)
+        out.append({"index": letter["index"], "lot": letter["lot"], "reason": reason})
     return out
 
 
@@ -353,6 +434,7 @@ class Result:
     charge_problem: str = ""
     provider: str = POSTGRID
     estimated_delivery: str = ""
+    skipped: list = field(default_factory=list)  # skipped_letters(): print these by hand
 
 
 def _refuse_own(mailing: Mailing, actor, request) -> None:
@@ -387,7 +469,7 @@ def send(
             "mailing."
         )
     if provider() == DOCUPOST:
-        return _send_docupost(
+        result = _send_docupost(
             mailing,
             actor=actor,
             category=category,
@@ -396,8 +478,8 @@ def send(
             quoted_cents=quoted_cents,
             request=request,
         )
-    if provider() == CLICK2MAIL:
-        return _send_click2mail(
+    elif provider() == CLICK2MAIL:
+        result = _send_click2mail(
             mailing,
             actor=actor,
             category=category,
@@ -405,14 +487,20 @@ def send(
             double_sided=double_sided,
             request=request,
         )
-    return _send_postgrid(
-        mailing,
-        actor=actor,
-        category=category,
-        receipt=receipt,
-        double_sided=double_sided,
-        request=request,
-    )
+    else:
+        result = _send_postgrid(
+            mailing,
+            actor=actor,
+            category=category,
+            receipt=receipt,
+            double_sided=double_sided,
+            request=request,
+        )
+    try:
+        result.skipped = skipped_letters(mailing)
+    except Exception:  # the letters went and are recorded; the list is a convenience (F6)
+        logger.warning("comms.skipped_letters_failed")
+    return result
 
 
 def _send_postgrid(
@@ -440,10 +528,7 @@ def _send_postgrid(
         raise PrintMailError("Choose the expense line for the service's invoice.")
     sender = sender_address()
     the_plan = plan(mailing, receipt=receipt, render=False)
-    if the_plan.problems:
-        raise PrintMailError(" ".join(the_plan.problems))
-    if not the_plan.pieces:
-        raise PrintMailError("This mailing has no letters to send.")
+    _refuse_plan(the_plan)
     letters = {letter["index"]: letter for letter in papermail.letters(mailing)}
 
     # 1. Every letter to the service; on a failure, cancel what was accepted.
@@ -485,6 +570,7 @@ def _send_postgrid(
         sent=sent,
         live=live,
         letters=the_plan.letters,
+        skipped=[x["index"] for x in the_plan.skipped],
         receipt=receipt,
         double_sided=double_sided,
         category=category,
@@ -505,6 +591,7 @@ def _record_estimated(
     category,
     actor,
     request,
+    skipped: list[int] | None = None,
 ) -> Result:
     """PostGrid and Click2Mail, once every letter is accepted: record it all
     in one transaction (the mailing, its pieces, the mailing's closing record
@@ -589,6 +676,8 @@ def _record_estimated(
                 "provider": which,
                 "letters": letters,
                 "pieces": len(sent),
+                # Letter indexes not sent, as "3,7" (audit values are scalars).
+                "skipped": ",".join(str(i) for i in (skipped or [])),
                 "live": live,
                 "estimated_cents": estimated,
                 "invoice_id": invoice.pk if invoice else None,
@@ -670,10 +759,7 @@ def _send_click2mail(
         raise PrintMailError("Choose the expense line for the service's invoice.")
     sender = sender_address()
     the_plan = plan(mailing, receipt=receipt, render=False)
-    if the_plan.problems:
-        raise PrintMailError(" ".join(the_plan.problems))
-    if not the_plan.pieces:
-        raise PrintMailError("This mailing has no letters to send.")
+    _refuse_plan(the_plan)
     letters = {letter["index"]: letter for letter in papermail.letters(mailing)}
 
     # 1. Every letter to Click2Mail; on a failure, cancel what was submitted
@@ -715,6 +801,7 @@ def _send_click2mail(
         sent=sent,
         live=live,
         letters=the_plan.letters,
+        skipped=[x["index"] for x in the_plan.skipped],
         receipt=receipt,
         double_sided=double_sided,
         category=category,
@@ -866,16 +953,14 @@ class Quote:
     total_cents: int
     estimated_delivery: str
     balance_cents: int | None
+    skipped: list = field(default_factory=list)
 
 
 def quote(mailing: Mailing, *, receipt: bool = True, double_sided: bool = False) -> Quote:
     """Ask DocuPost what sending ``mailing`` costs (sends nothing). Raises
     PrintMailError in plain words when it cannot be quoted."""
     the_plan = plan(mailing, receipt=receipt, render=True)
-    if the_plan.problems:
-        raise PrintMailError(" ".join(the_plan.problems))
-    if not the_plan.pieces:
-        raise PrintMailError("This mailing has no letters to send.")
+    _refuse_plan(the_plan)
     counts: dict[tuple[int, str], int] = {}
     for piece in the_plan.pieces:
         key = (piece.pages, _extra_service(piece.copy, piece.mailing_class))
@@ -896,7 +981,7 @@ def quote(mailing: Mailing, *, receipt: bool = True, double_sided: bool = False)
         raise PrintMailError(f"DocuPost could not price this mailing: {exc.words}.") from exc
     for piece in the_plan.pieces:
         piece.cost_cents = units[(piece.pages, _extra_service(piece.copy, piece.mailing_class))]
-    return Quote(the_plan.pieces, units, total, delivery, balance)
+    return Quote(the_plan.pieces, units, total, delivery, balance, the_plan.skipped)
 
 
 def refresh_balance() -> int | None:
@@ -1043,6 +1128,7 @@ def _send_docupost(
                 "provider": DOCUPOST,
                 "letters": len(letters),
                 "pieces": len(sent),
+                "skipped": ",".join(str(x["index"]) for x in the_quote.skipped),
                 "quoted_cents": the_quote.total_cents,
                 "charge_on_accept": charge_on_accept,
             },
