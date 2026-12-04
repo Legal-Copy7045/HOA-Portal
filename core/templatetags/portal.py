@@ -442,6 +442,20 @@ def thread_panel(context, kind, obj, reply_hint=""):
     entries = [
         (m, threads.byline(m, user, acc, rows)) for m in threads.messages_for(kind, obj, user)
     ]
+    if acc.read_internal and kind in thread_people.RECIPIENT_KINDS:
+        # Discard as spam or phishing (0.73.0, owner 2026-12-04): board side.
+        from core.people import display_name
+
+        found = thread_people.discards(kind, obj.pk)
+        for m, by in entries:
+            d = m._discard = found.get(m.pk)
+            if d is not None:
+                who = "you" if d.by_id == user.pk else display_name(d.by)
+                by["discarded"] = (
+                    f"Discarded as {d.get_why_display().lower()} by {who}: hidden from "
+                    "everyone off the board side"
+                )
+            by["can_discard"] = d is None and thread_people.may_discard(kind, obj, m, user)
     return {
         # Replies to several people and Anonymous mode (0.73.0, D-MULTI-REPLY).
         "people": thread_people.panel(kind, obj, user),

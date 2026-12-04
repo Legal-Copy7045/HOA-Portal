@@ -199,10 +199,13 @@ def access(kind: str, obj, user) -> Access:
     # posts on it (public messages only) while they stay on it.
     from comms import thread_people
 
+    # Review F7: never on a closed item.
     return Access(
         read=True,
         post=_owner_side_may_post(kind, obj, user)
-        or thread_people.is_participant(kind, obj.pk, user),
+        or (
+            thread_people.is_participant(kind, obj.pk, user) and not thread_people.item_closed(obj)
+        ),
     )
 
 
@@ -213,7 +216,8 @@ def messages_for(kind: str, obj, user):
             "author", "added_by", "inbound_email", "outside_code__person"
         )
         if not acc.read_internal:
-            qs = qs.filter(internal=False)
+            # Discarded as spam or phishing (0.73.0): the board side only.
+            qs = qs.filter(internal=False, discarded__isnull=True)
         return list(qs)
 
 

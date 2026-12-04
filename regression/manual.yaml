@@ -1249,3 +1249,11 @@
   check: "A neighbor added to another home's request opens the notice link on a phone, sees only the conversation (no item details, no internal notes), answers there, and gets 404 after being taken off."
   steps: "Board adds a test neighbor; open the notice email on a phone; read and answer; board takes them off; reload the link."
   last: "not done yet (0.73.0)"
+- key: outside STOP reply from a real mailbox
+  check: "On a real mailbox outside the portal (not a tester address: on a test system a tester's reply cannot pass the sender check, so outside replies cannot be tested end to end there), the outside email shows how to stop; replying with STOP, or the mail program's unsubscribe button, takes the address off the conversation within 2 minutes and nothing more arrives; the STOP email is filed, not on the thread."
+  steps: "Add a fictional outside address you control to a request; reply STOP; check the board side's people list and send another message."
+  last: "not done yet (0.73.0)"
+- key: discard an outside message as phishing and block the sender
+  check: "A message from an outside address discarded as phishing with Also block the sender disappears from the owner's page and the other outside people's next email, stays on the board side marked Discarded, the address no longer gets mail, and its next email is not imported."
+  steps: "Board login; on an outside message, Discard as spam or phishing, Phishing, Also block; check the owner's page, the other outside mailbox and the Inbox block list."
+  last: "not done yet (0.73.0)"

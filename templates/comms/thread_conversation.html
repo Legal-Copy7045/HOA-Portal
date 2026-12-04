@@ -14,6 +14,7 @@
         {% endfor %}
       </ul>
     {% else %}<p class="muted small">No messages yet.</p>{% endif %}
+    {% if added %}<ul class="list small muted" data-testid="added-notes">{% for note in added %}<li>{{ note }}</li>{% endfor %}</ul>{% endif %}
     {% if outside_count %}<p class="small muted" data-testid="outside-note">Some people in this conversation are not portal members: what you write here is also sent to them by plain email.</p>{% endif %}
     {% if acc.post %}
       <form method="post" action="{% url 'thread_conversation' kind obj.pk %}">{% csrf_token %}

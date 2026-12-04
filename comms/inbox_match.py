@@ -87,6 +87,7 @@ class Match:
     subject: object = None
     # 0.73.0 (D-MULTI-REPLY): an outside address's own reply code.
     outside_code: object = None
+    stop: bool = False  # the outside address asked to stop (filed, code revoked)
 
 
 # --- What is imported ------------------------------------------------------------------------

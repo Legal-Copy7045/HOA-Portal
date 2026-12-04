@@ -1,6 +1,7 @@
 {% comment %}People in a thread's conversation, replies to several people and Anonymous mode (0.73.0, D-MULTI-REPLY). Included by partials/thread.html.{% endcomment %}
 {% if people.enabled %}
   {% if people.anonymous %}<p class="small muted" data-testid="anonymous-on"><span class="badge">Anonymous mode</span> {% if people.board_side %}Homeowners see other homeowners as "Another Homeowner". The board side still sees names.{% else %}Homeowners on this conversation are shown as "Another Homeowner".{% endif %}</p>{% endif %}
+  {% if people.added %}<ul class="list small muted" data-testid="added-notes">{% for note in people.added %}<li>{{ note }}</li>{% endfor %}</ul>{% endif %}
   {% if people.outside_count and not people.board_side %}<p class="small muted" data-testid="outside-note">Some people in this conversation are not portal members: what you write here is also sent to them by plain email.</p>{% endif %}
   {% if people.board_side and people.participants or people.board_side and people.codes %}
     <div class="thread-people" data-testid="thread-people">
@@ -34,9 +35,9 @@
         {% if people.outside_enabled %}
           <label for="reply-many-outside-{{ obj.pk }}">Outside email addresses (optional)</label>
           <textarea id="reply-many-outside-{{ obj.pk }}" name="outside" rows="2" maxlength="2000" placeholder="one or more addresses, separated by commas"></textarea>
-          <label for="reply-many-name-{{ obj.pk }}">Name to show for them (optional)</label>
+          <label for="reply-many-name-{{ obj.pk }}">Name to show for them (optional, only when you add one address)</label>
           <input id="reply-many-name-{{ obj.pk }}" type="text" name="outside_name" maxlength="100">
-          <p class="notice tone-warning small" role="note"><strong>Plain email.</strong> People without a portal login get the text of this reply, and of every later public message on this thread, by ordinary email, with a short quote of the message before it. Each gets their own email; no one sees anyone else's address. Their emailed replies are added here marked "From outside".</p>
+          <p class="notice tone-warning small" role="note"><strong>Plain email.</strong> People without a portal login get the text of this reply, and of every later public message on this thread, by ordinary email, with a short quote of the message before it (only messages written after they were added). Each gets their own email; no one sees anyone else's address. Their emailed replies are added here marked "From outside", and go on to the others at once. The homeowner side sees who was added.</p>
           <p><label><input type="checkbox" name="confirm_outside"> I understand the text goes by plain email to the people outside the portal</label></p>
         {% else %}<p class="small muted">People without a portal login can be added once the Association inbox is connected.</p>{% endif %}
         {% if board_voice %}<p class="small muted">Your reply goes as <strong>{{ board_voice }}</strong>. Your name is kept with it and shown to the board side only.</p>{% endif %}

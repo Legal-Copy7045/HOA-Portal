@@ -637,7 +637,14 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Anonymous mode on a thread ("Another Homeowner" for the owner side):
     # the board decides, never the manager; switching it off needs a second
     # board member at the High security level (comms.thread_anonymity).
+    # Owner 2026-12-04 (review F4): on ARC and violation threads only a
+    # board member adds people (``thread.recipients_notices``); the manager
+    # may on requests and work orders. "Discard as spam or phishing" on an
+    # outside or participant message (review F5): the same people who may
+    # add people to that thread, as the inbox's junk rules.
     "thread.recipients": frozenset({BOARD, MANAGER}),
+    "thread.recipients_notices": frozenset({BOARD}),
+    "thread.discard": frozenset({BOARD, MANAGER}),
     "thread.anonymous": frozenset({BOARD}),
     # --- Community vendor reviews (D140, optional feature "vendor_reviews") ---
     # Anyone with community pages reads approved reviews and may report one

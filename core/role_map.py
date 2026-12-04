@@ -193,6 +193,9 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "inbox.configure": "Keep the topic addresses, block list and inbox settings",
             "thread.recipients": "Reply to several people on a thread, outside addresses "
             "included (they get the text by email)",
+            "thread.recipients_notices": "Add people to an ARC request's or a notice's "
+            "conversation",
+            "thread.discard": "Discard an outside or added person's message as spam or phishing",
             "thread.anonymous": "Turn Anonymous mode on or off on a thread (owners see "
             '"Another Homeowner")',
             "letter.manage": "Prepare the President's letter (facts, draft, signer)",

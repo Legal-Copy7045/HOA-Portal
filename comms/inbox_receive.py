@@ -146,7 +146,7 @@ def store(
         found = InboundEmail.objects.filter(dedupe=dedupe).first()
         if found is not None:
             return found, False
-        if parsed.noise:
+        if parsed.noise or getattr(match, "stop", False):
             state, hold = InboxState.FILED, InboxHold.NONE
         elif match.hold:
             state, hold = InboxState.INBOX, match.hold
@@ -235,6 +235,11 @@ def store(
         except Exception:
             _forget(written)
             raise
+    if getattr(match, "stop", False) and match.outside_code is not None:
+        # 0.73.0 (review F6): the outside address asked to stop.
+        from comms import thread_people
+
+        thread_people.stop_code(match.outside_code, email)
     if message is not None:
         record_event(
             "inbox.add_to_thread",

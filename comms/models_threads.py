@@ -97,16 +97,24 @@ class ThreadOutsideCode(_BoardSideOnly):
         return f"outside reply code #{self.pk}"
 
 
+class RevokeWhy(models.TextChoices):
+    BOARD = "board", "Taken off by the board"
+    STOP = "stop", "The address asked to stop"
+    DISCARD = "discard", "A message from it was discarded as spam or phishing"
+
+
 class ThreadOutsideCodeRevoke(_BoardSideOnly):
     """An outside reply code revoked (append-only): mail to it no longer
-    lands, and nothing more is sent to the address from this thread."""
+    lands, and nothing more is sent to the address from this thread.
+    ``revoked_by`` is empty when the address itself asked to stop."""
 
     outside_code = models.OneToOneField(
         ThreadOutsideCode, on_delete=models.PROTECT, related_name="revoked"
     )
     revoked_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    why = models.CharField(max_length=8, choices=RevokeWhy.choices, default=RevokeWhy.BOARD)
     revoked_at = models.DateTimeField(default=timezone.now)
 
     def __str__(self) -> str:
@@ -116,6 +124,13 @@ class ThreadOutsideCodeRevoke(_BoardSideOnly):
 class ThreadDeliveryHow(models.TextChoices):
     PORTAL_NOTICE = "portal_notice", "Notice pointing to the portal"
     EMAIL_TEXT = "email_text", "Plain email with the message text"
+
+
+class ThreadDeliveryOutcome(models.TextChoices):
+    SENT = "sent", "Handed to the mail relay"
+    REDIRECTED = "redirected", "Sent to testers only (test system)"
+    FAILED = "failed", "Could not be sent"
+    BOUNCING = "bouncing", "Not sent: the address bounces"
 
 
 class ThreadDelivery(_BoardSideOnly):
@@ -132,6 +147,11 @@ class ThreadDelivery(_BoardSideOnly):
         ThreadOutsideCode, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     how = models.CharField(max_length=16, choices=ThreadDeliveryHow.choices)
+    # What became of it (recorded after the send); only ``sent`` renews an
+    # outside code's lapse.
+    outcome = models.CharField(
+        max_length=10, choices=ThreadDeliveryOutcome.choices, default=ThreadDeliveryOutcome.SENT
+    )
     sent_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -166,3 +186,27 @@ class ThreadAnonymity(_BoardSideOnly):
 
     def __str__(self) -> str:
         return f"thread anonymity #{self.pk} ({'on' if self.on else 'off'})"
+
+
+class DiscardWhy(models.TextChoices):
+    SPAM = "spam", "Spam"
+    PHISHING = "phishing", "Phishing"
+
+
+class ThreadMessageDiscard(_BoardSideOnly):
+    """A message from an outside address or a participant discarded as spam
+    or phishing by the board side (owner 2026-12-04): hidden from everyone
+    off the board side, never deleted; the sender's outside code is
+    revoked; ``blocked``: the sender's address was also blocked in the
+    inbox (the inbox's own block rules)."""
+
+    message = models.OneToOneField(
+        "comms.ThreadMessage", on_delete=models.PROTECT, related_name="discarded"
+    )
+    why = models.CharField(max_length=8, choices=DiscardWhy.choices)
+    blocked = models.BooleanField(default=False)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"thread message discard #{self.pk}"

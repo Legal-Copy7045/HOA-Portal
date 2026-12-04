@@ -78,6 +78,31 @@ def thread_outside_revoke(request, kind, pk, code_id):
 
 @login_required
 @require_POST
+def thread_discard(request, kind, pk, message_id):
+    """Discard an outside or added person's message as spam or phishing
+    (owner 2026-12-04): hidden off the board side, never deleted."""
+    obj = _item(kind, pk, request.user)
+    try:
+        _row, block_error = thread_people.discard(
+            kind,
+            obj,
+            int(message_id),
+            why=request.POST.get("why", ""),
+            block=request.POST.get("block") == "on",
+            actor=request.user,
+            request=request,
+        )
+    except threads.ThreadError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Discarded. Only the board side sees it now.")
+        if block_error:
+            messages.error(request, f"The sender was not blocked: {block_error}")
+    return _back(kind, obj)
+
+
+@login_required
+@require_POST
 def thread_anonymous(request, kind, pk):
     obj = _item(kind, pk, request.user)
     try:
@@ -140,5 +165,6 @@ def thread_conversation(request, kind, pk):
             "entries": entries,
             "acc": acc,
             "outside_count": len(thread_people.outside_codes(kind, obj.pk)),
+            "added": thread_people.added_notes(kind, obj, request.user, rows=rows),
         },
     )

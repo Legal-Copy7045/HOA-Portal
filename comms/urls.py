@@ -196,6 +196,12 @@ urlpatterns = [
         name="thread_outside_revoke",
     ),
     re_path(
+        r"^threads/(?P<kind>request|arc|violation|work_order)/(?P<pk>[0-9]+)/messages/"
+        r"(?P<message_id>[0-9]+)/discard/$",
+        thread_people_views.thread_discard,
+        name="thread_discard",
+    ),
+    re_path(
         r"^threads/(?P<kind>request|arc|violation|work_order)/(?P<pk>[0-9]+)/anonymous/$",
         thread_people_views.thread_anonymous,
         name="thread_anonymous",

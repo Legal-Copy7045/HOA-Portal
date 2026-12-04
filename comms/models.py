@@ -1839,9 +1839,13 @@ class InboxPollState(models.Model):
 
 # Replies to several people on a thread (0.73.0, D-MULTI-REPLY).
 from comms.models_threads import (  # noqa: E402,F401
+    DiscardWhy,
+    RevokeWhy,
     ThreadAnonymity,
     ThreadDelivery,
     ThreadDeliveryHow,
+    ThreadDeliveryOutcome,
+    ThreadMessageDiscard,
     ThreadOutsideCode,
     ThreadOutsideCodeRevoke,
     ThreadParticipant,

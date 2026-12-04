@@ -9,6 +9,7 @@
           {% if by.email_mark %}<div class="small muted thread-email">{% if by.sender %}From {{ by.sender }} · {% endif %}<span class="badge {% if by.email_mark == 'Email checked' %}tone-success{% else %}tone-warning{% endif %}">{{ by.email_mark }}</span>{% if by.added %} · {{ by.added }}{% endif %}{% if by.address_added %} · <span data-testid="address-added">{{ by.address_added }}</span>{% endif %}</div>{% endif %}
           {% if by.after_closed %}<div class="small"><span class="badge tone-warning">Reply after the item closed</span></div>{% endif %}
           <div class="prose">{{ m.body|linebreaks }}</div>
+          {% include "partials/thread_discard.html" %}
         </li>
       {% endfor %}
     </ul>

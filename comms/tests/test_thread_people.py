@@ -616,3 +616,286 @@ def test_owner_operations_requests_unaffected(w):
         actor=w["other"],
     )
     assert not thread_people.is_participant("request", req.pk, w["owner"])
+
+
+# --- Review fixes (regression/reviews/0.73.x-multi-reply.md, owner answers 2026-12-04) ------
+
+
+def test_f3_outside_people_are_quoted_only_what_came_after_they_were_added(
+    w, django_capture_on_commit_callbacks
+):
+    threads.post("request", w["req"], body="My gate code is 4411", actor=w["owner"])
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        _reply(w, body="Crew is coming.", outside=OUTSIDE)
+    (m,) = [m for m in mail.outbox if m.to == [OUTSIDE]]
+    assert "4411" not in m.body and "Earlier message" not in m.body
+
+
+def test_f4_owner_side_is_told_who_was_added_respecting_anonymity(
+    client, w, django_capture_on_commit_callbacks
+):
+    with django_capture_on_commit_callbacks(execute=True):
+        _reply(w, people=[w["other"].person], outside=OUTSIDE, outside_name="Fence crew")
+    page = _page(client, w["owner"], w["req"])
+    assert f"{OTHER_NAME} was added to this conversation." in page
+    assert "Fence crew was added to this conversation." in page and OUTSIDE not in page
+    thread_anonymity.turn_on("request", w["req"], actor=w["board"])
+    page = _page(client, w["owner"], w["req"])
+    assert "Another Homeowner was added to this conversation." in page
+    assert "Someone outside the portal was added to this conversation." in page
+    assert OTHER_NAME not in page and "Fence crew" not in page
+    client.force_login(w["other"])
+    page = client.get(reverse("thread_conversation", args=["request", w["req"].pk])).content
+    assert b"You were added to this conversation." in page
+
+
+def _violation(w):
+    from compliance.models import Violation
+
+    with system_access("test"):
+        return Violation.objects.filter(lot=w["lot"]).first()
+
+
+def test_f4_only_a_board_member_adds_people_on_arc_and_violation_threads(w):
+    from core import policy
+
+    can = {a: set(g) for a, g in policy.PERMISSIONS.items()}
+    assert can["thread.recipients_notices"] == {policy.BOARD}
+    for kind in ("arc", "violation"):
+        obj = type("Item", (), {"pk": w["req"].pk})()
+        assert not thread_people.may_manage(kind, obj, w["manager"])
+        with pytest.raises(PermissionDenied):
+            thread_people.reply(kind, obj, body="x", person_ids=[], actor=w["manager"])
+
+
+def _outside_landed(w, django_capture_on_commit_callbacks, body="Click http://bad.example"):
+    with django_capture_on_commit_callbacks(execute=True):
+        _reply(w, outside=f"{OUTSIDE}, {OUTSIDE2}")
+    code = _code(w)
+    with django_capture_on_commit_callbacks(execute=True):
+        email = _outside_reply(w, code, body=body)
+    return code, ThreadMessage.objects.get(pk=email.thread_message_id)
+
+
+def test_f5_outside_replies_are_relayed_to_the_other_outside_people(
+    w, django_capture_on_commit_callbacks
+):
+    mail.outbox.clear()
+    _code_row, _message = _outside_landed(w, django_capture_on_commit_callbacks, body="Relay me")
+    assert [m for m in mail.outbox if m.to == [OUTSIDE2] and "Relay me" in m.body]
+    assert not [m for m in mail.outbox if m.to == [OUTSIDE] and "Relay me" in m.body]
+
+
+def test_f5_discard_hides_revokes_blocks_and_is_audited(
+    client, w, django_capture_on_commit_callbacks
+):
+    from comms.models import InboxBlockedSender, ThreadMessageDiscard
+
+    code, message = _outside_landed(w, django_capture_on_commit_callbacks)
+    with pytest.raises(PermissionDenied):
+        thread_people.discard("request", w["req"], message.pk, why="phishing", actor=w["owner"])
+    row, block_error = thread_people.discard(
+        "request", w["req"], message.pk, why="phishing", block=True, actor=w["board"]
+    )
+    assert block_error == "" and row.blocked
+    assert not thread_people.code_valid(code)
+    with system_access("test"):
+        assert InboxBlockedSender.objects.filter(unblocked_at__isnull=True).exists()
+    owner_page = _page(client, w["owner"], w["req"])
+    assert "bad.example" not in owner_page
+    board_page = _page(client, w["board"], w["req"])
+    assert "bad.example" in board_page and "Discarded as phishing by you" in board_page
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        threads.post("request", w["req"], body="Next one", actor=w["owner"])
+    (m,) = [m for m in mail.outbox if m.to == [OUTSIDE2]]
+    assert "bad.example" not in m.body
+    meta = AuditEvent.objects.get(action="thread.message_discarded").metadata
+    assert meta["why"] == "phishing" and OUTSIDE not in str(meta)
+    with pytest.raises(AppendOnlyError):
+        row.save()
+    with system_access("test"):
+        assert ThreadMessage.objects.filter(pk=message.pk).exists()  # kept, never deleted
+        assert ThreadMessageDiscard.objects.count() == 1
+
+
+def test_f5_board_and_owner_messages_cannot_be_discarded(w):
+    m1 = _reply(w, people=[w["other"].person])
+    m2 = threads.post("request", w["req"], body="Owner", actor=w["owner"])
+    for message in (m1, m2):
+        with pytest.raises(threads.ThreadError):
+            thread_people.discard("request", w["req"], message.pk, why="spam", actor=w["board"])
+
+
+def test_f5_a_participants_message_can_be_discarded(client, w):
+    _reply(w, people=[w["other"].person])
+    message = threads.post("request", w["req"], body="Spammy 7781", actor=w["other"])
+    thread_people.discard("request", w["req"], message.pk, why="spam", actor=w["manager"])
+    assert "Spammy 7781" not in _page(client, w["owner"], w["req"])
+    client.force_login(w["other"])
+    page = client.get(reverse("thread_conversation", args=["request", w["req"].pk])).content
+    assert b"Spammy 7781" not in page
+
+
+def test_f6_caps_per_thread_and_per_person_a_day(w, monkeypatch):
+    monkeypatch.setattr(thread_people, "MAX_OUTSIDE_PER_THREAD", 2)
+    _reply(w, outside="a1@mail.example, a2@mail.example")
+    with pytest.raises(threads.ThreadError, match="at most 2 people outside"):
+        _reply(w, outside="a3@mail.example")
+    monkeypatch.setattr(thread_people, "MAX_OUTSIDE_PER_THREAD", 20)
+    monkeypatch.setattr(thread_people, "MAX_OUTSIDE_PER_ACTOR_DAY", 3)
+    with pytest.raises(threads.ThreadError, match="a day"):
+        _reply(w, outside="a3@mail.example, a4@mail.example")
+
+
+def test_f6_stop_reply_revokes_the_code_and_lands_nothing(w, django_capture_on_commit_callbacks):
+    with django_capture_on_commit_callbacks(execute=True):
+        _reply(w, outside=OUTSIDE)
+    (m,) = [m for m in mail.outbox if m.to == [OUTSIDE]]
+    code = _code(w)
+    stop = f"mailto:board+{code.code}@{DOMAIN}?subject=STOP"
+    assert stop in m.body and m.extra_headers["List-Unsubscribe"] == f"<{stop}>"
+    email = receive(
+        raw_email(
+            to=f"board+{code.code}@{DOMAIN}",
+            sender=OUTSIDE,
+            subject="STOP",
+            body="",
+            message_id="<stop1@mail.example>",
+        )
+    )
+    assert email.thread_message_id is None and email.state == "filed"
+    assert not thread_people.code_valid(code)
+    assert AuditEvent.objects.filter(action="thread.outside_stopped").exists()
+    # Someone else sending STOP to that code changes nothing.
+    with django_capture_on_commit_callbacks(execute=True):
+        _reply(w, outside=OUTSIDE2)
+    code2 = _code(w, OUTSIDE2)
+    receive(
+        raw_email(
+            to=f"board+{code2.code}@{DOMAIN}",
+            sender=OUTSIDE,
+            subject="STOP",
+            message_id="<stop2@mail.example>",
+        )
+    )
+    assert thread_people.code_valid(code2)
+
+
+def test_f6_a_bouncing_address_gets_no_more_mail(w, django_capture_on_commit_callbacks):
+    from comms.models import EmailBounce
+
+    with django_capture_on_commit_callbacks(execute=True):
+        _reply(w, outside=OUTSIDE)
+    code = _code(w)
+    with system_access("test"):
+        EmailBounce.objects.create(
+            address_hash=code.address_hash, kind="hard", mail_kind="other", dedupe="b1"
+        )
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        threads.post("request", w["req"], body="After bounce", actor=w["owner"])
+    assert not [m for m in mail.outbox if m.to == [OUTSIDE]]
+    with system_access("test"):
+        assert ThreadDelivery.objects.filter(outside_code=code, outcome="bouncing").exists()
+
+
+def test_f7_participants_cannot_post_on_a_closed_item(w):
+    from operations.models import OwnerRequest
+
+    _reply(w, people=[w["other"].person])
+    with system_access("test"):
+        OwnerRequest.objects.filter(pk=w["req"].pk).update(state="closed")
+        w["req"].refresh_from_db()
+    with pytest.raises(threads.ThreadError):
+        threads.post("request", w["req"], body="Late", actor=w["other"])
+
+
+def test_f8_a_former_owner_is_shown_as_former_owner(client, w):
+    from community import services as community
+    from community.models import Ownership
+    from core.policy import SYSTEM
+
+    former = make_member(lots=[w["lot"]])
+    with system_access("test"):
+        former.person.display_name = "Lee Formerly"
+        former.person.save()
+        ThreadMessage.objects.create(
+            subject_kind="request",
+            subject_id=w["req"].pk,
+            author=former,
+            body="Old words",
+            as_board=False,
+        )
+        own = Ownership.objects.get(person=former.person, lot=w["lot"], end_date__isnull=True)
+    community.end_ownership(own, actor=SYSTEM)
+    page = _page(client, w["owner"], w["req"])
+    assert "Former owner" in page and "Lee Formerly" not in page
+
+
+def test_f9_one_name_only_for_one_typed_address(w):
+    with pytest.raises(threads.ThreadError, match="exactly one"):
+        _reply(w, outside=f"{OUTSIDE}, {OUTSIDE2}", outside_name="Contractor")
+
+
+def test_f10_an_outside_reply_is_not_the_board_answering(w, django_capture_on_commit_callbacks):
+    from operations import services as ops
+
+    threads.post("request", w["req"], body="Owner asks", actor=w["owner"])
+    with django_capture_on_commit_callbacks(execute=True):
+        _reply(w, outside=OUTSIDE)
+    threads.post("request", w["req"], body="Owner again", actor=w["owner"])
+    with django_capture_on_commit_callbacks(execute=True):
+        _outside_reply(w, _code(w), body="Outside words")
+    with system_access("test"):
+        w["req"].refresh_from_db()
+    assert w["req"].pk in ops._owner_spoke_last([w["req"]])
+
+
+def test_f11_own_domains_and_blocked_senders_are_refused(w, settings):
+    from comms import inbox
+
+    settings.DEFAULT_FROM_EMAIL = "Oak Creek <portal@send.oakcreek.example>"
+    with pytest.raises(threads.ThreadError, match="own addresses"):
+        _reply(w, outside="someone@send.oakcreek.example")
+    inbox.block_sender("junk@spam.example", w["board"])
+    with pytest.raises(threads.ThreadError, match="blocked"):
+        _reply(w, outside="junk@spam.example")
+    own = PersonFactory(display_name="Desk", email=f"desk@{DOMAIN}")
+    with pytest.raises(threads.ThreadError, match="own addresses"):
+        _reply(w, people=[own], confirm_outside=True)
+
+
+def test_f12_testers_only_sends_are_recorded_and_never_renew_the_lapse(
+    w, settings, django_capture_on_commit_callbacks
+):
+    from comms import testmail
+    from comms.models import Tester
+
+    settings.SEED_DEMO_ALLOWED = True
+    settings.DEPLOYMENT_STAGE = "poc"
+    settings.EMAIL_BACKEND = testmail.BACKEND
+    settings.EMAIL_TRANSPORT_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    settings.EMAIL_REDIRECT_ALL_TO = "fallback-inbox@example.com"
+    make_member(board=True, email="bob.tester@example.com")
+    Tester.objects.create(email="bob.tester@example.com", label="Bob")
+    with django_capture_on_commit_callbacks(execute=True):
+        _reply(w, outside=OUTSIDE)
+    with system_access("test"):
+        outcomes = list(
+            ThreadDelivery.objects.filter(outside_code__address=OUTSIDE).values_list(
+                "outcome", flat=True
+            )
+        )
+    assert outcomes == ["redirected"]
+
+
+def test_f13_owner_side_is_told_when_an_added_person_writes(w, django_capture_on_commit_callbacks):
+    with django_capture_on_commit_callbacks(execute=True):
+        _reply(w, people=[w["other"].person])
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        threads.post("request", w["req"], body="Neighbor 9910", actor=w["other"])
+    to_owner = [m for m in mail.outbox if m.to == [OWNER_ADDR]]
+    assert len(to_owner) == 1 and "Neighbor 9910" not in to_owner[0].body

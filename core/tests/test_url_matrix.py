@@ -351,6 +351,7 @@ PROTECTED = {
     "thread_participant_end": ("POST", "request_b"),
     "thread_outside_revoke": ("POST", "request_b"),
     "thread_anonymous": ("POST", "request_b"),
+    "thread_discard": ("POST", "request_b"),
     "thread_conversation": ("GET", "request_b"),
     "follow_up_set": ("POST", "violation_b"),
     "lot_account_number": ("POST", "account_b"),
@@ -1831,6 +1832,8 @@ def _url(name, key, targets):
         kwargs.update(kind="request", participant_id=1)
     elif name == "thread_outside_revoke":
         kwargs.update(kind="request", code_id=1)
+    elif name == "thread_discard":
+        kwargs.update(kind="request", message_id=1)
     elif name == "follow_up_set":
         kwargs["kind"] = "violation"
     elif name == "work_order_action":

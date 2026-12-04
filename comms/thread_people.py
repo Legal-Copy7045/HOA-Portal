@@ -45,16 +45,20 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.db.models import Max
+from django.db.models import OuterRef, Subquery
 from django.http import Http404
 from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
 from comms.models import (
+    DiscardWhy,
     InboxReplyCode,
+    RevokeWhy,
     ThreadDelivery,
     ThreadDeliveryHow,
+    ThreadDeliveryOutcome,
+    ThreadMessageDiscard,
     ThreadOutsideCode,
     ThreadOutsideCodeRevoke,
     ThreadParticipant,
@@ -73,6 +77,14 @@ MAX_OUTSIDE_TEXT = 2000
 OUTSIDE_CODE_DAYS = 180  # an outside code lapses this long after the last email to it
 QUOTE_CHARS = 300
 OUTSIDE_LABEL = "Someone outside the portal"
+FORMER_LABEL = "Former owner"
+# Review F6 (owner 2026-12-04): at most this many outside addresses on one
+# thread, and this many new ones added by one person in a day.
+MAX_OUTSIDE_PER_THREAD = 20
+MAX_OUTSIDE_PER_ACTOR_DAY = 30
+# Owner 2026-12-04 (review F4): only a board member adds people to these.
+NOTICE_KINDS = ("arc", "violation")
+STOP_WORDS = frozenset({"stop", "unsubscribe"})
 
 
 def _error(text: str):
@@ -104,32 +116,49 @@ def is_participant(kind: str, subject_id: int, user) -> bool:
         ).exists()
 
 
-def _last_sent(code: ThreadOutsideCode):
-    with system_access("outside code last email"):
-        last = ThreadDelivery.objects.filter(outside_code=code).aggregate(m=Max("sent_at"))["m"]
-    return max(last, code.issued_at) if last else code.issued_at
+def _last_sent_query():
+    """The newest email actually handed to the relay for a code (review
+    F12: a failed, bouncing or testers-only send never renews the lapse)."""
+    return Subquery(
+        ThreadDelivery.objects.filter(
+            outside_code=OuterRef("pk"), outcome=ThreadDeliveryOutcome.SENT
+        )
+        .order_by("-sent_at")
+        .values("sent_at")[:1]
+    )
+
+
+def _fresh(code, last, now) -> bool:
+    start = max(last, code.issued_at) if last else code.issued_at
+    return (now or timezone.now()) - start <= datetime.timedelta(days=OUTSIDE_CODE_DAYS)
 
 
 def code_valid(code: ThreadOutsideCode | None, now=None) -> bool:
     """Not revoked, and an email went to it within ``OUTSIDE_CODE_DAYS``."""
     if code is None:
         return False
-    with system_access("outside code revoked"):
-        if ThreadOutsideCodeRevoke.objects.filter(outside_code=code).exists():
-            return False
-    now = now or timezone.now()
-    return now - _last_sent(code) <= datetime.timedelta(days=OUTSIDE_CODE_DAYS)
+    with system_access("outside code valid"):
+        row = (
+            ThreadOutsideCode.objects.filter(pk=code.pk, revoked__isnull=True)
+            .annotate(last=_last_sent_query())
+            .values_list("last", flat=True)
+        )
+        found = list(row)
+    return bool(found) and _fresh(code, found[0], now)
 
 
 def outside_codes(kind: str, subject_id: int, now=None) -> list[ThreadOutsideCode]:
-    """The outside addresses still on the thread (valid codes)."""
+    """The outside addresses still on the thread (valid codes), in one query
+    (review F15)."""
     with system_access("thread outside codes"):
         rows = list(
             ThreadOutsideCode.objects.filter(
                 subject_kind=kind, subject_id=subject_id, revoked__isnull=True
-            ).select_related("person")
+            )
+            .annotate(last=_last_sent_query())
+            .select_related("person")
         )
-    return [c for c in rows if code_valid(c, now)]
+    return [c for c in rows if _fresh(c, c.last, now)]
 
 
 def outside_code_record(code: str) -> ThreadOutsideCode | None:
@@ -190,7 +219,45 @@ def writer_label(message, *, viewer=None, viewer_code=None, rows=None) -> str:
         return "You"
     if hidden:
         return thread_anonymity.ANON_LABEL
+    if message.author_id in former_owner_user_ids(rows, message.subject_kind, message.subject_id):
+        return FORMER_LABEL  # owner 2026-12-04 (review F8): never a former owner's name
     return display_name(message.author) or "A homeowner"
+
+
+def former_owner_user_ids(rows, kind: str, subject_id: int) -> frozenset:
+    """Logins of people who owned the item's home and no longer do (read
+    once per thread, kept on ``rows``)."""
+    cached = getattr(rows, "_former_owners", None)
+    if cached is not None:
+        return cached
+    from comms import threads
+    from community.models import Ownership
+
+    found: frozenset = frozenset()
+    if kind in ("request", "arc", "violation"):
+        with system_access("thread former owners"):
+            lot_id = (
+                threads._model(kind)
+                .objects.filter(pk=subject_id)
+                .values_list("lot_id", flat=True)
+                .first()
+            )
+            if lot_id:
+                current = set(
+                    Ownership.objects.active()
+                    .filter(lot_id=lot_id)
+                    .values_list("person_id", flat=True)
+                )
+                found = frozenset(
+                    uid
+                    for pid, uid in Ownership.objects.filter(
+                        lot_id=lot_id, end_date__isnull=False
+                    ).values_list("person_id", "person__user_id")
+                    if uid and pid not in current
+                )
+    if rows is not None:
+        rows._former_owners = found
+    return found
 
 
 def board_side_outside_label(code: ThreadOutsideCode) -> str:
@@ -208,7 +275,17 @@ def may_manage(kind: str, obj, user) -> bool:
 
     if kind not in RECIPIENT_KINDS or not policy.can(user, "thread.recipients"):
         return False
+    if kind in NOTICE_KINDS and not policy.can(user, "thread.recipients_notices"):
+        return False
     return threads.access(kind, obj, user).post_internal
+
+
+def item_closed(obj) -> bool:
+    """Closed items take no posts from added people (review F7), as for the
+    owner side."""
+    from comms import inbox_match
+
+    return inbox_match._closed(obj)
 
 
 _SPLIT = re.compile(r"[\s,;]+")
@@ -225,7 +302,6 @@ def parse_outside(text: str) -> list[str]:
         return []
     if len(text) > MAX_OUTSIDE_TEXT:
         raise _error("That is too many addresses for one reply.")
-    own_domain = inbox.configured_reply_address().rpartition("@")[2]
     out: list[str] = []
     for raw in _SPLIT.split(text):
         raw = raw.strip().strip("<>")
@@ -241,13 +317,38 @@ def parse_outside(text: str) -> list[str]:
                 "One of the outside addresses is not a valid email address. Check it and send "
                 "again."
             ) from None
-        if own_domain and address.rpartition("@")[2] == own_domain:
-            raise _error("The association's own addresses cannot be added.")
+        refuse_address(address)
         if address not in out:
             out.append(address)
     if len(out) > MAX_OUTSIDE:
         raise _error(f"Add at most {MAX_OUTSIDE} outside addresses in one reply.")
     return out
+
+
+def _own_domains() -> set[str]:
+    """The association's own mail domains: the reply address's and the
+    portal's sending (From) address's (review F11)."""
+    from email.utils import parseaddr
+
+    from comms import inbox
+    from core.email import default_from
+
+    found = {inbox.configured_reply_address().rpartition("@")[2]}
+    found.add(inbox.normalize_address(parseaddr(default_from() or "")[1]).rpartition("@")[2])
+    found.discard("")
+    return found
+
+
+def refuse_address(address: str) -> None:
+    """Never the association's own domains, never a sender blocked in the
+    inbox (their replies would never be read)."""
+    from comms import inbox_match
+
+    if address.rpartition("@")[2] in _own_domains():
+        raise _error("The association's own addresses cannot be added.")
+    with system_access("outside address block check"):
+        if inbox_match.blocked(address):
+            raise _error("One of the addresses is blocked in the Inbox; unblock it first.")
 
 
 @dataclass
@@ -310,6 +411,7 @@ def plan(kind: str, obj, *, person_ids, outside_text: str, actor) -> Plan:
             raise _error(
                 f"{_person_name(person) or 'One of the people'} has no email address in People."
             )
+        refuse_address(address)
         out.no_login.append((person, address))
 
     for person in people:
@@ -387,6 +489,8 @@ def reply(
     from comms import threads
 
     policy.require(actor, "thread.recipients", request=request)
+    if kind in NOTICE_KINDS:
+        policy.require(actor, "thread.recipients_notices", request=request)
     if not may_manage(kind, obj, actor):
         raise _error("Another board member handles this item's messages.")
     who = plan(kind, obj, person_ids=person_ids, outside_text=outside_text, actor=actor)
@@ -403,6 +507,10 @@ def reply(
                 "Tick the box to confirm that this reply goes by plain email to the people "
                 "outside the portal."
             )
+        _check_caps(kind, obj, who, actor)
+    if (outside_name or "").strip() and len(who.outside) != 1:
+        # Review F9: one name for several addresses would mix up who said what.
+        raise _error("Give a name only when you add exactly one outside address.")
     added_people, added_codes = [], []
     with transaction.atomic():
         for person in who.members:
@@ -440,6 +548,26 @@ def reply(
     return message
 
 
+def _check_caps(kind, obj, who, actor) -> None:
+    """Review F6: at most ``MAX_OUTSIDE_PER_THREAD`` outside addresses on a
+    thread and ``MAX_OUTSIDE_PER_ACTOR_DAY`` new ones a day per person."""
+    current = {c.address for c in outside_codes(kind, obj.pk)}
+    new = {a for _p, a in who.no_login} | set(who.outside)
+    new -= current
+    if len(current) + len(new) > MAX_OUTSIDE_PER_THREAD:
+        raise _error(
+            f"A conversation can have at most {MAX_OUTSIDE_PER_THREAD} people outside the portal."
+        )
+    since = timezone.now() - datetime.timedelta(days=1)
+    with system_access("outside daily cap"):
+        today = ThreadOutsideCode.objects.filter(issued_by=actor, issued_at__gte=since).count()
+    if today + len(new) > MAX_OUTSIDE_PER_ACTOR_DAY:
+        raise _error(
+            f"You can add at most {MAX_OUTSIDE_PER_ACTOR_DAY} outside addresses a day. Ask "
+            "another board member or try again tomorrow."
+        )
+
+
 def end_participant(kind: str, obj, participant_id: int, *, actor, request=None):
     policy.require(actor, "thread.recipients", request=request)
     if not may_manage(kind, obj, actor):
@@ -470,7 +598,9 @@ def revoke_code(kind: str, obj, code_id: int, *, actor, request=None):
         ).first()
         if row is None:
             raise Http404
-        ThreadOutsideCodeRevoke.objects.create(outside_code=row, revoked_by=actor)
+        ThreadOutsideCodeRevoke.objects.create(
+            outside_code=row, revoked_by=actor, why=RevokeWhy.BOARD
+        )
     record_event(
         "thread.outside_revoked",
         actor=actor,
@@ -509,43 +639,57 @@ def _may_open_item(kind, obj, user) -> bool:
     return True
 
 
-def _previous(message):
-    """The public message just before ``message`` on its thread."""
+def _previous(message, *, since=None):
+    """The public message just before ``message`` on its thread, never a
+    discarded one; ``since``: none written before it (review F3, owner
+    2026-12-04: outside people are quoted only what was written after they
+    were added)."""
     from comms.models import ThreadMessage
 
     with system_access("thread previous message"):
-        return (
+        rows = (
             ThreadMessage.objects.filter(
                 subject_kind=message.subject_kind,
                 subject_id=message.subject_id,
                 internal=False,
                 created_at__lte=message.created_at,
+                discarded__isnull=True,
             )
             .exclude(pk=message.pk)
             .select_related("author", "outside_code__person")
-            .order_by("-created_at", "-id")
-            .first()
         )
+        if since is not None:
+            rows = rows.filter(created_at__gte=since)
+        return rows.order_by("-created_at", "-id").first()
 
 
 def _quote(text: str) -> str:
     text = " ".join((text or "").split())
     if len(text) > QUOTE_CHARS:
-        text = text[: QUOTE_CHARS - 1].rstrip() + "…"
+        text = text[: QUOTE_CHARS - 1].rstrip() + "\u2026"
     return "> " + text
+
+
+def stop_link(code: ThreadOutsideCode) -> str:
+    """A mailto link that asks the portal to stop (review F6): an email to
+    the code's own reply address with the subject STOP. No page: nothing
+    outside sign-in is open to anonymous visitors (D79)."""
+    address = outside_reply_address(code)
+    return f"mailto:{address}?subject=STOP" if address else ""
 
 
 def outside_email(kind: str, obj, message, code: ThreadOutsideCode, rows=None) -> tuple[str, str]:
     """(subject, body) of the plain email an outside recipient gets: who
     wrote (``writer_label``), the text, a short quote of the message before
-    it, and how to answer. No address, no home address, no internal note."""
+    it (only one written since they were added), how to answer and how to
+    stop. No address, no home address, no internal note."""
     from comms import threads
     from core.dates import short_date
 
     subject = f"[{short_name()}] Message about {_number(kind, obj)}"[:200]
     who = writer_label(message, viewer_code=code, rows=rows)
     lines = [f"{who} wrote:", "", message.body.strip(), ""]
-    previous = _previous(message)
+    previous = _previous(message, since=code.issued_at)
     if previous is not None:
         earlier = writer_label(previous, viewer_code=code, rows=rows)
         when = short_date(timezone.localdate(previous.created_at))
@@ -555,10 +699,14 @@ def outside_email(kind: str, obj, message, code: ThreadOutsideCode, rows=None) -
         f"{threads.board_voice(capitalized=False)}.",
         "This email was sent to you alone: everyone in the conversation gets their own copy, "
         "and no one's email address is shown to anyone else.",
-        "",
-        "-- ",
-        settings.SITE_NAME,
     ]
+    link = stop_link(code)
+    if link:
+        lines += [
+            "To stop emails from this conversation, reply with the word STOP as the subject, "
+            f"or use this link: {link}",
+        ]
+    lines += ["", "-- ", settings.SITE_NAME]
     return subject, "\n".join(lines)
 
 
@@ -576,10 +724,27 @@ def member_notice(kind: str, obj, *, link: str) -> tuple[str, str]:
     return subject, body
 
 
+def _from_added_person(kind: str, obj, message) -> bool:
+    """Written by an outside address or by someone the board added."""
+    if message.outside_code_id:
+        return True
+    if message.author_id is None:
+        return False
+    person_id = getattr(policy.roles_for(message.author), "person_id", None)
+    if not person_id:
+        return False
+    with system_access("thread participant writer"):
+        return ThreadParticipant.objects.filter(
+            subject_kind=kind, subject_id=obj.pk, person_id=person_id
+        ).exists()
+
+
 def deliver(kind: str, obj, message) -> int:
     """Send a new public message to the people the board added to its
     thread: participants a portal notice, outside addresses a plain email
-    with the text (one email per recipient). Returns how many were sent.
+    with the text (one email per recipient). A message from an outside
+    address or an added person also tells the item's own owner side, with
+    the usual notice and no text (review F13). Returns how many were sent.
     The writer never gets their own message; internal notes go to no one."""
     if kind not in RECIPIENT_KINDS or message.internal or obj is None:
         return 0
@@ -590,10 +755,16 @@ def deliver(kind: str, obj, message) -> int:
     if not members and not codes:
         return 0
     sent = 0
-    # Owner side already told of a board reply (``notify_owner_side``).
     already = set()
     if threads.is_board_message(message):
+        # Owner side already told of a board reply (``notify_owner_side``).
         already = threads._who_can_open(kind, obj, threads._owner_side_emails(kind, obj))
+    elif _from_added_person(kind, obj, message):
+        owner_side = threads._who_can_open(kind, obj, threads._owner_side_emails(kind, obj))
+        if message.author is not None:
+            owner_side.discard(message.author.email)
+        threads._send(kind, obj, owner_side, event="message")
+        already = owner_side
     for row in members:
         user = row.person.user
         if user is None or not user.is_active or user.pk == message.author_id:
@@ -615,14 +786,36 @@ def deliver(kind: str, obj, message) -> int:
     for code in codes:
         if message.outside_code_id == code.pk:
             continue
+        if _bouncing(code):
+            _record_outside(message, code, ThreadDeliveryOutcome.BOUNCING)
+            continue
         subject, body = outside_email(kind, obj, message, code, rows=rows)
-        _send_outside(kind, obj, code, subject, body)
-        with system_access("thread delivery"):
-            ThreadDelivery.objects.create(
-                message=message, outside_code=code, how=ThreadDeliveryHow.EMAIL_TEXT
-            )
+        _send_outside(kind, obj, message, code, subject, body)
         sent += 1
     return sent
+
+
+def _bouncing(code: ThreadOutsideCode) -> bool:
+    """The address hard-bounced (or the relay stopped sending to it) since
+    the code was issued (review F6; comms.bounces' blocking kinds)."""
+    from comms.models import BLOCKING_BOUNCES, EmailBounce
+
+    with system_access("outside address bounces"):
+        return EmailBounce.objects.filter(
+            address_hash=code.address_hash,
+            kind__in=BLOCKING_BOUNCES,
+            received_at__gte=code.issued_at,
+        ).exists()
+
+
+def _record_outside(message, code, outcome) -> None:
+    with system_access("thread delivery"):
+        ThreadDelivery.objects.create(
+            message=message,
+            outside_code=code,
+            how=ThreadDeliveryHow.EMAIL_TEXT,
+            outcome=outcome,
+        )
 
 
 def _send_member(kind, obj, user, person, subject, body, link):
@@ -645,23 +838,44 @@ def _send_member(kind, obj, user, person, subject, body, link):
     )
 
 
-def _send_outside(kind, obj, code, subject, body):
+def _send_outside(kind, obj, message, code, subject, body):
     """One plain email to one outside address, after the transaction
-    commits, with its own reply code as Reply-To."""
+    commits, with its own reply code as Reply-To and a List-Unsubscribe
+    that asks to stop; then a ``ThreadDelivery`` with what became of it
+    (review F12)."""
     from comms import inbox
 
     address, reply = code.address, outside_reply_address(code)
     about = (inbox.thread_about(kind), obj.pk)
+    stop = stop_link(code)
 
     def go():
         from django.core.mail import EmailMessage
 
+        from comms import testmail
         from core.email import mail_about
 
-        with mail_about(*about):
-            EmailMessage(subject, body, None, [address], reply_to=[reply] if reply else None).send(
-                fail_silently=True
-            )
+        headers = {"List-Unsubscribe": f"<{stop}>"} if stop else None
+        try:
+            with mail_about(*about):
+                count = EmailMessage(
+                    subject,
+                    body,
+                    None,
+                    [address],
+                    reply_to=[reply] if reply else None,
+                    headers=headers,
+                ).send(fail_silently=False)
+        except Exception as exc:  # the message is on the thread; only this email failed
+            logger.warning("thread.outside_send_failed", extra={"exc_type": type(exc).__name__})
+            count = 0
+        if not count:
+            outcome = ThreadDeliveryOutcome.FAILED
+        elif testmail.active():
+            outcome = ThreadDeliveryOutcome.REDIRECTED
+        else:
+            outcome = ThreadDeliveryOutcome.SENT
+        _record_outside(message, code, outcome)
 
     transaction.on_commit(go)
 
@@ -704,6 +918,9 @@ def match_outside(parsed, code: ThreadOutsideCode, out, *, by_id=None, now=None)
     if not parsed.auth.checked:
         out.hold = InboxHold.NOT_CHECKED
         return out
+    if asks_to_stop(parsed):
+        out.stop = True  # filed, never on the thread; the code is revoked on store
+        return out
     with system_access("outside reply subject"):
         obj = threads._model(code.subject_kind).objects.filter(pk=code.subject_id).first()
     if obj is None:
@@ -718,6 +935,138 @@ def match_outside(parsed, code: ThreadOutsideCode, out, *, by_id=None, now=None)
     out.user, out.internal, out.subject = None, False, obj
     out.after_closed = inbox_match._closed(obj)
     return out
+
+
+def asks_to_stop(parsed) -> bool:
+    """The subject (after "Re:") or the first line of the text is just STOP
+    or UNSUBSCRIBE."""
+    subject = (parsed.subject or "").strip().lower()
+    while subject[:3] in ("re:", "aw:") or subject[:4] == "fwd:":
+        subject = subject.split(":", 1)[1].strip()
+    first = ((parsed.text or "").strip().splitlines() or [""])[0].strip().lower().rstrip(".!")
+    return subject in STOP_WORDS or first in STOP_WORDS
+
+
+def stop_code(code: ThreadOutsideCode, email=None) -> bool:
+    """The outside address asked to stop (a checked email from it to its own
+    code): the code is revoked, nothing more is sent. Audited, ids only."""
+    with transaction.atomic(), system_access("outside code stop"):
+        if ThreadOutsideCodeRevoke.objects.filter(outside_code=code).exists():
+            return False
+        ThreadOutsideCodeRevoke.objects.create(outside_code=code, why=RevokeWhy.STOP)
+    from audit.models import Channel
+
+    record_event(
+        "thread.outside_stopped",
+        actor=None,
+        channel=Channel.WORKER,
+        metadata={
+            "kind": code.subject_kind,
+            "object_id": code.subject_id,
+            "code_id": code.pk,
+            "email_id": getattr(email, "pk", None) or 0,
+        },
+    )
+    return True
+
+
+# --- Discard as spam or phishing (owner 2026-12-04, review F5) -------------------------------
+
+
+def may_discard(kind: str, obj, message, user) -> bool:
+    """A public message from an outside address or an added person, not yet
+    discarded, by someone who may add people to this thread."""
+    if message.internal or not policy.can(user, "thread.discard"):
+        return False
+    if not may_manage(kind, obj, user):
+        return False
+    if getattr(message, "_discard", None) is not None:
+        return False
+    return _from_added_person(kind, obj, message)
+
+
+def discard(kind: str, obj, message_id: int, *, why: str, block: bool = False, actor, request=None):
+    """Hide a message from everyone off the board side (an append-only
+    discard record; the message itself is kept), revoke its sender's
+    outside code and, when asked, block the sender in the inbox under the
+    inbox's own rules (``inbox.junk``; a known person's address is never
+    blocked). Returns (discard, block_error)."""
+    from comms import inbox
+    from comms.models import ThreadMessage
+
+    policy.require(actor, "thread.discard", request=request)
+    if why not in DiscardWhy.values:
+        raise _error("Choose spam or phishing.")
+    with system_access("thread discard"):
+        message = (
+            ThreadMessage.objects.filter(
+                pk=message_id, subject_kind=kind, subject_id=obj.pk, internal=False
+            )
+            .select_related("outside_code", "inbound_email", "author")
+            .first()
+        )
+        if message is None:
+            raise Http404
+        message._discard = ThreadMessageDiscard.objects.filter(message=message).first()
+    if not may_discard(kind, obj, message, actor):
+        raise _error("This message cannot be discarded here.")
+    block_error = ""
+    blocked = False
+    if block:
+        address = ""
+        if message.inbound_email_id:
+            address = message.inbound_email.sender_address
+        elif message.outside_code_id:
+            address = message.outside_code.address
+        if not address:
+            block_error = "This message did not come by email, so there is no sender to block."
+        elif not policy.can(actor, "inbox.junk"):
+            block_error = "Blocking a sender is for the board and the manager."
+        else:
+            try:
+                inbox.block_sender(address, actor, request=request)
+                blocked = True
+            except inbox.InboxError as exc:
+                block_error = str(exc)
+    with transaction.atomic(), system_access("thread discard"):
+        row = ThreadMessageDiscard.objects.create(
+            message=message, why=why, blocked=blocked, by=actor
+        )
+        if (
+            message.outside_code_id
+            and not ThreadOutsideCodeRevoke.objects.filter(
+                outside_code_id=message.outside_code_id
+            ).exists()
+        ):
+            ThreadOutsideCodeRevoke.objects.create(
+                outside_code_id=message.outside_code_id, revoked_by=actor, why=RevokeWhy.DISCARD
+            )
+    record_event(
+        "thread.message_discarded",
+        actor=actor,
+        request=request,
+        target=obj,
+        metadata={
+            "kind": kind,
+            "object_id": obj.pk,
+            "message_id": message.pk,
+            "why": why,
+            "blocked": blocked,
+            "outside": bool(message.outside_code_id),
+        },
+    )
+    return row, block_error
+
+
+def discards(kind: str, subject_id: int) -> dict:
+    """message id -> its discard record, for one thread."""
+    with system_access("thread discards"):
+        return {
+            d.message_id: d
+            for d in ThreadMessageDiscard.objects.filter(
+                message__subject_kind=kind, message__subject_id=subject_id
+            ).select_related("by")
+        }
 
 
 # --- The board side's view of who is on the thread -------------------------------------------
@@ -751,6 +1100,8 @@ def panel(kind: str, obj, user) -> dict:
     if board_side:
         out["participants"] = participants(kind, obj.pk)
         out["codes"] = [(c, board_side_outside_label(c)) for c in codes]
+    elif kind in RECIPIENT_KINDS:
+        out["added"] = added_notes(kind, obj, user, codes=codes)
     if manage:
         from community.models import Person
 
@@ -761,6 +1112,35 @@ def panel(kind: str, obj, user) -> dict:
             if p.pk not in on_thread
         ]
     return out
+
+
+def added_notes(kind: str, obj, viewer, *, codes=None, rows=None) -> list[str]:
+    """What the owner side and participants are told about who was added
+    (owner 2026-12-04, review F4): "<name or 'Someone outside the portal'>
+    was added to this conversation", oldest first; Anonymous mode turns
+    homeowners into "Another Homeowner" and outside people into "Someone
+    outside the portal". Never an address."""
+    from comms import thread_anonymity
+
+    rows = rows or thread_anonymity.rows_for(kind, obj.pk)
+    hidden = rows.on
+    codes = outside_codes(kind, obj.pk) if codes is None else codes
+    entries = []
+    for row in participants(kind, obj.pk):
+        if row.person.user_id and row.person.user_id == getattr(viewer, "pk", None):
+            label = "You were"
+        else:
+            name = thread_anonymity.ANON_LABEL if hidden else _person_name(row.person)
+            label = f"{name or 'A homeowner'} was"
+        entries.append((row.added_at, label))
+    for code in codes:
+        if code.person_id:
+            name = thread_anonymity.ANON_LABEL if hidden else _person_name(code.person)
+        else:
+            name = OUTSIDE_LABEL if hidden else code.name
+        entries.append((code.issued_at, f"{name or OUTSIDE_LABEL} was"))
+    entries.sort(key=lambda e: e[0])
+    return [f"{label} added to this conversation." for _at, label in entries]
 
 
 def conversation_for(kind: str, pk: int, user):
