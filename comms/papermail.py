@@ -853,6 +853,13 @@ def one_letter_pdf(mailing: Mailing, letter: dict) -> tuple[bytes, int]:
     conf, profile = settings(), _profile()
     pages = _letter_pages(mailing, letter, conf, profile, None)
     extra = enclosure_part(mailing)
+    if mailing.kind == MailingKind.STATEMENT:
+        # A statement batch: the covering letter ("Your account statement is
+        # enclosed"), then that home's statement. Before 0.70.0 the service
+        # got the letter alone (owner 2026-12-04).
+        from comms import paper_statements
+
+        extra = paper_statements.statement_part(mailing, letter)
     if extra is not None:
         data = pdf.render_parts([("placed", pages), extra], title=f"Paper mail {mailing.pk}")
         return data, len(pages) + pdf.part_pages(extra)

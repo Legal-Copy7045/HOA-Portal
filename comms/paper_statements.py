@@ -355,6 +355,21 @@ def batch_pdf(
     return data, pdf.page_count(out, margin=_margin())
 
 
+def statement_part(mailing: Mailing, letter: dict):
+    """("flow", paragraphs, margin): one home's statement, printed after its
+    covering letter when a print-and-mail service sends the batch."""
+    from ledger.services import paper_statement_paragraphs
+
+    opening_on = _opening_on(mailing)
+    paras, _amount = paper_statement_paragraphs(
+        letter["lot"],
+        names=letter["owner_names"],
+        address=letter["address"],
+        **({"opening_on": opening_on} if opening_on else {}),
+    )
+    return ("flow", paras, _margin())
+
+
 def _margin() -> float:
     from ledger.letters import STATEMENT_MARGIN
 
