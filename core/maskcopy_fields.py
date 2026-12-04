@@ -435,6 +435,22 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "comms.InboundAttachmentScan": {"result": K, "scanner": K, "detail": K},
     "comms.InboxReplyCode": {"code": REF, "subject_kind": K},
+    # Replies to several people (0.73.0, D-MULTI-REPLY): outside addresses,
+    # the names the board gave them and their live reply codes never reach
+    # the test box as they are.
+    "comms.ThreadParticipant": {"subject_kind": K},
+    "comms.ThreadParticipantEnd": {},
+    "comms.ThreadOutsideCode": {
+        "code": REF,
+        "address": EMAIL,
+        "address_hash": HASH,
+        "name": NAME,
+        "subject_kind": K,
+    },
+    "comms.ThreadOutsideCodeRevoke": {"why": K},
+    "comms.ThreadDelivery": {"how": K, "outcome": K},
+    "comms.ThreadAnonymity": {"subject_kind": K},
+    "comms.ThreadMessageDiscard": {"why": K},
     "comms.InboxTopicAddress": {"local_part": K, "kind": K, "label": TEXT},
     "comms.InboxBlockedSender": {"value": CLEAR, "value_hash": HASH},
     "comms.InboxAction": {"kind": K, "state": K, "subject_kind": K},

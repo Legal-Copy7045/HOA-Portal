@@ -1,0 +1,12 @@
+{% comment %}Discard as spam or phishing on one message (0.73.0, owner 2026-12-04). Board side only; included by partials/thread.html.{% endcomment %}
+{% if by.discarded %}<div class="small"><span class="badge tone-warning" data-testid="discarded">{{ by.discarded }}</span></div>{% endif %}
+{% if by.can_discard %}
+  <details class="panel small"><summary>Discard as spam or phishing</summary><div class="panel-body">
+    <form method="post" action="{% url 'thread_discard' kind obj.pk m.pk %}">{% csrf_token %}
+      <p class="small muted">The message is hidden from everyone off the board side and kept for the record. If it came from outside the portal, that address's reply code stops working.</p>
+      <p><label><input type="radio" name="why" value="spam" checked> Spam</label> <label><input type="radio" name="why" value="phishing"> Phishing</label></p>
+      {% if m.inbound_email_id or m.outside_code_id %}<p><label><input type="checkbox" name="block"> Also block the sender in the Inbox</label></p>{% endif %}
+      <div class="form-actions"><button type="submit" class="secondary small">Discard</button></div>
+    </form>
+  </div></details>
+{% endif %}
