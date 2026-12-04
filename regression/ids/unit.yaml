@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-13767
+# highest issued: UNIT-13774
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -11666,3 +11666,10 @@ UNIT-13764: "core/tests/test_update_card.py::test_install_still_needs_the_notes_
 UNIT-13765: "core/tests/test_update_card.py::test_cancel_tonights_update_returns_to_server_tasks"
 UNIT-13766: "core/tests/test_incidents_top_0711.py::test_no_open_incident_is_inside_the_timeline_card"
 UNIT-13767: "core/tests/test_incidents_top_0711.py::test_open_incident_leads_the_page"
+UNIT-13768: "core/tests/test_committee_sender_item.py::test_the_board_sees_the_waiting_proposal"
+UNIT-13769: "core/tests/test_committee_sender_item.py::test_the_proposer_never_sees_their_own_proposal"
+UNIT-13770: "core/tests/test_committee_sender_item.py::test_a_committee_member_without_committee_manage_sees_nothing"
+UNIT-13771: "core/tests/test_committee_sender_item.py::test_it_goes_once_decided"
+UNIT-13772: "core/tests/test_committee_sender_item.py::test_each_committees_waiting_proposal_is_listed"
+UNIT-13773: "core/tests/test_committee_sender_item.py::test_the_menu_count_includes_it"
+UNIT-13774: "core/tests/test_committee_sender_item.py::test_the_area_has_its_guide_icon_and_group"
