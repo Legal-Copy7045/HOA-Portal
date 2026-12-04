@@ -139,7 +139,7 @@ def test_nothing_due_allows_up_to_a_year_and_refuses_more(client, aw):
     url = reverse("pay_online", args=[aw["lot"].pk])
     page = client.post(url, {"amount": "2400.00"}).content.decode()
     assert "Choose how to pay $2,400.00" in page
-    assert "$2,469.90" in page  # credit card total, capped at the cost (PC-1)
+    assert "$2,471.99" in page  # credit card total, capped at the cost (PC-1)
     page = client.post(url, {"amount": "2400.01"}).content.decode()
     assert "You can pay up to $2,400.00 online: a year of assessments ahead." in page
     assert "Choose how to pay" not in page
@@ -350,7 +350,7 @@ def test_monthly_and_annual_set_up_from_my_account(client, aw):
     annual = _section(_hub(client, lot, "annual").content.decode(), "autopay-annual")
     assert 'name="schedule" value="annual"' in annual and 'name="annual_month"' in annual
     assert "Once a year: $2,400.00 once a year in" in annual
-    assert "($69.90 on $2,400.00)" in annual and "$69.90 on a yearly payment" in annual
+    assert "($71.99 on $2,400.00)" in annual and "$71.99 on a yearly payment" in annual
     assert "about $" not in annual.lower()
     assert "the credit simply runs out earlier or later" in annual
     limit = format_cents(autopay.review_cents())
@@ -581,7 +581,7 @@ def test_line_annual_shows_the_yearly_total(client, aw):
     line, _page = _line(client, aw["owner"])
     assert line == (
         f"On Automatic payments: on, once a year in {aw['due']:%B} from your card ending in "
-        f"4242, next on {_day(aw)}: $2,469.90 ($2,400.00 + credit card surcharge $69.90)."
+        f"4242, next on {_day(aw)}: $2,471.99 ($2,400.00 + credit card surcharge $71.99)."
     )
 
 

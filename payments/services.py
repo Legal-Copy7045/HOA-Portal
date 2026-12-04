@@ -22,22 +22,51 @@ def surcharge_bp() -> int:
 
 def surcharge(amount_cents: int, method: str) -> int:
     """The surcharge added to a payment of ``amount_cents``: credit cards
-    only; zero for bank and debit. The lower of the surcharge rule (at most
-    3%, rounded up to the next cent) and the association's configured credit
-    card cost for that payment (owner 2026-12-04, D-B076-COSTS, PC-1: "Cap
-    surcharge at cost"), so the surcharge is never more than the cost of
-    accepting the card. The cost is taken on the amount before the
-    surcharge, which is never more than the cost on the amount charged.
-    Every surcharge in the portal (Pay online, automatic payments, quotes,
-    statements) comes from here."""
-    from payments import costs
+    only; zero for bank and debit. Every surcharge in the portal (Pay online,
+    automatic payments, quotes, statements) comes from here.
 
+    Capped at the association's real cost of accepting the card for that
+    payment (owner 2026-12-04, D-B076-COSTS, PC-1: "Cap surcharge at cost",
+    then "Real cost (Recommended)"): the largest whole-cent ``s`` with
+    ``s <= `` the surcharge rule (at most 3%, rounded up to the next cent)
+    and ``s <= costs.cost(amount_cents + s, credit)``, the same figure the
+    "HOA costs" line shows for the amount charged. At the defaults (3%;
+    2.9% + $0.30) that is the full 3% up to about $2,307.69 and slightly
+    less above. A credit card cost of 0 means no surcharge."""
     if method not in (BANK, DEBIT, CREDIT):
         raise ValueError("Unknown payment method.")
     if amount_cents <= 0 or method != CREDIT:
         return 0
     flat = -(-amount_cents * surcharge_bp() // 10_000)  # ceiling division
-    return max(0, min(flat, costs.cost(amount_cents, costs.CREDIT)))
+    return _capped_at_cost(amount_cents, flat)
+
+
+def _capped_at_cost(amount_cents: int, flat: int) -> int:
+    """The largest ``s`` in ``0..flat`` with ``s <= cost(amount + s)``.
+
+    ``cost(amount + s) - s`` never grows as ``s`` grows (the percent is at
+    most 10%, so one more cent of surcharge adds at most one cent of cost),
+    so the cents that qualify run from 0 up to the answer: a binary search
+    finds it in at most about 40 steps, whatever the amount."""
+    from payments import costs
+
+    bp, fixed, cap = costs.schedule(costs.CREDIT)  # read once: the same rules as cost()
+
+    def fits(s: int) -> bool:
+        return s <= costs.calculate(amount_cents + s, bp=bp, fixed_cents=fixed, cap_cents=cap)
+
+    if flat <= 0:
+        return 0
+    if fits(flat):
+        return flat
+    low, high = 0, flat  # fits(low) always (cost is never negative); not fits(high)
+    while high - low > 1:
+        mid = (low + high) // 2
+        if fits(mid):
+            low = mid
+        else:
+            high = mid
+    return low
 
 
 def surcharge_applies() -> bool:

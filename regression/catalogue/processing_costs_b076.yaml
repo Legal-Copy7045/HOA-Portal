@@ -11,6 +11,6 @@
 - feature: "The saved bank's 'Pay $X from <bank>' card with the processing costs (0.76.0 integration): it shows its HOA cost as a bank payment, joins the Cheapest choice with no fee for the payer and wins a tie with a new bank payment; still exactly one badge; another payer of the home and another home see no saved-bank card"
   since: "0.76.0"
   match: ["^unit:payments/tests/test_saved_bank_costs.py::test_"]
-- feature: "Credit card surcharge capped at the association's credit card cost for each payment (owner 2026-12-04, PC-1): the lower of the surcharge rule (at most 3%) and the cost on the amount before the surcharge, from one function for Pay online, quotes, automatic payments and statements; at the defaults equal up to $300.00 and lower above it ($5,000.00: $145.30); a lower cost lowers it, a cost of 0 means none; wording 'up to 3%'; the disclosure stays true for every amount"
+- feature: "Credit card surcharge capped at the association's real credit card cost for each payment (owner 2026-12-04, PC-1, 'Real cost'): the largest whole-cent surcharge up to the rule (at most 3%) that the HOA cost on the amount charged covers, from one function for Pay online, quotes, automatic payments and statements; unchanged up to about $2,307.69 at the defaults, $5,000.00 carries $149.64; a lower cost lowers it, a cost of 0 means none; wording 'up to 3%'; the shown cost covers the surcharge for every amount"
   since: "0.76.0"
   match: ["^unit:payments/tests/test_surcharge_cap.py::test_"]
