@@ -105,7 +105,7 @@ def test_manager_and_auditor_community_group_is_folded(client, users, role):
     community = next(s for s in nav["sections"] if s["title"] == "Community")
     assert not community["open"] and not community["open_wide"]
     # On one of its pages the group opens.
-    nav = _nav(client, users[role], url=reverse("announcements"))
+    nav = _nav(client, users[role], url=reverse("community_info"))
     community = next(s for s in nav["sections"] if s["title"] == "Community")
     assert community["open"]
 
