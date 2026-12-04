@@ -10,13 +10,21 @@ Start here when picking up the project in a new conversation: what is queued, th
 - Opus only for one diff-scoped security review per release (record it in `regression/RUNS.md`, CI-014) and the merge decision. Squash-merge when `ci-result` is green; the tag follows.
 - Times for the owner in Eastern Time, plain US English.
 
+### Fewer failed runs (owner 2026-12-04)
+
+- Manual IDs: each builder's brief gives it its own block of `MAN-` numbers; builders never pick their own.
+- Old tests: builders also run every existing test that mentions a page, template, wording or list they changed (grep the strings), not only their new tests. The integrator runs the whole suite once (`-n 4`) before the PR.
+- Outside input (mail, uploads, imports, webhooks): briefs carry a checklist: length and size limits on every field, one bad item never stops the rest (catch per item, still move on), nobody acts in another person's name alone, sender-controlled dates never drive retention. An Opus review runs on each risky branch as soon as it is built, not only after integration.
+- Shared files (CHANGELOG, `regression/manual.yaml`, `regression/ids/`, docs lists): builders list their lines in the hand-back; only the integrator edits them.
+- Put the whole scope in a builder's first brief; a follow-up that widens it may be refused.
+
 ## Release queue (as of 2026-12-04)
 
 | Version | Content | Branches |
 |---|---|---|
-| 0.70.0 | Shared inbox; Stripe differences "Explain and close"; this file | claude/inbox-receiving, claude/inbox-threads, claude/inbox-ui, claude/b070-stripe-close, claude/b070-roadmap |
-| 0.71.0 | Send PDFs by email or mail, invitation letters by mail (part A); guided meeting (part C); ARC paper sign-off via inbox (part D) | claude/b071-send, later b071-meeting, b071-arcform |
-| 0.72.0 | Social committee | claude/b072-social (starts when 0.70.0 merges) |
+| 0.70.0 | Released 2026-12-04 (v0.70.0) | |
+| 0.71.0 | Send PDFs with progress (A2, replaces A); guided meeting (C); ARC paper forms via the inbox (D); ARC multi-select, upload progress, printed form with attachments (E); no page waits on a slow job (F); letter enclosures and pay-online-first (G) | claude/b071-send-progress, b071-meeting, b071-arcform, b071-arc-multi, b071-background, b071-letters |
+| 0.72.0 | Social committee | claude/b072-social |
 | later | Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe | |
 
 ## Owner decisions not yet built
