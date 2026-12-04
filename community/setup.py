@@ -437,9 +437,10 @@ STEPS: list[Step] = [
         "see the turnout while voting is open; how the board decides agenda items without a "
         "meeting (unanimous, or a majority where the Bylaws allow it), how long a written "
         "consent stays open, which items need a meeting owners may attend and which topics "
-        "may be private (executive session).",
+        "may be private (executive session); and which yearly governance topics the portal puts "
+        "on the board agenda and how far ahead.",
         links=(("Board permissions", "board_permissions", "board_permissions.view"),),
-        groups=("Meetings", "Voting", "Board decisions"),
+        groups=("Meetings", "Voting", "Board decisions", "Governance calendar"),
         # Catch-all only as a safety net: every group in community/rules.py
         # must be named by a step (a guard test fails otherwise).
         catch_all=True,
@@ -447,15 +448,14 @@ STEPS: list[Step] = [
     ),
     Step(
         "governance_records",
-        "Governance calendar, records and resale",
-        "Which yearly governance topics the portal puts on the board agenda and how far "
-        "ahead; records requests and resale certificates, and the capital contribution a "
+        "Records, resale and board offices",
+        "Records requests and resale certificates, and the capital contribution a "
         "buyer pays on a sale (amount, fund, exemptions); what the Bylaws say each board "
         "office does (shown on Who can do what); and, when the board narrows an action to "
         "certain offices on Board permissions, how long an item waits for them before any "
         "board member may act.",
         links=(("Board permissions", "board_permissions", "board_permissions.view"),),
-        groups=("Governance calendar", "Records", "Resale", "Board offices"),
+        groups=("Records", "Resale", "Board offices"),
     ),
     Step(
         "vendor_reviews",

@@ -66,8 +66,12 @@ def test_board_may_open_every_step(client, board):
         assert response.status_code == 200, key
         if setup.step_active(key):
             # Counted among the steps that are part of setup (owner 2026-12-02).
-            total = len(setup.active_keys())
-            assert f"Step {setup.number(key)} of {total}" in response.content.decode()
+            # 0.69.0: "Step N of M" counts within the step's part (Review is the last step).
+            if key == "review":
+                assert "Last step: review" in response.content.decode()
+            else:
+                place, total, _part = setup.position(key)
+                assert f"Step {place} of {total}" in response.content.decode()
         else:
             assert 'data-testid="setup-step-off"' in response.content.decode(), key
 
@@ -124,7 +128,8 @@ def test_settings_hub_offers_community_setup_to_the_board(client, board):
     assert page.index("Change one thing") < page.index('id="setup"')
     assert 'data-testid="setup-next-step"' in page
     steps = page.split('data-testid="setup-all-steps"', 1)[1].split("</details>", 1)[0]
-    assert "<summary>See all " in steps and f"{len(setup.active_keys())} steps</summary>" in steps
+    assert "<summary>See all steps by part</summary>" in steps
+    assert "Before opening" in steps and "Optional, later" in steps
     for key in setup.active_keys():
         assert f'href="{step_url(key)}"' in page, key
     assert f'href="{reverse("community_settings")}"' in page
@@ -146,7 +151,7 @@ def test_community_details_save_through_profile_and_letter_services(client, boar
             "letter_signature": "",
         },
     )
-    assert response.status_code == 302 and response["Location"] == step_url("documents")
+    assert response.status_code == 302 and response["Location"] == step_url("server")
     profile = CommunityProfile.get()
     assert profile.legal_name == "Fictional Farms HOA"
     assert profile.remit_to == "PO Box 1, Nowhere PA"
@@ -190,7 +195,7 @@ def test_rule_step_saves_value_and_citation_with_audit(client, board):
         },
     )
     response = save(client, "charge", data)
-    assert response["Location"] == step_url("late_fees")
+    assert response["Location"] == step_url("payments")
     row = GoverningRule.objects.get(key="dues.monthly_cents")
     assert (row.value, row.citation) == ("4500", "Declaration §6.1")
     assert GoverningRule.objects.get(key="dues.due_day").value == "5"
@@ -303,7 +308,7 @@ def test_skip_records_and_moves_on_without_saving(client, board):
     response = client.post(
         step_url("charge"), {"action": "skip", "dues-monthly_cents__value": "12.00"}
     )
-    assert response["Location"] == step_url("late_fees")
+    assert response["Location"] == step_url("payments")
     assert not GoverningRule.objects.exists()
     assert setup.step_states(1) == {"charge": "skipped"}
     assert events("setup.step_skipped")[0].metadata == {"step": "charge", "run": 1}
@@ -311,15 +316,15 @@ def test_skip_records_and_moves_on_without_saving(client, board):
 
 def test_back_links_to_the_previous_step(client, board):
     html = client.get(step_url("late_fees")).content.decode()
-    assert f'href="{step_url("charge")}">Back' in html
+    assert f'href="{step_url("signin")}">Back' in html
     html = client.get(step_url("community")).content.decode()
     assert f'href="{reverse("settings_hub")}#setup">Back' in html
 
 
 def test_progress_bar_and_sticky_actions(client, board):
     html = client.get(step_url("arc")).content.decode()
-    n = setup.number("arc")
-    assert f'<progress max="{len(setup.active_keys())}" value="{n}"' in html
+    n, total, _part = setup.position("arc")
+    assert f'<progress max="{total}" value="{n}"' in html
     assert 'class="setup-actions"' in html and "Skip for now" in html
     # Each group is a fieldset with its legend, folded under a summary line (WT-022).
     assert "<fieldset" in html and "<legend" in html
@@ -461,15 +466,17 @@ def test_my_items_until_setup_is_finished(client, board):
     items = _setup_items(board)
     assert len(items) == 1
     # One banner with the rules still missing a citation in it (WT-004).
-    left = len(setup.active_work_steps())
+    before = len(setup.part_keys(setup.BEFORE))
     assert items[0].title == "Finish community setup"
-    assert items[0].detail.startswith(f"{left} steps left")
+    # One count per part, the same words as Settings and the wizard (0.69.0).
+    assert items[0].detail.startswith(f"Before opening: 0 of {before} steps done")
     assert items[0].action_label == "Continue setup"
     assert items[0].url == reverse("settings_hub") + "#setup"
     client.post(reverse("setup_start"))
     client.post(step_url("branding"), {"action": "save"})
     client.post(step_url("people"), {"action": "skip"})
-    assert _setup_items(board)[0].detail.startswith(f"{left - 1} steps left")
+    setup.record_step("security", actor=board)
+    assert _setup_items(board)[0].detail.startswith(f"Before opening: 1 of {before} steps done")
     client.post(step_url("review"), {"defer_kit": "on"})
     assert _setup_items(board) == []
     client.post(reverse("setup_start"))  # a rerun is open again

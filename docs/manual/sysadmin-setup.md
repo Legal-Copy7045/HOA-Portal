@@ -439,7 +439,7 @@ For a go-live, use the **Roll-out** (Sign-ups → Roll-out, board only): send in
 **How it works.**
 
 - 30 steps (a step for a part switched off on the Features step is left out). Features come right after Branding: decide what is on, then set it up. Each rule step shows every setting with its default (grayed) or an "e.g." example, where it usually comes from, **what Pennsylvania and federal law say** about it (with citations and a "confirm with counsel" note), and, after the Governing documents step, the value the portal read from your documents.
-- **Save and continue** records the step as completed; **Skip for now** records it as skipped; **Back** goes back. Leave a value empty to keep its default. Money is typed in dollars; percentages with a % after the box.
+- **Save and next** records the step as completed; **Skip for now** records it as skipped; **Back** goes back. Leave a value empty to keep its default. Money is typed in dollars; percentages with a % after the box.
 - Every value can carry a **citation** (for example "Declaration Art. VI, §6.3"). Some values refuse to save without one (for example "majority" for decisions without a meeting needs the Bylaws section).
 - Saving goes through the same services as Community settings, Letters and certificates and Features, so every change is checked and audited. Progress is append-only.
 - On/off settings are always a drop-down (for example On / Off, or "Keep everything forever (no disposal)" / "Follow the retention schedule"), never typed, both here and on **Community settings** (Settings → Community settings), where the board can change any one rule later with its citation.

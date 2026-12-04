@@ -1108,3 +1108,7 @@
   check: "On Decisions waiting for you with many rows, the Submit my decisions bar stays at the bottom of the screen while scrolling, on a desktop and on a phone above the tab bar (0.68.0)."
   steps: "Sign in as a board member with several waiting decisions; scroll the page on a desktop browser and on a phone."
   last: "not done yet"
+- key: setup parts and progress on a phone
+  check: "As a board member on a phone and a desktop: Settings > Community setup says Before opening (6 steps) and Optional, later with the same count as the My items card and the wizard; a step's page shows its part, 'Step N of M', a one-line 'If you skip it' note, and Save and next stays at the bottom while scrolling; the server step shows the email status with the other checks folded; no step is taller than a few screens (0.69.0)."
+  steps: "Sign in as a board member; open Settings; start setup; step through Before opening; skip an optional step and check its note and that the count does not change; open Features, Books and Meetings and voting on a phone."
+  last: "not done yet"

@@ -128,9 +128,10 @@ def test_the_step_order_is_deliberate():
 
 def test_features_come_before_every_step_that_sets_one_up():
     first = setup.KEYS.index("features")
-    assert first == 3  # right after details, documents and branding
+    # Right after documents and branding, the first optional steps (0.69.0).
+    assert first == setup.KEYS.index("branding") + 1
     for step in setup.STEPS:
-        if step.requires or step.kind == setup.RULES:
+        if step.part == setup.LATER and (step.requires or step.kind == setup.RULES):
             assert setup.KEYS.index(step.key) > first, step.key
 
 
@@ -142,8 +143,9 @@ def test_back_and_next_follow_the_order(client, board, every_feature_on):
         assert prev == (keys[i - 1] if i else None)
         assert nxt == (keys[i + 1] if i + 1 < len(keys) else None)
     page = client.get(_url("late_fees")).content.decode()
-    assert f'href="{_url("charge")}">Back' in page
-    assert f"Step {keys.index('late_fees') + 1} of {len(keys)}" in page
+    assert f'href="{_url("signin")}">Back' in page
+    place, total, _part = setup.position("late_fees")
+    assert f"Step {place} of {total}" in page
     response = client.post(_url("late_fees"), {"action": "skip"})
     assert response["Location"] == _url("collections")
 
@@ -166,7 +168,7 @@ def test_a_partly_completed_wizard_keeps_its_progress(client, board):
     from community.setup_views import setup_front
 
     front = setup_front()
-    assert front["resume_url"] == _url("documents")  # skipped: still to do
+    assert front["resume_url"] == _url("server")  # the first step to do: before opening comes first
     assert front["left"] == len(setup.active_work_steps()) - 4
     page = _page(client, "late_fees")
     assert "Done" in page
