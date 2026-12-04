@@ -1,9 +1,11 @@
 """One unreadable address no longer holds up a whole mailing (owner
 2026-12-04: "if one is wrong, it shouldn't hold up the rest of the batch"):
 the print-and-mail service takes every letter it can read; the others are
-listed with why and printed from the mailing's page. An unreadable return
-address still stops everything (every letter needs it). Fake PostGrid;
-fictional data only."""
+listed with why and printed from the mailing's page. Only paper statements
+may go in part; a notice every owner must get (a meeting, vote or budget
+notice, a collection letter, certified mail) still goes to all or none, so
+its "mailed" record stays true (review F1). An unreadable return address
+stops everything. Fake PostGrid; fictional data only."""
 
 from __future__ import annotations
 
@@ -24,15 +26,54 @@ STREET = "100 Makebelieve Creek Drive"  # one street line and no town line: unre
 
 
 def _everyone(w):  # noqa: F811
+    """A paper statement batch to every home, one of them unreadable."""
+    from django.utils import timezone
+
+    from comms import paper_statements
+    from community import services as community
+
     lot = LotFactory(street_address=STREET)
     make_member(lots=[lot], email="owner-u@example.test")
+    mailing = paper_statements.prepare_opening(
+        community.paper_mail_groups(everyone=True),
+        opening_on=timezone.localdate(),
+        actor=w["board"],
+    )
+    return lot, mailing
+
+
+def test_a_notice_every_owner_must_get_is_not_sent_in_part(w):  # noqa: F811
+    lot = LotFactory(street_address=STREET)
+    make_member(lots=[lot], email="owner-n@example.test")
     mailing = papermail.create_mailing(
         actor=w["board"],
         defaults=papermail.source_defaults(),
-        subject="Pool opening (test)",
-        body="Dear {owner_names},\n\nThe pool opens soon. (test)",
+        subject="A letter to every owner (test)",
+        body="Dear {owner_names},\n\nTest.",
     )
-    return lot, mailing
+    plan = print_mail.plan(mailing)
+    assert plan.skipped and not plan.partial_ok
+    with pytest.raises(print_mail.PrintMailError, match="all of them together"):
+        print_mail.send(mailing, actor=w["board"], category=w["postage"])
+    assert not print_mail.provider_mailing(mailing) and not w["fake"].letters()
+
+
+def test_the_homes_page_does_not_call_a_skipped_statement_mailed(w, client):  # noqa: F811
+    lot, mailing = _everyone(w)
+    print_mail.send(mailing, actor=w["board"], category=w["postage"])
+    client.force_login(w["board"])
+    page = client.get(reverse("lot_ledger", args=[lot.pk])).content.decode()
+    assert 'data-testid="paper-statement-skipped"' in page
+    other = client.get(reverse("lot_ledger", args=[w["lot_a"].pk])).content.decode()
+    assert 'data-testid="paper-statement-skipped"' not in other
+
+
+def test_the_audit_names_the_letters_not_sent_by_index_only(w):  # noqa: F811
+    _lot, mailing = _everyone(w)
+    result = print_mail.send(mailing, actor=w["board"], category=w["postage"])
+    ev = AuditEvent.objects.get(action="mailing.service_sent")
+    assert ev.metadata["skipped"] == [x["index"] for x in result.skipped]
+    assert "Makebelieve" not in str(ev.metadata)
 
 
 def test_the_readable_letters_go_and_the_other_is_listed(w):  # noqa: F811
@@ -66,7 +107,7 @@ def test_the_page_lists_and_prints_the_letters_not_sent(w, client):  # noqa: F81
     pdf = client.get(reverse("paper_mail_letters", args=[mailing.pk]) + "?skipped=1")
     assert pdf.status_code == 200 and pdf["Content-Type"] == "application/pdf"
     text = pdf_text(b"".join(pdf.streaming_content) if pdf.streaming else pdf.content)
-    assert "Makebelieve" in text and "Alpha Way" not in text
+    assert "Makebelieve" in text and "Alpha Way" not in text and "Beta Way" not in text
     ev = AuditEvent.objects.filter(action="mailing.printed").order_by("-id").first()
     assert ev is not None and ev.metadata.get("format") == "letters_skipped"
 

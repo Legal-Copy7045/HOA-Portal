@@ -524,6 +524,7 @@ def _service_context(request, mailing, closing) -> dict | None:
         "rows": print_mail.piece_rows(sent) if sent else [],
         # Letters the service did not take: printed by hand (owner 2026-12-04).
         "skipped": print_mail.skipped_letters(mailing) if sent else [],
+        "all_or_nothing": print_mail.ALL_OR_NOTHING,
         "provider": which,
         "name": print_mail.provider_name(which),
         "docupost": which == print_mail.DOCUPOST,
@@ -597,7 +598,7 @@ def paper_mail_send(request, pk):
             f"{n} letter{'s' if n != 1 else ''} could not go through the service and "
             f"{'were' if n != 1 else 'was'} not sent: print {'them' if n != 1 else 'it'} from "
             "this page (Letters not sent through the service) and mail by hand, or fix the "
-            "address and send again.",
+            "address and send that home's letter on its own (not the whole mailing again).",
         )
     if result.provider == print_mail.DOCUPOST:
         text = (

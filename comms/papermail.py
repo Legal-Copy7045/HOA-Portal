@@ -814,11 +814,12 @@ def letters_pdf(
         return paper_statements.batch_pdf(mailing, duplex=duplex, first_only=first_only, only=only)
     conf, profile = settings(), _profile()
     letters = _letters(mailing)
-    if only is not None:
-        letters = [x for x in letters if x["index"] in only]
     if first_only:
         letters = letters[:1]
+    # Serials for every letter first (review F4), then print the chosen ones.
     bars = {} if first_only else _pieces(mailing, letters)
+    if only is not None:
+        letters = [x for x in letters if x["index"] in only]
     extra = enclosure_part(mailing)
     if extra is not None:
         # Each letter, then its enclosure, padded as one piece (one envelope).

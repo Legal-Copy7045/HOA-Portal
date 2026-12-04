@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import logging
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -48,6 +49,7 @@ from comms import click2mail, docupost, papermail, postgrid
 from comms.models import (
     CaseLetterCopy,
     Mailing,
+    MailingKind,
     PrintMailState,
     ProviderMailing,
     ProviderPiece,
@@ -57,6 +59,8 @@ from comms.models import (
 from core import locks
 from core.policy import require
 from core.scoping import system_access
+
+logger = logging.getLogger(__name__)
 
 FEATURE = "print_mail_service"
 POLL_DAYS = 60  # a letter not final after this long is no longer read
@@ -207,6 +211,7 @@ class Plan:
     # rest of the batch"); these are printed from the mailing's page.
     skipped: list[dict] = field(default_factory=list)  # {"index", "lot", "reason"}
     certified: bool = False
+    partial_ok: bool = False  # may the readable letters go without the others?
 
     @property
     def sendable(self) -> int:
@@ -289,7 +294,7 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
     ``render`` makes each letter's PDF to count its pages (otherwise one page
     is assumed per letter for the estimate)."""
     certified = papermail.certified(mailing)
-    out = Plan(certified=certified)
+    out = Plan(certified=certified, partial_ok=partial_ok(mailing))
     letters = papermail.letters(mailing)
     out.letters = len(letters)
     if sender_address() is None:
@@ -319,11 +324,37 @@ def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Pla
     return out
 
 
+# Why a notice cannot go to some owners only (review F1, 0.68.1).
+ALL_OR_NOTHING = (
+    "This is a notice every owner must get (a meeting, vote or budget notice, a collection "
+    "letter or certified mail), so it goes to all of them together or not at all: fix the "
+    "address, or print this mailing."
+)
+
+
+def partial_ok(mailing: Mailing) -> bool:
+    """May the service send the letters it can read and leave the others
+    (owner 2026-12-04)? Only paper statements: a statement batch, or one
+    home's statement with its enclosure. Never a notice whose delivery is a
+    legal record (meeting, vote, budget, a collection-case letter or
+    certified mail): those still go to everyone or not at all, so the
+    mailing's "mailed" record stays true for every home."""
+    if papermail.certified(mailing) or case_letter(mailing) is not None:
+        return False
+    if mailing.kind == MailingKind.STATEMENT:
+        return True
+    spec = (mailing.shared_values or {}).get(papermail.ENCLOSURE) or {}
+    return mailing.kind == MailingKind.LETTER and spec.get("kind") == "home_statement"
+
+
 def _refuse_plan(the_plan: Plan) -> None:
-    """Refuse when nothing can go: the return address cannot be read, or no
-    letter's address can."""
+    """Refuse when nothing can go: the return address cannot be read, no
+    letter's address can, or some cannot and the mailing is a notice every
+    owner must get."""
     if the_plan.problems:
         raise PrintMailError(" ".join(the_plan.problems))
+    if the_plan.skipped and not the_plan.partial_ok:
+        raise PrintMailError(" ".join(s["reason"] for s in the_plan.skipped) + " " + ALL_OR_NOTHING)
     if not the_plan.pieces:
         if the_plan.skipped:
             raise PrintMailError(" ".join(s["reason"] for s in the_plan.skipped))
@@ -465,7 +496,10 @@ def send(
             double_sided=double_sided,
             request=request,
         )
-    result.skipped = skipped_letters(mailing)
+    try:
+        result.skipped = skipped_letters(mailing)
+    except Exception:  # the letters went and are recorded; the list is a convenience (F6)
+        logger.warning("comms.skipped_letters_failed")
     return result
 
 
@@ -536,6 +570,7 @@ def _send_postgrid(
         sent=sent,
         live=live,
         letters=the_plan.letters,
+        skipped=[x["index"] for x in the_plan.skipped],
         receipt=receipt,
         double_sided=double_sided,
         category=category,
@@ -556,6 +591,7 @@ def _record_estimated(
     category,
     actor,
     request,
+    skipped: list[int] | None = None,
 ) -> Result:
     """PostGrid and Click2Mail, once every letter is accepted: record it all
     in one transaction (the mailing, its pieces, the mailing's closing record
@@ -640,6 +676,7 @@ def _record_estimated(
                 "provider": which,
                 "letters": letters,
                 "pieces": len(sent),
+                "skipped": list(skipped or []),  # letter indexes not sent (ids only)
                 "live": live,
                 "estimated_cents": estimated,
                 "invoice_id": invoice.pk if invoice else None,
@@ -763,6 +800,7 @@ def _send_click2mail(
         sent=sent,
         live=live,
         letters=the_plan.letters,
+        skipped=[x["index"] for x in the_plan.skipped],
         receipt=receipt,
         double_sided=double_sided,
         category=category,
@@ -914,6 +952,7 @@ class Quote:
     total_cents: int
     estimated_delivery: str
     balance_cents: int | None
+    skipped: list = field(default_factory=list)
 
 
 def quote(mailing: Mailing, *, receipt: bool = True, double_sided: bool = False) -> Quote:
@@ -941,7 +980,7 @@ def quote(mailing: Mailing, *, receipt: bool = True, double_sided: bool = False)
         raise PrintMailError(f"DocuPost could not price this mailing: {exc.words}.") from exc
     for piece in the_plan.pieces:
         piece.cost_cents = units[(piece.pages, _extra_service(piece.copy, piece.mailing_class))]
-    return Quote(the_plan.pieces, units, total, delivery, balance)
+    return Quote(the_plan.pieces, units, total, delivery, balance, the_plan.skipped)
 
 
 def refresh_balance() -> int | None:
@@ -1088,6 +1127,7 @@ def _send_docupost(
                 "provider": DOCUPOST,
                 "letters": len(letters),
                 "pieces": len(sent),
+                "skipped": [x["index"] for x in the_quote.skipped],
                 "quoted_cents": the_quote.total_cents,
                 "charge_on_accept": charge_on_accept,
             },

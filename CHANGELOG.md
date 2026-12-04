@@ -9,7 +9,7 @@ adds an entry here.
 ## 0.68.1 — 2026-12-04
 
 ### Changed
-- Paper mail through a print service: one letter whose address cannot be read no longer holds up the rest. The service takes every letter it can read; the others are listed on the mailing's page with the address it tried and where to fix it, and "Print the letters not sent" prints just those. An unreadable return address still stops the whole mailing, since every letter needs it.
+- Paper statements through a print service: one statement whose address cannot be read no longer holds up the rest. The service takes every statement it can read; the others are listed on the mailing's page with the address it tried and where to fix it, "Print the letters not sent" prints just those, and the home's account page says "Not sent" instead of "Mailed". A notice every owner must get (a meeting, vote or budget notice, a collection letter, certified mail) still goes to all owners together or not at all, so its mailed record stays true. An unreadable return address still stops any mailing.
 - A home's account page: the "Statement for…" box also sends the statement (a calendar year, a fiscal year or a date range) by email or mail, through the same confirm page as Send statement. Sending covers the current owners; a former owners' statement is still downloaded.
 
 ### Fixed

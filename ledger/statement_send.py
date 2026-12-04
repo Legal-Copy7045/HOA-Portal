@@ -41,6 +41,7 @@ from __future__ import annotations
 import calendar
 import datetime
 import logging
+import re
 from dataclasses import dataclass, field
 
 from django.conf import settings
@@ -140,10 +141,15 @@ def custom_key(data) -> str:
     return f"r{asked.start:%Y%m%d}-{asked.end:%Y%m%d}"
 
 
+_CUSTOM_KEY = re.compile(r"[yf]\d{4}|r\d{8}-\d{8}")
+
+
 def _custom_period(key: str):
     """The asked-for Period of a custom key; None when it is not one."""
     from ledger import period_statements
 
+    if not _CUSTOM_KEY.fullmatch(key or ""):
+        return None
     try:
         if key[:1] == "y" and len(key) == 5:
             return period_statements.parse({"period": "year", "year": key[1:]})
@@ -282,6 +288,7 @@ def statement_pdf(account: Account, key: str) -> bytes:
         account=account,
         name=_owner_names(account.lot_id),
         period=_key_period(account, key),
+        clipped_from=_custom_period(key),  # "covers only..." when cut to the account or today
     )
 
 
@@ -527,7 +534,7 @@ def _send_emails(p: Plan) -> tuple[int, int]:
     if not p.emails:
         return 0, 0
     data = statement_pdf(p.account, p.period)
-    when = period_label(p.period)
+    when = "" if p.period == CURRENT else f" {p.period_label}"
     subject = f"[{short_name()}] Your account statement{when}"
     body = _email_body(p)
     name = "statement.pdf" if p.period == CURRENT else f"statement-{p.period}.pdf"
@@ -674,20 +681,15 @@ def result_message(result: dict) -> str:
         what = f"{letters} letter{'s' if letters != 1 else ''}"
         post, name = result["post"], result["service"].get("name", "")
         skipped = int(result["service"].get("skipped") or 0)
-        if skipped and post in ("service", "service_test", "service_queued"):
-            went = letters - skipped
-            what = f"{went} of {letters} letters"
+        went_through = post in ("service", "service_test", "service_queued")
+        if skipped and went_through:
+            what = f"{letters - skipped} of {letters} letters"
         if post == "service":
             parts.append(f"{what} sent through {name}")
         elif post == "service_test":
             parts.append(f"{what} sent to {name} in test mode: nothing is mailed")
         elif post == "service_queued":
             parts.append(f"{what} handed to {name}")
-        if skipped and post in ("service", "service_test", "service_queued"):
-            parts.append(
-                f"{skipped} could not go (an address {name} cannot read): print "
-                f"{'it' if skipped == 1 else 'them'} from Paper mail"
-            )
         elif post == "service_failed":
             parts.append(
                 f"{what} could not go through {name} ({result['service'].get('problem', '')}): "
@@ -695,6 +697,11 @@ def result_message(result: dict) -> str:
             )
         else:
             parts.append(f"{what} ready to print and mail by hand in Paper mail")
+        if skipped and went_through:
+            parts.append(
+                f"{skipped} could not go (an address {name} cannot read): print "
+                f"{'it' if skipped == 1 else 'them'} from Paper mail"
+            )
     return "Statement sent: " + "; ".join(parts) + "."
 
 

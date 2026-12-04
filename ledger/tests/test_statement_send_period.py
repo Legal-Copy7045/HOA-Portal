@@ -104,3 +104,25 @@ def test_another_homes_owner_cannot_use_it(w, client):  # noqa: F811
     client.force_login(w["emma"])  # an owner of this home: not a permission they hold
     assert client.post(url, {"channel": "email", "period": f"y{year}"}).status_code in (403, 404)
     assert not mail.outbox and not StatementSend.objects.unscoped("t").exists()
+
+
+def test_a_clean_service_send_never_says_mail_by_hand():
+    # Review F2: a letter sent through the service is not also "ready to print".
+    for skipped in (0, 1):
+        text = statement_send.result_message(
+            {
+                "emailed": 0,
+                "email_failed": 0,
+                "letters": 2,
+                "post": "service",
+                "service": {"name": "PostGrid", "skipped": skipped},
+            }
+        )
+        assert "by hand" not in text and "sent through PostGrid" in text
+        assert ("1 of 2 letters" in text) == bool(skipped)
+
+
+def test_an_odd_key_is_not_read():
+    # Review F9: only the exact shapes.
+    for bad in ("r202501 1-20250630", "y 2025", "f2025x", "r20250101-2025063"):
+        assert statement_send._custom_period(bad) is None

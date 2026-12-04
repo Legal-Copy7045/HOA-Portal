@@ -384,6 +384,18 @@ def for_lot(lot_id: int, limit: int = 12) -> list[dict]:
             "label": label_of(m.statement_period),
             "prepared_on": timezone.localdate(m.created_at),
             "event": events.get(m.pk),
+            # The service sent the batch but not this home's letter (owner 2026-12-04).
+            "skipped": _skipped_for(m, int(lot_id)),
         }
         for m in mailings
     ]
+
+
+def _skipped_for(mailing: Mailing, lot_id: int) -> bool:
+    from comms.models import ProviderMailing, ProviderPiece
+
+    with system_access("paper statements for a home"):
+        row = ProviderMailing.objects.filter(mailing=mailing).first()
+        if row is None:
+            return False
+        return not ProviderPiece.objects.filter(provider_mailing=row, lot_id=lot_id).exists()
