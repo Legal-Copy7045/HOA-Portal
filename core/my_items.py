@@ -893,9 +893,25 @@ def items_for(user) -> list[Item]:
 
     # Reservations, access review (Milestone 4).
     if can(user, "reservation.manage"):
-        from community.reservations import pending_for_staff
+        from community.reservations import staff_items
 
-        for r in pending_for_staff(user):
+        pending, flagged = staff_items(user)
+        # 0.72.0: a committee canceled the event a booking was for.
+        for r in flagged:
+            if own(r):
+                continue
+            out.append(
+                Item(
+                    "Common area bookings",
+                    f"Event canceled: {r.area.name} ({r.lot.label})",
+                    f"Cancel or keep the booking · {timezone.localtime(r.starts_at):%b %-d}",
+                    reverse("reservation_detail", args=[r.pk]),
+                    "warning",
+                    timezone.localdate(r.starts_at),
+                    nav="reservations",
+                )
+            )
+        for r in pending:
             if own(r):
                 continue
             out.append(

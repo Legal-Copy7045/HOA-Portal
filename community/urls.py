@@ -335,7 +335,7 @@ urlpatterns = [
     path("reservations/", reservation_views.reservations_page, name="reservations"),
     path("reservations/<int:pk>/", reservation_views.reservation_detail, name="reservation_detail"),
     re_path(
-        r"^reservations/(?P<pk>[0-9]+)/(?P<action>approve|decline|cancel)/$",
+        r"^reservations/(?P<pk>[0-9]+)/(?P<action>approve|decline|cancel|keep)/$",
         reservation_views.reservation_action,
         name="reservation_action",
     ),

@@ -378,28 +378,42 @@ def _area():
     return area
 
 
+def _day_event(w, committee="social", who="ben", days=3, title="Pool party"):
+    """A Social event on one local day, 9:00 to 23:00."""
+    day = timezone.localdate() + datetime.timedelta(days=days)
+    start = timezone.make_aware(datetime.datetime.combine(day, datetime.time(9)))
+    return social.create_event(
+        w[committee],
+        title=title,
+        starts_at=start,
+        ends_at=start + datetime.timedelta(hours=14),
+        actor=w[who],
+    )
+
+
 def test_committee_bookings_do_not_count_against_the_members_home(w):
     from community import reservations
 
     area = _area()
+    event = _day_event(w)
     lot_id = next(iter(policy.roles_for(w["ben"]).owned_lot_ids))
-    start = _later(3).replace(hour=15, minute=0, second=0, microsecond=0)
+    start = event.starts_at + datetime.timedelta(hours=1)
     hour = datetime.timedelta(hours=1)
     committee_booking = reservations.request_reservation(
         area=area,
         lot_id=lot_id,
         starts_at=start,
         ends_at=start + hour,
-        committee=w["social"],
+        event=event,
         actor=w["ben"],
     )
-    assert committee_booking.committee == w["social"]
+    assert committee_booking.committee == w["social"] and committee_booking.event == event
     second = reservations.request_reservation(
         area=area,
         lot_id=lot_id,
         starts_at=start + 2 * hour,
         ends_at=start + 3 * hour,
-        committee=w["social"],
+        event=event,
         actor=w["ben"],
     )
     # The home's own booking still fits its limit of one a month.
@@ -428,17 +442,19 @@ def test_only_members_book_for_their_committee(w):
     from community import reservations
 
     area = _area()
+    event = _day_event(w)
     lot_id = next(iter(policy.roles_for(w["carl"]).owned_lot_ids))
-    start = _later(4)
-    with pytest.raises(reservations.ReservationError):
+    start = event.starts_at + datetime.timedelta(hours=1)
+    with pytest.raises(reservations.ReservationError, match="member"):
         reservations.request_reservation(
             area=area,
             lot_id=lot_id,
             starts_at=start,
             ends_at=start + datetime.timedelta(hours=1),
-            committee=w["social"],
+            event=event,
             actor=w["carl"],
         )
+    assert social.bookable_events(w["carl"]) == []
 
 
 # --- Spending goes to the board (decisions 3 and 4) ------------------------------------------
@@ -850,6 +866,17 @@ def test_only_a_social_committee_books_outside_the_homes_limit(w):
             committee=w["general"],
             actor=w["carl"],
         )
+    # Not even with a Social event of another committee.
+    with pytest.raises(reservations.ReservationError):
+        reservations.request_reservation(
+            area=area,
+            lot_id=lot_id,
+            starts_at=start,
+            ends_at=start + datetime.timedelta(hours=1),
+            committee=w["general"],
+            event=w["event"],
+            actor=w["carl"],
+        )
     assert w["social"] in social.bookable_committees(w["ben"])
 
 
@@ -878,3 +905,222 @@ def test_with_the_inbox_the_email_says_replies_go_to_the_committee(w, inbox_setu
     mail.outbox = []
     social.email_announcement(a)
     assert any("Replies to this email go to the Social committee" in m.body for m in mail.outbox)
+
+
+# --- A committee booking names one of the committee's upcoming events (owner 2026-12-04) ------
+
+
+def _reservations_on():
+    from core import features
+
+    features.set_feature("reservations", True, actor=SYSTEM)
+
+
+def _book(w, *, who="ben", event=None, committee=None, start=None, hours=1, area=None):
+    from community import reservations
+
+    lot_id = next(iter(policy.roles_for(w[who]).owned_lot_ids))
+    start = start or (event.starts_at + datetime.timedelta(hours=1))
+    return reservations.request_reservation(
+        area=area or _area(),
+        lot_id=lot_id,
+        starts_at=start,
+        ends_at=start + datetime.timedelta(hours=hours),
+        committee=committee,
+        event=event,
+        actor=w[who],
+    )
+
+
+def test_a_committee_booking_must_name_an_event(w):
+    from community import reservations
+
+    with pytest.raises(reservations.ReservationError, match="Choose the committee's event"):
+        _book(w, committee=w["social"], start=_later(3))
+
+
+def test_another_committees_event_is_refused(w):
+    from community import reservations
+
+    gails_event = _day_event(w, committee="other", who="gail", title="Garden walk")
+    with pytest.raises(reservations.ReservationError, match="member"):
+        _book(w, event=gails_event)  # Ben is not on the Garden committee
+    with pytest.raises(reservations.ReservationError, match="own events"):
+        _book(w, event=gails_event, committee=w["social"])
+    assert gails_event not in social.bookable_events(w["ben"])
+
+
+def test_a_cancelled_or_past_event_is_refused(w):
+    from community import reservations
+
+    cancelled = _day_event(w, title="Rained out")
+    social.cancel_event(cancelled, actor=w["ben"])
+    cancelled.refresh_from_db()
+    with pytest.raises(reservations.ReservationError, match="canceled"):
+        _book(w, event=cancelled)
+    past = _day_event(w, title="Last week")
+    week = datetime.timedelta(days=10)
+    Event.objects.filter(pk=past.pk).update(
+        starts_at=past.starts_at - week, ends_at=past.ends_at - week
+    )
+    past.refresh_from_db()
+    with pytest.raises(reservations.ReservationError, match="passed"):
+        _book(w, event=past, start=_later(1))
+    offered = social.bookable_events(w["ben"])
+    assert cancelled not in offered and past not in offered and w["event"] in offered
+
+
+def test_the_booking_must_fall_on_the_events_day(w):
+    from community import reservations
+
+    event = _day_event(w, days=3)
+    with pytest.raises(reservations.ReservationError, match="day of the event"):
+        _book(w, event=event, start=event.starts_at + datetime.timedelta(days=1))
+    with pytest.raises(reservations.ReservationError, match="day of the event"):
+        _book(w, event=event, start=event.starts_at - datetime.timedelta(days=1))
+    assert _book(w, event=event).event == event
+
+
+def test_the_limit_is_skipped_only_with_a_valid_event(w):
+    from community import reservations
+
+    area = _area()
+    event = _day_event(w)
+    lot_id = next(iter(policy.roles_for(w["ben"]).owned_lot_ids))
+    own_start = event.starts_at + datetime.timedelta(days=1)
+    # The home's own booking uses up its one a month...
+    reservations.request_reservation(
+        area=area,
+        lot_id=lot_id,
+        starts_at=own_start,
+        ends_at=own_start + datetime.timedelta(hours=1),
+        actor=w["ben"],
+    )
+    # ...a booking with the committee but no event does not skip the limit...
+    with pytest.raises(reservations.ReservationError):
+        _book(w, committee=w["social"], start=own_start + datetime.timedelta(hours=2), area=area)
+    # ...a booking for the committee's event does.
+    assert _book(w, event=event, area=area).event == event
+
+
+def test_earlier_committee_bookings_stay_as_they_are(w):
+    """Bookings made before a committee booking needed an event keep their
+    committee, still do not count against the home, and still show."""
+    from community import reservations
+    from community.models import Reservation
+
+    area = _area()
+    lot_id = next(iter(policy.roles_for(w["ben"]).owned_lot_ids))
+    start = _later(4).replace(hour=10, minute=0, second=0, microsecond=0)
+    with system_access("test: a booking from before the change"):
+        old = Reservation.objects.create(
+            area=area,
+            lot_id=lot_id,
+            requested_by=w["ben"],
+            starts_at=start,
+            ends_at=start + datetime.timedelta(hours=1),
+            state="confirmed",
+            committee=w["social"],
+        )
+    own = reservations.request_reservation(
+        area=area,
+        lot_id=lot_id,
+        starts_at=start + datetime.timedelta(hours=2),
+        ends_at=start + datetime.timedelta(hours=3),
+        actor=w["ben"],
+    )
+    assert own.committee is None  # the old committee booking did not use up the limit
+    old.refresh_from_db()
+    assert old.committee == w["social"] and old.event is None and old.event_cancelled_at is None
+    labels = [r["label"] for r in reservations.schedule(w["board"])]
+    assert any("for the Social committee" in label for label in labels)
+
+
+def test_the_board_sees_the_event_and_a_cancelled_event_flags_its_bookings(client, w):
+    from community import reservations
+
+    event = _day_event(w, title="Pool party")
+    res = _book(w, event=event)
+    _reservations_on()
+    labels = [r["label"] for r in reservations.schedule(w["board"])]
+    assert any("For Pool party" in label for label in labels)
+    # Owners still see only the committee, never the member's home.
+    carl_labels = [r["label"] for r in reservations.schedule(w["carl"])]
+    assert "Booked for the Social committee" in carl_labels
+    social.cancel_event(event, actor=w["ben"])
+    res.refresh_from_db()
+    assert res.event_cancelled_at is not None and res.state == "confirmed"  # flagged, not removed
+    assert list(reservations.flagged_for_staff(w["board"])) == [res]
+    assert list(reservations.flagged_for_staff(w["ben"])) == []
+    flag = AuditEvent.objects.get(action="reservation.event_cancelled")
+    assert flag.metadata == {"area_id": res.area_id, "event_id": event.pk}
+    client.force_login(w["board"])
+    page = html.unescape(client.get(reverse("reservations")).content.decode())
+    assert "Event canceled: check these bookings" in page and "For Pool party" in page
+    detail = client.get(reverse("reservation_detail", args=[res.pk])).content.decode()
+    assert "Keep the booking" in detail
+    from core.my_items import items_for
+
+    assert any("Event canceled" in i.title for i in items_for(w["board"]))
+    # The board keeps it: the flag clears, audited.
+    response = client.post(reverse("reservation_action", args=[res.pk, "keep"]))
+    assert response.status_code == 302
+    res.refresh_from_db()
+    assert res.event_cancelled_at is None and res.state == "confirmed"
+    assert AuditEvent.objects.filter(action="reservation.kept").exists()
+
+
+def test_only_the_board_keeps_a_flagged_booking_and_never_its_own(client, w):
+    from community import reservations
+
+    event = _day_event(w)
+    res = _book(w, event=event)
+    social.cancel_event(event, actor=w["ben"])
+    for who in ("ben", "carl"):
+        with pytest.raises(PermissionDenied):
+            reservations.keep_after_event_cancelled(res, actor=w[who])
+    # Another owner cannot reach the booking at all.
+    _reservations_on()
+    client.force_login(w["carl"])
+    assert client.post(reverse("reservation_action", args=[res.pk, "keep"])).status_code == 404
+    # A board member keeping a booking for their own home is refused (D65).
+    with system_access("test"):
+        res.requested_by = w["board"]
+        res.save(update_fields=["requested_by"])
+    with pytest.raises(reservations.ReservationError):
+        reservations.keep_after_event_cancelled(res, actor=w["board"])
+
+
+def test_the_booking_form_offers_only_the_members_upcoming_events(client, w):
+    _reservations_on()
+    _area()
+    gails_event = _day_event(w, committee="other", who="gail", title="Garden walk")
+    cancelled = _day_event(w, title="Rained out")
+    social.cancel_event(cancelled, actor=w["ben"])
+    client.force_login(w["ben"])
+    page = html.unescape(client.get(reverse("reservations")).content.decode())
+    assert "Fall picnic" in page and "Rained out" not in page and "Garden walk" not in page
+    # A posted event the member was not offered is out of scope.
+    lot_id = next(iter(policy.roles_for(w["ben"]).owned_lot_ids))
+    start = timezone.localtime(gails_event.starts_at + datetime.timedelta(hours=1))
+    from community.models import CommonArea
+
+    area = CommonArea.objects.get(name="Clubhouse (demo)")
+    response = client.post(
+        reverse("reservations"),
+        {
+            "area": area.pk,
+            "lot": lot_id,
+            "starts_at": start.strftime("%Y-%m-%dT%H:%M"),
+            "ends_at": (start + datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"),
+            "event": gails_event.pk,
+        },
+    )
+    assert response.status_code in (302, 404)
+    from community.models import Reservation
+
+    assert not Reservation.objects.unscoped("t").filter(event=gails_event).exists()
+    # Carl (no social committee) gets no committee choice at all.
+    client.force_login(w["carl"])
+    page = client.get(reverse("reservations")).content.decode()
+    assert "For a committee event" not in page

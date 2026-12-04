@@ -228,24 +228,21 @@ def request_reservation(
     ends_at,
     purpose: str = "",
     committee=None,
+    event=None,
     actor,
     request=None,
 ) -> Reservation:
-    """``committee``: booked by one of its active members for its event
-    (0.72.0); the member's home is recorded as the contact, and the booking
-    does not count against that home's monthly limit. Approval, fees and
-    deposits follow the area's rules as for any booking."""
+    """``event``: booked by an active member of the social committee running
+    that upcoming event, for the event (0.72.0; ``committee``, if given, must
+    be the event's). The member's home is recorded as the contact, and the
+    booking does not count against that home's monthly limit. Approval, fees
+    and deposits follow the area's rules as for any booking."""
     require(actor, "reservation.request")
     from community.services import _refuse_read_only
 
     _refuse_read_only(actor)
-    if committee is not None and (
-        actor is SYSTEM
-        or not committee.active
-        or not committee.is_social
-        or committee.pk not in policy.roles_for(actor).committee_ids
-    ):
-        raise ReservationError("You can book only for a social committee you are a member of.")
+    if committee is not None or event is not None:
+        committee = _check_committee_event(actor, committee, event, starts_at, ends_at)
     purpose = " ".join((purpose or "").split())[:200]
     with transaction.atomic():
         rules = (
@@ -259,7 +256,7 @@ def request_reservation(
         if lot_id not in bookable_lot_ids(actor, rules):
             raise ReservationError("You cannot book this area for that home.")
         _check_rules(
-            rules, lot_id, starts_at, ends_at, timezone.now(), for_committee=committee is not None
+            rules, lot_id, starts_at, ends_at, timezone.now(), for_committee=event is not None
         )
         if _overlapping(area.pk, starts_at, ends_at, [ReservationState.CONFIRMED]):
             raise ReservationError("That time is already booked. Choose another time.")
@@ -276,6 +273,7 @@ def request_reservation(
                 state=state,
                 decided_at=None if rules.needs_approval else timezone.now(),
                 committee=committee,
+                event=event,
             )
 
         res = _confirmed_insert(create)
@@ -289,10 +287,136 @@ def request_reservation(
                 "lot_id": lot_id,
                 "state": state,
                 "committee_id": committee.pk if committee is not None else None,
+                "event_id": event.pk if event is not None else None,
             },
         )
         _email(res, "received" if state == ReservationState.PENDING else "confirmed")
     return res
+
+
+def _event_days(event) -> tuple[datetime.date, datetime.date]:
+    first = timezone.localdate(event.starts_at)
+    last = timezone.localdate(event.ends_at) if event.ends_at else first
+    return first, max(first, last)
+
+
+def _check_committee_event(actor, committee, event, starts_at, ends_at):
+    """A committee booking names one of that social committee's own upcoming
+    events and falls on its day(s) (owner 2026-12-04); returns the
+    committee. Plain words for each refusal."""
+    if event is None:
+        raise ReservationError("Choose the committee's event this booking is for.")
+    host = event.hosted_by
+    if host is None or (committee is not None and committee.pk != host.pk):
+        raise ReservationError("Choose one of your committee's own events.")
+    if (
+        actor is SYSTEM
+        or not host.active
+        or not host.is_social
+        or host.pk not in policy.roles_for(actor).committee_ids
+    ):
+        raise ReservationError("You can book only for a social committee you are a member of.")
+    if event.cancelled:
+        raise ReservationError("That event was canceled. Choose an upcoming event.")
+    first, last = _event_days(event)
+    if last < timezone.localdate():
+        raise ReservationError("That event has passed. Choose an upcoming event.")
+    if timezone.localdate(starts_at) < first or timezone.localdate(ends_at) > last:
+        when = first.strftime("%B %-d") if first == last else (f"{first:%B %-d} to {last:%B %-d}")
+        raise ReservationError(
+            f"The booking must be on the day of the event ({when}). Change the date or choose "
+            "another event."
+        )
+    return host
+
+
+def flag_event_cancelled(event, *, request=None) -> int:
+    """The committee canceled ``event``: its open bookings are flagged for
+    the board to check (cancel, or keep), never removed (owner 2026-12-04).
+    Returns how many were flagged."""
+    now = timezone.now()
+    flagged = 0
+    with system_access("reservations: event canceled"):
+        rows = list(
+            Reservation.objects.select_for_update().filter(
+                event=event,
+                state__in=OPEN_RESERVATION_STATES,
+                ends_at__gt=now,
+                event_cancelled_at__isnull=True,
+            )
+        )
+        for res in rows:
+            res.event_cancelled_at = now
+            res.save(update_fields=["event_cancelled_at"])
+            _audit(
+                "reservation.event_cancelled",
+                actor=SYSTEM,
+                request=request,
+                target=res,
+                metadata={"area_id": res.area_id, "event_id": event.pk},
+            )
+            flagged += 1
+    return flagged
+
+
+def keep_after_event_cancelled(res: Reservation, *, actor, request=None) -> Reservation:
+    """The board keeps a booking whose event was canceled: the flag clears
+    (never one's own matter, D65)."""
+    require(actor, "reservation.manage")
+    _refuse_own(actor, res, "keep", request)
+    with transaction.atomic():
+        res, _rules = _locked(res)
+        if res.event_cancelled_at is None:
+            raise ReservationError("This booking is not waiting for a check.")
+        res.event_cancelled_at = None
+        res.save(update_fields=["event_cancelled_at"])
+        _audit(
+            "reservation.kept",
+            actor=actor,
+            request=request,
+            target=res,
+            metadata={"area_id": res.area_id, "event_id": res.event_id},
+        )
+    return res
+
+
+def staff_items(user) -> tuple[list, list]:
+    """(waiting for approval, flagged after an event was canceled) in one
+    query, for My items (the menu's query budget)."""
+    from django.db.models import Q
+
+    if not policy.can(user, "reservation.manage"):
+        return [], []
+    now = timezone.now()
+    rows = list(
+        Reservation.objects.for_user(user)
+        .filter(ends_at__gt=now)
+        .filter(
+            Q(state=ReservationState.PENDING)
+            | Q(event_cancelled_at__isnull=False, state__in=OPEN_RESERVATION_STATES)
+        )
+        .select_related("area", "lot")
+        .order_by("starts_at")
+    )
+    pending = [r for r in rows if r.state == ReservationState.PENDING]
+    flagged = [r for r in rows if r.event_cancelled_at is not None]
+    return pending, flagged
+
+
+def flagged_for_staff(user):
+    """Open bookings whose committee event was canceled, for the board."""
+    if not policy.can(user, "reservation.manage"):
+        return Reservation.objects.unscoped("nothing to show").none()
+    return (
+        Reservation.objects.for_user(user)
+        .filter(
+            event_cancelled_at__isnull=False,
+            state__in=OPEN_RESERVATION_STATES,
+            ends_at__gt=timezone.now(),
+        )
+        .select_related("area", "lot", "event")
+        .order_by("starts_at")
+    )
 
 
 def _locked(res: Reservation) -> tuple[Reservation, ReservationSettings | None]:
@@ -429,7 +553,7 @@ def schedule(user, *, days: int = 60, start=None) -> list[dict]:
             Reservation.objects.filter(
                 state__in=OPEN_RESERVATION_STATES, ends_at__gt=start, starts_at__lt=end
             )
-            .select_related("area", "lot", "requested_by__person", "committee")
+            .select_related("area", "lot", "requested_by__person", "committee", "event")
             .order_by("starts_at")
         )
     out = []
@@ -453,8 +577,13 @@ def schedule(user, *, days: int = 60, start=None) -> list[dict]:
         if staff:
             person = getattr(r.requested_by, "person", None)
             row["label"] = r.lot.label + (f" · {person.display_name}" if person is not None else "")
-            if r.committee_id:
+            if r.event_id:
+                row["label"] += f" · For {r.event.title}"
+            elif r.committee_id:
                 row["label"] += f" · for the {r.committee.name} committee"
+            if r.event_cancelled_at:
+                row["label"] += " · event canceled: check this booking"
+                row["flagged"] = True
             row["purpose"] = r.purpose
         out.append(row)
     return out

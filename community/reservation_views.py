@@ -12,6 +12,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community import reservations
@@ -33,27 +34,33 @@ class ReservationForm(forms.Form):
         required=False,
     )
 
-    # Owner 2026-12-04 (0.72.0): a committee member books for the
-    # committee's event; it never counts against their home's monthly limit.
-    committee = forms.TypedChoiceField(
+    # Owner 2026-12-04 (0.72.0): a member of a social committee books for one
+    # of its upcoming events; it never counts against their home's monthly
+    # limit.
+    event = forms.TypedChoiceField(
         label="For a committee event (optional)",
         coerce=int,
         required=False,
         empty_value=None,
-        help_text="Booked for the committee: it does not count against your home's monthly "
-        "limit. Any fee the association pays still goes to the board.",
+        help_text="Booked for the committee's event, on its day: it does not count against your "
+        "home's monthly limit. Any fee the association pays still goes to the board.",
     )
 
-    def __init__(self, *args, areas, lots, committees=(), **kwargs):
+    def __init__(self, *args, areas, lots, events=(), **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["area"].choices = [(a.pk, a.name) for a, _rules in areas]
         self.fields["lot"].choices = [(lot.pk, lot.label) for lot in lots]
-        if committees:
-            self.fields["committee"].choices = [("", "No, for my home")] + [
-                (c.pk, c.name) for c in committees
+        if events:
+            self.fields["event"].choices = [("", "No, for my home")] + [
+                (
+                    e.pk,
+                    f"{e.title} ({timezone.localtime(e.starts_at):%b %-d}) · "
+                    f"{e.hosted_by.name} committee",
+                )
+                for e in events
             ]
         else:
-            del self.fields["committee"]
+            del self.fields["event"]
 
 
 class AreaRulesForm(forms.Form):
@@ -133,13 +140,11 @@ def reservations_page(request):
                 lot_ids |= ids
     lots = list(Lot.objects.unscoped("lots the user may book for").filter(pk__in=lot_ids))
     form = None
-    from comms.social import bookable_committees
+    from comms.social import bookable_events
 
-    committees = bookable_committees(user) if bookable else []
+    events = bookable_events(user) if bookable else []
     if bookable:
-        form = ReservationForm(
-            request.POST or None, areas=bookable, lots=lots, committees=committees
-        )
+        form = ReservationForm(request.POST or None, areas=bookable, lots=lots, events=events)
     if request.method == "POST":
         policy.require(user, "reservation.request")
         if form is None or not form.is_valid():
@@ -149,12 +154,10 @@ def reservations_page(request):
                 messages.error(request, "There is nothing you can book right now.")
             return redirect("reservations")
         area = get_object_or_404(CommonArea, pk=form.cleaned_data["area"])
-        committee = None
-        if form.cleaned_data.get("committee"):
-            committee = next(
-                (c for c in committees if c.pk == form.cleaned_data["committee"]), None
-            )
-            if committee is None:
+        event = None
+        if form.cleaned_data.get("event"):
+            event = next((e for e in events if e.pk == form.cleaned_data["event"]), None)
+            if event is None:
                 raise Http404
         try:
             res = reservations.request_reservation(
@@ -163,7 +166,7 @@ def reservations_page(request):
                 starts_at=form.cleaned_data["starts_at"],
                 ends_at=form.cleaned_data["ends_at"],
                 purpose=form.cleaned_data["purpose"],
-                committee=committee,
+                event=event,
                 actor=user,
                 request=request,
             )
@@ -193,6 +196,7 @@ def reservations_page(request):
             "schedule": reservations.schedule(user),
             "mine": mine,
             "pending": list(reservations.pending_for_staff(user)),
+            "flagged": list(reservations.flagged_for_staff(user)),
             "is_staff": policy.can(user, "reservation.manage"),
             "can_configure": policy.can(user, "reservation.configure"),
         },
@@ -203,7 +207,10 @@ def reservations_page(request):
 def reservation_detail(request, pk):
     policy.require(request.user, "reservation.view")
     res = get_object_or_404(
-        Reservation.objects.for_user(request.user).select_related("area", "lot"), pk=pk
+        Reservation.objects.for_user(request.user).select_related(
+            "area", "lot", "event", "committee"
+        ),
+        pk=pk,
     )
     # Own matters (D65): one's own home's booking is another board member's
     # to confirm or decline; the owner can still cancel it.
@@ -238,6 +245,9 @@ def reservation_action(request, pk, action):
         elif action == "decline":
             reservations.decline(res, note=note, actor=request.user, request=request)
             done = "Booking declined."
+        elif action == "keep":
+            reservations.keep_after_event_cancelled(res, actor=request.user, request=request)
+            done = "Booking kept."
         else:
             reservations.cancel(res, note=note, actor=request.user, request=request)
             done = "Booking canceled."
