@@ -72,7 +72,7 @@ def test_the_audit_names_the_letters_not_sent_by_index_only(w):  # noqa: F811
     _lot, mailing = _everyone(w)
     result = print_mail.send(mailing, actor=w["board"], category=w["postage"])
     ev = AuditEvent.objects.get(action="mailing.service_sent")
-    assert ev.metadata["skipped"] == [x["index"] for x in result.skipped]
+    assert ev.metadata["skipped"] == ",".join(str(x["index"]) for x in result.skipped)
     assert "Makebelieve" not in str(ev.metadata)
 
 

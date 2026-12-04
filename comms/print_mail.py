@@ -676,7 +676,8 @@ def _record_estimated(
                 "provider": which,
                 "letters": letters,
                 "pieces": len(sent),
-                "skipped": list(skipped or []),  # letter indexes not sent (ids only)
+                # Letter indexes not sent, as "3,7" (audit values are scalars).
+                "skipped": ",".join(str(i) for i in (skipped or [])),
                 "live": live,
                 "estimated_cents": estimated,
                 "invoice_id": invoice.pk if invoice else None,
@@ -1127,7 +1128,7 @@ def _send_docupost(
                 "provider": DOCUPOST,
                 "letters": len(letters),
                 "pieces": len(sent),
-                "skipped": [x["index"] for x in the_quote.skipped],
+                "skipped": ",".join(str(x["index"]) for x in the_quote.skipped),
                 "quoted_cents": the_quote.total_cents,
                 "charge_on_accept": charge_on_accept,
             },
