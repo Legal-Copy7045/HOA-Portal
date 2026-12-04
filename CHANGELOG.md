@@ -6,6 +6,26 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.69.0 — 2026-12-04
+
+Board decisions of 2026-12-03 on dashboards, menus, meetings and setup.
+
+### Added
+- Meeting workspace: in Board Mode a meeting is one page with the steps Notice, Agenda, Packet, Meeting and Minutes, showing what is done and opening the next step. The notice, the board agenda and the packet builder live there; their old addresses lead to their step. "See the page owners see" shows the public page (with the owner packet only).
+- A formal vote whose quorum or pass rule has no value or no real citation warns the board, with a "Fix this rule" link, at Open voting and on the vote. The vote still opens; owners and the manager do not see the warning.
+- The auditor starts on a read-only page with Audit export, Reports and General ledger.
+
+### Changed
+- One dashboard per mode: the dashboard shows only the mode you are in, and the switch moves between them. On board pages the mode banner is a one-line chip with the switch.
+- A committee member who owns a home opens on committee work when reviews wait, with any balance owed as one line first.
+- Menus are shorter and their labels match the page headings; Roll-out, Sign-ups and Invitations are one Invitations page; Welcome is part of Getting started.
+- Community setup has two parts, "Before opening" and "Optional, later", each with its own count, a one-line note on what skipping a step means, and long steps split in two.
+- A typed meeting agenda and the board agenda's items number as one list, on the page and in packets.
+
+### Fixed
+- "Record the board's votes" is offered only to who may decide (not the manager).
+- "Send a new setup link" from Invitations returns to the list at one valid place on the page.
+
 ## 0.68.1 — 2026-12-04
 
 ### Changed
