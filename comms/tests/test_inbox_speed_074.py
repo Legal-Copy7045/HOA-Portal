@@ -941,3 +941,26 @@ def test_a_saved_reply_fills_only_its_own_threads_box(client, w):
     assert "Filled text</textarea>" not in page(client, w["board"], url + other)
     mine = f"?saved_reply={reply.pk}&for=request-{w['req_a'].pk}"
     assert "Filled text</textarea>" in page(client, w["board"], url + mine)
+
+
+def test_bulk_file_under_refuses_each_own_household_email(client, w):
+    """D65: filing several emails at once refuses each email from the filer's
+    own household (audited) and files the rest."""
+    own = mail(sender="pat@owners.example", people=[w["person_a"]])
+    other = mail()
+    client.force_login(w["board_at_a"])
+    client.post(
+        reverse("inbox_bulk"),
+        {
+            "step": "file",
+            "emails": [own.pk, other.pk],
+            "item": f"request:{w['req_b'].pk}",
+            "tab": "other",
+        },
+    )
+    from comms.inbox import current_state
+
+    assert current_state(own) == InboxState.INBOX
+    assert current_state(other) == InboxState.ON_THREAD
+    refusals = AuditEvent.objects.filter(action="policy.own_matter_refused")
+    assert any(e.metadata.get("action") == "file_under" for e in refusals)
