@@ -25,7 +25,9 @@ Start here when picking up the project in a new conversation: what is queued, th
 | 0.70.0 | Released 2026-12-04 (v0.70.0) | |
 | 0.71.0 | Released 2026-12-04 (v0.71.0, PR #81) | |
 | 0.71.1 | Waiting for the owner: (1) refuse saving an emailed address already known for the actor's own household onto another owner (inbox review, low); (2) optional publicsuffixlist dependency for the sender check; owner to confirm Hostinger "checked" after the connection test (MAN-375) | |
-| 0.72.0 | Social committee | In PR |
+| 0.72.0 | Released 2026-12-04 (v0.72.0, PR #82) | |
+| 0.72.1 | Released 2026-12-04 (v0.72.1, PR #83) | |
+| 0.73.0 | Inbox UX (item layout, chat, picker, File under, tags, count chip) and replies to several people (outside reply codes, Anonymous mode, discard). Integrated; reviews `regression/reviews/0.73.0-inbox-ux.md`, `0.73.x-multi-reply.md` | `claude/integ-073` (from `b073-inbox-ux`, `b073-multi-reply`) |
 | later | Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe | |
 
 ## Owner decisions not yet built

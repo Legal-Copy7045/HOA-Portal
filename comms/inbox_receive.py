@@ -395,7 +395,9 @@ def add_to_thread(
         raise inbox.InboxError("That person is not linked to this email.")
     person = person or (matched[0] if len(matched) == 1 else None)
     author, internal = actor, True
-    outside = _outside_writer(email, kind, obj)
+    # Bulk File under... (``staff_only``) is always the actor's internal note,
+    # even for a reply to an outside code (0.73.0 integration).
+    outside = None if staff_only else _outside_writer(email, kind, obj)
     if outside is not None:
         return _add_outside(email, actor, kind, obj, outside, confirmed=confirmed, request=request)
     # The words go in the person's name only when the email is theirs by
