@@ -68,8 +68,8 @@ def test_form_needs_at_least_one_place_and_one_kind(w):
         user=w["owner"],
     )
     assert not form.is_valid()
-    assert "Tick at least one kind of project." in form.errors["project_types"]
-    assert "Tick at least one place on your property." in form.errors["locations"]
+    assert "Check at least one kind of project." in form.errors["project_types"]
+    assert "Check at least one place on your property." in form.errors["locations"]
 
 
 def test_form_accepts_only_known_values(w):
@@ -152,8 +152,8 @@ def test_form_without_a_choice_shows_the_errors_and_keeps_input(client, w):
     response = _post(client, w, project_types=[], locations=[], title="Typed 7731")
     page = response.content.decode()
     assert response.status_code == 200 and "Typed 7731" in page
-    assert "Tick at least one kind of project." in page
-    assert "Tick at least one place on your property." in page
+    assert "Check at least one kind of project." in page
+    assert "Check at least one place on your property." in page
     with system_access("t"):
         assert not ArcRequest.objects.filter(title="Typed 7731").exists()
 
