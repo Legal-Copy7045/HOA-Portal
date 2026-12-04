@@ -26,3 +26,6 @@
 - feature: "Setup wizard: the Association inbox step names filing rules, saved replies, age colors against the records response time and the daily Inbox email"
   since: "0.74.0"
   match: ["^unit:community/tests/test_setup_wizard_guard.py::test_the_inbox_speed_settings_are_on_the_inbox_step"]
+- feature: "Inbox list shown after Find items or a new tag in File the selected: its tabs, filters, order, pages and search go to the Inbox, never the file-under address (owner saw a 405 on ?tab=held); a GET on the file-under address goes to the Inbox with the same tab and filters, refused for someone without the Inbox"
+  since: "0.74.0"
+  match: ["^unit:comms/tests/test_inbox_file_under_links_074.py::"]

@@ -14,7 +14,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.http import Http404
+from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -159,11 +159,17 @@ def inbox(request):
 
 
 @login_required
-@require_POST
 def inbox_bulk(request):
     """ "File under..." from the Inbox list (0.73.0): ``step=find`` shows the
     list again with the ticks kept and the items found; ``step=file`` files
     every ticked email under the chosen item, one result per email."""
+    if request.method == "GET":
+        # A link or Back button that lands here (the list was shown from a
+        # Find or new-tag step) goes to the Inbox with the same tab and filters.
+        policy.require(request.user, "inbox.view")
+        return redirect(reverse("inbox") + _list_query(request.GET))
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["GET", "POST"])
     policy.require(request.user, "inbox.file_many")
     user = request.user
     ids = _int_list(request.POST.getlist("emails"))

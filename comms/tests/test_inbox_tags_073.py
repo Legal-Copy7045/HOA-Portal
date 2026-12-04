@@ -257,7 +257,8 @@ def test_create_tag_from_the_list_keeps_the_ticks(client, w):
     for e in (a, b):
         box = html[html.index(f'data-testid="inbox-select-{e.pk}"') - 150 :]
         assert " checked" in box[:220]
-    chip = html[html.index(f'value="{new.pk}"') :]
+    # The tag's own checkbox: an email's hidden id can share the number.
+    chip = html[html.index(f'name="tags" value="{new.pk}"') :]
     assert " checked" in chip[:60]
 
 

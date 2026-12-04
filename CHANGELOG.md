@@ -22,6 +22,10 @@ A faster Inbox: one-click filing, board filing rules, saved replies, who is hand
 
 ### Changed
 - Filing several Inbox emails at once refuses any email from your own household (another board member or the manager files it) and files the rest.
+- The association name at the top of the menu now wraps onto a second line instead of being cut off with "…".
+
+### Fixed
+- Inbox: after "Find items" or making a tag in "File the selected…", the tabs (Held replies and the others), filters, pages and search box gave a "405" error page. They now go back to the Inbox.
 
 ## 0.73.0 — 2026-12-04
 
