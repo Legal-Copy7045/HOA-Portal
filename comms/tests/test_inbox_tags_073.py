@@ -146,7 +146,7 @@ def test_only_the_board_creates_or_archives(client, w, who):
 
 @pytest.mark.parametrize(
     "name",
-    ["", "   ", "x" * 41, "<b>bold</b>", "bell\x07here"],
+    ["", "   ", "x" * 41, "<b>bold</b>", "bell\x07here", "evil\u202eright", "zero\u200bwidth"],
 )
 def test_input_limits(w, name):
     with pytest.raises(inbox_tags.TagError):
@@ -355,3 +355,47 @@ def test_tag_picker_is_phone_friendly():
     css = Path("static/css/site.css").read_text()
     rule = css[css.index(".tag-chip {") :]
     assert "min-height: 44px" in rule[: rule.index("}")]
+
+
+def test_full_width_names_match_their_plain_twin(w):
+    t, created = inbox_tags.create_tag(
+        "\uff2c\uff45\uff47\uff41\uff4c", w["board"]
+    )  # full-width "Legal"
+    assert not created and t == tag("Legal")
+
+
+def test_tag_search_matches_current_tags_only(client, w):
+    email = mail(subject="Retagged one")
+    inbox_ui.file_email(email, w["board"], tags=[tag("Legal")])
+    inbox_tags.retag(email, [tag("Insurance")], w["board"])
+    client.force_login(w["board"])
+    assert (
+        "Retagged one" not in client.get(reverse("inbox") + "?tab=filed&q=legal").content.decode()
+    )
+    assert (
+        "Retagged one" in client.get(reverse("inbox") + "?tab=filed&q=insurance").content.decode()
+    )
+
+
+def test_a_new_tag_typed_while_filing_is_said_plainly(client, w):
+    email = mail()
+    client.force_login(w["board"])
+    response = client.post(reverse("inbox_file", args=[email.pk]), {"new_tag": "Geese"})
+    msgs = [str(m) for m in response.wsgi_request._messages]
+    assert any("Tag \u201cGeese\u201d created." in m for m in msgs)
+
+
+def test_no_tag_is_made_when_the_item_is_refused(client, w):
+    from operations import services as ops
+
+    lot = LotFactory()
+    board_owner = make_member(board=True, lots=[lot])
+    own = ops.submit_request(
+        lot=lot, request_type="maintenance", subject="Mine", description="x", actor=board_owner
+    )
+    client.force_login(board_owner)
+    client.post(
+        reverse("inbox_bulk"),
+        {"step": "file", "emails": [mail().pk], "item": f"request:{own.pk}", "new_tag": "Orphan"},
+    )
+    assert not InboxTag.objects.filter(name_key="orphan").exists()

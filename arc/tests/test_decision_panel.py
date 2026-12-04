@@ -28,11 +28,11 @@ def test_reviewer_gets_one_panel_at_the_top(client, w):  # noqa: F811
     assert reverse("arc_decide", args=[req.pk, "decision"]) in panel
     assert "Give a private opinion first (optional)" in panel
     assert "It is not a vote and does not decide the request" in panel
-    # 0.73.0: the panel leads the side column (and, on a phone, comes before the
-    # description: the item layout's CSS puts a panel with a form first).
-    side = page[page.index('class="item-side"') :]
-    assert side.index('data-testid="arc-decision-panel"') < side.index('data-testid="arc-files"')
-    assert page.index(req.description) < page.index('class="item-side"')
+    # The panel comes before the description and the folded sections (0.73.0:
+    # in the page's top part, beside the conversation on a wide screen).
+    assert page.index('data-testid="arc-decision-panel"') < page.index(req.description)
+    top = page[page.index('class="item-top"') : page.index('class="item-main"')]
+    assert 'data-testid="arc-decision-panel"' in top
     for fold in ("fold-messages", "fold-history", "fold-neighbors"):
         assert f'data-testid="{fold}"' in page
     assert "Reviewer positions" not in page

@@ -2259,14 +2259,15 @@ def nav_counts(user, request=None) -> dict[str, int]:
 
 def inbox_waiting(user, request=None) -> int:
     """Emails in the Inbox state this person can see (one count query, kept on
-    the request). 0 without the feature, without ``inbox.view`` or in
-    Homeowner Mode."""
+    the request). 0 without the feature, without ``inbox.act`` (the auditor
+    reads but does not sort) or in Homeowner Mode."""
     from core import features
 
     cached = getattr(request, "_inbox_waiting", None) if request is not None else None
     if cached is not None:
         return cached
-    if not policy.can(user, "inbox.view") or not features.enabled("inbox", request):
+    # Only for those who can sort the Inbox (review F7: never the read-only auditor).
+    if not policy.can(user, "inbox.act") or not features.enabled("inbox", request):
         return 0
     if request is not None and hasattr(request, "session") and view_side(request) == HOME:
         return 0

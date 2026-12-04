@@ -8,14 +8,17 @@
     <div class="meta">{% status obj.state owner_status|default:obj.get_state_display %}<span>{{ obj.get_request_type_display }}</span><span>{% icon "pin" %}{{ obj.lot.label }}</span>{% if staff %}<span class="lot-ref">{{ obj.lot.lot_ref }}</span>{% endif %}
       {% if obj.first_response_at %}<span>{% icon "check" %}Answered {{ obj.first_response_at|date:"M j, Y" }}</span>{% elif obj.respond_by %}<span>{% icon "clock" %}{% if obj.is_overdue %}Response overdue since{% else %}Response expected by{% endif %} {{ obj.respond_by|date:"M j, Y" }}</span>{% endif %}</div></div></div>
   <div class="item-layout" data-testid="item-layout">
+    <div class="item-top" data-testid="item-top">
+      {% workflow_stages obj %}
+      {% if requester_next %}<p class="notice item-next" data-testid="requester-next">{{ requester_next }}</p>{% endif %}
+      {% if actions or own_matter and blocked_steps %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
+    </div>
     <div class="item-main">
       <section class="card prose">{{ obj.description|linebreaks }}{% if obj.common_area %}<p class="small muted">Common area: {{ obj.common_area }}</p>{% endif %}</section>
       {% thread_panel "request" obj %}
     </div>
-    <aside class="item-side" aria-label="Status and details">
-      {% workflow_stages obj %}
-      {% if requester_next %}<p class="notice item-next" data-testid="requester-next">{{ requester_next }}</p>{% endif %}
-      {% include "partials/workflow.html" with obj=obj no_history=True %}
+    <aside class="item-side" aria-label="Details">
+      {% if not actions and not own_matter %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
       {% if withdraw %}<form method="post" action="{% url 'request_action' obj.pk 'withdraw' %}" class="item-withdraw" data-confirm="Withdraw this request? It is closed, and you can raise a new one any time." data-testid="withdraw-link">{% csrf_token %}<button type="submit" class="link small">Withdraw this request</button></form>{% endif %}
       {% if staff %}
         <section class="card" data-testid="request-assign"><h3>Assigned to</h3>

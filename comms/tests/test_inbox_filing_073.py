@@ -149,6 +149,22 @@ def test_link_hidden_when_the_address_is_known_for_one_person(client, w):
     assert 'data-testid="inbox-link"' not in html
     assert "Link to a person" not in html
     assert 'data-testid="email-people"' in html and w["person_a"].display_name in html
+    # Owner 2026-12-04 (review F6): "Not this person?" opens the same picker.
+    fold = html[html.index('data-testid="not-this-person"') :]
+    fold = fold[: fold.index("</details>")]
+    assert w["person_b"].display_name in fold and 'name="person"' in fold
+
+
+def test_not_this_person_links_the_real_writer_never_as_them(client, w):
+    email = mail(sender="pat@owners.example", people=[w["person_a"]])
+    client.force_login(w["board"])
+    client.post(reverse("inbox_link", args=[email.pk]), {"person": w["person_b"].pk})
+    with system_access("t"):
+        row = InboundEmailPerson.objects.get(email=email, person=w["person_b"])
+    assert row.linked_by_id == w["board"].pk
+    from comms.inbox_receive import may_write_as
+
+    assert not may_write_as(email, w["person_b"])
 
 
 def test_link_hidden_and_from_shown_when_known_but_not_matched_at_import(client, w):
@@ -206,12 +222,15 @@ def test_closed_items_hidden_until_show_closed(client, w):
     assert ".item-picker:not(:has(.show-closed:checked)) .pick.is-closed { display: none; }" in css
 
 
-def test_add_to_an_item_hidden_when_the_person_has_no_item(client, w):
+def test_add_to_an_item_offers_a_search_when_the_person_has_no_item(client, w):
     lot_c = LotFactory(street_address="3 Charlie Way")
     owner_c = make_member(lots=[lot_c], email="cy@owners.example")
     email = mail(sender="cy@owners.example", people=[_person(owner_c)])
     html = _page(client, w["board"], email)
-    assert "Add to an item" not in html
+    # Review F5: the panel stays, saying so, with a search for another item.
+    assert 'data-testid="person-no-items"' in html and 'data-testid="item-search"' in html
+    html = _page(client, w["board"], email, "?find=Bravo")
+    assert f'data-testid="pick-request-{w["req_b"].pk}"' in html
 
 
 def test_unmatched_sender_gets_a_search(client, w):
@@ -274,11 +293,12 @@ def test_bulk_filing_across_people_with_partial_failures(client, w):
     from_a = mail(sender="pat@owners.example", people=[w["person_a"]])
     from_b = mail(sender="sam@owners.example", people=[w["person_b"]])
     stranger = mail()
-    unchecked = mail(auth=InboxAuth.NOT_CHECKED, subject="Unchecked one")
+    already = mail(subject="Already on a thread")
+    inbox_filing.file_under([already], w["board"], kind="request", subject_id=w["req_b"].pk)
     response = _bulk(
         client,
         w["board"],
-        [from_a.pk, from_b.pk, stranger.pk, unchecked.pk],
+        [from_a.pk, from_b.pk, stranger.pk, already.pk],
         f"request:{w['req_a'].pk}",
     )
     assert response.status_code == 302
@@ -298,22 +318,39 @@ def test_bulk_filing_across_people_with_partial_failures(client, w):
         "(Received by email from Someone <stranger@else.example> and filed by"
     )
     assert on_thread[from_b.pk].internal
-    # The unchecked email waits, with its reason shown.
+    # The email already on a thread is refused, with its reason shown.
     msgs = [str(m) for m in response.wsgi_request._messages]
-    assert any("Unchecked one" in m for m in msgs)
-    # Audit: one event per filed email, ids only.
+    assert any("Already on a thread" in m for m in msgs)
+    # Audit: one event per filed email (3 here, 1 before), ids only.
     events = AuditEvent.objects.filter(action="inbox.add_to_thread")
-    assert events.count() == 3
+    assert events.count() == 4
     for e in events:
         assert "@" not in str(e.metadata) and "Body" not in str(e.metadata)
 
 
-def test_bulk_filing_confirmed_includes_unchecked_mail(client, w):
-    unchecked = mail(auth=InboxAuth.NOT_CHECKED)
-    _bulk(client, w["board"], [unchecked.pk], f"request:{w['req_a'].pk}", confirmed="1")
+def test_bulk_files_not_checked_mail_as_a_board_note_never_as_the_owner(client, w):
+    """Owner 2026-12-04 (review F1): even from an address saved for the owner,
+    an email the mail server could not check is the actor's internal note in
+    bulk; opened on its own it can still be confirmed and posted as the owner."""
+    unchecked = mail(
+        sender="pat@owners.example", people=[w["person_a"]], auth=InboxAuth.NOT_CHECKED
+    )
+    assert __import__("comms.inbox_receive", fromlist=["x"]).may_write_as(unchecked, w["person_a"])
+    _bulk(client, w["board"], [unchecked.pk], f"request:{w['req_a'].pk}")
     with system_access("t"):
-        assert ThreadMessage.objects.filter(inbound_email=unchecked).exists()
-        assert InboxAction.objects.get(email=unchecked).kind == InboxActionKind.CONFIRM_ADD
+        msg = ThreadMessage.objects.get(inbound_email=unchecked)
+        assert msg.internal and msg.author_id == w["board"].pk
+        assert InboxAction.objects.get(email=unchecked).kind == InboxActionKind.ADD_TO_ITEM
+    assert msg.body.startswith("(Received by email from Someone <pat@owners.example> and filed by")
+    # One by one, confirmed, it still goes on as the owner.
+    single = mail(sender="pat@owners.example", people=[w["person_a"]], auth=InboxAuth.NOT_CHECKED)
+    client.post(
+        reverse("inbox_add", args=[single.pk]),
+        {"item": f"request:{w['req_a'].pk}", "confirmed": "1"},
+    )
+    with system_access("t"):
+        msg = ThreadMessage.objects.get(inbound_email=single)
+        assert msg.author_id == w["owner_a"].pk and not msg.internal
 
 
 def test_bulk_filing_under_an_item_without_a_thread(client, w):
@@ -431,3 +468,87 @@ def test_arc_reviewer_email_page_offers_only_what_they_may_act_on(client, w):
     html = _page(client, w["arc"], email)
     assert f"pick-request-{w['req_a'].pk}" not in html
     assert inbox_filing.search("Alpha", w["arc"], kinds=["request"]) == []
+
+
+def test_picker_and_search_query_count_does_not_grow_with_rows(w, django_assert_max_num_queries):
+    """Review F2: the per-row checks never query per row."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from operations import services as ops
+
+    def measure():
+        inbox_filing.items_for_people([w["person_a"]], w["board"])  # warm the role cache
+        with CaptureQueriesContext(connection) as people:
+            inbox_filing.items_for_people([w["person_a"]], w["board"])
+        with CaptureQueriesContext(connection) as found:
+            inbox_filing.search("Alpha", w["board"])
+        return len(people), len(found)
+
+    few = measure()
+    for i in range(8):
+        ops.submit_request(
+            lot=w["lot_a"],
+            request_type="maintenance",
+            subject=f"Item {i}",
+            description="x",
+            actor=w["owner_a"],
+        )
+    many = measure()
+    assert many == few
+    with django_assert_max_num_queries(12):
+        inbox_filing.items_for_people([w["person_a"]], w["board"])
+    with django_assert_max_num_queries(25):
+        inbox_filing.search("Alpha", w["board"])
+
+
+def test_known_sender_can_still_find_another_item(client, w):
+    email = mail(sender="pat@owners.example", people=[w["person_a"]])
+    html = _page(client, w["board"], email, "?find=Bravo")
+    assert f'data-testid="pick-request-{w["req_a"].pk}"' in html
+    assert f'data-testid="pick-request-{w["req_b"].pk}"' in html
+
+
+def test_more_than_fifty_selected_is_refused_with_a_message(client, w):
+    emails = [mail() for _ in range(51)]
+    response = _bulk(client, w["board"], [e.pk for e in emails], f"request:{w['req_a'].pk}")
+    msgs = [str(m) for m in response.wsgi_request._messages]
+    assert any("51 emails are selected" in m for m in msgs)
+    with system_access("t"):
+        assert not ThreadMessage.objects.filter(inbound_email__in=emails).exists()
+
+
+def test_related_emails_hidden_in_homeowner_mode_and_one_load_per_page(client, w, rf):
+    from comms.models import Event
+
+    with system_access("test"):
+        events = [
+            Event.objects.create(title=f"E{i}", starts_at=timezone.now(), created_by=w["board"])
+            for i in range(3)
+        ]
+    for ev in events:
+        _bulk(client, w["board"], [mail().pk], f"event:{ev.pk}")
+    request = rf.get("/")
+    request.user = w["board"]
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    inbox_filing.related_emails("event", events[0], w["board"], request)
+    with CaptureQueriesContext(connection) as c:
+        for ev in events:
+            assert len(inbox_filing.related_emails("event", ev, w["board"], request)) == 1
+    assert len(c) == 0
+    # Homeowner Mode: the card is not drawn (presentation only, D116).
+    from core import my_items
+
+    request = rf.get("/")
+    request.user = w["board"]
+    request.session = {}
+    with mock_side(my_items.HOME):
+        assert inbox_filing.related_emails("event", events[0], w["board"], request) == []
+
+
+def mock_side(side):
+    from unittest import mock
+
+    return mock.patch("core.my_items.view_side", lambda request: side)

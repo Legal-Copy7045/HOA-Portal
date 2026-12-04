@@ -341,6 +341,7 @@ def add_to_thread(
     confirmed: bool = False,
     request=None,
     staff_note: str = "",
+    staff_only: bool = False,
 ) -> ThreadMessage:
     """Put a waiting email on a thread (docs/claude/inbox.md). The actor needs
     ``inbox.act`` and the right to post on that thread as staff; the message
@@ -358,7 +359,10 @@ def add_to_thread(
     state = inbox.current_state(email)
     if state in (InboxState.ON_THREAD, InboxState.JUNK_DELETED):
         raise inbox.InboxError("This email is already on a thread or was deleted.")
-    if email.auth != InboxAuth.CHECKED and not confirmed:
+    # ``staff_only`` (bulk File under..., owner 2026-12-04, review F1): always the
+    # actor's own internal note, never the sender's words, so mail the server
+    # could not check needs no confirmation there.
+    if email.auth != InboxAuth.CHECKED and not confirmed and not staff_only:
         raise inbox.InboxError(
             "The mail server could not confirm the sender. Use Confirm and add to the thread."
         )
@@ -385,7 +389,7 @@ def add_to_thread(
     # the portal's own match (never a link a staff member made by hand) and
     # the mail server confirmed it or it came from an address already known
     # for them. Otherwise it is the actor's internal note, marked as staff-added.
-    writer = _person_user(person) if may_write_as(email, person, rows) else None
+    writer = _person_user(person) if not staff_only and may_write_as(email, person, rows) else None
     if writer is not None:
         writer_access = threads.access(kind, obj, writer) if _may_see(kind, obj, writer) else None
         if writer_access is not None and writer_access.post:

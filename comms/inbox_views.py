@@ -162,8 +162,16 @@ def inbox_bulk(request):
     ids = _int_list(request.POST.getlist("emails"))
     if request.POST.get("all_on_page") == "1":
         ids += _int_list(request.POST.getlist("page_ids"))
-    ids = list(dict.fromkeys(ids))[: inbox_filing.MAX_BULK]
+    ids = list(dict.fromkeys(ids))
     step = request.POST.get("step")
+    if len(ids) > inbox_filing.MAX_BULK and step in ("file", "file_tags"):
+        # Review F11: refused as a whole, never cut short without a word.
+        messages.error(
+            request,
+            f"{len(ids)} emails are selected: file at most {inbox_filing.MAX_BULK} at once.",
+        )
+        return redirect(reverse("inbox") + _list_query(request.POST))
+    ids = ids[: inbox_filing.MAX_BULK]
     if step == "create_tag":
         # Without JavaScript: make the tag, then show the list again with the
         # ticks kept and the new tag chosen.
@@ -227,6 +235,8 @@ def inbox_bulk(request):
     # Each email through the actor's own scoping (out of scope: skipped as not found).
     emails = {e.pk: e for e in inbox_ui.visible_emails(user).filter(pk__in=ids)}
     try:
+        # Review F8: the item is checked before a typed tag is created.
+        inbox_filing.check_item(kind, pk, user, request=request)
         _obj, results = inbox_filing.file_under(
             [emails[i] for i in ids if i in emails],
             user,
@@ -266,7 +276,10 @@ def _tags_from_post(request, *, required: bool = True) -> list:
     tags = inbox_tags.chosen(request.POST.getlist("tags"))
     new_name = (request.POST.get("new_tag") or "").strip()
     if new_name:
-        tag, _ = inbox_tags.create_tag(new_name, request.user, request=request)
+        tag, created = inbox_tags.create_tag(new_name, request.user, request=request)
+        if created:
+            # Review F8: said plainly, as it stays even if the filing is refused.
+            messages.info(request, f"Tag \u201c{tag.name}\u201d created.")
         if tag not in tags:
             tags.append(tag)
     if required and not tags:
@@ -310,20 +323,28 @@ def inbox_email(request, pk):
     # and no "Link to a person"; several: link to pick one; none: link to anyone.
     known = inbox_svc.people_for_address(email.sender_address)
     from_people = people or known
-    link_to = "" if len(known) == 1 else ("shared" if known else "anyone")
+    # One known person: no "Link to a person" panel, but "Not this person?"
+    # under the From line opens the same picker (owner 2026-12-04, review F6).
+    link_to = "correct" if len(known) == 1 else ("shared" if known else "anyone")
     find = request.GET.get("find", "") if may_act else ""
     current_tags = inbox_tags.current_tags([email]).get(email.pk, [])
     picker = None
     if may_act:
+        # The person's and their homes' items, and always a search for another
+        # item (review F5: a known sender may write about someone else's).
         pick_people = list({p.pk: p for p in [*people, *known]}.values())
-        if pick_people:
-            choices = inbox_filing.items_for_people(pick_people, user)
-            picker = {"mode": "person", "choices": choices} if choices else None
-        else:
-            picker = {
-                "mode": "search",
-                "choices": inbox_filing.search(find, user, kinds=inbox_filing.THREAD_KINDS),
-            }
+        choices = inbox_filing.items_for_people(pick_people, user) if pick_people else []
+        seen = {c.value for c in choices}
+        found = [
+            c
+            for c in inbox_filing.search(find, user, kinds=inbox_filing.THREAD_KINDS)
+            if c.value not in seen
+        ]
+        picker = {
+            "mode": "person" if pick_people else "search",
+            "person_count": len(choices),
+            "choices": choices + found,
+        }
     # 0.74.0: filing rules, the one-click item, who is handling it, snooze,
     # the person's own reminders and the rest of the conversation.
     state = current_state(email)
@@ -382,7 +403,7 @@ def inbox_email(request, pk):
             "new_kinds": inbox_ui.new_kinds_for(user),
             "default_kind": inbox_ui.default_kind(email),
             "all_people": Person.objects.for_user(user).filter(merged_into__isnull=True)
-            if may_act and link_to == "anyone"
+            if may_act and link_to in ("anyone", "correct")
             else [p for p in known if may_act],
             "pending": [p for p in inbox_ui.pending_addresses(user) if p["email_id"] == email.pk],
             "paper_application": _paper_application(email),

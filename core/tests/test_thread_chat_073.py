@@ -57,12 +57,18 @@ def test_every_thread_page_uses_the_item_layout(path):
 
 
 @pytest.mark.parametrize("path", ITEM_TEMPLATES[:4])
-def test_status_and_actions_sit_in_the_side_column(path):
+def test_status_and_next_step_come_first_in_the_page(path):
+    """Review F12 (WCAG 1.3.2): the reading order is the order seen on a phone:
+    the top part (status, and the actions only when they are the next step)
+    comes before the conversation in the page itself, the rest after it."""
     text = Path(path).read_text()
-    side = text[text.index('class="item-side"') :]
-    assert "{% workflow_stages obj %}" in side
-    assert "no_history=True" in side
-    assert "{% workflow_stages obj %}" not in text[: text.index('class="item-side"')]
+    top = text.index('class="item-top"')
+    main = text.index('class="item-main"')
+    side = text.index('class="item-side"')
+    assert top < main < side
+    assert "{% workflow_stages obj %}" in text[top:main]
+    assert "{% if actions or own_matter and blocked_steps %}" in text[top:main]
+    assert "{% if not actions and not own_matter %}" in text[side:]
 
 
 def _rule(selector: str, within: str = CSS) -> str:
@@ -88,17 +94,13 @@ def test_wide_screen_two_columns_and_a_wider_page():
     assert "grid-template-columns: minmax(0, 1fr) clamp(" in rule
 
 
-def test_phone_one_column_with_status_then_next_step_first():
+def test_phone_one_column_in_page_order():
     narrow = _media("max-width: 1100px")
-    assert "flex-direction: column" in _rule(".item-layout", narrow)
-    assert "display: contents" in _rule(".item-side", narrow)
-    assert "order: -3" in _rule(".item-side > .stages", narrow)
-    # The actions come before the conversation only when they are the next step
-    # (choices to make, or the own-home notice); otherwise after it.
-    next_first = narrow[narrow.index('.item-side > [data-testid="next-steps"]:has(.wf-choices)') :]
-    next_first = next_first[: next_first.index("}")]
-    assert "order: -2" in next_first and "#own-home-note" in next_first
-    assert "order: 1" in _rule(".item-side > *", narrow)
+    assert "display: block" in _rule(".item-layout", narrow)
+    # No CSS reordering: what is seen and what is read match (review F12).
+    assert "order:" not in narrow
+    wide = _rule(".item-layout")
+    assert '"main top" "main side"' in wide
 
 
 def test_bubbles_left_and_right_with_width_limits():
@@ -133,29 +135,31 @@ def _ratio(a: str, b: str) -> float:
     return (la + 0.05) / (lb + 0.05)
 
 
-def _schemes():
+def _light():
     start = CSS.index("--bubble-mine-bg")
-    light = _vars(CSS[CSS.rindex(":root {", 0, start) : CSS.index("}", start)])
-    dark_at = CSS.index("@media (prefers-color-scheme: dark)", start)
-    dark = _vars(CSS[dark_at : CSS.index("}", CSS.index("--bubble-mine-bg", dark_at))])
-    return {"light": light, "dark": dark}
+    return _vars(CSS[CSS.rindex(":root {", 0, start) : CSS.index("}", start)])
 
 
-@pytest.mark.parametrize("scheme", ["light", "dark"])
 @pytest.mark.parametrize("kind", ["mine", "other", "internal"])
-def test_bubble_text_passes_aa(scheme, kind):
-    colors = _schemes()[scheme]
+def test_bubble_text_passes_aa(kind):
+    colors = _light()
     bg = colors[f"bubble-{kind}-bg"]
     assert _ratio(colors[f"bubble-{kind}-ink"], bg) >= 4.5
     assert _ratio(colors[f"bubble-{kind}-muted"], bg) >= 4.5
+    # On the portal's white cards the bubble stays visible (a different color).
+    assert bg.lower() != "#ffffff"
 
 
-def test_both_schemes_define_every_bubble_color():
-    schemes = _schemes()
-    assert set(schemes["light"]) == set(schemes["dark"])
-    assert len(schemes["light"]) == 12
-    assert schemes["light"]["bubble-mine-bg"] != schemes["light"]["bubble-other-bg"]
-    assert schemes["dark"]["bubble-mine-bg"] != schemes["dark"]["bubble-other-bg"]
+def test_bubbles_stay_light_in_dark_mode():
+    # Owner 2026-12-04: no dark bubble colors until a site-wide dark theme.
+    assert CSS.count("--bubble-mine-bg") == 2  # defined once, used once
+    for m in re.finditer(r"@media \(prefers-color-scheme: dark\)", CSS):
+        assert "--bubble-" not in CSS[m.end() : m.end() + 400]
+    colors = _light()
+    assert len(colors) == 12
+    assert colors["bubble-mine-bg"] != colors["bubble-other-bg"]
+    for kind in ("mine", "other", "internal"):
+        assert _lum(colors[f"bubble-{kind}-bg"]) > 0.5  # light
 
 
 def test_alignment_is_not_the_only_cue():
@@ -279,7 +283,7 @@ def test_consecutive_messages_share_one_name_line(client, w):
 
 
 @pytest.mark.django_db
-def test_own_home_notice_stays_visible_in_the_side_column(client):
+def test_own_home_notice_stays_visible_before_the_conversation(client):
     lot = LotFactory(street_address="3 Heron Lane")
     owner = make_member(lots=[lot])
     board_owner = make_member(board=True, lots=[lot])
@@ -292,9 +296,9 @@ def test_own_home_notice_stays_visible_in_the_side_column(client):
     html = client.get(reverse("request_detail", args=[req.pk])).content.decode()
     if 'data-testid="own-home-note"' not in html:
         pytest.skip("no staff step is open on this request for the board member")
-    side = html[html.index('class="item-side"') :]
-    assert 'data-testid="own-home-note"' in side
-    assert "another board member handles it" in side
+    top = html[html.index('class="item-top"') : html.index('class="item-main"')]
+    assert 'data-testid="own-home-note"' in top
+    assert "another board member handles it" in top
 
 
 @pytest.mark.django_db
@@ -310,3 +314,19 @@ def test_committee_topic_page_has_the_layout(client):
     client.force_login(board)
     html = client.get(reverse("committee_topic_detail", args=[topic.pk])).content.decode()
     assert 'data-testid="item-layout"' in html and 'data-testid="topic-details"' in html
+
+
+@pytest.mark.django_db
+def test_owner_side_groups_board_replies_whoever_wrote_them(client, w):
+    """Owner 2026-12-04 (review F4): grouping never tells an owner whether one
+    board member wrote two replies."""
+    first = _post(w, "board", "First reply")
+    second = _post(w, "board2", "Second reply by someone else")
+    html = _page(client, w["owner"], w)
+    li = html[html.index(f'id="msg-{second.pk}"') :]
+    assert 'class="thread-head sr-only"' in li[: li.index('<div class="bubble">')]
+    # On the board side the two writers keep their own lines.
+    html = _page(client, w["board"], w)
+    li = html[html.index(f'id="msg-{second.pk}"') :]
+    assert 'class="thread-head"' in li[: li.index('<div class="bubble">')]
+    assert first.pk

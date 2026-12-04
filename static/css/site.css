@@ -503,20 +503,15 @@ details.coverage ul { columns: 2; column-gap: 2rem; }
 /* Message threads (M3; chat bubbles 0.73.0, owner 2026-12-04): the viewer's own
    messages on the right in a tinted bubble, everyone else's on the left in a
    neutral one; internal notes dashed and amber. Each bubble sets its own text,
-   muted-text and border colors from the pairs below, so both pass WCAG AA in
-   light and dark (core/tests/test_thread_chat_073.py computes the ratios).
+   muted-text and border colors from the pairs below, each WCAG AA
+   (core/tests/test_thread_chat_073.py computes the ratios). The owner
+   (2026-12-04): bubbles keep these light colors in dark mode too, on the
+   portal's white cards, until a site-wide dark theme is planned.
    The alignment is never the only cue: the name line says "You" or the writer. */
 :root {
   --bubble-mine-bg: #e3efe8; --bubble-mine-ink: #1b2420; --bubble-mine-muted: #3c4842; --bubble-mine-line: #b9d3c4;
   --bubble-other-bg: #f1f0eb; --bubble-other-ink: #1b2420; --bubble-other-muted: #4f5b55; --bubble-other-line: #e2e1da;
   --bubble-internal-bg: #fdf2d8; --bubble-internal-ink: #2b2100; --bubble-internal-muted: #5c4300; --bubble-internal-line: #8a5a00;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bubble-mine-bg: #1d4434; --bubble-mine-ink: #eef5f1; --bubble-mine-muted: #c3d8cc; --bubble-mine-line: #3d7a5f;
-    --bubble-other-bg: #2b302d; --bubble-other-ink: #eceeed; --bubble-other-muted: #c2c9c5; --bubble-other-line: #4a524d;
-    --bubble-internal-bg: #3d300c; --bubble-internal-ink: #fbecc6; --bubble-internal-muted: #e8d29a; --bubble-internal-line: #c99a2e;
-  }
 }
 .thread { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: .75rem; }
 .thread-msg { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
@@ -537,30 +532,31 @@ details.coverage ul { columns: 2; column-gap: 2rem; }
 .bubble .badge { white-space: normal; }
 @media (max-width: 640px) { .bubble, .thread-head { max-width: 85%; } }
 
-/* An item's page (0.73.0, owner 2026-12-04): on a wide screen the conversation
-   is the main column and the status, "What do you want to do?" and the details
-   sit in a side column; below 1100 px one column: the status, then the actions
-   only when they are the viewer's next step (or the own-home notice), then the
-   conversation, then the rest. */
+/* An item's page (0.73.0, owner 2026-12-04): three parts in reading order:
+   .item-top (the status, and the actions only when they are the viewer's next
+   step or carry the own-home notice), .item-main (the description and the
+   conversation), .item-side (the details, other steps and History). On a wide
+   screen the conversation is the main column and the top and side parts stack
+   in the column beside it (grid areas); below 1100 px the parts follow the
+   page's own order, so what is seen and what is read match (WCAG 1.3.2,
+   review F12). */
 .content.wide { max-width: 1440px; }
-.item-layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(18rem, 32%, 26rem); gap: 1rem; align-items: start; }
-.item-main, .item-side { min-width: 0; display: flex; flex-direction: column; }
-.item-main > *, .item-side > * { min-width: 0; }
+.item-layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(18rem, 32%, 26rem); grid-template-rows: auto 1fr; grid-template-areas: "main top" "main side"; column-gap: 1rem; align-items: start; }
+.item-top { grid-area: top; }
+.item-main { grid-area: main; }
+.item-side { grid-area: side; }
+.item-top, .item-main, .item-side { min-width: 0; display: flex; flex-direction: column; }
+.item-top > *, .item-main > *, .item-side > * { min-width: 0; }
 .item-main > .card.prose { max-width: none; }
 @media (min-width: 1101px) {
-  /* The stage tracker as a vertical list in the side column. */
-  .item-side .stages-strip { flex-direction: column; align-items: stretch; gap: .15rem; }
-  .item-side .stages-strip .stage { flex-direction: row; align-items: center; text-align: left; gap: .6rem; padding: .2rem 0; }
-  .item-side .stages-strip .stage + .stage::before { top: -50%; left: 14px; right: auto; width: 2px; height: 100%; }
-  .item-side .stages-strip .stage-label { margin-top: 0; }
+  /* The stage tracker as a vertical list in the column beside the conversation. */
+  .item-top .stages-strip { flex-direction: column; align-items: stretch; gap: .15rem; }
+  .item-top .stages-strip .stage { flex-direction: row; align-items: center; text-align: left; gap: .6rem; padding: .2rem 0; }
+  .item-top .stages-strip .stage + .stage::before { top: -50%; left: 14px; right: auto; width: 2px; height: 100%; }
+  .item-top .stages-strip .stage-label { margin-top: 0; }
 }
 @media (max-width: 1100px) {
-  .item-layout { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
-  .item-side { display: contents; }
-  .item-main { order: 0; }
-  .item-side > * { order: 1; }
-  .item-side > .stages { order: -3; }
-  .item-side > [data-testid="next-steps"]:has(.wf-choices), .item-side > [data-testid="next-steps"]:has(#own-home-note), .item-side > .decision-panel:has(form), .item-side > .item-next { order: -2; }
+  .item-layout { display: block; }
 }
 .pager { display: flex; align-items: center; gap: .75rem; justify-content: center; margin-top: 1rem; margin-bottom: 1.25rem; }
 
@@ -2286,3 +2282,4 @@ label.tap-choice input { flex: none; }
 .tags-line { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .2rem; }
 .tag-badge { display: inline-block; padding: 0 .55rem; border-radius: 99px; background: var(--green-50); border: 1px solid var(--line); font-size: .8rem; color: var(--ink-2); }
 .tag-badge.is-archived { border-style: dashed; }
+.not-this-person > summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--green-700); }

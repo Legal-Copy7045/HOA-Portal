@@ -817,7 +817,8 @@ def related_emails(context, kind, obj):
     from comms.inbox_filing import related_emails as rows
 
     user = context.get("user")
-    return {"rows": rows(kind, obj, user) if user is not None else []}
+    request = context.get("request")
+    return {"rows": rows(kind, obj, user, request) if user is not None else []}
 
 
 @register.filter

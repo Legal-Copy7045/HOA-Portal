@@ -359,6 +359,8 @@ def byline(message, viewer, acc: Access) -> dict:
         "added": "",
         "address_added": "",
         "after_closed": False,
+        # Shown as the one board voice on the owner side (grouping, review F4).
+        "voice": False,
     }
     if board_side:
         out["who"] = "You" if mine else _display_name(message.author)
@@ -368,6 +370,7 @@ def byline(message, viewer, acc: Access) -> dict:
             )
     elif board_msg:
         out["who"] = board_voice()
+        out["voice"] = True
     elif mine:
         out["who"] = "You"
     else:
@@ -413,7 +416,10 @@ def group_bylines(entries: list) -> None:
     for message, by in entries:
         by["grouped"] = bool(
             prev is not None
-            and prev[0].author_id == message.author_id
+            # The same writer; on the owner side any two board replies, so the
+            # grouping never tells an owner whether one member wrote both
+            # (owner 2026-12-04, review F4).
+            and (prev[0].author_id == message.author_id or (by["voice"] and prev[1]["voice"]))
             and prev[1]["who"] == by["who"]
             and not (message.internal or prev[0].internal)
             and not (by["by_email"] or prev[1]["by_email"])
