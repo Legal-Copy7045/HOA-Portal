@@ -625,9 +625,54 @@ def _vote_label(sa: SpecialAssessment) -> str:
     return sa.vote_ref
 
 
-def send_notice(sa: SpecialAssessment, *, actor, request=None) -> dict:
+NOTICE_RUN = "ledger.special_assessment_notice"
+
+
+def queue_notice(sa: SpecialAssessment, *, actor, page: str = ""):
+    """Ask the worker to send the notice (owner 2026-12-04: one email per
+    owner never runs inside the page). One run per assessment, so a double
+    press or reload finds the same run. ``(run, created)``."""
+    from core import background
+
+    require(actor, "special_assessment.levy")
+    if SpecialAssessmentNotice.objects.filter(assessment=sa).exists() and not notice_run(sa):
+        raise SpecialAssessmentError("The notice was already sent.")
+    return background.start(
+        NOTICE_RUN, actor=actor, key=str(sa.pk), params={"assessment_id": sa.pk}, page=page
+    )
+
+
+def notice_run(sa: SpecialAssessment):
+    from core import background
+
+    return background.latest(NOTICE_RUN, str(sa.pk))
+
+
+def deliver_notice(sa: SpecialAssessment, *, progress, skip: int = 0) -> int:
+    """The worker's emails of a recorded notice, one address at a time with
+    progress; ``skip`` passes over those a run stopped part way already
+    sent. Returns how many addresses."""
+    from django.core.mail import send_mail
+
+    from community.services import owner_notice_recipients
+
+    subject, body = notice_text(sa)
+    emails = sorted({e for e in owner_notice_recipients()[0] if e})
+    total = len(emails)
+    for index, email in enumerate(emails):
+        if index < skip:
+            continue
+        progress(index, total, f"Emailing address {index + 1} of {total}")
+        send_mail(subject, body, None, [email], fail_silently=True)
+    progress(total, total)
+    return total
+
+
+def send_notice(sa: SpecialAssessment, *, actor, request=None, on_worker: bool = False) -> dict:
     """Email the notice now to owners who agreed to electronic notice (a
-    legal notice: never the digest); count the homes needing paper."""
+    legal notice: never the digest); count the homes needing paper.
+    ``on_worker`` (``queue_notice``) records the notice and leaves the emails
+    to ``deliver_notice``."""
     require(actor, "special_assessment.levy")
     from comms import notify
     from community.services import owner_notice_recipients
@@ -636,7 +681,8 @@ def send_notice(sa: SpecialAssessment, *, actor, request=None) -> dict:
         raise SpecialAssessmentError("The notice was already sent.")
     subject, body = notice_text(sa)
     emails, paper = owner_notice_recipients()
-    notify.send_now(emails, subject=subject, body=body)
+    if not on_worker:
+        notify.send_now(emails, subject=subject, body=body)
     SpecialAssessmentNotice.objects.create(
         assessment=sa, emailed=len(emails), paper=len(paper), sent_by=actor
     )

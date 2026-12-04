@@ -131,3 +131,33 @@ def year_end_package(run, progress):
         f"Package built: {pkg.file_count} files.",
         reverse("year_end_package") + f"?id={pkg.pk}",
     )
+
+
+@background.register(
+    "ledger.special_assessment_notice",
+    label="Sending the special assessment notice",
+    permission="special_assessment.levy",
+    waiting_for="the email service",
+)
+def special_assessment_notice(run, progress):
+    """The notice recorded once (append-only), then the emails with progress,
+    resuming where a restart stopped."""
+    from core.models import BackgroundRun
+    from ledger import special_assessments as sa_service
+    from ledger.models_finance_gaps import SpecialAssessment
+
+    sa = SpecialAssessment.objects.filter(pk=run.params.get("assessment_id")).first()
+    if sa is None:
+        raise background.RunError("The special assessment is no longer there.")
+    if not run.params.get("recorded"):
+        try:
+            result = sa_service.send_notice(sa, actor=run.requested_by, on_worker=True)
+        except sa_service.SpecialAssessmentError as exc:
+            raise background.RunError(str(exc)) from exc
+        run.params = {**run.params, "recorded": True, "paper": result["paper"]}
+        BackgroundRun.objects.filter(pk=run.pk).update(params=run.params)
+    sent = sa_service.deliver_notice(sa, progress=progress, skip=run.done)
+    words = f"Notice emailed to {sent} address(es)."
+    if run.params.get("paper"):
+        words += f" {run.params['paper']} home(s) need a paper copy (Paper mail)."
+    return words
