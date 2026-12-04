@@ -375,7 +375,21 @@ def _one(raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state) 
         key = "filed"
     else:
         key = "held"
+        _paper_form(email)
     return {"count": key, "move": True, "topics": topics, "imported": True}
+
+
+def _paper_form(email) -> None:
+    """A held email may be a paper ARC form by its printed reference (0.71.0):
+    filed on the request for a reviewer's check, or left in the Inbox. Any
+    problem leaves it in the Inbox; the read goes on (only the error's type is
+    logged)."""
+    from arc import services as arc_services
+
+    try:
+        arc_services.paper_form_from_inbox(email)
+    except Exception as exc:
+        logger.warning("inbox.paper_form_failed", extra={"exc_type": type(exc).__name__})
 
 
 def _trash_junk(box: Mailbox, state) -> int:

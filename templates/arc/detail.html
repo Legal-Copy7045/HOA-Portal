@@ -77,7 +77,7 @@
         <ul class="list">{% for v in deliberation %}<li><div class="grow"><div class="title">{{ v.get_position_display }}</div><div class="small muted">{% actor_label v.reviewer %}{% if v.comment %} · {{ v.comment }}{% endif %}</div></div></li>{% endfor %}</ul></div></details>{% endif %}
       {% if owner_view %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
       {# WP-BOARD-003 (0.68.0): neighbors, messages and history fold away (open for the applicant). #}
-      <details class="panel fold" data-testid="fold-neighbors"{% if owner_view or obj.state == "draft" or obj.state == "neighbors" %} open{% endif %}><summary>Neighbor acknowledgments</summary><div class="panel-body">{% include "arc/_signoffs.html" %}</div></details>
+      <details class="panel fold" data-testid="fold-neighbors"{% if owner_view or paper_waiting or obj.state == "draft" or obj.state == "neighbors" %} open{% endif %}><summary>Neighbor acknowledgments</summary><div class="panel-body">{% include "arc/_signoffs.html" %}</div></details>
       <details class="panel fold" data-testid="fold-messages"{% if owner_view %} open{% endif %}><summary>Messages</summary><div class="panel-body">{% thread_panel "arc" obj %}</div></details>
       <details class="panel fold" data-testid="fold-history"><summary>History ({{ history|length }})</summary><div class="panel-body">{% include "partials/workflow.html" with obj=obj actions=None blocked_steps=None %}</div></details>
     </div>

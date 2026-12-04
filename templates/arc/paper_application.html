@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Paper application · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'arc_list' %}">ARC review queue</a> › Paper application</nav>
+  <div class="page-head"><div><h1>Paper application for a home</h1><p class="subtitle">For an owner who applies on paper (for example without a portal login): print a blank alteration request form for their home and mail or hand it to them.</p></div></div>
+  <section class="card">
+    {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+    <p class="small">The form carries its own reference (ARC-A…) in large print and as a QR code.{% if inbox_address %} The owner signs it, then scans or photographs it and emails it to <strong>{{ inbox_address }}</strong> with the reference in the subject. It waits in the Inbox, marked as this paper application; nothing is filed in the owner's name until a board member, ARC reviewer or the manager checks it and saves it as a request.{% else %} The association inbox is not set up, so the form asks the owner to return it as your form's return instructions say.{% endif %}</p>
+    <form method="post" class="form-grid" data-testid="paper-application-form">{% csrf_token %}
+      <div class="field wide"><label for="paper-lot">Home</label>{% include "partials/home_picker.html" with name="lot" id="paper-lot" required=True placeholder="Type part of an address" %}</div>
+      <div class="field wide"><label for="paper-person">Owner's name on the form (optional)</label><select id="paper-person" name="person"><option value="">Leave blank for the owner to write</option>{% for o in people %}<option value="{{ o.person_id }}">{{ o.lot.label }}: {{ o.person.display_name }}</option>{% endfor %}</select><div class="help">Must be an owner of the home chosen above.</div></div>
+      <div class="form-actions field wide"><button type="submit">{% icon "download" %} Print the form</button></div>
+    </form>
+  </section>
+{% endblock %}

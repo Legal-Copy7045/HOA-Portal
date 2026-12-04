@@ -135,6 +135,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "arc.decide": frozenset({ARC_REVIEWER}),
     "arc.appeal_decide": frozenset({BOARD}),
     "arc.configure": frozenset({BOARD}),
+    # 0.71.0: confirming what an emailed paper form shows before it counts
+    # (an acknowledgement is a governance record); never the manager.
+    "arc.paper_confirm": frozenset({BOARD, ARC_REVIEWER}),
     # Compliance
     "violation.view_all": frozenset({BOARD, MANAGER, AUDITOR}),
     "violation.manage": frozenset({BOARD, MANAGER}),

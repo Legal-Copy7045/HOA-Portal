@@ -654,6 +654,45 @@ _SPECS = [
         "arc.signoff_objection_marked",
         "Signed form had an objection marked (recorded as acknowledged)",
         "signoff_id",
+        "paper_scan_id",
+    ),
+    # 0.71.0: paper ARC forms emailed to the association inbox.
+    _spec(
+        "arc.paper_received",
+        "Paper ARC form matched from the Inbox (waiting for a reviewer's check)",
+        "scan_id",
+        "email_id",
+        "kind",
+        "found_in",
+        "files",
+    ),
+    _spec(
+        "arc.paper_unmatched",
+        "Paper ARC form reference in an email not matched (left in the Inbox)",
+        "email_id",
+        "reason",
+        "references",
+    ),
+    _spec(
+        "arc.paper_confirmed",
+        "Paper ARC form checked: acknowledgments recorded",
+        "scan_id",
+        "acknowledged",
+        "objection_marked",
+    ),
+    _spec("arc.paper_kept", "Paper ARC form checked: kept, nothing recorded", "scan_id"),
+    _spec("arc.paper_returned", "Paper ARC form returned to the Inbox", "scan_id"),
+    _spec(
+        "arc.paper_check_refused",
+        "Checking a paper ARC form refused (the checker emailed it)",
+        "scan_id",
+        "reason",
+    ),
+    _spec(
+        "arc.paper_application_printed",
+        "Blank paper ARC application printed for a home",
+        "reference_id",
+        "person_named",
     ),
     # 0.48.0: reminders, and the deadline passing without some answers.
     _spec(

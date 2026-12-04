@@ -910,6 +910,40 @@ def create_request_for_owner(
     return req
 
 
+def paper_form_from_inbox(email):
+    """The Inbox reader's call for a held email (0.71.0): a paper ARC form
+    matched by its printed reference waits on its request for a reviewer's
+    check (``arc.paper``); anything else stays in the Inbox."""
+    from arc import paper
+
+    return paper.from_inbox(email)
+
+
+def paper_application_for_email(email) -> dict | None:
+    """When an Inbox email is a blank paper ARC application matched by its
+    reference (0.71.0): the reference, the home and the person it was printed
+    for, to prefill "Make it a new item". Nothing is filed until staff save
+    it, confirming the owner."""
+    from arc import paper
+
+    scan = paper.application_for_email(email)
+    if scan is None:
+        return None
+    ref = scan.reference
+    with system_access("paper application prefill"):
+        lot = scan.lot
+        person = ref.person
+        if person is not None and lot.pk not in roles_for_person(person).owned_lot_ids:
+            person = None  # sold since it was printed: staff choose
+    return {
+        "reference": ref.text,
+        "lot_id": lot.pk,
+        "lot_label": lot.label,
+        "person_id": person.pk if person is not None else None,
+        "person_name": person.display_name if person is not None else "",
+    }
+
+
 def roles_for_person(person: Person):
     """The roles of ``person`` today (an owner without a login has none)."""
     from types import SimpleNamespace

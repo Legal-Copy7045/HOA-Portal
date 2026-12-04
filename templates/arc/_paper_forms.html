@@ -1,0 +1,31 @@
+{% load portal %}
+{# 0.71.0: paper forms emailed to the association inbox, matched by their reference. #}
+{% if paper_waiting %}<div class="alert info" data-testid="paper-form-waiting">{% icon "mail" %}<span>Paper form received, being checked.{% if not paper_scans %} The committee checks what it shows before anything counts.{% endif %}</span></div>{% endif %}
+{% if paper_scans %}<div id="paper-forms" data-testid="paper-forms">
+  <h3>Paper forms received by email</h3>
+  <ul class="list">{% for scan in paper_scans %}<li data-testid="paper-scan">
+    <div class="grow">
+      <div class="title">{% if scan.state == "received" %}{% status "pending" "Paper form received, check it" %}{% else %}{% status "done" scan.check_record.get_outcome_display %}{% endif %} <span class="small muted">{{ scan.created_at|short_date }} · reference found in the {% if scan.found_in == "qr" %}QR code{% else %}{{ scan.found_in }}{% endif %}</span></div>
+      {% if scan.check_record %}<div class="small muted">Checked by {{ scan.check_record.checked_by.get_full_name|default:scan.check_record.checked_by }} on {{ scan.check_record.created_at|short_date }}{% if scan.check_record.note %} · “{{ scan.check_record.note }}”{% endif %}</div>{% endif %}
+      {% if scan.state == "received" %}
+        {% if scan.files %}<p class="small">Open the scan: {% for f in scan.files %}<a href="{% url 'arc_paper_file' obj.pk scan.pk f.pk %}">{{ f.original_filename }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% else %}<p class="small">The scan is not available (it failed a later safety scan): return it to the Inbox.</p>{% endif %}
+        {% if scan.own_email %}<p class="small" data-testid="paper-own-email">{% icon "alert" %} You emailed this form yourself, so another ARC reviewer or board member checks it.</p>{% else %}
+        <p class="small muted">Nothing counts until you check it. Tick each neighbor whose signature is on the form and type what is written. A signed form records only that the neighbor was told (“acknowledged on paper”); if an objection is written on it, tick the box: it stays flagged for the committee, and the neighbor objects in the owners' portal or to the board.</p>
+        <form method="post" action="{% url 'arc_paper_check' obj.pk scan.pk 'confirm' %}" data-testid="paper-confirm-form">{% csrf_token %}
+          {% for s in paper_rows %}{% if s.state != "withdrawn" %}<fieldset class="panel"><legend><label><input type="checkbox" name="signoff" value="{{ s.pk }}"> {{ s.label }}</label> <span class="small muted">{% if s.state == "acknowledged" %}already acknowledged on paper{% else %}{{ s.get_state_display|lower }}{% endif %}</span></legend>
+            <p><label>Name as signed <input type="text" name="name_{{ s.pk }}" maxlength="200"></label></p>
+            <p><label>Date signed (as written) <input type="date" name="signed_on_{{ s.pk }}"></label></p>
+            <p><label><input type="checkbox" name="objection_{{ s.pk }}" value="1"> An objection is written on the form</label></p>
+            <p><label>Comments written on the form <input type="text" name="comment_{{ s.pk }}" maxlength="1000"></label></p>
+          </fieldset>{% endif %}{% endfor %}
+          <div class="form-actions"><button type="submit">Confirm what the form shows</button></div>
+        </form>
+        <details class="panel"><summary>Not a signed acknowledgment?</summary><div class="panel-body">
+          <form method="post" action="{% url 'arc_paper_check' obj.pk scan.pk 'keep' %}" class="inline-form">{% csrf_token %}<label class="grow">Note (optional) <input type="text" name="note" maxlength="500"></label><button type="submit" class="secondary small">Keep with the request, record nothing</button></form>
+          <form method="post" action="{% url 'arc_paper_check' obj.pk scan.pk 'return' %}" class="inline-form">{% csrf_token %}<label class="grow">Why <input type="text" name="note" maxlength="500" required></label><button type="submit" class="secondary small">Not for this request: back to the Inbox</button></form>
+        </div></details>
+        {% endif %}
+      {% endif %}
+    </div>
+  </li>{% endfor %}</ul>
+</div>{% endif %}

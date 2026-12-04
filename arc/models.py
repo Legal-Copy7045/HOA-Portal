@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from core.append_only import AppendOnlyModel
+from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel, ScopedAppendOnlyQuerySet
 from core.capacity import SigningCapacityFields
 from core.scoping import ScopedModel, ScopedQuerySet
 
@@ -565,3 +565,151 @@ class SignoffLapse(AppendOnlyModel):
     def words(self) -> str:
         n = self.reminders
         return f"No response after {n} reminder{'' if n == 1 else 's'}"
+
+
+# --- Paper forms through the association inbox (0.71.0 part D) ------------------------
+
+
+class PaperFormKind(models.TextChoices):
+    # The alteration request form printed from a request: the owner's
+    # application on paper and the neighbors' acknowledgements.
+    REQUEST = "request", "Alteration request form (with neighbor acknowledgments)"
+    # A blank application printed for a home that has no request yet.
+    APPLICATION = "application", "Blank paper application"
+
+
+class PaperQuerySet(ScopedAppendOnlyQuerySet):
+    """Paper references and scans: the people who check paper forms (ARC
+    reviewers and the board, ``arc.paper_confirm``) see them all; nobody else
+    sees any (owners see only the status line on their request)."""
+
+    def for_user(self, user):
+        from core import policy
+
+        clone = self._clone()
+        clone._scope_ok = True
+        if policy.can(user, "arc.paper_confirm"):
+            return clone
+        return clone.none()
+
+
+class ArcPaperReference(ScopedAppendOnlyModel):
+    """The short reference printed in large type on a paper ARC form, and in
+    its QR code: ``ARC-<request>-<code>`` (or ``ARC-A<n>-<code>`` for a blank
+    application). The code is random and unguessable: a reference whose code
+    does not match goes to the Inbox for a person, never onto a request.
+    One per request (reprints carry the same reference); never changed."""
+
+    kind = models.CharField(max_length=12, choices=PaperFormKind.choices)
+    arc_request = models.ForeignKey(
+        ArcRequest, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # A blank application: the home (and the person) it was printed for.
+    lot = models.ForeignKey(
+        "community.Lot", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    person = models.ForeignKey(
+        "community.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    code = models.CharField(max_length=8)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    objects = PaperQuerySet.as_manager()
+    scope_lot_path = "lot"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["arc_request"],
+                condition=models.Q(kind="request"),
+                name="arc_paper_reference_once_per_request",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(kind="request", arc_request__isnull=False)
+                    | models.Q(kind="application", arc_request__isnull=True, lot__isnull=False)
+                ),
+                name="arc_paper_reference_kind_fields",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"paper reference #{self.pk}"
+
+    @property
+    def text(self) -> str:
+        if self.kind == PaperFormKind.APPLICATION:
+            return f"ARC-A{self.pk}-{self.code}"
+        return f"ARC-{self.arc_request_id}-{self.code}"
+
+
+class PaperScanState(models.TextChoices):
+    RECEIVED = "received", "Paper form received, check it"
+    CONFIRMED = "confirmed", "Checked: acknowledgments recorded"
+    FILED = "filed", "Checked: kept with the request, nothing to record"
+    RETURNED = "returned", "Not for this request: returned to the Inbox"
+
+
+class ArcPaperScan(ScopedAppendOnlyModel):
+    """An emailed scan or photo of a paper ARC form that the Inbox matched by
+    its reference (subject, text or the QR code in an attachment). It waits as
+    "Paper form received, check it" until an ARC reviewer or board member
+    confirms what it shows (``ArcPaperCheck``): nothing counts from an unread
+    scan. Only files that passed the upload checks and the safety scan are
+    listed; quarantined files never are. Never changed."""
+
+    reference = models.ForeignKey(ArcPaperReference, on_delete=models.PROTECT, related_name="+")
+    arc_request = models.ForeignKey(
+        ArcRequest, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
+    email = models.ForeignKey("comms.InboundEmail", on_delete=models.PROTECT, related_name="+")
+    # Inbound attachment ids that were released (clean scan) at matching.
+    attachment_ids = models.JSONField(default=list)
+    found_in = models.CharField(max_length=10)  # subject | text | qr
+    created_at = models.DateTimeField(default=timezone.now)
+
+    objects = PaperQuerySet.as_manager()
+    scope_lot_path = "lot"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["email"], name="arc_paper_scan_once_per_email"),
+        ]
+
+    def __str__(self) -> str:
+        return f"paper scan #{self.pk}"
+
+
+class ArcPaperCheck(AppendOnlyModel):
+    """A reviewer's check of one paper scan: what they read on it. The
+    acknowledgements themselves are ``SignoffResponse`` rows (channel paper,
+    the copied scan as evidence). One per scan; never changed."""
+
+    scan = models.OneToOneField(ArcPaperScan, on_delete=models.PROTECT, related_name="paper_check")
+    outcome = models.CharField(max_length=10, choices=PaperScanState.choices)
+    checked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    note = models.CharField(max_length=500, blank=True)
+    responses = models.JSONField(default=list)  # SignoffResponse ids recorded
+    # Neighbors (sign-off ids) whose signature came with an objection written
+    # on the form: recorded as acknowledged, and flagged for the committee.
+    objection_marked = models.JSONField(default=list)
+    evidence_attachment_id = models.PositiveBigIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"paper check #{self.pk}"
