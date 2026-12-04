@@ -398,7 +398,14 @@ def _keys_service(request, svc):
             and (
                 svc.key != credentials.STRIPE
                 or credentials.stripe_step() == credentials.STRIPE_CHANGE
+            )
+            and (
+                svc.key != credentials.INBOX or credentials.inbox_step() == credentials.INBOX_CHANGE
             ),
+            # D171: the first connection and the rule for later changes, said plainly.
+            "inbox_rule": credentials.inbox_rule_words(request.user)
+            if svc.key == credentials.INBOX
+            else "",
             **_method_context(),
             "seal": _seal_info() if svc.key == "esign_seal" else None,
             "default_model": _default_model() if svc.key == "ai_model" else "",

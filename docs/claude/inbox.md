@@ -49,7 +49,7 @@ Every Inbox action also passes `core.conflicts` where it touches an item (nobody
 
 ## Keys and connections: "Association inbox" (core/credentials.py, service `inbox`)
 
-`INBOX_IMAP_HOST`, `INBOX_IMAP_PORT` (993, IMAP over TLS only), `INBOX_IMAP_USER`, `INBOX_IMAP_PASSWORD` (worker only), `INBOX_IMAP_FOLDER` (default `INBOX`), `INBOX_REPLY_ADDRESS` (e.g. `board@<domain>`; codes go after a `+`), `INBOX_AUTHSERV_ID` (optional: the receiving server's name in Authentication-Results; blank = the IMAP server's domain). Sysadmin, fresh second factor, tested before saving; the email-key rule applies (a second board member at High, a 24-hour notice any board member can refuse at Medium and Low; setup mode alone). Read with `credentials.get`; `comms.inbox_reader.config()`.
+`INBOX_IMAP_HOST`, `INBOX_IMAP_PORT` (993, IMAP over TLS only), `INBOX_IMAP_USER`, `INBOX_IMAP_PASSWORD` (worker only), `INBOX_IMAP_FOLDER` (default `INBOX`), `INBOX_REPLY_ADDRESS` (e.g. `board@<domain>`; codes go after a `+`), `INBOX_AUTHSERV_ID` (optional: the receiving server's name in Authentication-Results; blank = the IMAP server's domain). Sysadmin, fresh second factor, tested before saving. The first connection (no inbox keys ever saved, none on the server: `credentials.inbox_step`) is one sysadmin's with the fresh check and a passing test, live at once, the board emailed (D171); every later change, and keys removed and entered again, follows the email-key rule (a second board member at High, a 24-hour notice any board member can refuse at Medium and Low; setup mode alone). Read with `credentials.get`; `comms.inbox_reader.config()`.
 
 ## Service functions (comms/inbox.py)
 

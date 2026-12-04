@@ -359,10 +359,12 @@ SERVICES: tuple[Service, ...] = (
         endpoint=("BOUNCE_IMAP_HOST", "BOUNCE_IMAP_PORT", "BOUNCE_IMAP_USER"),
     ),
     # The association inbox (0.70.0, docs/claude/inbox.md): the board's own
-    # mailbox, read every 2 minutes over IMAP over TLS (port 993 only). The
-    # email-key rule applies (D111): a second board member at High, a 24-hour
-    # notice any board member can refuse at Medium and Low, because a mailbox
-    # login carries owners' mail.
+    # mailbox, read every 2 minutes over IMAP over TLS (port 993 only). Its
+    # first connection is one sysadmin's with a passing test and a fresh check,
+    # the board told (D171, ``inbox_step``); every later change follows the
+    # email-key rule (D111): a second board member at High, a 24-hour notice
+    # any board member can refuse at Medium and Low, because a mailbox login
+    # carries owners' mail.
     Service(
         "inbox",
         "Association inbox",
@@ -1791,8 +1793,19 @@ def save(
             )
     now = timezone.now()
     step = stripe_step(clean) if service.key == STRIPE and not pin_change else ""
+    # D171: the association inbox's first connection is one sysadmin's, only
+    # with a passing test and a fresh check from this request.
+    first_inbox = (
+        service.key == INBOX
+        and not pin_change
+        and test is not None
+        and bool(test.ok)
+        and request is not None
+        and fresh_mfa_ok(request)
+        and inbox_step() == INBOX_FIRST
+    )
     needed, wait, expires = board_terms(
-        service, actor, pin_change=pin_change, now=now, values=clean
+        service, actor, pin_change=pin_change, now=now, values=clean, inbox_first=first_inbox
     )
     alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request)
     # D135: a Stripe key change while no other board member has a second
@@ -1814,6 +1827,17 @@ def save(
         if not pin_change:
             wait = 0
     with transaction.atomic():
+        if first_inbox:
+            # Two first connections at once: the second waits here, then
+            # finds the first's row and is refused (it follows the rule).
+            from core.locks import lock
+
+            lock(CredentialChange, INBOX)
+            if inbox_step() != INBOX_FIRST:
+                raise CredentialError(
+                    "The association inbox was connected a moment ago, so this is a change: "
+                    "nothing was saved. Open Keys and connections again and save it once more."
+                )
         change = CredentialChange.objects.create(
             service=service_key,
             kind=CredentialChange.Kind.PIN_CHANGE if pin_change else CredentialChange.Kind.SET,
@@ -1857,11 +1881,16 @@ def save(
             saved_anyway=change.saved_anyway,
             pin_change=pin_change,
             stripe_step=step,
+            inbox_step=(
+                (INBOX_FIRST if first_inbox else INBOX_CHANGE) if service.key == INBOX else ""
+            ),
             **named,
         )
         transaction.on_commit(forget)
         transaction.on_commit(
-            lambda: _tell_board_saved(change, service, actor, before, step=step, sole=sole)
+            lambda: _tell_board_saved(
+                change, service, actor, before, step=step, sole=sole, inbox_first=first_inbox
+            )
         )
     forget()
     return change
@@ -1941,8 +1970,77 @@ def stripe_step(values: dict | None = None) -> str:
     return STRIPE_CHANGE
 
 
+# --- Association inbox (D171, owner's decision 2026-12-04) ---------------------------------
+
+INBOX = "inbox"
+INBOX_FIRST, INBOX_CHANGE = "first", "change"
+
+
+def inbox_step() -> str:
+    """Whether a save of the association inbox is its first connection (D171).
+
+    ``first`` only while the inbox has never been set up anywhere: no
+    ``CredentialChange`` for the service at all, of any kind or outcome
+    (append-only, so a saved, removed, refused, cancelled, lapsed or still
+    pending change all count: keys removed and entered again are a change),
+    no ``system.credential_saved`` / ``_cleared`` audit row for it (the
+    audit log is append-only too; a second witness to the same history) and
+    no inbox setting in the server's ``.env``. Everything else: ``change``."""
+    from audit.models import AuditEvent
+    from core.models import CredentialChange
+
+    if CredentialChange.objects.filter(service=INBOX).exists():
+        return INBOX_CHANGE
+    if AuditEvent.objects.filter(
+        action__in=("system.credential_saved", "system.credential_cleared"),
+        metadata__service=INBOX,
+    ).exists():
+        return INBOX_CHANGE
+    if any(server_set(name) for name in BY_KEY[INBOX].names):
+        return INBOX_CHANGE
+    return INBOX_FIRST
+
+
+def inbox_rule_words(actor=None) -> str:
+    """The Keys and connections page and the setup wizard (D171): what the
+    first connection needs, and the rule for every later change at the
+    security level in force now."""
+    from core import security_level, setup_mode
+
+    if security_level.credential_needs_second():
+        later = (
+            "another board member, not the one who made the change, approves it within "
+            f"{APPROVAL_HOURS} hours ({security_level.label()} security level)"
+        )
+    else:
+        later = (
+            f"it takes effect after a {security_level.CREDENTIAL_DELAY_HOURS}-hour notice to the "
+            f"board, and any board member may refuse it ({security_level.label()} security level)"
+        )
+    if setup_mode.on():
+        later += (
+            "; in initial setup mode a board member with a fresh passkey or app check "
+            "completes it alone, recorded as approved alone"
+        )
+    elif actor is not None and not _other_approver_exists(actor):
+        later += (
+            "; until another board member has signed in with a second factor, it takes effect "
+            "at once"
+        )
+    return (
+        "First connection: live once the test passes; the board is told. Later changes "
+        f"(login, password, server, folder or reply address, or removing them): {later}."
+    )
+
+
 def board_terms(
-    service: Service, actor, *, pin_change: bool = False, now=None, values: dict | None = None
+    service: Service,
+    actor,
+    *,
+    pin_change: bool = False,
+    now=None,
+    values: dict | None = None,
+    inbox_first: bool = False,
 ):
     """(approvals needed, hours to wait, expiry) for a change (D93, D111).
     A pin move: two board members within 7 days, at the earliest 72 hours
@@ -1952,7 +2050,10 @@ def board_terms(
     SimpleFIN: a board member within 48 hours, at every level. Email and
     Gemini: a board member within 48 hours at High; at Medium and Low they
     take effect after 24 hours' notice to the board, during which any board
-    member may refuse."""
+    member may refuse. The association inbox (D171): its first connection
+    (``inbox_first``, decided by ``save``: no inbox keys ever, a passing
+    test, a fresh check) is one sysadmin's, live at once; later changes
+    follow the email rule."""
     from core import security_level
 
     now = now or timezone.now()
@@ -1963,6 +2064,8 @@ def board_terms(
             now + datetime.timedelta(days=PIN_CHANGE_EXPIRY_DAYS),
         )
     if service.key == STRIPE and stripe_step(values) in (STRIPE_FIRST, STRIPE_LIVE_ON):
+        return 0, 0, None
+    if service.key == INBOX and inbox_first:
         return 0, 0, None
     if not needs_board(service, actor):
         return 0, 0, None
@@ -2428,7 +2531,14 @@ def _tell_board(subject: str, body: str, change, *, before: State | None = None)
 
 
 def _tell_board_saved(
-    change, service, actor, before: State | None = None, *, step: str = "", sole: bool = False
+    change,
+    service,
+    actor,
+    before: State | None = None,
+    *,
+    step: str = "",
+    sole: bool = False,
+    inbox_first: bool = False,
 ) -> None:
     names = ", ".join(sorted(f.label for f in service.fields if _in_change(change, f.name)))
     chosen = bool(service.method) and _in_change(change, "EMAIL_PROVIDER")
@@ -2492,6 +2602,16 @@ def _tell_board_saved(
             " Live Stripe keys are now accepted, so owners' payments can be real money. One "
             "sysadmin may do this with a fresh passkey or app check; it took effect at "
             "once. If you did not expect this, contact the sysadmin and the board."
+        )
+    elif inbox_first:
+        subject = f"Connected: {service.label} (first connection)"
+        body += (
+            f" This is the {service.label.lower()}'s first connection, so one sysadmin set it "
+            "up with a fresh passkey or app check after its connection test passed, and it is "
+            "in use at once: replies to portal emails now go to the reply address it names. "
+            "Any later change of the inbox's login, password, server, folder or reply address "
+            "follows the board's rule for email keys at the security level. If you did not "
+            "expect this, contact the sysadmin and the board."
         )
     elif step == STRIPE_FIRST:
         body += (
