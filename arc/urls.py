@@ -18,10 +18,20 @@ urlpatterns = [
     path("arc/<int:pk>/position/", views.arc_position, name="arc_position"),
     # D119: the township permit (owner upload; committee check).
     path("arc/<int:pk>/permit/", views.arc_permit, name="arc_permit"),
+    path("arc/<int:pk>/size/", views.arc_size, name="arc_size"),
     path("arc/<int:pk>/permit/decide/", views.arc_permit_decide, name="arc_permit_decide"),
     path("arc/<int:pk>/files/", views.arc_attach, name="arc_attach"),
     path("arc/<int:pk>/files/<int:file_id>/", views.arc_file, name="arc_file"),
     path("arc/<int:pk>/letters/<int:decision_id>.pdf", views.arc_letter, name="arc_letter"),
+    # D-ARC-ACK: an owner of the home acknowledges the approval wording; the
+    # board stops reminders nobody answers; the board edits the wording.
+    path(
+        "arc/<int:pk>/approval/acknowledge/",
+        views.arc_approval_acknowledge,
+        name="arc_approval_acknowledge",
+    ),
+    path("arc/<int:pk>/approval/stop/", views.arc_approval_stop, name="arc_approval_stop"),
+    path("board/arc-approval-wording/", views.approval_wording, name="arc_approval_wording"),
     path("arc/<int:pk>/affected/", views.arc_affected, name="arc_affected"),
     re_path(
         r"^arc/(?P<pk>[0-9]+)/signoffs/(?P<action>[a-z_]+)/$",

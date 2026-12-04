@@ -1289,6 +1289,40 @@
   check: "A message from an outside address discarded as phishing with Also block the sender disappears from the owner's page and the other outside people's next email, stays on the board side marked Discarded, the address no longer gets mail, and its next email is not imported."
   steps: "Board login; on an outside message, Discard as spam or phishing, Phishing, Also block; check the owner's page, the other outside mailbox and the Inbox block list."
   last: "not done yet (0.73.0)"
+- key: calendar type chips readable and distinct
+  check: "On the Calendar and an event page, every type chip (Social, Board meeting, Annual meeting, Special meeting, Executive session, Committee meeting, Committee with the committee's name, Community) is readable, shows its name beside its color, and the colors are easy to tell apart, on a desktop and a phone, in light mode and in dark mode (the chips keep their light colors in dark mode for now, owner 2026-12-04); the Board only, RSVP, You're going and Canceled badges still show beside the chip (0.73.0)."
+  steps: "Local demo with fictional data; a board login and an owner login; switch the device between light and dark (the chips stay light); open the Calendar (All filter) and a Social event, a committee event and a meeting."
+  last: "not done yet"
+- key: committee event form and sign-up sheet on a phone
+  check: "On a phone, a social committee member adds an event with the full form (times, join link, RSVP limits, items wanted such as Chairs x10), an owner signs up for an item from the event page with a quantity, a member enters a sign-up for another owner (shown Added by), and the committee page of a general committee tells its members in plain words that the board sets the committee's kind to Social for community events; buttons are easy to tap and nothing runs off the screen (0.73.0)."
+  steps: "Local demo with fictional data; a phone or phone-size window; a social committee member, a general committee member, an owner and a board login."
+- key: ARC application form layout on a desktop
+  check: "On a desktop browser the Home change request form shows Kind of project and Where on your property as compact tiles (four across, the box inside each tile, nothing running to the far left edge); ticking kinds lists only their what-to-include text and township permit rule right under the tiles; a kind with a size rule shows its size box; the dates sit side by side; tab through the form: the focus outline is visible and the order follows the tiles left to right, top to bottom; the page looks right in light and dark mode (0.73.0)."
+  steps: "Local demo with fictional data; an owner login; a board login to set a Shed rule (above 144 sq ft) and a Fence rule (always needed) first."
+  last: "not done yet"
+- key: ARC application form layout and size question on a phone
+  check: "On a phone (about 390 px wide) the kinds and places show two tiles across, each tile at least 44 px tall and easy to tap, nothing runs off the screen; ticking Shed shows its size box and the what-to-include list under the tiles; after saving, the request page says in plain words which kinds likely need a township permit, with the board's note and that approval may be given pending the permit; the dates stack one under the other (0.73.0)."
+  steps: "Phone or a 390 px wide browser window; local demo with fictional data; an owner login; Fence and Shed permit rules set by a board login."
+  last: "not done yet"
+- key: township permit rules match the township's own code
+  check: "The board looks up the township's own code for each kind of project, sets Not needed, Always needed or Needed above a size on ARC request types with the code section as the citation, and confirms the wording owners and reviewers read on a test request matches the township's rule (0.73.0). Nothing is set for the board; a kind left unset shows no hint."
+  steps: "Board login on the real association's system; the township's zoning or building code in hand."
+  last: "not done yet"
+- key: township permit section and uploads on a desktop
+  check: "On a desktop browser, as an owner of a home, a request whose kind the board requires a permit for (Fence, or a Shed over its limit) shows the sentence 'The board requires a township permit for ... before it can give full approval. Upload it here when you have it; until then the committee can only approve pending the permit.' on the form and the request page, and a separate Township permits section (not the Plans and photos card) where a PDF or photo uploads as a permit, optionally for one kind; the section is there in a draft, while it is with the committee and after approval pending the permit, and gone on a finished request; a request whose kind needs no permit shows no such section (D172)."
+  steps: "Local demo with fictional data; an owner login; a board login to set Fence (always needed) and Shed (above 144 sq ft) first."
+  last: "not done yet"
+- key: township permit section and uploads on a phone
+  check: "On a phone (about 390 px wide) the requirement sentence and the Township permits section fit the screen with no sideways scrolling, the choose-file button and the optional 'which project' list are easy to tap (44 px), and an upload of a photo of a permit from the phone camera appears under the section (D172)."
+  steps: "Phone or a 390 px wide browser window; local demo with fictional data; an owner login with a Fence request."
+  last: "not done yet"
+- key: reviewer sees permit required or on file and cannot approve fully without it
+  check: "As a committee member, the list and the request show 'Permit required' until the owner uploads a permit, then 'Permit on file' with 'Permits are on file: you can approve fully.'; approving or approving with conditions before that gives a clear refusal naming the kind, while approve pending permit, send back and deny still work; the words read clearly to a non-technical person (D172)."
+  steps: "Local demo with fictional data; an ARC reviewer login and the owner's login for a Fence request in review."
+  last: "not done yet"
+- key: deemed approval pending a required permit reads correctly in the letter and email
+  check: "When the committee's review time runs out on a request whose required permit is not on file, the owner's letter and email say the approval is deemed but conditional on the permit, name the kind, tell the owner to upload it, and give no appeal deadline; the board confirms the wording is acceptable under the Declaration's deemed-approval rule (D172, the owner is asked to confirm this choice)."
+  steps: "Local demo with fictional data; a Fence request past its review date; the daily task run once."
 - key: portal update card on Server tasks desktop and phone
   check: "Server tasks' Portal update card sits level with Backups in the same stat-list rows and never stretches into a tall empty box; on a phone (390 px) the rows, the status pill and the buttons wrap without sideways scrolling and every button is easy to tap; it shows the release number with the build small, the newest release or Same as running, how long ago it was checked, the last update, and an OK, Update available or Needs attention pill; a board member who cannot run tasks sees the facts and no buttons (0.72.1)."
   steps: "Demo POC with fictional data; a sysadmin login and a board-only login on a desktop window and a phone-size window."
@@ -1300,6 +1334,30 @@
 - key: portal update card install tonight and cancel from Server tasks
   check: "With a newer release available, Install now and Install tonight on the card open the release notes review; after the box is ticked, installing or scheduling returns to Server tasks and the card shows the update requested or scheduled; Cancel tonight's update on the card clears the schedule and stays on Server tasks (0.72.1)."
   steps: "POC VM one release behind; a sysadmin login; schedule tonight's update from the card, then cancel it."
+  last: "not done yet"
+- key: arc approval email with the letter attached in a real mailbox
+  check: "An ARC approval's email arrives in a real mailbox (desktop and phone mail apps) with the decision letter attached as a PDF that opens; the email and the letter both show About this approval with the association's name, and the link opens the request page after sign-in at About this approval (D-ARC-ACK)."
+  steps: "POC with fictional data, a tester owner address on the Testers list; approve a test request with the committee member and wait for the worker."
+  last: "not done yet"
+- key: arc approval acknowledgment on a phone
+  check: "On a phone (390 px) the owner's request page shows About this approval in full, the I have read and understand this box and the Acknowledge button are easy to tap, nothing scrolls sideways, and after Acknowledge the card reads Acknowledged by <name> on <date> for the owner and for the board (D-ARC-ACK)."
+  steps: "Demo POC; an owner login and a board login; an approved request of that owner's home."
+  last: "not done yet"
+- key: arc approval wording page on desktop and phone
+  check: "Settings, ARC approval wording (also linked from the Community setup wizard's Architectural review step): the board edits the wording with a citation, How owners see it shows the association's name in place of {association}, Earlier versions lists each version with who saved it, and a later approval's letter uses the new wording while an earlier letter keeps its own (D-ARC-ACK)."
+  steps: "Demo POC; a board login on a desktop window and a phone-size window."
+  last: "not done yet"
+- key: arc approval reminders from the paused job on the test box
+  check: "On the test box the reminder job does not run by itself; run by hand from Server tasks, Paused jobs, it emails the tester owner a reminder with the letter attached once the reminder days have passed, and none after an owner acknowledges (D-ARC-ACK)."
+  steps: "Test box with a tester owner; set the reminder days to 1 in the setup wizard; approve a request, wait a day, run the paused job."
+  last: "not done yet"
+- key: arc approval paper letter for a home without email
+  check: "For a home whose owners have no email, My items shows Mail the approval letter and Approval not acknowledged at once; Send by mail on the decision prints the letter with About this approval and the address in the envelope window, the My items entry goes away and no second letter is ever asked for (D-ARC-ACK)."
+  steps: "Demo POC with a fictional owner without an email address; a board login; Paper mail without a print service."
+  last: "not done yet"
+- key: arc approval not acknowledged board item and stop reminders on a phone
+  check: "After the set number of days (try 1) the board's My items shows Approval not acknowledged: <home> with Stop reminders; on a phone the button is easy to tap, it opens the request at About this approval, Stop reminders asks to confirm and then shows Reminders stopped by <name> on <date>; a board member who owns that home sees neither the item nor the button (D-ARC-ACK)."
+  steps: "Demo POC; set the board-item days to 1; a board login and a board login that owns the home."
   last: "not done yet"
 - key: inbox one-click item and filing rules
   check: "On a waiting email from an owner with one open request, the Sort it card shows one Add to <request> button, and pressing it adds the email to that thread. A board filing rule for a domain checks its tag in advance under File it and says it only suggests: nothing is filed until a person presses a button. The rule switches off in Community settings and stays listed."

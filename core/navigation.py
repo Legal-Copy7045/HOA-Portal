@@ -90,6 +90,13 @@ HUBS = {
             "Kinds of home improvement project and what each must include.",
         ),
         (
+            "ARC approval wording",
+            "arc_approval_wording",
+            "pencil",
+            "arc.configure",
+            "The \u201cAbout this approval\u201d wording owners acknowledge on every approval.",
+        ),
+        (
             "Home neighbors",
             "arc_neighbors",
             "map",

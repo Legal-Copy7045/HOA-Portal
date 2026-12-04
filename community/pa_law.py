@@ -316,6 +316,18 @@ GUIDES: dict[str, Guide] = {
         "never denied; the owner may apply again.",
         "90 days to resubmit (ARC guidelines).",
     ),
+    "arc.approval_reminder_days": Guide(
+        BOARD,
+        "Not covered by the Act. How often the portal reminds owners to acknowledge the approval "
+        "wording; the approval itself stands either way.",
+        "Every 3 days until acknowledged (Board choice).",
+    ),
+    "arc.approval_unacknowledged_days": Guide(
+        BOARD,
+        "Not covered by the Act. When the board is told an approval is still not acknowledged; "
+        "reminders go on until it stops them.",
+        "30 days (Board choice).",
+    ),
     "arc.signoff_auto_confirm": Guide(
         BOARD,
         "Not covered by the Act. Neighbor acknowledgments are information for the reviewers; the "

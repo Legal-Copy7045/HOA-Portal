@@ -122,6 +122,8 @@ NOT_CONTROLS = frozenset(
         "arc.signoff_respond_days",
         "arc.signoff_first_reminder_days",
         "arc.signoff_last_reminder_days",
+        "arc.approval_reminder_days",
+        "arc.approval_unacknowledged_days",
         "payments.credit_card_surcharge_bp",
         # D-B076-COSTS: the processor's prices. The credit card ones also cap
         # the surcharge (owner 2026-12-04, PC-1), but only downwards: the

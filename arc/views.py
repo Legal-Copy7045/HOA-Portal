@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -9,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from arc import choices, services
+from arc import choices, permits, services
 from arc import notify as arc_notify
 from arc.models import OPEN_STATES, ArcRequest, ArcState, Decision, Position
 from arc.signoff_views import asked_of_me_waiting, panel_context
@@ -77,8 +79,43 @@ class ProjectForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         types = services.active_project_types()
-        # Shown one at a time under the choice (static/js/forms.js); all of
-        # them without JavaScript. Escaped like any other text.
+        self._types = types
+        # A kind with a size rule asks for the size (number and unit).
+        self._size_fields: dict[str, str] = {}
+        for t in types:
+            if t.permit_rule == permits.ABOVE_SIZE and t.permit_threshold:
+                fname = f"size_{t.pk}"
+                self._size_fields[t.name] = fname
+                self.fields[fname] = forms.DecimalField(
+                    label=f"{t.name}: size ({t.permit_unit})",
+                    required=False,
+                    min_value=Decimal("0.01"),
+                    max_value=permits.MAX_SIZE,
+                    max_digits=8,
+                    decimal_places=2,
+                    widget=forms.NumberInput(attrs={"step": "any", "inputmode": "decimal"}),
+                    help_text=(
+                        f"The township asks for a permit above {permits.threshold_text(t)}. "
+                        "Your best estimate is fine."
+                    ),
+                    initial=(self.initial.get("project_sizes") or {}).get(t.name),
+                )
+        # Guidance and permit rules show under the choice, one line per
+        # kind; the ticked kinds only once something is ticked (static/js/forms.js
+        # keeps it live; without JavaScript every kind shows until then).
+        checked = self._checked_names()
+        self.type_notes = [
+            {
+                "name": t.name,
+                "guidance": t.guidance,
+                "citation": t.citation,
+                "permit": permits.rule_sentence(t),
+                "permit_citation": t.permit_citation if t.permit_rule else "",
+                "hidden": bool(checked) and t.name not in checked,
+            }
+            for t in types
+            if t.guidance or t.permit_rule
+        ]
         self.type_guidance = [(t.name, t.guidance, t.citation) for t in types if t.guidance]
         self.fields["project_types"].required = True
         self.fields["project_types"].error_messages["required"] = (
@@ -90,6 +127,36 @@ class ProjectForm(forms.Form):
             # The board retired every type: still a choice, never free text.
             self.fields["project_types"].choices = [("Other", "Other")]
 
+    def _checked_names(self) -> list[str]:
+        if self.is_bound:
+            raw = (
+                self.data.getlist("project_types")
+                if hasattr(self.data, "getlist")
+                else self.data.get("project_types") or []
+            )
+            if isinstance(raw, str):
+                raw = [raw]
+            return [n for n in raw if n]
+        return list(self.initial.get("project_types") or [])
+
+    @property
+    def size_items(self):
+        checked = self._checked_names()
+        return [
+            {"name": name, "field": self[fname], "hidden": bool(checked) and name not in checked}
+            for name, fname in self._size_fields.items()
+        ]
+
+    def permit_hint(self):
+        """What the township permit rules say about what is ticked now (shown
+        again with the form when it is edited or has an error)."""
+        names = self._checked_names()
+        if self.is_bound:
+            sizes = {n: self.data.get(f) for n, f in self._size_fields.items()}
+        else:
+            sizes = self.initial.get("project_sizes") or {}
+        return permits.summarize(names, sizes, {t.name: t for t in self._types if t.permit_rule})
+
     def clean(self):
         data = super().clean()
         if "other" not in (data.get("locations") or []):
@@ -97,6 +164,19 @@ class ProjectForm(forms.Form):
         start, end = data.get("planned_start"), data.get("planned_completion")
         if start and end and end < start:
             self.add_error("planned_completion", "Completion cannot be before the start.")
+        # The sizes become one value, {kind: size}, for the kinds ticked.
+        chosen = data.get("project_types") or []
+        sizes = {}
+        for name, fname in self._size_fields.items():
+            value = data.pop(fname, None)
+            if name not in chosen:
+                continue
+            if value is None:
+                if not self.has_error(fname):
+                    self.add_error(fname, f"Enter the approximate size of the {name.lower()}.")
+            else:
+                sizes[name] = str(value)
+        data["project_sizes"] = sizes
         return data
 
 
@@ -254,33 +334,56 @@ def arc_list(request):
     )
     if not mine:
         tools["action_filter"] = True
+    # Township permits (0.73.0, D172): reviewers can show only the requests the
+    # board requires a permit for (a missing size counts). "likely" is the
+    # 0.73.0 spelling of the same filter.
+    permit_filter = not mine and request.GET.get("permit") in ("likely", "required")
+    tools["permit"] = "likely" if permit_filter else ""
     if action:
         rows = rows.filter(state__in=services.NEEDS_ACTION).order_by(
             F("review_due_on").asc(nulls_last=True), "created_at"
         )
         tools["show"] = "action"
+    if permit_filter:
+        rows = rows.filter(pk__in=services.permit_required_ids(rows))
     if wants_csv(request) and can_view_all and not mine:
+        rules = services.permit_rules()
         return csv_response(
             request,
             "arc-requests",
-            ["Address", "Number", "Project", "Type", "Where", "Status", "Decision due", "Created"],
+            [
+                "Address",
+                "Number",
+                "Project",
+                "Type",
+                "Size given",
+                "Township permit",
+                "Where",
+                "Status",
+                "Decision due",
+                "Created",
+            ],
             (
                 [
                     r.lot.label,
                     f"ARC-{r.pk}",
                     r.title,
                     r.types_display,
+                    "; ".join(services.size_lines(r, rules)),
+                    ("Permit on file" if r.permit_on_file else "Permit required")
+                    if r.permit_summary.required
+                    else "",
                     r.locations_display,
                     r.get_state_display(),
                     r.review_due_on or "",
                     timezone.localdate(r.created_at),
                 ]
-                for r in rows
+                for r in services.with_permit_hints(rows.select_related("lot"))
             ),
             audit_kind="arc",
         )
     page = paginate(request, rows)
-    rows = page.object_list
+    rows = services.with_permit_hints(page.object_list) if not mine else page.object_list
     if not mine:
         for r in rows:
             r.waiting_on = services.waiting_on(r)
@@ -325,7 +428,8 @@ def _files(req):
     """Plans and photos, with a thumbnail for images the scanner has cleared."""
     from documents.services import scan_allows_download
 
-    files = list(attachments.attachments_for(req))
+    # Permit uploads (D172) are kept apart: they have their own section.
+    files = list(attachments.attachments_for(req).exclude(label__startswith=services.PERMIT_LABEL))
     for f in files:
         f.thumbnail = f.content_type.startswith("image/") and scan_allows_download(
             attachments.current_scan(f)
@@ -402,6 +506,37 @@ def arc_detail(request, pk):
         and not own["own_matter"]
         and req.state not in (ArcState.COMPLETED, ArcState.WITHDRAWN)
     )
+    # D172: the township permits section shows only while the board requires a
+    # permit (or the committee asked for one); uploads already made stay listed.
+    permit_state = services.permit_status(req)
+    size_items = (
+        [
+            {"kind": k, "value": (req.project_sizes or {}).get(k.name, "")}
+            for k in services.size_kinds(req)
+        ]
+        if services.owns_lot(user, req)
+        and policy.can(user, "arc.submit")
+        and req.state in services.SIZE_STATES - services.OWNER_EDIT_STATES
+        else []
+    )
+    owner_can_upload = (
+        services.owns_lot(user, req)
+        and policy.can(user, "arc.submit")
+        and req.state in services.PERMIT_UPLOAD_STATES
+    )
+    can_upload_permit = owner_can_upload and (
+        permit_state["required"] or req.state in services.PERMIT_STATES
+    )
+    staff_permit_view = staff_view and not own["own_matter"]
+    show_permit_section = bool(
+        can_upload_permit
+        or can_decide_permit
+        or (staff_permit_view and (permit_state["required"] or permit_state["files"]))
+        or (
+            permit_state["files"]
+            and (permit_state["required"] or req.state in services.PERMIT_STATES)
+        )
+    )
     panel = panel_context(user, req)
     from arc import paper_views
 
@@ -418,6 +553,17 @@ def arc_detail(request, pk):
     ]
     roles = policy.roles_for(user)
     deliberation = services.deliberation(req, user)
+    from arc import approval_notice
+
+    panel.update(approval_notice.page_context(user, req))
+    # 0.75.0 item layout: a card goes in the item-top when it holds the
+    # viewer's next step (acknowledging an approval, stopping reminders the
+    # board was told about; uploading the permit after an approval pending
+    # it, or checking it), otherwise with the details beside the conversation.
+    approval_top = bool(panel.get("can_acknowledge") or panel.get("can_stop_reminders"))
+    permit_top = bool(
+        can_decide_permit or (can_upload_permit and req.state == ArcState.APPROVED_PENDING_PERMIT)
+    )
     return render(
         request,
         "arc/detail.html",
@@ -433,6 +579,7 @@ def arc_detail(request, pk):
             "history": services.ARC.history(req),
             "action_url_name": "arc_action",
             "decisions": req.decisions.all(),
+            "decision_notices": approval_notice.decision_notices(req),
             "decision_delivery": arc_notify.delivery_for(req, user),
             "files": files,
             "revisions": req.revisions.all(),
@@ -452,12 +599,15 @@ def arc_detail(request, pk):
             "can_decide_permit": can_decide_permit,
             "appeal_form": AppealForm(),
             "permit_form": PermitDecisionForm(),
-            "can_upload_permit": req.state == ArcState.APPROVED_PENDING_PERMIT
-            and services.owns_lot(user, req)
-            and policy.can(user, "arc.submit"),
-            "permit_files": services.permit_files(req)
-            if req.state in services.PERMIT_STATES
-            else [],
+            "can_upload_permit": can_upload_permit,
+            "permit_state": permit_state,
+            "size_items": size_items,
+            "size_lines": permit_state["sizes"],
+            "permit_kinds": permit_state["names"] or req.type_names,
+            "staff_permit_view": staff_permit_view,
+            "show_permit_section": show_permit_section,
+            "approval_top": approval_top,
+            "permit_top": permit_top,
             "decision_form": DecisionForm(),
             "positions": Position.choices,
             "can_set_affected": policy.can(user, "arc.intake")
@@ -477,6 +627,7 @@ def arc_edit(request, pk):
         raise PermissionDenied
     initial = {f: getattr(req, f) for f in services.EDITABLE_FIELDS}
     initial["project_types"] = req.type_names
+    initial["project_sizes"] = dict(req.project_sizes or {})
     initial["locations"] = req.location_codes
     form = ProjectForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():
@@ -557,12 +708,16 @@ def arc_decide(request, pk, kind):
 def arc_permit(request, pk):
     """D119: the owner uploads the township permit(s) (scanned, private)."""
     req = _get(request, pk)
+    if not (services.owns_lot(request.user, req) and policy.can(request.user, "arc.submit")):
+        raise Http404  # a tenant, a former owner, another home or staff: not theirs to upload
     uploads = request.FILES.getlist("file")
     if not uploads:
         messages.error(request, "Choose the permit file(s) to upload.")
         return redirect("arc_detail", pk=req.pk)
     try:
-        added = services.add_permit_files(req, uploads, actor=request.user, request=request)
+        added = services.add_permit_files(
+            req, uploads, actor=request.user, request=request, kind=request.POST.get("kind", "")
+        )
     except services.ArcError as exc:
         messages.error(request, str(exc))
     else:
@@ -570,6 +725,25 @@ def arc_permit(request, pk):
             messages.success(
                 request, "Permit uploaded. Send it to the committee when every permit is there."
             )
+    return redirect("arc_detail", pk=req.pk)
+
+
+@login_required
+@require_POST
+def arc_size(request, pk):
+    """D172: the owner gives or corrects a size while the request is open and
+    before a decision (each change is kept as a revision)."""
+    req = _get(request, pk)
+    if not (services.owns_lot(request.user, req) and policy.can(request.user, "arc.submit")):
+        raise Http404
+    rules = {t.pk: t.name for t in services.size_kinds(req)}
+    sizes = {name: request.POST.get(f"size_{pk_}", "") for pk_, name in rules.items()}
+    try:
+        services.set_project_sizes(req, sizes, actor=request.user, request=request)
+    except services.ArcError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "The size is saved. The committee sees it.")
     return redirect("arc_detail", pk=req.pk)
 
 
@@ -640,7 +814,12 @@ def arc_attach(request, pk):
         except services.ArcError as exc:
             messages.error(request, str(exc))
     else:
-        attachments.attach_many(request, req, uploads, actor=request.user, label=label)
+        try:
+            services.check_plain_label(label)
+        except services.ArcError as exc:
+            messages.error(request, str(exc))
+        else:
+            attachments.attach_many(request, req, uploads, actor=request.user, label=label)
     return redirect("arc_detail", pk=req.pk)
 
 
@@ -663,6 +842,84 @@ def arc_letter(request, pk, decision_id):
             private_address=services.letter_shows_mailing_address(request.user, req),
         ),
         f"arc-decision-{req.pk}-{decision.pk}.pdf",
+    )
+
+
+@login_required
+@require_POST
+def arc_approval_acknowledge(request, pk):
+    """D-ARC-ACK: a signed-in owner of the home acknowledges the approval
+    wording (the request comes through their scoped queryset: 404 out of
+    scope; anyone else who can see it is refused)."""
+    from arc import approval_notice
+
+    req = _get(request, pk)
+    try:
+        approval_notice.acknowledge(
+            req,
+            read=request.POST.get("read") == "on",
+            decision_id=request.POST.get("decision_id"),
+            notice_id=request.POST.get("notice_id"),
+            actor=request.user,
+            request=request,
+        )
+    except approval_notice.NoticeError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Thank you: the approval is acknowledged for your home.")
+    return redirect(reverse("arc_detail", args=[req.pk]) + "#approval-notice")
+
+
+@login_required
+@require_POST
+def arc_approval_stop(request, pk):
+    """D-ARC-ACK: the board stops the reminders for an approval nobody
+    acknowledged (audited)."""
+    from arc import approval_notice
+
+    req = _get(request, pk)
+    try:
+        approval_notice.stop_reminders(req, actor=request.user, request=request)
+    except approval_notice.NoticeError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Reminders stopped.")
+    return redirect(reverse("arc_detail", args=[req.pk]) + "#approval-notice")
+
+
+@login_required
+def approval_wording(request):
+    """Board: the "About this approval" wording printed on every approval."""
+    from arc import approval_notice
+
+    policy.require(request.user, "arc.configure")
+    text = approval_notice.current_text()
+    citation = approval_notice.current_citation()
+    if request.method == "POST":
+        text = request.POST.get("text", "")
+        citation = request.POST.get("citation", "")
+        try:
+            approval_notice.save(text=text, citation=citation, actor=request.user, request=request)
+        except approval_notice.NoticeError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(
+                request,
+                "Wording saved. Approvals from now on use it; earlier approvals keep the "
+                "wording they were sent with.",
+            )
+            return redirect("arc_approval_wording")
+    return render(
+        request,
+        "arc/approval_wording.html",
+        {
+            "text": text,
+            "citation": citation,
+            "preview": approval_notice.paragraphs(approval_notice.fill(text)),
+            "history": approval_notice.history(),
+            "max_length": approval_notice.MAX_LENGTH,
+            "default_text": approval_notice.DEFAULT_TEXT,
+        },
     )
 
 
@@ -714,6 +971,11 @@ def project_types(request):
                 citation=request.POST.get("citation", ""),
                 active=request.POST.get("active") == "on",
                 sort_order=request.POST.get("sort_order") or 100,
+                permit_rule=request.POST.get("permit_rule", ""),
+                permit_threshold=request.POST.get("permit_threshold", ""),
+                permit_unit=request.POST.get("permit_unit", ""),
+                permit_note=request.POST.get("permit_note", ""),
+                permit_citation=request.POST.get("permit_citation", ""),
                 project_type=existing,
                 actor=request.user,
                 request=request,
@@ -726,4 +988,14 @@ def project_types(request):
         else:
             messages.success(request, "Project type saved.")
         return redirect("arc_project_types")
-    return render(request, "arc/project_types.html", {"types": ArcProjectType.objects.all()})
+    types = ArcProjectType.objects.all()
+    return render(
+        request,
+        "arc/project_types.html",
+        {
+            "types": types,
+            "permit_rules": permits.RULE_CHOICES,
+            "permit_units": permits.UNIT_CHOICES,
+            "permits_unset": sum(1 for t in types if t.active and not t.permit_rule),
+        },
+    )

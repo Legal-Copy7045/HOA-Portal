@@ -360,6 +360,32 @@ REGISTRY: dict[str, RuleSpec] = {
             minimum=1,
             maximum=90,
         ),
+        # D-ARC-ACK (owner 2026-12-04): reminders to acknowledge an approval.
+        RuleSpec(
+            "arc.approval_reminder_days",
+            "Remind owners to acknowledge an ARC approval every (days)",
+            DAYS,
+            "3",
+            "Architectural review",
+            "Until an owner of the home acknowledges the approval wording, the decision letter "
+            "is emailed again this often, with the link to the request. Reminders stop when "
+            "an owner acknowledges, when the request is withdrawn or closed, or when the home "
+            "is sold.",
+            minimum=1,
+            maximum=30,
+        ),
+        RuleSpec(
+            "arc.approval_unacknowledged_days",
+            "Tell the board when an ARC approval is still not acknowledged after (days)",
+            DAYS,
+            "30",
+            "Architectural review",
+            'The board then sees "Approval not acknowledged" on My items, with Stop '
+            "reminders. Reminders go on until someone stops them. A home whose owners have no "
+            "email is shown at once.",
+            minimum=1,
+            maximum=365,
+        ),
         # 0.48.0: reminders, and what happens at the deadline.
         RuleSpec(
             "arc.signoff_first_reminder_days",
@@ -2272,6 +2298,8 @@ OPERATIONAL_KEYS: frozenset[str] = frozenset(
         "contract.missing_invoice_grace_days",
         # Architectural review: how neighbors are reminded and read.
         "arc.signoff_auto_confirm",
+        "arc.approval_reminder_days",
+        "arc.approval_unacknowledged_days",
         "arc.signoff_first_reminder_days",
         "arc.signoff_last_reminder_days",
         # Voting: what the ballot page shows while open.

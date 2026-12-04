@@ -65,6 +65,16 @@ urlpatterns = [
     ),
     path("committees/mail/<int:pk>/", socv.committee_conversation, name="committee_conversation"),
     path("committees/<int:pk>/events/new/", socv.social_event_new, name="social_event_new"),
+    path(
+        "committees/<int:pk>/committee-events/new/",
+        socv.committee_event_new,
+        name="committee_event_new",
+    ),
+    path(
+        "committee-events/<int:pk>/edit/",
+        socv.committee_event_edit,
+        name="committee_event_edit",
+    ),
     path("committees/events/<int:pk>/edit/", socv.social_event_edit, name="social_event_edit"),
     path(
         "committees/events/<int:pk>/cancel/", socv.social_event_cancel, name="social_event_cancel"

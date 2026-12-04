@@ -368,6 +368,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "comms.VolunteerSignup": {},
     # Bring lists (0.72.0): what someone brings and their note are their words.
     "comms.BringItem": {"item": TEXT, "note": TEXT},
+    # Items the committee wants brought (0.73.0): its own words.
+    "comms.BringWant": {"item": TEXT},
     "comms.PaperMailSettings": {"window": K, "mailer_id": K, "barcode_id": K, "service_type": K},
     "comms.Mailing": {
         "kind": K,
@@ -702,6 +704,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "description": TEXT,
         "project_type": K,
         "project_types": K,
+        "project_sizes": K,
         "location": TEXT,
         "locations": K,
         "location_detail": TEXT,
@@ -714,6 +717,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "description": TEXT,
         "project_type": K,
         "project_types": K,
+        "project_sizes": K,
         "location": TEXT,
         "locations": K,
         "location_detail": TEXT,
@@ -736,7 +740,15 @@ FIELDS: dict[str, dict[str, str]] = {
         "citation": K,
         "at_board_meeting": TEXT,
     },
-    "arc.ArcProjectType": {"name": K, "guidance": K, "citation": K},
+    "arc.ArcProjectType": {
+        "name": K,
+        "guidance": K,
+        "citation": K,
+        "permit_rule": K,
+        "permit_unit": K,
+        "permit_note": K,
+        "permit_citation": K,
+    },
     "arc.LotNeighbor": {"side": K},
     "arc.SignoffRequest": {
         "name": NAME,
@@ -757,6 +769,11 @@ FIELDS: dict[str, dict[str, str]] = {
     "arc.ArcPaperScan": {"attachment_ids": K, "found_in": K},
     "arc.ArcPaperCheck": {"outcome": K, "note": TEXT, "responses": K, "objection_marked": K},
     "arc.SignoffProposal": {"signer_name": NAME, "position": K, "state": K},
+    # D-ARC-ACK: the board's approval wording and the copy each approval kept
+    # (the association's words, no personal data); reminders' channel.
+    "arc.ApprovalNoticeVersion": {"text": K, "citation": K},
+    "arc.DecisionNotice": {"text": K},
+    "arc.ApprovalReminder": {"channel": K},
     # --- compliance ----------------------------------------------------------------------
     "compliance.Violation": {"category": K, "description": TEXT, "state": K},
     "compliance.OwnerResponse": {"text": TEXT},

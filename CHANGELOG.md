@@ -28,6 +28,27 @@ Pay from a saved bank, the HOA's processing costs with a Cheapest badge, and Hos
 ### For the sysadmin
 - Action needed (before saved banks are used): the Stripe restricted key needs Mandates: Read for saved banks. Customers, PaymentMethods and PaymentIntents need Write, as for automatic payments.
 
+## 0.75.0 — 2026-12-04
+
+Committee events with a sign-up sheet, type chips on the calendar, and a clearer ARC process: township permit rules, the approval wording owners acknowledge, and reminders.
+
+### Added
+- Committee events: a committee has one way to add an event, with the full event form (title, times, place, join link, description, who sees it, RSVPs and items to bring). Committee members can change every detail of their committee's events until they start.
+- Sign-up sheet: committee members list what an event needs and how many (for example "Chairs x10"); owners sign up for an item and a quantity from the event page, never more than is wanted, and can change or remove only their own line. A committee member can add a sign-up for an owner.
+- Calendar type chips: every calendar row and event page shows what kind of event it is (Social, Board meeting, Annual meeting, Special meeting, Executive session, Committee meeting, a committee's name, Community), always in words as well as color.
+- ARC application form: the kinds of project and where on the property are shown as tiles that are easy to tap on a phone.
+- Township permit rules: on ARC request types the board sets, for each kind of project, whether a township permit is never needed, always needed, or needed above a size.
+- A township permit the board requires is needed for full approval: owners read this in plain words on the form and on their request, and can upload their permits at any stage, kept apart from plans and photos. Until the permit is on file the committee can approve only pending the permit; a request that runs out of review time is approved pending the permit, never fully.
+- The size of the project, where a rule depends on it, is shown to reviewers, in the export and on the decision letter. Owners can give or correct it until the committee decides; reviewers see every change.
+- Every ARC approval carries "About this approval", wording the board sets on ARC approval wording; each approval keeps the wording it was sent with.
+- The approval email now has the decision letter attached as a PDF, for owners who chose email for official notices. Owners who chose paper get the letter by mail instead.
+- Owners acknowledge the approval on the request page ("I have read and understand this"). One owner's acknowledgment covers the home, and it also covers the full approval after a permit when the wording is the same. It does not hold anything up.
+- Reminders: owners who have not acknowledged are reminded by email every 3 days, then weekly after 30 days. Reminders pause during an appeal and stop on acknowledgment, withdrawal, completion or sale.
+- After 30 days without an acknowledgment, or at once when nobody at the home gets email, the board sees it on My items and can stop the reminders.
+
+### Changed
+- ARC request pages: acknowledging the approval and uploading or checking a permit sit at the top with the next step when they are yours to do; otherwise they are with the details beside the conversation.
+- Checks: the page crawl that runs before each release may take up to 30 minutes (it had grown past 15).
 ## 0.74.0 — 2026-12-04
 
 A faster Inbox: one-click filing, board filing rules, saved replies, who is handling what, conversations, snooze and reminders, age colors and a daily Inbox email.
