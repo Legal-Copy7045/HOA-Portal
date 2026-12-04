@@ -70,6 +70,11 @@ urlpatterns = [
     # The print-and-mail service (D155): optional feature print_mail_service.
     path("paper-mail/<int:pk>/send/", papermail_views.paper_mail_send, name="paper_mail_send"),
     path(
+        "paper-mail/<int:pk>/send/status/",
+        papermail_views.paper_mail_send_status,
+        name="paper_mail_send_status",
+    ),
+    path(
         "paper-mail/<int:pk>/service-checked/",
         papermail_views.paper_mail_service_checked,
         name="paper_mail_service_checked",

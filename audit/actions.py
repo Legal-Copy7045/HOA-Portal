@@ -1009,6 +1009,24 @@ _SPECS = [
         "skipped",  # letter indexes the service did not take (0.68.1)
     ),
     _spec("mailing.service_checked", "Returned service letter: address checked", "piece_id"),
+    # Owner 2026-12-04: Send queued for the background worker, and a send that
+    # stopped (letters already accepted canceled); counts and ids only.
+    _spec(
+        "mailing.service_queued",
+        "Paper mailing queued to send through the print-and-mail service",
+        "provider",
+        "letters",
+        "pieces",
+        "send_id",
+    ),
+    _spec(
+        "mailing.service_send_failed",
+        "Print-and-mail send stopped",
+        "provider",
+        "send_id",
+        "accepted",
+        "cancelled",
+    ),
     # Owner 2026-11-30: DocuPost's letters settled with its actual costs.
     _spec(
         "mailing.service_settled",

@@ -483,7 +483,12 @@ def address_window() -> dict:
 
 
 def send_if_service_ready(
-    mailing_id: int, *, actor, request=None, receipt: bool | None = None
+    mailing_id: int,
+    *,
+    actor,
+    request=None,
+    receipt: bool | None = None,
+    background: bool = False,
 ) -> tuple[str, dict]:
     """(outcome, {"provider", "name", "problem"}) for a prepared Paper mail
     mailing (owner 2026-12-02): sent at once through the chosen print-and-mail
@@ -498,7 +503,10 @@ def send_if_service_ready(
     ``skipped`` counts letters the service could not take (the rest went). Never
     raises: the caller's own record stands whatever the service does.
     ``receipt``: a certified copy with a return receipt (default: what the
-    mailing was prepared with, ``papermail.receipt_wanted``)."""
+    mailing was prepared with, ``papermail.receipt_wanted``). ``background``
+    (owner 2026-12-04, Send by mail): the refusals come now, the letters go
+    from the background worker (``comms.service_send``) and the outcome is
+    "service_sending" with ``send_id``; the mailing's page follows it."""
     import logging
 
     from comms import papermail, print_mail
@@ -519,6 +527,19 @@ def send_if_service_ready(
         quoted = None
         if which == print_mail.DOCUPOST:
             quoted = print_mail.quote(mailing).total_cents
+        if background:
+            from comms import service_send
+
+            send, _created = service_send.queue(
+                mailing,
+                actor=actor,
+                category=print_mail.default_category(),
+                receipt=papermail.receipt_wanted(mailing) if receipt is None else bool(receipt),
+                quoted_cents=quoted,
+                request=request,
+            )
+            info["send_id"] = send.pk
+            return "service_sending", info
         result = print_mail.send(
             mailing,
             actor=actor,

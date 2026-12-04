@@ -153,3 +153,32 @@ def send_arc_decision_email(decision_id: int) -> int:
     from arc.notify import send_decision_email
 
     return send_decision_email(decision_id)
+
+
+# Send pressed on a mailing (owner 2026-12-04): the letters go from here, one
+# by one, while the page follows. Tried again when the service could not be
+# reached (about 25 s, 2 min, 10 min and 52 min later); each try carries on
+# from the letters the service already accepted (comms/service_send.py).
+def _send_retry() -> RetryStrategy:
+    from comms.service_send import MAX_ATTEMPTS, SendInterrupted
+
+    return RetryStrategy(
+        max_attempts=MAX_ATTEMPTS, exponential_wait=5, retry_exceptions={SendInterrupted}
+    )
+
+
+@app.task(queue="email", retry=_send_retry(), pass_context=True)
+def send_print_mail(context, send_id: int) -> dict:
+    """Send one pressed Send's letters through the print-and-mail service."""
+    from comms import service_send
+
+    return service_send.run(send_id, attempt=context.job.attempts)
+
+
+@app.periodic(cron="*/5 * * * *")  # every 5 minutes: a send a stopped worker left
+@app.task(queue="maintenance", queueing_lock="resume_print_mail_sends")
+def resume_print_mail_sends(timestamp: int) -> int:
+    """Queue again the print-and-mail sends a stopped worker left unfinished."""
+    from comms import service_send
+
+    return service_send.resume_stalled()

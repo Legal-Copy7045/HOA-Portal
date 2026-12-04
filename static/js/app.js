@@ -793,3 +793,38 @@ portalButtonConfirm();
     });
   });
 })();
+
+// <div data-poll="/url/"> follows a background job (owner 2026-12-04: a
+// print-and-mail send): every 2 seconds the element is replaced by the URL's
+// answer; when the answer no longer polls (the job ended) the page reloads
+// once so everything on it shows the result. Without script the page has a
+// <noscript> refresh instead.
+(function () {
+  "use strict";
+  function follow(el, misses) {
+    misses = misses || 0;
+    var url = el.getAttribute("data-poll");
+    if (!url || url.charAt(0) !== "/") return;
+    window.setTimeout(function () {
+      fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
+        .then(function (r) {
+          if (!r.ok) return null; // signed out or gone: stop following
+          return r.text();
+        })
+        .then(function (html) {
+          if (html === null) return;
+          var box = document.createElement("div");
+          box.innerHTML = html.trim();
+          var next = box.firstElementChild;
+          if (!next) return;
+          el.replaceWith(next);
+          if (next.hasAttribute("data-poll")) follow(next);
+          else window.location.reload();
+        })
+        .catch(function () {
+          if (misses < 30) follow(el, misses + 1); // a dropped connection: try again
+        });
+    }, 2000);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-poll]"), follow);
+})();

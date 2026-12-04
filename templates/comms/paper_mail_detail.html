@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% load portal %}
 {% block title %}{{ m.subject }} · {{ SHORT_NAME }}{% endblock %}
+{% block extra_head %}{% if service.send.pending %}<noscript><meta http-equiv="refresh" content="5"></noscript>{% endif %}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'paper_mail' %}">Paper mail</a> / {{ m.created_at|short_date }}</div>
   <div class="page-head"><div><h1>{{ m.subject }}</h1>
@@ -41,7 +42,9 @@
       {% if service.test_mode %}<p class="badge tone-warning" data-testid="print-mail-test-mode">Test mode (DocuPost's Sandbox Mode): nothing is mailed.</p>{% elif service.test_mode is None and not service.sent %}<p class="small muted" data-testid="print-mail-sandbox-unknown">DocuPost's Sandbox Mode is switched in DocuPost (Account Settings, API); the portal sees it once DocuPost accepts a letter.</p>{% endif %}
       {% if service.balance %}<p class="small" data-testid="docupost-balance">{% if service.balance.low %}<span class="badge tone-warning">Low balance</span> {% endif %}DocuPost balance {% if service.balance.cents is None %}not reported{% else %}{{ service.balance.cents|cents }}{% endif %}{% if service.balance.at %} (read {{ service.balance.at|date:"M j, g:i A" }}){% endif %}{% if service.balance.low %}: below {{ service.balance.threshold_cents|cents }}, add funds in DocuPost{% endif %}.</p>{% endif %}
     {% elif service.test_mode %}<p class="badge tone-warning" data-testid="print-mail-test-mode">Test mode{% if service.provider == "click2mail" %} (Click2Mail's staging site){% endif %}: nothing is mailed.</p>{% endif %}
-    {% if service.sent %}
+    {% if service.send %}{% include "comms/_service_send.html" with send=service.send %}{% endif %}
+    {% if service.send.pending %}
+    {% elif service.sent %}
       {% if service.sent.provider == "docupost" %}
       <p data-testid="docupost-sent">Sent to DocuPost on {{ service.sent.sent_at|date:"M j, Y" }}: {{ service.sent.pieces_count }} piece{{ service.sent.pieces_count|pluralize }}, quoted {{ service.sent.estimated_cents|cents }}.
         {% if service.settlement %}{% if service.settlement.live_pieces %}DocuPost mailed {{ service.settlement.live_pieces }} and charged {{ service.settlement.actual_cents|cents }}{% if service.settlement.invoice_id %}, entered as <a href="{% url 'invoice_detail' service.settlement.invoice_id %}">DocuPost's invoice</a>{% endif %}.{% endif %}{% if service.settlement.sandbox_pieces %} {{ service.settlement.sandbox_pieces }} went in Sandbox Mode (not mailed).{% endif %}{% if service.settlement.failed_pieces %} {{ service.settlement.failed_pieces }} not sent (see below).{% endif %}{% if service.settlement.charged_cents %} {{ service.settlement.charged_cents|cents }} mailing cost charged to the owner's account.{% elif service.settlement.charge_problem %} {{ service.settlement.charge_problem }}{% endif %}
@@ -75,7 +78,7 @@
         <div class="field"><label><input type="checkbox" name="double_sided" value="1"{% if service.double_sided %} checked{% endif %}> Print on both sides</label></div>
         <div class="form-actions"><button type="submit" class="secondary">Get DocuPost's price</button></div></form>
       {% else %}
-      <form method="post" action="{% url 'paper_mail_send' m.pk %}" class="form-grid" data-confirm="{% if service.docupost %}Send {{ service.plan.pieces|length }} piece{{ service.plan.pieces|length|pluralize }} to DocuPost for {{ service.quote.total_cents|cents }}{% if service.quote.estimated_delivery %} (expected {{ service.quote.estimated_delivery }}){% endif %}? It is taken from the DocuPost balance.{% else %}Send {{ service.plan.pieces|length }} piece{{ service.plan.pieces|length|pluralize }} to {{ service.name }}{% if not service.test_mode %} to be printed and mailed, about {{ service.plan.total_cents|cents }}{% endif %}? This cannot be undone once printing starts.{% endif %}">{% csrf_token %}
+      <form method="post" action="{% url 'paper_mail_send' m.pk %}" class="form-grid" data-busy="Sending…" data-confirm="{% if service.docupost %}Send {{ service.plan.pieces|length }} piece{{ service.plan.pieces|length|pluralize }} to DocuPost for {{ service.quote.total_cents|cents }}{% if service.quote.estimated_delivery %} (expected {{ service.quote.estimated_delivery }}){% endif %}? It is taken from the DocuPost balance.{% else %}Send {{ service.plan.pieces|length }} piece{{ service.plan.pieces|length|pluralize }} to {{ service.name }}{% if not service.test_mode %} to be printed and mailed, about {{ service.plan.total_cents|cents }}{% endif %}? This cannot be undone once printing starts.{% endif %}">{% csrf_token %}
         <div class="field"><label for="pm-category">Expense line for {{ service.name }}'s invoice</label><select id="pm-category" name="category"><option value="">Choose…</option>{% for c in service.categories %}<option value="{{ c.pk }}"{% if c.pk == service.default_category.pk %} selected{% endif %}>{{ c.code }} {{ c.name }}</option>{% endfor %}</select></div>
         {% if service.docupost %}
         <input type="hidden" name="quoted_cents" value="{{ service.quote.total_cents }}">{% if service.receipt %}<input type="hidden" name="receipt" value="1">{% endif %}{% if service.double_sided %}<input type="hidden" name="double_sided" value="1">{% endif %}

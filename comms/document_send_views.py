@@ -9,6 +9,7 @@ from __future__ import annotations
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from comms import document_send as sending
@@ -27,9 +28,13 @@ def document_send(request, kind, key):
             mail_class=request.POST.get("mail_class") or sending.FIRST_CLASS,
             actor=request.user,
             request=request,
+            background=True,  # owner 2026-12-04: the mailing's page follows the send
         )
     except sending.SendError as exc:
         messages.error(request, str(exc))
         return redirect(doc.page_url)
     messages.success(request, sending.result_message(result))
+    if result.get("post") == "service_sending" and result.get("mailing_id"):
+        # Follow the send on the mailing's page (owner 2026-12-04).
+        return redirect(reverse("paper_mail_detail", args=[result["mailing_id"]]) + "#service")
     return redirect(doc.page_url)

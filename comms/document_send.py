@@ -264,7 +264,9 @@ def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
     return sent, failed
 
 
-def _mail(doc: Document, mail_class: str, *, actor, request) -> tuple[object, str, dict]:
+def _mail(
+    doc: Document, mail_class: str, *, actor, request, background: bool = False
+) -> tuple[object, str, dict]:
     from comms import papermail
     from comms import services as comms
 
@@ -290,8 +292,14 @@ def _mail(doc: Document, mail_class: str, *, actor, request) -> tuple[object, st
         )
     except papermail.PaperMailError as exc:
         raise SendError(str(exc)) from exc
+    # ``background``: through the worker (owner 2026-12-04, Send by mail):
+    # the mailing's page follows the send.
     outcome, service = comms.send_if_service_ready(
-        mailing.pk, actor=actor, request=request, receipt=mail_class == CERTIFIED_RECEIPT
+        mailing.pk,
+        actor=actor,
+        request=request,
+        receipt=mail_class == CERTIFIED_RECEIPT,
+        background=background,
     )
     return mailing, outcome, service
 
@@ -305,12 +313,15 @@ def send(
     actor,
     request=None,
     prepared: bool = False,
+    background: bool = False,
 ) -> dict:
     """Send the document now by ``channel``. The document is fetched through
     ``actor``'s scoped queryset (404 when out of scope); ``prepared``: the
     caller made it just now for this send (a printed invitation, after its
     own checks), so it is fetched by id. The page's permission, recusal and
-    own-matter rules apply either way."""
+    own-matter rules apply either way. ``background``: a letter goes through
+    the print-and-mail service from the background worker (the Send by mail
+    button, owner 2026-12-04); otherwise in this request."""
     from core import conflicts
 
     doc = load(kind, key, None if prepared else actor)
@@ -343,7 +354,9 @@ def send(
         require(actor, "mail.print")
         if mail_class not in doc.classes:
             raise SendError("Choose how to mail it.")
-        mailing, outcome, service = _mail(doc, mail_class, actor=actor, request=request)
+        mailing, outcome, service = _mail(
+            doc, mail_class, actor=actor, request=request, background=background
+        )
     else:
         raise SendError("Choose email or mail.")
     record_event(
@@ -396,6 +409,8 @@ def result_message(result: dict) -> str:
         tail = f"sent to {name} in test mode: nothing is mailed"
     elif post == "service_queued":
         tail = f"handed to {name}"
+    elif post == "service_sending":
+        tail = f"being sent through {name}: its progress shows on the mailing's page"
     elif post == "service_failed":
         tail = (
             f"could not go through {name} ({result['service'].get('problem', '')}): "

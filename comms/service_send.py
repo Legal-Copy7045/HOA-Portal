@@ -1,0 +1,569 @@
+"""Send through the print-and-mail service on the background worker (owner
+2026-12-04: "can't tell if it's doing something or not").
+
+Pressing Send makes ``print_mail.check_send``'s refusals at once (permission,
+own matter, the all-or-nothing rule for notices, ...), then records an
+append-only ``ServiceSend`` and queues ``comms.tasks.send_print_mail``. The
+page switches to a status panel that follows it ("Sending letter 12 of 44",
+then the result or the reason it stopped).
+
+Exactly once:
+* one unfinished send per mailing: a second press or a reload follows the
+  first (``queue`` under the mailing's lock);
+* the worker holds a session lock on the send while it works (released if the
+  worker dies), so two workers never send the same letters;
+* each letter is recorded as it goes (``ServiceSendStep``: started, then
+  accepted with its order id); a resumed send skips the accepted ones and asks
+  PostGrid and DocuPost again with the same idempotency key, so a letter
+  caught in between is answered with its first order, never a second letter.
+  Click2Mail keeps no idempotency key: a letter caught in between stops the
+  send, the others are canceled and the page says where to look;
+* the service unreachable (PostGrid, DocuPost): the worker pauses and tries
+  again later (``SEND_RETRY``); after ``RETRY_HOURS`` the letters already
+  accepted are canceled and the send stops;
+* a worker that stopped mid-batch: ``resume_stalled`` (every 5 minutes) queues
+  the send again.
+
+``print_mail.send`` makes every check again in the worker and records the
+service mailing, the closing record, the invoice and the audit exactly as when
+it ran in the web request (0.68.1 rules unchanged).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime
+import hashlib
+import logging
+import secrets
+
+from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, connection, transaction
+from django.db.models import Exists, OuterRef, Subquery
+from django.utils import timezone
+
+from audit.services import record_event
+from comms import print_mail
+from comms.models import Mailing, ProviderPiece, ServiceSend
+from comms.models import ServiceSendStep as Step
+from core import locks
+from core.scoping import system_access
+
+logger = logging.getLogger(__name__)
+
+MAX_ATTEMPTS = 5  # comms.tasks.SEND_RETRY: about 25 s, 2 min, 10 min, 52 min apart
+RETRY_HOURS = 3  # a send still not through after this long stops (accepted letters canceled)
+STALLED_MINUTES = 10  # a send with nothing new for this long is queued again
+SHOWN_HOURS = 24  # how long the page shows a finished or failed send's panel
+
+
+class SendInterrupted(Exception):
+    """The service could not be reached: the worker tries again later."""
+
+
+# --- Reading ------------------------------------------------------------------------------
+
+
+def _steps(send: ServiceSend) -> list[Step]:
+    with system_access("service send steps"):
+        return list(Step.objects.filter(send=send))
+
+
+def end_step(send: ServiceSend) -> Step | None:
+    with system_access("service send end"):
+        return Step.objects.filter(send=send, kind__in=Step.ENDS).first()
+
+
+def latest(mailing: Mailing) -> ServiceSend | None:
+    with system_access("service send"):
+        return ServiceSend.objects.filter(mailing=mailing).first()
+
+
+def pending(mailing: Mailing) -> ServiceSend | None:
+    """The mailing's send that has not finished, if any."""
+    with system_access("service send"):
+        ended = Step.objects.filter(send=OuterRef("pk"), kind__in=Step.ENDS)
+        return (
+            ServiceSend.objects.filter(mailing=mailing)
+            .exclude(Exists(ended))
+            .order_by("id")
+            .first()
+        )
+
+
+# --- Pressing Send ------------------------------------------------------------------------
+
+
+def queue(
+    mailing: Mailing,
+    *,
+    actor,
+    category=None,
+    receipt: bool = True,
+    double_sided: bool = False,
+    quoted_cents: int | None = None,
+    request=None,
+) -> tuple[ServiceSend, bool]:
+    """(the send, whether this press made it). Refuses at once what
+    ``print_mail.send`` would refuse before contacting the service; a mailing
+    already being sent returns that send (``False``): never a second one."""
+    the_plan = print_mail.check_send(
+        mailing,
+        actor=actor,
+        category=category,
+        receipt=receipt,
+        quoted_cents=quoted_cents,
+        request=request,
+    )
+    with transaction.atomic():
+        locks.lock(Mailing, mailing.pk)
+        already = pending(mailing)
+        if already is not None:
+            return already, False
+        if print_mail.provider_mailing(mailing) is not None:
+            raise print_mail.PrintMailError("This mailing was already sent through the service.")
+        send = ServiceSend.objects.create(
+            mailing=mailing,
+            provider=print_mail.provider(),
+            token=secrets.token_hex(16),
+            category=category,
+            receipt=receipt,
+            double_sided=double_sided,
+            quoted_cents=quoted_cents,
+            letters_total=len({p.group for p in the_plan.pieces}),
+            pieces_total=len(the_plan.pieces),
+            requested_by=actor,
+        )
+        record_event(
+            "mailing.service_queued",
+            actor=actor,
+            request=request,
+            target=mailing,
+            metadata={
+                "provider": send.provider,
+                "letters": send.letters_total,
+                "pieces": send.pieces_total,
+                "send_id": send.pk,
+            },
+        )
+        transaction.on_commit(lambda: defer(send.pk))
+    return send, True
+
+
+def defer(send_id: int) -> None:
+    """Queue the worker's job for a send (one waiting job per send)."""
+    from procrastinate.exceptions import AlreadyEnqueued
+
+    from comms.tasks import send_print_mail
+
+    with contextlib.suppress(AlreadyEnqueued):  # one is already waiting
+        send_print_mail.configure(queueing_lock=f"print-mail-send-{send_id}").defer(send_id=send_id)
+
+
+# --- The worker ---------------------------------------------------------------------------
+
+
+def _key(token: str, group: int, copy: str) -> str:
+    return hashlib.sha256(f"{token}:{group}:{copy}".encode()).hexdigest()[:40]
+
+
+def _add(**fields) -> Step | None:
+    try:
+        with transaction.atomic():
+            return Step.objects.create(**fields)
+    except IntegrityError:  # already recorded (a resumed send)
+        return None
+
+
+class Progress:
+    """What ``print_mail``'s send loops call for each letter in the worker."""
+
+    def __init__(self, send: ServiceSend, *, final: bool):
+        self.send = send
+        self.final = final
+        # How many accepted letters the send loop canceled itself (None: it did not).
+        self.cancelled: int | None = None
+        steps = _steps(send)
+        self._accepted = {(s.group, s.copy): s for s in steps if s.kind == Step.ACCEPTED}
+        self._started = {(s.group, s.copy) for s in steps if s.kind == Step.STARTED}
+
+    def key(self, piece) -> str:
+        return _key(self.send.token, piece.group, piece.copy)
+
+    def prior(self, piece):
+        """(piece, key, order id) when the service already accepted this piece
+        in an earlier attempt; None to send it now."""
+        row = self._accepted.get((piece.group, piece.copy))
+        if row is not None:
+            if row.pages:
+                piece.pages = row.pages
+            piece.cost_cents = row.cost_cents
+            return piece, row.idempotency_key, row.order_id
+        caught = (piece.group, piece.copy) in self._started
+        if caught and self.send.provider == print_mail.CLICK2MAIL:
+            raise print_mail.PrintMailError(
+                f"The send stopped while letter {piece.group + 1} was being handed to Click2Mail, "
+                "which keeps no record that would stop a second copy. Look for reference "
+                f"portal-{self.key(piece)[:20]} in Click2Mail's job list and cancel it there if "
+                "it is listed; then send again."
+            )
+        return None
+
+    def starting(self, piece) -> None:
+        if (piece.group, piece.copy) in self._started:
+            return
+        _add(send=self.send, kind=Step.STARTED, group=piece.group, copy=piece.copy)
+        self._started.add((piece.group, piece.copy))
+
+    def accepted(self, piece, key: str, order_id: str) -> None:
+        row = _add(
+            send=self.send,
+            kind=Step.ACCEPTED,
+            group=piece.group,
+            copy=piece.copy,
+            idempotency_key=key,
+            order_id=order_id,
+            pages=piece.pages or 0,
+            cost_cents=piece.cost_cents or 0,
+        )
+        if row is not None:
+            self._accepted[(piece.group, piece.copy)] = row
+
+    def interrupted(self, exc, *, retry_ok: bool) -> None:
+        """A network or server error after the one quick retry: pause and try
+        again later (raises), unless this is the last try."""
+        if not retry_ok or self.final or not getattr(exc, "transient", False):
+            return
+        name = print_mail.provider_name(self.send.provider)
+        _add(
+            send=self.send,
+            kind=Step.PAUSED,
+            message=(
+                f"{name} could not be reached ({exc.words}). The letters already accepted stay "
+                "with it; the portal tries again in a few minutes."
+            ),
+        )
+        raise SendInterrupted(exc.words)
+
+
+def _try_lock(send_id: int) -> bool:
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT pg_try_advisory_lock(%s, %s)",
+            [locks.table_key(ServiceSend), locks.row_key(send_id)],
+        )
+        return bool(cur.fetchone()[0])
+
+
+def _unlock(send_id: int) -> None:
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT pg_advisory_unlock(%s, %s)",
+            [locks.table_key(ServiceSend), locks.row_key(send_id)],
+        )
+
+
+def _recorded(send: ServiceSend):
+    """The service mailing this send recorded (a worker that stopped after
+    recording but before its finishing step), or None."""
+    row = print_mail.provider_mailing(send.mailing)
+    if row is None:
+        return None
+    keys = [s.idempotency_key for s in _steps(send) if s.kind == Step.ACCEPTED]
+    with system_access("service pieces"):
+        mine = ProviderPiece.objects.filter(provider_mailing=row, idempotency_key__in=keys)
+        return row if mine.exists() else None
+
+
+def _cancel_accepted(send: ServiceSend) -> tuple[int, int]:
+    """Cancel every letter the service accepted for this send: (canceled, accepted)."""
+    ids = [s.order_id for s in _steps(send) if s.kind == Step.ACCEPTED and s.order_id]
+    if not ids:
+        return 0, 0
+    cancel = {
+        print_mail.DOCUPOST: print_mail._docupost_cancel_all,
+        print_mail.CLICK2MAIL: print_mail._click2mail_cancel_all,
+    }.get(send.provider, print_mail._cancel_all)
+    return cancel(ids), len(ids)
+
+
+def _fail(send: ServiceSend, message: str, job: Progress | None) -> dict:
+    accepted = sum(1 for s in _steps(send) if s.kind == Step.ACCEPTED)
+    if job is not None and job.cancelled is not None:
+        cancelled = job.cancelled  # the send loop canceled them and said so
+    elif _recorded(send) is None:
+        cancelled, accepted = _cancel_accepted(send)
+        if accepted:
+            name = print_mail.provider_name(send.provider)
+            message += (
+                f" {cancelled} of {accepted} letter(s) {name} had accepted were canceled"
+                + ("" if cancelled == accepted else f"; cancel the rest on {name}'s dashboard")
+                + ". Nothing was recorded."
+            )
+    else:
+        cancelled = 0
+    if _add(send=send, kind=Step.FAILED, message=message[:2000]) is not None:
+        record_event(
+            "mailing.service_send_failed",
+            actor=send.requested_by,
+            target=send.mailing,
+            metadata={
+                "provider": send.provider,
+                "send_id": send.pk,
+                "accepted": accepted,
+                "cancelled": cancelled,
+            },
+        )
+    return {"state": Step.FAILED}
+
+
+def _finish(send: ServiceSend, result: dict) -> dict:
+    _add(send=send, kind=Step.FINISHED, result=result)
+    return {"state": Step.FINISHED, **result}
+
+
+def _result_from(row) -> dict:
+    return {
+        "provider": row.provider,
+        "live": None if row.provider == print_mail.DOCUPOST else row.live,
+        "pieces": row.pieces_count,
+        "estimated_cents": row.estimated_cents,
+        "invoice": bool(row.invoice_id),
+        "charged_cents": 0,
+        "charge_problem": "",
+        "charge_on_accept": row.charge_on_accept,
+        "estimated_delivery": "",
+        "skipped": len(print_mail.skipped_letters(row.mailing)),
+    }
+
+
+def run(send_id: int, *, attempt: int = 0) -> dict:
+    """Send the letters of one pressed Send (the worker's job). Safe to run
+    again at any point: it carries on from the letters already accepted."""
+    with system_access("service send"):
+        send = ServiceSend.objects.select_related("mailing", "requested_by", "category").get(
+            pk=send_id
+        )
+    if not _try_lock(send.pk):
+        return {"state": "busy"}  # another worker has it
+    try:
+        if end_step(send) is not None:
+            return {"state": "done"}
+        row = _recorded(send)
+        if row is not None:
+            return _finish(send, _result_from(row))
+        if print_mail.provider() != send.provider:
+            return _fail(
+                send,
+                "The board chose another print-and-mail service after Send was pressed: look "
+                "at the mailing again and send.",
+                None,
+            )
+        age = timezone.now() - send.requested_at
+        final = attempt >= MAX_ATTEMPTS - 1 or age > datetime.timedelta(hours=RETRY_HOURS)
+        job = Progress(send, final=final)
+        try:
+            result = print_mail.send(
+                send.mailing,
+                actor=send.requested_by,
+                category=send.category,
+                receipt=send.receipt,
+                double_sided=send.double_sided,
+                quoted_cents=send.quoted_cents,
+                job=job,
+            )
+        except SendInterrupted:
+            raise
+        except print_mail.PrintMailError as exc:
+            return _fail(send, str(exc), job)
+        except PermissionDenied:
+            return _fail(
+                send,
+                "The person who pressed Send can no longer send paper mail.",
+                job,
+            )
+        except Exception as exc:
+            logger.warning("comms.service_send_error", extra={"exc_type": type(exc).__name__})
+            row = _recorded(send)
+            if row is not None:  # the letters are recorded; a later step failed
+                return _finish(send, _result_from(row))
+            return _fail(send, "The send stopped on an unexpected error.", job)
+        return _finish(
+            send,
+            {
+                "provider": result.provider,
+                "live": result.live,
+                "pieces": result.pieces,
+                "estimated_cents": result.estimated_cents,
+                "invoice": result.invoice is not None,
+                "charged_cents": result.charged_cents,
+                "charge_problem": result.charge_problem,
+                "charge_on_accept": bool(result.provider_mailing.charge_on_accept),
+                "estimated_delivery": result.estimated_delivery,
+                "skipped": len(result.skipped),
+            },
+        )
+    finally:
+        _unlock(send.pk)
+
+
+def resume_stalled() -> int:
+    """Queue again the sends a stopped worker left unfinished (nothing new for
+    ``STALLED_MINUTES``). The send's lock keeps a live worker's send to itself."""
+    cutoff = timezone.now() - datetime.timedelta(minutes=STALLED_MINUTES)
+    with system_access("stalled service sends"):
+        ended = Step.objects.filter(send=OuterRef("pk"), kind__in=Step.ENDS)
+        rows = list(
+            ServiceSend.objects.exclude(Exists(ended))
+            .annotate(
+                last=Subquery(
+                    Step.objects.filter(send=OuterRef("pk"))
+                    .order_by("-recorded_at")
+                    .values("recorded_at")[:1]
+                )
+            )
+            .values_list("pk", "requested_at", "last")
+        )
+    queued = 0
+    for pk, requested_at, last in rows:
+        if max(requested_at, last or requested_at) < cutoff:
+            defer(pk)
+            queued += 1
+    return queued
+
+
+# --- The page -----------------------------------------------------------------------------
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def result_words(result: dict) -> list[tuple[str, str]]:
+    """What the page says about a finished send: (tone, text) lines, the
+    words the page used when sending ran in the request."""
+    from core.money import format_cents
+
+    which = result.get("provider", print_mail.POSTGRID)
+    name = print_mail.provider_name(which)
+    out: list[tuple[str, str]] = []
+    pieces, cents = result.get("pieces", 0), result.get("estimated_cents", 0)
+    if which == print_mail.DOCUPOST:
+        text = (
+            f"Queued {pieces} piece(s) at DocuPost for {format_cents(cents)}"
+            + (
+                f", expected {result['estimated_delivery']}"
+                if result.get("estimated_delivery")
+                else ""
+            )
+            + ". When DocuPost accepts them, the mailing is marked, the cost DocuPost charged is "
+            "entered as its invoice for approval"
+            + (
+                " and the notice's cost goes on the owner's account"
+                if result.get("charge_on_accept")
+                else ""
+            )
+            + "."
+        )
+        out.append(("success", text))
+    elif result.get("live"):
+        out.append(
+            (
+                "success",
+                f"Sent {pieces} piece(s) to {name} for printing and mailing; estimated cost "
+                f"{format_cents(cents)}, entered as {name}'s invoice for approval.",
+            )
+        )
+    elif which == print_mail.CLICK2MAIL:
+        out.append(
+            (
+                "success",
+                f"Test mode: Click2Mail's staging site accepted {pieces} piece(s) and will not "
+                "mail them. The mailing is closed as not sent.",
+            )
+        )
+    else:
+        out.append(
+            (
+                "success",
+                f"Test mode: {name} accepted {pieces} piece(s) and will not mail them. The "
+                "mailing is closed as not sent.",
+            )
+        )
+    if result.get("charged_cents"):
+        out.append(
+            (
+                "success",
+                f"{format_cents(result['charged_cents'])} mailing cost charged to the owner's "
+                "account.",
+            )
+        )
+    if result.get("charge_problem") and result.get("live"):
+        out.append(("warning", result["charge_problem"]))
+    skipped = result.get("skipped") or 0
+    if skipped:
+        out.append(
+            (
+                "warning",
+                f"{_plural(skipped, 'letter')} could not go through the service and "
+                f"{'were' if skipped != 1 else 'was'} not sent: print "
+                f"{'them' if skipped != 1 else 'it'} from this page (Letters not sent through "
+                "the service) and mail by hand, or fix the address and send that home's letter "
+                "on its own (not the whole mailing again).",
+            )
+        )
+    return out
+
+
+def status(send: ServiceSend) -> dict:
+    """Where a send is, for the status panel."""
+    steps = _steps(send)
+    end = next((s for s in steps if s.kind in Step.ENDS), None)
+    started = {s.group for s in steps if s.kind == Step.STARTED}
+    accepted = [s for s in steps if s.kind == Step.ACCEPTED]
+    last = steps[-1] if steps else None
+    name = print_mail.provider_name(send.provider)
+    total = send.letters_total
+    current = min(len(started), total) if total else len(started)
+    out = {
+        "send": send,
+        "name": name,
+        "letters_total": total,
+        "pieces_total": send.pieces_total,
+        "pieces_done": len(accepted),
+        "letters_done": len({s.group for s in accepted}),
+        "current": current,
+        "pending": end is None,
+        "state": "",
+        "words": "",
+        "lines": [],
+    }
+    if end is not None and end.kind == Step.FINISHED:
+        out.update(state="finished", lines=result_words(end.result))
+        out["words"] = "Sent." if end.result.get("live") is not False else "Done (test mode)."
+    elif end is not None:
+        out.update(state="failed", words=end.message or "The send stopped.")
+    elif last is not None and last.kind == Step.PAUSED:
+        out.update(state="waiting", words=last.message)
+    elif not started:
+        out.update(
+            state="queued",
+            words=f"Waiting for the background worker to start sending to {name}…",
+        )
+    else:
+        out.update(state="sending", words=f"Sending letter {current} of {total} to {name}…")
+    return out
+
+
+def panel(mailing: Mailing) -> dict | None:
+    """The status panel for the mailing's newest send: while it runs, and for
+    ``SHOWN_HOURS`` after it finished or failed."""
+    send = latest(mailing)
+    if send is None:
+        return None
+    out = status(send)
+    if not out["pending"]:
+        end = end_step(send)
+        if end and timezone.now() - end.recorded_at > datetime.timedelta(hours=SHOWN_HOURS):
+            return None
+    return out

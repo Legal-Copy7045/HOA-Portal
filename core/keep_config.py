@@ -194,7 +194,7 @@ _RESET = {
         VolunteerSignup Mailing MailingEvent MailPiece MailPieceScan MailPieceOutcome
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
         EmailDelivery EmailProviderState ProviderMailing ProviderPiece ProviderPieceEvent
-        ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp
+        ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
     """,
     "operations": """
         BoardTask Vendor WorkOrder Contract Invoice InvoiceApproval

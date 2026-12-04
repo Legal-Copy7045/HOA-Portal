@@ -755,6 +755,7 @@ PROTECTED = {
     "paper_mail_mark": ("POST", "mailing"),
     "paper_mail_piece_checked": ("POST", "mailing"),
     "paper_mail_send": ("POST", "mailing"),
+    "paper_mail_send_status": ("GET", "mailing"),
     "paper_mail_service_checked": ("POST", "mailing"),
     # Renewals and records retention (D72): board, manager and auditor pages
     # (disposal and holds board only); a document's date, access history and
