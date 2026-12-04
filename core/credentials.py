@@ -358,6 +358,44 @@ SERVICES: tuple[Service, ...] = (
         feature="bounce_tracking",
         endpoint=("BOUNCE_IMAP_HOST", "BOUNCE_IMAP_PORT", "BOUNCE_IMAP_USER"),
     ),
+    # The association inbox (0.70.0, docs/claude/inbox.md): the board's own
+    # mailbox, read every 2 minutes over IMAP over TLS (port 993 only). The
+    # email-key rule applies (D111): a second board member at High, a 24-hour
+    # notice any board member can refuse at Medium and Low, because a mailbox
+    # login carries owners' mail.
+    Service(
+        "inbox",
+        "Association inbox",
+        "The association's own mailbox: replies to portal emails land on their item and "
+        "everything else waits in the Inbox. Read over TLS on port 993; nothing is ever deleted "
+        "from it. The test signs in and sends one email to a fresh reply address and to each "
+        "topic address, and the Association inbox check shows whether they arrived.",
+        (
+            Field("INBOX_IMAP_HOST", "IMAP server", TEXT, "IMAP over TLS.", max_length=253),
+            Field("INBOX_IMAP_PORT", "Port", INT, "993 (IMAP over TLS) only."),
+            Field("INBOX_IMAP_USER", "User name", TEXT, max_length=200),
+            Field("INBOX_IMAP_PASSWORD", "Password or app password", SECRET, max_length=200),
+            Field("INBOX_IMAP_FOLDER", "Folder to read", TEXT, "Usually INBOX.", max_length=100),
+            Field(
+                "INBOX_REPLY_ADDRESS",
+                "Reply address",
+                TEXT,
+                "e.g. board@your-domain. Reply codes are added after a +.",
+                max_length=254,
+            ),
+            Field(
+                "INBOX_AUTHSERV_ID",
+                "Mail server's name in Authentication-Results",
+                TEXT,
+                "Optional. Blank: the IMAP server's domain.",
+                required=False,
+                max_length=253,
+            ),
+        ),
+        approval=True,
+        feature="inbox",
+        endpoint=("INBOX_IMAP_HOST", "INBOX_IMAP_PORT", "INBOX_IMAP_USER"),
+    ),
     Service(
         "ai",
         "Reading documents (Gemini)",
@@ -785,6 +823,7 @@ WORKER_ONLY = frozenset(
     {
         "USPS_IV_PASSWORD",  # the worker polls USPS (D87)
         "BOUNCE_IMAP_PASSWORD",  # the worker reads the bounce mailbox
+        "INBOX_IMAP_PASSWORD",  # the worker reads the association inbox
         "VAPID_PRIVATE_KEY",  # the worker sends push messages
         "BACKUP_S3_SECRET_ACCESS_KEY",  # off-site copies: worker and the server's agent
         "BACKUP_S3_READ_SECRET_ACCESS_KEY",  # the read-only key (D137)

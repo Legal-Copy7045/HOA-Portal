@@ -178,6 +178,14 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
         "Meetings, records and announcements",
         {
             "announcement.publish": "Publish announcements",
+            "inbox.view": "Read the association Inbox (ARC reviewers: the ARC tab only)",
+            "inbox.act": "Sort Inbox email: add to an item, make a new item, link, file",
+            "inbox.junk": "Block a sender and delete junk in Other email",
+            "inbox.purge": "Purge stored original emails older than a chosen age",
+            "inbox.purge_approve": "Approve another board member's purge of original emails",
+            "inbox.save_address_propose": "Propose saving an email address for a person",
+            "inbox.save_address_approve": "Approve saving an email address for a person",
+            "inbox.configure": "Keep the topic addresses, block list and inbox settings",
             "letter.manage": "Prepare the President's letter (facts, draft, signer)",
             "letter.approve": "Approve another board member's President's letter",
             "letter.sign": "Sign and publish the President's letter (the signer)",
@@ -323,6 +331,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "writeoff.recover": "Record money received for written-off charges",
             "writeoff.apply_credit": "Apply an owner's credit to written-off charges",
             "payments.manage": "Close online-payment problems, refunds and disputes",
+            "payments.difference_propose": "Propose closing an explained difference with Stripe",
+            "payments.difference_confirm": "Confirm closing an explained difference with Stripe",
             "letters.manage": "Set letter wording and the resale certificate facts",
         },
     ),
@@ -481,6 +491,8 @@ OWN_MATTER_ACTIONS = frozenset(
         "interest.reverse",
         "books.waive_late_fee",
         "payments.manage",
+        "payments.difference_propose",
+        "payments.difference_confirm",
         "payment_plan.prepare",
         "payment_plan.approve",
         "writeoff.propose",
@@ -522,6 +534,7 @@ PREVIOUS_STEP = {
     "books.reopen_approve": "not the board member who asked",
     "books.journal_approve": "not the person who entered it",
     "chargeback.approve": "not the board member who proposed it",
+    "payments.difference_confirm": "not the person who proposed closing it",
     "interfund.approve": "not the board member who proposed it",
     "system.approve_keys": "not the person who entered the change",
     "capital_project.approve": "not the person who entered it",
@@ -541,6 +554,8 @@ ALWAYS_SECOND = {
     "books.start_from_history": "a second board member confirms starting the books from history",
     "books.journal_approve": "a second board member approves an adjusting journal entry",
     "chargeback.approve": "a second board member approves a charge-back to a home's account",
+    "payments.difference_confirm": "a second board member confirms closing a difference with "
+    "Stripe (alone only in initial setup mode)",
     "interfund.approve": "a second board member approves a loan between funds",
     "login.remove_approve": "a second board member approves removing a login (alone only in "
     "initial setup mode)",
@@ -622,6 +637,8 @@ FRESH_MFA_ACTIONS = {
     "account_recovery.shorten_approve": "approving a shorter account recovery wait",
     "new_method.confirm": "confirming a passkey or app added from a phone-code session",
     "features.manage": "switching phone sign-in codes on or off",
+    "inbox.purge": "purging stored original emails older than a chosen age",
+    "inbox.purge_approve": "approving another board member's purge of original emails",
     "config.export": "exporting the community's configuration",
     "config.import": "importing a configuration into a new, empty portal",
     "board_permissions.change": "proposing or agreeing to a change of the board permissions "
@@ -633,6 +650,9 @@ FRESH_MFA_ACTIONS = {
     "login.lift": "lifting a suspension",
     "login.remove_propose": "proposing to remove a login",
     "login.remove_approve": "approving the removal of a login",
+    # The association inbox (0.70.0 part 3): a second board member agreeing
+    # to save an emailed address for a person (core.delayed, agree_needs_fresh).
+    "inbox.save_address_approve": "approving a saved email address for a person from the Inbox",
 }
 # Self-service steps that ask too (D164, no policy action of their own).
 FRESH_MFA_SELF = (

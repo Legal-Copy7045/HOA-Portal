@@ -438,6 +438,11 @@ NO_SPECIFIC_LAW: dict[str, str] = {
     "records detailed enough for resale certificates (68 Pa.C.S. § 5316).",
     "monitoring": "No specific law sets how early the server's disk warning comes; it is an "
     "operations choice.",
+    # 0.70.0: the association inbox.
+    "inbox": "No specific law requires an email inbox. Emails kept in the portal are part of "
+    "the association's records (68 Pa.C.S. § 5316 governs owners' inspection); official "
+    "notices still go by the method each owner chose, and paper stays for owners who chose "
+    "post.",
     # D129: the association's own records of earlier years (the Act's records
     # and annual-accounting duties are on the books and governance steps).
     "history": "No specific law governs bringing in figures from before the portal; they are "

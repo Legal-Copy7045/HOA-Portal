@@ -67,6 +67,9 @@ class Handler:
     area: str = "Security"
     on_cancel: Callable | None = None  # (action, actor) -> None
     agree_needs_fresh: bool = False
+    # A proposal nobody agreed to within this many hours ends by itself
+    # (recorded as cancelled, the board told); 0: it waits until decided.
+    expires_hours: int = 0
 
 
 HANDLERS: dict[str, Handler] = {}
@@ -92,6 +95,9 @@ def _handlers() -> dict[str, Handler]:
         from core import rule_guard
 
         rule_guard.register()
+        from comms import inbox_ui
+
+        inbox_ui.register_delayed()
     return HANDLERS
 
 
@@ -397,10 +403,58 @@ def _apply(action, *, actor=None, request=None, alone: bool = False) -> State:
     return state(action)
 
 
-def apply_due(now=None) -> int:
-    """Carry out every open action whose notice period has passed."""
+def expires_at(action) -> datetime.datetime | None:
+    """When a proposal still waiting for agreement ends by itself, if its
+    kind expires."""
+    hours = handler(action.kind).expires_hours
+    if not hours:
+        return None
+    return action.proposed_at + datetime.timedelta(hours=hours)
+
+
+def expire_due(now=None) -> int:
+    """End every proposal whose kind expires and that waited for a second
+    board member past its time: nothing is done, the board is told."""
+    from core.models import DelayedAction
+
     now = now or timezone.now()
     done = 0
+    for action in _actions().order_by("proposed_at", "id"):
+        if action.kind not in _handlers():
+            continue
+        end = expires_at(action)
+        if end is None or end > now or state(action).state != WAITING_AGREEMENT:
+            continue
+        try:
+            with transaction.atomic():
+                lock(DelayedAction, action.pk)
+                if state(action, list(action.events.all())).state != WAITING_AGREEMENT:
+                    continue
+                days = handler(action.kind).expires_hours // 24
+                _event(action, "cancelled", None, note="Expired: no second board member agreed")
+                hook = handler(action.kind).on_cancel
+                if hook is not None:
+                    hook(action, None)
+                _audit("delayed.expired", None, None, kind=action.kind, delayed_id=action.pk)
+                tell_board(
+                    f"Expired: {action.summary}",
+                    f"No second board member agreed within {days} days to: {action.summary} "
+                    f"(proposed by {name(action.proposed_by)}). Nothing was changed; it can be "
+                    "proposed again.",
+                    _url(action),
+                )
+                done += 1
+        except IntegrityError:
+            continue  # ended by another process a moment ago
+    return done
+
+
+def apply_due(now=None) -> int:
+    """Carry out every open action whose notice period has passed (and end
+    the proposals that expired)."""
+    now = now or timezone.now()
+    done = 0
+    expire_due(now)
     for action in _actions().order_by("proposed_at", "id"):
         st = state(action)
         if st.state != WAITING or st.effective_at is None or st.effective_at > now:
@@ -435,6 +489,10 @@ def board_items(user) -> list:
             if mine:
                 continue
             title, detail, due = action.summary, "Needs a second board member to agree", None
+            end = expires_at(action)
+            if end is not None:
+                detail += f" by {when(end)}, or it lapses"
+                due = timezone.localdate(end)
             # Decisions waiting for you (D134): agree or cancel with the others.
             kind = "delayed_agree_sensitive" if _sensitive(action.kind) else "delayed_agree"
             decision = (kind, action.pk)

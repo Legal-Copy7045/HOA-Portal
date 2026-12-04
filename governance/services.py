@@ -696,6 +696,41 @@ def submit_records_request(*, description: str, actor, request=None) -> RecordsR
     return obj
 
 
+def submit_records_request_for_owner(
+    *, person: Person, description: str, actor, request=None
+) -> RecordsRequest:
+    """The board or the manager makes a records request from an email to the
+    association (Inbox, "Make it a new item", 0.70.0) for an owner of a home
+    today; the response deadline runs from now as for any request."""
+    from core import conflicts
+    from core.policy import roles_for
+
+    require(actor, "records_request.manage")
+    require(actor, "inbox.act")
+    if not description.strip():
+        raise GovernanceError("Describe the records they would like to see.")
+    with system_access("records request for owner"):
+        owner = Ownership.objects.active().filter(person=person).exists()
+    if not owner:
+        raise GovernanceError("Only an owner of a home can ask to inspect the records.")
+    if roles_for(actor).person_id == person.pk or conflicts.shares_a_home(actor, person):
+        conflicts.audit_refusal(actor, person, area="Inbox", action="new_item")
+        raise GovernanceError("This is your own household's: another board member makes it.")
+    days = rule("records.response_days")
+    due = timezone.localdate() + datetime.timedelta(days=days) if days else None
+    obj = RecordsRequest.objects.create(
+        requester=person, description=description.strip(), due_on=due
+    )
+    record_event(
+        "records_request.submitted",
+        actor=actor,
+        request=request,
+        target=obj,
+        metadata={"due_on": due.isoformat() if due else None},
+    )
+    return obj
+
+
 def my_records_requests(user):
     """The person's own records requests, newest first: the records requests
     section of My requests (D95). Scoped like the list page; a board member

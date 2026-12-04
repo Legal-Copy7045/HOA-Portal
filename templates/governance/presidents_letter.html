@@ -85,7 +85,7 @@
 
     <aside>
       <section class="card" id="facts"><h2>Facts sheet</h2>
-        <p class="small muted">From the books and records for {{ sheet.year_start }} to {{ sheet.year_end }}{% if not sheet.books_closed %}, <strong>not closed yet</strong>{% endif %}. {% if letter.facts_approved_at %}Approved {{ letter.facts_approved_at|short_date }}.{% else %}Check, edit and approve it before drafting.{% endif %}{% if sheet.left_out %} {{ sheet.left_out }} entr{{ sheet.left_out|pluralize:"y,ies" }} left out because {{ sheet.left_out|pluralize:"it,they" }} named a person or a home.{% endif %}</p>
+        <p class="small muted">From the books and records for {{ sheet.year_start }} to {{ sheet.year_end }}{% if not sheet.books_closed %}, <strong>not closed yet</strong>{% endif %}. {% if letter.facts_approved_at %}Approved {{ letter.facts_approved_at|short_date }}.{% else %}Check, edit and approve it before drafting.{% endif %}{% if sheet.history == "history" %} <span data-testid="facts-history">The money figures come from the imported history (unaudited, from management company reports).</span>{% elif sheet.history == "combined" %} <span data-testid="facts-history">The money figures join the imported history (unaudited, from management company reports) up to the day before the books start and the books from then on.</span>{% endif %}{% if sheet.left_out %} {{ sheet.left_out }} entr{{ sheet.left_out|pluralize:"y,ies" }} left out because {{ sheet.left_out|pluralize:"it,they" }} named a person or a home.{% endif %}</p>
         {% with can_edit=editable %}
         <form method="post" id="facts-form" action="{% url 'presidents_letter_action' letter.pk 'facts' %}">{% csrf_token %}
           {% for section in sheet.sections %}
@@ -97,9 +97,11 @@
                 {% if item.kind == "list" %}<textarea id="v-{{ item.key }}" name="v-{{ item.key }}" rows="{{ item.value|length|add:1 }}">{{ item.value|join:"
 " }}</textarea>{% else %}<input id="v-{{ item.key }}" name="v-{{ item.key }}" value="{{ item.value }}" maxlength="300">{% endif %}
                 <label class="small choice"><input type="checkbox" name="drop-{{ item.key }}" value="1"> Leave out</label>
+                {% if item.note %}<p class="help" data-testid="fact-note">{{ item.note|capfirst }}</p>{% endif %}
               {% else %}
                 <span class="field-label">{{ item.label }}{% if item.edited %} <span class="badge">edited</span>{% endif %}</span>
                 {% if item.kind == "list" %}<ul>{% for v in item.value %}<li>{{ v }}</li>{% endfor %}</ul>{% else %}<div>{{ item.value }}</div>{% endif %}
+                {% if item.note %}<p class="help" data-testid="fact-note">{{ item.note|capfirst }}</p>{% endif %}
               {% endif %}
               </div>
             {% endfor %}{% else %}<p class="small muted">Nothing recorded.</p>{% endif %}

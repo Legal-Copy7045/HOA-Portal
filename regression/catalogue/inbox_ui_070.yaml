@@ -1,0 +1,54 @@
+# The association inbox, part 3: the Inbox pages, their actions, the settings,
+# the purge, the person's Communication tab and telling owners (0.70.0;
+# docs/claude/inbox.md, docs/claude/inbox-spec.md).
+- feature: "Inbox page (Association section): a tab per topic address, Held replies, Other email and Filed; search; owners get 403/404 and no menu entry; feature off: 404"
+  since: "0.70"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_ui\\.py::test_(owners_get_404|the_board_sees_every_tab|the_inbox_is_in_the_board_menu|feature_off)"]
+- feature: "Inbox: the auditor reads every tab and email but no action posts; ARC reviewers see the ARC tab only (Other email, other tabs and emails 404)"
+  since: "0.70"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_ui\\.py::test_(the_auditor_reads|arc_reviewers_see)"]
+- feature: "Inbox: add an email to an item through the item's own scoping; never to one's own matter (D65)"
+  since: "0.70"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_ui\\.py::test_(add_to_an_item|staff_never_add)"]
+- feature: "Inbox: make a new item (request, ARC request, records request, topic for the board) from an email; the form is prefilled and nothing is saved until Save; only for a home the person may raise for; never one's own household"
+  since: "0.70"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_ui\\.py::test_(new_item_form|a_new_item_only|no_new_item|records_request_from_email)"]
+- feature: "An ARC request made from an email is submitted with no clock; only a board member or ARC reviewer marks it received complete (the manager cannot); owner-made requests unchanged"
+  since: "0.70"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_ui\\.py::test_(an_arc_request_from_email|the_manager_still_accepts)"]
+- feature: "Inbox: link an email to a person; saving the address needs a second board member with a fresh second factor (never the proposer, never the manager); refusals recorded; audit with a keyed hash only"
+  since: "0.70"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_ui\\.py::test_(link_a_person|the_proposer_never)"]
+- feature: "Inbox: file; Other email only: block a sender by address or domain (never a known owner, contact or vendor) and delete junk (never mail that is part of an item); board and manager only"
+  since: "0.70"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_ui\\.py::test_(file_calls|known_owners|only_other_email|mail_that_became|the_manager_blocks)"]
+- feature: "Community settings, Association inbox: management company name, keeping period (6-84 months), topic addresses (switched off, never removed), block list with unblock; the board edits, the manager and auditor read"
+  since: "0.70"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_ui\\.py::test_(settings_section|the_manager_and_the_auditor_read|unblock_from)"]
+- feature: "Purge originals older than X months: a fresh second factor; at High a second board member agrees first (never the proposer); audited"
+  since: "0.70"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_ui\\.py::test_purge_"]
+- feature: "A person's Communication tab: their emails in (known or linked addresses), portal emails out, thread messages and paper letters; board, manager and auditor"
+  since: "0.70"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_ui\\.py::test_communication_tab"]
+- feature: "Owners are told the topic addresses on the help page, in the welcome letter and in My requests (only while the inbox is on)"
+  since: "0.70"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_inbox_ui\\.py::test_(owners_are_told|nothing_is_told)"]
+- feature: "Setup wizard: Association inbox step in the optional part, with the feature switch"
+  since: "0.70"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:comms/tests/test_inbox_ui\\.py::test_the_setup_wizard_has", "^unit:community/tests/test_setup_wizard_guard"]
+- feature: "Inbox security review fix S2 (0.70.0): Make it a new item files in a person's name only when the email is matched to them and checked or from an address already theirs; otherwise only as an item filed by staff, marked as such, after confirming, with the Not checked warning on the form"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_ui.py::test_s2_"]

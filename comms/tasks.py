@@ -129,6 +129,32 @@ def poll_bounces(timestamp: int) -> dict:
     return bounces.poll()
 
 
+@app.periodic(cron="*/2 * * * *")  # every 2 minutes; only with "inbox" on and connected
+@app.task(queue="maintenance", queueing_lock="poll_inbox")
+def poll_inbox(timestamp: int) -> dict:
+    """Read the association inbox (0.70.0): IMAP over TLS, pull only; read
+    mail moves to Portal imported, nothing is deleted."""
+    from comms import inbox_reader
+
+    if not inbox_reader.active():
+        return {"state": "off"}
+    return inbox_reader.poll()
+
+
+@schedule.local("41 3 * * *")  # nightly (community time)
+@app.task(queue="maintenance", queueing_lock="inbox_daily")
+def inbox_daily(timestamp: int) -> dict:
+    """The association inbox's daily jobs: remove stored originals past the
+    keeping period (Community settings), send the connection test, and tell
+    the board once a day while the inbox is failing."""
+    from comms import inbox, inbox_reader, inbox_receive
+
+    removed = inbox_receive.retention()
+    if not inbox.feature_on():
+        return {"state": "off", "removed": removed}
+    return {**inbox_reader.daily(), "removed": removed}
+
+
 @app.periodic(cron="2-59/5 * * * *")  # every 5 minutes; only with EMAIL_PROVIDER=smtp2go and a key
 @app.task(queue="maintenance", queueing_lock="poll_email_activity")
 def poll_email_activity(timestamp: int) -> dict:

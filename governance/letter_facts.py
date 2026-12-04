@@ -19,6 +19,16 @@ Hooks for features merged later are marked ``INTEGRATOR``:
 * the reserve minimum (``reserve_minimum_cents``),
 * the governance calendar's yearly dates (``governance_dates``).
 
+Imported history (D129, owner report 2026-12-04): a year that falls wholly or
+partly before the books start takes its money facts from the historic layer
+(``ledger.historic``, read-only, through ``ledger.insights.historic_months``
+and ``ledger.historic.budgets``), the months before the books' first month
+only, and the books from then on, so nothing is counted twice. Such an item's
+note says "from imported history" or "imported history and the books", with
+the historic basis when it differs from the books' official basis (D138);
+a fact the history cannot give (per-home figures) says so instead of
+disappearing. A year with no imported months is computed as before.
+
 The sheet is plain JSON (``SHEET_VERSION``): sections of items, each with a
 key, a label, a kind and a display ``value`` (a string, or a list of strings
 for a list). The draft check (``letter_draft.check_numbers``) reads numbers
@@ -27,6 +37,7 @@ from these display values only, so what the board edits is what counts.
 
 from __future__ import annotations
 
+import contextvars
 import datetime
 import re
 from dataclasses import dataclass
@@ -278,12 +289,228 @@ def _books_in_use() -> bool:
     return close.books_in_use()
 
 
+# --- Imported history (D129) -------------------------------------------------------------
+
+FROM_HISTORY = "from imported history"
+HISTORY_AND_BOOKS = "imported history and the books"
+NOT_IN_HISTORY = "Not in the imported history (it has no home-by-home figures)"
+
+# The historic months, read once per facts sheet (``build`` sets it).
+_HISTORY: contextvars.ContextVar[dict | None] = contextvars.ContextVar(
+    "letter_history", default=None
+)
+
+
+def _historic_months() -> dict:
+    cached = _HISTORY.get()
+    if cached is not None:
+        return cached
+    from ledger import insights
+
+    return insights.historic_months()
+
+
+@dataclass(frozen=True)
+class Span:
+    """Where a period's money figures come from: the imported months used
+    (each an ``insights.Month``, only those before the books' first month)
+    and, when the books cover the rest of it, the first day they count.
+    No imported months: the books alone, computed as before."""
+
+    months: tuple
+    books_from: datetime.date | None
+    note: str = ""
+
+    @property
+    def history(self) -> bool:
+        return bool(self.months)
+
+    @property
+    def combined(self) -> bool:
+        return bool(self.months) and self.books_from is not None
+
+    @property
+    def mode(self) -> str:
+        return "" if not self.months else ("combined" if self.books_from else "history")
+
+    def total(self, attr: str, fund: str | None = None) -> int:
+        """The imported months' sum of a ``Month`` figure, in cents."""
+        out = 0
+        for m in self.months:
+            value = getattr(m, attr)
+            if isinstance(value, dict):
+                value = value.get(fund, 0) if fund else sum(value.values())
+            out += int(value or 0)
+        return out
+
+
+def span(start: datetime.date, end: datetime.date, fiscal_year: int) -> Span:
+    """The imported months of ``start``..``end`` before the books' first
+    month, and the books' part (from that month) when it falls in the range.
+    History up to the day before the books start, the books from then on:
+    an imported month the books also cover is never used."""
+    from ledger import insights
+    from ledger.books import basis as books_basis
+    from ledger.historic import package as pk
+
+    hist = _historic_months()
+    if not hist:
+        return Span((), start)
+    cut = insights.go_live()
+    used = tuple(
+        m for d, m in sorted(hist.items()) if start <= d <= end and (cut is None or d < cut)
+    )
+    if not used:
+        return Span((), start)
+    books_from = cut if cut is not None and cut <= end else None
+    note = HISTORY_AND_BOOKS if books_from else FROM_HISTORY
+    official = books_basis.official_basis(fiscal_year)
+    bases = sorted({m.basis for m in used})
+    extra = []
+    if any(b != official for b in bases):
+        hist_label = " and ".join(pk.BASIS_LABELS.get(b, b).lower() for b in bases)
+        extra.append(
+            f"imported months: {hist_label}; the books' official basis: "
+            f"{pk.BASIS_LABELS.get(official, official).lower()}"
+        )
+    whole = len(pk.months_between(start, end))
+    covered = len(used) + (len(pk.months_between(books_from, end)) if books_from else 0)
+    if covered < whole:
+        extra.append(f"{covered} of {whole} months")
+    if extra:
+        note = f"{note} ({'; '.join(extra)})"
+    return Span(used, books_from, note)
+
+
+def _year_span(y: Years) -> Span:
+    return span(y.start, y.end, y.fiscal_year)
+
+
+def _noted(items: list[dict], note: str) -> list[dict]:
+    for item in items:
+        item.setdefault("note", note)
+    return items
+
+
+def _budget_result_history(y: Years, s: Span) -> list[dict]:
+    """``budget_result`` for a year (partly) in the imported history: the
+    adopted portal budget, else the imported budget, against the imported
+    months plus the books' part."""
+    from ledger.books import statements
+    from ledger.books.models import Fund
+    from ledger.historic import budgets as historic_budgets
+    from ledger.models import Budget, BudgetStatus, LineKind
+
+    portal = Budget.objects.filter(fiscal_year=y.fiscal_year, status=BudgetStatus.ADOPTED).first()
+    plan = None if portal is not None else historic_budgets.report(y.fiscal_year)
+    h_income = s.total("income")
+    h_spend = s.total("expense")
+    h_reserve = s.total("to_reserve")
+    if portal is None and plan is None:
+        b_income = b_spend = 0
+        if s.combined:
+            stmt = statements.income_statement(s.books_from, y.end)
+            b_income, b_spend = stmt["income_total"], stmt["expense_total"]
+        return _noted(
+            [
+                _item("budget_adopted", "Budget adopted for the year", "No", "text"),
+                _item("income_actual", "Income for the year", money(h_income + b_income), "money"),
+                _item(
+                    "spending_actual",
+                    "Spending for the year",
+                    money(h_spend + b_spend),
+                    "money",
+                ),
+            ],
+            s.note,
+        )
+    b_income = b_spend = 0
+    if s.combined and portal is not None:
+        # The books' part exactly as a year wholly in the books (the books
+        # hold nothing before their start, so the year's figures are theirs).
+        bva = statements.budget_vs_actual(y.fiscal_year)
+        both = bva["rows"] + bva["unbudgeted"]
+        b_income = sum(r["actual_total"] for r in both if r["kind"] == LineKind.INCOME)
+        b_spend = sum(r["actual_total"] for r in both if r["kind"] == LineKind.EXPENSE)
+    elif s.combined:
+        stmt = statements.income_statement(s.books_from, y.end)
+        moved = statements.income_statement(s.books_from, y.end, Fund.RESERVE)
+        b_income = stmt["income_total"]
+        b_spend = stmt["expense_total"] + moved["transfers_total"]
+    variances: list[str] | None = None
+    if portal is not None:
+        lines = list(portal.lines.all())
+        income_plan = sum(ln.annual_cents for ln in lines if ln.kind == LineKind.INCOME)
+        spend_plan = sum(ln.annual_cents for ln in lines if ln.kind == LineKind.EXPENSE)
+        plan_note = ""
+    else:
+        sm = plan["summary"]
+        income_plan = sm["income_total"] + sm["reserve_fund_income_total"]
+        spend_plan = sm["expense_total"] + sm["reserve_total"] + sm["reserve_fund_expense_total"]
+        plan_note = "budget " + FROM_HISTORY
+        if not s.combined:
+            rows = [
+                r
+                for r in plan["rows"]
+                if r["line"].kind in (historic_budgets.EXPENSE, historic_budgets.RESERVE)
+                and r["variance"]
+            ]
+            rows.sort(key=lambda r: (-abs(r["variance"]), r["line"].name))
+            variances = []
+            for r in rows[:3]:
+                word = "over" if r["variance"] > 0 else "under"
+                variances.append(
+                    f"{r['line'].name}: {money(r['actual_total'])} against a budget of "
+                    f"{money(r['planned_total'])} ({money(abs(r['variance']))} {word})"
+                )
+    income_item = _item("income_budget", "Income budgeted", money(income_plan), "money", plan_note)
+    spend_item = _item(
+        "spending_budget", "Spending budgeted", money(spend_plan), "money", plan_note
+    )
+    out = [
+        income_item,
+        _item("income_actual", "Income received", money(h_income + b_income), "money", s.note),
+        spend_item,
+        _item(
+            "spending_actual",
+            "Spending",
+            money(h_spend + h_reserve + b_spend),
+            "money",
+            s.note,
+        ),
+    ]
+    if variances is None:
+        out.append(
+            _item(
+                "largest_variances",
+                "Largest differences from the budget",
+                "Not shown: the imported history's categories are not the budget's lines",
+                "text",
+                s.note,
+            )
+        )
+    elif variances:
+        out.append(
+            _item(
+                "largest_variances",
+                "Largest differences from the budget",
+                variances,
+                "list",
+                s.note,
+            )
+        )
+    return out
+
+
 def budget_result(y: Years) -> list[dict]:
     """Income and spending against the adopted budget, and the largest
     differences line by line (the books' budget against actual)."""
     from ledger.books import statements
     from ledger.models import LineKind
 
+    s = _year_span(y)
+    if s.history:
+        return _budget_result_history(y, s)
     bva = statements.budget_vs_actual(y.fiscal_year)
     if bva["budget"] is None:
         stmt = statements.income_statement(y.start, y.end)
@@ -330,23 +557,38 @@ def operating_result(y: Years) -> list[dict]:
     """The Declaration's annual accounting figure for the operating fund."""
     from ledger.books import statements
 
-    a = statements.annual_accounting(y.fiscal_year)
-    net = a["net_cents"]
+    s = _year_span(y)
+    if s.history and not s.combined:
+        a = {"income_cents": 0, "expenditures_cents": 0, "reserves_cents": 0, "closed": None}
+    else:
+        a = statements.annual_accounting(y.fiscal_year)
+    # The imported months of the operating fund (none for a year wholly in
+    # the books); the books hold nothing before their start.
+    income = a["income_cents"] + s.total("income_fund", "operating")
+    spending = a["expenditures_cents"] + s.total("expense_fund", "operating")
+    reserves = a["reserves_cents"] + s.total("to_reserve")
+    net = income - spending - reserves
+    note = s.note
+    if a["closed"] is None:
+        closed = _item(
+            "year_closed", "Books closed for the year", "Not kept in the portal", "text", note
+        )
+    else:
+        closed = _item(
+            "year_closed", "Books closed for the year", "Yes" if a["closed"] else "No", "text"
+        )
     return [
-        _item("operating_income", "Operating fund income", money(a["income_cents"]), "money"),
-        _item(
-            "operating_spending", "Operating fund spending", money(a["expenditures_cents"]), "money"
-        ),
-        _item(
-            "reserve_contributions", "Set aside for reserves", money(a["reserves_cents"]), "money"
-        ),
+        _item("operating_income", "Operating fund income", money(income), "money", note),
+        _item("operating_spending", "Operating fund spending", money(spending), "money", note),
+        _item("reserve_contributions", "Set aside for reserves", money(reserves), "money", note),
         _item(
             "operating_result",
             "Operating result (surplus)" if net >= 0 else "Operating result (shortfall)",
             money(abs(net)),
             "money",
+            note,
         ),
-        _item("year_closed", "Books closed for the year", "Yes" if a["closed"] else "No", "text"),
+        closed,
     ]
 
 
@@ -360,18 +602,35 @@ def reserve_minimum_cents() -> int | None:
 def reserves(y: Years) -> list[dict]:
     from ledger.books import statements
 
-    r = statements.reserve_activity(y.start, y.end)
-    out = [
-        _item(
-            "reserve_start", "Reserve fund at the start of the year", money(r["opening"]), "money"
-        ),
-        _item("reserve_end", "Reserve fund at the end of the year", money(r["closing"]), "money"),
-        _item("reserve_added", "Added to reserves (transfers)", money(r["transfers_in"]), "money"),
-        _item("reserve_interest", "Reserve interest and other income", money(r["income"]), "money"),
-        _item("reserve_spent", "Spent from reserves", money(r["expenses"]), "money"),
-    ]
+    s = _year_span(y)
+    if s.history:
+        out, closing = _reserves_history(y, s)
+    else:
+        r = statements.reserve_activity(y.start, y.end)
+        closing = r["closing"]
+        out = [
+            _item(
+                "reserve_start",
+                "Reserve fund at the start of the year",
+                money(r["opening"]),
+                "money",
+            ),
+            _item(
+                "reserve_end", "Reserve fund at the end of the year", money(r["closing"]), "money"
+            ),
+            _item(
+                "reserve_added", "Added to reserves (transfers)", money(r["transfers_in"]), "money"
+            ),
+            _item(
+                "reserve_interest",
+                "Reserve interest and other income",
+                money(r["income"]),
+                "money",
+            ),
+            _item("reserve_spent", "Spent from reserves", money(r["expenses"]), "money"),
+        ]
     minimum = reserve_minimum_cents()
-    if minimum is not None:
+    if minimum is not None and closing is not None:
         out.append(
             _item("reserve_minimum", "Reserve minimum set by the board", money(minimum), "money")
         )
@@ -379,14 +638,130 @@ def reserves(y: Years) -> list[dict]:
             _item(
                 "reserve_above_minimum",
                 "Reserve fund at year end compared with the minimum",
-                "above the minimum" if r["closing"] >= minimum else "below the minimum",
+                "above the minimum" if closing >= minimum else "below the minimum",
                 "text",
             )
         )
     return out
 
 
+def _reserves_history(y: Years, s: Span) -> tuple[list[dict], int | None]:
+    """The reserve fund for a year (partly) in the imported history: the
+    opening from the imported month before the year (its bank balance), the
+    closing from the books when they cover the year end, else the last
+    imported month; the flows of the imported months plus the books'."""
+    from ledger.books import statements
+
+    hist = _historic_months()
+    before = hist.get((y.start - datetime.timedelta(days=1)).replace(day=1))
+    opening = before.closing.get("reserve") if before is not None else None
+    if s.combined:
+        r = statements.reserve_activity(y.start, y.end)
+        closing = r["closing"]
+        flows = (r["transfers_in"], r["income"], r["expenses"])
+        if opening is None and s.books_from == y.start:
+            opening = r["opening"]
+    else:
+        closing = s.months[-1].closing.get("reserve")
+        flows = (0, 0, 0)
+    added = flows[0] + s.total("to_reserve")
+    income = flows[1] + s.total("income_fund", "reserve")
+    spent = flows[2] + s.total("expense_fund", "reserve")
+    note = s.note
+
+    def balance(key, label, cents, which):
+        if cents is None:
+            return _item(
+                key,
+                label,
+                f"Not in the imported history (no {which} balance)",
+                "text",
+                note,
+            )
+        return _item(key, label, money(cents), "money", note)
+
+    out = [
+        balance("reserve_start", "Reserve fund at the start of the year", opening, "opening"),
+        (
+            _item("reserve_end", "Reserve fund at the end of the year", money(closing), "money")
+            if s.combined
+            else balance("reserve_end", "Reserve fund at the end of the year", closing, "closing")
+        ),
+        _item("reserve_added", "Added to reserves (transfers)", money(added), "money", note),
+        _item(
+            "reserve_interest", "Reserve interest and other income", money(income), "money", note
+        ),
+        _item("reserve_spent", "Spent from reserves", money(spent), "money", note),
+    ]
+    return out, closing
+
+
+def _portal_home_entries(y: Years) -> bool:
+    """Whether the homes' accounts in the portal hold anything in the year."""
+    from ledger.models import LedgerEntry
+
+    return LedgerEntry.objects.filter(posted_on__gte=y.start, posted_on__lte=y.end).exists()
+
+
+PORTAL_HOMES_NOTE = (
+    "from the homes' accounts in the portal; the imported history has no home-by-home figures"
+)
+
+
 def collections(y: Years) -> list[dict]:
+    """Homes current at year end and the share of the year's assessments
+    collected by then. A year (partly) in the imported history: the homes'
+    accounts in the portal when they hold the year, else the imported
+    month-end count of homes paid up, and a plain line that the history has
+    no assessment-by-assessment figures."""
+    s = _year_span(y)
+    if not s.history:
+        return _collections_books(y)
+    if _portal_home_entries(y):
+        out = _collections_books(y)
+        for item in out:
+            if item["key"] in ("assessments_charged", "assessments_collected", "collection_rate"):
+                item["note"] = PORTAL_HOMES_NOTE
+        return out
+    from community.models import Lot
+
+    out = [_item("homes", "Homes in the community", Lot.objects.count(), "count")]
+    last = next((m for m in reversed(s.months) if m.collections), None)
+    if s.combined:
+        out += [i for i in _collections_books(y) if i["key"] == "homes_current"]
+    elif last is not None and last.collections.get("homes_paid") is not None:
+        out.append(
+            _item(
+                "homes_current",
+                "Homes with nothing overdue at year end",
+                last.collections["homes_paid"],
+                "count",
+                f"{s.note}: homes paid up at the end of {last.month:%B %Y}",
+            )
+        )
+    else:
+        out.append(
+            _item(
+                "homes_current",
+                "Homes with nothing overdue at year end",
+                NOT_IN_HISTORY,
+                "text",
+                s.note,
+            )
+        )
+    out.append(
+        _item(
+            "assessments_collected",
+            "Assessments charged and collected",
+            NOT_IN_HISTORY,
+            "text",
+            s.note,
+        )
+    )
+    return out
+
+
+def _collections_books(y: Years) -> list[dict]:
     """Homes current at year end and the share of the year's assessments
     collected by then (open-item accounting; counts and totals only)."""
     from community.models import Lot
@@ -460,6 +835,22 @@ def credits_and_special(y: Years) -> list[dict]:
         _item("owner_credits", "Credits to owners' accounts", money(credited), "money"),
         _item("special_assessments", "Special assessments levied", len(levies), "count"),
     ]
+    s = _year_span(y)
+    if s.history and not _portal_home_entries(y):
+        # Neither figure is in the imported history: say so, never "$0.00".
+        out[0] = _item(
+            "owner_credits", "Credits to owners' accounts", NOT_IN_HISTORY, "text", s.note
+        )
+        if not levies:
+            out[1] = _item(
+                "special_assessments",
+                "Special assessments levied",
+                "None recorded in the portal; the imported history does not list them",
+                "text",
+                s.note,
+            )
+    elif s.history:
+        out[0]["note"] = PORTAL_HOMES_NOTE
     if levies:
         out.append(
             _item(
@@ -490,6 +881,9 @@ def next_budget(y: Years) -> list[dict]:
 
     budget = Budget.objects.filter(fiscal_year=y.next_year).first()
     if budget is None:
+        historic = _next_budget_history(y)
+        if historic:
+            return historic
         return [
             _item("next_budget_status", f"Budget for {y.next_year}", "Not prepared yet", "text")
         ]
@@ -560,6 +954,57 @@ def next_budget(y: Years) -> list[dict]:
     return out
 
 
+def _next_budget_history(y: Years) -> list[dict]:
+    """The coming year's budget from the imported history (a year before the
+    portal's budgets): its totals; the per-home amount is not in it."""
+    from ledger import insights
+    from ledger.historic import budgets as historic_budgets
+
+    if not insights.has_history():
+        return []
+    summary = historic_budgets.owner_summary(y.next_year)
+    if summary is None:
+        return []
+    note = "budget " + FROM_HISTORY
+    return [
+        _item(
+            "next_budget_status",
+            f"Budget for {y.next_year}",
+            "From the imported history",
+            "text",
+            note,
+        ),
+        _item(
+            "next_budget_income",
+            f"Income budgeted for {y.next_year}",
+            money(summary["income"]),
+            "money",
+            note,
+        ),
+        _item(
+            "next_budget_spending",
+            f"Spending budgeted for {y.next_year}",
+            money(summary["expense"]),
+            "money",
+            note,
+        ),
+        _item(
+            "next_reserve_contribution",
+            f"Reserve contribution in the {y.next_year} budget",
+            money(summary["reserve"]),
+            "money",
+            note,
+        ),
+        _item(
+            "next_assessment",
+            "Monthly assessment per home",
+            "Not in the imported history (it has no per-home amounts)",
+            "text",
+            note,
+        ),
+    ]
+
+
 def reserve_plan(y: Years) -> list[dict]:
     """The adopted reserve plan: yearly contribution and the components it
     expects to replace in the coming year."""
@@ -567,7 +1012,18 @@ def reserve_plan(y: Years) -> list[dict]:
 
     snapshot = plan.latest_snapshot()
     if snapshot is None:
-        return []
+        s = _year_span(y)
+        if not s.history:
+            return []
+        return [
+            _item(
+                "plan_contribution",
+                "Yearly reserve contribution in the adopted reserve plan",
+                "No reserve plan in the portal; the imported history has none",
+                "text",
+                s.note,
+            )
+        ]
     out = [
         _item(
             "plan_contribution",
@@ -824,17 +1280,23 @@ def build(fiscal_year: int) -> dict:
     """The facts sheet for ``fiscal_year`` (internal: the caller checks
     ``letter.manage``). Aggregates only; redacted before it is returned."""
     from community.models import CommunityProfile
+    from ledger import insights
     from ledger.books import periods
     from ledger.books.models import PeriodKind
 
     y = Years.of(fiscal_year)
     with system_access("letter: facts sheet"):
-        sections = []
-        for key, title in SECTIONS:
-            items: list[dict] = []
-            for collector in COLLECTORS[key]:
-                items.extend(collector(y))
-            sections.append({"key": key, "title": title, "items": items})
+        token = _HISTORY.set(insights.historic_months())
+        try:
+            sections = []
+            for key, title in SECTIONS:
+                items: list[dict] = []
+                for collector in COLLECTORS[key]:
+                    items.extend(collector(y))
+                sections.append({"key": key, "title": title, "items": items})
+            history = _year_span(y).mode
+        finally:
+            _HISTORY.reset(token)
         closed = periods.is_closed_period(periods.year_key(fiscal_year), PeriodKind.YEAR)
         books = _books_in_use()
         name = CommunityProfile.get().legal_name
@@ -847,6 +1309,9 @@ def build(fiscal_year: int) -> dict:
         "association": name,
         "books_closed": closed,
         "books_in_portal": books,
+        # "" (the books alone), "history" or "combined": where the money
+        # facts of the year come from (imported history, D129).
+        "history": history,
         "sections": sections,
     }
     sheet["left_out"] = redact(sheet)

@@ -957,6 +957,69 @@ def submit_request(
     return req
 
 
+def _refuse_own_household(actor, person, error) -> None:
+    """Staff never make an item for themselves or their own household with
+    staff powers (D65): they use the owner paths."""
+    from core.policy import roles_for
+
+    if roles_for(actor).person_id == person.pk or conflicts.shares_a_home(actor, person):
+        conflicts.audit_refusal(actor, person, area="Inbox", action="new_item")
+        raise error("This is your own household's: another board member makes it.")
+
+
+def submit_request_for_person(
+    *, person, lot, request_type: str, subject: str, description: str, actor, request=None
+) -> OwnerRequest:
+    """The board or the manager makes an owner request from an email to the
+    association (Inbox, "Make it a new item", 0.70.0): in the name of the
+    person who wrote, for a home they may raise requests for, exactly as if
+    they had asked on the portal. Only from the Inbox's Save button."""
+    from community.models import Person
+
+    require(actor, "request.manage")
+    require(actor, "inbox.act")
+    if not person.user_id:
+        raise OperationsError(
+            "This person has no login yet, so a request cannot be made in their name. "
+            "File the email, or invite them first."
+        )
+    from core.scoping import system_access
+
+    with system_access("request for person"):
+        person = Person.objects.select_related("user").get(pk=person.pk)
+    user = person.user
+    if not _may_raise_for(user, lot.pk):
+        raise OperationsError("That person cannot raise requests for this home.")
+    _refuse_own_household(actor, person, OperationsError)
+    if request_type not in RequestType.values:
+        raise OperationsError("Choose what kind of request this is.")
+    subject = " ".join((subject or "").split())[:200]
+    if not subject or not (description or "").strip():
+        raise OperationsError("Add a subject and a description.")
+    if len(description) > 10_000:
+        raise OperationsError("Please keep the description under 10,000 characters.")
+    days, citation = rule_with_citation(f"request.sla_days.{request_type}")
+    today = timezone.localdate()
+    with transaction.atomic():
+        req = OwnerRequest.objects.create(
+            lot=lot,
+            requested_by=user,
+            request_type=request_type,
+            subject=subject,
+            description=description.strip(),
+            respond_by=add_business_days(today, days) if days else None,
+            sla_citation=citation or "",
+        )
+        record_event(
+            "request.submitted",
+            actor=actor,
+            request=request,
+            target=req,
+            metadata={"type": request_type, "lot_id": lot.pk},
+        )
+    return req
+
+
 OPEN_STATES = (RequestState.SUBMITTED, RequestState.IN_PROGRESS, RequestState.WAITING)
 
 
@@ -1723,3 +1786,17 @@ def add_starter_items(*, actor) -> int:
             metadata={"count": added},
         )
     return added
+
+
+def vendor_uses_email(value: str, *, domain: bool = False) -> bool:
+    """Whether a vendor's email is ``value`` (or, with ``domain``, ends with
+    ``value``, e.g. "@example.org"). The association inbox never blocks a
+    vendor (comms.inbox_receive.block_sender)."""
+    from operations.models import Vendor
+
+    value = (value or "").strip()
+    if not value:
+        return False
+    if domain:
+        return Vendor.objects.filter(email__iendswith=value).exists()
+    return Vendor.objects.filter(email__iexact=value).exists()

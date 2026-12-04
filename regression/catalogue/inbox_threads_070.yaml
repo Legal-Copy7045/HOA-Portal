@@ -1,0 +1,20 @@
+# Association inbox, part 2: replies on threads (0.70.0, docs/claude/inbox-spec.md).
+# `match` runs over "<stage>:<check>".
+- feature: "One board voice: board and staff replies reach the owner side as 'The board' or the management company's name, on every thread page and in every email; the writer is stored with the message and shown on the board side only ('Sent as the board · written by ...'); the reply box says how the reply will be signed; an owner never sees a board member's name"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_threads\\.py::test_(owner_sees_the_board|management_company_name|reply_box_says|manager_reply_reaches|message_is_stored|owner_never_sees)"]
+- feature: "'The board has replied to your request' email: a button to the reply itself, never the message text; internal notes never send an email and never show to the owner"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_threads\\.py::test_(board_reply_email|internal_notes)", "^unit:comms/tests/test_emails_060\\.py::test_request_thread_emails"]
+- feature: "Reply addresses: every thread email carries that person's own board+<code>@ address (owners and staff), is sent about its thread so a reply without a code finds it by message ID, has no reply address while the inbox is off, and another owner's code never posts on the thread"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_threads\\.py::test_(thread_emails_carry|thread_emails_are_sent_about|no_reply_address|another_owners_reply_code)"]
+- feature: "Emailed replies on threads: 'Sent by email' for everyone, the sender's address and 'Email checked' / 'Email not checked' on the board side; attachments-only replies kept; a board member's own emailed reply lands under their name on the board side and as the board for owners; audit carries flags only"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_threads\\.py::test_(emailed_reply|emailed_attachments|board_members_own_emailed)"]
+- feature: "Held mail: 'Confirm and add to the thread' for not-checked mail only (board side, inbox.act, never one's own matter; owners and other owners 404, the auditor refused), then 'Sender not confirmed by the mail server · added by ...' on the board side; every other hold (cannot post, 'Replies cannot vote or answer', unknown sender, hourly limit, no match) stays held; view-only contacts, tenants and former owners never post by email"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_threads\\.py::test_(not_checked_mail|owner_cannot_confirm|auditor_reads|board_member_cannot_confirm|every_other_held|vote_replies|view_only_and_tenant|former_owner_reply)", "^unit:core/tests/test_url_matrix\\.py::test_owner_a_cannot_reach_owner_b_data\\[thread_email_confirm\\]"]
+- feature: "A reply after the item closed: shown with 'Reply after the item closed', back in the board's My items until a board-side message follows (never one's own matter, off with the inbox), and the item does not reopen by itself"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_threads\\.py::test_reply_after_closed"]

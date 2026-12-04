@@ -983,6 +983,12 @@ def items_for(user) -> list[Item]:
         from payments.autopay import board_failure_items
 
         out.extend(board_failure_items(user))
+    # A Stripe difference proposed for closing, waiting for a second board
+    # member (D-STRIPE-CLOSE).
+    if can(user, "payments.difference_confirm"):
+        from payments.differences import board_items as difference_items
+
+        out.extend(difference_items(user))
     # Disbursements (D52): approvals, checks to write, refunds owed, surplus.
     if can(user, "disbursement.propose") or can(user, "disbursement.approve"):
         from ledger.disbursements import board_items
@@ -1499,6 +1505,12 @@ def items_for(user) -> list[Item]:
     # feature on (the path check below hides them too).
     out.extend(_finance_option_items(user))
     out.extend(_vendor_review_items(user))
+    # Emailed replies that arrived after their item closed (association inbox,
+    # 0.70.0): the item shows again here; it does not reopen by itself.
+    if _feat.enabled("inbox"):
+        from comms.threads import after_closed_items
+
+        out.extend(after_closed_items(user))
     # Documents waiting for this person's signature, and the sender's
     # declined envelopes (D121).
     if _feat.enabled("esign"):

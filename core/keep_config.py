@@ -89,6 +89,9 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("core.TestCopyState", "server_settings"),
     ("core.RecoveryKitDeferral", "server_settings"),
     ("comms.Tester", "testers"),
+    # The association inbox's lists (0.70.0): topic addresses and blocked senders.
+    ("comms.InboxTopicAddress", "community_settings"),
+    ("comms.InboxBlockedSender", "community_settings"),
     ("comms.PaperMailSettings", "letters_and_mail"),
     ("comms.ImbSerial", "letters_and_mail"),
     ("ledger.LetterTemplate", "letters_and_mail"),
@@ -195,6 +198,8 @@ _RESET = {
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
         EmailDelivery EmailProviderState ProviderMailing ProviderPiece ProviderPieceEvent
         ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp
+        InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
+        InboxAction InboxPollState
     """,
     "operations": """
         BoardTask Vendor WorkOrder Contract Invoice InvoiceApproval
@@ -269,6 +274,7 @@ _RESET = {
         PendingCheckout StripePayment StripeEvent PaymentAlert StripeBalanceTransaction
         StripePayout StripePayoutItem StripeReconciliation StripeCustomer AutopaySetup
         AutopayAttempt AutopayEvent AutopayReview AutopayReviewDecision
+        StripeDifferenceClosure StripeDifferenceClosureDecision StripeTestReset
     """,
 }
 RESET_MODELS = frozenset(f"{app}.{name}" for app, names in _RESET.items() for name in names.split())
@@ -284,7 +290,9 @@ CONFIG_DELAYED_KINDS = frozenset(
         "rules.loosen",
     }
 )
-DATA_DELAYED_KINDS = frozenset({"vendor.w9_disposal", "records.disposal"})
+DATA_DELAYED_KINDS = frozenset(
+    {"vendor.w9_disposal", "records.disposal", "inbox_save_address", "inbox_purge"}
+)
 
 # Governing rules that are the books' activity rather than configuration: the
 # monthly assessment is scheduled in the ledger (D149) and every dataset's

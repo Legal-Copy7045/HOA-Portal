@@ -142,7 +142,7 @@ def test_only_neighbors_with_a_login_are_emailed_and_the_link_needs_sign_in(
 ):
     sent = _send(w, django_capture_on_commit_callbacks)
     # The neighbor without a login answers on the printed form (D24).
-    assert sent == {"portal": 1, "no_contact": 1}
+    assert sent == {"portal": 1, "no_contact": 1, "recent": 0}
     (message,) = mail.outbox
     assert message.to == [w["neighbor"].email]
     with system_access("t"):
@@ -582,8 +582,22 @@ def test_reminders_at_most_daily(w, django_capture_on_commit_callbacks):
     first = len(mail.outbox)
     with django_capture_on_commit_callbacks(execute=True):
         again = signoffs.send_signoffs(w["req"], actor=w["applicant"])
-    assert again == {"portal": 0, "no_contact": 1} and len(mail.outbox) == first
+    assert again == {"portal": 0, "no_contact": 1, "recent": 1} and len(mail.outbox) == first
     assert not DigestItem.objects.filter(link__contains="/s/").exists()
+
+
+def test_the_reminder_button_says_what_happened(client, w, django_capture_on_commit_callbacks):
+    """Owner 2026-12-04: a second press the same day said "Reminders sent"
+    although nothing went; the page now says who was emailed, who was held
+    back for a day and who has no login."""
+    _send(w, django_capture_on_commit_callbacks)
+    client.force_login(w["applicant"])
+    url = reverse("arc_signoff_action", args=[w["req"].pk, "send"])
+    with django_capture_on_commit_callbacks(execute=True):
+        page = client.post(url, follow=True).content.decode()
+    assert "Reminders sent" not in page
+    assert "emailed in the last day" in page and "Try again tomorrow" in page
+    assert "no portal login" in page
 
 
 def test_a_neighbor_on_the_board_is_recused_before_submission(w):

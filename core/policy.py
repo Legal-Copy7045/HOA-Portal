@@ -293,6 +293,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "payments.pay": frozenset({OWNER, AUTHORIZED}),
     # Closing online-payment problems (mismatches, refunds, disputes): board.
     "payments.manage": frozenset({BOARD}),
+    # Explain and close a Stripe reconciliation difference (D-STRIPE-CLOSE):
+    # the board or the manager proposes with a reason; a different board
+    # member confirms (the manager never decides).
+    "payments.difference_propose": frozenset({BOARD, MANAGER}),
+    "payments.difference_confirm": frozenset({BOARD}),
     # --- Community streamlining (community builder) ---
     # Board and committees: names, offices and committee members only (no
     # contact details), for everyone who sees the community pages.
@@ -573,6 +578,25 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "insights.view": frozenset({BOARD, MANAGER, AUDITOR}),
     # Marking an income account one-off changes how trends read: board.
     "insights.flag": frozenset({BOARD}),
+    # --- The association inbox (0.70.0, feature "inbox", docs/claude/inbox.md) ---
+    # The board and the manager read and sort the Inbox; the auditor reads it
+    # (read-only); ARC reviewers read and sort the ARC topic's tab only (the
+    # scoped querysets in comms.models narrow them). An email only adds words
+    # to a conversation: no Inbox action approves, votes or decides anything.
+    # Blocking a sender and deleting junk ("Other email" only): board and
+    # manager. Purging stored originals: a board member with a fresh second
+    # factor, a second board member at High (D111). Saving an address for a
+    # person lets future emails land on threads, so a second board member
+    # approves it (never the proposer). Topic addresses, the block list and
+    # the inbox settings: the board.
+    "inbox.view": frozenset({BOARD, MANAGER, AUDITOR, ARC_REVIEWER}),
+    "inbox.act": frozenset({BOARD, MANAGER, ARC_REVIEWER}),
+    "inbox.junk": frozenset({BOARD, MANAGER}),
+    "inbox.purge": frozenset({BOARD}),
+    "inbox.purge_approve": frozenset({BOARD}),
+    "inbox.save_address_propose": frozenset({BOARD, MANAGER}),
+    "inbox.save_address_approve": frozenset({BOARD}),
+    "inbox.configure": frozenset({BOARD}),
     # --- Community vendor reviews (D140, optional feature "vendor_reviews") ---
     # Anyone with community pages reads approved reviews and may report one
     # (former owners keep no current community pages). Owners, authorized

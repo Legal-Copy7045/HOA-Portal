@@ -1,0 +1,6 @@
+# The President's letter facts sheet and imported history (owner report 2026-12-04, b070).
+# `match` runs over "<stage>:<check>".
+- feature: "President's letter money facts from imported history: a fiscal year wholly in the imported history (D129) takes budget against actual, the operating result, the reserve fund (opening and closing from the imported bank balances), the coming year's budget and the month-end count of homes paid up from it; a year straddling the books' start joins the imported months before the books' first month with the books from then on, never counting a month twice; each item's note says \"from imported history\" or \"imported history and the books\", with the historic basis when it differs from the books' official basis (D138) and how many months a part year covers; per-home facts the history lacks (assessments charged and collected, owners' credits, the per-home assessment, special assessments, a reserve plan) say so instead of disappearing; a year wholly in the books and a portal without history are unchanged; no personal data; only the board opens the draft"
+  since: "0.70"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_letter_history.py::"]

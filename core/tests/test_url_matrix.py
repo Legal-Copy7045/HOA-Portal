@@ -321,6 +321,8 @@ PROTECTED = {
     "request_assign": ("POST", "request_b"),
     "request_work_order": ("POST", "request_b"),
     "thread_post": ("POST", "request_b"),
+    # Association inbox (0.70.0): "Confirm and add to the thread" on B's request.
+    "thread_email_confirm": ("POST", "request_b"),
     "follow_up_set": ("POST", "violation_b"),
     "lot_account_number": ("POST", "account_b"),
     "lot_account_contact_add": ("POST", "account_b"),
@@ -695,6 +697,10 @@ PROTECTED = {
     "payment_receipt": ("GET", "payment_b"),
     "online_payments": ("GET", None),
     "payment_alert_resolve": ("POST", "alert_b"),
+    # Explain and close a Stripe difference (D-STRIPE-CLOSE): board and
+    # manager propose, a second board member decides; refused before lookup.
+    "stripe_difference_propose": ("POST", None),
+    "stripe_difference_decide": ("POST", None),
     # Automatic payments (D46; the feature is switched on in world()).
     "autopay": ("GET", "lot_id_b"),
     "autopay_start": ("POST", "lot_id_b"),
@@ -898,6 +904,25 @@ PROTECTED = {
     "historic_lines": ("GET", None),
     "finance_insights": ("GET", None),
     "finance_insights_flag": ("POST", None),
+    # The association inbox (0.70.0 part 3): board, manager, auditor (read)
+    # and ARC reviewers (the ARC tab); owners never (comms/tests/test_inbox_ui.py).
+    "inbox": ("GET", None),
+    "inbox_email": ("GET", None),
+    "inbox_add": ("POST", None),
+    "inbox_new_item": ("GET", None),
+    "inbox_link": ("POST", None),
+    "inbox_file": ("POST", None),
+    "inbox_block": ("POST", None),
+    "inbox_delete": ("POST", None),
+    "inbox_attachment": ("GET", None),
+    "inbox_address_decide": ("POST", None),
+    "inbox_settings_save": ("POST", None),
+    "inbox_topic_add": ("POST", None),
+    "inbox_topic_toggle": ("POST", None),
+    "inbox_unblock": ("POST", None),
+    "inbox_purge": ("POST", None),
+    "inbox_purge_decide": ("POST", None),
+    "person_communication": ("GET", "person"),
 }
 # Pages refused before their record is looked up: any id will do (D72).
 PK_ONE = {
@@ -923,6 +948,17 @@ PK_ONE = {
     "historic_correction_decide",
     # Investments (0.54.0): refused before the holding is looked up.
     "investment_detail",
+    # The association inbox (0.70.0): refused before the email is looked up.
+    "inbox_email",
+    "inbox_add",
+    "inbox_new_item",
+    "inbox_link",
+    "inbox_file",
+    "inbox_block",
+    "inbox_delete",
+    "inbox_topic_toggle",
+    "inbox_unblock",
+    "stripe_difference_decide",
 }
 
 
@@ -976,6 +1012,7 @@ def build_world():
             "vendor_onboarding",
             "vendor_reviews",  # D140
             "paper_invitations",  # 0.55
+            "inbox",  # association inbox, 0.70.0
         ):
             FeatureSetting.objects.create(key=key, enabled=True)
         lot_a, lot_b = (
@@ -1689,6 +1726,9 @@ def _url(name, key, targets):
         kwargs["task_id"] = targets["task_b"]
     elif name == "thread_post":
         kwargs["kind"] = "request"
+    elif name == "thread_email_confirm":
+        kwargs["kind"] = "request"
+        kwargs["email_id"] = 1
     elif name == "follow_up_set":
         kwargs["kind"] = "violation"
     elif name == "work_order_action":
@@ -1791,6 +1831,12 @@ def _url(name, key, targets):
         kwargs["action"] = "approve"
     elif name == "vendor_review_action":
         kwargs["action"] = "withdraw"
+    elif name == "inbox_attachment":
+        kwargs = {"pk": 1, "file_id": 1}
+    elif name == "inbox_address_decide":
+        kwargs = {"pk": 1, "decision": "approve"}
+    elif name == "inbox_purge_decide":
+        kwargs = {"pk": 1}
     elif name == "delayed_action":
         kwargs = {"pk": 1, "decision": "cancel"}
     elif name in ("historic_budget", "budget_prepare_historic"):

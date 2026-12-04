@@ -492,6 +492,30 @@ STEPS: list[Step] = [
         groups=("Privacy",),
         links=(("Contact retention", "retention", "retention.manage"),),
     ),
+    # The association inbox (0.70.0, owner's decision 8: "Optional, later").
+    Step(
+        "inbox",
+        "Association inbox (optional, later)",
+        "Optional, later: connect the association's own email inbox so every email "
+        "conversation with an owner is kept in the portal. A sysadmin enters the inbox's "
+        "login and the reply address on Keys and connections (Association inbox); then "
+        "switch the feature on here. Replies to portal emails land on their request, ARC "
+        'request, notice or work order, marked "by email"; everything else waits in the '
+        "Inbox for the board and the manager to sort. In Community settings, Association "
+        "inbox, set the management company name (owners see it on every board reply, or "
+        '"The board" when blank), the topic addresses (arc@, finance@, records@, '
+        "board@), how long full original emails are kept, and the block list. What owners "
+        "see: board replies signed with that one name, never a board member's name; their "
+        'own emailed replies marked "sent by email"; the topic addresses on the help '
+        "page, in the welcome letter and in My requests. An email never approves, votes, "
+        "pays or changes anyone's details.",
+        features=("inbox",),
+        links=(
+            ("Inbox", "inbox", "inbox.view"),
+            ("Community settings (Association inbox)", "community_settings", "lot.view_all"),
+        ),
+        optional=True,
+    ),
     Step(
         "monitoring",
         "Server warnings (optional, for the sysadmin)",
@@ -551,6 +575,7 @@ SKIP_NOTES: dict[str, str] = {
     "vendor_reviews": "Residents cannot review vendors; it stays off.",
     "records": "Renewal reminders and document retention use the defaults.",
     "privacy": "Former residents' contact details are kept for the default time.",
+    "inbox": "Board mail stays in the outside mailbox; replies by email are not added to requests.",
     "monitoring": "The sysadmin keeps the default server warnings.",
 }
 
@@ -591,10 +616,14 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
     "governance": ("esign_seal",),
     # Sign-in codes by phone (D164).
     "people": ("twilio_verify",),
+    # The association inbox's login and reply address (0.70.0).
+    "inbox": ("inbox",),
     "server": (
         "smtp2go",
         "smtp",
         "bounce",
+        # The association inbox (0.70.0); part 3 adds its own wizard step.
+        "inbox",
         "stripe",
         "simplefin",
         "usps",

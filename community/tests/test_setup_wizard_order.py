@@ -68,6 +68,7 @@ ORDER = [
     "vendor_reviews",
     "records",
     "privacy",
+    "inbox",
     "monitoring",
     "review",
 ]

@@ -265,6 +265,9 @@ class StripePayout(AppendOnlyModel):
     arrival_date = models.DateField()
     status = models.CharField(max_length=20)
     livemode = models.BooleanField(default=False)
+    # When Stripe created it (D-STRIPE-CLOSE: a test data reset closes what
+    # was made before it); empty for payouts copied before 0.70.
+    created = models.DateTimeField(null=True, blank=True)
     fetched_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -298,6 +301,9 @@ class StripeReconciliation(AppendOnlyModel):
     ran_at = models.DateTimeField(default=timezone.now)
     ok = models.BooleanField()
     problems = models.JSONField(default=list, blank=True)  # codes and Stripe ids only
+    # Differences the board explained and closed (payments.differences,
+    # D-STRIPE-CLOSE): seen again, left out of the count and the email.
+    closed_problems = models.JSONField(default=list, blank=True)
     checked_payments = models.PositiveIntegerField(default=0)
     checked_payouts = models.PositiveIntegerField(default=0)
 
@@ -306,6 +312,96 @@ class StripeReconciliation(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Stripe reconciliation {self.ran_at:%Y-%m-%d}"
+
+
+# --- Explained and closed differences (payments.differences, D-STRIPE-CLOSE) ---------------
+
+
+class StripeDifferenceClosure(AppendOnlyModel):
+    """A board member's (or the manager's) proposal to close one difference
+    the reconciliation found, with the reason it is understood. It covers
+    exactly its (code, Stripe id) at the amounts seen (``amounts``); once a
+    different board member confirms it (``StripeDifferenceClosureDecision``)
+    the daily check leaves it out of the count. Never edited or deleted."""
+
+    code = models.CharField(max_length=40)
+    stripe_id = models.CharField(max_length=255)
+    livemode = models.BooleanField(default=False)
+    amounts = models.CharField(max_length=120, blank=True)  # the amounts' fingerprint
+    amount_cents = models.BigIntegerField(null=True, blank=True)
+    seen_on = models.DateField(null=True, blank=True)
+    reason = models.CharField(max_length=500)
+    # Empty only for a closure the system made after a test data reset.
+    proposed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    automatic = models.BooleanField(default=False)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    conflict_noun = "payment"  # own matters (D65)
+
+    def conflict_message(self, actor) -> str:
+        from payments.differences import OWN_WORDS
+
+        return OWN_WORDS
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Closing {self.code} {self.stripe_id}"
+
+    def conflict_of_interest(self, user) -> bool:
+        """Own matters (D65): the difference concerns a payment for a home the
+        user is a party to, or an account they are or were on the deed of."""
+        from payments.differences import tied_to_user
+
+        return tied_to_user(user, self.stripe_id)
+
+
+class ClosureOutcome(models.TextChoices):
+    CONFIRMED = "confirmed", "Confirmed"
+    REFUSED = "refused", "Refused"
+    WITHDRAWN = "withdrawn", "Withdrawn"
+
+
+class StripeDifferenceClosureDecision(AppendOnlyModel):
+    """The answer to a ``StripeDifferenceClosure``, once: confirmed by a
+    different board member (or alone in initial setup mode, ``alone``),
+    refused with a note, or withdrawn by the proposer."""
+
+    closure = models.OneToOneField(
+        StripeDifferenceClosure, on_delete=models.PROTECT, related_name="decision"
+    )
+    outcome = models.CharField(max_length=10, choices=ClosureOutcome.choices)
+    note = models.CharField(max_length=500, blank=True)
+    alone = models.BooleanField(default=False)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"{self.outcome} closing #{self.closure_id}"
+
+
+class StripeTestReset(AppendOnlyModel):
+    """The test data was reset (a reseed) while Stripe was in test mode: a
+    difference about a Stripe object made before ``reset_at`` is closed by
+    the system (``payments.differences.close_for_test_resets``). Never
+    recorded in live mode."""
+
+    reset_at = models.DateTimeField(default=timezone.now)
+    dataset = models.CharField(max_length=40, blank=True)
+
+    class Meta:
+        ordering = ["-reset_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Test data reset {self.reset_at:%Y-%m-%d}"
 
 
 # --- Automatic payments (payments.autopay) ---------------------------------------------------

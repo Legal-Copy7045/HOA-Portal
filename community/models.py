@@ -20,6 +20,7 @@ import datetime
 from django.conf import settings
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import DateRangeField, DateTimeRangeField, RangeOperators
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Func, Q
 from django.utils import timezone
@@ -560,6 +561,21 @@ class CommunityProfile(models.Model):
     resale_leaseholds = models.TextField(
         blank=True,
         help_text="Any leasehold estate affecting the community: remaining term and renewal.",
+    )
+    # The association inbox (0.70.0, docs/claude/inbox.md). The name homeowners
+    # see on board replies, in the portal and in email: the management
+    # company's name when set, otherwise "the board".
+    management_company_name = models.CharField(
+        max_length=120,
+        blank=True,
+        help_text='e.g. "Brightside Community Management". Blank: owners see "the board".',
+    )
+    # "Keep full original emails for" (months, 6-84): the retention job
+    # removes stored originals older than this; what the portal shows stays.
+    inbox_keep_originals_months = models.PositiveSmallIntegerField(
+        default=24,
+        validators=[MinValueValidator(6), MaxValueValidator(84)],
+        help_text="Months to keep the full original of each inbound email (6 to 84).",
     )
     updated_at = models.DateTimeField(auto_now=True)
     history = HistoricalRecords()

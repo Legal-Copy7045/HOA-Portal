@@ -6,6 +6,37 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.70.0 — 2026-12-04
+
+The association's shared email inbox, so email from owners lands in the portal instead of a personal mailbox.
+
+### Added
+- Association inbox (off until the board switches it on in Features): the portal reads one association mailbox, and email to the board or to a topic address (for example ARC or records) is matched to the right owner and conversation. Nothing is ever deleted from the mailbox; the portal moves what it has read to a "Portal imported" folder.
+- Replying by email: an owner can answer a portal email, and the reply is added to the same conversation. An email can only add words; it never approves, votes, pays or changes anyone's details. A reply that cannot be checked as really from that owner waits in the Inbox until a board member or the manager confirms it.
+- Board replies go out as one voice, "the board", from a reply address that works, so the owner can answer.
+- The Inbox page (Association menu) for the board and the manager, with a tab for each topic address, Held replies, Other email and Filed. An email can be added to an item, turned into a new request, linked to a person, or filed. Junk in Other email can be blocked (a sender or a domain) or deleted. Authorized ARC reviewers see only the ARC tab.
+- A person's Communication page shows what was sent to them and what they sent back.
+- Community settings, Association inbox: the management company name, how long to keep emails, topic addresses, the block list and a purge of old originals (a fresh check, and a second board member at the High security level). The Community setup wizard has an optional "Association inbox" step.
+- Owners see the association's topic addresses on Help, on My requests and in the welcome letter.
+- Online payments: each difference with Stripe can be explained and closed; a board member writes the reason and a second board member confirms; closed ones stay listed.
+- A fresh start of the test data closes, in Stripe test mode only, the differences left from before it.
+
+### Changed
+- Saving a new email address for a person from the Inbox needs a second board member with a fresh check.
+- The inbox spec in the documentation now describes what was built.
+
+### Fixed
+- ARC neighbor reminders: the page says who was emailed, who was not because they were emailed in the last day, and who has no portal login (it said "Reminders sent" even when nothing went).
+- Paper statements sent through a print service (PostGrid, Click2Mail): each home now gets its statement with the covering letter; before, only the letter was sent.
+- President's Letter: the fact sheet now includes years from the imported history (marked as such, with the accounting basis), and a year that straddles the start of the books counts each part once.
+
+### Security
+- Association inbox: an email with an impossibly long sender address no longer stops the inbox from being read or fills the server's disk; it waits in the Inbox as from an unknown sender, and any one email that cannot be imported is skipped and left in the mailbox instead of being read again every two minutes.
+- Association inbox: a staff member can no longer put words or a new request in an owner's name just by linking an email to them; unless the email is confirmed as that owner's, it goes on as the staff member's own note, or a request marked "filed by staff", after a confirmation step.
+- Association inbox: the mail server's check of the sender counts only when it names the sender's own domain, and notes inside that check can no longer be mistaken for a pass.
+- Association inbox: old original emails are removed by when the portal received them, not by the date the sender wrote on them, so a backdated email is removed on time and the page no longer says one was removed when it was not.
+- Association inbox: at the High security level a purge of original emails now goes to the board like other two-person changes: every board member is told, it waits in a second board member's My items, the proposer cannot approve it, and it lapses after 7 days if nobody agrees.
+
 ## 0.69.0 — 2026-12-04
 
 Board decisions of 2026-12-03 on dashboards, menus, meetings and setup.

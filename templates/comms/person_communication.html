@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Communication · {{ person.display_name }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs">{% if may_open_person %}<a href="{% url 'people' %}">People</a> / <a href="{% url 'person_detail' person.pk %}">{{ person.display_name }}</a>{% else %}<a href="{% url 'inbox' %}">Inbox</a> / {{ person.display_name }}{% endif %} / Communication</div>
+  <div class="page-head"><div><h1>Communication with {{ person.display_name }}</h1><p class="subtitle">Everything to and from them, newest first: emails in (from an address the portal knows for them, or linked by hand), the portal's emails out (what they were about and when, never the text), messages on their items and paper letters to their home.</p></div></div>
+  <section class="card" data-testid="communication">{% if rows %}<ul class="list">{% for r in rows %}<li>
+    <div class="todo-icon">{% if r.kind == "in" %}{% icon "inbox" %}{% elif r.kind == "out" %}{% icon "mail" %}{% elif r.kind == "paper" %}{% icon "printer" %}{% else %}{% icon "send" %}{% endif %}</div>
+    <div class="grow">{% if r.url %}<a class="title" href="{{ r.url }}">{{ r.title }}</a>{% else %}<div class="title">{{ r.title }}</div>{% endif %}{% if r.detail %}<div class="small muted">{{ r.detail }}</div>{% endif %}{% if r.item %}<div class="small"><a href="{{ r.item }}">Open the item</a></div>{% endif %}</div>
+    <div class="small muted">{% if r.kind == "in" %}Email in{% if not r.checked %} · Not checked{% endif %}{% elif r.kind == "out" %}Email out{% elif r.kind == "paper" %}Paper{% else %}Thread{% endif %} · {{ r.at|short_date }}</div>
+  </li>{% endfor %}</ul>{% else %}<p class="muted">Nothing yet.</p>{% endif %}</section>
+{% endblock %}

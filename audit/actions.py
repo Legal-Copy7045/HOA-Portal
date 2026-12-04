@@ -454,7 +454,17 @@ _SPECS = [
     _spec("request.submitted", "Owner request submitted", "type", "lot_id"),
     _spec("request.assigned", "Owner request assigned", "person_id"),
     _spec("request.work_order_created", "Work order created from a request", "work_order_id"),
-    _spec("thread.message_posted", "Thread message posted", "kind", "object_id", "internal"),
+    # 0.70.0: ``via_email`` (an emailed reply), ``added_from_inbox`` (added by
+    # someone working the Inbox); flags only, never the text or an address.
+    _spec(
+        "thread.message_posted",
+        "Thread message posted",
+        "kind",
+        "object_id",
+        "internal",
+        "via_email",
+        "added_from_inbox",
+    ),
     # Own matters (D65): a staff step on the actor's own home's matter, refused.
     _spec(
         "policy.own_matter_refused",
@@ -636,7 +646,7 @@ _SPECS = [
     _spec("arc.signoffs_prepared", "Neighbor sign-offs prepared", "count"),
     _spec("arc.signoff_added", "Sign-off added", "kind"),
     _spec("arc.signoff_withdrawn", "Sign-off withdrawn", "reason"),
-    _spec("arc.signoffs_sent", "Sign-off requests sent", "portal", "link", "no_contact"),
+    _spec("arc.signoffs_sent", "Sign-off requests sent", "portal", "link", "no_contact", "recent"),
     _spec("arc.signoff_answered", "Neighbor sign-off answered", "position", "channel", "late"),
     # 0.62.0 (BUG-001): a scanned form confirmed as an acknowledgement although
     # an older form's "I object" box was marked; the committee sees the flag.
@@ -857,6 +867,54 @@ _SPECS = [
     # EXP-001 (0.63.0): the worker refused to seal for an agent key in the
     # database that is not the one the agent wrote on the host. No key material.
     _spec("system.agent_key_mismatch", "Agent key in the database refused", "purpose"),
+    # The association inbox (0.70.0, docs/claude/inbox.md): ids, counts,
+    # kinds and keyed hashes only; never an address, subject or text.
+    _spec(
+        "inbox.read",
+        "Association inbox read",
+        "read",
+        "imported",
+        "landed",
+        "held",
+        "filed",
+        "skipped",
+        "duplicates",
+        "failed",
+    ),
+    _spec(
+        "inbox.add_to_thread",
+        "Inbound email added to a thread",
+        "email_id",
+        "kind",
+        "object_id",
+        "confirmed",
+        "automatic",
+        "internal",
+    ),
+    _spec("inbox.filed", "Inbound email filed", "email_id"),
+    _spec("inbox.blocked", "Sender blocked in the inbox", "value_hash", "domain", "block_id"),
+    _spec("inbox.unblocked", "Inbox sender unblocked", "value_hash", "domain", "block_id"),
+    _spec("inbox.junk_deleted", "Junk email deleted from the inbox", "email_id", "sender_hash"),
+    _spec(
+        "inbox.purge_proposed",
+        "Purge of stored original emails proposed",
+        "action_id",
+        "months",
+        "delayed_id",
+    ),
+    _spec(
+        "inbox.purged",
+        "Stored original emails purged",
+        "action_id",
+        "months",
+        "count",
+        "range_from",
+        "range_to",
+        "alone",
+    ),
+    _spec("inbox.retention", "Original emails past the keeping period removed", "count", "months"),
+    _spec("inbox.connection_tested", "Association inbox test emails sent", "topics", "ok"),
+    _spec("inbox.trash_moved", "Junk moved to the mailbox's Trash", "count"),
     # Bounced email (D74): counts and ids only, never an address.
     _spec(
         "comms.bounces_read",
@@ -1518,7 +1576,35 @@ _SPECS = [
         "amount_cents",
     ),
     _spec("payments.alert_resolved", "Online payment item closed", "alert_id", "kind"),
-    _spec("payments.reconciled", "Ledger compared with Stripe", "ok", "problems"),
+    _spec("payments.reconciled", "Ledger compared with Stripe", "ok", "problems", "closed"),
+    # Explain and close a Stripe difference (D-STRIPE-CLOSE): ids and codes only.
+    _spec(
+        "payments.difference_close_proposed",
+        "Closing a Stripe difference proposed, with a reason",
+        "closure_id",
+        "code",
+        "livemode",
+    ),
+    _spec(
+        "payments.difference_close_decided",
+        "Closing a Stripe difference confirmed, refused or withdrawn",
+        "closure_id",
+        "code",
+        "livemode",
+        "outcome",
+        "how",
+    ),
+    _spec(
+        "payments.difference_closed_automatically",
+        "Stripe difference closed by the system: test data reset (test mode only)",
+        "closure_id",
+        "code",
+        "livemode",
+        "reset_id",
+    ),
+    _spec(
+        "payments.test_reset_recorded", "Test data reset noted for Stripe (test mode)", "reset_id"
+    ),
     _spec("payments.receipt_downloaded", "Payment receipt downloaded", "checkout_id"),
     # Automatic payments (D46). Ids, codes and amounts only: never a
     # card brand, bank name or last four digits.
@@ -2031,6 +2117,12 @@ _SPECS = [
     ),
     _spec("delayed.agreed", "Delayed action agreed by a second board member", "kind", "delayed_id"),
     _spec("delayed.cancelled", "Delayed action canceled", "kind", "delayed_id"),
+    _spec(
+        "delayed.expired",
+        "Delayed action lapsed: no second board member agreed in time",
+        "kind",
+        "delayed_id",
+    ),
     _spec(
         "delayed.applied",
         "Delayed action took effect",

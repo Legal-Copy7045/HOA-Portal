@@ -4,12 +4,12 @@ A secure web portal for a 44-lot Pennsylvania planned community (PA Uniform Plan
 
 This file is the source of truth for architecture and rules. If a task conflicts with it, stop and ask rather than deviating. Update this file when a decision changes. The reasoning behind each decision is recorded in `docs/decisions.md`.
 
-The full rules and reference live in `docs/claude/` (list below), moved there verbatim to keep this file short (D90): before changing an area, read its file. A rule there binds exactly as one here.
+The full rules and reference live in `docs/claude/` (list below; D90): before changing an area, read its file. A rule there binds exactly as one here.
 
 ## Run and test
 
 - First time: `cp .env.example .env`; run locally: `docker compose up` (site http://localhost:8000, mail http://localhost:8025).
-- Before a pull request is marked ready (owner 2026-12-03): `python3 regression/run.py --stage ci` (ruff, bandit, migrations, pip-audit, check --deploy, versions, privacy guard) and `pytest` on the areas changed; the whole suite runs in CI on the owner's PC (Bruce) and `ci-result` gates the merge. `run.py check` (`scripts/check.sh`) still runs everything locally when wanted. Needs Postgres with the two roles from `docker/postgres/init-roles.sh`.
+- Before a PR is marked ready (owner 2026-12-03): `python3 regression/run.py --stage ci` (ruff, bandit, migrations, pip-audit, check --deploy, versions, privacy guard) and `pytest` on the areas changed; the whole suite runs in CI on the owner's PC (Bruce) and `ci-result` gates the merge. `run.py check` runs everything locally. Needs Postgres with the two roles from `docker/postgres/init-roles.sh`.
 - One area: `pytest <app>/tests/`; lint: `ruff check . && ruff format --check .`
 - Full regression, walkthrough, both: `/regression`, `/walkthrough`, `/full-check` (global skills; `regression/README.md`, `regression/profile.yaml`). A run fixes no product code; afterwards every finding with a clear fix goes in the next release unasked, and the owner is asked only when a fix is uncertain, weakens security, changes a legal or governance rule, or merges or removes pages.
 
@@ -28,17 +28,19 @@ The full rules and reference live in `docs/claude/` (list below), moved there ve
 ## Reference (docs/claude/)
 
 - `scope-and-stack.md`: what is built and decided (milestones, payments, votes), what is out of scope, the stack.
-- `architecture.md`: the seven non-negotiable architecture rules in full.
+- `architecture.md`: the seven architecture rules in full.
 - `authorization.md`: roles, seats and offices, accounts and contacts, owner requests, former owners, scoping, own matters, sysadmin.
 - `security.md`: sign-in, MFA, recovery, invitations, notices consent, passwords, uploads, logging, anonymous access; the audit log.
 - `governance.md`: ARC workflow and acknowledgements, threads, governing rules, voting and turnout, secret choices, meetings, packets, surveys, reservations, RSVPs.
 - `ui-navigation.md`: addresses, merged pages, sidebar and hubs, My items, phone layout, forms, search, owner help, features, workflows, URL matrix, setup wizard.
 - `finance.md`: ledger and accounts, payments and autopay, disbursements, books and close, statements and tax, finance options, special assessments, plans, reimbursements, budgets, vendor onboarding, renewals.
 - `comms.md`: bounced email, push and texts, paper mail, USPS tracking.
+- `inbox.md`: inbox contract.
 - `inbox-spec.md`: the inbox spec.
+- `roadmap.md`: start here: release queue, open decisions, how releases run.
 - `operations.md`: management commands, demo data, backups and drills, host security, health and monitoring, register import, access review, server resources.
 - `deployment.md`: updates and release tags, server tasks, file storage, production settings, scan queue, image pins, the POC VM, deployment targets.
-- `development.md`: testing rules, commands, CI and its gates, the regression suite, releases.
+- `development.md`: testing rules, commands, CI gates, the regression suite, releases.
 
 ## Never
 

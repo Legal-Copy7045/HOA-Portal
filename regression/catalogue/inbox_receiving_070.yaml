@@ -1,0 +1,46 @@
+# The association inbox, part 1: receiving (0.70.0, docs/claude/inbox-spec.md, docs/claude/inbox.md).
+- feature: "Inbox reply codes: random 12 characters, one per person per thread, valid for that person only"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_(reply_code|code_in)"]
+- feature: "Inbox three-part match: code or message ID, a known sender address, SPF/DKIM/DMARC from the receiving server; faked senders, forwarded replies, other threads' and other owners' codes are held"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_(a_checked_reply|a_faked_sender|a_forged|a_forwarded|another_owners|a_code_from_another|an_unknown_code|a_reply_without_a_code|replies_to_vote|view_only|a_person_without|a_board_member_replying|at_most_twenty|a_reply_after)"]
+- feature: "Inbox import rules: only the reply address, board+code@ and listed topic addresses; blocked senders and domains skipped; owners, vendors and the association's own domain cannot be blocked"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_(only_the_reply|unknown_senders|blocked_senders|known_owners|who_may_block)"]
+- feature: "Inbox content made harmless: plain text, HTML, scripts, remote images and links neutralized, control characters removed, quotes and signatures trimmed, encrypted mail unopened"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_(html_remote|control_and|quotes_and|trimming_never|encrypted_mail)"]
+- feature: "Inbox noise: duplicates kept once, auto-replies and bounces filed without a thread message"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_(the_same_email|auto_replies|bounces_are)"]
+- feature: "Inbox attachments: allowed types and size limit, ClamAV scan, quarantine for failures, never served when quarantined"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_(a_clean_attachment|a_bad_attachment|an_infected|attachments_only|attachments_over)"]
+- feature: "Inbox reader: IMAP over TLS every 2 minutes, imported mail moved to Portal imported, nothing ever deleted, junk moved to Trash, health check red after 30 minutes and naming failing topic addresses, daily board alert, connection test emails"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_(the_reader|without_move|a_wrong_password|health_is|junk_deleted|the_connection_test|the_board_is_told|nothing_is_read|only_port)"]
+- feature: "Inbox access and records: board, manager and auditor read, ARC reviewers the ARC tab only, owners nothing; adding held mail to a thread, filing, records not deletable, append-only"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_(scoping|policy_entries|adding_held|adding_to_a_thread|a_board_member_cannot|filing|records_cannot|inbound_records)"]
+- feature: "Inbox stored originals: purge with a fresh second factor (second board member at High), retention by the keeping period (6-84 months), records and shown text never touched"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_(purge|retention|keeping_period)"]
+- feature: "Inbox settings: management company name as the board's name, the Association inbox key card under the email-key rule, feature off by default"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_(board_name|the_inbox_key_card|the_inbox_feature)"]
+- feature: "Inbox security review fixes (0.70.0): an over-long sender address is held as unmatched and never stops the reader (one failing message is logged by error type only, skipped and passed); a file written for an email not kept is removed"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_s1_"]
+- feature: "Inbox security review fixes (0.70.0): an email linked to a person by hand, or not checked and from an address not known for them, goes on a thread as the staff member's internal note marked as added by staff, never as the owner's words; scoping still 404"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_s2_"]
+- feature: "Inbox security review fixes (0.70.0): DMARC pass counts only with an aligned header.from; comments in Authentication-Results are removed before reading"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_s3_"]
+- feature: "Inbox security review fixes (0.70.0): purges and the keeping period go by the portal's import time, so a backdated email is still purged and the page says truthfully whether the original is kept"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_s4_"]
+- feature: "Inbox security review fixes (0.70.0): a purge at High goes through the board's delayed approvals (notice to the board, My items, lapses after 7 days, never the proposer, fresh check); audit fields listed"
+  since: "0.70.0"
+  match: ["^unit:comms/tests/test_inbox_receiving.py::test_s5_"]
