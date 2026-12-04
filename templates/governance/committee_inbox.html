@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ committee.name }} inbox · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'committee_detail' committee.pk %}">{{ committee.name }}</a> / Replies</div>
+  <div class="page-head"><div><h1>Replies to the committee</h1>
+    <p class="subtitle">Replies to the {{ committee.name }} committee's emails, and messages people sent it from an event's page. They come here, not to the board.</p></div></div>
+  <section class="card" data-testid="committee-inbox">
+    {% if conversations %}<ul class="list">{% for c in conversations %}<li><div class="todo-icon">{% icon "mail" %}</div><div class="grow"><a class="title" href="{% url 'committee_conversation' c.pk %}">{{ c.person.display_name }}</a><div class="small muted">Last message {{ c.last_at|date:"M j, Y g:i A" }}</div></div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">No replies yet.</p>{% endif %}
+  </section>
+{% endblock %}

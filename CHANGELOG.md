@@ -6,6 +6,21 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.72.0 — 2026-12-04
+
+A social committee: its own events, announcements, bring lists and bookings, with spending still decided by the board.
+
+### Added
+- Social events: members of a social committee create, change and cancel their own events, set limits on RSVPs, guests and volunteer slots, and see who answered, without board sign-off. Other committees and non-members cannot.
+- The committee's own announcements go out without board sign-off. Each email shows the committee's sender name with the association's usual address.
+- Bring list for each event: owners sign themselves up, and a committee member can add a line for a current owner. Each line shows "Added by" and, after the person edits it, "Changed by".
+- Committee bookings of common areas for events do not count against any member's home's monthly limit and show as booked for the committee. Only members of an active social committee can book this way, and each booking is tied to one of the committee's upcoming events.
+- Budget line view: the committee page and the spending page show the committee's budget line. Spending still goes to the board; a committee holds no spending approval.
+- A sender name for each committee, set by the board (a committee member may propose one; the board decides). It uses the same address, and replies land on that person's conversation with the committee in the association inbox.
+
+### Fixed
+- The security review's five findings (three medium, two low) are fixed in this release: committee roles, bring-list lines in another person's name, sender-name look-alikes, committee replies and booking limits.
+
 ## 0.71.0 — 2026-12-04
 
 Documents you can send, a guided board meeting, paper ARC forms by email, and a round of inbox and phone fixes.

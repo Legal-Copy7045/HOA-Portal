@@ -12,7 +12,14 @@
       <form method="post" action="{% url 'reservation_action' r.pk 'approve' %}" class="inline">{% csrf_token %}<button type="submit" class="small">Confirm</button></form>
     </li>{% endfor %}</ul>
     {% else %}{% include "partials/empty.html" with icon="check-circle" title="None waiting" %}{% endif %}
-  </section>{% endif %}
+  </section>
+  {% if flagged %}<section class="card" data-testid="event-cancelled-bookings"><h2>Event canceled: check these bookings</h2>
+    <p class="small muted">The committee canceled the event these bookings were for. Cancel each booking, or keep it.</p>
+    <ul class="list">{% for r in flagged %}<li><div class="todo-icon tone-warning">{% icon "alert" %}</div>
+      <div class="grow"><div class="title"><a href="{% url 'reservation_detail' r.pk %}">{{ r.area.name }} · {{ r.lot.label }}</a></div>
+        <div class="small muted">For {{ r.event.title }} · {{ r.starts_at|date:"D M j, g:i A" }} to {{ r.ends_at|date:"g:i A" }}</div></div>
+    </li>{% endfor %}</ul>
+  </section>{% endif %}{% endif %}
 
   <section class="card"><h2>Coming up</h2>
     {% if schedule %}<ul class="list">{% for s in schedule %}<li>

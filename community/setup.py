@@ -492,6 +492,23 @@ STEPS: list[Step] = [
         groups=("Privacy",),
         links=(("Contact retention", "retention", "retention.manage"),),
     ),
+    # The social committee (owner 2026-12-04, 0.72.0): each committee's kind,
+    # sender name and budget line are set on its own page by the board.
+    Step(
+        "committees",
+        "Committees and the social committee",
+        "Optional, later: on each committee's page (Change settings) the board chooses its "
+        "kind (a social committee runs its own community events: it adds them to everyone's "
+        "calendar, takes RSVPs, keeps a bring list and announces them without board sign-off), "
+        'the sender name on its emails (for example "Oak Creek Social Committee"; the '
+        "sending address stays the association's, the name may not contain Board or Manager "
+        "and must differ from the association's own) and the budget line its spending is "
+        "shown against. A committee approves no spending: contracts and purchases go to the "
+        "board. Replies to a committee's emails go to the committee, not the board.",
+        features=("committees",),
+        requires=("committees",),
+        links=(("Committees", "committees", "committee.view"),),
+    ),
     # The association inbox (0.70.0, owner's decision 8: "Optional, later").
     Step(
         "inbox",
@@ -575,6 +592,7 @@ SKIP_NOTES: dict[str, str] = {
     "vendor_reviews": "Residents cannot review vendors; it stays off.",
     "records": "Renewal reminders and document retention use the defaults.",
     "privacy": "Former residents' contact details are kept for the default time.",
+    "committees": "Committees stay general; their emails go out under the association's name.",
     "inbox": "Board mail stays in the outside mailbox; replies by email are not added to requests.",
     "monitoring": "The sysadmin keeps the default server warnings.",
 }

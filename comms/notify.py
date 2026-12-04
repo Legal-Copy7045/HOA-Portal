@@ -346,6 +346,7 @@ VISIBILITY = {
     "violation_detail": _thread_subject("violation"),
     "work_order_detail": _thread_subject("work_order"),
     "committee_topic_detail": _thread_subject("committee_topic"),
+    "committee_conversation": _thread_subject("committee_mail"),
     "signoff_detail": _scoped("arc.SignoffRequest"),
     "reservation_detail": _scoped("community.Reservation"),
     "event_detail": _event,

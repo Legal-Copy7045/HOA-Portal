@@ -80,3 +80,5 @@ Part 3 (Inbox and history) builds (stubs in comms/inbox.py until merged): the In
 ## Audit events
 
 `inbox.imported` (counts per read), `inbox.add_to_thread`, `inbox.filed`, `inbox.blocked` / `inbox.unblocked` (keyed hash and whether a domain), `inbox.address_saved` (ids and the keyed address hash), `inbox.junk_deleted`, `inbox.purge_proposed` / `inbox.purged` (count and date range), `inbox.retention` (count), `inbox.connection_tested`. Metadata: ids, counts, hashes, kinds; never an address, subject or text.
+
+- 0.72.0 (owner 2026-12-04): thread kind `committee_mail` (a person's conversation with a committee, `governance.CommitteeConversation`) is an email kind: replies to a committee's emails land there by the same three-part match; the person posts as themselves, the committee's members answer for the committee; nothing lands on a board thread.
