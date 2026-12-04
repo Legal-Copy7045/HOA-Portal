@@ -337,11 +337,13 @@ def _paying(request=None) -> list[Section]:
 
     if online_payments_enabled(request):
         from community.rules import bp_display
+        from payments.services import surcharge_applies
 
         bp = surcharge_bp()
         card = (
-            f"or by credit card with a {bp_display(bp)}% surcharge, shown before you pay"
-            if bp
+            f"or by credit card with a surcharge of up to {bp_display(bp)}% (never more than "
+            "the association's cost of accepting the card), shown before you pay"
+            if surcharge_applies()
             else "or by credit card"
         )
         # Online first (owner 2026-12-04): the quickest way, then autopay;

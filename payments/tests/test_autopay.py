@@ -117,7 +117,7 @@ def test_card_enrolment_end_to_end(client, aw):
         reverse("my_account"), {"option": "monthly", "home": aw["lot"].pk}
     ).content.decode()
     assert 'data-testid="autopay-monthly"' in page and "Set up monthly auto-pay" in page
-    assert "Bank account (no fee)" in page and "credit cards add the 3% surcharge" in page
+    assert "Bank account (no fee)" in page and "credit cards add a surcharge of up to 3%" in page
     assert "$6.00 each month" in page and "TEST MODE" in page
     setup = _enrol(client, aw, "card")
     fake = aw["fake"]

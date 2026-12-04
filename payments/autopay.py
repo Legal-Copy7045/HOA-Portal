@@ -347,11 +347,12 @@ def authorization_text(schedule: str, annual_month: int | None, method_type: str
         change = dues_next_change()
         if change:
             text += f" ({format_cents(change['amount_cents'])} from {change['month']:%B %Y})"
-    if method_type != AutopayType.BANK and fees.surcharge_bp():
+    if method_type != AutopayType.BANK and fees.surcharge_applies():
         extra = fees.surcharge(amount, fees.CREDIT)
         text += (
-            f"; credit cards add the {fees.percent_text(fees.surcharge_bp())} surcharge to "
-            f"the whole amount ({format_cents(extra)} on {format_cents(amount)})"
+            f"; credit cards add a surcharge of {fees.surcharge_words()} on the whole amount, "
+            f"never more than our cost of accepting the card ({format_cents(extra)} on "
+            f"{format_cents(amount)})"
         )
     return text + "."
 
@@ -2034,28 +2035,27 @@ def charge_text(method: AutopayEvent | None, base: int, surcharge: int) -> str:
     """The exact amount of the next automatic charge, from what
     ``next_charge`` works out the way ``charge_due`` charges it (the
     assessment less credit applied first, plus the surcharge for a credit
-    card): "$40.00", "$41.20 ($40.00 + 3% credit card surcharge $1.20)",
+    card): "$40.00", "$41.20 ($40.00 + credit card surcharge $1.20)",
     "$0.00 (paid from your account credit)". A card Stripe did not say is
     credit or debit is charged without the surcharge; the line says what a
     credit card would add."""
-    pct = fees.percent_text(fees.surcharge_bp())
     if base <= 0:
         return f"{format_cents(0)} (paid from your account credit)"
     if surcharge:
         return (
-            f"{format_cents(base + surcharge)} ({format_cents(base)} + {pct} credit card "
+            f"{format_cents(base + surcharge)} ({format_cents(base)} + credit card "
             f"surcharge {format_cents(surcharge)})"
         )
     if (
         method is not None
         and method.method_type == AutopayType.CARD
         and method.funding not in ("credit", "debit", "prepaid")
-        and fees.surcharge_bp()
+        and fees.surcharge_applies()
     ):
         would = base + fees.surcharge(base, fees.CREDIT)
         return (
             f"{format_cents(base)}, or {format_cents(would)} if it is a credit card "
-            f"({pct} surcharge)"
+            "(with the surcharge)"
         )
     return format_cents(base)
 

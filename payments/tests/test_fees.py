@@ -39,7 +39,7 @@ def test_surcharge_rounds_up_and_options_show_each_total():
     assert surcharge(4_501, "credit") == 133  # 132.78 rounds up
     options = {o["method"]: o for o in payment_options(4_500)}
     assert options["credit"]["total_cents"] == 4_500 + 133
-    assert options["credit"]["label"] == "Credit card (+2.95% surcharge)"
+    assert options["credit"]["label"] == "Credit card (surcharge up to 2.95%)"
     assert options["bank"]["fee_cents"] == options["debit"]["fee_cents"] == 0
     assert options["credit"]["citation"] == "Board resolution (test)"
 
@@ -56,8 +56,8 @@ def test_the_cap_holds_in_the_rule_and_in_code():
 
 def test_disclosure_names_the_percentage_and_no_fee_methods():
     assert disclosure() == (
-        "A 3% surcharge applies to credit card payments; no surcharge on debit cards or bank "
-        "payments. The surcharge is not greater than our cost of accepting credit cards."
+        "A surcharge of up to 3% applies to credit card payments; no surcharge on debit cards "
+        "or bank payments. The surcharge is not greater than our cost of accepting credit cards."
     )
     _set("0")
     assert surcharge(10_000, "credit") == 0

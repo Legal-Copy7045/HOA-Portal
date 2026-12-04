@@ -16,11 +16,14 @@ Pay from a saved bank, the HOA's processing costs with a Cheapest badge, and Hos
 - One-time payment: under each Pay button, "HOA costs: $X" shows what that way of paying costs the association to process. It is set per method in Community settings and on the setup wizard's payments step (percent plus fixed fee, optional cap; defaults: cards 2.9% + $0.30, bank 0.8% up to $5.00). It is shown only when "Show HOA costs to payers" is on, which is off by default (D-B076-COSTS).
 - A "Cheapest" badge marks the single cheapest way to pay (lowest total, then lowest HOA cost), whether or not the costs are shown. A saved bank's card shows its HOA cost as a bank payment and takes the badge on a tie with a new bank payment.
 
+### Changed
+- Credit card surcharge: never more than the association's cost of accepting the card for that payment (it was a flat 3%, which on payments over $300 could exceed that cost). Small payments are unchanged; for example, $5,000.00 now carries $145.30 instead of $150.00. If the board lowers the credit card cost, the surcharge follows, and a cost of 0 means no surcharge.
+
 ### Fixed
 - Inbox emails from Hostinger showed "Not checked" even when Hostinger had checked them. Its servers sign their check under hostinger.io, which is now trusted. The daily connection test no longer briefly forgets what it learned about the mail provider.
 
 ### Unchanged
-- What anyone is charged, and the credit card surcharge.
+- Bank and debit card payments stay free, and the HOA costs shown are never added to a charge.
 
 ### For the sysadmin
 - Action needed (before saved banks are used): the Stripe restricted key needs Mandates: Read for saved banks. Customers, PaymentMethods and PaymentIntents need Write, as for automatic payments.

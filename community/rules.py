@@ -128,7 +128,14 @@ def _processing_cost_specs() -> list[RuleSpec]:
                 bp,
                 "Online payments",
                 f"The processor's percent on each {words} payment, of the amount charged "
-                "(surcharge included). At most 10%. Used only to show the cost, never charged.",
+                "(surcharge included). At most 10%. Never charged to the payer"
+                + (
+                    "; it also caps the credit card surcharge: the surcharge on a payment is "
+                    "never more than this cost on that payment (0 here and in the fixed fee "
+                    "means no surcharge)."
+                    if method == "credit"
+                    else "; used only to show the cost."
+                ),
                 maximum=1000,
             ),
             RuleSpec(
@@ -137,7 +144,8 @@ def _processing_cost_specs() -> list[RuleSpec]:
                 CENTS,
                 fixed,
                 "Online payments",
-                f"Added to the percent on each {words} payment. At most $10.00.",
+                f"Added to the percent on each {words} payment. At most $10.00."
+                + (" It also caps the credit card surcharge." if method == "credit" else ""),
                 maximum=1000,
             ),
             RuleSpec(
@@ -147,7 +155,8 @@ def _processing_cost_specs() -> list[RuleSpec]:
                 cap,
                 "Online payments",
                 f"The most one {words} payment costs, whatever the percent. Leave blank for no "
-                "limit.",
+                "limit."
+                + (" It also caps the credit card surcharge." if method == "credit" else ""),
                 minimum=1,
             ),
         ]
@@ -540,8 +549,9 @@ REGISTRY: dict[str, RuleSpec] = {
             BASIS_POINTS,
             "300",
             "Online payments",
-            "Added to credit card payments only and shown before the owner pays; at most 3%. "
-            "Bank and debit card payments never carry a fee.",
+            "Added to credit card payments only and shown before the owner pays; at most 3%, "
+            "and never more than the HOA cost to process a credit card payment below, for each "
+            "payment. Bank and debit card payments never carry a fee.",
             maximum=300,
         ),
         # Owner 2026-12-04 (D-B076-COSTS): what each way of paying costs the

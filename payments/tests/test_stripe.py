@@ -199,10 +199,11 @@ def test_pay_page_shows_each_fee_and_total_before_redirecting(client, w):
     ).content.decode()
     assert "TEST MODE" in page
     assert "Bank account (no fee)" in page and "Debit card (no fee)" in page
-    assert "Credit card (+3% surcharge)" in page and "$150.00" in page and "$154.50" in page
+    assert "Credit card (surcharge up to 3%)" in page and "$150.00" in page and "$154.50" in page
     assert (
-        "A 3% surcharge applies to credit card payments; no surcharge on debit cards or bank "
-        "payments. The surcharge is not greater than our cost of accepting credit cards." in page
+        "A surcharge of up to 3% applies to credit card payments; no surcharge on debit cards "
+        "or bank payments. The surcharge is not greater than our cost of accepting credit "
+        "cards." in page
     )
 
 

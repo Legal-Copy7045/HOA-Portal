@@ -139,7 +139,7 @@ def test_nothing_due_allows_up_to_a_year_and_refuses_more(client, aw):
     url = reverse("pay_online", args=[aw["lot"].pk])
     page = client.post(url, {"amount": "2400.00"}).content.decode()
     assert "Choose how to pay $2,400.00" in page
-    assert "$2,472.00" in page  # credit card total, 3% shown before continuing
+    assert "$2,469.90" in page  # credit card total, capped at the cost (PC-1)
     page = client.post(url, {"amount": "2400.01"}).content.decode()
     assert "You can pay up to $2,400.00 online: a year of assessments ahead." in page
     assert "Choose how to pay" not in page
@@ -342,15 +342,15 @@ def test_monthly_and_annual_set_up_from_my_account(client, aw):
     assert 'name="schedule" value="monthly"' in monthly and 'name="annual_month"' not in monthly
     assert (
         "Monthly: $200.00 each month on the 5th, for that month's assessment, less any "
-        "credit on the account; credit cards add the 3% surcharge to the whole amount "
-        "($6.00 on $200.00)." in monthly
+        "credit on the account; credit cards add a surcharge of up to 3% on the whole amount, "
+        "never more than our cost of accepting the card ($6.00 on $200.00)." in monthly
     )
     assert "Bank account (no fee)" in monthly and "$6.00 each month" in monthly
     assert "<summary>How this works</summary>" in monthly
     annual = _section(_hub(client, lot, "annual").content.decode(), "autopay-annual")
     assert 'name="schedule" value="annual"' in annual and 'name="annual_month"' in annual
     assert "Once a year: $2,400.00 once a year in" in annual
-    assert "($72.00 on $2,400.00)" in annual and "$72.00 on a yearly payment" in annual
+    assert "($69.90 on $2,400.00)" in annual and "$69.90 on a yearly payment" in annual
     assert "about $" not in annual.lower()
     assert "the credit simply runs out earlier or later" in annual
     limit = format_cents(autopay.review_cents())
@@ -533,7 +533,7 @@ def test_line_off_then_monthly_by_credit_card_with_the_exact_amount(client, aw):
     line, page = _line(client, aw["owner"])
     assert line == (
         f"On Automatic payments: on, monthly from your card ending in 4242, next on "
-        f"{_day(aw)}: $206.00 ($200.00 + 3% credit card surcharge $6.00)."
+        f"{_day(aw)}: $206.00 ($200.00 + credit card surcharge $6.00)."
     )
     assert "status tone-success" in page and "about" not in line
 
@@ -564,7 +564,7 @@ def test_line_debit_card_and_card_of_unknown_funding(client, aw):
     line, _page = _line(client, aw["owner"])
     assert line.endswith(
         f"from your card, next on {_day(aw)}: $200.00, or $206.00 if it is a credit card "
-        "(3% surcharge)."
+        "(with the surcharge)."
     )
 
 
@@ -581,7 +581,7 @@ def test_line_annual_shows_the_yearly_total(client, aw):
     line, _page = _line(client, aw["owner"])
     assert line == (
         f"On Automatic payments: on, once a year in {aw['due']:%B} from your card ending in "
-        f"4242, next on {_day(aw)}: $2,472.00 ($2,400.00 + 3% credit card surcharge $72.00)."
+        f"4242, next on {_day(aw)}: $2,469.90 ($2,400.00 + credit card surcharge $69.90)."
     )
 
 

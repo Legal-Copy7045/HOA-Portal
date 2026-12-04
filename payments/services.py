@@ -22,12 +22,38 @@ def surcharge_bp() -> int:
 
 def surcharge(amount_cents: int, method: str) -> int:
     """The surcharge added to a payment of ``amount_cents``: credit cards
-    only, rounded up to the next cent; zero for bank and debit."""
+    only; zero for bank and debit. The lower of the surcharge rule (at most
+    3%, rounded up to the next cent) and the association's configured credit
+    card cost for that payment (owner 2026-12-04, D-B076-COSTS, PC-1: "Cap
+    surcharge at cost"), so the surcharge is never more than the cost of
+    accepting the card. The cost is taken on the amount before the
+    surcharge, which is never more than the cost on the amount charged.
+    Every surcharge in the portal (Pay online, automatic payments, quotes,
+    statements) comes from here."""
+    from payments import costs
+
     if method not in (BANK, DEBIT, CREDIT):
         raise ValueError("Unknown payment method.")
     if amount_cents <= 0 or method != CREDIT:
         return 0
-    return -(-amount_cents * surcharge_bp() // 10_000)  # ceiling division
+    flat = -(-amount_cents * surcharge_bp() // 10_000)  # ceiling division
+    return max(0, min(flat, costs.cost(amount_cents, costs.CREDIT)))
+
+
+def surcharge_applies() -> bool:
+    """A credit card payment can carry a surcharge: the rule is above zero
+    and the configured credit card cost is not zero."""
+    from payments import costs
+
+    if not surcharge_bp():
+        return False
+    bp, fixed, _cap = costs.schedule(costs.CREDIT)
+    return bool(bp or fixed)
+
+
+def surcharge_words() -> str:
+    """How the surcharge is described in general: "up to 3%"."""
+    return f"up to {percent_text(surcharge_bp())}"
 
 
 def percent_text(bp: int) -> str:
@@ -38,11 +64,10 @@ def percent_text(bp: int) -> str:
 def disclosure() -> str:
     """The surcharge notice shown before an owner pays (counsel to confirm the
     wording before live payments; runbook go-live checklist)."""
-    bp = surcharge_bp()
-    if not bp:
+    if not surcharge_applies():
         return "No surcharge applies to any online payment."
     return (
-        f"A {percent_text(bp)} surcharge applies to credit card payments; no surcharge on "
+        f"A surcharge of {surcharge_words()} applies to credit card payments; no surcharge on "
         "debit cards or bank payments. The surcharge is not greater than our cost of "
         "accepting credit cards."
     )
@@ -52,16 +77,19 @@ def payment_options(amount_cents: int) -> list[dict]:
     """Each way to pay with its fee and total, shown before the redirect;
     with what it costs the association to process the amount charged
     (``hoa_cost_cents``) and exactly one marked ``cheapest`` for the payer
-    (D-B076-COSTS). The amounts charged are unchanged."""
+    (D-B076-COSTS). The credit card surcharge is ``surcharge`` (capped at
+    the credit card cost)."""
     from payments import costs
 
-    bp = surcharge_bp()
     citation = rule_with_citation(SURCHARGE_RULE)[1]
+    credit_label = (
+        f"Credit card (surcharge {surcharge_words()})" if surcharge_applies() else "Credit card"
+    )
     out = []
     for method, label in (
         (BANK, "Bank account (no fee)"),
         (DEBIT, "Debit card (no fee)"),
-        (CREDIT, f"Credit card (+{percent_text(bp)} surcharge)" if bp else "Credit card"),
+        (CREDIT, credit_label),
     ):
         fee = surcharge(amount_cents, method)
         out.append(
@@ -110,10 +138,12 @@ def checks_accepted(request=None) -> bool:
 def fee_summary() -> str:
     """The fee rule in one line for printed statements (D43): bank and
     debit free, credit cards at the configured surcharge."""
-    bp = surcharge_bp()
-    if not bp:
+    if not surcharge_applies():
         return "No fee for any online payment."
-    return f"Bank transfer or debit card: no fee. Credit card: {percent_text(bp)} surcharge."
+    return (
+        f"Bank transfer or debit card: no fee. Credit card: surcharge {surcharge_words()}, "
+        "never more than the cost of accepting the card."
+    )
 
 
 # --- How to pay, in one place (owner 2026-12-04) ----------------------------------------

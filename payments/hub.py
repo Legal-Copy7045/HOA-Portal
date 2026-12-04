@@ -93,8 +93,9 @@ def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict
             for o in ((PAY, MONTHLY, ANNUAL) if info is not None else (PAY,))
         ],
         "disclosure": fees.disclosure(),
-        "surcharge_bp": fees.surcharge_bp(),
-        "surcharge_text": fees.percent_text(fees.surcharge_bp()),
+        # Truthy only when a credit card payment can carry a surcharge.
+        "surcharge_bp": fees.surcharge_bp() if fees.surcharge_applies() else 0,
+        "surcharge_text": fees.surcharge_words(),
         "review_cents": auto.review_cents(),
         # D-SAVED-BANK: the account's saved bank (or a failed one) and
         # whether this payer may pay from it.

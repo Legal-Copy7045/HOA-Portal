@@ -3,7 +3,7 @@
   {% if mp.option == "annual" %}{% include "payments/_autopay_month.html" %}{% endif %}
   <fieldset><legend>Pay from</legend>
     <label class="radio"><input type="radio" name="method" value="us_bank_account" required> Bank account (no fee)</label>
-    <label class="radio"><input type="radio" name="method" value="card"> Card{% if mp.surcharge_bp %}: debit cards no fee; credit cards add the {{ mp.surcharge_text }} surcharge{% if mp.card_surcharge_cents %} ({{ mp.card_surcharge_cents|cents }} {% if mp.option == "annual" %}on a yearly payment{% else %}each month{% endif %}){% endif %}{% else %} (no fee){% endif %}</label>
+    <label class="radio"><input type="radio" name="method" value="card"> Card{% if mp.surcharge_bp %}: debit cards no fee; credit cards add a surcharge of {{ mp.surcharge_text }}{% if mp.card_surcharge_cents %} ({{ mp.card_surcharge_cents|cents }} {% if mp.option == "annual" %}on a yearly payment{% else %}each month{% endif %}){% endif %}{% else %} (no fee){% endif %}</label>
   </fieldset>
   <p class="small muted">You enter your bank or card details on Stripe's page; the portal never sees them.</p>
   <div class="form-actions"><button type="submit">{% icon "wallet" %} Continue to Stripe</button></div>

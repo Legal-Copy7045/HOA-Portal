@@ -293,8 +293,8 @@ def session_params(checkout: PendingCheckout, home: str) -> dict:
                     "currency": "usd",
                     "unit_amount": checkout.surcharge_cents,
                     "product_data": {
-                        "name": "Credit card surcharge "
-                        f"({fees.percent_text(checkout.surcharge_bp)})"
+                        # No percent: it is capped at the cost (D-B076-COSTS).
+                        "name": "Credit card surcharge"
                     },
                 },
             }

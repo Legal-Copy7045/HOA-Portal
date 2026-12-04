@@ -467,7 +467,13 @@ for _method, _words, _bp, _fixed, _cap in (
             BOARD,
             "Not covered by the Act: the payment processor's published price for a "
             f"{_words} payment, from the processor's pricing page or the association's "
-            "statement. Shown to payers only when the board switches it on; never charged.",
+            "statement. Shown to payers only when the board switches it on; never charged."
+            + (
+                " The credit card cost also caps the credit card surcharge for each payment "
+                "(card-network rules: no more than the cost of acceptance; owner 2026-12-04)."
+                if _method == "credit"
+                else ""
+            ),
             f"{_example}: the processor's standard pricing.",
         )
 

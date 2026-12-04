@@ -123,8 +123,12 @@ NOT_CONTROLS = frozenset(
         "arc.signoff_first_reminder_days",
         "arc.signoff_last_reminder_days",
         "payments.credit_card_surcharge_bp",
-        # D-B076-COSTS: the processor's prices, shown to payers only; they
-        # change no charge, limit or check (0.76.0).
+        # D-B076-COSTS: the processor's prices. The credit card ones also cap
+        # the surcharge (owner 2026-12-04, PC-1), but only downwards: the
+        # cited surcharge rule (at most 3%) stays the ceiling, so raising a
+        # cost never raises a charge above it, and lowering one only lowers
+        # what payers are charged. No approval limit or check depends on
+        # them (0.76.0).
         "payments.cost_bank_bp",
         "payments.cost_bank_fixed_cents",
         "payments.cost_bank_cap_cents",
