@@ -453,6 +453,10 @@ FIELDS: dict[str, dict[str, str]] = {
     "comms.ThreadMessageDiscard": {"why": K},
     "comms.InboxTopicAddress": {"local_part": K, "kind": K, "label": TEXT},
     "comms.InboxBlockedSender": {"value": CLEAR, "value_hash": HASH},
+    # Inbox tags (0.73.0): the board's filing categories ("Maintenance"), like
+    # expense categories; a typed description is masked.
+    "comms.InboxTag": {"name": K, "name_key": K, "description": TEXT},
+    "comms.InboxActionTag": {},
     "comms.InboxAction": {"kind": K, "state": K, "subject_kind": K},
     "comms.InboxPollState": {
         "last_failure": K,
