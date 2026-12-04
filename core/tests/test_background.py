@@ -102,7 +102,7 @@ def test_a_failure_is_plain_words_and_a_second_press_resumes(board):
     assert run.done == 1
     run.params = {"n": 3}
     run.save()
-    _, created, defer = _start(board)
+    _, created, _defer = _start(board)
     assert created  # a failed run may be asked for again with the same key
     assert background.execute(run.pk) == "done"
     assert CALLS == [0, 1, 2]  # item 0 was not done twice

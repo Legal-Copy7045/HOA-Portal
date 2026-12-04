@@ -272,7 +272,7 @@ def execute(run_id: int) -> str:
     except RunError as exc:
         _finish(run, BackgroundRun.State.FAILED, error=str(exc) or GENERAL_FAILURE)
         return run.state
-    except Exception as exc:  # noqa: BLE001 -- logged by class, shown in plain words
+    except Exception as exc:
         from django.core.exceptions import PermissionDenied
 
         if isinstance(exc, PermissionDenied):

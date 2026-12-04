@@ -186,7 +186,7 @@ def test_the_governing_documents_reader_sees_the_new_rules():
 
 
 def test_budget_by_written_consent_when_the_rule_allows_it(
-    board, owner, django_capture_on_commit_callbacks
+    board, owner, django_capture_on_commit_callbacks, background_worker
 ):
     _rule("board.open_meeting_items", "none")
     budget = _budget(board[0])
@@ -197,16 +197,16 @@ def test_budget_by_written_consent_when_the_rule_allows_it(
     assert decision.closes_at.date() == (timezone.now() + datetime.timedelta(days=7)).date()
     assert any("[Board]" in m.subject for m in mail.outbox)
     mail.outbox.clear()
-    with django_capture_on_commit_callbacks(execute=True):
+    with background_worker():
         _sign_all(decision, board)
     item.refresh_from_db()
     budget.refresh_from_db()
     assert item.state == "recorded" and budget.status == "adopted"
     assert item.resolution is not None and item.resolution.votes_for == 3
     assert "Unanimous written consent" in item.resolution.citation
-    # Owners were sent the existing adopted-budget notice (paper for those
-    # who have not agreed to email notices).
-    assert "owners told" in item.outcome_note
+    # Owners were sent the existing adopted-budget notice, on the worker
+    # (paper for those who have not agreed to email notices).
+    assert "owners' notice is being sent" in item.outcome_note
     assert AuditEvent.objects.filter(action="budget.notice_sent").exists()
     votes = BoardVote.objects.filter(decision=decision)
     assert votes.count() == 3 and all(v.fresh_check and v.how == "signed" for v in votes)
