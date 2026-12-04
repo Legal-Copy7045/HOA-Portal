@@ -2166,6 +2166,8 @@ details.rm-area:not([open]) { padding-top: .3rem; padding-bottom: .3rem; margin-
 .board-chip .board-strip-text { flex: 1 1 auto; font-weight: 600; min-width: 0; }
 .board-chip form { margin: 0; flex: none; }
 .board-chip button.link { min-height: 36px; font-size: inherit; white-space: nowrap; }
+/* Owner 2026-12-04: the switch link takes the strip's ink (light and dark), never the page's green link colour. */
+.board-strip > form button.link, .board-strip > a { color: var(--board-ink); font-weight: 600; }
 @media (max-width: 40rem) { .board-chip button.link { min-height: 44px; } }
 /* A committee member's balance, one line above the reviews. */
 .owed-line { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin: 0 0 .75rem; padding: .5rem .8rem; border-left: 4px solid var(--warning, #b26a00); background: var(--surface-2, #fff7e6); border-radius: var(--radius-sm); font-weight: 600; }
