@@ -1,0 +1,40 @@
+# 0.73.0: ARC form layout and township permit rules per kind of project.
+- feature: "The board sets, per kind of project on ARC request types (arc.configure only, audited), whether the township asks for a permit: Not needed, Always needed or Needed above a size (a number, a unit, an optional plain note, the township code section as the citation); new and existing kinds start with no rule so the board decides; only the board may save a rule and a bad rule is refused"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_township_permits.py::test_(only_arc_configure_sets_rules|saving_a_rule_validates|the_board_page_shows)", "^manual:township permit rules match"]
+- feature: "Permit rule outcomes: no rule gives no hint; Not needed none; Always needed flags; above a size flags only over the limit (at the limit is not over); a missing size reads 'may be needed'; sizes are kept only where a size rule exists and must be numbers above zero; an edit keeps the earlier size on the append-only revision"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_township_permits.py::test_(rule_outcomes|sizes_are_kept|editing_keeps)"]
+- feature: "The application asks for the size of a ticked kind that has a size rule; the owner reads the board's requirement and every reviewer the reviewer wording with the board's note on the request (D172); the reviewer list shows a 'Permit required' or 'Permit on file' badge and filters (and exports) 'Required'; another owner gets 404; owners get no filter"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_township_permits.py::test_(the_form_asks|the_owner_and_reviewers|the_edit_page|the_reviewer_list|owners_do_not_get)"]
+- feature: "The application form's choice groups are fieldsets with legends in a compact tile grid (four across on a desktop, two on a phone, 44 px tiles, box inside the tile, visible focus, source order = reading order); the guidance and permit rule of the ticked kinds list under the group and work without JavaScript; dates sit side by side"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_township_permits.py::test_(guidance_lists|choice_groups_are)", "^manual:ARC application form layout"]
+- feature: "The Community setup wizard's Architectural review step lists the township permit rules by kind of project"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_township_permits.py::test_permit_fields_are_in_the_wizard", "^unit:community/tests/test_setup_wizard_guard.py::test_the_arc_step_lists_the_permit_rules"]
+- feature: "A township permit the board requires (D172, owner 2026-12-04): the board's per-kind rule decides (always, or strictly over the size; a missing size counts until given); the owner reads 'The board requires a township permit for <kind> before it can give full approval...' on the form and the request page"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_permit_required.py::test_(the_requirement_is_stated|a_size_rule_requires)"]
+- feature: "A separate Township permits section, shown only while a permit is required (or the committee asked), where the owner of the home uploads permits (scanned, private, label 'Township permit', optionally for one kind) in any open state and never on a closed or final request; a tenant, former owner, staff or another home gets 404; permit files are kept apart from plans and photos and a typed description cannot pass for a permit; files stay listed on the board side when the rule changes"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_permit_required.py::test_(the_section_shows|uploaded_permits_stay|the_owner_can_upload|no_upload_on_a_closed|an_upload_outside|only_the_owner_of_the_home|permit_files_are_kept_apart)", "^manual:township permit section and uploads"]
+- feature: "Reviewers see 'Permit required' or 'Permit on file' on the list and the request; a full approval (approve, approve with conditions, also on appeal) is refused while a required permit is not on file, with a plain message; approve pending permit, deny and send back stay open; a permit for one kind does not cover another; matching votes work as before"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_permit_required.py::test_(reviewers_see|full_approval_is_refused|pending_permit_deny|a_permit_for_one_kind|matching_votes_work|an_appeal_cannot)", "^manual:reviewer sees permit required"]
+- feature: "A deemed approval with a required permit not on file is recorded as approved pending the township permit (never a full approval); with the permit on file, or none required, it is full as before"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_permit_required.py::test_deemed_approval", "^manual:deemed approval pending a required permit"]
+- feature: "Permits uploaded before the first conditional approval count at once so the owner can send them straight away; after a returned permit only newer ones count; every upload stays on record"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_permit_required.py::test_(permits_uploaded_before|after_a_return)"]
+- feature: "Only a permit that counts is on file (D172 review): one the committee returned does not count again (also on appeal), and one whose scan did not pass (error, infected, unscanned when clean scans are required) is shown as not counted; the permit check and its confirmation need every required kind covered"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_permit_required.py::test_(a_returned_permit_does_not_count|a_permit_whose_scan|an_unscanned_permit|the_permit_check_needs)"]
+- feature: "Reviewers see the size the owner gave (request page, list export, decision letter); the Required filter includes requests with no size given; permit limits and sizes are held to cents and never below 0.01; the settings help states the requirement; a rule change records the old and new values in the audit; permit uploads and size changes have their own audit events (ids only)"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_permit_required.py::test_(reviewers_and_the_letter|the_required_filter|a_tiny_or_over|changing_a_rule|the_settings_help|sizes_are_rounded|a_permit_upload_is_audited)"]
+- feature: "The owner can give or correct the size of a kind with a size rule while the request is open and before a decision; each change is kept as a revision shown to reviewers; the requirement follows the new size; nobody else can, and not after a decision (D172, owner 2026-12-04)"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_permit_required.py::test_(the_owner_can_give_or_correct|no_size_change_after)", "^unit:core/tests/test_url_matrix\\.py::.*\\[arc_size"]

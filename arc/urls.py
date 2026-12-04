@@ -18,6 +18,7 @@ urlpatterns = [
     path("arc/<int:pk>/position/", views.arc_position, name="arc_position"),
     # D119: the township permit (owner upload; committee check).
     path("arc/<int:pk>/permit/", views.arc_permit, name="arc_permit"),
+    path("arc/<int:pk>/size/", views.arc_size, name="arc_size"),
     path("arc/<int:pk>/permit/decide/", views.arc_permit_decide, name="arc_permit_decide"),
     path("arc/<int:pk>/files/", views.arc_attach, name="arc_attach"),
     path("arc/<int:pk>/files/<int:file_id>/", views.arc_file, name="arc_file"),

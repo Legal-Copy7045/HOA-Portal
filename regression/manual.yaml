@@ -1296,6 +1296,33 @@
 - key: committee event form and sign-up sheet on a phone
   check: "On a phone, a social committee member adds an event with the full form (times, join link, RSVP limits, items wanted such as Chairs x10), an owner signs up for an item from the event page with a quantity, a member enters a sign-up for another owner (shown Added by), and the committee page of a general committee tells its members in plain words that the board sets the committee's kind to Social for community events; buttons are easy to tap and nothing runs off the screen (0.73.0)."
   steps: "Local demo with fictional data; a phone or phone-size window; a social committee member, a general committee member, an owner and a board login."
+- key: ARC application form layout on a desktop
+  check: "On a desktop browser the Home change request form shows Kind of project and Where on your property as compact tiles (four across, the box inside each tile, nothing running to the far left edge); ticking kinds lists only their what-to-include text and township permit rule right under the tiles; a kind with a size rule shows its size box; the dates sit side by side; tab through the form: the focus outline is visible and the order follows the tiles left to right, top to bottom; the page looks right in light and dark mode (0.73.0)."
+  steps: "Local demo with fictional data; an owner login; a board login to set a Shed rule (above 144 sq ft) and a Fence rule (always needed) first."
+  last: "not done yet"
+- key: ARC application form layout and size question on a phone
+  check: "On a phone (about 390 px wide) the kinds and places show two tiles across, each tile at least 44 px tall and easy to tap, nothing runs off the screen; ticking Shed shows its size box and the what-to-include list under the tiles; after saving, the request page says in plain words which kinds likely need a township permit, with the board's note and that approval may be given pending the permit; the dates stack one under the other (0.73.0)."
+  steps: "Phone or a 390 px wide browser window; local demo with fictional data; an owner login; Fence and Shed permit rules set by a board login."
+  last: "not done yet"
+- key: township permit rules match the township's own code
+  check: "The board looks up the township's own code for each kind of project, sets Not needed, Always needed or Needed above a size on ARC request types with the code section as the citation, and confirms the wording owners and reviewers read on a test request matches the township's rule (0.73.0). Nothing is set for the board; a kind left unset shows no hint."
+  steps: "Board login on the real association's system; the township's zoning or building code in hand."
+  last: "not done yet"
+- key: township permit section and uploads on a desktop
+  check: "On a desktop browser, as an owner of a home, a request whose kind the board requires a permit for (Fence, or a Shed over its limit) shows the sentence 'The board requires a township permit for ... before it can give full approval. Upload it here when you have it; until then the committee can only approve pending the permit.' on the form and the request page, and a separate Township permits section (not the Plans and photos card) where a PDF or photo uploads as a permit, optionally for one kind; the section is there in a draft, while it is with the committee and after approval pending the permit, and gone on a finished request; a request whose kind needs no permit shows no such section (D172)."
+  steps: "Local demo with fictional data; an owner login; a board login to set Fence (always needed) and Shed (above 144 sq ft) first."
+  last: "not done yet"
+- key: township permit section and uploads on a phone
+  check: "On a phone (about 390 px wide) the requirement sentence and the Township permits section fit the screen with no sideways scrolling, the choose-file button and the optional 'which project' list are easy to tap (44 px), and an upload of a photo of a permit from the phone camera appears under the section (D172)."
+  steps: "Phone or a 390 px wide browser window; local demo with fictional data; an owner login with a Fence request."
+  last: "not done yet"
+- key: reviewer sees permit required or on file and cannot approve fully without it
+  check: "As a committee member, the list and the request show 'Permit required' until the owner uploads a permit, then 'Permit on file' with 'Permits are on file: you can approve fully.'; approving or approving with conditions before that gives a clear refusal naming the kind, while approve pending permit, send back and deny still work; the words read clearly to a non-technical person (D172)."
+  steps: "Local demo with fictional data; an ARC reviewer login and the owner's login for a Fence request in review."
+  last: "not done yet"
+- key: deemed approval pending a required permit reads correctly in the letter and email
+  check: "When the committee's review time runs out on a request whose required permit is not on file, the owner's letter and email say the approval is deemed but conditional on the permit, name the kind, tell the owner to upload it, and give no appeal deadline; the board confirms the wording is acceptable under the Declaration's deemed-approval rule (D172, the owner is asked to confirm this choice)."
+  steps: "Local demo with fictional data; a Fence request past its review date; the daily task run once."
 - key: portal update card on Server tasks desktop and phone
   check: "Server tasks' Portal update card sits level with Backups in the same stat-list rows and never stretches into a tall empty box; on a phone (390 px) the rows, the status pill and the buttons wrap without sideways scrolling and every button is easy to tap; it shows the release number with the build small, the newest release or Same as running, how long ago it was checked, the last update, and an OK, Update available or Needs attention pill; a board member who cannot run tasks sees the facts and no buttons (0.72.1)."
   steps: "Demo POC with fictional data; a sysadmin login and a board-only login on a desktop window and a phone-size window."

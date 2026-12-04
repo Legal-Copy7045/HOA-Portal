@@ -660,8 +660,6 @@ details.menu-details > .panel-body br { display: none; }
 .wf-action.is-blocked { flex-direction: column; align-items: flex-start; gap: .2rem; }
 .wf-action.is-blocked .help { margin: 0; }
 .files .thumb img { display: block; width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); }
-.type-guidance { margin: -.5rem 0 1rem; }
-.type-guidance p { margin: .25rem 0; }
 .group-pinned { border-color: var(--green-700); }
 fieldset.choices { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; }
 fieldset.choices legend { padding: 0; margin-bottom: .4rem; }
@@ -2243,6 +2241,30 @@ fieldset.choice-group > legend { font-weight: 600; font-size: .9rem; margin: 0 0
 label.tap-choice { min-height: 44px; margin: 0; padding: .25rem .1rem; cursor: pointer; }
 label.tap-choice input { flex: none; }
 @media (max-width: 640px) { label.tap-choice input[type=checkbox] { width: 24px; height: 24px; } }
+/* 0.73.0: kinds and places as a compact grid of tiles (4 across on a desktop,
+   3 on a tablet, 2 on a phone); the box sits inside the tile's padding and the
+   source order is the reading order. */
+.choice-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin: .4rem 0 .25rem; }
+.choice-grid label.tap-choice { min-height: 44px; padding: .4rem .7rem; line-height: 1.25; }
+.choice-grid label.tap-choice > span { min-width: 0; overflow-wrap: anywhere; }
+.choice-grid label.tap-choice:focus-within { outline: 3px solid var(--green-700); outline-offset: 2px; }
+@media (max-width: 900px) { .choice-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; } .choice-grid label.tap-choice { padding: .4rem .55rem; } }
+.type-guidance { margin: .25rem 0 1rem; padding: .5rem .8rem; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: var(--radius-sm); font-size: .9rem; }
+.guidance-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.guidance-list li[hidden], .size-field[hidden] { display: none; }
+.permit-rule { display: inline-block; }
+.size-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; margin: 0 0 .25rem; }
+.size-group[hidden] { display: none; }
+.field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
+.permit-flag { border-left-color: var(--warning); background: var(--warning-bg); padding: .5rem .9rem; border-radius: var(--radius-sm); }
+.permit-flag p { margin: .2rem 0; }
+.arc-filter { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: 0 0 .75rem; font-size: .9rem; }
+.arc-filter a { padding: .35rem .7rem; min-height: 44px; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; }
+.arc-filter a[aria-current="page"] { border-color: var(--green-700); background: var(--green-50); font-weight: 600; }
+.permit-fields { border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding: .6rem .8rem; margin: .5rem 0; }
+.permit-fields legend { font-weight: 600; padding: 0 .3rem; }
+@media (max-width: 640px) { .size-group, .field-pair { grid-template-columns: minmax(0, 1fr); } }
 
 /* Owner 2026-12-04 (phone overflow): long status labels wrap inside the
    screen instead of running off it, and long words (web addresses in

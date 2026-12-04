@@ -4,7 +4,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from arc import choices
+from arc import choices, permits
 from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel, ScopedAppendOnlyQuerySet
 from core.capacity import SigningCapacityFields
 from core.scoping import ScopedModel, ScopedQuerySet
@@ -71,6 +71,8 @@ class ArcRequest(ScopedModel):
     project_types = models.JSONField(
         default=list, blank=True, help_text="The kinds of project chosen (names), one or more."
     )
+    # Size the owner gave for a kind that has a size rule: {"Shed": "150"}.
+    project_sizes = models.JSONField(default=dict, blank=True)
     planned_start = models.DateField(null=True, blank=True)
     # From the association's alteration request form (Milestone 4).
     planned_completion = models.DateField(null=True, blank=True)
@@ -156,6 +158,17 @@ class ArcRequest(ScopedModel):
     def locations_display(self) -> str:
         return choices.join_locations(self.location_codes)
 
+    @property
+    def permit_summary(self):
+        """The township permit finding (arc/permits.py, D172). A list sets
+        ``_permit_summary`` once for every row; otherwise it is worked out."""
+        cached = getattr(self, "_permit_summary", None)
+        if cached is None:
+            from arc import services
+
+            cached = self._permit_summary = services.permit_summary(self)
+        return cached
+
     def conflict_of_interest(self, user) -> bool:
         """Own matters (D65) include the ARC recusal rule: an owner of an
         affected or neighboring home takes no staff step on it either."""
@@ -188,6 +201,7 @@ class ArcRequestRevision(AppendOnlyModel):
     description = models.TextField()
     project_type = models.CharField(max_length=60, blank=True)
     project_types = models.JSONField(default=list, blank=True)
+    project_sizes = models.JSONField(default=dict, blank=True)
     planned_start = models.DateField(null=True, blank=True)
     planned_completion = models.DateField(null=True, blank=True)
     location = models.CharField(max_length=8, blank=True)
@@ -324,6 +338,26 @@ class ArcProjectType(models.Model):
         blank=True, help_text="What to include: drawings, materials, colors, a plot plan..."
     )
     citation = models.CharField(max_length=200, blank=True)
+    # Township permit rule (0.73.0), set by the board; blank = not decided,
+    # which requires nothing. See arc/permits.py.
+    permit_rule = models.CharField(
+        max_length=12,
+        blank=True,
+        choices=permits.RULE_CHOICES[1:],
+        help_text="Does the township ask for a permit for this kind of project?",
+    )
+    permit_threshold = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="With 'needed above a size': a permit is needed above this size.",
+    )
+    permit_unit = models.CharField(max_length=10, blank=True, choices=permits.UNIT_CHOICES)
+    permit_note = models.CharField(max_length=300, blank=True)
+    permit_citation = models.CharField(
+        max_length=200, blank=True, help_text="Township code section or ordinance."
+    )
     active = models.BooleanField(default=True)
     sort_order = models.PositiveSmallIntegerField(default=100)
 
