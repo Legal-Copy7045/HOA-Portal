@@ -1,0 +1,16 @@
+# 0.73.0: ARC form layout and township permit rules per kind of project.
+- feature: "The board sets, per kind of project on ARC request types (arc.configure only, audited), whether the township asks for a permit: Not needed, Always needed or Needed above a size (a number, a unit, an optional plain note, the township code section as the citation); new and existing kinds start with no rule so the board decides; only the board may save a rule and a bad rule is refused"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_township_permits.py::test_(only_arc_configure_sets_rules|saving_a_rule_validates|the_board_page_shows)", "^manual:township permit rules match"]
+- feature: "Permit rule outcomes: no rule gives no hint; Not needed none; Always needed flags; above a size flags only over the limit (at the limit is not over); a missing size reads 'may be needed'; sizes are kept only where a size rule exists and must be numbers above zero; an edit keeps the earlier size on the append-only revision"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_township_permits.py::test_(rule_outcomes|sizes_are_kept|editing_keeps)"]
+- feature: "The application asks for the size of a ticked kind that has a size rule; the owner and every reviewer read the same plain 'A township permit is likely needed for: Fence; Shed (over 144 sq ft)' with the board's note and the pending-the-permit explanation (D119) on the request, as a hint only; the reviewer list shows a badge and filters (and exports) 'Likely needed'; another owner gets 404; owners get no filter"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_township_permits.py::test_(the_form_asks|the_owner_and_reviewers|the_edit_page|the_reviewer_list|owners_do_not_get)"]
+- feature: "The application form's choice groups are fieldsets with legends in a compact tile grid (four across on a desktop, two on a phone, 44 px tiles, box inside the tile, visible focus, source order = reading order); the guidance and permit rule of the ticked kinds list under the group and work without JavaScript; dates sit side by side"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_township_permits.py::test_(guidance_lists|choice_groups_are)", "^manual:ARC application form layout"]
+- feature: "The Community setup wizard's Architectural review step lists the township permit rules by kind of project"
+  since: "0.73.0"
+  match: ["^unit:arc/tests/test_township_permits.py::test_permit_fields_are_in_the_wizard", "^unit:community/tests/test_setup_wizard_guard.py::test_the_arc_step_lists_the_permit_rules"]

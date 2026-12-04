@@ -1233,3 +1233,15 @@
   check: "Replying from a real mailbox to a committee's email appears on that person's conversation with the committee, seen by the person and the committee's members, never on a board thread (0.72.0)."
   steps: "POC with the Association inbox connected; send a committee email to a test owner address and reply from that mailbox."
   last: "not done yet"
+- key: ARC application form layout on a desktop
+  check: "On a desktop browser the Home change request form shows Kind of project and Where on your property as compact tiles (four across, the box inside each tile, nothing running to the far left edge); ticking kinds lists only their what-to-include text and township permit rule right under the tiles; a kind with a size rule shows its size box; the dates sit side by side; tab through the form: the focus outline is visible and the order follows the tiles left to right, top to bottom; the page looks right in light and dark mode (0.73.0)."
+  steps: "Local demo with fictional data; an owner login; a board login to set a Shed rule (above 144 sq ft) and a Fence rule (always needed) first."
+  last: "not done yet"
+- key: ARC application form layout and size question on a phone
+  check: "On a phone (about 390 px wide) the kinds and places show two tiles across, each tile at least 44 px tall and easy to tap, nothing runs off the screen; ticking Shed shows its size box and the what-to-include list under the tiles; after saving, the request page says in plain words which kinds likely need a township permit, with the board's note and that approval may be given pending the permit; the dates stack one under the other (0.73.0)."
+  steps: "Phone or a 390 px wide browser window; local demo with fictional data; an owner login; Fence and Shed permit rules set by a board login."
+  last: "not done yet"
+- key: township permit rules match the township's own code
+  check: "The board looks up the township's own code for each kind of project, sets Not needed, Always needed or Needed above a size on ARC request types with the code section as the citation, and confirms the wording owners and reviewers read on a test request matches the township's rule (0.73.0). Nothing is set for the board; a kind left unset shows no hint."
+  steps: "Board login on the real association's system; the township's zoning or building code in hand."
+  last: "not done yet"

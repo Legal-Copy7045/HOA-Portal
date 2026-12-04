@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -9,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from arc import choices, services
+from arc import choices, permits, services
 from arc import notify as arc_notify
 from arc.models import OPEN_STATES, ArcRequest, ArcState, Decision, Position
 from arc.signoff_views import asked_of_me_waiting, panel_context
@@ -77,8 +79,43 @@ class ProjectForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         types = services.active_project_types()
-        # Shown one at a time under the choice (static/js/forms.js); all of
-        # them without JavaScript. Escaped like any other text.
+        self._types = types
+        # A kind with a size rule asks for the size (number and unit).
+        self._size_fields: dict[str, str] = {}
+        for t in types:
+            if t.permit_rule == permits.ABOVE_SIZE and t.permit_threshold:
+                fname = f"size_{t.pk}"
+                self._size_fields[t.name] = fname
+                self.fields[fname] = forms.DecimalField(
+                    label=f"{t.name}: size ({t.permit_unit})",
+                    required=False,
+                    min_value=Decimal("0.01"),
+                    max_value=permits.MAX_SIZE,
+                    max_digits=8,
+                    decimal_places=2,
+                    widget=forms.NumberInput(attrs={"step": "any", "inputmode": "decimal"}),
+                    help_text=(
+                        f"The township asks for a permit above {permits.threshold_text(t)}. "
+                        "Your best estimate is fine."
+                    ),
+                    initial=(self.initial.get("project_sizes") or {}).get(t.name),
+                )
+        # Guidance and permit rules show under the choice, one line per
+        # kind; the ticked kinds only once something is ticked (static/js/forms.js
+        # keeps it live; without JavaScript every kind shows until then).
+        checked = self._checked_names()
+        self.type_notes = [
+            {
+                "name": t.name,
+                "guidance": t.guidance,
+                "citation": t.citation,
+                "permit": permits.rule_sentence(t),
+                "permit_citation": t.permit_citation if t.permit_rule else "",
+                "hidden": bool(checked) and t.name not in checked,
+            }
+            for t in types
+            if t.guidance or t.permit_rule
+        ]
         self.type_guidance = [(t.name, t.guidance, t.citation) for t in types if t.guidance]
         self.fields["project_types"].required = True
         self.fields["project_types"].error_messages["required"] = (
@@ -90,6 +127,29 @@ class ProjectForm(forms.Form):
             # The board retired every type: still a choice, never free text.
             self.fields["project_types"].choices = [("Other", "Other")]
 
+    def _checked_names(self) -> list[str]:
+        if self.is_bound:
+            return [n for n in self.data.getlist("project_types") if n]
+        return list(self.initial.get("project_types") or [])
+
+    @property
+    def size_items(self):
+        checked = self._checked_names()
+        return [
+            {"name": name, "field": self[fname], "hidden": bool(checked) and name not in checked}
+            for name, fname in self._size_fields.items()
+        ]
+
+    def permit_hint(self):
+        """What the township permit rules say about what is ticked now (shown
+        again with the form when it is edited or has an error)."""
+        names = self._checked_names()
+        if self.is_bound:
+            sizes = {n: self.data.get(f) for n, f in self._size_fields.items()}
+        else:
+            sizes = self.initial.get("project_sizes") or {}
+        return permits.summarize(names, sizes, {t.name: t for t in self._types if t.permit_rule})
+
     def clean(self):
         data = super().clean()
         if "other" not in (data.get("locations") or []):
@@ -97,6 +157,19 @@ class ProjectForm(forms.Form):
         start, end = data.get("planned_start"), data.get("planned_completion")
         if start and end and end < start:
             self.add_error("planned_completion", "Completion cannot be before the start.")
+        # The sizes become one value, {kind: size}, for the kinds ticked.
+        chosen = data.get("project_types") or []
+        sizes = {}
+        for name, fname in self._size_fields.items():
+            value = data.pop(fname, None)
+            if name not in chosen:
+                continue
+            if value is None:
+                if not self.has_error(fname):
+                    self.add_error(fname, f"Enter the approximate size of the {name.lower()}.")
+            else:
+                sizes[name] = str(value)
+        data["project_sizes"] = sizes
         return data
 
 
@@ -254,11 +327,17 @@ def arc_list(request):
     )
     if not mine:
         tools["action_filter"] = True
+    # Township permit hint (0.73.0): reviewers can show only the requests
+    # where a permit is likely. A hint, never a decision.
+    permit_filter = not mine and request.GET.get("permit") == "likely"
+    tools["permit"] = "likely" if permit_filter else ""
     if action:
         rows = rows.filter(state__in=services.NEEDS_ACTION).order_by(
             F("review_due_on").asc(nulls_last=True), "created_at"
         )
         tools["show"] = "action"
+    if permit_filter:
+        rows = rows.filter(pk__in=services.permit_likely_ids(rows))
     if wants_csv(request) and can_view_all and not mine:
         return csv_response(
             request,
@@ -280,7 +359,7 @@ def arc_list(request):
             audit_kind="arc",
         )
     page = paginate(request, rows)
-    rows = page.object_list
+    rows = services.with_permit_hints(page.object_list) if not mine else page.object_list
     if not mine:
         for r in rows:
             r.waiting_on = services.waiting_on(r)
@@ -477,6 +556,7 @@ def arc_edit(request, pk):
         raise PermissionDenied
     initial = {f: getattr(req, f) for f in services.EDITABLE_FIELDS}
     initial["project_types"] = req.type_names
+    initial["project_sizes"] = dict(req.project_sizes or {})
     initial["locations"] = req.location_codes
     form = ProjectForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():
@@ -714,6 +794,11 @@ def project_types(request):
                 citation=request.POST.get("citation", ""),
                 active=request.POST.get("active") == "on",
                 sort_order=request.POST.get("sort_order") or 100,
+                permit_rule=request.POST.get("permit_rule", ""),
+                permit_threshold=request.POST.get("permit_threshold", ""),
+                permit_unit=request.POST.get("permit_unit", ""),
+                permit_note=request.POST.get("permit_note", ""),
+                permit_citation=request.POST.get("permit_citation", ""),
                 project_type=existing,
                 actor=request.user,
                 request=request,
@@ -726,4 +811,14 @@ def project_types(request):
         else:
             messages.success(request, "Project type saved.")
         return redirect("arc_project_types")
-    return render(request, "arc/project_types.html", {"types": ArcProjectType.objects.all()})
+    types = ArcProjectType.objects.all()
+    return render(
+        request,
+        "arc/project_types.html",
+        {
+            "types": types,
+            "permit_rules": permits.RULE_CHOICES,
+            "permit_units": permits.UNIT_CHOICES,
+            "permits_unset": sum(1 for t in types if t.active and not t.permit_rule),
+        },
+    )

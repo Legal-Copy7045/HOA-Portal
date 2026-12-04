@@ -602,7 +602,7 @@ _SPECS = [
         "name_change_id",
         "change_request_id",
     ),
-    _spec("arc.project_type_saved", "ARC project type saved", "active"),
+    _spec("arc.project_type_saved", "ARC project type saved", "active", "permit_rule"),
     _spec(
         "register.imported",
         "Home and owner register imported",

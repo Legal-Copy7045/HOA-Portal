@@ -57,6 +57,7 @@
   <div class="split">
     <div>
       <section class="card prose">{{ obj.description|linebreaks }}
+        {% include "arc/_permit_flag.html" with permit=obj.permit_summary %}
         <dl class="kv small">{% if obj.types_display %}<dt>Kind</dt><dd>{{ obj.types_display }}</dd>{% endif %}
           {% if obj.planned_start %}<dt>Approximate start</dt><dd>{{ obj.planned_start|date:"M j, Y" }}</dd>{% endif %}
           {% if obj.planned_completion %}<dt>Approximate completion</dt><dd>{{ obj.planned_completion|date:"M j, Y" }}</dd>{% endif %}

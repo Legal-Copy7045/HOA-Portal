@@ -1,0 +1,7 @@
+{# The township permit hint (arc/permits.py). Expects: permit (a Summary), optional compact. A hint from the board's rules, never a decision. #}
+{% if permit.flagged %}<div class="notice permit-flag" data-testid="arc-permit-flag" role="note">
+  {% if permit.needed %}<p><strong>A township permit is likely needed for: {{ permit.likely_text }}.</strong></p>{% endif %}
+  {% if permit.maybe %}<p><strong>A township permit may be needed for: {{ permit.maybe_text }}.</strong> Add the size to find out.</p>{% endif %}
+  {% for kind, note in permit.notes %}<p class="small"><strong>{{ kind }}:</strong> {{ note }}</p>{% endfor %}
+  <p class="small muted">The committee can approve a request pending the township permit: you then upload the permit and the committee confirms it. This is a hint from the board's list of rules, not a decision.</p>
+</div>{% endif %}

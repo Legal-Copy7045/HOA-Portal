@@ -5,7 +5,7 @@ import datetime
 from django.db import models, transaction
 from django.utils import timezone
 
-from arc import choices
+from arc import choices, permits
 from arc.models import (
     DECIDED,
     OPEN_STATES,
@@ -776,6 +776,7 @@ EDITABLE_FIELDS = (
     "title",
     "description",
     "project_types",
+    "project_sizes",
     "planned_start",
     "planned_completion",
     "locations",
@@ -789,6 +790,7 @@ def _clean_request_fields(
     title: str,
     description: str,
     project_types=(),
+    project_sizes=None,
     planned_start=None,
     planned_completion=None,
     locations=(),
@@ -815,10 +817,27 @@ def _clean_request_fields(
     if planned_start and planned_completion and planned_completion < planned_start:
         raise ArcError("Completion cannot be before the start.")
     locations = [c for c in choices.LOCATION_CODES if c in (locations or ())]
+    # Sizes are kept only for a chosen kind that has a size rule; a bad
+    # number is refused. A missing size is allowed here (the form asks for it).
+    sizes: dict[str, str] = {}
+    for name, value in (project_sizes or {}).items():
+        if name not in project_types or value in (None, ""):
+            continue
+        size = permits.parse_size(value)
+        if size is None:
+            raise ArcError(f"Enter the size of the {name.lower()} as a number above zero.")
+        sizes[name] = permits.show_number(size)
+    rules = permit_rules()
+    sizes = {
+        n: v
+        for n, v in sizes.items()
+        if rules.get(n) and rules[n].permit_rule == permits.ABOVE_SIZE
+    }
     return {
         "title": title.strip()[:200],
         "description": description.strip(),
         "project_types": [n[:60] for n in project_types],
+        "project_sizes": sizes,
         "planned_start": planned_start,
         "planned_completion": planned_completion,
         "locations": locations,
@@ -836,6 +855,7 @@ def create_request(
     title: str,
     description: str,
     project_types=(),
+    project_sizes=None,
     planned_start=None,
     planned_completion=None,
     locations=(),
@@ -851,6 +871,7 @@ def create_request(
         title=title,
         description=description,
         project_types=project_types,
+        project_sizes=project_sizes,
         planned_start=planned_start,
         planned_completion=planned_completion,
         locations=locations,
@@ -1002,6 +1023,7 @@ def edit_request(req: ArcRequest, *, actor, request=None, **changes) -> ArcReque
         current = {f: getattr(req, f) for f in EDITABLE_FIELDS}
         # A request from before 0.71.0 holds one value in the old columns.
         current["project_types"] = req.type_names
+        current["project_sizes"] = dict(req.project_sizes or {})
         current["locations"] = req.location_codes
         fields = _clean_request_fields(**{**current, **changes})
         changed = [f for f in EDITABLE_FIELDS if fields[f] != current[f]]
@@ -1952,6 +1974,44 @@ def active_project_types():
     return list(ArcProjectType.objects.filter(active=True))
 
 
+def permit_rules() -> dict[str, ArcProjectType]:
+    """Every kind (retired too: old requests still name them) that has a
+    township permit rule, by name."""
+    return {t.name: t for t in ArcProjectType.objects.exclude(permit_rule="")}
+
+
+def permit_summary(req: ArcRequest, rules=None) -> permits.Summary:
+    """The township permit hint for a request: what the board's rules say
+    about the kinds and sizes on it. A hint only; nobody is bound by it."""
+    return permits.summarize(
+        req.type_names, req.project_sizes, permit_rules() if rules is None else rules
+    )
+
+
+def with_permit_hints(rows) -> list:
+    """Rows of ARC requests with their hint worked out once (lists)."""
+    rules = permit_rules()
+    rows = list(rows)
+    for r in rows:
+        r._permit_summary = permit_summary(r, rules)
+    return rows
+
+
+def permit_likely_ids(queryset) -> list[int]:
+    """The requests in ``queryset`` whose kinds and sizes make a township
+    permit likely, for the list's filter."""
+    rules = permit_rules()
+    if not rules:
+        return []
+    ids = []
+    for r in queryset.select_related(None).only(
+        "pk", "project_type", "project_types", "project_sizes"
+    ):
+        if permit_summary(r, rules).likely:
+            ids.append(r.pk)
+    return ids
+
+
 def save_project_type(
     *,
     name: str,
@@ -1959,12 +2019,30 @@ def save_project_type(
     citation: str = "",
     active: bool = True,
     sort_order: int = 100,
+    permit_rule: str = "",
+    permit_threshold=None,
+    permit_unit: str = "",
+    permit_note: str = "",
+    permit_citation: str = "",
     project_type: ArcProjectType | None = None,
     actor,
     request=None,
 ) -> ArcProjectType:
-    """Add or change a project type. Renaming keeps old requests' recorded name."""
+    """Add or change a project type, with its township permit rule (only
+    ``arc.configure``). Renaming keeps old requests' recorded name."""
     require(actor, "arc.configure")
+    permit_rule = (permit_rule or "").strip()
+    if permit_rule not in permits.RULES | {""}:
+        raise ArcError("Choose whether a township permit is needed.")
+    threshold = None
+    if permit_rule == permits.ABOVE_SIZE:
+        threshold = permits.parse_size(permit_threshold)
+        if threshold is None:
+            raise ArcError("Enter the size above which a permit is needed, as a number above zero.")
+        if (permit_unit or "") not in permits.UNITS:
+            raise ArcError("Choose what the size is measured in.")
+    else:
+        permit_unit = ""
     name = " ".join((name or "").split())[:60]
     if not name:
         raise ArcError("A project type needs a name.")
@@ -1976,6 +2054,11 @@ def save_project_type(
         "citation": " ".join((citation or "").split())[:200],
         "active": bool(active),
         "sort_order": max(0, min(int(sort_order or 100), 999)),
+        "permit_rule": permit_rule,
+        "permit_threshold": threshold,
+        "permit_unit": permit_unit if permit_rule == permits.ABOVE_SIZE else "",
+        "permit_note": " ".join((permit_note or "").split())[:300] if permit_rule else "",
+        "permit_citation": " ".join((permit_citation or "").split())[:200] if permit_rule else "",
     }
     try:
         with transaction.atomic():
@@ -1991,6 +2074,9 @@ def save_project_type(
         actor=actor,
         request=request,
         target=project_type,
-        metadata={"active": project_type.active},
+        metadata={
+            "active": project_type.active,
+            "permit_rule": project_type.permit_rule or "unset",
+        },
     )
     return project_type
