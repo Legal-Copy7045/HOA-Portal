@@ -199,7 +199,7 @@ _RESET = {
         EmailDelivery EmailProviderState ProviderMailing ProviderPiece ProviderPieceEvent
         ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
-        InboxAction InboxPollState BringItem
+        InboxAction InboxPollState BringItem BringWant
     """,
     "operations": """
         BoardTask Vendor WorkOrder Contract Invoice InvoiceApproval
