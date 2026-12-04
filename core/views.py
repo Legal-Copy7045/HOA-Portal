@@ -619,7 +619,7 @@ def system_status(request):
         request,
         "core/system_status.html",
         {
-            "do_first": _do_first(health),
+            "do_first": _do_first(health, request.user),
             "providers_failing": sum(
                 1 for r in health if r.key.startswith("provider_") and not r.ok
             ),
@@ -676,10 +676,19 @@ _CHECK_SECTION = {
     "reboot_required": "health",
 }
 
+# Checks whose fix is on another page (owner 2026-12-04): the item opens that
+# page, when the viewer may see it, instead of scrolling to Health checks.
+_CHECK_PAGE = {
+    "payments": ("online_payments", "#stripe-differences", "finance.view"),
+}
 
-def _do_first(health) -> list[dict]:
+
+def _do_first(health, user=None) -> list[dict]:
     """ "Do these first" on System status: the failing health checks, in the
-    checks' own order, each with the section that explains it."""
+    checks' own order, each with the section that explains it, or the page
+    where it is fixed when that is elsewhere and the viewer may open it."""
+    from django.urls import reverse
+
     from core.provider_checks import HEALTH_PREFIX
 
     out = []
@@ -687,7 +696,12 @@ def _do_first(health) -> list[dict]:
         if r.ok:
             continue
         section = "providers" if r.key.startswith(HEALTH_PREFIX) else _CHECK_SECTION.get(r.key)
-        out.append({"label": r.label, "detail": r.detail, "anchor": section or "health"})
+        anchor = section or "health"
+        href = f"#{anchor}"
+        page = _CHECK_PAGE.get(r.key)
+        if page and user is not None and policy.can(user, page[2]):
+            href = reverse(page[0]) + page[1]
+        out.append({"label": r.label, "detail": r.detail, "anchor": anchor, "href": href})
     return out
 
 
