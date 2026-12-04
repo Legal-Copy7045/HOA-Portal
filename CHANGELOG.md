@@ -6,6 +6,23 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.70.0 — 2026-12-04
+
+The association's shared email inbox, so email from owners lands in the portal instead of a personal mailbox.
+
+### Added
+- Association inbox (off until the board switches it on in Features): the portal reads one association mailbox, and email to the board or to a topic address (for example ARC or records) is matched to the right owner and conversation. Nothing is ever deleted from the mailbox; the portal moves what it has read to a "Portal imported" folder.
+- Replying by email: an owner can answer a portal email, and the reply is added to the same conversation. An email can only add words; it never approves, votes, pays or changes anyone's details. A reply that cannot be checked as really from that owner waits in the Inbox until a board member or the manager confirms it.
+- Board replies go out as one voice, "the board", from a reply address that works, so the owner can answer.
+- The Inbox page (Association menu) for the board and the manager, with a tab for each topic address, Held replies, Other email and Filed. An email can be added to an item, turned into a new request, linked to a person, or filed. Junk in Other email can be blocked (a sender or a domain) or deleted. Authorized ARC reviewers see only the ARC tab.
+- A person's Communication page shows what was sent to them and what they sent back.
+- Community settings, Association inbox: the management company name, how long to keep emails, topic addresses, the block list and a purge of old originals (a fresh check, and a second board member at the High security level). The Community setup wizard has an optional "Association inbox" step.
+- Owners see the association's topic addresses on Help, on My requests and in the welcome letter.
+
+### Changed
+- Saving a new email address for a person from the Inbox needs a second board member with a fresh check.
+- The inbox spec in the documentation now describes what was built.
+
 ## 0.69.0 — 2026-12-04
 
 Board decisions of 2026-12-03 on dashboards, menus, meetings and setup.
