@@ -6,6 +6,12 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.68.1 — 2026-12-04
+
+### Fixed
+- Paper mail through a print service: a return address or mailing address with the town on one line and "PA 16055" on the next now reads as a US address.
+- The print service's address warning shows the address it could not read, and says when a letter keeps the address it was made with (an address-change letter or a seller's forwarding address), so changing the owner's page does not change it.
+
 ## 0.68.0 — 2026-12-03
 
 Fixes from the walkthrough of 0.67.0: knowing where you are in a process, long pages that lead with what to do, plain words for each person, and one-step board decisions. Also the disaster recovery test's row count and paper mail addresses.

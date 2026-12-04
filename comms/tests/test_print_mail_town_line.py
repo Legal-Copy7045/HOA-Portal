@@ -84,3 +84,52 @@ def test_the_return_address_falls_back_to_the_remit_to_address(w):  # noqa: F811
         "Exampletown",
         "PA",
     )
+
+
+def test_town_and_state_zip_on_separate_lines_are_read(w):  # noqa: F811
+    # Owner 2026-12-04: "c/o 136 ... / Sarver / PA 16055" in Letters and certificates.
+    CommunityProfile.objects.filter(pk=1).update(
+        letterhead=(
+            "Example Creek Homeowners Association\nc/o 1 Example Drive\nExampletown\nPA 00000"
+        ),
+        remit_to="",
+    )
+    found = print_mail.sender_address()
+    assert found is not None
+    assert (found.line1, found.city, found.state, found.zip) == (
+        "c/o 1 Example Drive",
+        "Exampletown",
+        "PA",
+        "00000",
+    )
+
+
+def test_a_letter_that_keeps_its_address_says_so_and_names_it(w):  # noqa: F811
+    from comms import papermail
+
+    lot = LotFactory(street_address=STREET)
+    owner = make_member(lots=[lot], email="owner-k@example.test")
+    CommunityProfile.objects.filter(pk=1).update(home_town_line="Exampletown, PA 00000")
+    # Kept when the letter was made, before the town line (e.g. an address-change letter).
+    mailing = papermail.create_mailing(
+        actor=w["board"],
+        defaults=papermail.source_defaults(),
+        subject="Your mailing address was changed",
+        body="Test letter.",
+        lot_id=lot.pk,
+        groups=[
+            {
+                "lot": lot,
+                "people": [owner.person.pk],
+                "names": [owner.person.display_name],
+                "owner_names": owner.person.display_name,
+                "address": STREET,
+                "fixed": True,
+            }
+        ],
+    )
+    assert papermail.letters(mailing)[0]["kept"] is True
+    problems = _home_problems(print_mail.plan(mailing), lot)
+    assert len(problems) == 1
+    assert f"\u201c{STREET}\u201d" in problems[0]
+    assert "keeps the address it was made with" in problems[0]

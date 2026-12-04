@@ -231,7 +231,7 @@ def sender_address() -> postgrid.Address | None:
         candidates.append(remit)
     for body in candidates:
         for end in range(len(body), 0, -1):
-            for start in range(max(0, end - 3), end):
+            for start in range(max(0, end - 4), end):
                 found = postgrid.parse_address(name, body[start:end], company=True)
                 if found:
                     return found
@@ -243,17 +243,25 @@ def _recipient(letter: dict) -> postgrid.Address | None:
 
 
 def _address_problem(letter: dict) -> str:
-    """Why a letter's address cannot be mailed, and where to fix it: the
+    """Why a letter's address cannot be mailed, the address it read (one
+    line), and where to fix it: a copy kept with the letter when it was made
+    (owner 2026-12-04: a forwarding or changed address stays as it was); the
     homes' town line in Community settings when it is the home's own street
-    (a home's address is one street line, 0.64.1), else the owner's address."""
+    (a home's address is one street line, 0.64.1); else the owner's address."""
     from community.services import home_mailing_address
 
     lot = letter["lot"]
-    head = (
-        f"The mailing address for {lot.label} does not read as a US address "
-        '(street, then "City, ST 12345")'
-    )
     address = " ".join(letter["address"].split())
+    shown = ", ".join(x.strip() for x in letter["address"].splitlines() if x.strip())
+    head = (
+        f"The mailing address for {lot.label} (\u201c{shown or 'none'}\u201d) does not read as "
+        'a US address (street, then "City, ST 12345")'
+    )
+    if letter.get("kept"):
+        return (
+            f"{head}. This letter keeps the address it was made with, so changing the "
+            "owner's page does not change it: print this mailing instead, or make a new one."
+        )
     if address in (
         " ".join(lot.street_address.split()),
         " ".join(home_mailing_address(lot).split()),
