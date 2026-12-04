@@ -13,7 +13,7 @@
     <p class="small ws-owner-view"><a href="?view=owner" data-testid="owner-view-link">{% icon "eye" %} See the page owners see</a></p>
     {% include "governance/meeting/_workspace.html" %}
   {% else %}
-  {% if workspace_link %}<p class="small ws-link" data-testid="workspace-link">{% if request.GET.view == "owner" %}This is the page owners see. {% endif %}<a href="?step=next">Run this meeting: notice, agenda, packet, minutes</a> (opens in Board Mode).</p>{% endif %}
+  {% if workspace_link %}<p class="small ws-link" data-testid="workspace-link">{% if request.GET.view == "owner" %}{% if m.kind == "executive" %}Owners cannot open an executive session; this is how it would look. {% else %}This is the page owners see. {% endif %}{% endif %}<a href="?step=next">Run this meeting: notice, agenda, packet, minutes</a> (opens in Board Mode).</p>{% endif %}
   <div class="split">
     <section class="card prose" data-testid="meeting-agenda"><h2>Agenda</h2>
       {# One numbered list (WD-BOARD-022): the typed agenda's lines, then the public items; private business only as one line. #}

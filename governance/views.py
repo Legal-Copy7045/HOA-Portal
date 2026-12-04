@@ -18,6 +18,7 @@ from governance.models import (
     Meeting,
     MeetingKind,
     MeetingStatus,
+    PacketVariant,
     RecordsRequest,
     Resolution,
     ResolutionKind,
@@ -304,7 +305,9 @@ def render_meeting(
             "can_record_resolution": policy.can(user, "resolution.record"),
             "attendance": meeting.attendance.select_related("person") if can_manage else [],
             "short_days": services.notice_shortfall_days(meeting) if can_manage else None,
-            "packets": visible_packets(user, meeting),
+            # "See the page owners see" (?view=owner) shows only what owners
+            # get: the owner packet, never the board's (review M1, 0.69.0).
+            "packets": _packets_for_view(request, user, meeting),
             "can_build_packet": policy.can(user, "meeting.packet_build"),
             "cal": _calendar_menu(meeting),
             "calendar_on": _calendar_on(request),
@@ -319,6 +322,13 @@ def render_meeting(
         },
         status=status,
     )
+
+
+def _packets_for_view(request, user, meeting) -> dict:
+    packets = visible_packets(user, meeting)
+    if request.GET.get("view") == "owner":
+        return {k: v for k, v in packets.items() if k == PacketVariant.OWNER}
+    return packets
 
 
 def _workspace_context(request, meeting, approval, step, packet) -> dict:
@@ -364,6 +374,8 @@ def _workspace_context(request, meeting, approval, step, packet) -> dict:
         "notice_rule": notice,
         "typed_agenda": typed,
         "decide_items": [i for i in ctx.get("items", []) if i.needs_decision],
+        # Only who may decide is offered "Record the board's votes" (M2).
+        "can_decide": policy.can(request.user, "agenda.decide"),
         "agenda_intro": _intro,
         "publication": publication,
     }

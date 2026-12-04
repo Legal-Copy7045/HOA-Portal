@@ -401,3 +401,32 @@ def test_informal_polls_never_warn(w):
 
     _rules(quorum=("20", "DEMO - replace"))
     assert vote_rules.problems(legacy_poll(w["board"])) == []
+
+
+def test_the_owners_view_never_lists_the_board_packet(client, w):
+    """Review M1 (0.69.0): "See the page owners see" shows the owner packet only."""
+    m = _meeting(w)
+    client.force_login(w["board"])
+    client.post(reverse("meeting_packet", args=[m.pk]), {"variant": "board"})
+    assert "Confidential" in _html(client, w["board"], _url(m))
+    html = _html(client, w["board"], _url(m, "view=owner"))
+    assert "Confidential" not in html and "This is the page owners see" in html
+
+
+def test_the_owners_view_of_an_executive_session_says_owners_cannot_open_it(client, w):
+    m = _meeting(w, kind="executive")
+    html = _html(client, w["board"], _url(m, "view=owner"))
+    assert "Owners cannot open an executive session" in html
+    _get(client, w["owner"], _url(m), status=404)
+
+
+def test_only_who_may_decide_is_offered_to_record_the_votes(client, w):
+    """Review M2 (0.69.0): the manager never decides, so is not offered it."""
+    m = _meeting(w)
+    item = agenda.add_item(title="Pond repairs", needs_decision=True, actor=w["board"])
+    agenda.send(
+        item, path="meeting", meeting=m, motion_text="Approve the pond repairs.", actor=w["board"]
+    )
+    h = _html(client, w["board"], _url(m, "step=meeting"))
+    assert "Record the board's votes" in h
+    assert "Record the board's votes" not in _html(client, w["manager"], _url(m, "step=meeting"))

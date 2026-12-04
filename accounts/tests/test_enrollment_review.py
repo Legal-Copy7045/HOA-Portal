@@ -402,6 +402,7 @@ def test_signups_show_the_stuck_login_with_a_setup_link_button(client, stuck, bo
     with mock.patch("accounts.tasks.send_invitation.defer"):
         response = client.post(reverse("invite_person", args=[stuck.pk]), {"back": "signups"})
     assert response["Location"].startswith(reverse("rollout"))
+    assert response["Location"].count("#") == 1  # one anchor that exists (0.69.0 review)
     page = client.get(reverse("rollout")).content.decode()
     assert "New setup link queued" in page
 

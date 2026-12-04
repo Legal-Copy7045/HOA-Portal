@@ -134,7 +134,7 @@ def invite_person(request, pk):
     person = get_object_or_404(Person.objects.for_user(request.user), pk=pk)
     back = reverse("person_detail", args=[person.pk])
     if request.POST.get("back") == "signups":
-        back = signups_url() + "#signups-by-home"
+        back = signups_url()
     setup_again = person.user_id is not None
     try:
         services.create_invitation(person=person, actor=request.user, request=request)
