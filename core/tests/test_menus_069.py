@@ -32,6 +32,10 @@ def _nav(client, user, mode=None, url="/"):
     return response.context["nav"]
 
 
+def nav_of(client, user):
+    return _nav(client, user, mode="board")
+
+
 def _names(nav) -> dict[str, str]:
     return {i["name"]: i["label"] for s in nav["sections"] for i in navigation.entries(s)}
 
@@ -42,13 +46,13 @@ def test_owner_menu_has_home_change_requests_and_violation_notices(client, users
     assert names["arc_list?mine=1"] == "Home change requests"
     assert names["violations?mine=1"] == "Violation notices"
     group = next(s for s in nav["sections"] if s["title"] == "My home")
+    # (My history is only for people with past ownerships.)
     assert [i["name"] for i in group["items"]] == [
         "my_lot",
         "my_account",
         "requests?mine=1",
         "arc_list?mine=1",
         "violations?mine=1",
-        "my_history",
     ]
 
 
@@ -84,7 +88,8 @@ def test_board_menu_has_invitations_people_and_records_requests(client, users):
     assert names["records_requests"] == "Records requests"
     # The old names are not in the menu any more.
     assert "invitations" not in names
-    assert not any("overview" in label.lower() for label in names.values())
+    rows = [i["label"] for s in nav_of(client, users["board"])["sections"] for i in s["items"]]
+    assert not any("overview" in label.lower() for label in rows)
 
 
 def test_the_sysadmin_has_no_invitations_entry_but_a_link_on_system_status(client, users):

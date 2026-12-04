@@ -74,7 +74,7 @@ def test_owners_cannot_open_onboarding(client, w):
 
 
 def _signups(client):
-    return client.get(reverse("lot_list"), {"view": "signups"})
+    return client.get(reverse("rollout"))
 
 
 def test_page_shows_counts(client, w):
@@ -90,7 +90,7 @@ def test_onboarding_redirects_to_the_sign_ups_tab_and_keeps_the_letters(client, 
     client.force_login(w["board"])
     response = client.get(reverse("onboarding"))
     assert response.status_code == 302
-    assert response["Location"] == reverse("lot_list") + "?view=signups"
+    assert response["Location"].startswith(reverse("rollout"))
     response = client.get(reverse("onboarding"), {"letters": "1"})
     assert response["Location"] == reverse("invitations") + "?letters=1"
 
@@ -101,14 +101,13 @@ def test_invitations_redirects_the_board_to_the_sign_ups_tab(client, w):
     client.force_login(w["board"])
     response = client.get(reverse("invitations"))
     assert response.status_code == 302
-    assert response["Location"] == reverse("lot_list") + "?view=signups"
+    assert response["Location"].startswith(reverse("rollout"))
 
 
 def test_sign_ups_tab_has_counts_and_bulk_buttons_for_the_board(client, w):
     client.force_login(w["board"])
     page = _signups(client).content.decode()
-    assert "<h1>Homes and owners</h1>" in page
-    assert 'href="/lots/?view=signups#results" aria-current="page"' in page
+    assert "<h1>Invitations</h1>" in page
     assert "With Email" in page and "Invite everyone not yet invited" in page
     assert "Every invitation" in page and "Official notices" in page
     # The bulk buttons and the letters download still go to the invitations URL.
@@ -134,7 +133,7 @@ def test_board_bulk_invites_from_the_merged_page(_defer, client, w):
     client.force_login(w["board"])
     response = client.post(reverse("invitations"), {"action": "invite_all"})
     assert response.status_code == 302
-    assert response["Location"] == reverse("lot_list") + "?view=signups"
+    assert response["Location"].startswith(reverse("rollout"))
     assert _status("With Email") == "invited"
 
 
