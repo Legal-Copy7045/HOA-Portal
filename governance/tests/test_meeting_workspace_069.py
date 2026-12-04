@@ -136,7 +136,8 @@ def test_notice_step_keeps_the_timing_rule_and_its_citation(client, w):
     # Sending from the workspace comes back to the Notice step.
     response = client.post(reverse("meeting_action", args=[m.pk, "notice"]))
     assert response.status_code == 302
-    assert response["Location"] == _url(m, "step=notice")
+    # (0.71.0: the notice goes out on the worker, so the page also points at its progress panel.)
+    assert response["Location"] == _url(m, "step=notice") + "#notice-run"
     m.refresh_from_db()
     assert m.notice_sent_at is not None
 

@@ -138,6 +138,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "arc.submit": "Submit an architectural request for your home",
             "arc.view_all": "Read every architectural request",
             "arc.intake": "Check an architectural request is complete and start review",
+            "arc.paper_confirm": "Confirm what an emailed paper ARC form shows before it counts",
             "arc.decide": "Decide an architectural request (approve, deny, conditions)",
             "arc.appeal_decide": "Decide an appeal of an architectural decision",
             "arc.configure": "Set the review rules and deadlines",

@@ -43,7 +43,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from community.models import Person
-from core import fresh_mfa
+from core import fresh_mfa, locks
 from core.policy import SYSTEM, can, require
 from core.scoping import system_access
 from governance import agenda
@@ -525,7 +525,8 @@ def open_vote(meeting, *, actor, request=None) -> BoardDecision:
         item = live.current_item
         if item is None:
             raise LiveMeetingError("Choose the item first.")
-        item = agenda._items().select_for_update().get(pk=item.pk)
+        locks.lock(AgendaItem, item.pk)
+        item = agenda._items().get(pk=item.pk)
         if timezone.now() < meeting.starts_at:
             raise LiveMeetingError("Votes open once the meeting's start time has come.")
         if not item.needs_decision:
@@ -587,7 +588,7 @@ def cast(meeting, choice, *, decision_id=None, actor, request) -> LiveBallot:
     with transaction.atomic():
         _running(meeting)
         decision = _decision_open_for(meeting, decision_id)
-        BoardDecision.objects.select_for_update().filter(pk=decision.pk).first()
+        locks.lock(BoardDecision, decision.pk)
         if BoardDecisionResult.objects.filter(decision=decision).exists():
             raise LiveMeetingError("This vote is closed.")
         if me.pk in decision.excluded or agenda._is_own(me, decision.item):
@@ -673,7 +674,8 @@ def close_vote(meeting, *, actor, request=None) -> BoardDecisionResult:
         live = _running(meeting)
         _require_chair(live, actor, request)
         decision = _decision_open_for(meeting, None)
-        item = agenda._items().select_for_update().get(pk=decision.item_id)
+        locks.lock(AgendaItem, decision.item_id)
+        item = agenda._items().get(pk=decision.item_id)
         agenda._refuse_own(actor, item, "live_close_vote", request)
         present = present_ids(meeting)
         q = quorum(meeting, decision.eligible)
@@ -744,7 +746,8 @@ def withdraw_vote(meeting, *, actor, request=None) -> None:
         live = _running(meeting)
         _require_chair(live, actor, request)
         decision = _decision_open_for(meeting, None)
-        item = agenda._items().select_for_update().get(pk=decision.item_id)
+        locks.lock(AgendaItem, decision.item_id)
+        item = agenda._items().get(pk=decision.item_id)
         # Withdrawing stops the board's vote on the matter: never on one's own.
         agenda._refuse_own(actor, item, "live_withdraw_vote", request)
         agenda._result(decision, DecisionOutcome.WITHDRAWN, "withdrawn", actor)
@@ -892,7 +895,8 @@ def resolve_dispute(answer_id, *, outcome: str, note: str = "", actor, request=N
         raise LiveMeetingError("Choose how it was settled.")
     me = agenda._person(actor)
     with transaction.atomic():
-        answer = open_disputes().select_for_update(of=("self",)).filter(pk=answer_id).first()
+        locks.lock(PhoneVoteAnswer, answer_id)
+        answer = open_disputes().filter(pk=answer_id).first()
         if answer is None:
             raise LiveMeetingError("This dispute is already settled.")
         if me is not None and answer.person_id == me.pk:

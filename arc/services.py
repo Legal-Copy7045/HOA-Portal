@@ -903,7 +903,11 @@ def create_request_for_owner(
             "This email is about your own home, so you can't make it into an item. "
             "Another board member will need to do it."
         )
-    fields = _clean_request_fields(title=title, description=description, project_type=project_type)
+    fields = _clean_request_fields(
+        title=title,
+        description=description,
+        project_types=[project_type] if project_type else [],
+    )
     with transaction.atomic():
         req = ArcRequest.objects.create(
             lot=lot,

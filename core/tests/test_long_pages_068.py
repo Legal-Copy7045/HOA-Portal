@@ -266,7 +266,7 @@ def test_status_sends_online_payments_to_the_stripe_differences(client, monkeypa
         monkeypatch,
         [Result("payments", "Online payments", False, "4 difference(s) with Stripe (22 h ago)")],
     )
-    board = make_member(roles=[Role.BOARD, Role.SYSADMIN])
+    board = make_member(board=True, roles=[Role.SYSADMIN])
     client.force_login(board)
     html = client.get(reverse("system_status")).content.decode()
     target = reverse("online_payments") + "#stripe-differences"

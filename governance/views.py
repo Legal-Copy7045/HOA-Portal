@@ -455,7 +455,7 @@ def meeting_action(request, pk, action):
         else:
             if created:
                 messages.success(request, "The notice is being sent: progress is shown below.")
-        return redirect(f"{page}#notice-run")
+        return redirect(f"{workspace_url(meeting, 'notice')}#notice-run")
     elif action in ("held", "cancelled"):
         _flash(
             request,

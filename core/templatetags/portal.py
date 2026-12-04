@@ -168,7 +168,13 @@ _TONES = {
         "passed",  # disaster recovery test (D137)
         "on_thread",  # an inbound email added to its thread (0.70.0)
     },
-    "info": {"nominations", "acknowledged"},  # acknowledged: a paper ARC acknowledgement (0.62)
+    "info": {
+        "nominations",
+        "acknowledged",  # a paper ARC acknowledgement (0.62)
+        "received",  # a paper ARC form checked and received (0.71.0)
+        "minutes",  # a phone-vote dispute settled by correcting the minutes (0.71.0)
+        "revote",  # a phone-vote dispute settled by a new vote (0.71.0)
+    },
     "warning": {
         "inbox",  # an inbound email waiting in the Inbox (0.70.0)
         "pending_approval",

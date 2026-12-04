@@ -460,7 +460,7 @@ class Row:
 
 def _check_rows(req: ArcRequest, rows: list[Row]) -> list[tuple[SignoffRequest, Row]]:
     if not rows:
-        raise PaperError("Tick at least one neighbor whose signature is on the form.")
+        raise PaperError("Check at least one neighbor whose signature is on the form.")
     if len(rows) > MAX_ROWS:
         raise PaperError("Too many neighbors at once.")
     with system_access("arc paper rows"):

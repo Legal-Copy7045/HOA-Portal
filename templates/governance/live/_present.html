@@ -5,10 +5,10 @@
   <section class="present-now" data-testid="present-now">
     {% if p.now_executive %}<p class="present-exec">{{ p.executive_line }}</p>
     {% elif p.motion %}<h2>Motion</h2><p class="present-motion">{{ p.motion }}</p>
-      {% if p.tally %}<table class="present-tally" data-testid="present-tally"><tbody>{% for row in p.tally.rows %}<tr><td>{{ row.name }}</td><td>{{ row.choice }}</td></tr>{% endfor %}</tbody></table>
+      {% if p.tally %}{# data-wide: two short columns (member, vote) fit the screen share #}<table class="present-tally" data-wide data-testid="present-tally"><tbody>{% for row in p.tally.rows %}<tr><td>{{ row.name }}</td><td>{{ row.choice }}</td></tr>{% endfor %}</tbody></table>
         <p class="present-counts">For {{ p.tally.counts.For }} · Against {{ p.tally.counts.Against }} · Abstain {{ p.tally.counts.Abstain }}</p>{% endif %}
       {% if p.result %}<p class="present-result {% if p.result.adopted %}ok{% else %}no{% endif %}" data-testid="present-result">{{ p.result.outcome }}: for {{ p.result.approvals }}, against {{ p.result.objections }}, abstaining {{ p.result.abstentions }}{% if p.result.resolution %} · Resolution {{ p.result.resolution }}{% endif %}</p>
-        <table class="present-tally"><tbody>{% for row in p.result.rows %}<tr><td>{{ row.name }}</td><td>{{ row.choice }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+        {# data-wide: two short columns (member, vote) fit the screen share #}<table class="present-tally" data-wide><tbody>{% for row in p.result.rows %}<tr><td>{{ row.name }}</td><td>{{ row.choice }}</td></tr>{% endfor %}</tbody></table>{% endif %}
     {% endif %}
   </section>
 </div>

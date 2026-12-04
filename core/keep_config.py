@@ -217,7 +217,7 @@ _RESET = {
         SignerSlot SignatureEvent SignedDocument StandingAcknowledgement InsurancePolicy
         VendorCertificate ContractTerms RenewalDecision RenewalReminder RenewalSetAside LegalHold
         LegalHoldRelease DisposalRequest DisposalRequestItem DisposalDecision DocumentDisposal
-        RetentionScan DisposalCertificate
+        RetentionScan DisposalCertificate BackgroundRun
     """,
     "governance": """
         Meeting Attendance Resolution ResolutionRead DailySummaryLine DailySummaryPaper
@@ -230,11 +230,12 @@ _RESET = {
         BoardVote BoardDecisionResult MeetingMinutesNotes MeetingPublication TopicRequest
         AgendaComment AgendaReply AgendaReplyAgreement GovernanceTopicCycle PresidentsLetter
         PresidentsLetterApproval PublishedLetter PublishedLetterDelivery
+        LiveMeeting MeetingCheckIn LiveBallot PhoneVoteAnswer PhoneVoteDisputeResolution
     """,
     "arc": """
         ArcRequest ArcRequestRevision ReviewerVote Decision DecisionVote ArcProjectType
         LotNeighbor SignoffRequest SignoffResponse ScanReading SignoffProposal SignoffReminder
-        SignoffLapse
+        SignoffLapse ArcPaperReference ArcPaperScan ArcPaperCheck
     """,
     "compliance": "Violation OwnerResponse",
     "ledger": """
