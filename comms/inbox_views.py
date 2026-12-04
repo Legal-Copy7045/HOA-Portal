@@ -146,7 +146,7 @@ def inbox_bulk(request):
     if step == "file_tags":
         back = reverse("inbox") + _list_query(request.POST)
         if not ids:
-            messages.error(request, "Tick at least one email first.")
+            messages.error(request, "Check at least one email first.")
             return redirect(back)
         emails = {e.pk: e for e in inbox_ui.visible_emails(user).filter(pk__in=ids)}
         try:
@@ -174,7 +174,7 @@ def inbox_bulk(request):
         return render(request, "comms/inbox.html", ctx)
     back = reverse("inbox") + _list_query(request.POST)
     if not ids:
-        messages.error(request, "Tick at least one email first.")
+        messages.error(request, "Check at least one email first.")
         return redirect(back)
     try:
         kind, pk = inbox_filing.parse_choice(request.POST.get("item", ""))

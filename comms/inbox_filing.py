@@ -146,7 +146,7 @@ def _scoped(kind: str, user):
     kind's permission)."""
     spec = KINDS.get(kind)
     if spec is None or not policy.can(user, spec.perm):
-        return _model(kind).objects.none() if spec else None
+        return None  # nothing of this kind for this person
     model = _model(kind)
     if kind == "work_order" or kind == "vendor" or kind == "contract":
         return model.objects.all()  # board-side lists; the permission is the scope

@@ -419,3 +419,15 @@ def test_auditor_sees_no_checkboxes(client, w):
     client.force_login(w["auditor"])
     html = client.get(reverse("inbox") + "?tab=other").content.decode()
     assert "inbox-select-all" not in html and "File under" not in html
+
+
+def test_arc_reviewer_email_page_offers_only_what_they_may_act_on(client, w):
+    from comms.models import InboxTopicAddress, InboxTopicKind
+
+    topic = InboxTopicAddress.objects.create(
+        local_part="arc", kind=InboxTopicKind.ARC, arc_reviewers_see=True
+    )
+    email = mail(sender="pat@owners.example", people=[w["person_a"]], topic=topic)
+    html = _page(client, w["arc"], email)
+    assert f"pick-request-{w['req_a'].pk}" not in html
+    assert inbox_filing.search("Alpha", w["arc"], kinds=["request"]) == []
