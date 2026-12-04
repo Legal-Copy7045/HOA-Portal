@@ -187,7 +187,9 @@ def test_a_participant_reads_and_answers_on_the_conversation_page(
     assert not mine.internal and not mine.as_board
 
 
-def test_a_third_owner_and_a_former_participant_get_404(client, w, django_capture_on_commit_callbacks):
+def test_a_third_owner_and_a_former_participant_get_404(
+    client, w, django_capture_on_commit_callbacks
+):
     third = make_member(lots=[LotFactory()])
     client.force_login(third)
     url = reverse("thread_conversation", args=["request", w["req"].pk])
