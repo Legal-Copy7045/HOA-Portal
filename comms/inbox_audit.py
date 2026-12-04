@@ -19,6 +19,12 @@ _ACTIONS = (
         ("email_id", "person_id", "proposal_id", "approved", "alone_in_setup_mode"),
     ),
     (
+        "inbox.address_saved",
+        "An Inbox sender's address saved for a person by one board member or the manager "
+        "with a fresh check",
+        ("email_id", "person_id", "address_hash", "action_id"),
+    ),
+    (
         "inbox.new_item",
         "An item made from an Inbox email",
         ("email_id", "kind", "item_id", "files", "staff_filed"),

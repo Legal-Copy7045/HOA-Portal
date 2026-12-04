@@ -19,8 +19,9 @@ until their branch is merged):
 * part 2 (replies on threads): ``board_name`` callers, reply addresses on
   thread emails, "Confirm and add to the thread" (calls ``add_to_thread``
   with ``confirmed=True``);
-* part 3 (Inbox and history): ``link_person``, ``propose_save_address``,
-  ``decide_save_address``, ``new_item_prefill``, ``communication_for``.
+* part 3 (Inbox and history): ``link_person``, ``save_address``
+  (D-INBOX-ADDRESS; ``propose_save_address`` and ``decide_save_address``
+  only for proposals made before it), ``new_item_prefill``, ``communication_for``.
 
 Logs and audit never carry an address, a subject or a text: only ids,
 counts and keyed hashes (``address_hash``).
@@ -375,6 +376,14 @@ def link_person(email: InboundEmail, person, actor, *, request=None) -> InboxAct
     from comms import inbox_ui
 
     return inbox_ui.link_person(email, person, actor, request=request)
+
+
+def save_address(email: InboundEmail, person, actor, *, request=None) -> InboxAction:
+    """Save the sender's address for ``person`` at once: one board member or
+    the manager with a fresh check, never their own household (D-INBOX-ADDRESS)."""
+    from comms import inbox_ui
+
+    return inbox_ui.save_address(email, person, actor, request=request)
 
 
 def propose_save_address(email: InboundEmail, person, actor, *, request=None) -> InboxAction:

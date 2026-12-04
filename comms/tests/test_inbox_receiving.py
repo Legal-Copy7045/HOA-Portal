@@ -1167,3 +1167,40 @@ def test_s5_purge_audit_fields_are_listed():
     assert spec["delayed.expired"].metadata_fields == {"kind", "delayed_id"}
     assert "failed" in spec["inbox.read"].metadata_fields
     assert "staff_filed" in spec["inbox.new_item"].metadata_fields
+
+
+def test_bulk_mail_filed_at_import_is_deleted_to_trash(setup, django_capture_on_commit_callbacks):
+    """Owner report 2026-12-04 (0.71.0): marketing mail is filed at import
+    and can be deleted from Filed; it goes to the mailbox's Trash."""
+    w = setup
+    box = FakeMailbox()
+    box.deliver(
+        raw_email(
+            sender="news@shop.example",
+            subject="Winter sale",
+            message_id="<bulk1@shop.example>",
+            headers="Precedence: bulk",
+        )
+    )
+    inbox_reader.poll(factory=box.factory())
+    with system_access("test"):
+        email = InboundEmail.objects.get(message_id="bulk1@shop.example")
+    assert email.state == InboxState.FILED and email.noise and not email.hold
+    assert inbox_receive.filed_automatically(email) and inbox_receive.deletable(email)
+    with django_capture_on_commit_callbacks(execute=True):
+        inbox_receive.delete_junk(email, w["board"])
+    assert inbox.current_state(email) == InboxState.JUNK_DELETED
+    inbox_reader.poll(factory=box.factory())
+    assert len(box.folders["Trash"]) == 1
+    assert not box.deleted_anything()
+
+
+def test_an_auto_reply_from_a_known_owner_is_a_record(setup):
+    w = setup
+    email = receive(
+        raw_email(to=f"board+{code_for(w)}@{DOMAIN}", headers="Auto-Submitted: auto-replied")
+    )
+    assert inbox_receive.filed_automatically(email)
+    assert not inbox_receive.deletable(email)
+    with pytest.raises(inbox.InboxError):
+        inbox_receive.delete_junk(email, w["board"])

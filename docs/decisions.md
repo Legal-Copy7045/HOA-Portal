@@ -2573,3 +2573,13 @@ Sending email (SMTP2Go, SMTP), the bounce mailbox, Gemini and the seal certifica
 
 **Trade-off.** The test emails reach real inbox addresses at the connected domain on a test system; they carry fixed text with no personal data and a single-use token, and nobody but the sysadmin's own mailbox receives them. A kept Reply-To names only the association's own reply address, never a person's. Production is unchanged (the backend is never loaded there, `hoa.E005`).
 
+
+## D-INBOX-ADDRESS. Saving an emailed address for a person: one person with a fresh check (owner, 2026-12-04; approved trade-off)
+
+**Owner's decision.** "Also save this address as theirs" on the Inbox's Link to a person no longer waits for a second board member. One board member or the manager (`inbox.save_address_propose`) saves it at once with a fresh passkey or authenticator check, never for their own record or household (D65, `core.conflicts.shares_a_home`). Replaces the 0.70.0 rule (a `core.delayed` proposal, `inbox_save_address`, a second board member approving).
+
+**How it works** (`comms.inbox_ui.save_address`, 0.71.0). The fresh check is asked before anything is done (the POST is kept and finished after it). The address is added as an email contact method ("From the Inbox"); an append-only `InboxAction(kind=save_address)` records who and when. The person is emailed at the addresses already known for them, never the new one: "The address p***@e***.example was added to your account by <name> ... If it isn't yours, tell the board" (partly masked). The board is told (the normal board notice). For 30 days after saving, emails from that address that land on a thread show "Address added by <name> on <date>" beside them on the board side (matched by the address's keyed hash). Audit `inbox.address_saved`: email, person and action ids and the keyed address hash only.
+
+**Trade-off (approved).** A saved address lets future email land on that person's threads in their name, so one person can now attach an address to someone else's account. Mitigations: the fresh check, the own-household refusal, the person told at their existing address, the board told, the 30-day label, the audit entry; the manager still never decides anything, and an email still only adds words (it never approves, votes, pays or changes details).
+
+**Proposals already waiting** from 0.70.0 stay decidable as before (a board member other than the proposer approves or refuses; `decide_save_address`, the `core.delayed` handler stays registered). The Inbox's "Addresses proposed earlier, waiting for a board member" section shows only while one is waiting.

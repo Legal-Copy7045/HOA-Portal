@@ -182,11 +182,12 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "announcement.publish": "Publish announcements",
             "inbox.view": "Read the association Inbox (ARC reviewers: the ARC tab only)",
             "inbox.act": "Sort Inbox email: add to an item, make a new item, link, file",
-            "inbox.junk": "Block a sender and delete junk in Other email",
+            "inbox.junk": "Block a sender and delete junk (Other email, bulk mail in Filed)",
             "inbox.purge": "Purge stored original emails older than a chosen age",
             "inbox.purge_approve": "Approve another board member's purge of original emails",
-            "inbox.save_address_propose": "Propose saving an email address for a person",
-            "inbox.save_address_approve": "Approve saving an email address for a person",
+            "inbox.save_address_propose": "Save an emailed address for a person (never own "
+            "household; they and the board are told)",
+            "inbox.save_address_approve": "Approve saving an address proposed before 0.71.0",
             "inbox.configure": "Keep the topic addresses, block list and inbox settings",
             "letter.manage": "Prepare the President's letter (facts, draft, signer)",
             "letter.approve": "Approve another board member's President's letter",
@@ -658,6 +659,8 @@ FRESH_MFA_ACTIONS = {
     "meeting.check_in": "checking in at a live board meeting (I'm here); that one check covers "
     "the member's votes in that meeting on that browser session until the meeting ends or 6 "
     "hours pass (D-LIVE), nothing else",
+    # D-INBOX-ADDRESS (owner 2026-12-04): saving it alone asks instead.
+    "inbox.save_address_propose": "saving an emailed address for a person from the Inbox",
 }
 # Self-service steps that ask too (D164, no policy action of their own).
 FRESH_MFA_SELF = (

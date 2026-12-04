@@ -30,7 +30,7 @@ States (`InboxState`): `on_thread`, `inbox`, `filed`, `junk_deleted`. The curren
 
 Holds (`InboxHold`, why an email waits): `no_match`, `unknown_sender`, `not_checked`, `cannot_post` (view-only contact, tenant, former owner, no login), `vote_reply` ("Replies cannot vote or answer"), `rate_limit` (over 20 an hour from one sender), `topic` (new email to a topic address), `other` (the "Other email" tab: no topic and no known sender). Tabs: one per active topic address, plus "Other email" (`hold == other`), plus the rest ("Held replies").
 
-Deletable ("Other email" only): an email whose `hold` is `other` and that never became part of an item. Mail on a thread, or to a topic address from a known person, is a record: filed, never deleted. A junk delete records `InboxAction(kind=delete_junk, state=junk_deleted)`, removes the stored original and attachment files and queues the move to the mailbox's Trash; the append-only row stays (hidden everywhere).
+Deletable (junk only; 0.71.0, owner 2026-12-04): an email held as "Other email" (`hold` `other`, waiting or filed after) or filed automatically at import (`noise`, state `filed`: bulk and marketing mail, automatic replies, bounces), that never became part of an item (no `thread_message`; no `add_to_item`, `confirm_add`, `new_item` or `link_person` action) and whose sender is no address known for any person (no matched person, `people_for_address` empty): `comms.inbox_receive.deletable`. Mail on a thread, part of an item, or to a topic address from a known person, is a record: filed, never deleted. A junk delete records `InboxAction(kind=delete_junk, state=junk_deleted)`, removes the stored original and attachment files and queues the move to the mailbox's Trash; the append-only row stays (hidden everywhere). Block sender (address or domain) is offered on "Other email" and on filed email; "Block and delete" (`comms.inbox_ui.block_and_delete`) does both in one transaction, only when the email is deletable. Blocking never deletes a record. Filed shows noise as "Bulk or marketing (filed automatically)" and can be narrowed to it (`?tab=filed&show=bulk`).
 
 ## Policy (core/policy.py)
 
@@ -38,11 +38,11 @@ Deletable ("Other email" only): an email whose `hold` is `other` and that never 
 |---|---|
 | `inbox.view` | board, manager, auditor (read-only), ARC reviewer (ARC tab only, by scoping) |
 | `inbox.act` | board, manager, ARC reviewer (ARC tab only): add to an item, confirm and add, new item, link to a person, file |
-| `inbox.junk` | board, manager: block a sender, delete junk ("Other email" only) |
+| `inbox.junk` | board, manager: block a sender (Other email, Filed), delete junk (see Deletable) |
 | `inbox.purge` | board, with a fresh second factor (core.fresh_mfa); at High a second board member approves (`inbox.purge_approve`); in initial setup mode one board member alone (D112) |
 | `inbox.purge_approve` | board, never the proposer |
-| `inbox.save_address_propose` | board, manager |
-| `inbox.save_address_approve` | board, never the proposer (a saved address lets future email land on threads) |
+| `inbox.save_address_propose` | board, manager: save an emailed address for a person at once with a fresh check, never their own household; the person is emailed at their existing addresses, the board is told (D-INBOX-ADDRESS, 0.71.0) |
+| `inbox.save_address_approve` | board, never the proposer: only proposals made before 0.71.0 |
 | `inbox.configure` | board: topic addresses, the block list (unblock), management company name, keeping period |
 
 Every Inbox action also passes `core.conflicts` where it touches an item (nobody advances their own matter with staff powers).
@@ -71,7 +71,7 @@ Part 1 (receiving) builds:
 
 Part 2 (replies on threads) builds: reply addresses on thread emails (`reply_address`, `mail_about(thread_about(kind), pk)`), "The board has replied" emails, `board_name()` everywhere owners look, the author tag for the board side, "Confirm and add to the thread" (calls `add_to_thread(..., confirmed=True)`).
 
-Part 3 (Inbox and history) builds (stubs in comms/inbox.py until merged): the Inbox page and its tabs, `link_person`, `propose_save_address` / `decide_save_address`, `new_item_prefill` ("Make it a new item": nothing saved until Save), `communication_for(person, user)` (the person's Communication tab), the setup wizard step, the Community settings for topic addresses, block list, management company name and keeping period, the URL matrix rows and the feature's `url_names`.
+Part 3 (Inbox and history) builds (stubs in comms/inbox.py until merged): the Inbox page and its tabs, `link_person`, `save_address` (0.71.0, D-INBOX-ADDRESS; `propose_save_address` / `decide_save_address` only for earlier proposals), `new_item_prefill` ("Make it a new item": nothing saved until Save), `communication_for(person, user)` (the person's Communication tab), the setup wizard step, the Community settings for topic addresses, block list, management company name and keeping period, the URL matrix rows and the feature's `url_names`.
 
 ## Paper ARC forms (0.71.0, D-ARC-PAPER)
 
@@ -79,4 +79,4 @@ Part 3 (Inbox and history) builds (stubs in comms/inbox.py until merged): the In
 
 ## Audit events
 
-`inbox.imported` (counts per read), `inbox.add_to_thread`, `inbox.filed`, `inbox.blocked` / `inbox.unblocked` (keyed hash and whether a domain), `inbox.junk_deleted`, `inbox.purge_proposed` / `inbox.purged` (count and date range), `inbox.retention` (count), `inbox.connection_tested`. Metadata: ids, counts, hashes, kinds; never an address, subject or text.
+`inbox.imported` (counts per read), `inbox.add_to_thread`, `inbox.filed`, `inbox.blocked` / `inbox.unblocked` (keyed hash and whether a domain), `inbox.address_saved` (ids and the keyed address hash), `inbox.junk_deleted`, `inbox.purge_proposed` / `inbox.purged` (count and date range), `inbox.retention` (count), `inbox.connection_tested`. Metadata: ids, counts, hashes, kinds; never an address, subject or text.

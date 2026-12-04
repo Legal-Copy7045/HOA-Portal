@@ -590,12 +590,15 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # (read-only); ARC reviewers read and sort the ARC topic's tab only (the
     # scoped querysets in comms.models narrow them). An email only adds words
     # to a conversation: no Inbox action approves, votes or decides anything.
-    # Blocking a sender and deleting junk ("Other email" only): board and
-    # manager. Purging stored originals: a board member with a fresh second
-    # factor, a second board member at High (D111). Saving an address for a
-    # person lets future emails land on threads, so a second board member
-    # approves it (never the proposer). Topic addresses, the block list and
-    # the inbox settings: the board.
+    # Blocking a sender and deleting junk (Other email, bulk filed at import;
+    # never a record, 0.71.0): board and manager. Purging stored originals: a
+    # board member with a fresh second factor, a second board member at High
+    # (D111). Saving an address for a person (D-INBOX-ADDRESS, owner
+    # 2026-12-04): one board member or the manager with a fresh check, never
+    # their own household, the person and the board told
+    # (``inbox.save_address_propose``); ``inbox.save_address_approve`` only
+    # decides proposals made before 0.71.0. Topic addresses, the block list
+    # and the inbox settings: the board.
     "inbox.view": frozenset({BOARD, MANAGER, AUDITOR, ARC_REVIEWER}),
     "inbox.act": frozenset({BOARD, MANAGER, ARC_REVIEWER}),
     "inbox.junk": frozenset({BOARD, MANAGER}),

@@ -121,6 +121,8 @@ FRESH_ACTIONS = {
     "inbox.save_address_approve",
     # D-LIVE (owner 2026-12-04): I'm here at a live board meeting.
     "meeting.check_in",
+    # D-INBOX-ADDRESS (owner 2026-12-04): saving it alone, with a fresh check.
+    "inbox.save_address_propose",
 }
 
 
