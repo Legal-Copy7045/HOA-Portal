@@ -123,6 +123,17 @@ NOT_CONTROLS = frozenset(
         "arc.signoff_first_reminder_days",
         "arc.signoff_last_reminder_days",
         "payments.credit_card_surcharge_bp",
+        # D-B076-COSTS: the processor's prices, shown to payers only; they
+        # change no charge, limit or check (0.76.0).
+        "payments.cost_bank_bp",
+        "payments.cost_bank_fixed_cents",
+        "payments.cost_bank_cap_cents",
+        "payments.cost_debit_bp",
+        "payments.cost_debit_fixed_cents",
+        "payments.cost_debit_cap_cents",
+        "payments.cost_credit_bp",
+        "payments.cost_credit_fixed_cents",
+        "payments.cost_credit_cap_cents",
         "books.close_day",
         "books.reserve_monthly_cents",
         "books.rule_suggest_after",

@@ -2650,4 +2650,5 @@ Sending email (SMTP2Go, SMTP), the bounce mailbox, Gemini and the seal certifica
 - *A cleared cap means no cap* (`community.rules.recorded_blank`): the bank cap has a $5.00 default, and an empty rule otherwise falls back to its default.
 - *The credit card cost is on the total including the surcharge*, the amount the processor actually takes its percent of.
 - *Only the One-time payment cards*: the auto-pay set-up chooses bank or card with radio buttons, not these cards, and My account's short "pay options" summary has no Pay buttons, so neither shows costs or the badge.
+- *Not control thresholds* (0.76.0 integration, `core/rule_guard.py` `NOT_CONTROLS`): the nine cost rules change no charge, limit or check, so one board member changes them at once at every security level, like the surcharge rule.
 - *The saved bank* (D-SAVED-BANK, 0.76.0 integration): when the payer may pay from a saved bank, its card shows its HOA cost as a bank payment and joins the Cheapest choice, winning a tie with a new bank payment; still exactly one badge.
