@@ -14,3 +14,9 @@
 - feature: "Inbox list: select several emails (or all on the page) and File under one item of any kind: on a thread as the sender when add_to_thread allows, else an internal note; Related emails on items without a thread (board side only); one bad email never stops the rest; junk refused; board and manager only; never the actor's own household; audit by ids"
   since: "0.73.0"
   match: ["^unit:comms/tests/test_inbox_filing_073.py::test_(bulk_filing|junk_deleted|select_all|inbox_list_has|auditor_sees)"]
+- feature: "Inbox menu entry, hub tile and phone tab show the emails waiting as the yellow count chip (99+, screen-reader words), only for those who read the Inbox, never in My items' total, one cached query"
+  since: "0.73.0"
+  match: ["^unit:comms/tests/test_inbox_count_073.py::"]
+- feature: "Inbox tags: the board keeps the list (create, archive, unarchive, never deleted; defaults seeded once; names unique ignoring case, plain, up to 40); File and bulk File need at least one active tag; a board member creates a tag in place from the list keeping the ticks; retag keeps the history; Filed chips, counts, filter and No tag; tag names searchable; archived tags not offered but still shown"
+  since: "0.73.0"
+  match: ["^unit:comms/tests/test_inbox_tags_073.py::", "^unit:comms/tests/test_inbox_ui.py::test_file_it_stays_searchable"]
