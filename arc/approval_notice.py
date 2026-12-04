@@ -14,7 +14,7 @@ owner's acknowledgment of it (D-ARC-ACK, owner 2026-12-04).
   and the request page always show that stored text, so a later edit never
   changes what an earlier letter said.
 * **Acknowledgment** (``ApprovalAcknowledgement``): on the request page, a
-  signed-in owner of that home (``arc.services.owns_lot``) ticks "I have read
+  signed-in owner of that home (``arc.services.owns_lot``) checks "I have read
   and understand this" and presses Acknowledge. One owner's acknowledgment
   covers the home. Append-only (who, when, decision, wording); audit
   ``arc.approval_acknowledged`` with ids only. It blocks nothing else (owner
@@ -175,6 +175,8 @@ def record_for(decision):
 def notice_for(decision):
     from arc.models import DecisionNotice
 
+    if getattr(decision, "pk", None) is None:
+        return None
     return DecisionNotice.objects.filter(decision_id=decision.pk).first()
 
 
@@ -318,7 +320,7 @@ def acknowledge(req, *, read: bool, actor, request=None):
     if acknowledgement_for(decision) is not None:
         raise NoticeError("This approval is already acknowledged.")
     if not read:
-        raise NoticeError(f"Tick “{CHECKBOX}” first.")
+        raise NoticeError(f"Check “{CHECKBOX}” first.")
     with system_access("ARC approval: the owner acknowledging"):
         ownership = (
             Ownership.objects.active()
@@ -419,7 +421,7 @@ def _reminder_email(req, decision, notice) -> tuple[str, str]:
     body = (
         f"Your architectural request “{title}”{at} was approved on {day:%B} {day.day}, "
         f"{day.year}. Nobody from your home has acknowledged the approval yet.\n\n"
-        "What to do: sign in, read “About this approval” on the request's page, tick "
+        "What to do: sign in, read “About this approval” on the request's page, check "
         f"“{CHECKBOX}” and press Acknowledge:\n{link}\n\n"
         f"{HEADING}\n\n{notice.text}\n\n"
         "The decision letter is attached (PDF). This reminder is sent every few days until "
@@ -485,6 +487,8 @@ def requests_waiting(lot_ids=None) -> list:
             )
             .values_list("decision__request_id", flat=True)
         )
+        if not ids:
+            return []
         reqs = ArcRequest.objects.filter(pk__in=ids).select_related("lot").order_by("pk")
         if lot_ids is not None:
             reqs = reqs.filter(lot_id__in=list(lot_ids))
@@ -646,10 +650,16 @@ def my_items(user) -> list:
     from core.policy import can, roles_for
 
     out = []
-    if can(user, "arc.submit"):
-        owned = roles_for(user).owned_lot_ids
-        for req, _decision in requests_waiting(owned) if owned else []:
-            if not owns_lot(user, req):
+    board = can(user, "arc.configure")
+    mail = can(user, "mail.print")
+    owner = can(user, "arc.submit")
+    if not (owner or board or mail):
+        return out
+    waiting_now = requests_waiting()  # one query when nothing waits
+    if owner and waiting_now:
+        owned = set(roles_for(user).owned_lot_ids)
+        for req, _decision in waiting_now:
+            if req.lot_id not in owned or not owns_lot(user, req):
                 continue
             out.append(
                 Item(
@@ -662,11 +672,9 @@ def my_items(user) -> list:
                     icon="check-circle",
                 )
             )
-    board = can(user, "arc.configure")
-    mail = can(user, "mail.print")
     if not (board or mail):
         return out
-    for req, decision in requests_waiting():
+    for req, decision in waiting_now:
         if is_recused(user, req):
             continue
         with system_access("ARC approvals: board items"):

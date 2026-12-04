@@ -40,14 +40,14 @@ def signoff_deadlines(timestamp: int) -> dict:
 
 @schedule.local("23 9 * * *")  # daily, 09:23 community time
 @app.task(queue="maintenance", queueing_lock="arc_approval_reminders")
-def arc_approval_reminders(timestamp: int) -> dict:
+def arc_approval_reminders(timestamp: int) -> int:
     """D-ARC-ACK (owner 2026-12-04): remind the owners who have not
     acknowledged an ARC approval, every few days (the decision letter
     attached). Paused on the test box (D132)."""
     from core import environment
 
     if environment.paused("arc_approval_reminders"):
-        return {"reminded": 0, "emailed": 0}
+        return 0
     from arc.approval_notice import run_reminders
 
-    return run_reminders()
+    return run_reminders()["emailed"]

@@ -398,10 +398,10 @@ def test_the_reminder_job_is_paused_on_the_test_box(w, settings):
     _approve(w)
     settings.ENVIRONMENT = "test"
     with _later(3):
-        assert arc_approval_reminders(timestamp=0) == {"reminded": 0, "emailed": 0}
+        assert arc_approval_reminders(timestamp=0) == 0
         assert "arc_approval_reminders" in environment.JOBS_BY_NAME
         with environment.by_hand("arc_approval_reminders"):
-            assert arc_approval_reminders(timestamp=0)["reminded"] == 1
+            assert arc_approval_reminders(timestamp=0) == 1
 
 
 # --- The board: 30 days, Stop reminders; no email ---------------------------------------------

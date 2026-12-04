@@ -165,7 +165,7 @@ def decision_email(decision, req) -> tuple[str, str]:
         body = (
             f"{happened}\n\nOutcome: {outcome}.\n\nWhat to do: {todo}\n\n"
             "Please acknowledge this approval: sign in, read \u201cAbout this approval\u201d "
-            f"on the request's page, tick \u201c{approval_notice.CHECKBOX}\u201d and press "
+            f"on the request's page, check \u201c{approval_notice.CHECKBOX}\u201d and press "
             f"Acknowledge:\n{link}#approval-notice\n\n"
             f"{approval_notice.HEADING}\n\n{notice.text}\n\n"
             "The decision letter is attached (PDF): the conditions, if any, and how to appeal. "
