@@ -508,3 +508,30 @@ def announcement_dashboard(request, pk):
     if back and url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
         return redirect(back)
     return redirect("announcements")
+
+
+@login_required
+@require_POST
+def thread_email_confirm(request, kind, pk, email_id):
+    """ "Confirm and add to the thread" (association inbox, 0.70.0): an emailed
+    reply held because the mail server could not confirm its sender is added
+    to its thread by someone who works the Inbox, after reading it. The item
+    is fetched through its own scoping (out of scope: 404), the email through
+    the Inbox's (``inbox.act``); the board side of that thread only (never
+    one's own matter)."""
+    from django.http import Http404
+    from django.urls import reverse
+
+    from comms import threads
+
+    if kind not in threads.HELD_KINDS:
+        raise Http404
+    obj = threads.subject_for(kind, pk, request.user)
+    email = threads.held_email_for(kind, obj, email_id, request.user)
+    try:
+        threads.confirm_held_email(kind, obj, email, actor=request.user, request=request)
+    except threads.ThreadError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Added to the thread.")
+    return redirect(reverse(threads.DETAIL_URLS[kind], args=[obj.pk]) + "#thread")

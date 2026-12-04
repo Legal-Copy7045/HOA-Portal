@@ -1499,6 +1499,12 @@ def items_for(user) -> list[Item]:
     # feature on (the path check below hides them too).
     out.extend(_finance_option_items(user))
     out.extend(_vendor_review_items(user))
+    # Emailed replies that arrived after their item closed (association inbox,
+    # 0.70.0): the item shows again here; it does not reopen by itself.
+    if _feat.enabled("inbox"):
+        from comms.threads import after_closed_items
+
+        out.extend(after_closed_items(user))
     # Documents waiting for this person's signature, and the sender's
     # declined envelopes (D121).
     if _feat.enabled("esign"):

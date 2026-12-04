@@ -104,4 +104,12 @@ urlpatterns = [
         views.thread_post,
         name="thread_post",
     ),
+    # Association inbox (0.70.0): "Confirm and add to the thread" for an
+    # emailed reply held because the mail server could not confirm the sender.
+    re_path(
+        r"^threads/(?P<kind>request|arc|violation|work_order)/(?P<pk>[0-9]+)/email/"
+        r"(?P<email_id>[0-9]+)/confirm/$",
+        views.thread_email_confirm,
+        name="thread_email_confirm",
+    ),
 ]

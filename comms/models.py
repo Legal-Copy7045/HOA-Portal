@@ -184,6 +184,12 @@ class ThreadMessage(AppendOnlyModel):
     added_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # One board voice (0.70.0 part 2): True when written with the board's or
+    # staff's powers on that thread. The owner side sees such a message as
+    # "The board" (or the management company's name), never the writer; the
+    # board side sees "Sent as the board · written by <name>". Empty on
+    # messages written before 0.70.0 (decided from the writer's roles then).
+    as_board = models.BooleanField(null=True, blank=True)
 
     class Meta:
         ordering = ["created_at", "id"]

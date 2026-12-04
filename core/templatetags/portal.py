@@ -431,12 +431,19 @@ def thread_panel(context, kind, obj, reply_hint=""):
     from comms import threads
 
     user = context["user"]
+    acc = threads.access(kind, obj, user)
+    entries = [(m, threads.byline(m, user, acc)) for m in threads.messages_for(kind, obj, user)]
     return {
         "reply_hint": reply_hint,
         "kind": kind,
         "obj": obj,
-        "messages_list": threads.messages_for(kind, obj, user),
-        "acc": threads.access(kind, obj, user),
+        "entries": entries,
+        "messages_list": [m for m, _ in entries],
+        # One board voice (0.70.0): how a staff reply is signed to the owner.
+        "board_voice": threads.board_voice() if kind != "committee_topic" else "",
+        # Emailed replies held in the Inbox for this thread (board side, 0.70.0).
+        "held": threads.held_emails(kind, obj, user),
+        "acc": acc,
         "csrf_token": context.get("csrf_token"),
         "user": user,
     }
