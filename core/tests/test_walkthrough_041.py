@@ -78,23 +78,23 @@ def _meeting(w):
     )
 
 
-def test_meeting_board_buttons_sit_in_one_board_actions_panel(client, w):
+def test_meeting_board_steps_carry_the_board_cue(client, w):
+    """Decision 3 (0.69.0) replaced the one Board actions panel with the
+    meeting workspace: its strip carries the Board cue and every step section
+    is a board panel; the page head has links only, never a form."""
     m = _meeting(w)
     html = _html(client, w["board"], reverse("meeting_detail", args=[m.pk]))
-    panel = html.index('id="board-actions"')
-    end = html.index("</details>", html.index('<div class="panel-body stack">', panel))
-    body = html[panel:]
-    assert 'class="panel board-actions board-panel"' in html
-    assert CUE in html[panel : panel + 400]
-    for text in ("Build packet", "Record a resolution adopted at this meeting", "Send notice"):
+    strip = html.index('data-testid="meeting-steps"')
+    assert CUE in html[strip : strip + 600]
+    for key in ("notice", "agenda", "packet", "meeting", "minutes"):
+        assert f'class="panel meeting-step board-panel" id="ws-{key}"' in html, key
+    body = html[strip:]
+    for text in ("Build the board packet", "Record a resolution adopted at this meeting"):
         assert text in body, text
-    assert html.index("Record a resolution adopted at this meeting") < end or True
-    # The steps themselves (forms) are in the panel; b068 (WP-BOARD-020) adds
-    # only links to them in the page head, drawn for whoever may use them.
-    head = html[: html.index('class="split"')]
+    head = html[:strip]
     assert "<form" not in head.split('class="page-head"')[1]
-    assert html.index('id="step-notice"') > panel
-    assert "Record a resolution" not in html[:panel]
+    assert html.index('id="step-notice"') > strip
+    assert "Record a resolution" not in head
 
 
 def test_owner_meeting_page_has_no_board_cue(client, w):

@@ -1263,6 +1263,15 @@ def side_of(name: str, get, path: str, own: bool | None) -> str | None:
     # the viewer's own matter is the homeowner's page, someone else's matter
     # is opened acting for the association. Without the view's word the
     # remembered mode applies.
+    if name in VIEW_PAGES:
+        # The meeting workspace (decision 3, 0.69.0): a step asked for is the
+        # board's workspace, ?view=owner what owners see; the plain address
+        # keeps the remembered mode. Presentation only (D116).
+        if get("view") == "owner":
+            return HOME_MODE
+        if get("step"):
+            return BOARD_MODE
+        return None
     if name in NEUTRAL_PAGES:
         return None  # keeps the remembered mode (WD-BOARD-022)
     under = BOARD_MODE if name in BOARD_ONLY_PAGES else _hangs_under(path)
@@ -1289,6 +1298,10 @@ NEUTRAL_PREFIXES = ("votes", "elections", "surveys")
 # they keep the mode the person arrived in, so a board member coming from the
 # board's pages stays in Board Mode (WD-BOARD-022, 0.67.0).
 NEUTRAL_PAGES = frozenset({"meeting_detail", "meeting_packet"})
+# Pages drawn for either side by a query parameter: ?step= for the board's
+# workspace, ?view=owner for the owners' page (side_of; switch_target lands
+# on the same page drawn for the other side).
+VIEW_PAGES = frozenset({"meeting_detail"})
 # Board pages reached from My items and the dashboard rather than the menu.
 BOARD_ONLY_PAGES = frozenset({"approvals", "decisions", "vendor_review_vendor_edit"})
 
@@ -1476,6 +1489,9 @@ def switch_target(request, mode: str, next_url: str, drawn_side: str = "") -> st
         return next_url
     if name == "my_items":
         return f"{reverse('my_items')}?side={mode}"  # the other side's list (b067)
+    if name in VIEW_PAGES:
+        # The same meeting, drawn for the other side (decision 3).
+        return f"{path}?view=owner" if mode == HOME_MODE else path
     equivalent = EQUIVALENT_PAGES.get(name, {}).get(mode)
     if equivalent:
         return reverse(equivalent)

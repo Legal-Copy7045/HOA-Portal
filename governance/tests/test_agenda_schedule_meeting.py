@@ -64,7 +64,7 @@ def test_schedule_a_meeting_with_the_ticked_items(client, board):
     response = client.post(reverse("board_agenda"), {**_form(), "items": [a.pk, b.pk]})
     meeting = Meeting.objects.get(title="December board meeting")
     assert response.status_code == 302
-    assert response["Location"] == reverse("meeting_agenda", args=[meeting.pk])
+    assert response["Location"] == reverse("meeting_detail", args=[meeting.pk]) + "?step=agenda"
     with system_access("t"):
         on = set(AgendaItem.objects.filter(meeting=meeting).values_list("pk", flat=True))
         assert on == {a.pk, b.pk}
@@ -156,7 +156,7 @@ def test_add_waiting_items_to_a_scheduled_meeting(client, board):
     meeting = _meeting(board[0], days=8)
     a, b = _item(board[0], "Pool hours"), _private(board[0], "Confidential matter")
     client.force_login(board[0])
-    page = client.get(reverse("meeting_agenda", args=[meeting.pk])).content.decode()
+    page = client.get(reverse("meeting_agenda", args=[meeting.pk]), follow=True).content.decode()
     assert 'data-testid="add-waiting-items"' in page
     url = reverse("meeting_agenda", args=[meeting.pk])
     client.post(url, {"action": "add_items", "items": [a.pk, b.pk]})
@@ -168,7 +168,7 @@ def test_add_waiting_items_to_a_scheduled_meeting(client, board):
     # An executive session shows the public item disabled and refuses it.
     executive = _meeting(board[0], days=9, kind="executive")
     c = _item(board[0], "Gate repair")
-    page = client.get(reverse("meeting_agenda", args=[executive.pk])).content.decode()
+    page = client.get(reverse("meeting_agenda", args=[executive.pk]), follow=True).content.decode()
     assert 'data-testid="not-for-executive"' in page
     client.post(
         reverse("meeting_agenda", args=[executive.pk]), {"action": "add_items", "items": [c.pk]}

@@ -1057,6 +1057,20 @@ meter.bar { width: 100%; max-width: 16rem; height: 1rem; vertical-align: middle;
 .stages-list .stage-label { margin-top: 0; text-align: left; }
 .stages-next { margin: .6rem 0 0; color: var(--ink-2); }
 @media (max-width: 640px) { .stages-strip { display: none; } .stages-compact { display: block; } }
+/* The meeting workspace (decision 3, 0.69.0): the strip's steps are links to their sections. */
+.meeting-steps .stage-link { display: flex; flex-direction: column; align-items: center; color: inherit; text-decoration: none; min-height: 44px; }
+.stages-list .stage-link { flex-direction: row; gap: .6rem; }
+.meeting-steps .stage-link:hover .stage-label, .meeting-steps .stage-link:focus-visible .stage-label { text-decoration: underline; }
+.ws-steps-title { font-size: 1rem; margin: 0 0 .75rem; }
+.meeting-step > summary { font-weight: 600; }
+.meeting-step > summary .small { font-weight: 400; margin-left: .35rem; }
+.ws-num { color: var(--muted); }
+.ws-owner-view, .ws-link { margin: 0 0 .75rem; }
+.agenda-list > li { align-items: center; flex-wrap: wrap; gap: .5rem; }
+.agenda-list .grow { min-width: 0; flex: 1 1 12rem; }
+.agenda-list .badge, .agenda-list .status { white-space: normal; }
+.meeting-step .panel-body { min-width: 0; overflow-wrap: anywhere; }
+
 @media print { .stages-compact { display: none; } .stages-strip { display: flex; } }
 
 /* Layout of 0.46.0 (D100): folded groups, "Show N more", the account links and

@@ -524,6 +524,8 @@ PROTECTED = {
     "decisions": ("GET", None),
     "agenda_item": ("GET", "agenda_item"),
     "agenda_sign": ("POST", "agenda_item"),
+    # Decision 3 (0.69.0): now the meeting workspace's Agenda step; GET
+    # redirects there for the board and manager, owners still get 404.
     "meeting_agenda": ("GET", "packet_meeting"),
     # Not published yet: 404 for everyone.
     "meetings_archive_meeting": ("GET", "packet_meeting"),
@@ -640,6 +642,8 @@ PROTECTED = {
     "retention_run": ("POST", None),
     # Meeting packets (M5): the build page is for builders; the board packet's
     # .zip lives on a meeting owners can see, and must still refuse them.
+    # Decision 3 (0.69.0): GET redirects builders to the workspace's Packet
+    # step (POST still builds here); owners are refused as before.
     "meeting_packet": ("GET", "executive_meeting"),
     "meeting_packet_zip": ("GET", "board_packet"),
     # Event RSVPs and volunteer sign-ups (rsvp): a board-only event's pages

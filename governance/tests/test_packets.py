@@ -137,9 +137,11 @@ def test_packet_page_is_for_builders_only(client, world):
     client.force_login(world["owner"])
     assert client.get(reverse("meeting_packet", args=[world["meeting"].pk])).status_code == 403
     client.force_login(world["board"])
-    response = client.get(reverse("meeting_packet", args=[world["meeting"].pk]))
+    response = client.get(reverse("meeting_packet", args=[world["meeting"].pk]), follow=True)
     assert response.status_code == 200
-    assert b"<h1>Meeting packet</h1>" in response.content
+    # Decision 3 (0.69.0): the builder is the Packet step of the meeting workspace.
+    assert b'id="ws-packet" open' in response.content
+    assert b"Build the board packet" in response.content
 
 
 def test_packet_crumb_goes_straight_to_the_meetings_list(client, world):
@@ -148,7 +150,7 @@ def test_packet_crumb_goes_straight_to_the_meetings_list(client, world):
     from core.models import FeatureSetting
 
     client.force_login(world["board"])
-    url = reverse("meeting_packet", args=[world["meeting"].pk])
+    url = reverse("meeting_detail", args=[world["meeting"].pk]) + "?step=packet"
     crumbs = client.get(url).content.decode().split('class="crumbs"', 1)[1].split("</div>", 1)[0]
     assert f'href="{reverse("calendar")}?type=meetings"' in crumbs
     assert f'href="{reverse("meetings")}"' not in crumbs

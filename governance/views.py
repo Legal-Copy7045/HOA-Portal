@@ -11,7 +11,7 @@ from core import conflicts, policy
 from core.dashboard import proxy_meetings
 from core.workflow_views import transition_view
 from documents.models import Document
-from governance import services
+from governance import meeting_workspace, services
 from governance.election_views import meeting_extras
 from governance.models import (
     Ballot,
@@ -234,7 +234,19 @@ def _notice_delivery(meeting):
     return delivery.summary_for(f"meeting_notice:{meeting.pk}") if meeting.notice_sent_at else None
 
 
-def _render_meeting(request, meeting, *, minutes_form=None, approve_form=None, status=200):
+def render_meeting(
+    request,
+    meeting,
+    *,
+    minutes_form=None,
+    approve_form=None,
+    step="",
+    packet=None,
+    status=200,
+):
+    """The meeting page: the public meeting page for owners, and for the
+    board in Board Mode the meeting workspace (decision 3) with its five
+    steps (governance/meeting_workspace.py)."""
     user = request.user
     can_manage = policy.can(user, "meeting.manage")
     approval = services.minutes_approval(meeting)
@@ -262,10 +274,16 @@ def _render_meeting(request, meeting, *, minutes_form=None, approve_form=None, s
         if can_manage and policy.can(user, "compliance.manage")
         else ([], None)
     )
+    workspace = meeting_workspace.wanted(request)
+    extra = _workspace_context(request, meeting, approval, step, packet) if workspace else {}
     return render(
         request,
         "governance/meeting_detail.html",
         {
+            **extra,
+            "workspace": workspace,
+            # A board member in Homeowner Mode gets one link back to the workspace.
+            "workspace_link": not workspace and meeting_workspace.has_tools(user),
             "m": meeting,
             "can_manage": can_manage,
             "minutes_choices": minutes_choices,
@@ -303,6 +321,54 @@ def _render_meeting(request, meeting, *, minutes_form=None, approve_form=None, s
     )
 
 
+def _workspace_context(request, meeting, approval, step, packet) -> dict:
+    """The board's steps: the strip, the next thing to do, the agenda and
+    minutes (was the meeting agenda page) and the packet builder."""
+    from governance import agenda
+    from governance.agenda_views import meeting_agenda_context
+    from governance.packet_views import packet_context
+
+    user = request.user
+    ctx = meeting_agenda_context(request, meeting)
+    packet = packet if packet is not None else packet_context(user, meeting)
+    publication = ctx.get("publication")
+    if publication is None and "publication" not in ctx:
+        publication = agenda.latest_publication(meeting)
+    built = visible_packets(user, meeting)
+    strip = meeting_workspace.steps(
+        meeting,
+        items=len(ctx["items"]) if "items" in ctx else len(agenda.meeting_items(meeting)),
+        packets=built,
+        approval=approval,
+        publication=publication,
+    )
+    current = next((s for s in strip if s.status == "current"), None)
+    notice = meeting_workspace.notice_rule(meeting)
+    chosen = step or meeting_workspace.chosen_step(request)
+    open_step = chosen or (current.key if current else "minutes")
+    _intro, typed = agenda.text_agenda(meeting.agenda)
+    return {
+        **ctx,
+        **packet,
+        "strip_steps": strip,
+        "strip_current": current,
+        "strip_ended": meeting.status == MeetingStatus.CANCELLED,
+        "next_line": meeting_workspace.next_line(
+            meeting,
+            current,
+            approval=approval,
+            publication=publication,
+            notice_by=notice.get("send_by"),
+        ),
+        "open_step": open_step,
+        "notice_rule": notice,
+        "typed_agenda": typed,
+        "decide_items": [i for i in ctx.get("items", []) if i.needs_decision],
+        "agenda_intro": _intro,
+        "publication": publication,
+    }
+
+
 def _structured_agenda(meeting) -> dict:
     from governance import agenda
 
@@ -330,7 +396,7 @@ def _calendar_menu(meeting) -> dict:
 @login_required
 def meeting_detail(request, pk):
     meeting = get_object_or_404(Meeting.objects.for_user(request.user), pk=pk)
-    return _render_meeting(request, meeting)
+    return render_meeting(request, meeting)
 
 
 @login_required
@@ -348,6 +414,8 @@ def meeting_ics(request, pk):
 @login_required
 @require_POST
 def meeting_action(request, pk, action):
+    from governance.agenda_views import workspace_url
+
     policy.require(request.user, "meeting.manage")
     meeting = get_object_or_404(Meeting.objects.for_user(request.user), pk=pk)
     if action == "notice":
@@ -403,8 +471,8 @@ def meeting_action(request, pk, action):
             ),
             "Minutes uploaded and attached.",
         ):
-            return redirect("meeting_detail", pk=meeting.pk)
-        return _render_meeting(request, meeting, minutes_form=form)
+            return redirect(workspace_url(meeting, "minutes"))
+        return render_meeting(request, meeting, minutes_form=form, step="minutes")
     elif action == "approve_minutes":
         policy.require(request.user, "minutes.adopt")
         form = ApproveMinutesForm(request.POST)
@@ -421,8 +489,8 @@ def meeting_action(request, pk, action):
             ),
             "Minutes marked approved. Owner packets now include them as approved minutes.",
         ):
-            return redirect("meeting_detail", pk=meeting.pk)
-        return _render_meeting(request, meeting, approve_form=form)
+            return redirect(workspace_url(meeting, "minutes"))
+        return render_meeting(request, meeting, approve_form=form, step="minutes")
     elif action == "minutes":
         doc = get_object_or_404(
             Document.objects.for_user(request.user), pk=_form_id(request.POST.get("document"))
@@ -432,7 +500,9 @@ def meeting_action(request, pk, action):
             lambda: services.attach_minutes(meeting, doc, actor=request.user, request=request),
             "Minutes attached.",
         )
-    return redirect("meeting_detail", pk=meeting.pk)
+    # Back to the step the action belongs to (decision 3).
+    step = {"notice": "notice", "held": "meeting", "cancelled": "meeting"}.get(action, "minutes")
+    return redirect(workspace_url(meeting, step))
 
 
 # --- Resolutions and policies ----------------------------------------------------------
@@ -715,6 +785,10 @@ def _render_vote(request, vote, *, window_form=None, extend_form=None, status=20
         else "",
     }
     context.update(window.page_context(vote, request.user))
+    # WD-BOARD-020 (warn only): unfinished quorum or pass rules, board only.
+    from governance import vote_rules
+
+    context.update(vote_rules.page_context(vote, request.user))
     return render(request, "governance/vote_detail.html", context, status=status)
 
 

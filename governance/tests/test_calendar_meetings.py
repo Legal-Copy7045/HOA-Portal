@@ -356,7 +356,8 @@ def test_steps_before_notice(client, w):
     assert 'aria-describedby="blocked-minutes"' in html
     assert 'name="how" value="upload"' not in html
     assert html.index("step-notice") < html.index("step-held")
-    assert "data-collapse-narrow" in html and 'id="board-actions" open' in html
+    # Decision 3 (0.69.0): the meeting workspace opens at its next step.
+    assert 'id="ws-notice" open' in html
     assert "Cancel meeting" in html
 
 

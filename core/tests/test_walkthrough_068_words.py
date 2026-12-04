@@ -452,7 +452,7 @@ def meeting():
 def test_meeting_page_has_the_three_tools_at_the_top_for_the_board_only(client, meeting):
     url = reverse("meeting_detail", args=[meeting["m"].pk])
     page = _page(client, meeting["board"], url)
-    head = page[page.index('class="page-head"') : page.index('class="split"')]
+    head = page[page.index('class="page-head"') : page.index('data-testid="meeting-steps"')]
     for testid in ("top-send-notice", "top-open-agenda", "top-build-packet"):
         assert f'data-testid="{testid}"' in head
     assert 'id="step-notice"' in page
@@ -473,7 +473,7 @@ def test_packet_builder_ticks_the_agendas_documents(client, meeting):
     owner_form = PacketForm(user=board, meeting=m, variant="owner")
     # Only the public item's owner-visible document: never the private item's memo.
     assert owner_form.fields["attachments"].initial == [meeting["quote"].pk]
-    page = _page(client, board, reverse("meeting_packet", args=[m.pk]))
+    page = _page(client, board, reverse("meeting_detail", args=[m.pk]) + "?step=packet")
     assert 'data-check-filter="attach-list-board"' in page
     assert 'data-testid="agenda-preselected"' in page
     assert re.search(rf'value="{meeting["quote"].pk}"[^>]*checked', page)

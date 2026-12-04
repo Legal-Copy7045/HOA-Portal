@@ -1108,3 +1108,11 @@
   check: "On Decisions waiting for you with many rows, the Submit my decisions bar stays at the bottom of the screen while scrolling, on a desktop and on a phone above the tab bar (0.68.0)."
   steps: "Sign in as a board member with several waiting decisions; scroll the page on a desktop browser and on a phone."
   last: "not done yet"
+- key: meeting workspace runs a meeting from one page (0.69.0)
+  check: "Demo board member and the demo manager, at 1280 px and on a 390 px phone: a scheduled board meeting opens in Board Mode with the strip Notice, Agenda, Packet, Meeting, Minutes showing what is done and the next step open; on the phone the strip is one line ('Step 1 of 5: Notice') that opens the list. Send notice at the top opens the Notice step with the notice period, its citation and the last day to send; the agenda reads as one numbered list (no restart after the typed lines), private items marked; Build packet opens the Packet step with the agenda's documents ticked; after Mark held the Minutes step opens. 'See the page owners see' shows the public page with a link back. A demo owner sees the public page only: notice, public agenda with one executive-session line, owner packet, approved minutes."
+  steps: "Local demo or POC with fictional data; demo board member, manager and owner; Calendar -> a board meeting; a phone or a 390 px window and a desktop window."
+  last: "not done yet"
+- key: binding vote rule warning points to the rule (0.69.0)
+  check: "With the demo data's 'DEMO - replace' citations, a demo board member opening a draft formal vote sees at Open voting a yellow warning naming the quorum and pass rules, each with Fix this rule; the link opens Community settings at that rule with its form open. Voting still opens. On the open vote the warning stays for the board; a demo owner sees no warning. Desktop and a 390 px phone."
+  steps: "Local demo or POC with fictional data (demo citations not yet replaced); demo board member and owner; Manage votes and surveys -> a draft formal vote."
+  last: "not done yet"

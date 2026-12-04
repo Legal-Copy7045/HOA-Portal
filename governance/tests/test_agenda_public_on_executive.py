@@ -59,7 +59,7 @@ def test_add_item_on_the_meeting_page_is_refused_and_explained(client, board):
     executive = _meeting(board[0], kind="executive")
     client.force_login(board[0])
     _fresh(client)
-    page = client.get(reverse("meeting_agenda", args=[executive.pk])).content.decode()
+    page = client.get(reverse("meeting_agenda", args=[executive.pk]), follow=True).content.decode()
     assert 'data-testid="executive-private-only"' in page
     response = client.post(
         reverse("board_agenda"),

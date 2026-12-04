@@ -348,13 +348,14 @@ def render_packet(
     p += [("pagebreak", ""), ("heading", "1. Agenda")]
     # D124: the board agenda's items for this meeting; the owner packet
     # lists only public items and one generic line for private business.
-    from governance.agenda import packet_agenda_lines
+    from governance.agenda import packet_agenda_lines, text_agenda
 
     lines = packet_agenda_lines(meeting, board=board)
-    if meeting.agenda.strip() or not lines:
-        p.append(
-            ("normal", pdf.plain(meeting.agenda) if meeting.agenda.strip() else "No agenda yet.")
-        )
+    # A typed list agenda is numbered with the items (WD-BOARD-022); prose
+    # stays above them as typed.
+    intro, _typed = text_agenda(meeting.agenda)
+    if intro or not lines:
+        p.append(("normal", pdf.plain(intro) if intro else "No agenda yet."))
     for line in lines:
         p.append(("normal", pdf.plain(line)))
 
