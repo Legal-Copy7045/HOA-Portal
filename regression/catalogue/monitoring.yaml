@@ -23,3 +23,7 @@
   since: M5
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_demo_monitoring\\.py::test_"]
+- feature: "System status: an open incident leads the page (warning, each linked); with none open, the Incidents and timeline card says so and links to declaring one (owner report 2026-12-04)"
+  since: 0.72.1
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_incidents_top_0711\\.py::"]

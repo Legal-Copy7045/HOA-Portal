@@ -1260,4 +1260,15 @@
 - key: deemed approval pending a required permit reads correctly in the letter and email
   check: "When the committee's review time runs out on a request whose required permit is not on file, the owner's letter and email say the approval is deemed but conditional on the permit, name the kind, tell the owner to upload it, and give no appeal deadline; the board confirms the wording is acceptable under the Declaration's deemed-approval rule (D172, the owner is asked to confirm this choice)."
   steps: "Local demo with fictional data; a Fence request past its review date; the daily task run once."
+- key: portal update card on Server tasks desktop and phone
+  check: "Server tasks' Portal update card sits level with Backups in the same stat-list rows and never stretches into a tall empty box; on a phone (390 px) the rows, the status pill and the buttons wrap without sideways scrolling and every button is easy to tap; it shows the release number with the build small, the newest release or Same as running, how long ago it was checked, the last update, and an OK, Update available or Needs attention pill; a board member who cannot run tasks sees the facts and no buttons (0.72.1)."
+  steps: "Demo POC with fictional data; a sysadmin login and a board-only login on a desktop window and a phone-size window."
+  last: "not done yet"
+- key: portal update card check now on the server
+  check: "On the live server, Check now on the Portal update card returns to Server tasks; within a minute Last checked reads just now (or under a minute) and Newest release matches the newest release on GitHub; with the server's update agent stopped for over five minutes, or a check older than a day, the card says the check is out of date and does not say Up to date (0.72.1)."
+  steps: "POC VM with the update agent; a sysadmin login; stop the agent's timer to see the stale state, then start it again."
+  last: "not done yet"
+- key: portal update card install tonight and cancel from Server tasks
+  check: "With a newer release available, Install now and Install tonight on the card open the release notes review; after the box is ticked, installing or scheduling returns to Server tasks and the card shows the update requested or scheduled; Cancel tonight's update on the card clears the schedule and stays on Server tasks (0.72.1)."
+  steps: "POC VM one release behind; a sysadmin login; schedule tonight's update from the card, then cancel it."
   last: "not done yet"

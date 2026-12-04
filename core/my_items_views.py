@@ -34,6 +34,7 @@ KIND_OF_AREA = {
     "Homes and owners": "Approvals",
     "Signatures": "Approvals",
     "Review moderation": "Approvals",
+    "Committees": "Approvals",
     "Owner requests": "Requests",
     "Records requests": "Requests",
     "Common area bookings": "Requests",

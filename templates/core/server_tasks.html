@@ -26,14 +26,21 @@
       <p class="link-row"><a href="{% url 'backup_restore' %}">Restore from a backup…</a> <a href="{% url 'dr_test' %}">Disaster recovery test…</a></p>{% endif %}
     </section>
     <section class="card" id="portal-update"><h2>Portal update</h2>
-      <p>{% if not update %}Update checks start once the server's agent is installed.
-        {% elif update.state == "requested" %}Update requested; starting within a minute.
-        {% elif update.state == "running" %}Updating now.
-        {% elif update.state == "failed" and "did not record its result" in update.message %}{{ update.message }}{% elif update.state == "failed" %}Last update failed{% if update.message %}: {{ update.message }}{% endif %}{% if update.message|slice:"-1:" != "." %}.{% endif %}
-        {% elif update.behind %}Update available: {{ update.behind }} change{{ update.behind|pluralize }}.
-        {% else %}Up to date{% if update.running_commit %} ({{ update.running_commit }}){% endif %}.{% endif %}</p>
-      <p class="small muted">Updates are installed from System status (Install update), which shows what changed first.</p>
+      {% if not update %}<p class="small muted">Update checks start once the server's agent is installed.</p>
       {% if can_run %}<p class="link-row"><a href="{% url 'system_status' %}">Open System status</a></p>{% endif %}
+      {% else %}<ul class="stat-list">
+        <li data-testid="update-running"><span>Running</span><span>Version {{ update.running }} <span class="small muted">(build {{ update.build }})</span></span></li>
+        <li data-testid="update-newest"><span>Newest release</span><span>{{ update.newest }}</span></li>
+        <li data-testid="update-checked"><span>Last checked</span><span{% if update.out_of_date %} class="status tone-warning"{% endif %}>{{ update.checked }}{% if update.out_of_date %}, out of date{% endif %}</span></li>
+        <li data-testid="update-last"><span>Last update</span><span>{{ update.last }}</span></li>
+      </ul>
+      <p class="small"><span class="status tone-{{ update.tone }}" data-testid="update-pill">{{ update.pill }}</span> {{ update.detail }}</p>
+      {% if can_run %}<div class="row-actions" data-testid="update-actions">
+        <form method="post" action="{% url 'system_status' %}">{% csrf_token %}<input type="hidden" name="action" value="check_updates"><input type="hidden" name="next" value="server_tasks"><button type="submit" class="secondary small" data-testid="update-check-now">Check now</button></form>
+        {% if update.behind and not update.busy %}<a class="btn small" href="{% url 'system_update_review' %}?next=server_tasks" data-testid="update-install-now">Install now</a>
+        {% if not update.scheduled %}<a class="btn secondary small" href="{% url 'system_update_review' %}?next=server_tasks" data-testid="update-install-tonight">Install tonight at {{ update.nightly }}</a>{% else %}<form method="post" action="{% url 'system_status' %}" data-confirm="Cancel tonight's update? Nothing is installed until someone asks again.">{% csrf_token %}<input type="hidden" name="action" value="cancel_schedule"><input type="hidden" name="next" value="server_tasks"><button type="submit" class="secondary small" data-testid="update-cancel-tonight">Cancel tonight's update</button></form>{% endif %}{% endif %}
+        <a href="{% url 'system_status' %}">Open System status</a></div>{% endif %}
+      {% endif %}
     </section>
   </div>
   {% if waiting %}<section class="card" id="waiting"><h2>Waiting for a decision</h2>{% include "core/partials/task_rows.html" with rows=waiting link=True %}</section>{% endif %}

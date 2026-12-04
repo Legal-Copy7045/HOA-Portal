@@ -310,9 +310,30 @@ def since_lines(user, since: datetime.datetime | None) -> list[dict]:
                 "ledger_home",
             )
     qs = activity.new_requests(user, since)
+    if qs is not None:
+        # Owner report 2026-12-04: only requests that still need the
+        # association to act (not resolved, closed, withdrawn or waiting on
+        # the owner); the full history stays on "See everything that happened".
+        from operations.models import RequestState
+
+        qs = qs.filter(state__in=(RequestState.SUBMITTED, RequestState.IN_PROGRESS))
     if qs is not None and (n := qs.count()):
         add(f"{_plural(n, 'new owner request', 'new owner requests')}", "requests")
     qs = activity.arc_submissions(user, since)
+    if qs is not None:
+        # Owner 2026-12-04: as owner requests, only ARC submissions still
+        # waiting on the committee or the board (not decided, completed,
+        # withdrawn or back with the owner).
+        from arc.models import ArcState
+
+        qs = qs.filter(
+            state__in=(
+                ArcState.SUBMITTED,
+                ArcState.IN_REVIEW,
+                ArcState.PERMIT_REVIEW,
+                ArcState.APPEAL,
+            )
+        )
     if qs is not None and (n := qs.count()):
         add(f"{_plural(n, 'new ARC submission', 'new ARC submissions')}", "arc_list")
     if policy.can(user, "vote.view"):
