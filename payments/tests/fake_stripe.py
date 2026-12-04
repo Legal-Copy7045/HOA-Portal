@@ -289,6 +289,7 @@ class FakeStripe:
                 # (the site's local "today"), not the current instant, so
                 # tests don't depend on the hour they run at.
                 "arrival_date": _today_midnight_utc(),
+                "created": int(time.time()),
                 "livemode": self.livemode,
             }
         )

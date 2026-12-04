@@ -50,7 +50,9 @@ RESEED_RESET = (
     "its own monthly charge), the books' entries and opening balances, requests, ARC, "
     "violations, votes, meetings, documents and files, and the activity log. Key changes "
     "and other changes still waiting for the board are dropped (propose them again), and "
-    "bank accounts read from a bank must be linked again on Bank connections."
+    "bank accounts read from a bank must be linked again on Bank connections. With Stripe in "
+    "test mode, differences with Stripe about test payments made before the reset are closed "
+    "automatically; never with live keys."
 )
 RESEED_TIME = "It takes about 10\u201320 minutes; the portal is unavailable meanwhile."
 RESEED_CONFIRM_TEXT = f"{RESEED_RESET} {RESEED_KEPT} A backup is taken first. {RESEED_TIME}"

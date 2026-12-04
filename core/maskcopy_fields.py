@@ -854,7 +854,18 @@ FIELDS: dict[str, dict[str, str]] = {
     "payments.StripeBalanceTransaction": {"bt_id": REF, "type": K, "source_id": REF},
     "payments.StripePayout": {"payout_id": REF, "status": K},
     "payments.StripePayoutItem": {"bt_id": REF},
-    "payments.StripeReconciliation": {"problems": K},
+    "payments.StripeReconciliation": {"problems": K, "closed_problems": K},
+    # D-STRIPE-CLOSE: codes and Stripe ids kept as in ``problems`` (so a
+    # closure still matches its difference on the test box); the reason and
+    # note are typed text.
+    "payments.StripeDifferenceClosure": {
+        "code": K,
+        "stripe_id": K,
+        "amounts": K,
+        "reason": TEXT,
+    },
+    "payments.StripeDifferenceClosureDecision": {"outcome": K, "note": TEXT},
+    "payments.StripeTestReset": {"dataset": K},
     "payments.StripeCustomer": {"customer_id": REF},
     "payments.AutopaySetup": {
         "nonce": HASH,

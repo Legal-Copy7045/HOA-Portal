@@ -18,6 +18,8 @@ The association's shared email inbox, so email from owners lands in the portal i
 - A person's Communication page shows what was sent to them and what they sent back.
 - Community settings, Association inbox: the management company name, how long to keep emails, topic addresses, the block list and a purge of old originals (a fresh check, and a second board member at the High security level). The Community setup wizard has an optional "Association inbox" step.
 - Owners see the association's topic addresses on Help, on My requests and in the welcome letter.
+- Online payments: each difference with Stripe can be explained and closed; a board member writes the reason and a second board member confirms; closed ones stay listed.
+- A fresh start of the test data closes, in Stripe test mode only, the differences left from before it.
 
 ### Changed
 - Saving a new email address for a person from the Inbox needs a second board member with a fresh check.

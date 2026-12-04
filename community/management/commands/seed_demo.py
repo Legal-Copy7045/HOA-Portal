@@ -56,6 +56,11 @@ class Command(BaseCommand):
         if kept_config:
             with demo.kept_config():
                 result = demo.seed(dataset)
+            # A reseed: with Stripe in test mode, Stripe objects made before now
+            # are test data that is gone (D-STRIPE-CLOSE); never in live mode.
+            from payments.differences import record_test_reset
+
+            record_test_reset(dataset=dataset)
         else:
             result = demo.seed(dataset)
         _record(dataset)

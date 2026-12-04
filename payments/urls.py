@@ -14,6 +14,17 @@ urlpatterns = [
         views.payment_alert_resolve,
         name="payment_alert_resolve",
     ),
+    # Explain and close a Stripe difference (D-STRIPE-CLOSE): POST only.
+    path(
+        "finance/online-payments/differences/close/",
+        views.stripe_difference_propose,
+        name="stripe_difference_propose",
+    ),
+    path(
+        "finance/online-payments/differences/<int:pk>/decide/",
+        views.stripe_difference_decide,
+        name="stripe_difference_decide",
+    ),
     # Automatic payments (D46)
     path("my-account/<int:lot_id>/autopay/", views.autopay, name="autopay"),
     path("my-account/<int:lot_id>/autopay/start/", views.autopay_start, name="autopay_start"),

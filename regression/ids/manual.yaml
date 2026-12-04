@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-313
+# highest issued: MAN-314
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -297,3 +297,4 @@ MAN-310: "inbox sorting with a real test mailbox"
 MAN-311: "inbox other email block and delete"
 MAN-312: "inbox saved address and purge with two board members"
 MAN-313: "inbox phone layout"
+MAN-314: "stripe difference explained and closed by two board members"
