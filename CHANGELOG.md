@@ -6,6 +6,21 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.76.0 — 2026-12-04
+
+Pay from a saved bank, the HOA's processing costs with a Cheapest badge, and Hostinger email checks.
+
+### Added
+- Pay from a saved bank: on a one-time bank payment you can tick "Save this bank for future payments" and agree to Stripe's standing debit authorization. Once that payment has gone through, later payments offer "Pay $X from <bank> ••1234": you confirm the authorization and the payment is taken in the portal, without Stripe's page or a new bank verification. Only the person who saved it can pay from it; any payer of the home can remove it, and a sale of the home removes it. If a payment from it fails or is returned, the bank is removed at once and you are emailed; nothing is retried. The portal keeps only the bank's name and last four digits, never account or routing numbers.
+- HOA costs under each Pay button: the board can set what each way of paying costs the association to process (a percent plus a fixed fee, with an optional most per payment; card and bank defaults are the processor's standard prices) and choose whether payers see "HOA costs: $0.32" under each Pay button. One card is always marked "Cheapest" for the payer. Nobody is charged these costs, and the credit card surcharge is unchanged.
+- A saved bank's card shows its HOA cost as a bank payment and is marked Cheapest when it is (it wins a tie with a new bank payment).
+
+### Fixed
+- Inbox emails from Hostinger showed "Not checked" even when Hostinger had checked them. Its servers sign their check under hostinger.io, which is now trusted. The daily connection test no longer briefly forgets what it learned about the mail provider.
+
+### For the sysadmin
+- Action needed (before saved banks are used): give the Stripe restricted key Mandates: Read (Stripe dashboard, Developers, API keys, edit the portal's restricted key), alongside the Customers, PaymentMethods and PaymentIntents Write rights automatic payments already use. Without it no bank is saved and payments otherwise work as before.
+
 ## 0.74.0 — 2026-12-04
 
 A faster Inbox: one-click filing, board filing rules, saved replies, who is handling what, conversations, snooze and reminders, age colors and a daily Inbox email.

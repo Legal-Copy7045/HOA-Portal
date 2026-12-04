@@ -12,5 +12,5 @@
   since: "0.71.0"
   match: ["^unit:comms/tests/test_inbox_auth.py::test_a_checked_coded_reply_through_hostinger"]
 - feature: "Hostinger's real inbound shape (owner 2026-12-04, every email Not checked): its servers stamp Authentication-Results as <region>-smtpin<n>.hostinger.io at the top; the imap.hostinger.com default also trusts names under hostinger.io only (never look-alikes, never for another provider); a failing verdict or a sender's lower header never counts; the last connection test's result is kept until a new test's own email returns"
-  since: "0.75.1"
+  since: "0.76.0"
   match: ["^unit:comms/tests/test_inbox_auth.py::test_hostinger_(real_shape|io_)", "^unit:comms/tests/test_inbox_auth.py::test_the_health_check_says_whether"]

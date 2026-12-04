@@ -28,6 +28,7 @@ Start here when picking up the project in a new conversation: what is queued, th
 | 0.72.0 | Released 2026-12-04 (v0.72.0, PR #82) | |
 | 0.72.1 | Released 2026-12-04 (v0.72.1, PR #83) | |
 | 0.73.0 | Inbox UX (item layout, chat, picker, File under, tags, count chip) and replies to several people (outside reply codes, Anonymous mode, discard). Integrated; reviews `regression/reviews/0.73.0-inbox-ux.md`, `0.73.x-multi-reply.md` | `claude/integ-073` (from `b073-inbox-ux`, `b073-multi-reply`) |
+| 0.76.0 | Pay from a saved bank (D-SAVED-BANK, payments 0008), HOA processing costs and the Cheapest badge (D-B076-COSTS, cost choices for the owner to confirm), Hostinger hostinger.io trust and connection-test evidence. Integrating; merges after 0.75.0; reviews `regression/reviews/saved-bank.md`, `processing-costs.md`, `inbox-auth-hostinger.md` | `claude/integ-076` (from `b076-saved-bank`, `b076-processing-costs`, `b0751-inbox-auth`) |
 | later | Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe | |
 
 ## Owner decisions not yet built

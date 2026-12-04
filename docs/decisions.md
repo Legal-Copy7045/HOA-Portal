@@ -2630,6 +2630,10 @@ Sending email (SMTP2Go, SMTP), the bounce mailbox, Gemini and the seal certifica
 - *No fresh second-factor check*: Pay online and auto-pay set-up and changes have none (D168), so neither does this. The D58 recovery lock applies to paying from it and removing it, as for auto-pay.
 - *When the bank is kept*: after the first payment is paid, not while it is processing.
 
+**Owner's approval of the three choices (2026-12-04).** Asked by the builder about the no fresh check, who may pay from it, and the Mandates Read permission, the owner answered in the builder's session: "no passkey, only the person who saved it can pay from it - yes, key permission - ok." (relayed by the coordinator, who checked it in that session's transcript). So: no fresh passkey or authenticator check to pay from or remove a saved bank (the D58 recovery lock still applies); only the payer who saved it may pay from it; the Stripe restricted key needs Mandates: Read.
+
+**With the processing costs (0.76.0 integration, D-B076-COSTS).** The "Pay $X from <bank>" card is one of the One-time payment cards: it shows "HOA costs" under its button when they are shown, costed as a bank payment, and takes part in the Cheapest badge with no fee for the payer. It comes first, so on a tie with a new bank payment the saved bank is the one marked (same price to the payer and the association under the cost rules, and no new bank verification). Exactly one card is still marked (`payments/hub.py` `_pay_options`).
+
 **Stripe key.** The restricted key also needs Mandates Read (the mandate is read back before the bank is kept), and Customers Write, PaymentMethods Write and PaymentIntents Write once saved banks are used (as for auto-pay). Without them nothing is saved (audited by code) and payments are otherwise unaffected.
 
 
@@ -2646,3 +2650,4 @@ Sending email (SMTP2Go, SMTP), the bounce mailbox, Gemini and the seal certifica
 - *A cleared cap means no cap* (`community.rules.recorded_blank`): the bank cap has a $5.00 default, and an empty rule otherwise falls back to its default.
 - *The credit card cost is on the total including the surcharge*, the amount the processor actually takes its percent of.
 - *Only the One-time payment cards*: the auto-pay set-up chooses bank or card with radio buttons, not these cards, and My account's short "pay options" summary has no Pay buttons, so neither shows costs or the badge.
+- *The saved bank* (D-SAVED-BANK, 0.76.0 integration): when the payer may pay from a saved bank, its card shows its HOA cost as a bank payment and joins the Cheapest choice, winning a tie with a new bank payment; still exactly one badge.
