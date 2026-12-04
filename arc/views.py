@@ -9,8 +9,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from arc import choices, services
 from arc import notify as arc_notify
-from arc import services
 from arc.models import OPEN_STATES, ArcRequest, ArcState, Decision, Position
 from arc.signoff_views import asked_of_me_waiting, panel_context
 from audit.services import record_event
@@ -27,20 +27,19 @@ class _AddressChoice(forms.ModelChoiceField):
         return obj.label
 
 
-LOCATIONS = [
-    ("", "Choose..."),
-    ("front", "Front"),
-    ("side", "Side"),
-    ("rear", "Back (rear)"),
-    ("other", "Other"),
-]
+LOCATIONS = choices.LOCATIONS
 
 
 class ProjectForm(forms.Form):
     """What the owner tells the committee about the project. Kind first, so
     its guidance (drawings, samples...) shows before they start writing."""
 
-    project_type = forms.ChoiceField(label="Kind of project", required=False)
+    project_types = forms.MultipleChoiceField(
+        label="Kind of project",
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        help_text="Check every kind that applies, for example a patio and a hot tub.",
+    )
     title = forms.CharField(
         max_length=200,
         label="Short name for the project",
@@ -51,7 +50,13 @@ class ProjectForm(forms.Form):
         widget=forms.Textarea(attrs={"rows": 5}),
         help_text="Sizes, colors and anything the committee should know.",
     )
-    location = forms.ChoiceField(required=False, label="Where on your property", choices=LOCATIONS)
+    locations = forms.MultipleChoiceField(
+        label="Where on your property",
+        choices=LOCATIONS,
+        widget=forms.CheckboxSelectMultiple,
+        help_text="Check every place that applies, for example the side and the back.",
+        error_messages={"required": "Check at least one place on your property."},
+    )
     location_detail = forms.CharField(max_length=200, required=False, label="If other, where?")
     planned_start = forms.DateField(
         label="Planned start",
@@ -75,18 +80,19 @@ class ProjectForm(forms.Form):
         # Shown one at a time under the choice (static/js/forms.js); all of
         # them without JavaScript. Escaped like any other text.
         self.type_guidance = [(t.name, t.guidance, t.citation) for t in types if t.guidance]
+        self.fields["project_types"].required = True
+        self.fields["project_types"].error_messages["required"] = (
+            "Check at least one kind of project."
+        )
         if types:
-            self.fields["project_type"].required = True
-            self.fields["project_type"].choices = [("", "Choose...")] + [
-                (t.name, t.name) for t in types
-            ]
+            self.fields["project_types"].choices = [(t.name, t.name) for t in types]
         else:
             # The board retired every type: still a choice, never free text.
-            self.fields["project_type"].choices = [("", "Choose..."), ("Other", "Other")]
+            self.fields["project_types"].choices = [("Other", "Other")]
 
     def clean(self):
         data = super().clean()
-        if data.get("location") != "other":
+        if "other" not in (data.get("locations") or []):
             data["location_detail"] = ""
         start, end = data.get("planned_start"), data.get("planned_completion")
         if start and end and end < start:
@@ -257,13 +263,14 @@ def arc_list(request):
         return csv_response(
             request,
             "arc-requests",
-            ["Address", "Number", "Project", "Type", "Status", "Decision due", "Created"],
+            ["Address", "Number", "Project", "Type", "Where", "Status", "Decision due", "Created"],
             (
                 [
                     r.lot.label,
                     f"ARC-{r.pk}",
                     r.title,
-                    r.project_type,
+                    r.types_display,
+                    r.locations_display,
                     r.get_state_display(),
                     r.review_due_on or "",
                     timezone.localdate(r.created_at),
@@ -396,6 +403,9 @@ def arc_detail(request, pk):
         and req.state not in (ArcState.COMPLETED, ArcState.WITHDRAWN)
     )
     panel = panel_context(user, req)
+    from arc import paper_views
+
+    panel.update(paper_views.panel_context(user, req))
     files = _files(req)
     checklist = _checklist(req, user, actions, files, panel["signoff"])
     if checklist:
@@ -466,6 +476,8 @@ def arc_edit(request, pk):
     if not services.can_edit(request.user, req):
         raise PermissionDenied
     initial = {f: getattr(req, f) for f in services.EDITABLE_FIELDS}
+    initial["project_types"] = req.type_names
+    initial["locations"] = req.location_codes
     form = ProjectForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():
         try:

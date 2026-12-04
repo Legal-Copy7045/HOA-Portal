@@ -279,3 +279,29 @@ def test_switching_to_owner_from_a_board_detail_page_leaves_it(client, board):
     # A page both sides share keeps its address.
     response = client.post(reverse("ui_mode"), {"mode": "home", "next": reverse("my_items")})
     assert response["Location"] == reverse("my_items")
+
+
+def _luminance(hex_colour: str) -> float:
+    rgb = [int(hex_colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    lin = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in rgb]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def _ratio(a: str, b: str) -> float:
+    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_board_strip_switch_link_is_readable_in_light_and_dark():
+    """Owner 2026-12-04: "Switch to Homeowner Mode" was dark green on the
+    dark purple strip in dark mode. It now uses the strip's ink, which meets
+    WCAG AA (4.5:1) on the strip in both themes."""
+    import re
+
+    css = Path("static/css/site.css").read_text()
+    assert ".board-strip > form button.link, .board-strip > a { color: var(--board-ink);" in css
+    light = re.search(r":root \{ --board: #\w+; --board-ink: (#\w{6}); --board-bg: (#\w{6});", css)
+    dark = re.search(r":root \{ --board-ink: (#\w{6}); --board-bg: (#\w{6}); \}", css)
+    assert light and dark
+    for ink, bg in (light.groups(), dark.groups()):
+        assert _ratio(ink, bg) >= 4.5, (ink, bg)

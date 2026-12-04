@@ -559,22 +559,41 @@ def unblock_sender(block: InboxBlockedSender, actor, *, request=None) -> InboxBl
     return block
 
 
+RECORD_ACTIONS = (
+    InboxActionKind.ADD_TO_ITEM,
+    InboxActionKind.CONFIRM_ADD,
+    InboxActionKind.NEW_ITEM,
+    InboxActionKind.LINK_PERSON,
+)
+
+
+def filed_automatically(email: InboundEmail) -> bool:
+    """Bulk, marketing, automatic replies and bounces: filed at import
+    (``noise``), never waiting in the Inbox (0.71.0)."""
+    return bool(email.noise) and email.state == InboxState.FILED
+
+
 def deletable(email: InboundEmail) -> bool:
-    """Only junk in "Other email" can be deleted: waiting in the Inbox, held
-    as "Other email", never part of an item."""
-    if email.hold != InboxHold.OTHER or email.thread_message_id:
+    """Only junk can be deleted, never a record (0.71.0, owner 2026-12-04):
+    filed automatically at import (``noise``) or held as "Other email"
+    (waiting, or filed after); never on a thread, never part of an item
+    (added, made into one, linked to a person) and never from an address
+    known for any person (a matched person, or one known now)."""
+    if email.thread_message_id:
+        return False
+    noise_filed = filed_automatically(email)
+    if not noise_filed and email.hold != InboxHold.OTHER:
         return False
     with system_access("inbox deletable"):
-        if inbox.current_state(email) != InboxState.INBOX:
+        state = inbox.current_state(email)
+        waiting_other = state == InboxState.INBOX and email.hold == InboxHold.OTHER
+        if state != InboxState.FILED and not waiting_other:
             return False
-        return not email.actions.filter(
-            kind__in=[
-                InboxActionKind.ADD_TO_ITEM,
-                InboxActionKind.CONFIRM_ADD,
-                InboxActionKind.NEW_ITEM,
-                InboxActionKind.LINK_PERSON,
-            ]
-        ).exists()
+        if email.actions.filter(kind__in=RECORD_ACTIONS).exists():
+            return False
+        if InboundEmailPerson.objects.filter(email=email).exists():
+            return False
+    return not inbox.people_for_address(email.sender_address)
 
 
 def _delete_file(name: str) -> bool:
@@ -599,7 +618,8 @@ def delete_junk(email: InboundEmail, actor, *, request=None) -> InboxAction:
             raise inbox.InboxError("Not found.")
         if not deletable(email):
             raise inbox.InboxError(
-                "Only email in Other email can be deleted; this one is a record. File it instead."
+                "Only junk can be deleted (Other email, or bulk mail filed automatically); "
+                "this one is a record."
             )
         action = InboxAction.objects.create(
             email=email,

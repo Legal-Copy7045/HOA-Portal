@@ -152,11 +152,20 @@ def _body(account, *, year, month, term, owed, line, may_pay, pay_url) -> str:
         line,
         *([grace] if grace else []),
         "",
+    ]
+    # Online first (owner 2026-12-04): the pay link and autopay, a check last
+    # and only while checks are accepted.
+    from payments.services import email_pay_lines
+
+    if owed > 0:
+        pay = email_pay_lines(pay_link=base + pay_url, online=bool(may_pay and pay_url))
+        if pay:
+            lines += ["", *pay]
+    lines += [
+        "",
         "See your account (sign in first):",
         base + reverse("my_account"),
     ]
-    if may_pay and pay_url and owed > 0:
-        lines += ["", "Pay online (sign in first):", base + pay_url]
     lines += [
         "",
         "Your statement is attached (PDF).",

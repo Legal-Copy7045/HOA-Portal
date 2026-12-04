@@ -172,7 +172,7 @@ _RESET = {
     "core": """
         WorkflowEvent ErrorTally ErrorSignature AlertState DemoSeed DemoPersona OpsEvent
         OpsTally ProviderCheck GrowthSnapshot Incident IncidentEntry IncidentClosure
-        DashboardVisit HostTaskDecision DrTest
+        DashboardVisit HostTaskDecision DrTest BackgroundRun
         ChainEpoch ChainSeal ChainWatermark ChainAnchor ChainVerification
     """,
     "accounts": """
@@ -197,7 +197,7 @@ _RESET = {
         VolunteerSignup Mailing MailingEvent MailPiece MailPieceScan MailPieceOutcome
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
         EmailDelivery EmailProviderState ProviderMailing ProviderPiece ProviderPieceEvent
-        ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp
+        ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
         InboxAction InboxPollState
     """,
@@ -230,11 +230,12 @@ _RESET = {
         BoardVote BoardDecisionResult MeetingMinutesNotes MeetingPublication TopicRequest
         AgendaComment AgendaReply AgendaReplyAgreement GovernanceTopicCycle PresidentsLetter
         PresidentsLetterApproval PublishedLetter PublishedLetterDelivery
+        LiveMeeting MeetingCheckIn LiveBallot PhoneVoteAnswer PhoneVoteDisputeResolution
     """,
     "arc": """
         ArcRequest ArcRequestRevision ReviewerVote Decision DecisionVote ArcProjectType
         LotNeighbor SignoffRequest SignoffResponse ScanReading SignoffProposal SignoffReminder
-        SignoffLapse
+        SignoffLapse ArcPaperReference ArcPaperScan ArcPaperCheck
     """,
     "compliance": "Violation OwnerResponse",
     "ledger": """

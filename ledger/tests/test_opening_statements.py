@@ -107,9 +107,9 @@ def test_the_statement_says_what_was_carried_over_and_the_credit(w):
 
 def test_checks_paragraph_follows_the_setting(w):
     community.set_rule(key="payments.accept_checks", value="yes", citation=CITE, actor=SYSTEM)
-    assert "By check" in pdf_text(opening_statements.statement_pdf(w["lot_a"], ago(5)))
+    assert "Paying by check" in pdf_text(opening_statements.statement_pdf(w["lot_a"], ago(5)))
     community.set_rule(key="payments.accept_checks", value="no", citation=CITE, actor=SYSTEM)
-    assert "By check" not in pdf_text(opening_statements.statement_pdf(w["lot_a"], ago(5)))
+    assert "Paying by check" not in pdf_text(opening_statements.statement_pdf(w["lot_a"], ago(5)))
 
 
 def test_the_grace_line_when_one_is_set(w):
@@ -128,35 +128,93 @@ def test_the_grace_line_when_one_is_set(w):
     assert "No late fees" in pdf_text(opening_statements.statement_pdf(w["lot_a"], ago(5)))
 
 
-def test_send_emails_and_prepares_paper_once(w, client, django_capture_on_commit_callbacks):
+def test_send_emails_and_prepares_paper_once(w, client, background_worker):
+    """On the worker (owner 2026-12-04): the press queues the run and the
+    page shows it; the run links to the paper mailing."""
+    from core.models import BackgroundRun
+
     client.force_login(w["board"])
     page = client.get(reverse("opening_statements"))
     mail.outbox.clear()
-    with django_capture_on_commit_callbacks(execute=True):
+    with background_worker():
         r = client.post(
             reverse("opening_statements"),
             {"day": ago(5).isoformat(), "expect": page.context["fingerprint"]},
         )
-    assert r.status_code == 302
+    assert r.status_code == 302 and r["Location"].endswith("#send-run")
     assert [m.to for m in mail.outbox] == [["owner-a@example.test"]]
     message = mail.outbox[0]
     assert "opening statement" in message.subject.lower()
     assert message.attachments[0][0] == "opening-statement.pdf"
     mailing = Mailing.objects.unscoped("t").get(statement_period="opening")
     assert mailing.letters_count == 1 and mailing.groups[0]["lot"] == w["lot_b"].pk
-    assert r["Location"] == reverse("paper_mail_detail", args=[mailing.pk])
+    run = BackgroundRun.objects.get(kind=opening_statements.RUN)
+    assert run.state == "done" and run.done == run.total == 2
+    assert run.result_url == reverse("paper_mail_detail", args=[mailing.pk])
+    assert "2 account(s): 1 email(s) and 1 paper letter(s)" in run.message
+    assert "owner-a" not in str(run.params)  # ids and counts only
     sends = OpeningStatementSend.objects.unscoped("t")
     assert sends.count() == 2 and not sends.filter(resend=True).exists()
     ev = AuditEvent.objects.get(action="ledger.opening_statements_sent")
     assert ev.metadata["accounts"] == 2 and ev.metadata["emails"] == 1
     assert "owner-a" not in str(ev.metadata) and "Alpha" not in str(ev.metadata)
-    # Running it again sends nothing.
+    # Running it again sends nothing: the run ends with the plain refusal.
     mail.outbox.clear()
-    with django_capture_on_commit_callbacks(execute=True):
+    with background_worker():
         client.post(reverse("opening_statements"), {"day": ago(5).isoformat()})
     assert not mail.outbox and OpeningStatementSend.objects.unscoped("t").count() == 2
+    again = BackgroundRun.objects.exclude(pk=run.pk).get()
+    assert again.state == "failed" and "already has its opening statement" in again.error
     with pytest.raises(opening_statements.OpeningStatementError, match="already"):
         opening_statements.send(day=ago(5), actor=w["board"])
+
+
+def test_the_send_is_queued_once_and_shown_while_it_runs(
+    w, client, django_capture_on_commit_callbacks
+):
+    from unittest import mock
+
+    from core.models import BackgroundRun
+
+    client.force_login(w["board"])
+    fp = client.get(reverse("opening_statements")).context["fingerprint"]
+    data = {"day": ago(5).isoformat(), "expect": fp}
+    mail.outbox.clear()
+    with (
+        mock.patch("core.background._defer") as defer,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        client.post(reverse("opening_statements"), data)
+        client.post(reverse("opening_statements"), data)  # a double press
+    assert BackgroundRun.objects.count() == 1 and defer.call_count == 1
+    assert not mail.outbox and not OpeningStatementSend.objects.unscoped("t").exists()
+    html = client.get(reverse("opening_statements")).content.decode()
+    assert "data-poll=" in html and 'data-testid="opening-send"' not in html
+
+
+def test_a_restart_part_way_resumes_without_a_second_email(w, client):
+    from unittest import mock
+
+    from core import background
+    from core.models import BackgroundRun
+
+    client.force_login(w["board"])
+    fp = client.get(reverse("opening_statements")).context["fingerprint"]
+    with mock.patch("core.background._defer"):
+        client.post(reverse("opening_statements"), {"day": ago(5).isoformat(), "expect": fp})
+    run = BackgroundRun.objects.get()
+    mail.outbox.clear()
+    with mock.patch.object(opening_statements, "statement_pdf", side_effect=RuntimeError("x")):
+        assert background.execute(run.pk) == "failed"
+    run.refresh_from_db()
+    assert run.error == background.GENERAL_FAILURE
+    assert OpeningStatementSend.objects.unscoped("t").count() == 2  # saved once
+    assert not mail.outbox
+    with mock.patch("core.background._defer"):
+        client.post(reverse("opening_statements"), {"day": ago(5).isoformat(), "expect": fp})
+    assert background.execute(run.pk) == "done"
+    assert [m.to for m in mail.outbox] == [["owner-a@example.test"]]
+    assert OpeningStatementSend.objects.unscoped("t").count() == 2  # not saved twice
 
 
 def test_paper_batch_prints_the_opening_statement(w):

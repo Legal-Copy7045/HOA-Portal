@@ -8,6 +8,8 @@ table per run; the older entries below it keep their own format.
 
 | Date (UTC) | Commit | Version | Audit | Pass | Fail | Skip | Manual due | Failing IDs | Findings | Report |
 |---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-04 | b071-meeting, b071-send-progress | 0.71.0 | early diff-scoped security review (Opus): guided meeting votes, print-service send | - | - | - | - | no stages run | findings fixed on their branches | - |
+| 2026-12-04 09:10 | `226c810` | 0.71.0 | 0.71.0 diff-scoped security review (Opus): inbox first connection, test-system inbox mail, junk delete and saved addresses, sender check, ARC paper forms | - | - | - | - | no stages run | 1 medium, 2 low, 2 info; medium and one low fixed on their branches (inbox-auth 022f7bd, arcform 226c810), one low and both info to the owner | - |
 | 2026-12-04 05:16 | `92ca4f1` | 0.70.0 | 0.70.0 diff-scoped security review (Opus): inbox, Stripe explain-and-close, paper statements, ARC reminders, letter history | - | - | - | - | no stages run | 5 findings (1 high, 1 medium, 2 low, 1 info), all fixed in this release | - |
 | 2026-12-04 03:05 | `715a7f2` | 0.69.0 | security review (diff: meeting workspace and vote rule warning; dashboards per mode, menus and Invitations, setup in two parts; two Opus reviewers) | - | - | - | - | no stages run | 1 low, 2 info; low and one info fixed in 0.69.0, citation parsing noted | - |
 | 2026-12-04 01:42 | `558dbcf` | 0.68.1 | security review (diff: partial print-service sends, statement periods) | - | - | - | - | no stages run | 1 high, 2 medium, 4 low, 2 info; all fixed in 0.68.1 | - |

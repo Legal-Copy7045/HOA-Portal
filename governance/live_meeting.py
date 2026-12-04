@@ -1,0 +1,1143 @@
+"""The guided meeting (0.71.0 part C, owner 2026-12-04; D-LIVE).
+
+The chair starts the meeting; each serving board member checks in ("I'm
+here") on their own device with a fresh passkey or authenticator check; the
+board sees attendance and the live quorum. The chair moves item by item,
+may amend the motion before opening the vote, opens it, and closes it. Each
+member votes For, Against or Abstain on their own device and may change the
+vote until the chair closes it; names are shown (an open-meeting record).
+A member whose own matter it is (core/conflicts.py) is recused and cannot
+vote; the manager never votes. A checked-in member who does not vote is
+"present, did not vote": counted for the quorum, not for the result.
+
+The owner-approved trade-off (D-LIVE): the one fresh check at "I'm here"
+covers that member's votes in that meeting, on that browser session only,
+until the chair ends the meeting or 6 hours pass, whichever is first.
+Signing out or another device needs a new check-in. The audit marks votes
+cast under the meeting check-in. Nothing else is covered: money, keys and
+permissions keep their own checks.
+
+Present by phone: the chair marks a member present by phone and records
+the votes they say aloud (``how="recorded"``, recorded by the chair). Never
+for a member who is not present (this is not proxy voting). At their next
+sign-in the member confirms or disputes each one; a dispute never changes
+the result, becomes a board My item and blocks the approval of those
+minutes until another board member resolves it.
+
+Executive session is a board-only phase: owners watching (and the
+screen-share window) see only "Executive session: confidential matters".
+
+Every service takes an explicit actor and checks ``core.policy``; audit
+metadata is ids, flags, choices and counts only.
+"""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+import secrets
+from dataclasses import dataclass, field
+
+from django.db import transaction
+from django.utils import timezone
+
+from audit.services import record_event
+from community.models import Person
+from core import fresh_mfa, locks
+from core.policy import SYSTEM, can, require
+from core.scoping import system_access
+from governance import agenda
+from governance.models import (
+    AgendaItem,
+    AgendaState,
+    BoardDecision,
+    BoardDecisionResult,
+    BoardVote,
+    CheckInHow,
+    DecisionOutcome,
+    DecisionPath,
+    DisputeOutcome,
+    LiveBallot,
+    LiveMeeting,
+    Meeting,
+    MeetingCheckIn,
+    MeetingKind,
+    MeetingStatus,
+    PhoneVoteAnswer,
+    PhoneVoteDisputeResolution,
+    VoteChoice,
+)
+
+CHECKIN_HOURS = 6
+START_EARLY_MINUTES = 30
+SESSION_KEY = "live_meeting_checkins"
+CHOICES = {
+    VoteChoice.APPROVE: "For",
+    VoteChoice.OBJECT: "Against",
+    VoteChoice.ABSTAIN: "Abstain",
+}
+EXECUTIVE_LINE = agenda.EXECUTIVE_LINE
+
+
+class LiveMeetingError(agenda.AgendaError):
+    pass
+
+
+class CheckInNeeded(LiveMeetingError):
+    """A vote from a browser session without a valid check-in."""
+
+
+# --- Reading ------------------------------------------------------------------------------------
+
+
+def live_of(meeting) -> LiveMeeting | None:
+    return LiveMeeting.objects.filter(meeting=meeting).first()
+
+
+def is_running(live) -> bool:
+    return live is not None and live.ended_at is None
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _session_token(request, meeting) -> str:
+    if request is None:
+        return ""
+    store = request.session.get(SESSION_KEY) or {}
+    value = store.get(str(meeting.pk)) if isinstance(store, dict) else None
+    return value if isinstance(value, str) else ""
+
+
+def _my_device_checkin(meeting, person, request) -> MeetingCheckIn | None:
+    """The check-in that covers this browser session's votes: this member's,
+    on this session (its token), not past its 6 hours, while the meeting
+    runs. None otherwise."""
+    if person is None:
+        return None
+    live = live_of(meeting)
+    if not is_running(live):
+        return None
+    token = _session_token(request, meeting)
+    if not token:
+        return None
+    now = timezone.now()
+    return (
+        MeetingCheckIn.objects.filter(
+            meeting=meeting,
+            person=person,
+            how=CheckInHow.DEVICE,
+            token_hash=_token_hash(token),
+            expires_at__gt=now,
+            checked_in_at__gte=live.started_at,
+        )
+        .order_by("-checked_in_at", "-pk")
+        .first()
+    )
+
+
+def _on_own_device(meeting, person, live) -> bool:
+    """Whether this member has a live check-in on their own device (then
+    they vote there, never by the chair's hand)."""
+    return MeetingCheckIn.objects.filter(
+        meeting=meeting,
+        person=person,
+        how=CheckInHow.DEVICE,
+        expires_at__gt=timezone.now(),
+        checked_in_at__gte=live.started_at,
+    ).exists()
+
+
+def present_ids(meeting) -> set[int]:
+    """Members present: checked in on a device or marked present by phone
+    since the meeting started."""
+    live = live_of(meeting)
+    if live is None:
+        return set()
+    return set(
+        MeetingCheckIn.objects.filter(
+            meeting=meeting, checked_in_at__gte=live.started_at
+        ).values_list("person_id", flat=True)
+    )
+
+
+def phone_ids(meeting) -> set[int]:
+    live = live_of(meeting)
+    if live is None:
+        return set()
+    return set(
+        MeetingCheckIn.objects.filter(
+            meeting=meeting, how=CheckInHow.PHONE, checked_in_at__gte=live.started_at
+        ).values_list("person_id", flat=True)
+    )
+
+
+def quorum(meeting, eligible_ids=None) -> dict:
+    """Present / needed: a majority of the members who may vote (serving
+    members; on an item, those not recused)."""
+    if eligible_ids is None:
+        eligible_ids = [p.pk for p in agenda.serving_people()]
+    present = present_ids(meeting) & set(eligible_ids)
+    needed = len(eligible_ids) // 2 + 1
+    return {
+        "present": len(present),
+        "of": len(eligible_ids),
+        "needed": needed,
+        "met": len(present) >= needed,
+    }
+
+
+def open_decision(meeting) -> BoardDecision | None:
+    """The vote now open at this meeting (a meeting decision with no result
+    yet, opened in the live meeting)."""
+    live = live_of(meeting)
+    if live is None:
+        return None
+    return (
+        BoardDecision.objects.filter(
+            meeting=meeting, path=DecisionPath.MEETING, created_at__gte=live.started_at
+        )
+        .filter(result__isnull=True)
+        .select_related("item")
+        .order_by("-created_at", "-pk")
+        .first()
+    )
+
+
+def latest_ballots(decision) -> dict[int, LiveBallot]:
+    out: dict[int, LiveBallot] = {}
+    for b in LiveBallot.objects.filter(decision=decision).order_by("cast_at", "pk"):
+        out[b.person_id] = b
+    return out
+
+
+def _names(ids) -> dict[int, str]:
+    with system_access("live meeting: board members' names"):
+        return {p.pk: p.display_name for p in Person.objects.filter(pk__in=list(ids))}
+
+
+@dataclass
+class TallyRow:
+    name: str
+    choice: str  # For, Against, Abstain, Not voted yet, Recused, Absent
+    by_phone: bool = False
+
+
+@dataclass
+class LiveTally:
+    rows: list[TallyRow] = field(default_factory=list)
+    counts: dict = field(default_factory=dict)
+
+
+def live_tally(decision) -> LiveTally:
+    """The open (or closed) vote by name: each eligible member's latest
+    choice, recused members named as recused."""
+    meeting = decision.meeting
+    present = present_ids(meeting)
+    phone = phone_ids(meeting)
+    ballots = latest_ballots(decision)
+    closed = BoardDecisionResult.objects.filter(decision=decision).exists()
+    final = {v.person_id: v for v in BoardVote.objects.filter(decision=decision)} if closed else {}
+    names = _names(list(decision.eligible) + list(decision.excluded))
+    rows: list[TallyRow] = []
+    counts = {"For": 0, "Against": 0, "Abstain": 0}
+    for pk in decision.eligible:
+        if closed and pk in final:
+            v = final[pk]
+            word = CHOICES.get(v.choice) or v.get_choice_display()
+        elif pk in ballots:
+            word = CHOICES.get(ballots[pk].choice, "")
+        elif pk in present:
+            word = "Not voted yet"
+        else:
+            word = "Absent"
+        if word in counts:
+            counts[word] += 1
+        rows.append(TallyRow(names.get(pk, ""), word, pk in phone))
+    for pk in decision.excluded:
+        rows.append(TallyRow(names.get(pk, ""), "Recused (own matter)"))
+    return LiveTally(rows, counts)
+
+
+# --- Permission helpers -------------------------------------------------------------------------
+
+
+def _serving_person(actor):
+    me = agenda._person(actor)
+    if me is None or me.pk not in {p.pk for p in agenda.serving_people()}:
+        raise LiveMeetingError("Only serving board members take part in the meeting.")
+    return me
+
+
+def _meeting_locked(meeting) -> Meeting:
+    return Meeting.objects.select_for_update().get(pk=meeting.pk)
+
+
+def _running(meeting) -> LiveMeeting:
+    live = LiveMeeting.objects.select_for_update().filter(meeting=meeting).first()
+    if live is None:
+        raise LiveMeetingError("The meeting has not been started.")
+    if live.ended_at is not None:
+        raise LiveMeetingError("The meeting has ended.")
+    return live
+
+
+def _require_chair(live, actor, request=None) -> None:
+    require(actor, "agenda.decide", request=request)
+    if live.chair_id != getattr(actor, "pk", None):
+        raise LiveMeetingError("Only the chair can do this. Take the chair first.")
+
+
+def _touch(live, **fields) -> None:
+    fields["updated_at"] = timezone.now()
+    LiveMeeting.objects.filter(pk=live.pk).update(**fields)
+    for k, v in fields.items():
+        setattr(live, k, v)
+
+
+def _audit(name, actor, request, meeting, **metadata) -> None:
+    record_event(
+        name,
+        actor=None if actor is SYSTEM else actor,
+        request=request,
+        target=meeting,
+        metadata={"meeting_id": meeting.pk, **metadata},
+    )
+
+
+def _refuse_own_first(meeting, actor, request, action, *, current=False) -> None:
+    """Refuse a step on the actor's own matter before the step's
+    transaction opens (core.conflicts.refuse audits, then raises; inside the
+    transaction the refusal's audit record would be rolled back). The item
+    is the open vote's, or with ``current`` the item the meeting is on; the
+    step checks again under its lock."""
+    if current:
+        live = live_of(meeting)
+        item = live.current_item if live is not None else None
+    else:
+        decision = open_decision(meeting)
+        item = decision.item if decision is not None else None
+    if item is not None:
+        agenda._refuse_own(actor, item, action, request)
+
+
+def _executive_meeting(meeting) -> bool:
+    return meeting.kind == MeetingKind.EXECUTIVE
+
+
+# --- The chair's steps --------------------------------------------------------------------------
+
+
+def start(meeting, *, actor, request=None) -> LiveMeeting:
+    """A serving board member starts the meeting and chairs it."""
+    require(actor, "agenda.decide", request=request)
+    _serving_person(actor)
+    with transaction.atomic():
+        m = _meeting_locked(meeting)
+        if m.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE):
+            raise LiveMeetingError("Only a board meeting or executive session is run here.")
+        if m.status != MeetingStatus.SCHEDULED:
+            raise LiveMeetingError("Only a scheduled meeting can be started.")
+        if timezone.now() < m.starts_at - datetime.timedelta(minutes=START_EARLY_MINUTES):
+            raise LiveMeetingError(
+                f"The meeting can be started from {START_EARLY_MINUTES} minutes before its time."
+            )
+        if LiveMeeting.objects.filter(meeting=m).exists():
+            raise LiveMeetingError("This meeting was already started.")
+        live = LiveMeeting.objects.create(
+            meeting=m,
+            started_by=actor,
+            chair=actor,
+            executive=_executive_meeting(m),
+        )
+        _audit("meeting.live_started", actor, request, m, executive=live.executive)
+    return live
+
+
+def take_chair(meeting, *, actor, request=None) -> None:
+    """Another serving board member takes the chair (an item that is the
+    chair's own matter, or the chair has left)."""
+    require(actor, "agenda.decide", request=request)
+    _serving_person(actor)
+    with transaction.atomic():
+        live = _running(meeting)
+        if live.chair_id == actor.pk:
+            raise LiveMeetingError("You are already the chair.")
+        before = live.chair_id
+        _touch(live, chair=actor)
+        _audit("meeting.live_chair_taken", actor, request, meeting, from_user_id=before)
+
+
+def check_in(meeting, *, actor, request) -> MeetingCheckIn:
+    """ "I'm here": a serving board member, on their own device, after a fresh
+    passkey or authenticator check. Covers their votes in this meeting, on
+    this browser session only, for 6 hours or until the meeting ends."""
+    require(actor, "meeting.check_in", request=request)
+    me = _serving_person(actor)
+    if request is None:
+        raise LiveMeetingError("Check in from your own device.")
+    fresh_mfa.require(request, error=LiveMeetingError)
+    method = fresh_mfa.fresh_type(request) or ""
+    token = secrets.token_urlsafe(32)
+    now = timezone.now()
+    with transaction.atomic():
+        live = _running(meeting)
+        checkin = MeetingCheckIn.objects.create(
+            meeting=meeting,
+            person=me,
+            how=CheckInHow.DEVICE,
+            token_hash=_token_hash(token),
+            fresh_method=method,
+            checked_in_at=now,
+            expires_at=now + datetime.timedelta(hours=CHECKIN_HOURS),
+            recorded_by=actor,
+        )
+        _touch(live)
+        _audit(
+            "meeting.checked_in",
+            actor,
+            request,
+            meeting,
+            checkin_id=checkin.pk,
+            how=CheckInHow.DEVICE,
+            fresh_method=method,
+        )
+    store = request.session.get(SESSION_KEY)
+    store = dict(store) if isinstance(store, dict) else {}
+    store[str(meeting.pk)] = token
+    request.session[SESSION_KEY] = store
+    return checkin
+
+
+def mark_present_by_phone(meeting, person, *, actor, request=None) -> MeetingCheckIn:
+    """The chair marks a serving member present by phone (on the call, not
+    able to use the portal). Never oneself."""
+    with transaction.atomic():
+        live = _running(meeting)
+        _require_chair(live, actor, request)
+        if person.pk not in {p.pk for p in agenda.serving_people()}:
+            raise LiveMeetingError("Only a serving board member can be marked present.")
+        if person.user_id == actor.pk:
+            raise LiveMeetingError("Check yourself in on your own device.")
+        if MeetingCheckIn.objects.filter(
+            meeting=meeting, person=person, how=CheckInHow.PHONE, checked_in_at__gte=live.started_at
+        ).exists():
+            raise LiveMeetingError("Already marked present by phone.")
+        if _on_own_device(meeting, person, live):
+            raise LiveMeetingError("This member checked in on their own device: they vote there.")
+        checkin = MeetingCheckIn.objects.create(
+            meeting=meeting, person=person, how=CheckInHow.PHONE, recorded_by=actor
+        )
+        _touch(live)
+        _audit(
+            "meeting.checked_in",
+            actor,
+            request,
+            meeting,
+            checkin_id=checkin.pk,
+            how=CheckInHow.PHONE,
+            person_id=person.pk,
+        )
+    return checkin
+
+
+def _as_id(value) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _item_on_meeting(meeting, item_id) -> AgendaItem:
+    item_id = _as_id(item_id)
+    item = (
+        agenda._items().filter(pk=item_id, meeting=meeting).first() if item_id is not None else None
+    )
+    if item is None or item.state == AgendaState.WITHDRAWN:
+        raise LiveMeetingError("Choose an item on this meeting's agenda.")
+    return item
+
+
+def set_current_item(meeting, item_id, *, actor, request=None) -> AgendaItem:
+    """The chair moves to an item. A private item only in executive session;
+    a public one only in the open session."""
+    with transaction.atomic():
+        live = _running(meeting)
+        _require_chair(live, actor, request)
+        if open_decision(meeting) is not None:
+            raise LiveMeetingError("Close the open vote first.")
+        item = _item_on_meeting(meeting, item_id)
+        if item.private and not live.executive:
+            raise LiveMeetingError("A private item is taken in executive session: start it first.")
+        if not item.private and live.executive and not _executive_meeting(meeting):
+            raise LiveMeetingError("Return to the open session for a public item.")
+        _touch(live, current_item=item)
+        _audit("meeting.live_item", actor, request, meeting, item_id=item.pk)
+    return item
+
+
+def set_phase(meeting, *, executive: bool, actor, request=None) -> None:
+    """The chair starts the executive session (board only) or returns to the
+    open session."""
+    with transaction.atomic():
+        live = _running(meeting)
+        _require_chair(live, actor, request)
+        if _executive_meeting(meeting):
+            raise LiveMeetingError("This whole meeting is an executive session.")
+        if open_decision(meeting) is not None:
+            raise LiveMeetingError("Close the open vote first.")
+        if bool(executive) == live.executive:
+            return
+        _touch(live, executive=bool(executive), current_item=None)
+        _audit("meeting.live_phase", actor, request, meeting, executive=bool(executive))
+
+
+def amend_motion(meeting, text, *, actor, request=None) -> AgendaItem:
+    """The chair amends the current item's motion before opening its vote."""
+    text = (text or "").strip()[:5000]
+    if not text:
+        raise LiveMeetingError("Write the motion.")
+    _refuse_own_first(meeting, actor, request, "live_amend", current=True)
+    with transaction.atomic():
+        live = _running(meeting)
+        _require_chair(live, actor, request)
+        item = live.current_item
+        if item is None:
+            raise LiveMeetingError("Choose the item first.")
+        if open_decision(meeting) is not None:
+            raise LiveMeetingError("The vote is open: the motion can no longer change.")
+        agenda._refuse_own(actor, item, "live_amend", request)
+        agenda._items().filter(pk=item.pk).update(motion_text=text)
+        _touch(live)
+        _audit("meeting.live_motion_amended", actor, request, meeting, item_id=item.pk)
+    item.motion_text = text
+    return item
+
+
+def open_vote(meeting, *, actor, request=None) -> BoardDecision:
+    """The chair opens the vote on the current item, with its motion as it
+    stands. Needs the quorum of the members who may vote on it."""
+    _refuse_own_first(meeting, actor, request, "live_open_vote", current=True)
+    with transaction.atomic():
+        live = _running(meeting)
+        _require_chair(live, actor, request)
+        item = live.current_item
+        if item is None:
+            raise LiveMeetingError("Choose the item first.")
+        locks.lock(AgendaItem, item.pk)
+        item = agenda._items().get(pk=item.pk)
+        if timezone.now() < meeting.starts_at:
+            raise LiveMeetingError("Votes open once the meeting's start time has come.")
+        if not item.needs_decision:
+            raise LiveMeetingError("This item needs no decision.")
+        if item.state not in (AgendaState.SENT, AgendaState.VOTING, AgendaState.PROPOSED):
+            raise LiveMeetingError("This item has already been decided.")
+        if open_decision(meeting) is not None:
+            raise LiveMeetingError("A vote is already open.")
+        agenda._refuse_own(actor, item, "live_open_vote", request)
+        eligible, excluded = agenda.voters(item)
+        q = quorum(meeting, [p.pk for p in eligible])
+        if not q["met"]:
+            raise LiveMeetingError(
+                f"No quorum: {q['needed']} of the {q['of']} members who may vote must be "
+                f"present ({q['present']} now)."
+            )
+        decision = BoardDecision.objects.create(
+            item=item,
+            path=DecisionPath.MEETING,
+            text=(item.motion_text or agenda.draft_motion(item)).strip()[:5000],
+            rule="meeting",
+            rule_citation="Majority of the directors present at a meeting with a quorum",
+            meeting=meeting,
+            opens_at=timezone.now(),
+            eligible=[p.pk for p in eligible],
+            excluded=[p.pk for p in excluded],
+            documents=agenda._doc_hashes(item),
+            sent_by=actor,
+        )
+        agenda._set_state(item, AgendaState.VOTING)
+        _touch(live)
+        _audit(
+            "meeting.vote_opened",
+            actor,
+            request,
+            meeting,
+            item_id=item.pk,
+            decision_id=decision.pk,
+            eligible=len(eligible),
+            excluded=len(excluded),
+        )
+    return decision
+
+
+def _decision_open_for(meeting, decision_id) -> BoardDecision:
+    decision = open_decision(meeting)
+    if decision is None or (decision_id is not None and decision.pk != _as_id(decision_id)):
+        raise LiveMeetingError("This vote is closed.")
+    return decision
+
+
+def cast(meeting, choice, *, decision_id=None, actor, request) -> LiveBallot:
+    """A member votes (or changes their vote) on their own device, under
+    their meeting check-in on this browser session."""
+    require(actor, "agenda.decide", request=request)
+    if choice not in CHOICES:
+        raise LiveMeetingError("Choose For, Against or Abstain.")
+    me = _serving_person(actor)
+    with transaction.atomic():
+        _running(meeting)
+        decision = _decision_open_for(meeting, decision_id)
+        locks.lock(BoardDecision, decision.pk)
+        if BoardDecisionResult.objects.filter(decision=decision).exists():
+            raise LiveMeetingError("This vote is closed.")
+        if me.pk in decision.excluded or agenda._is_own(me, decision.item):
+            raise LiveMeetingError("You're recused: this is your own matter.")
+        if me.pk not in decision.eligible:
+            raise LiveMeetingError("Only the board members asked can vote.")
+        checkin = _my_device_checkin(meeting, me, request)
+        if checkin is None:
+            raise CheckInNeeded(
+                "Check in on this device first (I'm here): your check-in covers your votes in "
+                "this meeting on this device only."
+            )
+        ballot = LiveBallot.objects.create(
+            decision=decision,
+            person=me,
+            choice=choice,
+            how="own",
+            recorded_by=actor,
+            checkin=checkin,
+        )
+        _audit(
+            "meeting.vote_cast",
+            actor,
+            request,
+            meeting,
+            decision_id=decision.pk,
+            choice=choice,
+            how="own",
+            under_checkin=True,
+            checkin_id=checkin.pk,
+        )
+    return ballot
+
+
+def record_phone_vote(meeting, person, choice, *, decision_id=None, actor, request=None):
+    """The chair records the vote a member present by phone says aloud.
+    Never for a member who is not present by phone (not proxy voting)."""
+    if choice not in CHOICES:
+        raise LiveMeetingError("Choose For, Against or Abstain.")
+    _refuse_own_first(meeting, actor, request, "live_phone_vote")
+    with transaction.atomic():
+        live = _running(meeting)
+        _require_chair(live, actor, request)
+        decision = _decision_open_for(meeting, decision_id)
+        if person.user_id == actor.pk:
+            raise LiveMeetingError("Vote on your own device.")
+        agenda._refuse_own(actor, decision.item, "live_phone_vote", request)
+        if person.pk in decision.excluded:
+            raise LiveMeetingError("This member is recused: it is their own matter.")
+        if person.pk not in decision.eligible:
+            raise LiveMeetingError("Only the board members asked can vote.")
+        if _on_own_device(meeting, person, live):
+            raise LiveMeetingError("This member checked in on their own device: they vote there.")
+        if person.pk not in phone_ids(meeting):
+            raise LiveMeetingError(
+                "Only for a member marked present by phone: a member who is not present "
+                "cannot vote (this is not a proxy)."
+            )
+        ballot = LiveBallot.objects.create(
+            decision=decision, person=person, choice=choice, how="recorded", recorded_by=actor
+        )
+        _audit(
+            "meeting.vote_cast",
+            actor,
+            request,
+            meeting,
+            decision_id=decision.pk,
+            choice=choice,
+            how="recorded",
+            person_id=person.pk,
+            under_checkin=False,
+        )
+    return ballot
+
+
+def close_vote(meeting, *, actor, request=None) -> BoardDecisionResult:
+    """The chair closes the vote: each eligible member's latest choice
+    becomes their ``BoardVote``; present members who did not vote are
+    "present, did not vote", the others absent. Adopted by a majority of
+    the votes cast (For, Against, Abstain) once a quorum is present."""
+    _refuse_own_first(meeting, actor, request, "live_close_vote")
+    with transaction.atomic():
+        live = _running(meeting)
+        _require_chair(live, actor, request)
+        decision = _decision_open_for(meeting, None)
+        locks.lock(AgendaItem, decision.item_id)
+        item = agenda._items().get(pk=decision.item_id)
+        agenda._refuse_own(actor, item, "live_close_vote", request)
+        present = present_ids(meeting)
+        q = quorum(meeting, decision.eligible)
+        if not q["met"]:
+            raise LiveMeetingError(
+                f"No quorum now: {q['needed']} of {q['of']} must be present ({q['present']} "
+                "now). Wait for members to return, or withdraw the vote."
+            )
+        ballots = latest_ballots(decision)
+        rows = []
+        for pk in decision.eligible:
+            b = ballots.get(pk)
+            if b is not None:
+                rows.append(
+                    BoardVote(
+                        decision=decision,
+                        person_id=pk,
+                        choice=b.choice,
+                        how=b.how,
+                        recorded_by_id=b.recorded_by_id,
+                    )
+                )
+            else:
+                rows.append(
+                    BoardVote(
+                        decision=decision,
+                        person_id=pk,
+                        choice=VoteChoice.NOT_VOTING if pk in present else VoteChoice.ABSENT,
+                        how="recorded",
+                        recorded_by=actor,
+                    )
+                )
+        BoardVote.objects.bulk_create(rows)
+        t = agenda.tally(decision)
+        cast_total = t["approvals"] + t["objections"] + t["abstentions"]
+        outcome = (
+            DecisionOutcome.ADOPTED
+            if cast_total and t["approvals"] * 2 > cast_total
+            else DecisionOutcome.FAILED
+        )
+        _audit(
+            "meeting.vote_closed",
+            actor,
+            request,
+            meeting,
+            item_id=item.pk,
+            decision_id=decision.pk,
+            approvals=t["approvals"],
+            objections=t["objections"],
+            abstentions=t["abstentions"],
+            not_voting=t["not_voting"],
+            absent=t["absent"],
+            excluded=t["excluded"],
+            own_votes=sum(1 for b in ballots.values() if b.how == "own"),
+            under_checkin=sum(1 for b in ballots.values() if b.checkin_id),
+            by_phone=sum(1 for b in ballots.values() if b.how == "recorded"),
+        )
+        agenda._close(decision, outcome, "meeting", actor, request)
+        _touch(live)
+    return BoardDecisionResult.objects.get(decision=decision)
+
+
+def withdraw_vote(meeting, *, actor, request=None) -> None:
+    """The chair withdraws an open vote (the quorum was lost, or the motion
+    needs more work): no votes are counted; the item stays on the agenda."""
+    _refuse_own_first(meeting, actor, request, "live_withdraw_vote")
+    with transaction.atomic():
+        live = _running(meeting)
+        _require_chair(live, actor, request)
+        decision = _decision_open_for(meeting, None)
+        locks.lock(AgendaItem, decision.item_id)
+        item = agenda._items().get(pk=decision.item_id)
+        # Withdrawing stops the board's vote on the matter: never on one's own.
+        agenda._refuse_own(actor, item, "live_withdraw_vote", request)
+        agenda._result(decision, DecisionOutcome.WITHDRAWN, "withdrawn", actor)
+        agenda._set_state(item, AgendaState.SENT, "Vote withdrawn at the meeting; still on it")
+        _touch(live)
+        _audit(
+            "meeting.vote_withdrawn",
+            actor,
+            request,
+            meeting,
+            item_id=item.pk,
+            decision_id=decision.pk,
+        )
+
+
+def end(meeting, *, actor, request=None) -> None:
+    """The chair ends the meeting: every check-in stops covering votes, and
+    the meeting is marked held."""
+    from governance import services
+
+    with transaction.atomic():
+        live = _running(meeting)
+        _require_chair(live, actor, request)
+        if open_decision(meeting) is not None:
+            raise LiveMeetingError("Close or withdraw the open vote first.")
+        _touch(live, ended_at=timezone.now(), ended_by=actor, current_item=None)
+        _audit(
+            "meeting.live_ended",
+            actor,
+            request,
+            meeting,
+            present=len(present_ids(meeting)),
+        )
+        m = Meeting.objects.get(pk=meeting.pk)
+        if m.status == MeetingStatus.SCHEDULED:
+            services.set_meeting_status(m, MeetingStatus.HELD, actor=actor, request=request)
+
+
+# --- Present by phone: confirm or dispute -------------------------------------------------------
+
+
+def _phone_votes_qs():
+    """Final votes the chair recorded for a member present by phone in a
+    guided meeting."""
+    return BoardVote.objects.filter(
+        how="recorded",
+        choice__in=list(CHOICES),
+        decision__live_ballots__how="recorded",
+    ).distinct()
+
+
+def phone_votes_to_answer(user) -> list[BoardVote]:
+    """The votes the chair recorded for this member that they have not yet
+    confirmed or disputed."""
+    me = agenda._person(user)
+    if me is None:
+        return []
+    return list(
+        _phone_votes_qs()
+        .filter(person=me, decision__live_ballots__person=me, phone_answer__isnull=True)
+        .select_related("decision", "decision__item", "decision__meeting")
+        .order_by("recorded_at", "pk")
+    )
+
+
+def answer_phone_vote(vote_id, *, confirmed: bool, note: str = "", actor, request=None):
+    """The member confirms a vote the chair recorded for them, or disputes it
+    with a note. Append-only; a dispute does not change the result."""
+    require(actor, "agenda.decide", request=request)
+    me = agenda._person(actor)
+    note = (note or "").strip()[:500]
+    with transaction.atomic():
+        vote = (
+            _phone_votes_qs()
+            .select_related("decision", "decision__meeting")
+            .filter(pk=vote_id, person=me)
+            .first()
+            if me is not None
+            else None
+        )
+        if vote is None:
+            raise LiveMeetingError("This is not a vote recorded for you.")
+        if not LiveBallot.objects.filter(
+            decision=vote.decision, person=me, how="recorded"
+        ).exists():
+            raise LiveMeetingError("This is not a vote recorded for you.")
+        if PhoneVoteAnswer.objects.filter(vote=vote).exists():
+            raise LiveMeetingError("You have already answered.")
+        if not confirmed and not note:
+            raise LiveMeetingError("Say what you said instead.")
+        answer = PhoneVoteAnswer.objects.create(
+            vote=vote,
+            meeting=vote.decision.meeting,
+            person=me,
+            confirmed=bool(confirmed),
+            note=note,
+            answered_by=actor,
+        )
+        _audit(
+            "meeting.phone_vote_confirmed" if confirmed else "meeting.phone_vote_disputed",
+            actor,
+            request,
+            vote.decision.meeting,
+            decision_id=vote.decision_id,
+            answer_id=answer.pk,
+        )
+    if not confirmed:
+        item = vote.decision.item
+        agenda._board_mail(
+            [agenda._email(p) for p in agenda.serving_people() if p.pk != me.pk],
+            item,
+            subject=f"A vote recorded by phone on {agenda.subject_name(item)} is disputed",
+            happened=(
+                f"{agenda._who(actor)} says the vote the chair recorded for them by phone on "
+                f"{agenda.email_name(item)} is not what they said. The result stands."
+            ),
+            todo=(
+                "Settle it from My items (correct the minutes, or a new vote at the next "
+                "meeting): the minutes of that meeting can't be approved until then."
+            ),
+        )
+    return answer
+
+
+def open_disputes(meeting=None):
+    qs = PhoneVoteAnswer.objects.filter(confirmed=False, resolution__isnull=True)
+    if meeting is not None:
+        qs = qs.filter(meeting=meeting)
+    return qs.select_related("vote", "vote__decision", "vote__decision__item", "meeting")
+
+
+def disputes_waiting(user) -> list[PhoneVoteAnswer]:
+    """Open disputes for a board member's My items (never their own)."""
+    if not can(user, "agenda.decide"):
+        return []
+    me = agenda._person(user)
+    return [a for a in open_disputes() if me is None or a.person_id != me.pk]
+
+
+def resolve_dispute(answer_id, *, outcome: str, note: str = "", actor, request=None):
+    """Another board member records how a disputed phone vote was settled:
+    the minutes corrected, or a new vote at the next meeting."""
+    require(actor, "agenda.decide", request=request)
+    if outcome not in DisputeOutcome.values:
+        raise LiveMeetingError("Choose how it was settled.")
+    me = agenda._person(actor)
+    with transaction.atomic():
+        locks.lock(PhoneVoteAnswer, answer_id)
+        answer = open_disputes().filter(pk=answer_id).first()
+        if answer is None:
+            raise LiveMeetingError("This dispute is already settled.")
+        if me is not None and answer.person_id == me.pk:
+            raise LiveMeetingError("Another board member settles your dispute.")
+        resolution = PhoneVoteDisputeResolution.objects.create(
+            answer=answer,
+            outcome=outcome,
+            note=(note or "").strip()[:500],
+            resolved_by=actor,
+        )
+        _audit(
+            "meeting.phone_dispute_resolved",
+            actor,
+            request,
+            answer.meeting,
+            answer_id=answer.pk,
+            outcome=outcome,
+        )
+    return resolution
+
+
+def refuse_minutes_with_disputes(meeting, error) -> None:
+    """Minutes can't be approved while a phone vote at that meeting is
+    disputed (governance.services.approve_minutes)."""
+    count = open_disputes(meeting).count()
+    if count:
+        raise error(
+            f"{count} vote{'s' if count != 1 else ''} recorded by phone at this meeting "
+            f"{'are' if count != 1 else 'is'} disputed: settle "
+            f"{'them' if count != 1 else 'it'} (My items) before approving the minutes."
+        )
+
+
+# --- Attendance for the draft minutes ----------------------------------------------------------
+
+
+def attendance(meeting) -> list[dict]:
+    """Who was present and how (for the board page and the draft minutes)."""
+    live = live_of(meeting)
+    if live is None:
+        return []
+    serving = agenda.serving_people()
+    rows = {}
+    for c in MeetingCheckIn.objects.filter(
+        meeting=meeting, checked_in_at__gte=live.started_at
+    ).order_by("checked_in_at", "pk"):
+        rows.setdefault(c.person_id, c)
+    ids = {p.pk for p in serving} | set(rows)
+    names = _names(ids)
+    out = []
+    for pk in sorted(ids, key=lambda i: names.get(i, "")):
+        c = rows.get(pk)
+        out.append(
+            {
+                "person_id": pk,
+                "name": names.get(pk, ""),
+                "present": c is not None,
+                "how": c.get_how_display() if c else "Absent",
+                "by_phone": bool(c and c.how == CheckInHow.PHONE),
+                "at": c.checked_in_at if c else None,
+            }
+        )
+    return out
+
+
+# --- What each audience sees --------------------------------------------------------------------
+
+
+def _closed_here(meeting, live):
+    return (
+        BoardDecisionResult.objects.filter(
+            decision__meeting=meeting,
+            decision__path=DecisionPath.MEETING,
+            decision__created_at__gte=live.started_at,
+            outcome__in=[DecisionOutcome.ADOPTED, DecisionOutcome.FAILED],
+        )
+        .select_related("decision", "decision__item", "resolution")
+        .order_by("decided_at", "pk")
+    )
+
+
+def _result_row(result, *, names: bool) -> dict:
+    decision = result.decision
+    row = {
+        "title": decision.item.title,
+        "outcome": result.get_outcome_display(),
+        "adopted": result.outcome == DecisionOutcome.ADOPTED,
+        "approvals": result.approvals,
+        "objections": result.objections,
+        "abstentions": result.abstentions,
+        "not_voting": result.not_voting,
+        "resolution": result.resolution.number if result.resolution_id else "",
+        "rows": live_tally(decision).rows if names else [],
+    }
+    return row
+
+
+def _numbered(meeting, *, board: bool) -> list[dict]:
+    """The agenda as one numbered list (typed lines, then items). Owners'
+    numbering leaves private items out (they get one line at the end)."""
+    _intro, lines = agenda.text_agenda(meeting.agenda)
+    rows = [{"n": n, "title": line, "item": None} for n, line in enumerate(lines, 1)]
+    n = len(rows)
+    for item in agenda.meeting_items(meeting):
+        if item.private and not board:
+            continue
+        n += 1
+        rows.append({"n": n, "title": item.title, "item": item})
+    return rows
+
+
+def public_view(meeting) -> dict:
+    """What owners watching an open meeting see: "Now discussing: item N"
+    (or the one executive-session line) and the results of each closed
+    vote on a public item. No buttons, no tally while a vote is open."""
+    live = live_of(meeting)
+    if live is None or _executive_meeting(meeting):
+        return {"live": None}
+    now_line = ""
+    if is_running(live):
+        current = live.current_item
+        if live.executive or (current is not None and current.private):
+            now_line = EXECUTIVE_LINE
+        elif current is not None:
+            row = next((r for r in _numbered(meeting, board=False) if r["item"] == current), None)
+            if row is not None:
+                now_line = f"Now discussing: item {row['n']}: {row['title']}"
+    results = [
+        _result_row(r, names=True)
+        for r in _closed_here(meeting, live)
+        if not r.decision.item.private
+    ]
+    return {
+        "live": live,
+        "running": is_running(live),
+        "now_line": now_line,
+        "results": results,
+    }
+
+
+def present_view(meeting) -> dict:
+    """The screen-share window: only what owners may see in an open
+    meeting (private business as one line), unless the meeting itself is an
+    executive session (then the board's view)."""
+    live = live_of(meeting)
+    board = _executive_meeting(meeting)
+    rows = _numbered(meeting, board=board)
+    out = {
+        "live": live,
+        "running": is_running(live),
+        "agenda": rows,
+        "executive_line": "" if board else EXECUTIVE_LINE,
+        "current_n": None,
+        "now_executive": False,
+        "motion": "",
+        "tally": None,
+        "result": None,
+        "quorum": quorum(meeting) if live is not None else None,
+    }
+    if not is_running(live):
+        return out
+    current = live.current_item
+    if not board and (live.executive or (current is not None and current.private)):
+        out["now_executive"] = True
+        return out
+    if current is None:
+        return out
+    out["current_n"] = next((r["n"] for r in rows if r["item"] == current), None)
+    decision = open_decision(meeting)
+    if decision is not None and decision.item_id == current.pk:
+        out["motion"] = decision.text
+        out["tally"] = live_tally(decision)
+        out["quorum"] = quorum(meeting, decision.eligible)
+        return out
+    out["motion"] = current.motion_text or agenda.draft_motion(current)
+    last = (
+        _closed_here(meeting, live).filter(decision__item=current).order_by("-decided_at").first()
+    )
+    if last is not None:
+        out["result"] = _result_row(last, names=True)
+        out["motion"] = last.decision.text
+    return out
+
+
+def board_view(meeting, user, request) -> dict:
+    """The board's live panel (board members and the manager; the manager
+    only reads)."""
+    live = live_of(meeting)
+    me = agenda._person(user)
+    serving = agenda.serving_people()
+    serving_ids = {p.pk for p in serving}
+    out = {
+        "live": live,
+        "running": is_running(live),
+        "can_decide": can(user, "agenda.decide"),
+        "serving": me is not None and me.pk in serving_ids,
+        "is_chair": live is not None and live.chair_id == getattr(user, "pk", None),
+        "agenda": _numbered(meeting, board=True),
+        "attendance": attendance(meeting),
+        "quorum": quorum(meeting) if live is not None else None,
+        "checkin": None,
+        "checkin_expires": None,
+        "decision": None,
+        "tally": None,
+        "my_choice": "",
+        "recused": False,
+        "may_vote": False,
+        "phone_people": [],
+        "absent_people": [],
+        "results": [],
+        "chair_name": "",
+    }
+    if live is None:
+        return out
+    from core.people import display_name
+
+    out["chair_name"] = display_name(live.chair) or "A board member"
+    out["results"] = [_result_row(r, names=True) for r in _closed_here(meeting, live)]
+    checkin = _my_device_checkin(meeting, me, request)
+    out["checkin"] = checkin
+    present = present_ids(meeting)
+    phone = phone_ids(meeting)
+    names = _names(serving_ids)
+    out["phone_people"] = [
+        {"pk": pk, "name": names.get(pk, "")} for pk in sorted(phone & serving_ids)
+    ]
+    out["absent_people"] = [
+        {"pk": p.pk, "name": names.get(p.pk, "")}
+        for p in serving
+        if p.pk not in present and p.user_id != getattr(user, "pk", None)
+    ]
+    decision = open_decision(meeting)
+    if decision is not None:
+        out["decision"] = decision
+        out["tally"] = live_tally(decision)
+        out["quorum"] = quorum(meeting, decision.eligible)
+        if me is not None:
+            out["recused"] = me.pk in decision.excluded
+            mine = latest_ballots(decision).get(me.pk)
+            out["my_choice"] = CHOICES.get(mine.choice, "") if mine else ""
+            out["may_vote"] = (
+                out["can_decide"] and me.pk in decision.eligible and checkin is not None
+            )
+    return out

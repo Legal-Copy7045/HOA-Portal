@@ -201,13 +201,14 @@ def _pay_online(lot: Lot):
     url = statement_pay_url(lot)
     if not url:
         return None
+    from payments.services import ONLINE_METHODS
+
     return pdf.QrBlock(
         matrix(url),
         caption=(
-            "**Pay online**",
-            "Scan to pay online. You'll sign in first.",
-            pdf.plain(url),
-            fee_summary(),
+            "**Pay online: the quickest way to pay**",
+            f"Scan the code, or sign in at {pdf.portal_address()} and open My account.",
+            f"Pay {ONLINE_METHODS}. {fee_summary()}",
             "Card payments usually clear within a day, bank transfers within a few business days.",
         ),
     )
@@ -220,13 +221,14 @@ def _checks_accepted() -> bool:
 
 
 def _no_check_how_to_pay(profile) -> str:
-    """How to pay when checks are not accepted and no QR code is printed."""
-    from payments.services import online_payments_enabled
+    """How to pay when no QR code is printed: online when it is usable,
+    else whom to contact (no check while checks are not accepted)."""
+    from payments.services import ONLINE_METHODS, online_payments_enabled
 
     if online_payments_enabled():
         return (
             f"**Pay online:** sign in to the owner portal at {pdf.portal_address()} and open "
-            "My account."
+            f"My account. Pay {ONLINE_METHODS}."
         )
     contact = (profile.letter_contact or "").strip()
     return (
@@ -461,26 +463,34 @@ def statement_paragraphs(
                 )
             )
 
-    # 4. How to pay.
+    # 4. How to pay (owner 2026-12-04, "push people towards online
+    # payments"): online first (the QR code), then autopay; a check only as a
+    # short last line, and only while checks are accepted.
+    from payments.services import AUTOPAY_LINE, autopay_on, online_payments_enabled
+
     remit = [line.strip() for line in (profile.remit_to or "").splitlines() if line.strip()] or [
         profile.legal_name
     ]
     paras.append(("subheading", "How to pay"))
     qr = _pay_online(lot)
+    online = qr is not None or online_payments_enabled()
     if qr is not None:
         paras.append(("qr", qr))
+    elif online:
+        paras.append(("note", _no_check_how_to_pay(profile)))
+    if online and autopay_on():
+        paras.append(("note", f"**Autopay:** {AUTOPAY_LINE}"))
     checks = _checks_accepted()
     if checks:
         paras.append(
             (
                 "note",
-                f"**By check:** payable to **{pdf.plain(profile.legal_name)}**, mailed to "
-                f"{pdf.plain(', '.join(remit))}. Write your account number "
-                f"**{pdf.plain(account_number)}** on the check and send the slip below with "
-                "it. Allow 10 to 15 business days for processing.",
+                f"Paying by check? Make it payable to **{pdf.plain(profile.legal_name)}**, "
+                f"write account **{pdf.plain(account_number)}** on it and mail it with the slip "
+                f"below to {pdf.plain(', '.join(remit))}. Allow 10 to 15 business days.",
             )
         )
-    elif qr is None:
+    elif not online:
         paras.append(("note", _no_check_how_to_pay(profile)))
     from ledger import go_live
 
@@ -554,24 +564,17 @@ def statement_paragraphs(
     if not entries:
         activity.append(("row", f"{'':<13}No activity in this period."))
 
-    # 6. The tear-off slip, at the foot of the last page.
-    if amount and past_due_since:
-        due_text = "Past due"
-    elif amount:
-        due_text = _short(pay_by)
-    else:
-        due_text = "Nothing due"
-    # The tear-off slip is for mailing a check: none while checks are not
-    # accepted (owner, 2026-12-01).
+    # 6. The tear-off slip, at the foot of the last page: for mailing a
+    # check, so none while checks are not accepted (owner, 2026-12-01), and
+    # small, titled "Paying by check?" (owner 2026-12-04).
+    due_label = "Past due:" if amount and past_due_since else "Amount due:"
     slip = [
         ("bottom", ""),
         ("cut", ""),
-        ("note", "Please detach and return this part with your payment."),
-        ("rowhead", _SLIP.format("REMITTANCE SLIP", "Account number:", account_number[:16])),
-        ("row", _SLIP.format(profile.legal_name[:48], "Amount due:", format_cents(amount))),
-        ("row", _SLIP.format(names[:48], "Pay by:", due_text)),
+        ("rowhead", _SLIP.format("Paying by check?", "Account number:", account_number[:16])),
+        ("row", _SLIP.format(names[:48], due_label, format_cents(amount))),
         ("row", _SLIP.format(street[:48], "Amount enclosed:", "$__________")),
-        ("row", f"Mail to: {', '.join(remit)}"),
+        ("row", f"Send this slip with your check to: {', '.join(remit)}"[:84]),
     ]
     if not checks:
         slip = []
@@ -859,8 +862,8 @@ def period_statement_paragraphs(
         paras.append(
             (
                 "normal",
-                f"Checks payable to {pdf.plain(ask['payable_to'])}, mailed to "
-                + pdf.plain(", ".join(line.strip() for line in ask["remit_lines"])),
+                f"Paying by check? Make it payable to {pdf.plain(ask['payable_to'])} and mail "
+                "it to " + pdf.plain(", ".join(line.strip() for line in ask["remit_lines"])) + ".",
             )
         )
     return paras

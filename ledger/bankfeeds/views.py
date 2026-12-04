@@ -24,7 +24,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from core import policy
+from core import background, policy
 from ledger.bankfeeds import connections, feed, imports, jobs, matching, services
 from ledger.bankfeeds.base import BankFeedError
 from ledger.bankfeeds.models import ImportKind, ImportStatus, SimpleFINAccount, StatementImport
@@ -398,7 +398,14 @@ def bank_import_review(request, pk):
         "evidence": imports.evidence(imp),
         "scan_waiting": imports.waiting_for_scan(imp),
     }
-    if context["scan_waiting"]:
+    run = imports.read_run(imp)
+    if run is not None and imp.status != ImportStatus.COMMITTED:
+        # A PDF read by Gemini on the worker (owner 2026-12-04): its panel.
+        context["read_run"] = background.shown(run)
+        context["read_busy"] = not run.finished
+    if run is not None and imp.status == ImportStatus.MAPPING:
+        pass  # the panel shows the read; a PDF has no columns to choose
+    elif context["scan_waiting"]:
         pass  # nothing is read before the scan is clean (EXP-002)
     elif imp.status == ImportStatus.MAPPING:
         try:

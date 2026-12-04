@@ -36,6 +36,8 @@ WORDS = {
     "autopay": "Automatic payments",
     "bank_feed_sync": "The bank feed",
     "send_statement_emails": "Monthly statement emails",
+    "background_run": "Work started from a page (notices, statements, a package)",
+    "background_resume": "Picking up page work a worker restart left behind",
     "monthly_assessments": "Posting the monthly assessment",
     "monthly_assessments_check": "The check that the monthly assessment was posted",
     "late_fees": "Late fees",

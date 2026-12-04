@@ -572,6 +572,23 @@ def items_for(user) -> list[Item]:
                         "info",
                     )
                 )
+            if can(user, "arc.paper_confirm"):
+                # 0.71.0: a paper form emailed to the Inbox waits for a check.
+                from arc.paper import waiting_requests
+
+                waiting = waiting_requests()
+                for r in arc.filter(pk__in=waiting) if waiting else []:
+                    if is_recused(user, r):
+                        continue
+                    out.append(
+                        Item(
+                            "Architectural review",
+                            f"Paper form received: request #{r.pk} · {r.title}",
+                            "Check what the scanned form shows before it counts",
+                            reverse("arc_detail", args=[r.pk]) + "#paper-forms",
+                            "info",
+                        )
+                    )
             batch = list(
                 arc.filter(Q(state="submitted") | (referred_q if board_votes else Q(pk__in=[])))
             )
@@ -744,6 +761,35 @@ def items_for(user) -> list[Item]:
                     "info",
                     item.offline_until,
                     decision=("agenda_reply", item.pk) if why == "reply" else (),
+                )
+            )
+        # The guided meeting (D-LIVE): votes the chair recorded for me by
+        # phone wait for my Confirm or dispute; a dispute waits for another
+        # board member and blocks those minutes' approval.
+        from governance import live_meeting
+
+        mine = live_meeting.phone_votes_to_answer(user)
+        if mine:
+            out.append(
+                Item(
+                    "Board agenda",
+                    "Confirm the votes the chair recorded for you",
+                    f"{len(mine)} vote{'s' if len(mine) != 1 else ''} said by phone at a "
+                    "meeting: confirm, or say it's not what you said",
+                    reverse("phone_votes"),
+                    "warning",
+                )
+            )
+        for answer in live_meeting.disputes_waiting(user):
+            out.append(
+                Item(
+                    "Board agenda",
+                    "A vote recorded by phone is disputed",
+                    "Settle it (correct the minutes, or a new vote) before the minutes of "
+                    + short_date(timezone.localtime(answer.meeting.starts_at).date())
+                    + " are approved",
+                    reverse("phone_votes") + f"#dispute-{answer.pk}",
+                    "danger",
                 )
             )
     if can(user, "collections.manage"):

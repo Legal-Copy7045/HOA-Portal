@@ -1,0 +1,13 @@
+# Send owner-addressed PDFs by email or mail (owner 2026-12-04, 0.71.0). `match` runs over "<stage>:<check>".
+- feature: "Send by email and Send by mail next to the download of owner-addressed PDFs (violation notice, collection letter reprints, ARC decision letter, resale certificate, board-side payment plan agreement, ARC neighbor sign-off form): the addressed people's chosen way is shown ('<name>'s chosen way is email') but both work; email attaches the PDF to those with a login; mail asks First-Class, Certified + First-Class or Certified with return receipt + First-Class and goes one letter per postal address, the document itself as the letter with that letter's address at the window, through the chosen print-and-mail service when ready, else into Paper mail; the page's own permission, scoped querysets (another home's owner 404), never one's own matter or a recused reviewer; POST only; append-only mailing; audited with ids and counts"
+  since: "0.71.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_document_send\\.py::test_(?!invitation)"]
+- feature: "Printed invitation letters sent by mail from Roll-out (Send letters by mail): First-Class, one letter per owner, through the print-and-mail service when ready, else waiting in Paper mail; the one-time code is made only when the letter is printed or handed to the service (a preview shows a sample code; printing again replaces it); never emailed from here; board with Paper mail access only"
+  since: "0.71.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_document_send\\.py::test_invitation", "^unit:comms/tests/test_document_send\\.py::test_an_invitation"]
+- feature: "One home's statement by mail asks the mail class (First-Class, Certified + First-Class, Certified with return receipt + First-Class); certified wording and the receipt are kept with the mailing and used by the print-and-mail service and Paper mail's send page"
+  since: "0.71.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_statement_send\\.py::test_statement_mail_class"]

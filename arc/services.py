@@ -5,6 +5,7 @@ import datetime
 from django.db import models, transaction
 from django.utils import timezone
 
+from arc import choices
 from arc.models import (
     DECIDED,
     OPEN_STATES,
@@ -774,10 +775,10 @@ OWNER_EDIT_STATES = {ArcState.DRAFT, ArcState.CHANGES_REQUESTED}
 EDITABLE_FIELDS = (
     "title",
     "description",
-    "project_type",
+    "project_types",
     "planned_start",
     "planned_completion",
-    "location",
+    "locations",
     "location_detail",
     "materials",
 )
@@ -787,10 +788,10 @@ def _clean_request_fields(
     *,
     title: str,
     description: str,
-    project_type: str = "",
+    project_types=(),
     planned_start=None,
     planned_completion=None,
-    location: str = "",
+    locations=(),
     location_detail: str = "",
     materials: str = "",
 ) -> dict:
@@ -798,24 +799,32 @@ def _clean_request_fields(
     is created and when a draft is edited."""
     if not (title or "").strip() or not (description or "").strip():
         raise ArcError("Describe the project.")
-    project_type = (project_type or "").strip()
+    if isinstance(project_types, str):
+        project_types = [project_types]
+    if isinstance(locations, str):
+        locations = [locations]
+    project_types = list(
+        dict.fromkeys(str(n).strip() for n in (project_types or ()) if str(n).strip())
+    )
     types = active_project_types()
     # The owner form requires a choice; here an unknown name is refused.
-    if project_type and project_type not in {t.name for t in types} | {"Other"}:
+    if any(n not in {t.name for t in types} | {"Other"} for n in project_types):
         raise ArcError("Choose the kind of project.")
+    if any(c not in choices.LOCATION_CODES for c in locations or ()):
+        raise ArcError("Choose where on the property.")
     if planned_start and planned_completion and planned_completion < planned_start:
         raise ArcError("Completion cannot be before the start.")
-    location = location if location in ("front", "side", "rear", "other") else ""
+    locations = [c for c in choices.LOCATION_CODES if c in (locations or ())]
     return {
         "title": title.strip()[:200],
         "description": description.strip(),
-        "project_type": project_type[:60],
+        "project_types": [n[:60] for n in project_types],
         "planned_start": planned_start,
         "planned_completion": planned_completion,
-        "location": location,
+        "locations": locations,
         # Only kept when the owner chose "Other".
         "location_detail": " ".join((location_detail or "").split())[:200]
-        if location == "other"
+        if "other" in locations
         else "",
         "materials": (materials or "").strip()[:5000],
     }
@@ -826,10 +835,10 @@ def create_request(
     lot: Lot,
     title: str,
     description: str,
-    project_type: str = "",
+    project_types=(),
     planned_start=None,
     planned_completion=None,
-    location: str = "",
+    locations=(),
     location_detail: str = "",
     materials: str = "",
     actor,
@@ -841,10 +850,10 @@ def create_request(
     fields = _clean_request_fields(
         title=title,
         description=description,
-        project_type=project_type,
+        project_types=project_types,
         planned_start=planned_start,
         planned_completion=planned_completion,
-        location=location,
+        locations=locations,
         location_detail=location_detail,
         materials=materials,
     )
@@ -890,8 +899,15 @@ def create_request_for_owner(
         raise ArcError("That person is not an owner of this home.")
     if roles_for(actor).person_id == person.pk or conflicts.shares_a_home(actor, person):
         conflicts.audit_refusal(actor, person, area="Inbox", action="new_item")
-        raise ArcError("This is your own household's: another board member makes it.")
-    fields = _clean_request_fields(title=title, description=description, project_type=project_type)
+        raise ArcError(
+            "This email is about your own home, so you can't make it into an item. "
+            "Another board member will need to do it."
+        )
+    fields = _clean_request_fields(
+        title=title,
+        description=description,
+        project_types=[project_type] if project_type else [],
+    )
     with transaction.atomic():
         req = ArcRequest.objects.create(
             lot=lot,
@@ -908,6 +924,40 @@ def create_request_for_owner(
         prepare_signoffs(req, actor=actor)
         _add_neighbors_as_affected(req)
     return req
+
+
+def paper_form_from_inbox(email):
+    """The Inbox reader's call for a held email (0.71.0): a paper ARC form
+    matched by its printed reference waits on its request for a reviewer's
+    check (``arc.paper``); anything else stays in the Inbox."""
+    from arc import paper
+
+    return paper.from_inbox(email)
+
+
+def paper_application_for_email(email) -> dict | None:
+    """When an Inbox email is a blank paper ARC application matched by its
+    reference (0.71.0): the reference, the home and the person it was printed
+    for, to prefill "Make it a new item". Nothing is filed until staff save
+    it, confirming the owner."""
+    from arc import paper
+
+    scan = paper.application_for_email(email)
+    if scan is None:
+        return None
+    ref = scan.reference
+    with system_access("paper application prefill"):
+        lot = scan.lot
+        person = ref.person
+        if person is not None and lot.pk not in roles_for_person(person).owned_lot_ids:
+            person = None  # sold since it was printed: staff choose
+    return {
+        "reference": ref.text,
+        "lot_id": lot.pk,
+        "lot_label": lot.label,
+        "person_id": person.pk if person is not None else None,
+        "person_name": person.display_name if person is not None else "",
+    }
 
 
 def roles_for_person(person: Person):
@@ -950,6 +1000,9 @@ def edit_request(req: ArcRequest, *, actor, request=None, **changes) -> ArcReque
         if not owns_lot(actor, req):
             raise ArcError("Only an owner of this home can edit the request.")
         current = {f: getattr(req, f) for f in EDITABLE_FIELDS}
+        # A request from before 0.71.0 holds one value in the old columns.
+        current["project_types"] = req.type_names
+        current["locations"] = req.location_codes
         fields = _clean_request_fields(**{**current, **changes})
         changed = [f for f in EDITABLE_FIELDS if fields[f] != current[f]]
         if not changed:

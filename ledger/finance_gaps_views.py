@@ -11,11 +11,12 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.rules import rule, rule_with_citation
-from core import conflicts, policy
+from core import background, conflicts, policy
 from core.money import MoneyField, format_cents
 from core.scoping import system_access
 from core.workflow import WorkflowError
@@ -177,6 +178,7 @@ def special_assessment_detail(request, pk):
     _sa_view(request)
     sa = get_object_or_404(SpecialAssessment, pk=pk)
     info = special_assessments.summary(sa)
+    run = special_assessments.notice_run(sa)
     posted = [r["installment"].number for r in info["installments"] if r["status"] == "posted"]
     return render(
         request,
@@ -189,6 +191,10 @@ def special_assessment_detail(request, pk):
             "can_post": policy.can(request.user, "ledger.manage"),
             "can_late_fee": sa.late_fees and policy.can(request.user, "late_fee.post"),
             "first_cancellable": (max(posted) + 1) if posted else 1,
+            "notice_run": background.shown(run),
+            # A run that stopped part way is pressed again to finish it.
+            "can_send_notice": policy.can(request.user, "special_assessment.levy")
+            and (run.state == "failed" if run else not info.get("notice")),
         },
     )
 
@@ -200,13 +206,12 @@ def special_assessment_action(request, pk, action):
     sa = get_object_or_404(SpecialAssessment, pk=pk)
     try:
         if action == "notice":
-            result = special_assessments.send_notice(sa, actor=request.user, request=request)
-            messages.success(request, f"Notice emailed to {result['emailed']} address(es).")
-            if result["paper"]:
-                messages.warning(
-                    request,
-                    f"{result['paper']} owner(s) need a paper copy: prepare it on Paper mail.",
-                )
+            # Emailed on the worker (owner 2026-12-04); the page shows progress.
+            page = reverse("special_assessment_detail", args=[sa.pk])
+            _, created = special_assessments.queue_notice(sa, actor=request.user, page=page)
+            if created:
+                messages.success(request, "The notice is being sent: progress is shown below.")
+            return redirect(f"{page}#notice-run")
         elif action == "cancel":
             special_assessments.cancel_future(
                 sa,

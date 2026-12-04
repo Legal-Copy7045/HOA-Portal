@@ -13,7 +13,7 @@
   {% if ops_waiting %}<div class="alert info" role="status">{% icon "clock" %}<span>Server tasks waiting for a decision: {% for t in ops_waiting %}<a href="{% url 'host_task_detail' t.pk %}">{{ t.get_kind_display }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</span></div>{% endif %}
   {# WD-BOARD-027 (0.68.0): the failing checks lead, each with where it is explained; the sections below fold (open when they hold a problem). #}
   <section class="card do-first{% if do_first %} tone-danger{% endif %}" id="do-first" data-testid="do-first">{% if do_first %}<h2>Do these first <span class="badge-count">{{ do_first|length }}</span></h2>
-    <ul class="list health-list">{% for d in do_first %}<li><div class="todo-icon tone-danger">{% icon "alert" %}</div><div class="grow"><a class="title" href="#{{ d.anchor }}">{{ d.label }}</a><div class="small muted">{{ d.detail }}</div></div></li>{% endfor %}</ul>
+    <ul class="list health-list">{% for d in do_first %}<li><div class="todo-icon tone-danger">{% icon "alert" %}</div><div class="grow"><a class="title" href="{{ d.href }}">{{ d.label }}</a><div class="small muted">{{ d.detail }}</div></div></li>{% endfor %}</ul>
     {% else %}<p class="status-allgood">{% icon "check" %} <strong>Every health check passes.</strong></p>{% endif %}</section>
   <section class="card" id="security" data-testid="status-security"><h2>Security level and setup mode</h2>
     <dl class="kv"><dt>Security level</dt><dd>{{ security.label }}{% if security.pending %} · <span class="status tone-warning">{{ security.pending.summary }}: waiting</span>{% endif %}</dd>

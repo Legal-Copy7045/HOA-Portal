@@ -1,0 +1,14 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{{ m.title }}</title>
+  <link rel="stylesheet" href="{% static 'css/present.css' %}">
+</head>
+<body class="present">
+  <main class="present-frame" data-live-url="{% url 'meeting_present' m.pk %}?part=1" data-live-every="3" data-testid="present-region">{% include "governance/live/_present.html" %}</main>
+  <script src="{% static 'js/live-poll.js' %}"></script>
+</body>
+</html>

@@ -107,6 +107,99 @@ def fee_summary() -> str:
     return f"Bank transfer or debit card: no fee. Credit card: {percent_text(bp)} surcharge."
 
 
+# --- How to pay, in one place (owner 2026-12-04) ----------------------------------------
+# "I want to push people towards online payments": every statement, slip,
+# letter, email and page leads with paying online (the portal and the QR
+# code), then autopay; a check is a short last line, and only while checks
+# are accepted (rule payments.accept_checks). Plain sentences, no markup:
+# callers add their own (PDF bold, HTML).
+
+ONLINE_METHODS = "from your bank account or with a debit or credit card"
+AUTOPAY_LINE = "Set up autopay on My account and your charges are paid automatically when due."
+
+
+def pay_online_line(portal: str) -> str:
+    """The first way to pay: online, through the owner portal."""
+    return (
+        f"Pay online: sign in at {portal} and open My account. You can pay "
+        f"{ONLINE_METHODS}. {fee_summary()}"
+    )
+
+
+def check_line(*, payable_to: str, remit: str, account_number: str = "", slip: bool = False) -> str:
+    """The short last line for a check (only while checks are accepted)."""
+    number = f" Write account {account_number} on it." if account_number else ""
+    with_slip = " with the slip below" if slip else ""
+    return (
+        f"Paying by check? Make it payable to {payable_to} and mail it{with_slip} to "
+        f"{remit}.{number}"
+    )
+
+
+def how_to_pay_lines(
+    *,
+    portal: str,
+    payable_to: str = "",
+    remit_lines=(),
+    account_number: str = "",
+    contact: str = "",
+    request=None,
+) -> list[str]:
+    """How to pay, online first: the portal, then autopay, then a check only
+    while checks are accepted and a mailing address is set; with neither,
+    whom to contact. For emails and plain-text letters."""
+    online = online_payments_enabled(request)
+    lines = []
+    if online:
+        lines.append(pay_online_line(portal))
+        if autopay_on(request):
+            lines.append(AUTOPAY_LINE)
+    remit = ", ".join(line.strip() for line in remit_lines if line.strip())
+    if checks_accepted(request) and remit and payable_to:
+        lines.append(check_line(payable_to=payable_to, remit=remit, account_number=account_number))
+    if not lines:
+        lines.append(
+            f"Please contact {contact} to arrange payment."
+            if contact
+            else "Please contact the board to arrange payment."
+        )
+    return lines
+
+
+def email_pay_lines(
+    *,
+    pay_link: str,
+    check_where: str = "Your statement says who to make it out to and where to send it.",
+    online: bool | None = None,
+    request=None,
+) -> list[str]:
+    """How to pay in a plain-text email, online first (owner 2026-12-04): the
+    link on its own line (the HTML part makes it a button), the ways to pay,
+    autopay; then "Paying by check?" only while checks are accepted. Empty
+    when neither applies (the email then says nothing about paying)."""
+    if online is None:
+        online = online_payments_enabled(request)
+    lines: list[str] = []
+    if online:
+        lines += [
+            "Pay online, the quickest way (sign in first):",
+            pay_link,
+            f"You can pay {ONLINE_METHODS}.",
+        ]
+        if autopay_on(request):
+            lines.append(AUTOPAY_LINE)
+    if checks_accepted(request):
+        lines.append(f"Paying by check? {check_where}")
+    return lines
+
+
+def autopay_on(request=None) -> bool:
+    """Owners can set up autopay (the feature on and online payments usable)."""
+    from payments.autopay import autopay_enabled
+
+    return autopay_enabled(request)
+
+
 def statement_pay_url(lot) -> str:
     """The address behind a printed statement's "Pay online" QR code (D43),
     or "" when online payments are not usable or the site address is unknown.

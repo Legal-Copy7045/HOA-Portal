@@ -384,7 +384,9 @@ MEMBER_READS = {
             MEMBER_READS
             | {"arc.view_all", "arc.intake", "arc.decide"}
             # 0.70.0: the ARC topic's tab of the Inbox only (scoped querysets).
-            | {"inbox.view", "inbox.act"},
+            | {"inbox.view", "inbox.act"}
+            # 0.71.0: confirming what an emailed paper form shows.
+            | {"arc.paper_confirm"},
         ),
         (
             "sysadmin",

@@ -407,3 +407,42 @@ def test_never_on_ones_own_home(w, client):
     assert 'data-testid="send-statement"' not in ledger_page
     with system_access("t"):
         assert not StatementSend.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "mail_class,certified,receipt",
+    [("first_class", False, None), ("certified", True, False), ("certified_receipt", True, True)],
+)
+def test_statement_mail_class_is_kept_with_the_letters(w, mail_class, certified, receipt):
+    """0.71.0 (owner 2026-12-04): Send by mail asks the class."""
+    result = statement_send.send(
+        w["lot"], channel="mail", period="current", mail_class=mail_class, actor=w["board"]
+    )
+    with system_access("t"):
+        mailing = Mailing.objects.get(pk=result["mailing_id"])
+    assert papermail.certified(mailing) is certified
+    assert (mailing.shared_values or {}).get(papermail.RECEIPT) is receipt
+    event = AuditEvent.objects.filter(action="ledger.statement_sent").latest("pk")
+    assert event.metadata["mail_class"] == mail_class
+
+
+def test_statement_mail_class_unknown_is_refused(w):
+    with pytest.raises(statement_send.StatementSendError):
+        statement_send.send(
+            w["lot"], channel="mail", period="current", mail_class="pigeon", actor=w["board"]
+        )
+
+
+def test_statement_mail_class_on_the_confirm_page(w, client):
+    client.force_login(w["board"])
+    page = client.get(
+        reverse("lot_statement_send", args=[w["lot"].pk]) + "?channel=mail"
+    ).content.decode()
+    assert "Certified with return receipt + First-Class" in page
+    client.post(
+        reverse("lot_statement_send", args=[w["lot"].pk]),
+        {"channel": "mail", "period": "current", "mail_class": "certified"},
+    )
+    with system_access("t"):
+        mailing = Mailing.objects.latest("pk")
+    assert papermail.certified(mailing)

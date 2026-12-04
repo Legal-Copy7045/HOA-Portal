@@ -105,11 +105,11 @@ def test_edit_page_owner_only(client, w):
     response = client.post(
         url,
         {
-            "project_type": "Fence",
+            "project_types": ["Fence"],
             "title": "Rear fence, 5 ft",
             "description": "5 ft",
             "planned_start": "2027-04-01",
-            "location": "rear",
+            "locations": ["rear"],
             "location_detail": "behind the shed",
         },
     )
@@ -123,7 +123,7 @@ def test_edit_page_invalid_keeps_input(client, w):
     client.force_login(w["owner"])
     response = client.post(
         reverse("arc_edit", args=[w["req"].pk]),
-        {"project_type": "Fence", "title": "Typed title 991", "description": ""},
+        {"project_types": ["Fence"], "title": "Typed title 991", "description": ""},
     )
     assert response.status_code == 200
     assert b"Typed title 991" in response.content
@@ -148,9 +148,9 @@ def test_owner_list_has_the_form_first_and_no_filters(client, w):
     assert page.index('id="new-request"') < page.index("<table")
     assert "Filter the list" not in page
     # Kind of project first, with its guidance; US spelling.
-    assert page.index('name="project_type"') < page.index('name="title"')
+    assert page.index('name="project_types"') < page.index('name="title"')
     assert "Plot plan, height, material and color." in page
-    assert "Where on your property" in page and 'data-show-if="location=other"' in page
+    assert "Where on your property" in page and 'data-show-if="locations=other"' in page
     assert "colour" not in page and "aluminium" not in page
     client.force_login(w["reviewer"])
     assert "Filter the list" in client.get(reverse("arc_list")).content.decode()
@@ -173,7 +173,7 @@ def test_other_location_detail_only_kept_for_other(w):
         lot=w["lot"],
         title="Shed",
         description="8x10",
-        location="rear",
+        locations=["rear"],
         location_detail="by the trees",
         actor=w["owner"],
     )
@@ -182,7 +182,7 @@ def test_other_location_detail_only_kept_for_other(w):
         lot=w["lot"],
         title="Arbor",
         description="Cedar",
-        location="other",
+        locations=["other"],
         location_detail="by the trees",
         actor=w["owner"],
     )
@@ -380,7 +380,8 @@ def test_save_and_continue_lands_on_the_checklist(client, w):
         reverse("arc_list") + "?mine=1",
         {
             "lot": w["lot"].pk,
-            "project_type": "Fence",
+            "project_types": ["Fence"],
+            "locations": ["side"],
             "title": "Side gate",
             "description": "Wood",
             "planned_start": timezone.localdate().isoformat(),

@@ -10,16 +10,32 @@ Start here when picking up the project in a new conversation: what is queued, th
 - Opus only for one diff-scoped security review per release (record it in `regression/RUNS.md`, CI-014) and the merge decision. Squash-merge when `ci-result` is green; the tag follows.
 - Times for the owner in Eastern Time, plain US English.
 
+### Fewer failed runs (owner 2026-12-04)
+
+- Manual IDs: each builder's brief gives it its own block of `MAN-` numbers; builders never pick their own.
+- Old tests: builders also run every existing test that mentions a page, template, wording or list they changed (grep the strings), not only their new tests. The integrator runs the whole suite once (`-n 4`) before the PR.
+- Outside input (mail, uploads, imports, webhooks): briefs carry a checklist: length and size limits on every field, one bad item never stops the rest (catch per item, still move on), nobody acts in another person's name alone, sender-controlled dates never drive retention. An Opus review runs on each risky branch as soon as it is built, not only after integration.
+- Shared files (CHANGELOG, `regression/manual.yaml`, `regression/ids/`, docs lists): builders list their lines in the hand-back; only the integrator edits them.
+- Put the whole scope in a builder's first brief; a follow-up that widens it may be refused.
+
 ## Release queue (as of 2026-12-04)
 
 | Version | Content | Branches |
 |---|---|---|
-| 0.70.0 | Shared inbox; Stripe differences "Explain and close"; this file | claude/inbox-receiving, claude/inbox-threads, claude/inbox-ui, claude/b070-stripe-close, claude/b070-roadmap |
-| 0.71.0 | Send PDFs by email or mail, invitation letters by mail (part A); guided meeting (part C); ARC paper sign-off via inbox (part D) | claude/b071-send, later b071-meeting, b071-arcform |
-| 0.72.0 | Social committee | claude/b072-social (starts when 0.70.0 merges) |
+| 0.70.0 | Released 2026-12-04 (v0.70.0) | |
+| 0.71.0 | Send PDFs with progress (A2, replaces A); guided meeting (C); ARC paper forms via the inbox (D); ARC multi-select, upload progress, printed form with attachments (E); no page waits on a slow job (F); letter enclosures and pay-online-first (G) | claude/b071-send-progress, b071-meeting, b071-arcform, b071-arc-multi, b071-background, b071-letters, b071-dofirst-link, b071-inbox-title, b071-board-strip-link, b071-own-home-words, b071-phone-overflow (tests not yet run), b071-inbox-first, b071-inbox-junk, b071-inbox-auth, b071-inbox-testmail |
+| 0.72.0 | Social committee | claude/b072-social |
+| in flight (2026-12-04) | Built and waiting for the 0.71.0 integrator: A2 session_017GZi7rT7jyBMMMMc1MqLL1, C session_017GZi7tJEF8x2Gc9o6AnNcE (needs Opus vote review), E session_017GZi7ubUs15yg9zQB4bz7x (its MAN-305/306 clash: integrator renumbers from MAN-315..329), F session_017GZi7tzPE3wYhvvLM79WCq, G session_017GZi7u6dmxjLncZqZ8PhCb. Building: D session_017GZi7teepgJJwWstXA9kdG (MAN-330..339), 0.72.0 session_017GZi7uXrpcyDJwkcZYxJW1 (MAN-340..359); early Opus review of C and A2 session_017GZi7r2a72hHcJR5XW97ty (MAN-360..364); H inbox first setup session_017GZi7qZpHmQaL2V8TJTVCK (MAN-365..369); I delete and block filed marketing mail (MAN-370..374); J inbox sender check for Google/Microsoft 365 (MAN-375..379); K D163 exception for the inbox test (part H declined it: approval relayed) (MAN-380..384); save-address (D-INBOX-ADDRESS) built on b071-inbox-junk after the owner confirmed in part I; part L session_017GZi7sneG8o3YKZtzeRLSL unused. All builders done 08:35Z; inbox security review session_017GZi7sTmDJpffv5WAjWSdG done 09:14Z (medium + low fixed; for the owner: refuse saving an address known for the actor's own household onto another owner; save-address emails nobody when the person has no address). 0.71.0 integrator running on claude/integ-071. Coordinator: session_017GZi7sFS46mkN4qAXzcg9x, check-in 2:49 AM ET starts the 0.71.0 integrator | |
 | later | Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe | |
 
 ## Owner decisions not yet built
+
+### Owner 2026-12-04: association inbox first connection (0.71.0 part H)
+- Approved trade-off after explanation: the first connection of the Association inbox needs no board approval and no 24 h notice: one sysadmin, fresh passkey/authenticator check, live once the connection test passes, board emailed at once (like Stripe's first keys, D135). Every later change of the inbox login or reply address keeps the email-key rule (D111). Risk accepted: whoever connects the mailbox decides where owners' replies go.
+- Same part H: the Reply address field refuses a "+" (the portal adds +code itself).
+- Owner 2026-12-04 (narrow exception to D163, approved): on a test system the inbox connection test's own emails (fixed text, current test token, sent only by the connection test, one recipient: the reply address +code or an active topic address at the configured domain) go out unredirected so the test can pass; every other email stays testers-only.
+- Owner 2026-12-04 (second narrow D163 exception, approved; part K): on a test system the portal's own reply address (board+code@ at the configured domain) is kept as Reply-To; Cc, Bcc and any other Reply-To are still removed. Owner's mailbox provider: Hostinger (part J covers its sender-check format).
+- Owner 2026-12-04 (approved trade-off; part I): saving an emailed address as a person's needs no second board member: one board member or the manager with a fresh check, never their own household; the person is emailed at their existing address; the board is told; replies from it show "Address added by <name>" for 30 days.
 
 ### Owner 2026-12-04: send PDFs + ARC paper sign-off (0.71.0; the ARC part after the inbox)
 - Send by email / Send by mail on owner-addressed PDFs (statement, violation notice, collection reprint, ARC decision letter, resale certificate, payment-plan agreement, invitation letters, ARC sign-off form). Show the person's chosen way ("X's chosen way is email") but allow both. Mail asks: First-Class / Certified + First-Class / Certified with return receipt + First-Class; via chosen service, else Paper mail. Download stays (PDF icon button where tight).

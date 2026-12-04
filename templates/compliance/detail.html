@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% load portal %}
+{% load portal send_document %}
 {% block title %}{{ obj.get_category_display }} · Notice #{{ obj.pk }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs">{% if owner_view %}<a href="{% url 'violations' %}?mine=1">Violation notices</a> / {{ obj.get_category_display }}{% else %}<a href="{% url 'violations' %}">Violations</a> / Notice #{{ obj.pk }}{% endif %}</div>
   <div class="page-head">
     <div><h1>{{ obj.get_category_display }}</h1>
       <div class="meta">{% status obj.state obj.get_state_display %}<span>{% icon "home" %}{{ obj.lot.label }}</span>{% if not owner_view %}<span class="lot-ref">{{ obj.lot.lot_ref }}</span>{% endif %}<span>Observed {{ obj.observed_on|date:"M j, Y" }}</span>{% if obj.cure_by %}<strong>{% icon "clock" %}{% if owner_view %}Please fix by{% else %}Fix by{% endif %} {{ obj.cure_by|date:"M j, Y" }}</strong>{% endif %}</div></div>
-    {% if obj.noticed_at %}<div class="actions"><a class="btn secondary" href="{% url 'violation_letter' obj.pk %}">{% icon "download" %} Notice letter</a></div>{% endif %}
+    {% if obj.noticed_at %}<div class="actions"><a class="btn secondary" href="{% url 'violation_letter' obj.pk %}">{% icon "download" %} Notice letter</a></div>{% if not owner_view %}{% send_document "violation_notice" obj.pk %}{% endif %}{% endif %}
   </div>
   {% workflow_stages obj %}
   <div class="split">

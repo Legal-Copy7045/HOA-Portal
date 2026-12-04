@@ -41,15 +41,15 @@ def seed(c) -> None:
                 arc.decide(req, actor=user, at_meeting=at, **kw)
         raise DemoError(f"{req.title}: not decided")
 
-    def new(key, lot, title, project_type="Other"):
+    def new(key, lot, title, project_type="Other", locations=("rear",)):
         return arc.create_request(
             lot=c.lots[lot],
             title=title,
             description=f"{title}: details and drawings to follow.",
-            project_type=project_type,
+            project_types=[project_type] if isinstance(project_type, str) else project_type,
             planned_start=c.days(30),
             planned_completion=c.days(60),
-            location="rear",
+            locations=list(locations),
             materials="As described (demo)",
             actor=c.u(key),
         )

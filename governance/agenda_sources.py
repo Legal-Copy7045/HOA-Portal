@@ -132,10 +132,21 @@ def _adopt_budget(budget, resolution, actor, request, fingerprint="") -> str:
         resolution=resolution,
     )
     budget.refresh_from_db()
-    sent = ledger.send_budget_notice(budget, stage="adopted", actor=actor, request=request)
+    # The owners' emails go out on the worker (owner 2026-12-04); the budget
+    # page shows the progress and how many need a paper copy.
+    from django.urls import reverse
+
+    from core import background
+
+    ledger.queue_budget_notice(
+        budget,
+        stage="adopted",
+        actor=actor,
+        press=background.form_token(),
+        page=reverse("budget_detail", args=[budget.pk]),
+    )
     number = f", Resolution {resolution.number}" if resolution else ""
-    paper = f"; {len(sent['paper'])} need a paper copy (budget page)" if sent["paper"] else ""
-    return f"Adopted{number}; owners told ({sent['emailed']} emailed{paper})"
+    return f"Adopted{number}; the owners' notice is being sent (progress on the budget page)"
 
 
 def _budget_blocked(budget) -> str:

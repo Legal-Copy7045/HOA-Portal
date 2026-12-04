@@ -17,7 +17,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.rules import REGISTRY, rule_with_citation
-from core import features, policy
+from core import background, features, policy
 from core.money import parse_cents
 from ledger.books import close as bclose
 from ledger.books import coding, funds, package, periods, statements
@@ -601,6 +601,10 @@ def financial_statements(request):
             "months": list(reversed(periods.months_between(first, today)))[:24] if first else [],
             "packages": YearEndPackage.objects.filter(fiscal_year=period["fiscal_year"])[:10],
             "can_package": policy.can(request.user, "books.package"),
+            "package_run": background.shown(package.build_run(period["fiscal_year"]))
+            if policy.can(request.user, "books.package")
+            else None,
+            "run_key": background.form_token(),
             "key_configured": package.key_is_configured(),
             "basis": shown,
             "official_basis": official,
@@ -786,14 +790,20 @@ def year_end_package(request):
     """POST builds a package for ?year (board, auditor); GET ?id streams one."""
     policy.require(request.user, "books.package")
     if request.method == "POST":
+        # Built on the worker (owner 2026-12-04: every file of the year is
+        # read and zipped); the statements page shows the progress.
         try:
             year = int(request.POST.get("year") or 0)
-            pkg = package.build(year, actor=request.user, request=request)
-            messages.success(request, f"Package built: {pkg.file_count} files.")
+            page = reverse("financial_statements") + f"?year={year}"
+            _, created = package.queue_build(
+                year, actor=request.user, press=background.token_from(request), page=page
+            )
+            if created:
+                messages.success(request, "The package is being built: see its progress below.")
         except (package.PackageError, ValueError) as exc:
             messages.error(request, str(exc) or "Choose a fiscal year.")
             year = periods.fiscal_year_of(timezone.localdate())
-        return redirect(reverse("financial_statements") + f"?year={year}")
+        return redirect(reverse("financial_statements") + f"?year={year}#package-run")
     pkg = get_object_or_404(YearEndPackage, pk=request.GET.get("id") or 0)
     try:
         fh = package.open_for_download(pkg, actor=request.user, request=request)

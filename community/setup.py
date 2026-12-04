@@ -495,8 +495,8 @@ STEPS: list[Step] = [
     # The association inbox (0.70.0, owner's decision 8: "Optional, later").
     Step(
         "inbox",
-        "Association inbox (optional, later)",
-        "Optional, later: connect the association's own email inbox so every email "
+        "Association inbox",
+        "Connect the association's own email inbox so every email "
         "conversation with an owner is kept in the portal. A sysadmin enters the inbox's "
         "login and the reply address on Keys and connections (Association inbox); then "
         "switch the feature on here. Replies to portal emails land on their request, ARC "

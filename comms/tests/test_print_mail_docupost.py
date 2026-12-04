@@ -24,14 +24,14 @@ from comms.models import (
     ProviderPieceEvent,
     ProviderSettlement,
 )
-from comms.tests.test_print_mail import CITE, _case_copy, _rule
+from comms.tests.test_print_mail import _case_copy, _rule
 from comms.tests.test_print_mail import w as postgrid_w  # noqa: F401 - the shared fixture
+from comms.tests.worker import run_sends
 from community import services as community
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.append_only import AppendOnlyError
 from core.my_items import items_for
-from ledger import services
 from ledger.models_collect import CollectionMailingCost
 from operations.models import Invoice
 
@@ -172,6 +172,23 @@ def test_errors_are_short_codes_and_never_logged_with_the_token(d, caplog):
     assert TOKEN not in caplog.text and "Office Park" not in caplog.text
 
 
+def _plain_letter(d):
+    """A letter to owner A's home with nothing enclosed: what DocuPost, which
+    prints from text only, can send (owner 2026-12-04: a delinquency notice
+    carries its statement, so DocuPost refuses it)."""
+    from comms import papermail
+
+    mailing = papermail.create_mailing(
+        actor=d["board"],
+        defaults=papermail.source_defaults(),
+        subject="Pool opening (test)",
+        body="Dear {owner_names},\n\nThe pool opens soon.",
+        everyone=True,
+        lot_id=d["lot_a"].pk,
+    )
+    return None, None, mailing
+
+
 # --- Choosing the service ----------------------------------------------------------------
 
 
@@ -190,7 +207,7 @@ def test_the_board_choice_picks_the_service(d):
 
 
 def test_the_quote_is_docupost_exact_price_and_sending_needs_it(d):
-    _case, _letter, mailing = _case_copy(d)
+    _case, _letter, mailing = _plain_letter(d)
     quote = print_mail.quote(mailing)
     assert quote.total_cents == 147 and quote.balance_cents == 25050
     assert "December" in quote.estimated_delivery
@@ -202,7 +219,7 @@ def test_the_quote_is_docupost_exact_price_and_sending_needs_it(d):
 
 def test_a_quote_above_the_balance_is_refused(d):
     d["dp"].balance = 1.00
-    _case, _letter, mailing = _case_copy(d)
+    _case, _letter, mailing = _plain_letter(d)
     with pytest.raises(print_mail.PrintMailError, match="balance"):
         print_mail.send(
             mailing, actor=d["board"], category=d["postage"], quoted_cents=_quoted(mailing)
@@ -211,7 +228,7 @@ def test_a_quote_above_the_balance_is_refused(d):
 
 
 def test_send_queues_each_letter_once_as_html_with_its_own_idempotency_key(d):
-    _case, _letter, mailing = _case_copy(d)
+    _case, _letter, mailing = _plain_letter(d)
     result = print_mail.send(
         mailing, actor=d["board"], category=d["postage"], quoted_cents=_quoted(mailing)
     )
@@ -266,7 +283,7 @@ def test_a_failure_part_way_cancels_what_was_queued_and_records_nothing(d):
 def test_a_service_mailing_cannot_be_marked_by_hand(d):
     from comms import papermail
 
-    _case, _letter, mailing = _case_copy(d)
+    _case, _letter, mailing = _plain_letter(d)
     print_mail.send(mailing, actor=d["board"], category=d["postage"], quoted_cents=_quoted(mailing))
     from django.utils import timezone
 
@@ -278,7 +295,7 @@ def test_a_service_mailing_cannot_be_marked_by_hand(d):
 
 
 def test_acceptance_records_the_actual_cost_once_and_the_invoice_uses_it(d):
-    _case, _letter, mailing = _case_copy(d)
+    _case, _letter, mailing = _plain_letter(d)
     print_mail.send(mailing, actor=d["board"], category=d["postage"], quoted_cents=_quoted(mailing))
     print_mail.poll()  # still queued: nothing settled
     assert not ProviderSettlement.objects.unscoped("t").exists()
@@ -302,7 +319,7 @@ def test_acceptance_records_the_actual_cost_once_and_the_invoice_uses_it(d):
 
 
 def test_sandbox_letters_close_the_mailing_without_invoice(d):
-    _case, _letter, mailing = _case_copy(d)
+    _case, _letter, mailing = _plain_letter(d)
     print_mail.send(mailing, actor=d["board"], category=d["postage"], quoted_cents=_quoted(mailing))
     d["dp"].accept_all(cost=1.47, sandbox=True)
     print_mail.poll()
@@ -312,36 +329,42 @@ def test_sandbox_letters_close_the_mailing_without_invoice(d):
     assert print_mail.test_mode("docupost") is True
 
 
-def test_collection_notice_is_charged_at_the_actual_cost_with_the_rule(d):
+def test_a_collection_notice_is_refused_because_its_statement_cannot_go(d, client):
+    """Owner 2026-12-04: a delinquency notice says the statement is attached;
+    DocuPost prints from text only, so it refuses the notice with a plain
+    reason (the page says so before anyone tries) and nothing is sent or
+    charged. Before, it mailed the letter without the statement."""
     _rule(d)
-    _case, letter, mailing = _case_copy(d)
-    before = services.balance(d["lot_a"].pk)
-    result = print_mail.send(
-        mailing, actor=d["manager"], category=d["postage"], quoted_cents=_quoted(mailing)
-    )
-    assert result.provider_mailing.charge_on_accept
-    assert services.balance(d["lot_a"].pk) == before  # not yet: the cost is not known
-    d["dp"].accept_all(cost=1.61)
-    print_mail.poll()
-    row = CollectionMailingCost.objects.unscoped("t").get(letter=letter)
-    assert row.amount_cents == 161 and row.how == "service" and CITE in row.citation
-    assert services.balance(d["lot_a"].pk) == before + 161
-    assert ProviderSettlement.objects.unscoped("t").get().charged_cents == 161
-
-
-def test_without_the_rule_nothing_is_charged(d):
     _case, _letter, mailing = _case_copy(d)
-    result = print_mail.send(
-        mailing, actor=d["board"], category=d["postage"], quoted_cents=_quoted(mailing)
-    )
-    assert not result.provider_mailing.charge_on_accept
-    d["dp"].accept_all()
-    print_mail.poll()
+    with pytest.raises(print_mail.PrintMailError, match="cannot print the statement"):
+        print_mail.send(mailing, actor=d["board"], category=d["postage"], quoted_cents=147)
+    assert d["dp"].sent() == [] and not ProviderMailing.objects.unscoped("t").exists()
     assert not CollectionMailingCost.objects.unscoped("t").exists()
+    client.force_login(d["board"])
+    page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
+    assert 'data-testid="print-mail-enclosure-refused"' in page
+    assert "Get DocuPost's price" not in page
+
+
+def test_a_statement_batch_is_refused_too(d):
+    """The paper statement batch's covering letter says the statement is
+    enclosed: DocuPost would have mailed the letter alone."""
+    from django.utils import timezone
+
+    from comms import paper_statements
+
+    mailing = paper_statements.prepare_opening(
+        community.paper_mail_groups(everyone=True),
+        opening_on=timezone.localdate(),
+        actor=d["board"],
+    )
+    with pytest.raises(print_mail.PrintMailError, match="cannot print the statement"):
+        print_mail.send(mailing, actor=d["board"], category=d["postage"], quoted_cents=147)
+    assert d["dp"].sent() == []
 
 
 def test_a_failed_letter_is_a_my_item_until_seen(d):
-    _case, _letter, mailing = _case_copy(d)
+    _case, _letter, mailing = _plain_letter(d)
     print_mail.send(mailing, actor=d["board"], category=d["postage"], quoted_cents=_quoted(mailing))
     for body in d["dp"].letters.values():
         body.update({"status": "failed", "error": {"code": "insufficient_funds", "message": "x"}})
@@ -367,7 +390,7 @@ def test_low_balance_is_a_board_my_item(d):
 
 
 def test_switching_service_keeps_following_letters_already_sent(d):
-    _case, _letter, mailing = _case_copy(d)
+    _case, _letter, mailing = _plain_letter(d)
     print_mail.send(mailing, actor=d["board"], category=d["postage"], quoted_cents=_quoted(mailing))
     community.set_rule(key="print_mail.provider", value="postgrid", actor=d["board"])
     d["dp"].accept_all()
@@ -379,7 +402,7 @@ def test_switching_service_keeps_following_letters_already_sent(d):
 
 
 def test_the_mailing_page_offers_the_quote_then_the_send(client, d):
-    _case, _letter, mailing = _case_copy(d)
+    _case, _letter, mailing = _plain_letter(d)
     client.force_login(d["board"])
     url = reverse("paper_mail_detail", args=[mailing.pk])
     page = client.get(url).content.decode()
@@ -391,7 +414,9 @@ def test_the_mailing_page_offers_the_quote_then_the_send(client, d):
         reverse("paper_mail_send", args=[mailing.pk]),
         {"category": d["postage"].pk, "quoted_cents": "147"},
     )
-    assert response.status_code == 302 and len(d["dp"].sent()) == 1
+    assert response.status_code == 302 and d["dp"].sent() == []  # queued, not sent inline
+    run_sends(mailing)
+    assert len(d["dp"].sent()) == 1
 
 
 def test_owners_and_the_auditor_cannot_send(client, d):

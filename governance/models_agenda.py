@@ -229,6 +229,9 @@ class VoteChoice(models.TextChoices):
     OBJECT = "object", "Object"
     ABSTAIN = "abstain", "Abstain"
     ABSENT = "absent", "Absent"
+    # The guided meeting (D-LIVE): checked in but did not vote; counts for
+    # the quorum, not for the result.
+    NOT_VOTING = "novote", "Present, did not vote"
 
 
 class BoardVote(AppendOnlyModel):
@@ -236,7 +239,9 @@ class BoardVote(AppendOnlyModel):
     person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
     choice = models.CharField(max_length=8, choices=VoteChoice.choices)
     # signed (written consent, by the member, after a fresh passkey or
-    # authenticator check) | recorded (at a meeting, by the recorder)
+    # authenticator check) | recorded (at a meeting, by the recorder; in a
+    # guided meeting, by the chair for a member present by phone) | own (in
+    # a guided meeting, by the member on their own device, D-LIVE)
     how = models.CharField(max_length=10)
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
@@ -271,6 +276,8 @@ class BoardDecisionResult(AppendOnlyModel):
     abstentions = models.PositiveSmallIntegerField(default=0)
     absent = models.PositiveSmallIntegerField(default=0)
     excluded = models.PositiveSmallIntegerField(default=0)
+    # Guided meeting (D-LIVE): checked in, did not vote.
+    not_voting = models.PositiveSmallIntegerField(default=0)
     # A public item's resolution; a private one's board-only record number
     # (its own sequence, so the public numbers have no gaps).
     resolution = models.ForeignKey(

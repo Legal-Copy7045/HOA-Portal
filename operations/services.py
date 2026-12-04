@@ -964,7 +964,10 @@ def _refuse_own_household(actor, person, error) -> None:
 
     if roles_for(actor).person_id == person.pk or conflicts.shares_a_home(actor, person):
         conflicts.audit_refusal(actor, person, area="Inbox", action="new_item")
-        raise error("This is your own household's: another board member makes it.")
+        raise error(
+            "This email is about your own home, so you can't make it into an item. "
+            "Another board member will need to do it."
+        )
 
 
 def submit_request_for_person(

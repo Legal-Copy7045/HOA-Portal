@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-314
+# highest issued: MAN-384
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -298,3 +298,17 @@ MAN-311: "inbox other email block and delete"
 MAN-312: "inbox saved address and purge with two board members"
 MAN-313: "inbox phone layout"
 MAN-314: "stripe difference explained and closed by two board members"
+MAN-315: "send owner documents by email or mail"
+MAN-316: "invitation letters sent by mail"
+MAN-317: "print-and-mail send progress"
+MAN-318: "delinquency notice through a print service carries its statement"
+MAN-319: "DocuPost refuses letters that carry a statement"
+MAN-320: "printed statement reads online first"
+MAN-321: "owner pay wording on a phone"
+MAN-322: "background work shows its progress and survives a restart"
+MAN-323: "multi-select on a phone"
+MAN-324: "upload progress bar on a slow phone upload"
+MAN-325: "guided meeting on several devices"
+MAN-326: "guided meeting check-in with a passkey on a phone"
+MAN-327: "guided meeting phone vote confirm and dispute"
+MAN-328: "guided meeting screen-share window in Teams or Zoom"

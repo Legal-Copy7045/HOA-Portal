@@ -63,7 +63,8 @@
   </table></div></div>
   <div class="form-actions">
     <button type="submit">{% icon "mail" %} Preview and send to the chosen owners</button>
-    {% if letters_on %}<button type="submit" class="secondary" formaction="{% url 'rollout_letters' %}" data-confirm="Print a letter with a new sign-up code for each chosen owner with no email or a bouncing one? Any earlier letter's code stops working.">{% icon "download" %} Print letters for the chosen owners ({{ letter_count }} can get one)</button>{% endif %}
+    {% if letters_on %}<button type="submit" class="secondary" formaction="{% url 'rollout_letters' %}" data-confirm="Print a letter with a new sign-up code for each chosen owner with no email or a bouncing one? Any earlier letter's code stops working.">{% icon "download" %} Print letters for the chosen owners ({{ letter_count }} can get one)</button>
+    {% if can_mail_letters %}<button type="submit" class="secondary" formaction="{% url 'rollout_letters_mail' %}" data-testid="rollout-mail-letters" data-confirm="Send a letter with a new sign-up code by First-Class mail to each chosen owner with no email or a bouncing one? {% if mail_service.ready %}It goes through {{ mail_service.name }}{% if mail_service.test_mode %} in test mode: nothing is mailed{% endif %}.{% else %}It waits in Paper mail to print.{% endif %} Any earlier letter's code stops working.">{% icon "send" %} Send letters by mail</button>{% endif %}{% endif %}
     {% if can_edit_welcome %}<a class="btn secondary" href="{% url 'letters_settings' %}#welcome-letter" data-testid="edit-welcome-letter">{% icon "pencil" %} Edit the welcome letter</a>{% endif %}
   </div>
   {% if can_edit_welcome %}<p class="small muted">Every invitation, emailed or printed, opens with the board's welcome letter.</p>{% endif %}

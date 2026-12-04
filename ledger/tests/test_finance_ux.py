@@ -265,7 +265,7 @@ def test_my_account_says_who_to_pay_and_where_to_mail(client, w):
     profile.save()
     client.force_login(w["owner"])
     page = client.get(reverse("my_account")).content.decode()
-    assert "Make checks payable to <strong>" + profile.legal_name in page
+    assert "Make it payable to <strong>" + profile.legal_name in page
     assert "PO Box 12" in page and "Exampletown, PA 00000" in page
 
 

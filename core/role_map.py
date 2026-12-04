@@ -138,6 +138,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "arc.submit": "Submit an architectural request for your home",
             "arc.view_all": "Read every architectural request",
             "arc.intake": "Check an architectural request is complete and start review",
+            "arc.paper_confirm": "Confirm what an emailed paper ARC form shows before it counts",
             "arc.decide": "Decide an architectural request (approve, deny, conditions)",
             "arc.appeal_decide": "Decide an appeal of an architectural decision",
             "arc.configure": "Set the review rules and deadlines",
@@ -162,6 +163,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "agenda.prepare": "Add agenda items, draft motions and order a meeting's agenda",
             "agenda.send": "Send an agenda item for board approval",
             "agenda.decide": "Vote on or sign a board decision, or record a meeting's votes",
+            "meeting.check_in": "Check in at a live board meeting (I'm here) to vote on your "
+            "own device",
             "agenda.publish": "Publish agendas and minutes, and accept owners' topics",
             "vote.turnout": "See live turnout and who has voted (never the choices)",
             "survey.view": "See surveys",
@@ -180,11 +183,12 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "announcement.publish": "Publish announcements",
             "inbox.view": "Read the association Inbox (ARC reviewers: the ARC tab only)",
             "inbox.act": "Sort Inbox email: add to an item, make a new item, link, file",
-            "inbox.junk": "Block a sender and delete junk in Other email",
+            "inbox.junk": "Block a sender and delete junk (Other email, bulk mail in Filed)",
             "inbox.purge": "Purge stored original emails older than a chosen age",
             "inbox.purge_approve": "Approve another board member's purge of original emails",
-            "inbox.save_address_propose": "Propose saving an email address for a person",
-            "inbox.save_address_approve": "Approve saving an email address for a person",
+            "inbox.save_address_propose": "Save an emailed address for a person (never own "
+            "household; they and the board are told)",
+            "inbox.save_address_approve": "Approve saving an address proposed before 0.71.0",
             "inbox.configure": "Keep the topic addresses, block list and inbox settings",
             "letter.manage": "Prepare the President's letter (facts, draft, signer)",
             "letter.approve": "Approve another board member's President's letter",
@@ -653,6 +657,11 @@ FRESH_MFA_ACTIONS = {
     # The association inbox (0.70.0 part 3): a second board member agreeing
     # to save an emailed address for a person (core.delayed, agree_needs_fresh).
     "inbox.save_address_approve": "approving a saved email address for a person from the Inbox",
+    "meeting.check_in": "checking in at a live board meeting (I'm here); that one check covers "
+    "the member's votes in that meeting on that browser session until the meeting ends or 6 "
+    "hours pass (D-LIVE), nothing else",
+    # D-INBOX-ADDRESS (owner 2026-12-04): saving it alone asks instead.
+    "inbox.save_address_propose": "saving an emailed address for a person from the Inbox",
 }
 # Self-service steps that ask too (D164, no policy action of their own).
 FRESH_MFA_SELF = (

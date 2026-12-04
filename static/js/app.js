@@ -793,3 +793,44 @@ portalButtonConfirm();
     });
   });
 })();
+
+// <div data-poll="/url/"> follows a background job (owner 2026-12-04: a
+// print-and-mail send, and the long jobs of core/background.py): every 2
+// seconds the element is replaced by the URL's answer. A background-run
+// answer (core/_background_status.html) is swapped in place and followed until
+// it no longer polls; slower after a minute, and a dropped connection tries
+// again later. Any other answer (the send panel) ends with one page reload so
+// everything on the page shows the result. Without script the page has a
+// <noscript> refresh instead. No inline script.
+(function () {
+  "use strict";
+  if (!window.fetch || !window.DOMParser) return;
+  function follow(el, wait, misses) {
+    misses = misses || 0;
+    var url = el.getAttribute("data-poll");
+    if (!url || url.charAt(0) !== "/") return;
+    window.setTimeout(function () {
+      if (!document.contains(el)) return;
+      fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "fetch" } })
+        .then(function (r) {
+          if (!r.ok || r.redirected) return null; // signed out or gone: stop following
+          return r.text();
+        })
+        .then(function (html) {
+          if (html === null) return;
+          var doc = new DOMParser().parseFromString(html.trim(), "text/html");
+          var run = doc.querySelector("[data-testid=background-run]");
+          var next = run || doc.body.firstElementChild;
+          if (!next) return;
+          next = document.importNode(next, true);
+          el.replaceWith(next);
+          if (next.hasAttribute("data-poll")) follow(next, run ? Math.min(wait * 1.25, 10000) : wait);
+          else if (!run) window.location.reload();
+        })
+        .catch(function () {
+          if (misses < 30) follow(el, Math.max(wait, 15000), misses + 1); // a dropped connection: try again
+        });
+    }, wait);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-poll]"), function (el) { follow(el, 2000); });
+})();

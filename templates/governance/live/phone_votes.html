@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Votes recorded by phone · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Votes recorded by phone</h1></div></div>
+  <section class="card stack" data-testid="phone-mine"><h2>Confirm the votes the chair recorded for you</h2>
+    {% for v in mine %}<div class="stack" id="vote-{{ v.pk }}"><p><strong>{{ v.decision.meeting.title }}</strong>, {{ v.decision.meeting.starts_at|date:"M j, Y" }}: {{ v.decision.item.title }}<br><span class="small">Motion: {{ v.decision.text }}</span><br>Recorded for you: <strong>{{ choices|get_item:v.choice }}</strong></p>
+      <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="vote" value="{{ v.pk }}"><button type="submit" name="action" value="confirm">Confirm</button></form>
+      <details><summary class="small">That's not what I said</summary><form method="post" class="stack">{% csrf_token %}<input type="hidden" name="vote" value="{{ v.pk }}"><label for="note-{{ v.pk }}">What you said</label><textarea id="note-{{ v.pk }}" name="note" rows="2" maxlength="500" required></textarea><p class="help">The result stands; the board settles it (corrects the minutes, or votes again at the next meeting) before those minutes are approved.</p><div><button type="submit" name="action" value="dispute" class="secondary">Send</button></div></form></details>
+    </div>{% empty %}<p class="muted">Nothing to confirm.</p>{% endfor %}
+  </section>
+  {% if disputes %}<section class="card stack" data-testid="phone-disputes"><h2>Disputed votes to settle</h2>
+    {% for a in disputes %}<div class="stack" id="dispute-{{ a.pk }}"><p><strong>{{ a.meeting.title }}</strong>, {{ a.meeting.starts_at|date:"M j, Y" }}: {{ a.vote.decision.item.title }}. Recorded by the chair: {{ choices|get_item:a.vote.choice }}. The member says: “{{ a.note }}”</p>
+      <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="resolve"><input type="hidden" name="answer" value="{{ a.pk }}">
+        <fieldset><legend class="field-label">How the board settles it</legend>{% for value, label in outcomes %}<label><input type="radio" name="outcome" value="{{ value }}" required> {{ label }}</label>{% endfor %}</fieldset>
+        <label for="res-{{ a.pk }}">Note (optional)</label><input id="res-{{ a.pk }}" name="note" maxlength="500">
+        <div><button type="submit" class="secondary">Record it</button></div></form></div>{% endfor %}
+  </section>{% endif %}
+{% endblock %}

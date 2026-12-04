@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% load portal %}
+{% load portal send_document %}
 {% block title %}Payment plan · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'payment_plans' %}">Payment plans</a> / {{ plan.lot.label }}</div>
   <div class="page-head"><div><h1>Payment plan: {{ plan.lot.label }}</h1>
     <p class="subtitle">{{ plan.total_cents|cents }} in {{ schedule|length }} installment{{ schedule|length|pluralize }} · paid {{ paid_cents|cents }} · <span class="status {% if status == 'active' %}tone-success{% elif status == 'proposed' %}tone-warning{% elif status == 'defaulted' %}tone-danger{% else %}tone-info{% endif %}">{{ status_label }}</span></p></div>
-    <div class="actions"><a class="btn secondary" href="{% url 'payment_plan_letter' plan.pk %}">{% icon "download" %} Agreement letter (PDF)</a><a class="btn secondary" href="{% url 'collection_detail' plan.case_id %}">Collection case</a></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'payment_plan_letter' plan.pk %}">{% icon "download" %} Agreement letter (PDF)</a><a class="btn secondary" href="{% url 'collection_detail' plan.case_id %}">Collection case</a></div>{% send_document "payment_plan" plan.pk %}
   </div>
   {% workflow_stages plan %}
   <section class="card"><h2>Terms</h2><ul class="list small">

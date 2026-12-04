@@ -10,10 +10,11 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from core import policy
+from core import background, policy
 from governance import letter_draft, letter_facts
 from governance import presidents_letter as service
 from governance.models_letter import (
@@ -64,6 +65,7 @@ def _context(request, letter: PresidentsLetter, **extra) -> dict:
     published = (
         getattr(letter, "published", None) if letter.state == LetterState.PUBLISHED else None
     )
+    run = service.draft_run(letter) if policy.can(request.user, "letter.manage") else None
     return {
         "letter": letter,
         "sheet": letter.facts,
@@ -88,6 +90,9 @@ def _context(request, letter: PresidentsLetter, **extra) -> dict:
         "is_signer": person is not None and person.user_id == request.user.pk,
         "year_closed": service.year_closed(letter.fiscal_year),
         "editable": letter.state != LetterState.PUBLISHED,
+        "draft_run": background.shown(run),
+        "draft_busy": bool(run and not run.finished),
+        "run_key": background.form_token(),
         **extra,
     }
 
@@ -126,6 +131,26 @@ def presidents_letter_action(request, pk, action):
         elif action == "approve_facts":
             service.approve_facts(letter, actor=user, request=request)
             messages.success(request, "Facts sheet approved: you can draft the letter now.")
+        elif action == "draft" and post.get("use_ai") == "1" and service.ai_available():
+            # Gemini can take a minute and a half: the worker writes the
+            # draft while this page shows its status (owner 2026-12-04).
+            try:
+                length = int(post.get("length_words", "600"))
+            except ValueError:
+                length = 0
+            page = reverse("presidents_letter", args=[letter.pk])
+            _, created = service.queue_draft(
+                letter,
+                tone=post.get("tone", ""),
+                length_words=length,
+                notes=post.get("notes", ""),
+                actor=user,
+                press=background.token_from(request),
+                page=page,
+            )
+            if created:
+                messages.success(request, "The draft is being written: see its status below.")
+            return redirect(f"{page}#draft-run")
         elif action == "draft":
             try:
                 length = int(post.get("length_words", "600"))

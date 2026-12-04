@@ -15,9 +15,10 @@
       {% if counts.with_attorney %}<dt>Left out: with the attorney</dt><dd>{{ counts.with_attorney }}</dd>{% endif %}
       {% if counts.nobody_to_send_to %}<dt>Nobody on the deed to send to</dt><dd>{{ counts.nobody_to_send_to }}</dd>{% endif %}
     </dl>
-    {% if counts.accounts %}
+    {% if send_run %}<div id="send-run">{% include "core/_background_panel.html" with bg=send_run %}</div>{% endif %}
+    {% if counts.accounts and not send_busy %}
       <p><a href="{% url 'opening_statement_sample' %}?day={{ day|date:'Y-m-d' }}" data-testid="opening-sample">{% icon "file" %} See a sample statement (PDF)</a></p>
-      <form method="post" data-confirm="Send the opening statements to {{ counts.accounts }} account{{ counts.accounts|pluralize }}: {{ counts.emails }} email{{ counts.emails|pluralize }} and {{ counts.letters }} paper letter{{ counts.letters|pluralize }}? An account already sent is never sent again.">{% csrf_token %}
+      <form method="post" data-busy="Sending…" data-confirm="Send the opening statements to {{ counts.accounts }} account{{ counts.accounts|pluralize }}: {{ counts.emails }} email{{ counts.emails|pluralize }} and {{ counts.letters }} paper letter{{ counts.letters|pluralize }}? An account already sent is never sent again.">{% csrf_token %}
         <input type="hidden" name="day" value="{{ day|date:'Y-m-d' }}"><input type="hidden" name="expect" value="{{ fingerprint }}">
         <div class="form-actions"><button type="submit" data-testid="opening-send">{% icon "send" %} Send opening statements</button></div></form>
     {% else %}<p class="small">{% icon "check" %} Nothing to send: every account has its opening statement{% if counts.with_attorney %} (except the accounts with the attorney){% endif %}.</p>{% endif %}

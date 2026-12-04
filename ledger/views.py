@@ -15,7 +15,7 @@ from community.home_picker import HomeField
 from community.models import Lot
 from community.rules import rule, rule_with_citation
 from community.terms import term_text
-from core import conflicts, features, policy
+from core import background, conflicts, features, policy
 from core.money import MoneyField, format_cents, parse_cents
 from core.workflow import WorkflowError
 from documents import attachments
@@ -190,6 +190,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
     from core import preview as owner_preview
     from ledger import go_live
     from payments import hub
+    from payments.autopay import autopay_enabled
     from payments.autopay import for_payer as autopay_for_payer
     from payments.autopay import status_line as autopay_status_line
     from payments.bank_status import processing as bank_processing
@@ -297,6 +298,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             "remit_lines": [line for line in profile.remit_to.splitlines() if line.strip()],
             # Owner, 2026-12-01: check instructions only while checks are accepted.
             "checks_ok": checks_accepted(request),
+            "autopay_on": online and autopay_enabled(request),
         },
     )
 
@@ -950,6 +952,12 @@ def lot_statement_pdf(request, pk, kind):
     )
 
 
+def _mail_classes():
+    from comms.document_send import CLASSES
+
+    return CLASSES
+
+
 @login_required
 def lot_statement_send(request, pk):
     """Send this home's statement now (owner 2026-12-02): GET shows the
@@ -989,6 +997,7 @@ def lot_statement_send(request, pk):
                 channel=channel,
                 period=period,
                 again=data.get("again") == "1",
+                mail_class=data.get("mail_class") or "first_class",
                 actor=request.user,
                 request=request,
             )
@@ -1022,6 +1031,7 @@ def lot_statement_send(request, pk):
             "plan": plan,
             "error": error,
             "again": data.get("again") == "1",
+            "mail_classes": _mail_classes(),
             "can_mail": policy.can(request.user, "mail.print"),
             "recent_minutes": statement_send.RECENT_MINUTES,
         },
@@ -1415,19 +1425,25 @@ def budget_detail(request, pk):
     if request.method == "POST":
         policy.require(request.user, "budget.draft")
         if request.POST.get("notice") in ("proposed", "adopted"):
+            # The emails go out on the worker (owner 2026-12-04); this page
+            # shows the progress. The form's token makes a double press or a
+            # reload find the same run.
             policy.require(request.user, "budget.manage")
-            result = _flash(
-                request,
-                lambda: services.send_budget_notice(
-                    budget, stage=request.POST["notice"], actor=request.user, request=request
-                ),
-                "Notice sent to owners who accepted email notice.",
-            )
-            if result and result["paper"]:
-                messages.warning(
-                    request, f"{len(result['paper'])} owner(s) need a paper copy of this notice."
+            page = reverse("budget_detail", args=[budget.pk])
+            try:
+                _, created = services.queue_budget_notice(
+                    budget,
+                    stage=request.POST["notice"],
+                    actor=request.user,
+                    press=background.token_from(request),
+                    page=page,
                 )
-            return redirect("budget_detail", pk=budget.pk)
+            except services.LedgerError as exc:
+                messages.error(request, str(exc))
+            else:
+                if created:
+                    messages.success(request, "The notice is being sent: progress is shown below.")
+            return redirect(f"{page}#notice-run")
         if request.POST.get("adopt"):
             # 0.48.0: the board adopts a budget through the board agenda (a
             # written consent, or the next meeting where the rule
@@ -1497,6 +1513,10 @@ def _budget_detail_context(request, budget, *, line_forms=None, form=None, resta
         "form": form or LineForm(),
         "form_open": form is not None,
         "can_manage": policy.can(request.user, "budget.manage"),
+        "run_key": background.form_token(),
+        "notice_run": background.shown(services.budget_notice_run(budget))
+        if policy.can(request.user, "budget.manage")
+        else None,
         **extra,
         "reserve": _reserve_suggestion(request),
         # Paper copies of a notice already emailed (D55).

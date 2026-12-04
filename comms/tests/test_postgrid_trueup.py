@@ -25,10 +25,18 @@ pytestmark = pytest.mark.django_db
 
 
 def _sent(w, settings):  # noqa: F811
-    from comms import print_mail
+    from comms import papermail, print_mail
 
     _live(w, settings)
-    _case, _letter, mailing = _case_copy(w)
+    # A one-page letter with nothing enclosed: $1.16 with the address page.
+    mailing = papermail.create_mailing(
+        actor=w["board"],
+        defaults=papermail.source_defaults(),
+        subject="Pool opening (test)",
+        body="Dear {owner_names},\n\nThe pool opens soon.",
+        everyone=True,
+        lot_id=w["lot_a"].pk,
+    )
     return print_mail.send(mailing, actor=w["board"], category=w["postage"])
 
 

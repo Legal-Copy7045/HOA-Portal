@@ -4,23 +4,24 @@
 {% block content %}
   {# The association inbox (0.70.0): every email that did not land on a thread, by tab. ARC reviewers see the ARC tabs only; the auditor reads. #}
   <div class="page-head"><div><h1>Inbox</h1><p class="subtitle">Email to the association that did not land on a thread by itself, newest first. Add it to an item, make it a new item, link it to a person or file it. An email only adds words: it never approves, votes or changes anyone's details.</p></div></div>
-  {% if pending %}<section class="card" id="pending" data-testid="inbox-pending"><h2>Addresses waiting for a second board member</h2>
+  {% if pending %}<section class="card" id="pending" data-testid="inbox-pending"><h2>Addresses proposed earlier, waiting for a board member</h2>
     <ul class="list">{% for p in pending %}<li><div class="grow"><div class="title">Save an emailed address for {{ p.person.display_name }}</div><div class="small muted">Proposed by {{ p.by }} {{ p.at|short_date }} · <a href="{% url 'inbox_email' p.email_id %}">Open the email</a></div></div>
       {% if p.may_decide %}<form method="post" action="{% url 'inbox_address_decide' p.proposal.pk 'approve' %}" class="inline">{% csrf_token %}<button type="submit" class="small">Approve</button></form><form method="post" action="{% url 'inbox_address_decide' p.proposal.pk 'refuse' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Refuse</button></form>{% elif p.mine %}<span class="status tone-neutral">Yours: another board member decides</span>{% endif %}</li>{% endfor %}</ul>
   </section>{% endif %}
   <nav class="subnav" aria-label="Inbox tabs" data-testid="inbox-tabs">{% for t in tabs %}<a href="?tab={{ t.key }}"{% if t.key == tab %} aria-current="page"{% endif %} title="{{ t.help }}">{{ t.label }}{% if t.count and t.key != "filed" %} <span class="badge-count">{{ t.count }}</span>{% endif %}</a>{% endfor %}</nav>
-  {% if current %}<p class="small muted" data-testid="inbox-tab-help">{{ current.help }}.{% if tab == "other" %} Spam, typos and mail from senders the portal does not know. Block a sender or delete junk here; anything else is filed.{% endif %}</p>{% endif %}
-  <form method="get" class="inline-form" role="search"><input type="hidden" name="tab" value="{{ tab }}"><label class="sr-only" for="inbox-q">Search</label><input type="search" id="inbox-q" name="q" value="{{ q }}" placeholder="Sender, subject or text"><button type="submit" class="secondary small">Search</button></form>
+  {% if current %}<p class="small muted" data-testid="inbox-tab-help">{{ current.help }}.{% if tab == "other" %} Spam, typos and mail from senders the portal does not know. Block a sender or delete junk here; anything else is filed.{% elif tab == "filed" %} Bulk and marketing mail, automatic replies and bounces are filed automatically: open one to delete it or block the sender.{% endif %}</p>{% endif %}
+  {% if tab == "filed" %}<nav class="subnav" aria-label="Show in Filed" data-testid="inbox-filed-filter"><a href="?tab=filed"{% if not show %} aria-current="page"{% endif %}>All filed</a><a href="?tab=filed&amp;show=bulk"{% if show == "bulk" %} aria-current="page"{% endif %}>{{ bulk_label }}</a></nav>{% endif %}
+  <form method="get" class="inline-form" role="search"><input type="hidden" name="tab" value="{{ tab }}">{% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}<label class="sr-only" for="inbox-q">Search</label><input type="search" id="inbox-q" name="q" value="{{ q }}" placeholder="Sender, subject or text"><button type="submit" class="secondary small">Search</button></form>
   <section class="card" data-testid="inbox-list">
     {% if items %}<ul class="list">{% for it in items %}{% with e=it.email %}<li>
       <div class="grow"><a class="title" href="{% url 'inbox_email' e.pk %}">{{ e.subject|default:"(no subject)" }}</a>
-        <div class="small">{{ e.sender_name|default:"" }} &lt;{{ e.sender_address }}&gt;{% if it.people %} · {% for p in it.people %}{{ p.display_name }}{% if not forloop.last %} or {% endif %}{% endfor %}{% endif %}</div>
+        <div class="small">{{ e.sender_name|default:"" }} &lt;{{ e.sender_address }}&gt;{% if it.bulk %} · <span class="status tone-neutral" data-testid="inbox-bulk">{{ bulk_label }}</span>{% endif %}{% if it.people %} · {% for p in it.people %}{{ p.display_name }}{% if not forloop.last %} or {% endif %}{% endfor %}{% endif %}</div>
         <div class="small muted">{{ it.first_line }}</div></div>
       <div class="small muted">{{ e.received_at|short_date }}{% if it.files %} · {% icon "file" %}{{ it.files }}{% endif %}</div>
       {% if e.auth == "not_checked" %}<span class="status tone-warning" data-testid="not-checked">Not checked</span>{% endif %}
       {% if e.hold == "vote_reply" %}<span class="status tone-neutral">Replies cannot vote or answer</span>{% endif %}
     </li>{% endwith %}{% endfor %}</ul>
-    {% if page.has_other_pages %}<nav class="subnav" aria-label="Pages">{% if page.has_previous %}<a href="?tab={{ tab }}&amp;q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}">Newer</a>{% endif %}{% if page.has_next %}<a href="?tab={{ tab }}&amp;q={{ q|urlencode }}&amp;page={{ page.next_page_number }}">Older</a>{% endif %}</nav>{% endif %}
+    {% if page.has_other_pages %}<nav class="subnav" aria-label="Pages">{% if page.has_previous %}<a href="?tab={{ tab }}{% if show %}&amp;show={{ show }}{% endif %}&amp;q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}">Newer</a>{% endif %}{% if page.has_next %}<a href="?tab={{ tab }}{% if show %}&amp;show={{ show }}{% endif %}&amp;q={{ q|urlencode }}&amp;page={{ page.next_page_number }}">Older</a>{% endif %}</nav>{% endif %}
     {% else %}<p class="muted">Nothing here.</p>{% endif %}
   </section>
 {% endblock %}

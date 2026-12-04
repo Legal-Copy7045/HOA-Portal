@@ -699,6 +699,11 @@ def summary(req: ArcRequest) -> dict:
                 position=PROPOSAL_OBJECTION_MARKED,
             ).values_list("signoff_id", flat=True)
         )
+        # 0.71.0: a paper form emailed to the Inbox, checked by a reviewer
+        # who saw an objection written on it.
+        from arc.paper import objection_marked_ids
+
+        objection_marked |= objection_marked_ids(req)
         reminders = {}
         for sid in SignoffReminder.objects.filter(signoff__arc_request=req).values_list(
             "signoff_id", flat=True
@@ -761,14 +766,14 @@ DEFAULT_TYPES = ["Landscape", "Building exterior", "Satellite dish", "Other"]
 LOCATIONS = [("front", "Front"), ("side", "Side"), ("rear", "Rear"), ("other", "Other")]
 
 
-def signoff_form_pdf(req: ArcRequest) -> bytes:
+def signoff_form_pdf(req: ArcRequest, *, actor=None) -> bytes:
     """The association's alteration request form, prefilled from the request:
     owner and address, dates, contact, type, location, scope, materials, the
     left and right neighbors (and any others) with signature lines, the
     attachments reminder, the conditions, and the owner's signature. Laid out
     by ``arc.form_pdf`` (owner 2026-12-02); a neighbor signs to acknowledge,
     never to object on paper."""
-    from arc import form_pdf
+    from arc import form_pdf, paper
     from arc.models import ArcProjectType
     from community.models import CommunityProfile, ContactProfile
 
@@ -790,7 +795,7 @@ def signoff_form_pdf(req: ArcRequest) -> bytes:
     order = {"left": 0, "right": 1}
     rows.sort(key=lambda r: (order.get(sides.get(r.lot_id), 2), r.pk))
     types = [t.name for t in ArcProjectType.objects.filter(active=True)] or DEFAULT_TYPES
-    chosen = (req.project_type or "").strip().lower()
+    chosen = [n.lower() for n in req.type_names]
     neighbors = []
     for row in rows:
         if row.lot_id:
@@ -829,16 +834,87 @@ def signoff_form_pdf(req: ArcRequest) -> bytes:
             "finish": form_pdf.long_date(req.planned_completion),
             "phone": contact.phone if contact else "",
             "email": email or "",
-            "types": [(t, t.lower() == chosen) for t in types],
-            "other_type": req.project_type
-            if chosen and chosen not in [t.lower() for t in types]
-            else "",
-            "locations": [(label, req.location == v) for v, label in LOCATIONS],
+            "types": [(t, t.lower() in chosen) for t in types],
+            "other_type": ", ".join(
+                n for n in req.type_names if n.lower() not in [t.lower() for t in types]
+            ),
+            "locations": [(label, v in req.location_codes) for v, label in LOCATIONS],
             "location_detail": req.location_detail or "",
             "scope": f"{req.title}. {req.description}"[:1800],
             "materials": (req.materials or "")[:1200],
             "neighbors": neighbors,
             "conditions": profile.arc_form_conditions or DEFAULT_CONDITIONS,
+            # 0.71.0: the reference, its QR code and how to email the signed
+            # form to the association's inbox (arc.paper).
+            "paper": paper.form_paper_block(paper.reference_for_request(req, actor)),
+        }
+    )
+
+
+def application_form_pdf(ref, *, owner_name: str = "") -> bytes:
+    """A blank paper application for one home (0.71.0): the same form with
+    the home's address (and the owner's name when one was chosen) filled in,
+    everything else to write by hand, and the reference ``ARC-A<n>-<code>``
+    so the filled-in scan emailed to the inbox is matched to it."""
+    from arc import form_pdf, paper
+    from arc.models import ArcProjectType
+    from community.models import CommunityProfile
+
+    profile = CommunityProfile.get()
+    with system_access("blank application form"):
+        lot = ref.lot
+        sides = {n.neighbor_id: n.side for n in LotNeighbor.objects.filter(lot=lot)}
+    names = owner_names(list(sides))
+    neighbors = []
+    with system_access("blank application neighbors"):
+        lots = {x.pk: x for x in Lot.objects.filter(pk__in=list(sides))}
+    order = {"left": 0, "right": 1}
+    for lot_id, side in sorted(sides.items(), key=lambda kv: (order.get(kv[1], 2), kv[0])):
+        if lot_id not in lots:
+            continue
+        who = names.get(lot_id, "")
+        neighbors.append(
+            {
+                "heading": (
+                    f"{side.title()} neighbor: " if side in ("left", "right") else "Also affected: "
+                )
+                + (f"{who}, " if who else "")
+                + lots[lot_id].legal_label,
+                "recorded": [],
+                "reference": "",
+            }
+        )
+    if not neighbors:
+        neighbors = [
+            {"heading": f"{side} neighbor: name and address", "recorded": [], "reference": ""}
+            for side in ("Left", "Right")
+        ]
+    types = [t.name for t in ArcProjectType.objects.filter(active=True)] or DEFAULT_TYPES
+    return form_pdf.draw_form(
+        {
+            "legal_name": profile.legal_name,
+            "reference": ref.text,
+            "intro": (
+                f"Reference {ref.text}. Fill in every item, sign, and return it; the "
+                "committee checks it before anything is filed in your name."
+            ),
+            "return_to": profile.arc_form_return_to
+            or "Please return the completed form to the association's management office.",
+            "owner": single_line(owner_name),
+            "start": "",
+            "address": lot.legal_label,
+            "finish": "",
+            "phone": "",
+            "email": "",
+            "types": [(t, False) for t in types],
+            "other_type": "",
+            "locations": [(label, False) for _v, label in LOCATIONS],
+            "location_detail": "",
+            "scope": "",
+            "materials": "",
+            "neighbors": neighbors,
+            "conditions": profile.arc_form_conditions or DEFAULT_CONDITIONS,
+            "paper": paper.form_paper_block(ref, application=True),
         }
     )
 
