@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-13654
+# highest issued: UNIT-13664
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -11582,3 +11582,13 @@ UNIT-13651: "core/tests/test_dev_cleanup.py::test_the_routine_is_written_down_fo
 UNIT-13652: "core/tests/test_dev_cleanup.py::test_a_name_that_is_not_plain_is_never_dropped"
 UNIT-13653: "core/tests/test_dev_cleanup.py::test_a_worktree_changed_in_the_last_half_hour_is_left_alone"
 UNIT-13654: "core/tests/test_dev_cleanup.py::test_patch_names_never_collide_and_keep_binary_content"
+UNIT-13655: "governance/tests/test_letter_history.py::test_a_year_wholly_in_history_takes_every_money_fact_from_it"
+UNIT-13656: "governance/tests/test_letter_history.py::test_a_partial_history_year_says_how_many_months"
+UNIT-13657: "governance/tests/test_letter_history.py::test_a_year_straddling_the_books_start_joins_history_and_books"
+UNIT-13658: "governance/tests/test_letter_history.py::test_no_double_counting_at_the_boundary"
+UNIT-13659: "governance/tests/test_letter_history.py::test_the_historic_basis_is_named_when_it_differs_from_the_books"
+UNIT-13660: "governance/tests/test_letter_history.py::test_the_same_basis_is_not_mentioned"
+UNIT-13661: "governance/tests/test_letter_history.py::test_a_year_wholly_in_the_books_is_unchanged_by_history"
+UNIT-13662: "governance/tests/test_letter_history.py::test_no_history_at_all_keeps_the_sheet_as_before"
+UNIT-13663: "governance/tests/test_letter_history.py::test_the_history_sheet_holds_no_personal_data"
+UNIT-13664: "governance/tests/test_letter_history.py::test_the_board_sees_the_notes_and_nobody_else_opens_the_draft"
