@@ -1,4 +1,5 @@
 {# D-ARC-ACK (owner 2026-12-04): the approval wording, and the owner's acknowledgment. #}
+{% load portal %}
 <section class="card" id="approval-notice" data-testid="approval-notice" aria-labelledby="approval-notice-h">
   <h2 id="approval-notice-h">About this approval</h2>
   {% for p in approval_paragraphs %}<p>{{ p }}</p>{% endfor %}
