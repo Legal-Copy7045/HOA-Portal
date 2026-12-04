@@ -10,12 +10,17 @@
       <dt>Starts</dt><dd>{{ res.starts_at|date:"l, F j, Y g:i A" }}</dd>
       <dt>Ends</dt><dd>{{ res.ends_at|date:"l, F j, Y g:i A" }}</dd>
       {% if res.purpose %}<dt>For</dt><dd>{{ res.purpose }}</dd>{% endif %}
+      {% if res.event_id %}<dt>Committee event</dt><dd data-testid="booking-event"><a href="{% url 'event_detail' res.event_id %}">For {{ res.event.title }}</a>{% if res.event.cancelled %} <span class="status tone-danger">Canceled</span>{% endif %}</dd>{% elif res.committee_id %}<dt>Committee</dt><dd>For the {{ res.committee.name }} committee</dd>{% endif %}
       {% if requester %}<dt>Requested by</dt><dd>{{ requester.display_name }}</dd>{% endif %}
       <dt>Requested</dt><dd>{{ res.created_at|date:"M j, Y g:i A" }}</dd>
       {% if res.note %}<dt>Note</dt><dd>{{ res.note|linebreaksbr }}</dd>{% endif %}
     </dl>
     {% if rule_lines %}<p class="small muted">{% for line in rule_lines %}{{ line }} {% endfor %}{% if rules.citation %}({{ rules.citation }}){% endif %}</p>{% endif %}
   </section>
+  {% if is_staff and res.event_cancelled_at and res.is_open %}<section class="card" data-testid="event-cancelled-check"><h2>The event was canceled</h2>
+    <p>The committee canceled the event this booking was for. Cancel the booking below, or keep it (for example, if the event moved).</p>
+    {% if own_matter %}<p class="board-note">{{ own_note }}</p>{% else %}<form method="post" action="{% url 'reservation_action' res.pk 'keep' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary">Keep the booking</button></form>{% endif %}
+  </section>{% endif %}
   {% if is_staff and res.state == "pending" and own_matter %}<section class="card"><h2>Decide</h2><p class="board-note" data-testid="own-home-note">{{ own_note }}</p></section>
   {% elif is_staff and res.state == "pending" %}<section class="card"><h2>Decide</h2>
     <form method="post" action="{% url 'reservation_action' res.pk 'approve' %}" class="inline">{% csrf_token %}<button type="submit">Confirm booking</button></form>

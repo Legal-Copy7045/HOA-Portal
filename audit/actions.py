@@ -1057,9 +1057,28 @@ _SPECS = [
     ),
     _spec("branding.logo_removed", "Logo removed (the default is used)"),
     _spec("preview.owner_stopped", "Preview as owner ended", "lot_id", "person_id"),
-    _spec("announcement.published", "Announcement published", "audience", "urgent", "expires"),
-    _spec("event.created", "Calendar event created", "audience"),
-    _spec("event.cancelled", "Calendar event canceled"),
+    _spec(
+        "announcement.published",
+        "Announcement published",
+        "audience",
+        "urgent",
+        "expires",
+        "committee_id",
+        "event_id",
+    ),
+    _spec("event.created", "Calendar event created", "audience", "category", "committee_id"),
+    _spec("event.cancelled", "Calendar event canceled", "committee_id"),
+    # The social committee (owner 2026-12-04, 0.72.0): ids, counts and field
+    # names only; never a name, an item brought or a sender name.
+    _spec("event.changed", "Social event changed by its committee", "fields", "committee_id"),
+    _spec("event.bring_added", "Bring list line added", "line_id", "for_someone_else"),
+    _spec("event.bring_changed", "Bring list line changed", "line_id", "fields", "by_committee"),
+    _spec("event.bring_removed", "Bring list line removed", "line_id", "by_committee"),
+    _spec("committee.settings_changed", "Committee settings changed", "fields", "kind"),
+    _spec("committee.sender_name_proposed", "Committee sender name proposed", "proposal_id"),
+    _spec(
+        "committee.sender_name_decided", "Committee sender name decided", "proposal_id", "accepted"
+    ),
     _spec("task.created", "Board task created"),
     _spec("task.closed", "Board task closed", "status"),
     _spec("document.created", "Document created", "visibility", "category"),
@@ -1410,7 +1429,24 @@ _SPECS = [
     _spec(
         "reservation.settings_saved", "Booking rules saved for a common area", "area_id", "bookable"
     ),
-    _spec("reservation.requested", "Common area booking requested", "area_id", "lot_id", "state"),
+    _spec(
+        "reservation.requested",
+        "Common area booking requested",
+        "area_id",
+        "lot_id",
+        "state",
+        "committee_id",
+        "event_id",
+    ),
+    # Owner 2026-12-04 (0.72.0): a committee booking's event was canceled
+    # (flagged for the board), and the board kept the booking.
+    _spec(
+        "reservation.event_cancelled",
+        "Booking flagged: its committee event was canceled",
+        "area_id",
+        "event_id",
+    ),
+    _spec("reservation.kept", "Booking kept after its event was canceled", "area_id", "event_id"),
     _spec("reservation.approved", "Common area booking confirmed", "area_id", "lot_id"),
     _spec("reservation.declined", "Common area booking declined", "area_id", "lot_id"),
     _spec("reservation.cancelled", "Common area booking canceled", "area_id", "lot_id", "by"),

@@ -106,6 +106,16 @@ TOPICS: list[Topic] = [
         ("My requests", "requests?mine=1"),
         ("Owner questions and problems", "requests"),
     ),
+    # Owner, 2026-12-04 (0.72.0): community events and the social committee.
+    Topic(
+        "community-events",
+        "Community events and the social committee",
+        "Social events, RSVPs, the bring list, messages to the social committee, and how its "
+        "members run events.",
+        ("calendar.view",),
+        ("Calendar", "calendar"),
+        feature="calendar",
+    ),
     # Owner, 2026-12-01: moving owners' payments to the portal at go-live.
     Topic(
         "switching-to-the-portal",
@@ -723,7 +733,67 @@ def _switching(request=None) -> list[Section]:
     return out
 
 
+def _events(request=None) -> list[Section]:
+    """Community events and the social committee (owner 2026-12-04)."""
+    return [
+        Section(
+            "Social events",
+            [
+                "Events marked Social on the calendar are run by the social committee, a group "
+                "of owner volunteers the board appointed. Its members add, change and cancel "
+                "their events and announce them without waiting for the board.",
+            ],
+            [
+                "RSVP on the event's page: Going, Maybe or Not going, with guests if the "
+                "event allows them. A full event says so.",
+                "If an event is canceled, everyone who said Going gets an email.",
+            ],
+        ),
+        Section(
+            "The bring list",
+            [
+                'Each social event has a bring list. Choose "I\'ll bring something" and say '
+                "what (for example beer or folding chairs) and how much.",
+            ],
+            [
+                "You can change or remove your own line until the event starts.",
+                "If you told a committee member you would bring something, they may add it for "
+                'you. The list then shows "added by" them, and you can still change or remove it.',
+                "Nobody else can add a line in your name.",
+            ],
+        ),
+        Section(
+            "Writing to the committee",
+            [
+                'Emails from the committee show its own name, for example "Oak Creek Social '
+                "Committee\", from the association's usual address. Replies go to the committee, "
+                "not the board. You can also use Message the committee on an event's page.",
+                "You, the committee's members, and the board, the manager and the auditor (who "
+                "oversee the committees) see that conversation. Questions for the board go "
+                "through a request.",
+            ],
+        ),
+        Section(
+            "For committee members",
+            [],
+            [
+                "Your committee page has Community events: New community event adds one to "
+                "everyone's calendar. On the event's page set the RSVP limit, guests and when "
+                "answers close, add volunteer slots, then Announce it.",
+                "Book a common area for the event on Common area bookings and choose the "
+                "committee: it does not count against your home's monthly limit.",
+                "The committee cannot approve spending. Any contract, purchase or fee the "
+                "association pays goes to the board first; claim back something you paid with "
+                "an expense claim. Spending shows the committee's budget line.",
+                "Propose a sender name for the committee's emails; the board decides. It may not "
+                "contain Board or Manager.",
+            ],
+        ),
+    ]
+
+
 BUILDERS = {
+    "community-events": _events,
     "paying": _paying,
     "switching-to-the-portal": _switching,
     "architectural-review": _arc,

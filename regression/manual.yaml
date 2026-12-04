@@ -1221,3 +1221,15 @@
   check: "The board's Screen-share window opens without menus, fills a 16:9 share legibly (title, agenda with the current item highlighted, motion, live tally by name, quorum, result), follows the chair within a few seconds, reads in light and dark mode, and during the executive session shows only Executive session: confidential matters; an owner watching the meeting page sees Now discussing and results only (0.71.0, D-LIVE)."
   steps: "Local demo or POC; a running guided meeting with a public and a private item; share the window in a Teams or Zoom test call; a demo owner on the meeting page."
   last: "not done yet"
+- key: social event and bring list on a phone
+  check: "On a phone, a social committee member creates a Social event with an RSVP limit, guests and volunteer slots; an owner answers the RSVP and signs up for a bring-list line; a member adds a line for another owner (shown Added by, then Changed by after that owner edits it); buttons are easy to tap, nothing runs off the screen (0.72.0)."
+  steps: "Local demo with fictional data; a phone or phone-size window; a committee member login and an owner login."
+  last: "not done yet"
+- key: committee email shows its sender name in a real mailbox
+  check: "An event announcement and a cancellation from a social committee arrive in a real mailbox showing the committee's sender name with the association's usual address, and the board-set name appears exactly as typed (0.72.0)."
+  steps: "POC with email connected and a test mailbox; a board member sets the committee's sender name; a committee member announces an event."
+  last: "not done yet"
+- key: reply to a committee email lands on the conversation
+  check: "Replying from a real mailbox to a committee's email appears on that person's conversation with the committee, seen by the person and the committee's members, never on a board thread (0.72.0)."
+  steps: "POC with the Association inbox connected; send a committee email to a test owner address and reply from that mailbox."
+  last: "not done yet"

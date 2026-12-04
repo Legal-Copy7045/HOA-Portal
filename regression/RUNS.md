@@ -8,6 +8,7 @@ table per run; the older entries below it keep their own format.
 
 | Date (UTC) | Commit | Version | Audit | Pass | Fail | Skip | Manual due | Failing IDs | Findings | Report |
 |---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-04 12:40 | `a19cd57` | 0.72.0 | 0.72.0 diff-scoped security review (Opus): social committee events, bring lists, committee bookings, sender names, committee replies | - | - | - | - | no stages run | 5 findings (3 medium, 2 low), all fixed in this release; 4 notes for the owner | - |
 | 2026-12-04 | b071-meeting, b071-send-progress | 0.71.0 | early diff-scoped security review (Opus): guided meeting votes, print-service send | - | - | - | - | no stages run | findings fixed on their branches | - |
 | 2026-12-04 09:10 | `226c810` | 0.71.0 | 0.71.0 diff-scoped security review (Opus): inbox first connection, test-system inbox mail, junk delete and saved addresses, sender check, ARC paper forms | - | - | - | - | no stages run | 1 medium, 2 low, 2 info; medium and one low fixed on their branches (inbox-auth 022f7bd, arcform 226c810), one low and both info to the owner | - |
 | 2026-12-04 05:16 | `92ca4f1` | 0.70.0 | 0.70.0 diff-scoped security review (Opus): inbox, Stripe explain-and-close, paper statements, ARC reminders, letter history | - | - | - | - | no stages run | 5 findings (1 high, 1 medium, 2 low, 1 info), all fixed in this release | - |
