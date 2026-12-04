@@ -16,7 +16,7 @@
   <div class="social-head" data-testid="social-host"><span class="small">Run by the {{ social.committee.name }} committee</span> <a class="btn secondary small" href="#bring" data-testid="bring-jump">{% icon "list" %} What to bring</a>
     {% if social.may_message %}<form method="post" action="{% url 'committee_conversation_start' social.committee.pk %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small" data-testid="message-committee">{% icon "mail" %} Message the committee</button></form>{% endif %}</div>
   {% if social.runs and not e.cancelled %}
-  <div class="actions social-actions" data-testid="social-actions"><a class="btn secondary small" href="{% url 'social_event_edit' e.pk %}">{% icon "pencil" %} Change or cancel</a><a class="btn secondary small" href="{% url 'social_event_announce' e.pk %}">{% icon "megaphone" %} Announce</a><a class="btn secondary small" href="{% url 'committee_detail' social.committee.pk %}">Committee page</a></div>
+  <div class="actions social-actions" data-testid="social-actions"><a class="btn secondary small" href="{% url 'social_event_edit' e.pk %}">{% icon "pencil" %} Change or cancel</a>{% if e.audience == "members" %}<a class="btn secondary small" href="{% url 'social_event_announce' e.pk %}">{% icon "megaphone" %} Announce</a>{% endif %}<a class="btn secondary small" href="{% url 'committee_detail' social.committee.pk %}">Committee page</a></div>
   {% endif %}
   {% endif %}
 
@@ -84,7 +84,7 @@
         {% if social.can_bring and w.left > 0 %}<form method="post" action="{% url 'event_want_signup' w.want.pk %}" class="inline want-signup">{% csrf_token %}
           <label class="sr-only" for="wq-{{ w.want.pk }}">How many of {{ w.want.item }} you will bring</label>
           <input id="wq-{{ w.want.pk }}" type="number" name="quantity" value="1" min="1" max="{{ w.left }}" class="qty" inputmode="numeric">
-          {% if social.for_others %}<label class="sr-only" for="wp-{{ w.want.pk }}">For</label><select id="wp-{{ w.want.pk }}" name="person"><option value="">Me</option>{% for p in social.bring_form.person.field.choices %}{% if p.0 %}<option value="{{ p.0 }}">{{ p.1 }}</option>{% endif %}{% endfor %}</select>{% endif %}
+          {% if social.for_others %}<label class="sr-only" for="wp-{{ w.want.pk }}">For</label><select id="wp-{{ w.want.pk }}" name="person"{% if not social.can_self %} required{% endif %}>{% if social.can_self %}<option value="">Me</option>{% else %}<option value="">Choose who</option>{% endif %}{% for p in social.bring_form.person.field.choices %}{% if p.0 %}<option value="{{ p.0 }}">{{ p.1 }}</option>{% endif %}{% endfor %}</select>{% endif %}
           <button type="submit" class="small" data-testid="want-signup">I'll bring {% if w.mine %}more{% else %}this{% endif %}</button></form>{% endif %}
       </div>
       {% if social.runs %}<details class="panel bring-change"><summary>Change</summary><div class="panel-body">

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-13805
+# highest issued: UNIT-13814
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -11704,3 +11704,12 @@ UNIT-13802: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_
 UNIT-13803: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[event_want_action]"
 UNIT-13804: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[event_want_add]"
 UNIT-13805: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[event_want_signup]"
+UNIT-13806: "governance/tests/test_committee_events_073.py::test_the_old_post_address_creates_nothing_for_any_committee"
+UNIT-13807: "governance/tests/test_committee_events_073.py::test_a_committee_only_event_cannot_be_announced"
+UNIT-13808: "governance/tests/test_committee_events_073.py::test_an_unadopted_event_cannot_be_announced_through_the_service"
+UNIT-13809: "governance/tests/test_committee_events_073.py::test_only_people_who_can_see_a_committee_only_event_can_be_named"
+UNIT-13810: "governance/tests/test_committee_events_073.py::test_an_edit_without_who_sees_it_keeps_a_committee_only_event_private"
+UNIT-13811: "governance/tests/test_committee_events_073.py::test_the_committee_event_service_refuses_social_and_read_only"
+UNIT-13812: "governance/tests/test_committee_events_073.py::test_removing_a_wanted_item_keeps_the_item_on_lines_already_removed"
+UNIT-13813: "governance/tests/test_committee_events_073.py::test_a_board_only_event_has_its_own_chip"
+UNIT-13814: "governance/tests/test_committee_events_073.py::test_the_for_list_has_no_me_for_someone_who_cannot_sign_up_themselves"

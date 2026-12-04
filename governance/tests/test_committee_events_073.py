@@ -144,12 +144,13 @@ def test_a_committee_only_community_event_is_hidden_from_other_owners(client, w)
 
 def test_the_old_bare_event_becomes_editable_on_a_general_committee(client, w):
     client.force_login(w["carl"])
-    response = client.post(
-        reverse("committee_action", args=[w["general"].pk, "event"]),
-        {"title": "Christmas Party", "starts_at": _stamp(_later()), "location": "Mailboxes"},
+    e = comms.create_event(
+        title="Christmas Party",
+        starts_at=_later(),
+        location="Mailboxes",
+        committee=w["general"],
+        actor=w["carl"],
     )
-    assert response.status_code == 302
-    e = Event.objects.get(title="Christmas Party")
     assert e.description == "" and e.join_url == ""
     page = html.unescape(
         client.get(reverse("committee_detail", args=[w["general"].pk])).content.decode()
@@ -485,3 +486,122 @@ def test_chip_colors_are_readable_and_distinct_and_stay_light_in_dark_mode():
         assert _contrast(c["bg"], "#ffffff") < 1.4  # tints, so the text carries the meaning
     assert len({c["bg"] for c in colors.values()}) == len(colors)  # each type its own color
     assert "prefers-color-scheme" not in css_block()  # no dark palette: the chips stay light
+
+
+# --- Review findings (owner decisions 2026-12-04) ---
+
+
+def _private_event(w):
+    return social.create_event(
+        w["social"], title="Planning night", starts_at=_later(), committee_only=True, actor=w["ben"]
+    )
+
+
+def test_the_old_post_address_creates_nothing_for_any_committee(client, w):
+    for key, target in (("general", "committee_event_new"), ("social", "social_event_new")):
+        client.force_login(w["carl" if key == "general" else "ben"])
+        response = client.post(
+            reverse("committee_action", args=[w[key].pk, "event"]),
+            {"title": "Bare", "starts_at": _stamp(_later())},
+        )
+        assert response.status_code == 302 and response.url == reverse(target, args=[w[key].pk])
+    assert not Event.objects.filter(title="Bare").exists()
+
+
+def test_a_committee_only_event_cannot_be_announced(client, w):
+    private = _private_event(w)
+    with pytest.raises(social.SocialError):
+        social.publish_announcement(private, title="Join us", body="Come along", actor=w["ben"])
+    client.force_login(w["ben"])
+    assert (
+        reverse("social_event_announce", args=[private.pk])
+        not in client.get(reverse("event_detail", args=[private.pk])).content.decode()
+    )
+    response = client.get(reverse("social_event_announce", args=[private.pk]))
+    assert response.status_code == 302 and response.url == reverse(
+        "social_event_edit", args=[private.pk]
+    )
+    # An event everyone can see still announces, and shows the button.
+    public = social.create_event(w["social"], title="Picnic", starts_at=_later(), actor=w["ben"])
+    assert (
+        reverse("social_event_announce", args=[public.pk])
+        in client.get(reverse("event_detail", args=[public.pk])).content.decode()
+    )
+
+
+def test_an_unadopted_event_cannot_be_announced_through_the_service(w):
+    legacy = comms.create_event(
+        title="Old", starts_at=_later(), committee=w["social"], actor=w["ben"]
+    )
+    with pytest.raises(social.SocialError):
+        social.publish_announcement(legacy, title="x", body="y", actor=w["ben"])
+
+
+def test_only_people_who_can_see_a_committee_only_event_can_be_named(w):
+    private = _private_event(w)
+    gov.appoint_committee_member(w["social"], person=w["bob"].person, actor=w["board"])
+    named = {p.pk for p in social.owners_to_name(private, w["ben"])}
+    assert w["bob"].person.pk in named and w["ben"].person.pk in named
+    assert w["dina"].person.pk not in named and w["carl"].person.pk not in named
+    want = social.add_want(private, item="Plates", needed=4, actor=w["ben"])
+    with pytest.raises(social.SocialError):
+        social.add_bring_item(private, want=want, person=w["dina"].person, actor=w["ben"])
+    social.add_bring_item(private, want=want, person=w["bob"].person, actor=w["ben"])
+    # A community event still lets a member name any current owner.
+    public = social.create_event(w["social"], title="Picnic", starts_at=_later(), actor=w["ben"])
+    assert w["dina"].person.pk in {p.pk for p in social.owners_to_name(public, w["ben"])}
+
+
+def test_an_edit_without_who_sees_it_keeps_a_committee_only_event_private(client, w):
+    private = _private_event(w)
+    client.force_login(w["ben"])
+    data = _form(starts_at=_stamp(private.starts_at), title="Planning night")
+    data.pop("audience")
+    assert client.post(reverse("social_event_edit", args=[private.pk]), data).status_code == 302
+    private.refresh_from_db()
+    assert private.audience == "committee" and private.committee == w["social"]
+
+
+def test_the_committee_event_service_refuses_social_and_read_only(w, monkeypatch):
+    social_event = social.create_event(
+        w["social"], title="Picnic", starts_at=_later(), actor=w["ben"]
+    )
+    with pytest.raises(PermissionDenied):
+        comms.update_committee_event(social_event, title="x", actor=w["ben"])
+    own = comms.create_event(
+        title="Mulch", starts_at=_later(), committee=w["general"], actor=w["carl"]
+    )
+
+    def refuse(actor):
+        raise PermissionDenied("read_only")
+
+    monkeypatch.setattr("community.services._refuse_read_only", refuse)
+    with pytest.raises(PermissionDenied):
+        comms.update_committee_event(own, title="x", actor=w["carl"])
+
+
+def test_removing_a_wanted_item_keeps_the_item_on_lines_already_removed(w, sheet):
+    e, chairs = sheet["event"], sheet["chairs"]
+    gone = social.add_bring_item(e, want=chairs, quantity=2, actor=w["bob"])
+    social.remove_bring_item(gone, actor=w["bob"])
+    live = social.add_bring_item(e, want=chairs, quantity=3, actor=w["dina"])
+    social.remove_want(chairs, actor=w["ben"])
+    gone.refresh_from_db()
+    live.refresh_from_db()
+    assert gone.want_id == chairs.pk and gone.removed
+    assert live.want_id is None and not live.removed
+
+
+def test_a_board_only_event_has_its_own_chip(w):
+    event = Event(title="Budget talk", starts_at=_later(), audience="board", created_by=w["board"])
+    assert event_types.for_event(event) == event_types.EventType("board-only", "Board")
+
+
+def test_the_for_list_has_no_me_for_someone_who_cannot_sign_up_themselves():
+    from comms.bring_views import BringForm
+
+    people = [SimpleNamespace(pk=1, display_name="Bob")]
+    form = BringForm(owners=people, can_self=False)
+    assert ("", "Me") not in form.fields["person"].choices and form.fields["person"].required
+    form = BringForm(owners=people, can_self=True)
+    assert ("", "Me") in form.fields["person"].choices and not form.fields["person"].required

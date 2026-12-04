@@ -18,3 +18,6 @@
 - feature: "The new committee-event and sign-up pages refuse another owner's or committee's data (404) and send anonymous visitors to sign in"
   since: "0.73.0"
   match: ["^unit:core/tests/test_url_matrix.py::test_(owner_a_cannot_reach_owner_b_data|anonymous_visitors_are_sent_to_sign_in)\\[(committee_event_new|committee_event_edit|event_want_add|event_want_signup|event_want_action)\\]"]
+- feature: "Review fixes (owner decisions 2026-12-04): a committee-only event cannot be announced (service refuses, button hidden); on a committee-only event only the committee's members can be put on the sheet; an edit without Who sees it keeps the audience; the old add address redirects for every committee; an unadopted or hosted event is refused by the matching service; removed lines keep their wanted item; a board-only event has a Board chip"
+  since: "0.73.0"
+  match: ["^unit:governance/tests/test_committee_events_073.py::test_(the_old_post_address|a_committee_only_event_cannot_be_announced|an_unadopted_event_cannot|only_people_who_can_see|an_edit_without_who_sees_it|the_committee_event_service_refuses|removing_a_wanted_item_keeps|a_board_only_event_has|the_for_list_has_no_me)"]

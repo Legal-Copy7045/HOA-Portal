@@ -473,7 +473,12 @@ def social_event_edit(request, pk):
                 location=data.get("location") or "",
                 description=data.get("description") or "",
                 join_url=data.get("join_url") or "",
-                committee_only=data.get("audience") == "committee",
+                # A missing field keeps who sees the event as it is.
+                **(
+                    {"committee_only": data["audience"] == "committee"}
+                    if data.get("audience")
+                    else {}
+                ),
                 actor=request.user,
                 request=request,
             )
@@ -518,6 +523,9 @@ def social_event_announce(request, pk):
     event = _hosted_event(request, pk)
     if event.hosted_by_id is None:
         messages.info(request, "Save the event once, then you can announce it.")
+        return redirect("social_event_edit", pk=event.pk)
+    if event.audience != "members":
+        messages.error(request, social.ANNOUNCE_VISIBLE_WORDS)
         return redirect("social_event_edit", pk=event.pk)
     if not policy.can(request.user, "social.announce"):
         raise Http404

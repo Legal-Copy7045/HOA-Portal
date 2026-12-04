@@ -2230,6 +2230,7 @@ label.tap-choice input { flex: none; }
   --type-executive-bg: #ece6fb; --type-executive-ink: #3f2a85;
   --type-committee-meeting-bg: #dff1f3; --type-committee-meeting-ink: #0d5560;
   --type-committee-bg: #e8effa; --type-committee-ink: #1d4a93;
+  --type-board-only-bg: #e1e7ef; --type-board-only-ink: #25364d;
   --type-community-bg: #ecebe5; --type-community-ink: #3c4842;
 }
 .type-chip.type-social { background: var(--type-social-bg); color: var(--type-social-ink); }
@@ -2245,3 +2246,4 @@ label.tap-choice input { flex: none; }
 .field.checkbox input[type="checkbox"] { width: 18px; height: 18px; flex: none; min-width: 0; }
 .want-signup { gap: .5rem; margin-top: .4rem; }
 .want-signup input.qty { width: 5rem; min-width: 0; }
+.type-chip.type-board-only { background: var(--type-board-only-bg); color: var(--type-board-only-ink); }

@@ -154,7 +154,10 @@ def _social_context(request, event, *, bring_form=None) -> dict:
     for_others = social.may_add_for_others(user, event)
     is_open = social.bring_open(event)
     can_bring = (policy.can(user, "event.bring") or for_others) and is_open
-    form = bring_form or BringForm(owners=social.owners_to_name(event, user) if for_others else [])
+    form = bring_form or BringForm(
+        owners=social.owners_to_name(event, user) if for_others else [],
+        can_self=policy.can(user, "event.bring"),
+    )
     return {
         "social": {
             "committee": event.hosted_by,
@@ -165,6 +168,7 @@ def _social_context(request, event, *, bring_form=None) -> dict:
             "bring_open": is_open,
             "can_bring": can_bring,
             "for_others": for_others,
+            "can_self": policy.can(user, "event.bring"),
             "bring_form": form if can_bring else None,
             "may_message": policy.roles_for(user).person_id is not None
             and policy.can(user, "event.bring"),

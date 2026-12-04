@@ -25,10 +25,21 @@ SPECIAL = "special"
 EXECUTIVE = "executive"
 COMMITTEE_MEETING = "committee-meeting"
 COMMITTEE = "committee"
+BOARD_ONLY = "board-only"
 COMMUNITY = "community"
 
 #: Every key, in the order the legend and the contrast checks list them.
-KEYS = (SOCIAL, BOARD, ANNUAL, SPECIAL, EXECUTIVE, COMMITTEE_MEETING, COMMITTEE, COMMUNITY)
+KEYS = (
+    SOCIAL,
+    BOARD,
+    ANNUAL,
+    SPECIAL,
+    EXECUTIVE,
+    COMMITTEE_MEETING,
+    COMMITTEE,
+    BOARD_ONLY,
+    COMMUNITY,
+)
 
 _MEETING = {
     "board": EventType(BOARD, "Board meeting"),
@@ -59,4 +70,6 @@ def for_event(event, meeting=None) -> EventType:
         committee = event.hosted_by
     if committee is not None:
         return EventType(COMMITTEE, f"Committee: {committee.name}")
+    if event.audience == "board":
+        return EventType(BOARD_ONLY, "Board")
     return EventType(COMMUNITY, "Community")

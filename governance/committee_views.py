@@ -9,7 +9,6 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from comms import services as comms
 from community.models import Person
 from core import policy
 from governance import services
@@ -179,28 +178,11 @@ def committee_action(request, pk, action):
         except OperationsError as exc:
             messages.error(request, str(exc))
     elif action == "event":
+        # One way to add an event (0.73.0): the full form, whatever the committee's kind.
         services.require_committee_member(user, committee)
-        if committee.is_social:
-            # One way to add an event: the full community-event form.
-            return redirect("social_event_new", pk=committee.pk)
-        try:
-            starts = timezone.make_aware(
-                datetime.datetime.fromisoformat(request.POST.get("starts_at", ""))
-            )
-        except ValueError:
-            messages.error(request, "Enter a date and time.")
-            return redirect("committee_detail", pk=committee.pk)
-        try:
-            comms.create_event(
-                title=request.POST.get("title", ""),
-                starts_at=starts,
-                location=request.POST.get("location", ""),
-                committee=committee,
-                actor=user,
-                request=request,
-            )
-        except comms.CommsError as exc:
-            messages.error(request, str(exc))
+        return redirect(
+            "social_event_new" if committee.is_social else "committee_event_new", pk=committee.pk
+        )
     else:
         raise Http404
     return redirect("committee_detail", pk=committee.pk)

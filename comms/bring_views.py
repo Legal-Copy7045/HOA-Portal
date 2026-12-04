@@ -17,6 +17,7 @@ from django.views.decorators.http import require_POST
 
 from comms import social
 from comms.models import Event
+from core import policy
 
 
 class BringForm(forms.Form):
@@ -40,10 +41,12 @@ class BringForm(forms.Form):
         'The list shows "added by" you.',
     )
 
-    def __init__(self, *args, owners=(), **kwargs):
+    def __init__(self, *args, owners=(), can_self=True, **kwargs):
         super().__init__(*args, **kwargs)
         if owners:
-            self.fields["person"].choices = [("", "Me")] + [(p.pk, p.display_name) for p in owners]
+            first = ("", "Me") if can_self else ("", "Choose who")
+            self.fields["person"].choices = [first] + [(p.pk, p.display_name) for p in owners]
+            self.fields["person"].required = not can_self
         else:
             del self.fields["person"]
 
@@ -78,7 +81,7 @@ def event_bring_add(request, pk):
     if event.hosted_by_id is None:
         raise Http404
     owners = social.owners_to_name(event, request.user)
-    form = BringForm(request.POST, owners=owners)
+    form = BringForm(request.POST, owners=owners, can_self=policy.can(request.user, "event.bring"))
     if form.is_valid():
         person = None
         chosen = form.cleaned_data.get("person")

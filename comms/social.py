@@ -53,6 +53,10 @@ BRING_NOTE_MAX = 200
 BRING_LINES_PER_EVENT = 300
 BRING_LINES_PER_PERSON = 10
 WANTS_PER_EVENT = 60
+ANNOUNCE_VISIBLE_WORDS = (
+    "An announcement goes to everyone, so it can only be about an event everyone can see. "
+    "Change the event first and choose Everyone in the community under Who sees it."
+)
 WANT_QUANTITY_MAX = 999
 
 
@@ -401,11 +405,18 @@ def owners_to_name(event: Event, actor) -> list:
         return []
     with system_access("bring list: current owners"):
         ids = Ownership.objects.active().values_list("person_id", flat=True)
-        return list(
-            Person.objects.filter(pk__in=list(ids), merged_into__isnull=True).order_by(
-                "display_name", "pk"
-            )
-        )
+        people = Person.objects.filter(pk__in=list(ids), merged_into__isnull=True)
+        if event.audience == Audience.COMMITTEE:
+            people = people.filter(pk__in=_member_person_ids(event))
+        return list(people.order_by("display_name", "pk"))
+
+
+def _member_person_ids(event: Event) -> list[int]:
+    """The people who can see a committee-only event: its committee's current members."""
+    from governance.services import committee_members
+
+    committee = event_committee(event)
+    return [m.person_id for m in committee_members(committee)] if committee else []
 
 
 def _current_owner(person_id: int) -> bool:
@@ -445,6 +456,10 @@ def add_bring_item(
                 raise PermissionDenied("bring_for_others")
             if not _current_owner(person.pk):
                 raise SocialError("Choose a current owner.")
+            if event.audience == Audience.COMMITTEE and person.pk not in _member_person_ids(event):
+                raise SocialError(
+                    "Only the committee's members can see this event, so only they can be added."
+                )
             person_id = person.pk
         else:
             if not _may_sign_up_self(actor) or own is None:
@@ -518,8 +533,8 @@ def change_bring_item(
     item = _text(item, BRING_ITEM_MAX, "what you are bringing", required=True)
     note = _text(note, BRING_NOTE_MAX, "the note")
     with transaction.atomic():
+        event = _visible_event(line.event, actor)  # the event first, then the line
         line = _locked_line(line)
-        event = _visible_event(line.event, actor)
         _refuse_read_only(actor)
         by_committee = _check_change(actor, line, event)
         _check_open(event)
@@ -559,8 +574,8 @@ def change_bring_item(
 
 def remove_bring_item(line: BringItem, *, actor, request=None) -> BringItem:
     with transaction.atomic():
+        event = _visible_event(line.event, actor)  # the event first, then the line
         line = _locked_line(line)
-        event = _visible_event(line.event, actor)
         _refuse_read_only(actor)
         by_committee = _check_change(actor, line, event)
         _check_open(event)
@@ -685,7 +700,7 @@ def remove_want(want: BringWant, *, actor, request=None) -> BringWant:
         want.removed = True
         want.save(update_fields=["removed"])
         with system_access("bring list: detach lines"):
-            BringItem.objects.filter(want=want).update(want=None)
+            BringItem.objects.filter(want=want, removed=False).update(want=None)
         record_event(
             "event.want_removed",
             actor=_user(actor),
@@ -806,6 +821,10 @@ def publish_announcement(
     if not policy.can(actor, "social.announce"):
         raise PermissionDenied("announce")
     _refuse_read_only(actor)
+    if event.hosted_by_id is None:
+        raise SocialError("Save the event once with the full form, then you can announce it.")
+    if event.audience != Audience.MEMBERS:
+        raise SocialError(ANNOUNCE_VISIBLE_WORDS)
     title = _text(title, TITLE_MAX, "a title", required=True)
     body = _text(body, ANNOUNCEMENT_BODY_MAX, "the message", required=True, one_line=False)
     with transaction.atomic():

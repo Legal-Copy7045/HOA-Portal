@@ -234,7 +234,12 @@ def update_committee_event(event: Event, *, actor, request=None, **fields) -> Ev
         event = Event.objects.select_for_update().get(pk=event.pk)
         if event.committee_id is None or event.audience != Audience.COMMITTEE:
             raise PermissionDenied("event")
+        if event.hosted_by_id is not None:
+            raise PermissionDenied("event")  # a Social event: comms.social.update_event
         require_committee_member(actor, event.committee)
+        from comms.social import _refuse_read_only
+
+        _refuse_read_only(actor)
         if event.cancelled:
             raise CommsError("This event was canceled.")
         if event.starts_at <= timezone.now():
