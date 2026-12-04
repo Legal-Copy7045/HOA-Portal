@@ -133,8 +133,6 @@ def test_steps_are_done_only_by_what_is_recorded(client, w):
     # My home's details and the tour of where things are (owner, 2026-11-30).
     client.post(reverse("getting_started"), {"action": "confirm_home"})
     assert _step(owner, "home").done
-    client.post(reverse("getting_started"), {"action": "seen_tour"})
-    assert _step(owner, "tour").done
     assert checklist.for_user(owner).complete
     assert checklist.for_dashboard(owner) is None  # complete: off the dashboard
 
@@ -252,9 +250,10 @@ def test_setup_ends_on_the_welcome_page_once(client, w):
     assert client.get(reverse("getting_started_flow"))["Location"].startswith(
         reverse("getting_started_flow")
     )
-    page = client.get(reverse("welcome")).content.decode()
-    assert "<h1>Welcome</h1>" in page and "Ask the board" in page
-    assert 'id="getting-started"' in page
+    # 0.69.0: Welcome is part of Getting started.
+    assert client.get(reverse("welcome"))["Location"] == reverse("getting_started")
+    page = client.get(reverse("getting_started")).content.decode()
+    assert "<h1>Getting started</h1>" in page and "Welcome to" in page
     assert client.post(reverse("account_setup_done"))["Location"] == reverse("home")
 
 
@@ -357,20 +356,11 @@ def test_section_pages_link_to_their_help_page(client, w):
     assert reverse("help_topic", args=["architectural-review"]) in arc
 
 
-def test_help_page_explains_each_menu_section(client, w):
+def test_help_page_has_no_menu_guide(client, w):
     client.force_login(w["board"])
     page = client.get(reverse("help")).content.decode()
     assert "<h1>Help</h1>" in page
-    assert "What&#x27;s where" in page or "What's where" in page
-    assert helpdocs.SECTION_DESCRIPTIONS["Finance"] in page
-    # Homeowner Mode (D116) describes the owner's side of the menu.
-    client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
-    page = client.get(reverse("help")).content.decode()
-    assert helpdocs.SECTION_DESCRIPTIONS["My home"] in page
-    assert helpdocs.PAGE_DESCRIPTIONS["my_account"] in page
-    client.force_login(w["tenant"])
-    page = client.get(reverse("help")).content.decode()
-    assert helpdocs.SECTION_DESCRIPTIONS["Finance"] not in page  # not their menu
+    assert "What&#x27;s where" not in page and "What's where" not in page
 
 
 # --- The board's own words ---
