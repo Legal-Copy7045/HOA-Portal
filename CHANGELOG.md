@@ -23,6 +23,9 @@ The association's shared email inbox, so email from owners lands in the portal i
 - Saving a new email address for a person from the Inbox needs a second board member with a fresh check.
 - The inbox spec in the documentation now describes what was built.
 
+### Fixed
+- ARC neighbor reminders: the page says who was emailed, who was not because they were emailed in the last day, and who has no portal login (it said "Reminders sent" even when nothing went).
+
 ## 0.69.0 — 2026-12-04
 
 Board decisions of 2026-12-03 on dashboards, menus, meetings and setup.
