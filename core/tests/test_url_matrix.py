@@ -991,6 +991,21 @@ PROTECTED = {
     "inbox_tag_create": ("POST", None),
     "inbox_tag_toggle": ("POST", None),
     "inbox_retag": ("POST", None),
+    # Inbox speed (0.74.0): handling it and take-over (board, manager),
+    # snooze and reminders (inbox.snooze), the daily email choice (board),
+    # filing rules and saved replies (inbox.configure); owners never
+    # (comms/tests/test_inbox_speed_074.py).
+    "inbox_claim": ("POST", None),
+    "inbox_release": ("POST", None),
+    "inbox_snooze": ("POST", None),
+    "inbox_unsnooze": ("POST", None),
+    "inbox_follow_up": ("POST", None),
+    "inbox_follow_up_done": ("POST", None),
+    "inbox_digest_choice": ("POST", None),
+    "inbox_rule_create": ("POST", None),
+    "inbox_rule_toggle": ("POST", None),
+    "inbox_reply_save": ("POST", None),
+    "inbox_reply_toggle": ("POST", None),
     "person_communication": ("GET", "person"),
 }
 # Pages refused before their record is looked up: any id will do (D72).
@@ -1029,6 +1044,13 @@ PK_ONE = {
     "inbox_delete",
     "inbox_topic_toggle",
     "inbox_unblock",
+    "inbox_claim",
+    "inbox_release",
+    "inbox_snooze",
+    "inbox_unsnooze",
+    "inbox_follow_up",
+    "inbox_rule_toggle",
+    "inbox_reply_toggle",
     "stripe_difference_decide",
 }
 
@@ -1987,6 +2009,8 @@ def _url(name, key, targets):
         kwargs = {"pk": 1, "decision": "approve"}
     elif name == "inbox_purge_decide":
         kwargs = {"pk": 1}
+    elif name == "inbox_follow_up_done":
+        kwargs = {"pk": 1, "action_id": 1}
     elif name == "delayed_action":
         kwargs = {"pk": 1, "decision": "cancel"}
     elif name in ("historic_budget", "budget_prepare_historic"):

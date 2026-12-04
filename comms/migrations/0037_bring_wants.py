@@ -8,7 +8,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("comms", "0035_thread_people"),
+        ("comms", "0036_inbox_speed"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

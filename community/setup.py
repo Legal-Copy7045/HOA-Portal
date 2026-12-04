@@ -529,7 +529,15 @@ STEPS: list[Step] = [
         "see: board replies signed with that one name, never a board member's name; their "
         'own emailed replies marked "sent by email"; the topic addresses on the help '
         "page, in the welcome letter and in My requests. An email never approves, votes, "
-        "pays or changes anyone's details.",
+        "pays or changes anyone's details. To sort mail faster (0.74.0), the same section "
+        "keeps the board's filing rules (mail from an address or domain, or with words in "
+        "its subject, gets a tag checked or suggested and an item suggested; a person still "
+        "files it) and saved replies (text with the person's name and home filled in, "
+        "edited before Send, never sent by itself). Waiting email is colored by age against "
+        "the records response time (Records, resale and board offices step). Board members "
+        "get a daily Inbox email "
+        "with counts and the oldest waiting emails, no message text; each turns it off for "
+        "their own login on the Inbox page.",
         features=("inbox",),
         links=(
             ("Inbox", "inbox", "inbox.view"),

@@ -27,8 +27,8 @@ Start here when picking up the project in a new conversation: what is queued, th
 | 0.71.1 | Waiting for the owner: (1) refuse saving an emailed address already known for the actor's own household onto another owner (inbox review, low); (2) optional publicsuffixlist dependency for the sender check; owner to confirm Hostinger "checked" after the connection test (MAN-375) | |
 | 0.72.0 | Released 2026-12-04 (v0.72.0, PR #82) | |
 | 0.72.1 | Released 2026-12-04 (v0.72.1, PR #83) | |
-| 0.73.0 | Inbox UX (item layout, chat, picker, File under, tags, count chip) and replies to several people (outside reply codes, Anonymous mode, discard). Integrated; reviews `regression/reviews/0.73.0-inbox-ux.md`, `0.73.x-multi-reply.md` | `claude/integ-073` (from `b073-inbox-ux`, `b073-multi-reply`) |
-| 0.74.0 | Inbox speed (comms 0036_inbox_speed) | `claude/b074-inbox-speed` |
+| 0.73.0 | Released 2026-12-04 (v0.73.0, PR #84) | |
+| 0.74.0 | Released 2026-12-04 (v0.74.0, PR #85): Inbox speed | `claude/b074-inbox-speed` |
 | 0.75.0 | Committee events and sign-up sheet, calendar type chips; ARC form tiles, township permit rules and the permit requirement (D172), the size question; ARC approval wording, email with the PDF, acknowledgment and reminders (D-ARC-ACK). Integrated; reviews `regression/reviews/committee-events.md`, `arc-permits.md`, `arc-approval-ack.md` | `claude/integ-075` (from `b07x-committee-events`, `b07x-arc-permits-b`, `b07x-arc-ack`) |
 | later | Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe | |
 

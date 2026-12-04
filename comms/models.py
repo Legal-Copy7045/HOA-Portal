@@ -1785,6 +1785,15 @@ class InboxActionKind(models.TextChoices):
     FILE_UNDER = "file_under", "Filed under an item"
     # 0.73.0: the tags changed on a sorted email (the new set on this action).
     RETAG = "retag", "Tags changed"
+    # 0.74.0 (owner 2026-12-04): who is handling an email ("Jane is handling
+    # this"), snoozes and follow-up reminders. None changes the state.
+    CLAIM = "claim", "Handling it"
+    TAKE_OVER = "take_over", "Took over handling it"
+    RELEASE = "release", "Stopped handling it"
+    SNOOZE = "snooze", "Snoozed"
+    SNOOZE_END = "snooze_end", "Back from snooze"
+    FOLLOW_UP = "follow_up", "Follow-up reminder set"
+    FOLLOW_UP_DONE = "follow_up_done", "Follow-up done"
 
 
 class InboxAction(ScopedAppendOnlyModel):
@@ -1818,6 +1827,10 @@ class InboxAction(ScopedAppendOnlyModel):
     range_from = models.DateTimeField(null=True, blank=True)
     range_to = models.DateTimeField(null=True, blank=True)
     months = models.PositiveSmallIntegerField(null=True, blank=True)
+    # 0.74.0: the date a snooze or follow-up reminder is for, and the short
+    # note a take-over (or a reminder) carries. Staff words, board side only.
+    until = models.DateField(null=True, blank=True)
+    note = models.CharField(max_length=300, blank=True)
     at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -1919,6 +1932,96 @@ class InboxActionTag(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"inbox action tag #{self.pk}"
+
+
+# --- Inbox speed (0.74.0, owner 2026-12-04) ---------------------------------------------
+
+
+class InboxRuleMatch(models.TextChoices):
+    SENDER = "sender", "Sender's address is"
+    DOMAIN = "domain", "Sender's domain is"
+    SUBJECT = "subject", "Subject has the words"
+
+
+class InboxFilingRule(models.Model):
+    """A board filing rule (0.74.0): mail from an address or domain, or with
+    words in its subject, has a tag suggested (or ticked in advance) and an
+    item suggested. A rule never files anything: a person still presses the
+    button. A list setting kept by the board (``inbox.configure``); never
+    deleted, switched off (audited by id)."""
+
+    name = models.CharField(max_length=80)
+    match = models.CharField(max_length=10, choices=InboxRuleMatch.choices)
+    value = models.CharField(max_length=200)  # lower case, single spaces
+    tag = models.ForeignKey(
+        InboxTag, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # True: the tag is ticked in advance in "File it"; False: only suggested.
+    precheck = models.BooleanField(default=True)
+    item_kind = models.CharField(max_length=24, blank=True)
+    item_id = models.PositiveBigIntegerField(null=True, blank=True)
+    active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    archived_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    archived_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-active", "name", "id"]
+
+    def __str__(self) -> str:
+        return f"inbox filing rule #{self.pk}"
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("A filing rule is switched off, never deleted.")
+
+
+class InboxSavedReply(models.Model):
+    """A saved reply (0.74.0): the board's text for a common answer, with
+    ``{name}``, ``{home}`` and ``{board}`` filled in when it is put in a
+    thread's message box. It is always edited and sent by a person; nothing
+    is ever sent from it by itself. Board-kept (``inbox.configure``); never
+    deleted, archived."""
+
+    title = models.CharField(max_length=80)
+    title_key = models.CharField(max_length=80, unique=True)
+    body = models.TextField()
+    active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    changed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-active", "title_key"]
+
+    def __str__(self) -> str:
+        return self.title
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("A saved reply is archived, never deleted.")
+
+
+class InboxDigestChoice(models.Model):
+    """A board member's own choice about the daily Inbox email (0.74.0):
+    on unless they turned it off for their login. One row per login."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
+    )
+    daily = models.BooleanField(default=True)
+    changed_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"inbox digest choice #{self.pk}"
 
 
 # Replies to several people on a thread (0.73.0, D-MULTI-REPLY).

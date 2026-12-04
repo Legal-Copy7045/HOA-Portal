@@ -121,9 +121,12 @@ def test_wizard_details_step_shows_the_field(client, board):
     assert 'name="short_name"' in page
 
 
-def test_brand_css_is_one_line_with_ellipsis():
+def test_brand_name_wraps_never_an_ellipsis():
+    """Owner 2026-12-04: the association name wraps or fits; an ellipsis does not help."""
     from pathlib import Path
 
     css = Path("static/css/site.css").read_text()
     rule = css.split(".brand .brand-name {")[1].split("}")[0]
-    assert "white-space: nowrap" in rule and "text-overflow: ellipsis" in rule
+    assert "white-space: normal" in rule and "ellipsis" not in rule and "nowrap" not in rule
+    text = css.split(".brand .brand-text {")[1].split("}")[0]
+    assert "overflow: hidden" not in text

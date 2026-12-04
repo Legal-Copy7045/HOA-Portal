@@ -8,17 +8,20 @@ its step) in the service as well. Feature ``inbox`` off: 404 everywhere
 
 from __future__ import annotations
 
+import datetime
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.http import Http404
+from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from comms import inbox as inbox_svc
-from comms import inbox_filing, inbox_tags, inbox_ui
+from comms import inbox_filing, inbox_speed, inbox_tags, inbox_ui
 from comms.inbox_ui import InboxUIError
 from comms.models import InboxAction, InboxActionKind, InboxBlockedSender, InboxTopicAddress
 from core import fresh_mfa, policy
@@ -58,22 +61,59 @@ def _list_context(request, params, *, selected=(), find="", results=None) -> dic
     tag_counts, untagged = inbox_tags.counts(rows) if key == "filed" else ([], 0)
     if tag:
         rows = inbox_tags.filter_by_tag(rows, tag)
-    rows = rows.order_by("-received_at", "-id")
-    page = Paginator(rows, inbox_ui.PAGE_SIZE).get_page(params.get("page"))
-    tags_of = inbox_tags.current_tags(list(page))
+    # 0.74.0: emails of one conversation in one row (``group=0`` shows each),
+    # waiting mail oldest first with its age, and who is handling it.
+    default_sort = "newest" if key == "filed" else "oldest"
+    sort = params.get("sort") if params.get("sort") in ("oldest", "newest") else default_sort
+    # Filed (which takes all bulk mail) shows each email unless asked; a
+    # grouped list reads at most GROUP_ROWS_MAX rows and says so (review B4).
+    grouped = params.get("group") == "1" if key == "filed" else params.get("group") != "0"
+    capped = False
+    if grouped:
+        light = list(rows.values(*inbox_speed.LIGHT)[: inbox_speed.GROUP_ROWS_MAX + 1])
+        capped = len(light) > inbox_speed.GROUP_ROWS_MAX
+        light = light[: inbox_speed.GROUP_ROWS_MAX]
+        groups = inbox_speed.sort_groups(inbox_speed.group(light), sort)
+        page = Paginator(groups, inbox_ui.PAGE_SIZE).get_page(params.get("page"))
+        found = {e.pk: e for e in rows.filter(pk__in=[g.newest for g in page])}
+        entries = [(found[g.newest], g) for g in page if g.newest in found]
+    else:
+        rows = (
+            rows.order_by("imported_at", "id")
+            if sort == "oldest"
+            else rows.order_by("-received_at", "-id")
+        )
+        page = Paginator(rows, inbox_ui.PAGE_SIZE).get_page(params.get("page"))
+        entries = [(e, None) for e in page]
+    all_ids = [i for e, g in entries for i in (g.ids if g else [e.pk])]
+    tags_of = inbox_tags.current_tags([e for e, _ in entries])
+    see_claims = inbox_speed.may_see_claims(user)
+    claims = inbox_speed.claims_for(all_ids) if see_claims else {}
+    days = inbox_speed.response_days()
     selected = set(selected)
-    items = [
-        {
-            "email": e,
-            "people": inbox_ui.people_of(e),
-            "first_line": inbox_ui.first_line(e),
-            "files": len(inbox_ui.files_of(e, user)),
-            "bulk": inbox_ui.filed_automatically(e),
-            "selected": e.pk in selected,
-            "tags": tags_of.get(e.pk, []),
-        }
-        for e in page
-    ]
+    items = []
+    for e, g in entries:
+        ids = g.ids if g else [e.pk]
+        holder = next((claims[i] for i in ids if i in claims), None)
+        items.append(
+            {
+                "email": e,
+                "people": inbox_ui.people_of(e),
+                "first_line": inbox_ui.first_line(e),
+                "files": len(inbox_ui.files_of(e, user)),
+                "bulk": inbox_ui.filed_automatically(e),
+                "selected": any(i in selected for i in ids),
+                "tags": tags_of.get(e.pk, []),
+                "count": len(ids),
+                "value": ",".join(str(i) for i in ids),
+                "ids": ids,
+                "age": inbox_speed.age(g.oldest_at if g else e.imported_at, days)
+                if key != "filed"
+                else None,
+                "holder": inbox_speed.holder_name(holder, user) if holder else "",
+                "snoozed_until": getattr(e, "_snooze_until", None) if key == "snoozed" else None,
+            }
+        )
     return {
         "tabs": tabs,
         "tab": key,
@@ -99,6 +139,16 @@ def _list_context(request, params, *, selected=(), find="", results=None) -> dic
         if hasattr(params, "getlist")
         else set(),
         "may_create_tag": inbox_tags.may_manage(user),
+        # 0.74.0
+        "sort": sort,
+        "default_sort": default_sort,
+        "grouped": grouped,
+        "capped": capped,
+        "group_max": inbox_speed.GROUP_ROWS_MAX,
+        "keep": _list_query(params, with_page=False).lstrip("?"),
+        "see_claims": see_claims,
+        "response_days": days,
+        "digest": {"on": inbox_speed.digest_on(user)} if policy.can(user, "inbox.digest") else None,
     }
 
 
@@ -109,11 +159,17 @@ def inbox(request):
 
 
 @login_required
-@require_POST
 def inbox_bulk(request):
     """ "File under..." from the Inbox list (0.73.0): ``step=find`` shows the
     list again with the ticks kept and the items found; ``step=file`` files
     every ticked email under the chosen item, one result per email."""
+    if request.method == "GET":
+        # A link or Back button that lands here (the list was shown from a
+        # Find or new-tag step) goes to the Inbox with the same tab and filters.
+        policy.require(request.user, "inbox.view")
+        return redirect(reverse("inbox") + _list_query(request.GET))
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["GET", "POST"])
     policy.require(request.user, "inbox.file_many")
     user = request.user
     ids = _int_list(request.POST.getlist("emails"))
@@ -245,19 +301,23 @@ def _tags_from_post(request, *, required: bool = True) -> list:
 
 
 def _int_list(values) -> list[int]:
+    """Whole numbers from form values; a conversation's checkbox carries its
+    emails as "12,15,19" (0.74.0)."""
     out = []
     for v in values:
-        try:
-            out.append(int(v))
-        except (TypeError, ValueError):
-            continue
+        for part in str(v or "").split(",")[:200]:
+            try:
+                out.append(int(part))
+            except (TypeError, ValueError):
+                continue
     return out
 
 
-def _list_query(params) -> str:
+def _list_query(params, *, with_page: bool = True) -> str:
     from urllib.parse import urlencode
 
-    keep = {k: params.get(k) for k in ("tab", "show", "q", "page") if params.get(k)}
+    names = ("tab", "show", "q", "tag", "sort", "group") + (("page",) if with_page else ())
+    keep = {k: params.get(k) for k in names if params.get(k)}
     return ("?" + urlencode(keep)) if keep else ""
 
 
@@ -298,15 +358,47 @@ def inbox_email(request, pk):
             "person_count": len(choices),
             "choices": choices + found,
         }
+    # 0.74.0: filing rules, the one-click item, who is handling it, snooze,
+    # the person's own reminders and the rest of the conversation.
+    state = current_state(email)
+    rules = inbox_speed.rules_for(email) if may_act else []
+    ticked, suggested_tags = inbox_speed.rule_tags(rules)
+    suggest = inbox_speed.suggestion(email, user, [*people, *known], rules) if may_act else None
+    see_claims = inbox_speed.may_see_claims(user)
+    holder = inbox_speed.current_claim(email) if see_claims else None
+    may_snooze = policy.can(user, "inbox.snooze")
+    may_follow_up = policy.can(user, "inbox.follow_up")
+    snoozed = inbox_speed.current_snooze(email)
     return render(
         request,
         "comms/inbox_email.html",
         {
             "email": email,
-            "state": current_state(email),
+            "state": state,
+            "rules": rules,
+            "rule_ticked": ticked,
+            "rule_suggested_tags": suggested_tags,
+            "suggestion": suggest,
+            "see_claims": see_claims,
+            "holder": holder,
+            "holder_name": inbox_speed.holder_name(holder, user),
+            "holder_is_me": holder is not None and holder.actor_id == user.pk,
+            "own_household": inbox_speed.own_household(user, email),
+            "may_snooze": may_snooze,
+            "snoozed": snoozed,
+            "snoozed_by": inbox_speed.holder_name(snoozed, user),
+            "returned_snooze": inbox_speed.returned_snooze(email, user) if may_snooze else None,
+            "may_follow_up": may_follow_up,
+            "follow_ups": inbox_speed.open_follow_ups(email, user) if may_follow_up else [],
+            "conversation": inbox_speed.conversation_of(email, user),
+            "age": inbox_speed.age(email.imported_at, inbox_speed.response_days())
+            if state == "inbox"
+            else None,
+            "tomorrow": timezone.localdate() + datetime.timedelta(days=1),
+            "week": timezone.localdate() + datetime.timedelta(days=7),
             "people": people,
             "files": files,
-            "history": inbox_ui.history(email),
+            "history": inbox_ui.history(email, user),
             "may_act": may_act,
             "may_junk": policy.can(user, "inbox.junk") and inbox_ui.may_block(email),
             "deletable": policy.can(user, "inbox.junk") and inbox_ui.is_deletable(email),
@@ -319,7 +411,7 @@ def inbox_email(request, pk):
             "known": known,
             "picker": picker,
             "current_tags": current_tags,
-            "current_tag_ids": {t.pk for t in current_tags},
+            "current_tag_ids": {t.pk for t in current_tags} | ticked,
             "tag_choices": list(inbox_tags.active_tags()) if may_act else [],
             "may_create_tag": inbox_tags.may_manage(user),
             "find": find,
@@ -627,6 +719,205 @@ def inbox_tag_toggle(request, pk):
     state = "unarchived" if tag.active else "archived"
     messages.success(request, f"Tag “{tag.name}” {state}.")
     return redirect(_settings_back())
+
+
+# --- Inbox speed (0.74.0) ----------------------------------------------------------------------
+
+
+def _speed(request, fn, done: str, back: str):
+    try:
+        fn()
+    except PermissionDenied:
+        messages.error(request, "You cannot do that here.")
+    except REFUSALS as exc:
+        _error(request, exc)
+    else:
+        messages.success(request, done)
+    return redirect(back)
+
+
+@login_required
+@require_POST
+def inbox_claim(request, pk):
+    """ "I'm handling this", or take it over with a note (board, manager)."""
+    email = _email_post(request, pk, "inbox.claim")
+    note = request.POST.get("note", "")
+    back = request.POST.get("back") == "list"
+    return _speed(
+        request,
+        lambda: inbox_speed.claim(email, request.user, note=note, request=request),
+        "You're handling it: the board and the manager see your name on it.",
+        reverse("inbox") + _list_query(request.POST) if back else _back(email),
+    )
+
+
+@login_required
+@require_POST
+def inbox_release(request, pk):
+    email = _email_post(request, pk, "inbox.claim")
+    return _speed(
+        request,
+        lambda: inbox_speed.release(email, request.user, request=request),
+        "You're no longer handling it.",
+        _back(email),
+    )
+
+
+@login_required
+@require_POST
+def inbox_snooze(request, pk):
+    email = _email_post(request, pk, "inbox.snooze")
+    until = request.POST.get("until", "")
+    note = request.POST.get("note", "")
+    return _speed(
+        request,
+        lambda: inbox_speed.snooze(email, request.user, until, note=note, request=request),
+        "Snoozed: it comes back to the Inbox, and to your My items, on that date.",
+        reverse("inbox"),
+    )
+
+
+@login_required
+@require_POST
+def inbox_unsnooze(request, pk):
+    email = _email_post(request, pk, "inbox.snooze")
+    return _speed(
+        request,
+        lambda: inbox_speed.end_snooze(email, request.user, request=request),
+        "Back in the Inbox.",
+        _back(email),
+    )
+
+
+@login_required
+@require_POST
+def inbox_follow_up(request, pk):
+    email = _email_post(request, pk, "inbox.follow_up")
+    until = request.POST.get("until", "")
+    note = request.POST.get("note", "")
+    return _speed(
+        request,
+        lambda: inbox_speed.follow_up(email, request.user, until, note=note, request=request),
+        "Reminder set: it shows in your My items on that date.",
+        _back(email),
+    )
+
+
+@login_required
+@require_POST
+def inbox_follow_up_done(request, pk, action_id):
+    email = _email_post(request, pk, "inbox.follow_up")
+    reminder = get_object_or_404(
+        InboxAction.objects.for_user(request.user),
+        pk=action_id,
+        email=email,
+        kind=InboxActionKind.FOLLOW_UP,
+        actor=request.user,
+    )
+    return _speed(
+        request,
+        lambda: inbox_speed.follow_up_done(reminder, request.user, request=request),
+        "Reminder done.",
+        _back(email),
+    )
+
+
+@login_required
+@require_POST
+def inbox_digest_choice(request):
+    """A board member turns the daily Inbox email on or off for their own
+    login."""
+    policy.require(request.user, "inbox.digest")
+    daily = request.POST.get("daily") == "1"
+    return _speed(
+        request,
+        lambda: inbox_speed.set_digest(request.user, daily=daily, request=request),
+        "Daily Inbox email " + ("on." if daily else "off for your login."),
+        reverse("inbox"),
+    )
+
+
+@login_required
+@require_POST
+def inbox_rule_create(request):
+    policy.require(request.user, "inbox.configure")
+    p = request.POST
+    return _speed(
+        request,
+        lambda: inbox_speed.create_rule(
+            request.user,
+            name=p.get("name", ""),
+            match=p.get("match", ""),
+            value=p.get("value", ""),
+            tag_id=p.get("tag") or None,
+            precheck=p.get("precheck") == "1",
+            item=p.get("item", ""),
+            request=request,
+        ),
+        "Filing rule added. It suggests; a person still files.",
+        _settings_back(),
+    )
+
+
+@login_required
+@require_POST
+def inbox_rule_toggle(request, pk):
+    policy.require(request.user, "inbox.configure")
+    from comms.models import InboxFilingRule
+
+    rule_obj = get_object_or_404(InboxFilingRule, pk=pk)
+    active = request.POST.get("active") == "1"
+    return _speed(
+        request,
+        lambda: inbox_speed.set_rule_active(
+            rule_obj, active=active, actor=request.user, request=request
+        ),
+        "Filing rule switched " + ("on." if active else "off."),
+        _settings_back(),
+    )
+
+
+@login_required
+@require_POST
+def inbox_reply_save(request):
+    """Create a saved reply, or change one (``reply`` names it)."""
+    policy.require(request.user, "inbox.configure")
+    from comms.models import InboxSavedReply
+
+    reply = None
+    if request.POST.get("reply"):
+        reply_id = (_int_list([request.POST["reply"]]) or [0])[0]
+        reply = get_object_or_404(InboxSavedReply, pk=reply_id)
+    return _speed(
+        request,
+        lambda: inbox_speed.save_reply(
+            request.user,
+            title=request.POST.get("title", ""),
+            body=request.POST.get("body", ""),
+            reply=reply,
+            request=request,
+        ),
+        "Saved reply changed." if reply else "Saved reply added.",
+        _settings_back(),
+    )
+
+
+@login_required
+@require_POST
+def inbox_reply_toggle(request, pk):
+    policy.require(request.user, "inbox.configure")
+    from comms.models import InboxSavedReply
+
+    reply = get_object_or_404(InboxSavedReply, pk=pk)
+    active = request.POST.get("active") == "1"
+    return _speed(
+        request,
+        lambda: inbox_speed.set_reply_active(
+            reply, active=active, actor=request.user, request=request
+        ),
+        "Saved reply " + ("unarchived." if active else "archived."),
+        _settings_back(),
+    )
 
 
 def _list_after(email) -> str:

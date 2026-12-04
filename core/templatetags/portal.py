@@ -850,3 +850,12 @@ def cap99(value):
     except (TypeError, ValueError):
         return value
     return "99+" if n > 99 else str(n)
+
+
+@register.simple_tag(takes_context=True)
+def inbox_claims_words(context):
+    """The Inbox count chip's words about who handles the waiting email
+    (0.74.0): ": 2 yours, 4 nobody is handling", or ""."""
+    from core.my_items import inbox_claims_words as words
+
+    return words(context.get("request"))

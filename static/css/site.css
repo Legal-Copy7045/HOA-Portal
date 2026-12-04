@@ -65,9 +65,9 @@ details.card > summary:focus-visible, details.panel > summary:focus-visible { ou
 .sidebar .site-logo-img { box-shadow: 0 0 0 1px rgba(255, 255, 255, .28); }
 .brand-mark { width: 34px; height: 34px; border-radius: 9px; background: #2f7d5b; display: grid; place-items: center; flex: none; }
 .brand-mark svg { width: 22px; height: 22px; stroke: #fff; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-/* The brand text is one line at the sidebar width: a name up to 24 characters, an ellipsis past it (full name in the title attribute). */
-.brand .brand-text { min-width: 0; flex: 1 1 auto; overflow: hidden; }
-.brand .brand-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The association name wraps onto a second line at the sidebar width, never cut short with an ellipsis (owner 2026-12-04). */
+.brand .brand-text { min-width: 0; flex: 1 1 auto; }
+.brand .brand-name { display: block; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
 .brand small { display: block; font-weight: 500; color: #9cc3ad; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav { padding: .25rem .6rem 1rem; flex: 1; }
 .nav-section { margin-top: .9rem; }

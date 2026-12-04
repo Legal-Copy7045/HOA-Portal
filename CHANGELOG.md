@@ -26,6 +26,26 @@ Committee events with a sign-up sheet, type chips on the calendar, and a clearer
 
 ### Changed
 - ARC request pages: acknowledging the approval and uploading or checking a permit sit at the top with the next step when they are yours to do; otherwise they are with the details beside the conversation.
+## 0.74.0 — 2026-12-04
+
+A faster Inbox: one-click filing, board filing rules, saved replies, who is handling what, conversations, snooze and reminders, age colors and a daily Inbox email.
+
+### Added
+- Inbox, one-click item: when the sender has exactly one open item, the subject names one of their items, or a board filing rule suggests one, the email shows a single "Add to <item>" button. Nothing is added until someone presses it.
+- Inbox filing rules (Community settings, Association inbox): the board can say that mail from an address or a domain, or with certain words in the subject, gets a tag checked in advance (or just suggested) and a request, ARC request, notice or work order suggested. A rule never files anything by itself. Rules are switched off, never deleted.
+- Saved replies: the board keeps text for common answers. Staff pick one in the message box of a request, ARC request or notice. The person's name, their home and the board's name are filled in, and the text is edited before Send. Nothing is ever sent from a saved reply by itself, and owners never see the list.
+- "Jane is handling this": a board member or the manager can say they are handling an Inbox email and the rest of that sender's waiting emails. The list, the email page and the Inbox count show who has what. Someone else can take it over only with a note, and the person who had it is told.
+- Conversations: the Inbox shows one row per conversation with a count, one sender per row, so a neighbor's "Reply all" stays on its own row. Choosing the row files all of them. The email page still lists the other replies in the conversation.
+- Snooze and reminders: the board and the manager can snooze a waiting email until a date. It leaves the list and the count, then comes back for everyone and in My items for whoever snoozed it. Anyone who sorts the Inbox, ARC reviewers included, can set a follow-up reminder for themselves. Notes on a snooze or reminder are seen only by the person who wrote them.
+- Age colors: waiting email is listed oldest first, and each row says how long it has waited ("answer soon", "past the 30-day response time") in words as well as color, against the records response time.
+- A daily Inbox email to each board member: how many emails are waiting, how old they are, who is handling them, and links to the oldest. It never includes a subject, a sender or any message text. Each board member can turn it off for their own login on the Inbox page. On the test system it goes to testers only.
+
+### Changed
+- Filing several Inbox emails at once refuses any email from your own household (another board member or the manager files it) and files the rest.
+- The association name at the top of the menu now wraps onto a second line instead of being cut off with "…".
+
+### Fixed
+- Inbox: after "Find items" or making a tag in "File the selected…", the tabs (Held replies and the others), filters, pages and search box gave a "405" error page. They now go back to the Inbox.
 
 ## 0.73.0 — 2026-12-04
 

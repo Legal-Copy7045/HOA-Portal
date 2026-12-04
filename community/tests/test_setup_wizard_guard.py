@@ -251,3 +251,19 @@ def test_the_arc_step_lists_the_permit_rules(client, board):
     assert "Township permit rules by kind of project" in page
     assert reverse("arc_project_types") in page
     assert "needed above a size" in page
+
+
+def test_the_inbox_speed_settings_are_on_the_inbox_step(client, board):
+    """0.74.0: filing rules, saved replies, age colors (the records response
+    time) and the daily Inbox email are named on the Association inbox step,
+    which links to the Community settings section that keeps them."""
+    page = _page(client, "inbox")
+    for words in (
+        "filing rules",
+        "saved replies",
+        "records response time",
+        "daily Inbox email",
+        "turns it off for their own login",
+        "Community settings (Association inbox)",
+    ):
+        assert words in page, words
