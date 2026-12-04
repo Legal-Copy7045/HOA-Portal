@@ -493,7 +493,9 @@ def test_finance_cards_carry_no_menu_shortcut_note(client, w):
 def test_setup_count_names_the_review_step(client, w):
     html = _html(client, w["board"], reverse("settings_hub"))
     if "Setup has not been run yet" in html:
-        assert re.search(r"\d+ steps? to go, then step \d+, the review of every decision", html)
+        # 0.69.0: setup in two parts, each with its count, then the review.
+        assert re.search(r"Before opening</strong> \(\d+ steps", html)
+        assert "then a review of every decision" in html
 
 
 def test_setup_review_folds_unflagged_steps(client, w):
