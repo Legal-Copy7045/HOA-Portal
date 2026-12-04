@@ -46,6 +46,7 @@ from comms.models import (
     InboxBlockedSender,
     InboxHold,
     InboxState,
+    InboxTag,
     InboxTopicAddress,
     InboxTopicKind,
 )
@@ -169,14 +170,18 @@ def tabs(user) -> list[Tab]:
 def search(rows, q: str):
     from django.db.models import Q
 
+    from comms import inbox_tags
+
     q = " ".join((q or "").split())[:100]
     if not q:
         return rows
+    rows, by_tag = inbox_tags.search(rows, q)
     return rows.filter(
         Q(subject__icontains=q)
         | Q(sender_address__icontains=q)
         | Q(sender_name__icontains=q)
         | Q(text__icontains=q)
+        | by_tag  # a current tag's name (0.73.0)
     )
 
 
@@ -581,11 +586,11 @@ def pending_addresses(user) -> list[dict]:
 # --- File, block, delete (part 1's services, checked here first) ----------------------------
 
 
-def file_email(email: InboundEmail, actor, *, request=None):
+def file_email(email: InboundEmail, actor, *, request=None, tags=()):
     from comms import inbox
 
     policy.require(actor, "inbox.act")
-    return inbox.file_email(email, actor, request=request)
+    return inbox.file_email(email, actor, request=request, tags=tags)
 
 
 def block_from(email: InboundEmail, *, domain: bool) -> str:
@@ -1093,6 +1098,8 @@ def settings_context(user) -> dict:
         "topic_kinds": InboxTopicKind.choices,
         "domain": domain,
         "blocks": list(InboxBlockedSender.objects.filter(unblocked_at__isnull=True)),
+        # Tags (0.73.0): active first, then archived.
+        "tags": sorted(InboxTag.objects.all(), key=lambda t: (not t.active, t.name_key)),
         "may_configure": policy.can(user, "inbox.configure"),
         "may_purge": policy.can(user, "inbox.purge"),
         "purge_min": PURGE_MONTHS_MIN,

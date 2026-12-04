@@ -22,6 +22,14 @@
     <div class="field"><label for="topic-label">What owners read (optional)</label><input id="topic-label" name="label" maxlength="80"></div>
     <div class="form-actions"><button type="submit">Add</button></div></form></div></details>{% endif %}
 
+  <h3>Tags</h3>
+  <p class="small">The categories email is filed under (Maintenance, Snow removal...). Filing asks for at least one. An archived tag is no longer offered but stays on the email filed with it; tags are never deleted.</p>
+  {% if inbox.tags %}<ul class="list" data-testid="inbox-tags">{% for t in inbox.tags %}<li><div class="grow"><div class="title">{{ t.name }}{% if not t.active %} <span class="status tone-neutral">Archived</span>{% endif %}</div>{% if t.description %}<div class="small muted">{{ t.description }}</div>{% endif %}</div>
+    {% if inbox.may_configure %}<form method="post" action="{% url 'inbox_tag_toggle' t.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="active" value="{% if t.active %}0{% else %}1{% endif %}"><button type="submit" class="secondary small" data-testid="tag-toggle-{{ t.pk }}">{% if t.active %}Archive{% else %}Unarchive{% endif %}</button></form>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if inbox.may_configure %}<form method="post" action="{% url 'inbox_tag_create' %}" class="form-grid" data-testid="inbox-tag-add">{% csrf_token %}
+    <div class="field"><label for="tag-name">New tag</label><input type="text" id="tag-name" name="name" maxlength="40" required></div>
+    <div class="field"><label for="tag-desc">Description <span class="muted">(optional)</span></label><input type="text" id="tag-desc" name="description" maxlength="200"></div>
+    <div class="form-actions"><button type="submit" class="secondary">Add the tag</button></div></form>{% endif %}
   <h3>Blocked senders</h3>
   <p class="small">Mail from these is never shown: it stays in the mailbox and is not imported. A known owner, contact or vendor can never be blocked.</p>
   {% if inbox.blocks %}<ul class="list" data-testid="inbox-blocks">{% for b in inbox.blocks %}<li><div class="grow"><div class="title">{{ b.value }}</div><div class="small muted">{% if b.is_domain %}A whole domain · {% endif %}blocked {{ b.blocked_at|short_date }}</div></div>

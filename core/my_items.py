@@ -2286,7 +2286,34 @@ def nav_counts(user, request=None) -> dict[str, int]:
     unread = len(unread_resolution_ids(user, request))
     if unread:
         counts["resolutions"] = counts.get("resolutions", 0) + unread
+    # The association inbox (0.73.0): emails waiting to be sorted, on the Inbox
+    # menu entry and its hub tile only (never in My items or its total).
+    waiting = inbox_waiting(user, request)
+    if waiting:
+        counts["inbox"] = counts.get("inbox", 0) + waiting
     return counts
+
+
+def inbox_waiting(user, request=None) -> int:
+    """Emails in the Inbox state this person can see (one count query, kept on
+    the request). 0 without the feature, without ``inbox.act`` (the auditor
+    reads but does not sort) or in Homeowner Mode."""
+    from core import features
+
+    cached = getattr(request, "_inbox_waiting", None) if request is not None else None
+    if cached is not None:
+        return cached
+    # Only for those who can sort the Inbox (review F7: never the read-only auditor).
+    if not policy.can(user, "inbox.act") or not features.enabled("inbox", request):
+        return 0
+    if request is not None and hasattr(request, "session") and view_side(request) == HOME:
+        return 0
+    from comms import inbox_ui
+
+    n = inbox_ui._waiting(user).count()
+    if request is not None:
+        request._inbox_waiting = n
+    return n
 
 
 SOON_DAYS = 2

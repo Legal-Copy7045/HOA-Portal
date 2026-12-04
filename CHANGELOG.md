@@ -6,6 +6,23 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.73.0 — 2026-12-04
+
+Easier item pages and Inbox filing, and replies to several people on one conversation.
+
+### Added
+- Item pages (owner requests, ARC requests, notices, work orders and committee topics) use the whole screen: the conversation is the main column, with the status, next step and details beside it on a wide screen. On a phone everything is one column, with the status and next step first.
+- Messages look like a chat: yours on the right, everyone else's on the left, with the name and time shown once for quick messages from the same writer. Internal notes look different and are never shown to owners. Bubbles keep their light colors in dark mode so the text stays easy to read.
+- Inbox, Link and Add to an item: "Add to an item" lists the sender's and their homes' items (open first, closed under "Show closed"), with a search for any other item. "Link to a person" only shows when the sender is not known, and "Not this person?" fixes a wrong match.
+- Inbox, file several at once: tick several emails (or all on the page) and "File under…" one item of any kind. Mail the server could not check is always filed as the board's own note, never as the owner's words.
+- Inbox tags: the board keeps a list of tags (for example Maintenance or Snow removal), every filed email gets at least one, tags can be changed later with the history kept, and Filed can be counted and filtered by tag.
+- Inbox count: the Inbox menu entry, its tile and the phone tab show how many emails are waiting, for the people who read the Inbox.
+- Replies to several people: the board or the manager can send a reply on a request, ARC request, notice or work order to more people. Portal members get the usual notice to read it in the portal; anyone else gets the text by email with their own reply address, so their answer comes back to the same conversation, marked "From outside". On ARC requests and notices only a board member adds people.
+- An outside person's reply address stops working 180 days after the last email sent to it, when the board takes them off, or when they reply STOP (each email to them says how).
+- Anonymous mode: the board can turn it on for a conversation so homeowners see each other as "Another Homeowner", on the page and in emails. The board still sees names. At the High security level, turning it off needs a second board member.
+- Owners are told who was added to their conversation ("<name> was added to this conversation"), respecting Anonymous mode.
+- A message from an outside person or an added person can be discarded as spam or phishing, with the option to block the sender. It is hidden from everyone off the board side and kept for the record.
+
 ## 0.72.1 — 2026-12-04
 
 Four owner-reported fixes: a clearer Portal update card, open incidents at the top of System status, a more honest "New since" count and a committee's proposed sender name in My items.

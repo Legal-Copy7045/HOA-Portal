@@ -500,12 +500,64 @@ details.coverage ul { columns: 2; column-gap: 2rem; }
 .branding-preview { width: 100%; max-height: 260px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); margin-bottom: .5rem; }
 .branding-preview.phone { width: auto; max-width: 160px; max-height: 284px; aspect-ratio: 9 / 16; }
 
-/* Message threads (M3) */
-.thread { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .75rem; }
-.thread-msg { border: 1px solid var(--line-2); border-radius: 10px; padding: .6rem .8rem; }
-.thread-msg.is-mine { background: var(--info-bg); }
-.thread-msg.is-internal { border-style: dashed; background: var(--warning-bg); }
-.thread-msg .prose p:last-child { margin-bottom: 0; }
+/* Message threads (M3; chat bubbles 0.73.0, owner 2026-12-04): the viewer's own
+   messages on the right in a tinted bubble, everyone else's on the left in a
+   neutral one; internal notes dashed and amber. Each bubble sets its own text,
+   muted-text and border colors from the pairs below, each WCAG AA
+   (core/tests/test_thread_chat_073.py computes the ratios). The owner
+   (2026-12-04): bubbles keep these light colors in dark mode too, on the
+   portal's white cards, until a site-wide dark theme is planned.
+   The alignment is never the only cue: the name line says "You" or the writer. */
+:root {
+  --bubble-mine-bg: #e3efe8; --bubble-mine-ink: #1b2420; --bubble-mine-muted: #3c4842; --bubble-mine-line: #b9d3c4;
+  --bubble-other-bg: #f1f0eb; --bubble-other-ink: #1b2420; --bubble-other-muted: #4f5b55; --bubble-other-line: #e2e1da;
+  --bubble-internal-bg: #fdf2d8; --bubble-internal-ink: #2b2100; --bubble-internal-muted: #5c4300; --bubble-internal-line: #8a5a00;
+}
+.thread { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: .75rem; }
+.thread-msg { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.thread-msg.is-mine { align-items: flex-end; }
+.thread-msg.is-grouped { margin-top: -.45rem; }
+.thread-head { max-width: 75%; color: var(--ink-2); font-size: .87rem; margin: 0 .4rem .2rem; overflow-wrap: anywhere; }
+.thread-msg.is-mine .thread-head { text-align: right; }
+.thread-head .thread-who { font-weight: 650; color: var(--ink); }
+.bubble { max-width: 75%; min-width: 0; padding: .55rem .8rem; border-radius: 14px 14px 14px 4px; border: 1px solid var(--bubble-other-line); background: var(--bubble-other-bg); color: var(--bubble-other-ink); overflow-wrap: anywhere; word-break: break-word; }
+.bubble .muted, .bubble .small.muted { color: var(--bubble-other-muted); }
+.thread-msg.is-mine .bubble { border-radius: 14px 14px 4px 14px; border-color: var(--bubble-mine-line); background: var(--bubble-mine-bg); color: var(--bubble-mine-ink); }
+.thread-msg.is-mine .bubble .muted { color: var(--bubble-mine-muted); }
+.thread-msg.is-internal .bubble { border: 2px dashed var(--bubble-internal-line); background: var(--bubble-internal-bg); color: var(--bubble-internal-ink); }
+.thread-msg.is-internal .bubble .muted { color: var(--bubble-internal-muted); }
+.bubble .prose { color: inherit; }
+.bubble .prose p:last-child { margin-bottom: 0; }
+.bubble .thread-tag, .bubble .thread-email { margin: 0 0 .3rem; }
+.bubble .badge { white-space: normal; }
+@media (max-width: 640px) { .bubble, .thread-head { max-width: 85%; } }
+
+/* An item's page (0.73.0, owner 2026-12-04): three parts in reading order:
+   .item-top (the status, and the actions only when they are the viewer's next
+   step or carry the own-home notice), .item-main (the description and the
+   conversation), .item-side (the details, other steps and History). On a wide
+   screen the conversation is the main column and the top and side parts stack
+   in the column beside it (grid areas); below 1100 px the parts follow the
+   page's own order, so what is seen and what is read match (WCAG 1.3.2,
+   review F12). */
+.content.wide { max-width: 1440px; }
+.item-layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(18rem, 32%, 26rem); grid-template-rows: auto 1fr; grid-template-areas: "main top" "main side"; column-gap: 1rem; align-items: start; }
+.item-top { grid-area: top; }
+.item-main { grid-area: main; }
+.item-side { grid-area: side; }
+.item-top, .item-main, .item-side { min-width: 0; display: flex; flex-direction: column; }
+.item-top > *, .item-main > *, .item-side > * { min-width: 0; }
+.item-main > .card.prose { max-width: none; }
+@media (min-width: 1101px) {
+  /* The stage tracker as a vertical list in the column beside the conversation. */
+  .item-top .stages-strip { flex-direction: column; align-items: stretch; gap: .15rem; }
+  .item-top .stages-strip .stage { flex-direction: row; align-items: center; text-align: left; gap: .6rem; padding: .2rem 0; }
+  .item-top .stages-strip .stage + .stage::before { top: -50%; left: 14px; right: auto; width: 2px; height: 100%; }
+  .item-top .stages-strip .stage-label { margin-top: 0; }
+}
+@media (max-width: 1100px) {
+  .item-layout { display: block; }
+}
 .pager { display: flex; align-items: center; gap: .75rem; justify-content: center; margin-top: 1rem; margin-bottom: 1.25rem; }
 
 /* Community settings: PA law guidance */
@@ -2213,3 +2265,35 @@ label.tap-choice input { flex: none; }
   .social-actions .btn { flex: 1 1 auto; justify-content: center; }
   .bring-list .bring-change input, .social-form input, .social-form textarea { width: 100%; }
 }
+/* The Inbox item picker and "File under..." (0.73.0, comms/_item_picker.html):
+   closed items stay hidden until "Show closed" is ticked; every choice is a
+   44 px tap target; the rows wrap on a phone. */
+.item-picker { border: 0; padding: 0; margin: 0 0 .75rem; min-width: 0; }
+.item-picker legend { font-weight: 600; padding: 0; margin-bottom: .35rem; }
+.item-picker .pick-list { margin: .35rem 0 0; max-height: 26rem; overflow-y: auto; }
+.item-picker .pick > label { display: flex; align-items: flex-start; gap: .55rem; min-height: 44px; padding: .35rem 0; cursor: pointer; overflow-wrap: anywhere; }
+.item-picker .pick input[type=radio] { margin-top: .3rem; flex: none; }
+.item-picker .pick-title, .item-picker .pick-meta { display: block; }
+.item-picker:not(:has(.show-closed:checked)) .pick.is-closed { display: none; }
+.item-picker:not(:has(.pick.is-closed)) .show-closed-toggle { display: none; }
+.item-picker .pick-none-open { display: none; }
+.item-picker:not(:has(.pick:not(.is-closed))):not(:has(.show-closed:checked)) .pick-none-open { display: block; }
+.show-closed-toggle { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
+.inbox-select { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: 0; flex: none; }
+.inbox-select input { width: 1.2rem; height: 1.2rem; }
+.inbox-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin: 0 0 .5rem; }
+.inbox-bulk-bar label { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
+/* Inbox tags (0.73.0): chips to tick, 44 px targets, wrapping on a phone. */
+.tag-picker { border: 0; padding: 0; margin: 0 0 .75rem; min-width: 0; }
+.tag-picker legend { font-weight: 600; padding: 0; margin-bottom: .35rem; }
+.tag-choices { list-style: none; margin: .35rem 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.tag-chip { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; padding: 0 .75rem; border: 1px solid var(--line); border-radius: 99px; background: var(--surface-2); cursor: pointer; overflow-wrap: anywhere; }
+.tag-chip:has(input:checked) { border-color: var(--green-700); background: var(--green-100); font-weight: 600; }
+.tag-new { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .4rem .75rem; }
+.tag-new label { flex-basis: 100%; }
+.tag-new input { max-width: 20rem; }
+.tag-filter { max-width: 20rem; margin-bottom: .25rem; }
+.tags-line { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .2rem; }
+.tag-badge { display: inline-block; padding: 0 .55rem; border-radius: 99px; background: var(--green-50); border: 1px solid var(--line); font-size: .8rem; color: var(--ink-2); }
+.tag-badge.is-archived { border-style: dashed; }
+.not-this-person > summary { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--green-700); }

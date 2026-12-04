@@ -185,12 +185,20 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "inbox.view": "Read the association Inbox (ARC reviewers: the ARC tab only)",
             "inbox.act": "Sort Inbox email: add to an item, make a new item, link, file",
             "inbox.junk": "Block a sender and delete junk (Other email, bulk mail in Filed)",
+            "inbox.file_many": "Select several Inbox emails and file them under one item",
             "inbox.purge": "Purge stored original emails older than a chosen age",
             "inbox.purge_approve": "Approve another board member's purge of original emails",
             "inbox.save_address_propose": "Save an emailed address for a person (never own "
             "household; they and the board are told)",
             "inbox.save_address_approve": "Approve saving an address proposed before 0.71.0",
             "inbox.configure": "Keep the topic addresses, block list and inbox settings",
+            "thread.recipients": "Reply to several people on a thread, outside addresses "
+            "included (they get the text by email)",
+            "thread.recipients_notices": "Add people to an ARC request's or a notice's "
+            "conversation",
+            "thread.discard": "Discard an outside or added person's message as spam or phishing",
+            "thread.anonymous": "Turn Anonymous mode on or off on a thread (owners see "
+            '"Another Homeowner")',
             "letter.manage": "Prepare the President's letter (facts, draft, signer)",
             "letter.approve": "Approve another board member's President's letter",
             "letter.sign": "Sign and publish the President's letter (the signer)",

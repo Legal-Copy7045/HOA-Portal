@@ -174,6 +174,7 @@ _TONES = {
         "received",  # a paper ARC form checked and received (0.71.0)
         "minutes",  # a phone-vote dispute settled by correcting the minutes (0.71.0)
         "revote",  # a phone-vote dispute settled by a new vote (0.71.0)
+        "redirected",  # an outside thread email sent to testers only (0.73.0)
     },
     "warning": {
         "inbox",  # an inbound email waiting in the Inbox (0.70.0)
@@ -241,6 +242,7 @@ _TONES = {
         "mismatch",
         "unreachable",
         "refused",  # server task
+        "bouncing",  # an outside thread email not sent: the address bounces (0.73.0)
     },
     "neutral": {
         "filed",  # an inbound email filed (0.70.0)
@@ -434,12 +436,32 @@ def thread_panel(context, kind, obj, reply_hint=""):
     ``obj`` was already fetched through its scoping by the page's view.
     ``reply_hint``: for the owner side, show this instead of the message box
     (a page with one formal reply box, e.g. a notice awaiting a response)."""
-    from comms import threads
+    from comms import thread_anonymity, thread_people, threads
 
     user = context["user"]
     acc = threads.access(kind, obj, user)
-    entries = [(m, threads.byline(m, user, acc)) for m in threads.messages_for(kind, obj, user)]
+    rows = thread_anonymity.rows_for(kind, obj.pk)
+    entries = [
+        (m, threads.byline(m, user, acc, rows)) for m in threads.messages_for(kind, obj, user)
+    ]
+    if acc.read_internal and kind in thread_people.RECIPIENT_KINDS:
+        # Discard as spam or phishing (0.73.0, owner 2026-12-04): board side.
+        from core.people import display_name
+
+        found = thread_people.discards(kind, obj.pk)
+        for m, by in entries:
+            d = m._discard = found.get(m.pk)
+            if d is not None:
+                who = "you" if d.by_id == user.pk else display_name(d.by)
+                by["discarded"] = (
+                    f"Discarded as {d.get_why_display().lower()} by {who}: hidden from "
+                    "everyone off the board side"
+                )
+            by["can_discard"] = d is None and thread_people.may_discard(kind, obj, m, user)
+    threads.group_bylines(entries)
     return {
+        # Replies to several people and Anonymous mode (0.73.0, D-MULTI-REPLY).
+        "people": thread_people.panel(kind, obj, user),
         "reply_hint": reply_hint,
         "kind": kind,
         "obj": obj,
@@ -806,3 +828,25 @@ def my_items_url(context, side: str = "") -> str:
     if side in ("home", "board") and nav.get("mode_info"):
         return f"{base}?side={side}"
     return base
+
+
+@register.inclusion_tag("partials/related_emails.html", takes_context=True)
+def related_emails(context, kind, obj):
+    """{% related_emails "event" obj %}: emails filed under an item without a
+    thread from the Inbox's "File under..." (0.73.0). Board side only: the
+    list is empty for anyone who cannot read the Inbox (owners never)."""
+    from comms.inbox_filing import related_emails as rows
+
+    user = context.get("user")
+    request = context.get("request")
+    return {"rows": rows(kind, obj, user, request) if user is not None else []}
+
+
+@register.filter
+def cap99(value):
+    """A menu count as shown on its chip: "99+" past 99 (the Inbox, 0.73.0)."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return value
+    return "99+" if n > 99 else str(n)

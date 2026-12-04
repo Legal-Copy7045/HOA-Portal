@@ -1233,6 +1233,62 @@
   check: "Replying from a real mailbox to a committee's email appears on that person's conversation with the committee, seen by the person and the committee's members, never on a board thread (0.72.0)."
   steps: "POC with the Association inbox connected; send a committee email to a test owner address and reply from that mailbox."
   last: "not done yet"
+- key: item page layout on a wide screen and a phone
+  check: "On a wide desktop window an owner request, an ARC request, a notice, a work order and a committee topic show the conversation as the main column with the status, next step and details beside it; on a phone (390 px) they are one column in reading order (status and next step first, then the conversation, then details and History), with no sideways scrolling; the own-home notice stays visible (0.73.0)."
+  steps: "Demo POC with fictional data; an owner and a board login on a desktop window over 1100 px and a phone-size window; open one item of each kind."
+  last: "not done yet"
+- key: chat bubbles on a phone and with a screen reader
+  check: "Messages read as chat bubbles: your own on the right in a tinted bubble, everyone else's on the left; the name and time line is left out only for the same writer within minutes, and a screen reader (VoiceOver or TalkBack) still reads each message's writer, time and \"your message\"; internal notes look different and never show to the owner; long words wrap (0.73.0)."
+  steps: "Demo POC; an owner, a board member and the manager each post on one request; read it on a phone and with VoiceOver or TalkBack on."
+  last: "not done yet"
+- key: chat bubbles stay light in dark mode
+  check: "With the phone or computer set to dark mode, chat bubbles keep their light colors and their text stays easy to read; nothing is light text on a light bubble (owner 2026-12-04, 0.73.0)."
+  steps: "Demo POC; a phone and a desktop browser switched to dark mode; open an item with several messages from different writers."
+  last: "not done yet"
+- key: inbox add to an item picker and show closed
+  check: "On an Inbox email from a known person, Add to an item lists that person's and their homes' open items, Show closed reveals the closed ones, and Another item finds one by home, person, title or number; the board member's own household's items never appear; every choice is easy to tap on a phone (0.73.0)."
+  steps: "Demo POC with the Association inbox in test mode and fictional email; a board login on a desktop and a phone-size window."
+  last: "not done yet"
+- key: inbox not this person on a known sender
+  check: "On an email from an address saved for one person, the page says From <name> with a small Not this person? under it, which opens the Link to a person choice; with an unknown address Link to a person shows straight away (0.73.0)."
+  steps: "Demo POC Inbox with fictional email from a saved address and from an unknown address; a board login."
+  last: "not done yet"
+- key: inbox file several emails under one item
+  check: "In the Inbox list, ticking several emails (or Select all on this page) and File under... one item files them all: a checked email from the item's person on its conversation, any other (including not-checked email) as an internal note; the result names any email that could not be filed; the item's page or Related emails card shows them (0.73.0)."
+  steps: "Demo POC Inbox with at least five fictional emails, one not checked; a board login and a manager login; file under a request and under a vendor."
+  last: "not done yet"
+- key: inbox tags file retag and filter on a phone
+  check: "On a phone, filing an email needs at least one tag; a new tag can be made in place without losing the ticks; Filed shows tag chips, counts, the tag filter and No tag; retagging keeps the history; an archived tag is not offered but still shows on email filed with it (0.73.0)."
+  steps: "Demo POC Inbox; a board login on a phone-size window; Community settings, Association inbox, for archiving a tag."
+  last: "not done yet"
+- key: inbox count chip on the menu hub and phone tab
+  check: "The Inbox menu entry, its hub tile and the phone tab show the yellow count of emails waiting (99+ above 99), a screen reader reads it as words, it is not added to My items' total, and an owner or a board member in Homeowner Mode sees none (0.73.0)."
+  steps: "Demo POC Inbox with fictional email waiting; a board login on a desktop and a phone-size window; switch to Homeowner Mode; an owner login."
+  last: "not done yet"
+- key: reply to several people with an outside address in a real mailbox
+  check: "On the test site with the Association inbox connected: Reply to several people with one portal member and one outside address (a tester's own mailbox) sends the member a notice with no text and the outside address a plain email with the text, its own board+code Reply-To, no other address in To, Cc or the headers, and the item number only in the subject."
+  steps: "Board login; a request; Reply to several people; choose a test owner and type a tester's outside address; tick the plain-email box; Send; open both mailboxes and view the full headers."
+  last: "not done yet (0.73.0)"
+- key: outside reply lands on its thread from a real mailbox
+  check: "Replying from the outside mailbox lands the reply on the thread marked From outside within 2 minutes; replying from another mailbox to the same code waits in the Inbox (sender not known); after Take off and stop their reply code, a reply waits in the Inbox."
+  steps: "Reply to the outside email; wait for the inbox to read; open the request as board and as the owner; forward the email to another tester mailbox and reply from there; revoke and reply again."
+  last: "not done yet (0.73.0)"
+- key: anonymous mode on a phone and in an outside email
+  check: "With two homeowners and an outside address on a thread, Turn on Anonymous mode: on a phone each homeowner sees the other as Another Homeowner and their own messages as You; the outside email says Another Homeowner wrote and quotes Another Homeowner; the board still sees names; at High, turning it off waits for a second board member."
+  steps: "Two owner logins on phones; post from each; board turns on Anonymous mode; post again; check both phones and the outside mailbox; set High and turn it off from a second board login."
+  last: "not done yet (0.73.0)"
+- key: participant conversation page on a phone
+  check: "A neighbor added to another home's request opens the notice link on a phone, sees only the conversation (no item details, no internal notes), answers there, and gets 404 after being taken off."
+  steps: "Board adds a test neighbor; open the notice email on a phone; read and answer; board takes them off; reload the link."
+  last: "not done yet (0.73.0)"
+- key: outside STOP reply from a real mailbox
+  check: "On a real mailbox outside the portal (not a tester address: on a test system a tester's reply cannot pass the sender check, so outside replies cannot be tested end to end there), the outside email shows how to stop; replying with STOP, or the mail program's unsubscribe button, takes the address off the conversation within 2 minutes and nothing more arrives; the STOP email is filed, not on the thread."
+  steps: "Add a fictional outside address you control to a request; reply STOP; check the board side's people list and send another message."
+  last: "not done yet (0.73.0)"
+- key: discard an outside message as phishing and block the sender
+  check: "A message from an outside address discarded as phishing with Also block the sender disappears from the owner's page and the other outside people's next email, stays on the board side marked Discarded, the address no longer gets mail, and its next email is not imported."
+  steps: "Board login; on an outside message, Discard as spam or phishing, Phishing, Also block; check the owner's page, the other outside mailbox and the Inbox block list."
+  last: "not done yet (0.73.0)"
 - key: portal update card on Server tasks desktop and phone
   check: "Server tasks' Portal update card sits level with Backups in the same stat-list rows and never stretches into a tall empty box; on a phone (390 px) the rows, the status pill and the buttons wrap without sideways scrolling and every button is easy to tap; it shows the release number with the build small, the newest release or Same as running, how long ago it was checked, the last update, and an OK, Update available or Needs attention pill; a board member who cannot run tasks sees the facts and no buttons (0.72.1)."
   steps: "Demo POC with fictional data; a sysadmin login and a board-only login on a desktop window and a phone-size window."

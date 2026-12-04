@@ -92,6 +92,7 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     # The association inbox's lists (0.70.0): topic addresses and blocked senders.
     ("comms.InboxTopicAddress", "community_settings"),
     ("comms.InboxBlockedSender", "community_settings"),
+    ("comms.InboxTag", "community_settings"),  # 0.73.0: the board's tag list
     ("comms.PaperMailSettings", "letters_and_mail"),
     ("comms.ImbSerial", "letters_and_mail"),
     ("ledger.LetterTemplate", "letters_and_mail"),
@@ -199,7 +200,9 @@ _RESET = {
         EmailDelivery EmailProviderState ProviderMailing ProviderPiece ProviderPieceEvent
         ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
-        InboxAction InboxPollState BringItem
+        InboxAction InboxActionTag InboxPollState BringItem ThreadParticipant ThreadParticipantEnd
+        ThreadOutsideCode ThreadOutsideCodeRevoke ThreadDelivery ThreadAnonymity
+        ThreadMessageDiscard
     """,
     "operations": """
         BoardTask Vendor WorkOrder Contract Invoice InvoiceApproval
@@ -293,7 +296,13 @@ CONFIG_DELAYED_KINDS = frozenset(
     }
 )
 DATA_DELAYED_KINDS = frozenset(
-    {"vendor.w9_disposal", "records.disposal", "inbox_save_address", "inbox_purge"}
+    {
+        "vendor.w9_disposal",
+        "records.disposal",
+        "inbox_save_address",
+        "inbox_purge",
+        "thread_anonymous_off",
+    }
 )
 
 # Governing rules that are the books' activity rather than configuration: the
