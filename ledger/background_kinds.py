@@ -82,3 +82,29 @@ def opening_statements_send(run, progress):
         else ""
     )
     return words, url
+
+
+@background.register(
+    "ledger.bank_statement_read",
+    label="Reading the PDF statement",
+    permission="bank_feed.import",
+    waiting_for="Gemini",
+)
+def bank_statement_read(run, progress):
+    from django.urls import reverse
+
+    from ledger.bankfeeds import imports
+    from ledger.bankfeeds.models import StatementImport
+    from ledger.bankfeeds.services import BankFeedError
+
+    imp = StatementImport.objects.filter(pk=run.params.get("import_id")).first()
+    if imp is None:
+        raise background.RunError("The statement import is no longer there.")
+    progress.waiting("Gemini")
+    try:
+        words = imports.read_on_worker(imp, actor=run.requested_by)
+    except BankFeedError as exc:
+        raise background.RunError(
+            f"{exc} The upload was set aside; upload the statement again."
+        ) from exc
+    return words, reverse("bank_import_review", args=[imp.pk])
