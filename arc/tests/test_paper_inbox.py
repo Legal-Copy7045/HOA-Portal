@@ -553,6 +553,23 @@ def test_the_reviewer_checks_on_the_request_page(client, w):
         assert SignoffResponse.objects.filter(signoff=w["right"]).count() == 1
 
 
+@pytest.mark.parametrize("outcome", ["return", "keep"])
+def test_the_scan_file_is_served_only_while_it_waits_for_its_check(client, w, outcome):
+    """Security review 0.71.0: once checked, the email's files are no longer
+    served through the request: a form returned to the Inbox was not for this
+    request (its files are the Inbox's to show), and a kept or confirmed one
+    lives on the request as its signed form."""
+    scan = received(w)
+    file_url = reverse("arc_paper_file", args=[w["req"].pk, scan.pk, scan.attachment_ids[0]])
+    client.force_login(w["reviewer"])
+    assert client.get(file_url).status_code == 200
+    if outcome == "return":
+        paper.return_to_inbox(scan, w["board"], note="Another street's form")
+    else:
+        paper.keep_only(scan, w["board"])
+    assert client.get(file_url).status_code == 404
+
+
 @pytest.mark.parametrize("who", ["applicant", "left_owner", "outsider", "manager", "auditor"])
 def test_check_and_file_pages_refuse_everyone_else(client, w, who):
     scan = received(w)

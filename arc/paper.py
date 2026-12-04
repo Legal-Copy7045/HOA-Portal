@@ -292,6 +292,12 @@ def scans_for(req: ArcRequest) -> list[ArcPaperScan]:
     return rows
 
 
+def waiting(scan: ArcPaperScan) -> bool:
+    """The scan has not been checked yet (confirmed, kept or returned)."""
+    with system_access("arc paper waiting scan"):
+        return not ArcPaperCheck.objects.filter(scan=scan).exists()
+
+
 def waiting_count(req: ArcRequest) -> int:
     """Paper forms received on the request that nobody has checked yet."""
     with system_access("arc paper waiting"):

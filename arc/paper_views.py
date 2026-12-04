@@ -86,10 +86,14 @@ def arc_paper_check(request, pk, scan_id, action):
 @login_required
 def arc_paper_file(request, pk, scan_id, file_id):
     """A file of an emailed paper form, for the people who check it: streamed
-    only after both scoped checks, and only while released (never
-    quarantined, never before a clean scan)."""
+    only after both scoped checks, only while it waits for its check, and
+    only while released (never quarantined, never before a clean scan)."""
     req, scan = _request_and_scan(request, pk, scan_id)
     if not paper.may_check(request.user, req):
+        raise Http404
+    if not paper.waiting(scan):
+        # Checked: a form returned to the Inbox was not for this request, and a
+        # kept or confirmed one is on the request as its signed form.
         raise Http404
     att = next((a for a in paper.email_files(scan) if a.pk == file_id), None)
     if att is None:
