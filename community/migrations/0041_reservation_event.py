@@ -6,7 +6,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("comms", "0027_bringitem_changed_by"),
+        ("comms", "0032_bringitem_changed_by"),
         ("community", "0040_reservation_committee"),
     ]
 
