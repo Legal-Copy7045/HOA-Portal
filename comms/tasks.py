@@ -155,6 +155,17 @@ def inbox_daily(timestamp: int) -> dict:
     return {**inbox_reader.daily(), "removed": removed}
 
 
+@schedule.local("20 7 * * *")  # each morning (community time); only with "inbox" on
+@app.task(queue="email", queueing_lock="inbox_digest_daily", retry=2)
+def inbox_digest_daily(timestamp: int) -> int:
+    """The daily Inbox email to board members (0.74.0): counts and the
+    oldest waiting emails by number and age, never message text. Each board
+    member can turn it off for their own login (the Inbox page)."""
+    from comms import inbox_speed
+
+    return inbox_speed.send_daily()
+
+
 @app.periodic(cron="2-59/5 * * * *")  # every 5 minutes; only with EMAIL_PROVIDER=smtp2go and a key
 @app.task(queue="maintenance", queueing_lock="poll_email_activity")
 def poll_email_activity(timestamp: int) -> dict:

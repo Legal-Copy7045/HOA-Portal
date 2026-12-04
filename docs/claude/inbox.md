@@ -44,7 +44,11 @@ Deletable (junk only; 0.71.0, owner 2026-12-04): an email held as "Other email" 
 | `inbox.purge_approve` | board, never the proposer |
 | `inbox.save_address_propose` | board, manager: save an emailed address for a person at once with a fresh check, never their own household; the person is emailed at their existing addresses, the board is told (D-INBOX-ADDRESS, 0.71.0) |
 | `inbox.save_address_approve` | board, never the proposer: only proposals made before 0.71.0 |
-| `inbox.configure` | board: topic addresses, the block list (unblock), management company name, keeping period |
+| `inbox.configure` | board: topic addresses, the block list (unblock), management company name, keeping period, tags, filing rules and saved replies (0.74.0) |
+| `inbox.claim` | board, manager: "I'll handle it" and take over with a note (0.74.0) |
+| `inbox.snooze` | board, manager, ARC reviewer (their scope): snooze and follow-up reminders (0.74.0) |
+| `inbox.saved_reply_use` | board, manager, ARC reviewer: saved replies in a thread's message box where they post as staff (0.74.0) |
+| `inbox.digest` | board: the daily Inbox email, on unless turned off for one's own login (0.74.0) |
 
 Every Inbox action also passes `core.conflicts` where it touches an item (nobody advances their own matter with staff powers).
 
@@ -89,7 +93,20 @@ Part 3 (Inbox and history) builds (stubs in comms/inbox.py until merged): the In
 
 ## The Inbox count (0.73.0)
 
-The Inbox menu entry, its hub tile and the phone tab show the emails waiting (state Inbox, the person's own scope) as the yellow count chip ("99+" past 99, "N emails waiting" for screen readers): `core.my_items.inbox_waiting` (one count query, kept on the request; 0 without `inbox.view`, with the feature off, or in Homeowner Mode). Never part of My items or its total.
+The Inbox menu entry, its hub tile and the phone tab show the emails waiting (state Inbox, the person's own scope) as the yellow count chip ("99+" past 99, "N emails waiting" for screen readers): `core.my_items.inbox_waiting` (one count query, kept on the request; 0 without `inbox.view`, with the feature off, or in Homeowner Mode). Never part of My items or its total. 0.74.0: snoozed email is left out until its date, and for those with `inbox.claim` the same one query also counts who handles them (`inbox_claims_words`: ": 2 yours, 1 handled by others, 4 nobody is handling", screen-reader words and the sidebar chip's tooltip).
+
+## Inbox speed (0.74.0, `comms/inbox_speed.py`, owner 2026-12-04)
+
+The owner asked what else would make the Inbox faster and chose all eight. None files, sends or decides anything by itself; every step is an append-only `InboxAction` (state left as it is; new columns `until` and `note`) and an audit event with ids, counts and dates only. Nobody claims, snoozes or sets a reminder on email from their own household (`policy.own_matter_refused`, D65).
+
+- **One-click item** (`suggestion`): on a waiting email, one "Add to <item>" button when one known person has exactly one open item, else the one open item of theirs the subject names (its title or `#number`), else a filing rule's item the viewer may act on. It posts `item=<kind>:<pk>` to `inbox_add`, so every rule of `add_to_thread` holds (not-checked mail needs the tick).
+- **Filing rules** (`InboxFilingRule`, setting: switched off, never deleted; `inbox.configure`; Community settings, Association inbox): match the sender's address, its domain (subdomains too) or up to 8 subject words; tick a tag in advance in File it (or only suggest it) and/or suggest an item (`kind:number`, checked through the board member's scoping when saved and the viewer's when shown). At most 100 on. Audit `inbox.rule_created` / `rule_on` / `rule_off`.
+- **Saved replies** (`InboxSavedReply`, setting: archived, never deleted; `inbox.configure` keeps them, `inbox.saved_reply_use` uses them): a picker above a thread's message box for staff who post there (`comms/templatetags/saved_replies.py`, `?saved_reply=<id>`), with `{name}`, `{home}` and `{board}` filled by plain replacement for the thread's person; edited, then sent with the usual Send. Never on committee topics or the owner side. Title up to 80, text up to 4,000.
+- **Handling it** (`inbox.claim`: board, manager): `claim` marks the email and the rest of its waiting conversation ("Jane is handling this" on the list, the email page and the count chip's screen-reader words and tooltip); someone else takes over only with a note (`take_over`, the earlier holder emailed without text); only the holder releases. Audit `inbox.claimed` / `taken_over` / `released`.
+- **Conversations** (`group`): Message-ID, In-Reply-To and References first; an email without those headers joins the same sender's mail with the same subject (Re:/Fwd: removed). One row per conversation with its count (`?group=0` shows each email); a row's checkbox carries all its ids ("12,15") for File the selected. The email page lists the rest of its conversation (`conversation_of`).
+- **Snooze and follow-up** (`inbox.snooze`: board, manager, ARC reviewer in their scope): a waiting email snoozed until a date (after today, within a year) leaves the waiting tabs, the count and the daily email until that date (tab "Snoozed"), then returns for everyone and to the snoozer's My items (area "Inbox", not in the chip) until it is sorted or "Back to the Inbox now". A follow-up reminder (any visible email) shows in its setter's My items from its date until they press Done. My items reads only email the person can still see.
+- **Age colors** (`age`): waiting rows oldest first by default, each with words and a tone: "New today" / "Waiting N days" (neutral), "answer soon" at half of `records.response_days` (warning), "past the N-day response time" (danger); no rule set: words only. Ages count from `imported_at` (the portal's clock), never the sender's date.
+- **Daily Inbox email** (`send_daily`, task `inbox_digest_daily` at 7:20 community time; `inbox.digest`: board): to each active board member who did not turn it off (`InboxDigestChoice`, their own login, on the Inbox page; audit `inbox.digest_choice`), when something waits or a reminder of theirs is due: counts per tab, ages, who handles them, snoozed, and the five oldest by "Email #N" and link. No subject, sender, address or text. On a test system it goes to testers only like all mail (D163, the backend). Audit `inbox.digest_sent` (counts).
 
 ## Paper ARC forms (0.71.0, D-ARC-PAPER)
 

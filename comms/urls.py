@@ -92,6 +92,25 @@ urlpatterns = [
     path("board/inbox/tags/", inbox_views.inbox_tag_create, name="inbox_tag_create"),
     path("board/inbox/tags/<int:pk>/", inbox_views.inbox_tag_toggle, name="inbox_tag_toggle"),
     path("board/inbox/<int:pk>/retag/", inbox_views.inbox_retag, name="inbox_retag"),
+    # Inbox speed (0.74.0): handling it, snooze, reminders, the daily email,
+    # filing rules and saved replies (docs/claude/inbox.md).
+    path("board/inbox/<int:pk>/claim/", inbox_views.inbox_claim, name="inbox_claim"),
+    path("board/inbox/<int:pk>/release/", inbox_views.inbox_release, name="inbox_release"),
+    path("board/inbox/<int:pk>/snooze/", inbox_views.inbox_snooze, name="inbox_snooze"),
+    path("board/inbox/<int:pk>/unsnooze/", inbox_views.inbox_unsnooze, name="inbox_unsnooze"),
+    path("board/inbox/<int:pk>/follow-up/", inbox_views.inbox_follow_up, name="inbox_follow_up"),
+    path(
+        "board/inbox/<int:pk>/follow-up/<int:action_id>/done/",
+        inbox_views.inbox_follow_up_done,
+        name="inbox_follow_up_done",
+    ),
+    path("board/inbox/daily-email/", inbox_views.inbox_digest_choice, name="inbox_digest_choice"),
+    path("board/inbox/rules/", inbox_views.inbox_rule_create, name="inbox_rule_create"),
+    path("board/inbox/rules/<int:pk>/", inbox_views.inbox_rule_toggle, name="inbox_rule_toggle"),
+    path("board/inbox/replies/", inbox_views.inbox_reply_save, name="inbox_reply_save"),
+    path(
+        "board/inbox/replies/<int:pk>/", inbox_views.inbox_reply_toggle, name="inbox_reply_toggle"
+    ),
     path("board/inbox/<int:pk>/", inbox_views.inbox_email, name="inbox_email"),
     path("board/inbox/<int:pk>/add/", inbox_views.inbox_add, name="inbox_add"),
     path("board/inbox/<int:pk>/new/", inbox_views.inbox_new_item, name="inbox_new_item"),

@@ -7,6 +7,6 @@
 <div class="nav-section">
 {% endif %}
   {% for item in section.items %}
-    <a href="{{ item.url }}"{% if item.current %} aria-current="page"{% endif %}>{% icon item.icon %}<span>{{ item.label }}</span>{% if item.count %}{% if item.name == "inbox" %}<span class="badge-count" data-testid="inbox-count">{{ item.count|cap99 }}<span class="sr-only"> email{{ item.count|pluralize }} waiting</span></span>{% else %}<span class="badge-count">{{ item.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}{% endif %}</a>
+    <a href="{{ item.url }}"{% if item.current %} aria-current="page"{% endif %}>{% icon item.icon %}<span>{{ item.label }}</span>{% if item.count %}{% if item.name == "inbox" %}{% inbox_claims_words as cw %}<span class="badge-count" data-testid="inbox-count"{% if cw %} title="{{ item.count }} waiting{{ cw }}"{% endif %}>{{ item.count|cap99 }}<span class="sr-only"> email{{ item.count|pluralize }} waiting{{ cw }}</span></span>{% else %}<span class="badge-count">{{ item.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}{% endif %}</a>
   {% endfor %}
 {% if section.title %}</details>{% if section.hub %}</div>{% endif %}{% else %}</div>{% endif %}

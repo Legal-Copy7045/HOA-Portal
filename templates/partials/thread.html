@@ -38,9 +38,11 @@
   {% endif %}
   {% if acc.post and reply_hint and not acc.post_internal %}<p class="small muted">{{ reply_hint }}</p>
   {% elif acc.post %}
+    {% load saved_replies %}{% saved_reply_box kind obj as sr %}{# 0.74.0: the board's saved replies, filled in and edited before Send; never sent by themselves. #}
+    {% if sr.replies %}<details class="panel" data-testid="saved-replies"{% if sr.chosen %} open{% endif %}><summary>Use a saved reply</summary><div class="panel-body"><p class="tags-line">{% for r in sr.replies %}<a class="tag-badge" href="?saved_reply={{ r.pk }}#thread-body-{{ obj.pk }}"{% if sr.chosen == r %} aria-current="true"{% endif %}>{{ r.title }}</a>{% endfor %}</p><p class="small muted">Its text goes into the message box below with the name and home filled in. Edit it, then press Send: nothing is sent until you do.</p></div></details>{% endif %}
     <form method="post" action="{% url 'thread_post' kind obj.pk %}">{% csrf_token %}
       <label for="thread-body-{{ obj.pk }}">Write a message</label>
-      <textarea id="thread-body-{{ obj.pk }}" name="body" rows="4" maxlength="5000" required></textarea>
+      <textarea id="thread-body-{{ obj.pk }}" name="body" rows="4" maxlength="5000" required>{{ sr.body }}</textarea>
       {% if acc.post_internal %}<p><label><input type="checkbox" name="internal"> Internal note (board, manager and reviewers only; never sent to the owner)</label></p>{% endif %}
       {% if acc.post_internal and board_voice %}<p class="small muted thread-voice">Your reply goes to the owner as <strong>{{ board_voice }}</strong>. Your name is kept with it and shown to the board side only.</p>{% endif %}
       <div class="form-actions"><button type="submit">Send</button></div>
