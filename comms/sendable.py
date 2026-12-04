@@ -61,6 +61,23 @@ def _lot(lot_id):
         return Lot.objects.filter(pk=lot_id).first()
 
 
+def _current_account(lot_id: int) -> int | None:
+    from ledger.accounts import current_account_id
+
+    with system_access("document send: current account"):
+        return current_account_id(lot_id)
+
+
+def _sold_since(case) -> bool:
+    """A collection case opened before the home was sold: its arrears stay
+    with the former owners' account (BUG-004), so its notices are never sent
+    to the buyers, who are today's owners (review 0.71.0)."""
+    from ledger.accounts import case_account_id
+
+    with system_access("document send: case account"):
+        return case_account_id(case) != _current_account(case.lot_id)
+
+
 # --- Violation notice (compliance) ----------------------------------------------------------
 
 
@@ -107,7 +124,7 @@ def collection_notice(key: str, user, *, final: bool = False) -> Document | None
     if which not in NOTICE_TITLES:
         return None
     case = _scoped(CollectionCase, user, _int(case_id))
-    if case is None:
+    if case is None or _sold_since(case):
         return None
     lot = _lot(case.lot_id)
 
@@ -245,7 +262,9 @@ def payment_plan(key: str, user, *, final: bool = False) -> Document | None:
     from ledger.models_finance_gaps import PaymentPlan
 
     plan = _scoped(PaymentPlan, user, _int(key))
-    if plan is None:
+    if plan is None or plan.account_id != _current_account(plan.lot_id):
+        # A plan on the former owners' account (the home sold since): never
+        # sent to the buyers (review 0.71.0).
         return None
 
     def render(final=False):

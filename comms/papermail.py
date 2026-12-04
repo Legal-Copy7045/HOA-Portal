@@ -901,6 +901,20 @@ def _pdf_pages(data: bytes) -> int:
     return max(len(PdfReader(io.BytesIO(data)).pages), 1)
 
 
+def _printing_for_mail(mailing: Mailing, only) -> bool:
+    """Whether printing a document mailing's letters now is the copy that is
+    mailed by hand: the mailing is open, no print-and-mail send is pending,
+    and the service took none of these letters (``only``: the letters it did
+    not take, printed to mail by hand)."""
+    from comms import print_mail, service_send
+
+    if closing_event(mailing) is not None:
+        return False
+    if service_send.pending(mailing) is not None:
+        return False
+    return print_mail.provider_mailing(mailing) is None or only is not None
+
+
 def _documents_pdf(mailing: Mailing, *, duplex: bool, first_only: bool, only) -> tuple[bytes, int]:
     """A document mailing's letters: the document once per letter with that
     letter's address at the window, each starting on a front side with
@@ -915,9 +929,15 @@ def _documents_pdf(mailing: Mailing, *, duplex: bool, first_only: bool, only) ->
         letters = letters[:1]
     if only is not None:
         letters = [x for x in letters if x["index"] in only]
+    # The final copy (a printed invitation's one-time code is made now) only
+    # while the letters are still to be mailed by hand: once they went (the
+    # service took them, or the mailing is closed) or while the background
+    # worker is sending them, printing again must not replace the code in
+    # the envelope; it shows a copy with a sample code instead (review 0.71.0).
+    final = not first_only and _printing_for_mail(mailing, only)
     writer = PdfWriter()
     for letter in letters:
-        data = _document_letter(mailing, letter, final=not first_only)
+        data = _document_letter(mailing, letter, final=final)
         if data is None:
             continue
         reader = PdfReader(io.BytesIO(data))
