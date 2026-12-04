@@ -767,7 +767,10 @@ def submit_records_request_for_owner(
         raise GovernanceError("Only an owner of a home can ask to inspect the records.")
     if roles_for(actor).person_id == person.pk or conflicts.shares_a_home(actor, person):
         conflicts.audit_refusal(actor, person, area="Inbox", action="new_item")
-        raise GovernanceError("This is your own household's: another board member makes it.")
+        raise GovernanceError(
+            "This email is about your own home, so you can't make it into an item. "
+            "Another board member will need to do it."
+        )
     days = rule("records.response_days")
     due = timezone.localdate() + datetime.timedelta(days=days) if days else None
     obj = RecordsRequest.objects.create(
