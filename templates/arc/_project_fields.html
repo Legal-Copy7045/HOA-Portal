@@ -1,18 +1,27 @@
-{# The owner's project fields (new request and edit draft). Expects: form. Kinds and places are tick-boxes (one or more, 44 px targets on a phone). "If other" shows only when Other is ticked, and the guidance of each ticked kind shows under it (static/js/forms.js; without JavaScript everything shows). #}
+{# The owner's project fields (new request and edit draft). Expects: form. Kinds and places are tick-boxes in a compact grid (one or more, 44 px targets, the box inside the tile). The guidance and township permit rule of each ticked kind list under the kinds, and a kind with a size rule asks for the size (static/js/forms.js keeps them live; without JavaScript everything shows). "If other" shows only when Other is ticked. #}
 {% include "partials/form_errors.html" %}
 {{ form.non_field_errors }}
 {% for f in form.hidden_fields %}{{ f }}{% endfor %}
 {% for f in form.visible_fields %}
-  {% if f.name == "project_types" or f.name == "locations" %}
+  {% if f.name|slice:":5" == "size_" %}{# shown under the kinds #}
+  {% elif f.name == "project_types" or f.name == "locations" %}
   <fieldset id="{{ f.auto_id }}" class="field choice-group{% if f.errors %} has-error{% endif %}" data-choice-group="{{ f.html_name }}" aria-describedby="{{ f.auto_id }}_helptext">
     <legend>{{ f.label }}<span class="required-mark" aria-hidden="true">*</span></legend>
-    {% for opt in f %}<label class="choice tap-choice" for="{{ opt.id_for_label }}">{{ opt.tag }} <span>{{ opt.choice_label }}</span></label>{% endfor %}
     {% if f.help_text %}<div class="help" id="{{ f.auto_id }}_helptext">{{ f.help_text }}</div>{% endif %}
+    <div class="choice-grid">{% for opt in f %}<label class="choice tap-choice" for="{{ opt.id_for_label }}">{{ opt.tag }} <span>{{ opt.choice_label }}</span></label>{% endfor %}</div>
     {{ f.errors }}
   </fieldset>
+  {% if f.name == "project_types" %}
+    {% if form.type_notes %}<div class="type-guidance" data-guidance-for="{{ f.auto_id }}" aria-live="polite">
+      <ul class="guidance-list">{% for n in form.type_notes %}<li data-type="{{ n.name }}"{% if n.hidden %} hidden{% endif %}><strong>{{ n.name }}:</strong>{% if n.guidance %} what to include: {{ n.guidance }}{% if n.citation %} <span class="muted">({{ n.citation }})</span>{% endif %}{% endif %}{% if n.permit %} <span class="permit-rule"><strong>Township permit:</strong> {{ n.permit }}{% if n.permit_citation %} <span class="muted">({{ n.permit_citation }})</span>{% endif %}</span>{% endif %}</li>{% endfor %}</ul>
+    </div>{% endif %}
+    {% if form.size_items %}<div class="size-group" data-guidance-for="{{ f.auto_id }}">
+      {% for item in form.size_items %}<div class="size-field" data-type="{{ item.name }}"{% if item.hidden %} hidden{% endif %}>{{ item.field.as_field_group }}</div>{% endfor %}
+    </div>{% endif %}
+    {% include "arc/_permit_flag.html" with permit=form.permit_hint on_form=True %}
+  {% endif %}
   {% elif f.name == "location_detail" %}<div data-show-if="locations=other">{{ f.as_field_group }}</div>
+  {% elif f.name == "planned_start" %}<div class="field-pair">{{ f.as_field_group }}
+  {% elif f.name == "planned_completion" %}{{ f.as_field_group }}</div>
   {% else %}{{ f.as_field_group }}{% endif %}
-  {% if f.name == "project_types" and form.type_guidance %}<div class="help type-guidance" data-guidance-for="{{ f.auto_id }}">
-    {% for name, guidance, citation in form.type_guidance %}<p data-type="{{ name }}"><strong>{{ name }}: what to include.</strong> {{ guidance }}{% if citation %} <span class="muted">({{ citation }})</span>{% endif %}</p>{% endfor %}
-  </div>{% endif %}
 {% endfor %}

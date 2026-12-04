@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from comms import rsvp
+from comms import event_types, rsvp
 from comms.models import Event, RsvpAnswer, VolunteerSlot
 from core import policy
 from core.lists import csv_response
@@ -119,17 +119,33 @@ def _render(
         "names": rsvp.answers_with_names(event, user) if names_ok and event.rsvp_enabled else None,
         "names_ok": names_ok,
         "meeting": meeting,
+        "type": event_types.for_event(event, meeting),
         "cal": _calendar_menu(event, meeting),
+        "committee_change": _committee_change(user, event),
     }
     context.update(_social_context(request, event, bring_form=bring_form))
     return render(request, "comms/event_detail.html", context, status=status)
+
+
+def _committee_change(user, event) -> bool:
+    """A member of the committee that owns this committee-only event may
+    change it (the change page), until it starts."""
+    from governance.services import can_work_in_committee
+
+    return bool(
+        event.committee_id
+        and event.hosted_by_id is None
+        and not event.cancelled
+        and event.starts_at > timezone.now()
+        and can_work_in_committee(user, event.committee)
+    )
 
 
 def _social_context(request, event, *, bring_form=None) -> dict:
     """A Social event a committee runs (0.72.0): the bring list, and the
     committee's own controls for its members."""
     from comms import social
-    from comms.bring_views import BringForm
+    from comms.bring_views import BringForm, WantForm
 
     if event.hosted_by_id is None:
         return {"social": None}
@@ -138,15 +154,21 @@ def _social_context(request, event, *, bring_form=None) -> dict:
     for_others = social.may_add_for_others(user, event)
     is_open = social.bring_open(event)
     can_bring = (policy.can(user, "event.bring") or for_others) and is_open
-    form = bring_form or BringForm(owners=social.owners_to_name(event, user) if for_others else [])
+    form = bring_form or BringForm(
+        owners=social.owners_to_name(event, user) if for_others else [],
+        can_self=policy.can(user, "event.bring"),
+    )
     return {
         "social": {
             "committee": event.hosted_by,
             "runs": runs,
             "bring": social.bring_list(event, user),
+            "wants": social.wants_for(event, user),
+            "want_form": WantForm() if runs else None,
             "bring_open": is_open,
             "can_bring": can_bring,
             "for_others": for_others,
+            "can_self": policy.can(user, "event.bring"),
             "bring_form": form if can_bring else None,
             "may_message": policy.roles_for(user).person_id is not None
             and policy.can(user, "event.bring"),

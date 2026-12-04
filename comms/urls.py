@@ -182,6 +182,17 @@ urlpatterns = [
     path("calendar/<int:pk>/rsvps.csv", rsvp_views.event_rsvp_export, name="event_rsvp_export"),
     # Bring lists on Social events (0.72.0)
     path("calendar/<int:pk>/bring/", bring_views.event_bring_add, name="event_bring_add"),
+    path("calendar/<int:pk>/wants/", bring_views.event_want_add, name="event_want_add"),
+    path(
+        "calendar/wants/<int:pk>/signup/",
+        bring_views.event_want_signup,
+        name="event_want_signup",
+    ),
+    path(
+        "calendar/wants/<int:pk>/<str:action>/",
+        bring_views.event_want_action,
+        name="event_want_action",
+    ),
     path(
         "calendar/bring/<int:pk>/<str:action>/",
         bring_views.event_bring_action,

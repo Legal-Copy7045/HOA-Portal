@@ -187,6 +187,7 @@ def create_event(
             raise CommsError("Unknown audience.")
     if not single_line(title):
         raise CommsError("An event needs a title.")
+    description = (description or "").strip()[:4000]
     if ends_at and ends_at < starts_at:
         raise CommsError("An event cannot end before it starts.")
     from django.core.exceptions import ValidationError
@@ -211,6 +212,70 @@ def create_event(
     record_event(
         "event.created", actor=actor, request=request, target=event, metadata={"audience": audience}
     )
+    return event
+
+
+COMMITTEE_EVENT_FIELDS = ("title", "starts_at", "ends_at", "location", "join_url", "description")
+
+
+def update_committee_event(event: Event, *, actor, request=None, **fields) -> Event:
+    """Change every detail of a committee's own event (owner 2026-12-04): any
+    active member of that committee, until the event has started. Audited
+    with the names of the fields changed."""
+    from django.core.exceptions import PermissionDenied, ValidationError
+
+    from comms.calendar_links import clean_join_url
+    from governance.services import require_committee_member
+
+    unknown = set(fields) - set(COMMITTEE_EVENT_FIELDS)
+    if unknown:
+        raise CommsError("Unknown field.")
+    with transaction.atomic():
+        event = Event.objects.select_for_update().get(pk=event.pk)
+        if event.committee_id is None or event.audience != Audience.COMMITTEE:
+            raise PermissionDenied("event")
+        if event.hosted_by_id is not None:
+            raise PermissionDenied("event")  # a Social event: comms.social.update_event
+        require_committee_member(actor, event.committee)
+        from comms.social import _refuse_read_only
+
+        _refuse_read_only(actor)
+        if event.cancelled:
+            raise CommsError("This event was canceled.")
+        if event.starts_at <= timezone.now():
+            raise CommsError("This event has started; it can no longer be changed.")
+        clean = {}
+        for name, value in fields.items():
+            if name == "title":
+                value = single_line(value)[:200]
+                if not value:
+                    raise CommsError("An event needs a title.")
+            elif name == "location":
+                value = single_line(value or "")[:200]
+            elif name == "description":
+                value = (value or "").strip()[:4000]
+            elif name == "join_url":
+                try:
+                    value = clean_join_url(value or "")
+                except ValidationError as exc:
+                    raise CommsError(" ".join(exc.messages)) from exc
+            clean[name] = value
+        changed = []
+        for name, value in clean.items():
+            if getattr(event, name) != value:
+                setattr(event, name, value)
+                changed.append(name)
+        if event.ends_at and event.ends_at < event.starts_at:
+            raise CommsError("An event cannot end before it starts.")
+        if changed:
+            event.save(update_fields=changed)
+            record_event(
+                "event.changed",
+                actor=actor,
+                request=request,
+                target=event,
+                metadata={"fields": " ".join(sorted(changed)), "committee_id": event.committee_id},
+            )
     return event
 
 
@@ -243,8 +308,10 @@ def with_page_urls(events, user) -> list[Event]:
 
 
 def upcoming(user):
-    return Event.objects.for_user(user).filter(
-        starts_at__gte=timezone.now() - timezone.timedelta(hours=6)
+    return (
+        Event.objects.for_user(user)
+        .filter(starts_at__gte=timezone.now() - timezone.timedelta(hours=6))
+        .select_related("committee", "hosted_by")
     )
 
 

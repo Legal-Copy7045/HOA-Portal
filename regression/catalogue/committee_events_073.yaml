@@ -1,0 +1,23 @@
+# Committee events, the sign-up sheet and the calendar's type chips (0.73.0, owner 2026-12-04).
+# Manual checks MAN-460 and MAN-461.
+- feature: "One way to add a committee event: a social committee's \"Add an event\" opens the full community-event form (title, start, end, place, join link, description, who sees it, RSVP and limits, items to bring); the bare form is gone; other committees get a committee event with the same detail fields and a change page"
+  since: "0.75.0"
+  match: ["^unit:governance/tests/test_committee_events_073.py::test_(a_social_committee_adds_events_with_the_full_form_only|the_full_form_takes_every_detail|a_committee_only_community_event_is_hidden)"]
+- feature: "Committee members change every detail of their committee's events, including events made through the old bare form (also on a social committee, where the event becomes a community event); audited with ids and field names only; non-members, other committees and owners get 404; a started event cannot be changed"
+  since: "0.75.0"
+  match: ["^unit:governance/tests/test_committee_events_073.py::test_(the_old_bare_event_becomes_editable|non_members_cannot_add_or_edit|a_started_committee_event|a_social_committee_changes_an_event_made|other_committees_and_owners_cannot_change)"]
+- feature: "Sign-up sheet on a community event: committee members list the items wanted with how many (Chairs x10) and change or remove them; owners sign up for an item with a quantity from the event page, never past what is wanted; a member enters a sign-up for a current owner (shown Added by); an owner sees and changes only their own line; closed events take none; audited with ids only"
+  since: "0.75.0"
+  match: ["^unit:governance/tests/test_committee_events_073.py::test_(members_add_items_owners_cannot|owners_sign_up_for_an_item|a_member_enters_a_sign_up|an_owner_sees_and_changes_only|an_owner_of_another_event|members_change_and_remove_items|a_closed_event_takes_no_sign_ups)"]
+- feature: "Every calendar row and event page shows a type chip (Social, Board meeting, Annual meeting, Special meeting, Executive session, Committee meeting, Committee with its name, Community) derived from existing fields, its name always beside its color, each color readable (4.5 to 1 or better) on the light page, the same in dark mode until the dark theme"
+  since: "0.75.0"
+  match: ["^unit:governance/tests/test_committee_events_073.py::test_(the_type_of_each_kind|every_meeting_kind_has_a_chip|the_calendar_shows_a_chip|chip_colors_are_readable)", "^manual:calendar type chips"]
+- feature: "A committee that is not social tells its members, in plain words, that community events with RSVPs and a sign-up sheet need the board to set the committee's kind to Social, and where the board does it; phone layout of the new form and sheet"
+  since: "0.75.0"
+  match: ["^unit:governance/tests/test_committee_events_073.py::test_the_old_bare_event_becomes_editable", "^manual:committee event form and sign-up sheet"]
+- feature: "The new committee-event and sign-up pages refuse another owner's or committee's data (404) and send anonymous visitors to sign in"
+  since: "0.75.0"
+  match: ["^unit:core/tests/test_url_matrix.py::test_(owner_a_cannot_reach_owner_b_data|anonymous_visitors_are_sent_to_sign_in)\\[(committee_event_new|committee_event_edit|event_want_add|event_want_signup|event_want_action)\\]"]
+- feature: "Review fixes (owner decisions 2026-12-04): a committee-only event cannot be announced (service refuses, button hidden); on a committee-only event only the committee's members can be put on the sheet; an edit without Who sees it keeps the audience; the old add address redirects for every committee; an unadopted or hosted event is refused by the matching service; removed lines keep their wanted item; a board-only event has a Board chip"
+  since: "0.75.0"
+  match: ["^unit:governance/tests/test_committee_events_073.py::test_(the_old_post_address|a_committee_only_event_cannot_be_announced|an_unadopted_event_cannot|only_people_who_can_see|an_edit_without_who_sees_it|the_committee_event_service_refuses|removing_a_wanted_item_keeps|a_board_only_event_has|the_for_list_has_no_me)"]
