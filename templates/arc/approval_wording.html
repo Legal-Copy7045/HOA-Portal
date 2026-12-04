@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}ARC approval wording · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}ARC approval wording</nav>
+  <div class="page-head"><div><h1>ARC approval wording</h1><p class="subtitle">"About this approval" is printed on every approval: the decision letter, the email and the request's page. The owners are asked to acknowledge it.</p></div></div>
+  <section class="card">
+    <form method="post" class="form-grid">{% csrf_token %}
+      <p><label for="aw-text">Wording</label><textarea id="aw-text" name="text" rows="14" maxlength="{{ max_length }}" required aria-describedby="aw-help">{{ text }}</textarea></p>
+      <p class="help" id="aw-help">Leave a blank line between paragraphs. {association} is replaced with the association's name. Saving makes a new version: approvals from now on use it, and earlier approvals keep the wording they were sent with.</p>
+      <p><label>Citation <input type="text" name="citation" value="{{ citation }}" maxlength="200" required placeholder="Board resolution 2026-12 or Declaration §9.3"></label></p>
+      <div class="form-actions"><button type="submit">Save a new version</button></div>
+    </form>
+  </section>
+  <section class="card" data-testid="approval-wording-preview"><h2>How owners see it</h2>{% for p in preview %}<p>{{ p }}</p>{% endfor %}</section>
+  <details class="panel"><summary>The original wording</summary><div class="panel-body"><div class="notice small">{{ default_text|linebreaks }}</div></div></details>
+  <details class="panel"><summary>Earlier versions ({{ history|length }})</summary><div class="panel-body">
+    {% for v in history %}<div class="notice small"><div class="muted">Version {{ v.pk }} · {{ v.saved_at|date:"M j, Y g:i A" }} · {% if v.saved_by_id %}{% actor_label v.saved_by %}{% else %}the portal's default{% endif %}{% if v.citation %} · {{ v.citation }}{% endif %}</div>{{ v.text|linebreaks }}</div>{% empty %}<p class="muted">None yet: the default wording is used.</p>{% endfor %}
+  </div></details>
+{% endblock %}

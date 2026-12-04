@@ -759,3 +759,102 @@ class ArcPaperCheck(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"paper check #{self.pk}"
+
+
+# --- The approval notice and the owner's acknowledgment (D-ARC-ACK, owner 2026-12-04) ---
+
+
+class ApprovalNoticeVersion(AppendOnlyModel):
+    """The board's wording of "About this approval", printed on every ARC
+    approval (letter, request page and email). Every save is a new row; the
+    newest is used. ``{association}`` is filled with the association's legal
+    name when a decision is recorded. Never changed."""
+
+    text = models.TextField()
+    citation = models.CharField(max_length=200, blank=True)
+    saved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    saved_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-saved_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"approval notice version #{self.pk}"
+
+
+class DecisionNotice(AppendOnlyModel):
+    """The exact approval wording an approval decision was sent with: the
+    version and the filled text, written with the decision. Later edits of
+    the wording never change it. Never changed."""
+
+    decision = models.OneToOneField(
+        Decision, on_delete=models.PROTECT, related_name="approval_notice"
+    )
+    version = models.ForeignKey(ApprovalNoticeVersion, on_delete=models.PROTECT, related_name="+")
+    text = models.TextField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"decision notice #{self.pk}"
+
+
+class ApprovalAcknowledgement(AppendOnlyModel):
+    """An owner of the home read and acknowledged the approval wording
+    (who, when, which decision, which wording). One owner's acknowledgment
+    covers the home. Never changed."""
+
+    decision = models.ForeignKey(Decision, on_delete=models.PROTECT, related_name="+")
+    notice = models.ForeignKey(DecisionNotice, on_delete=models.PROTECT, related_name="+")
+    lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
+    person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["decision"], name="arc_approval_ack_once"),
+        ]
+
+    def __str__(self) -> str:
+        return f"approval acknowledgment #{self.pk}"
+
+
+class ApprovalReminder(AppendOnlyModel):
+    """A reminder to acknowledge an approval: by email (the letter attached),
+    or the one paper letter for a home whose owners have no email."""
+
+    decision = models.ForeignKey(Decision, on_delete=models.PROTECT, related_name="+")
+    number = models.PositiveSmallIntegerField()
+    channel = models.CharField(max_length=8)  # email | paper
+    recipients = models.PositiveSmallIntegerField(default=0)
+    sent_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["sent_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["decision", "number"], name="arc_approval_reminder_once"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"approval reminder #{self.pk}"
+
+
+class ApprovalReminderStop(AppendOnlyModel):
+    """A board member stopped the reminders for an approval nobody
+    acknowledged. Never changed."""
+
+    decision = models.OneToOneField(
+        Decision, on_delete=models.PROTECT, related_name="approval_reminders_stopped"
+    )
+    stopped_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"approval reminders stopped #{self.pk}"

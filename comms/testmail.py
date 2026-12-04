@@ -177,6 +177,7 @@ def on_procrastinate_ready(app) -> None:
 # underlying item, "" for the record itself).
 ABOUT_ITEMS: dict[str, tuple[str, str]] = {
     "arc_decision": ("arc.Decision", "request"),
+    "arc_ack": ("arc.Decision", "request"),  # D-ARC-ACK: approval reminders
     "meeting_notice": ("governance.Meeting", ""),
     "presidents_letter": ("governance.PublishedLetter", "letter"),
     "work_order": ("operations.WorkOrder", ""),

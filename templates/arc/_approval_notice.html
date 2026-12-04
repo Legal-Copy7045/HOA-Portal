@@ -1,0 +1,20 @@
+{# D-ARC-ACK (owner 2026-12-04): the approval wording, and the owner's acknowledgment. #}
+<section class="card" id="approval-notice" data-testid="approval-notice" aria-labelledby="approval-notice-h">
+  <h2 id="approval-notice-h">About this approval</h2>
+  {% for p in approval_paragraphs %}<p>{{ p }}</p>{% endfor %}
+  {% if approval_ack %}
+    <p class="status tone-success" data-testid="approval-acknowledged">{% icon "check-circle" %} Acknowledged by {{ approval_ack_name }} on {{ approval_ack.created_at|date:"M j, Y" }}</p>
+  {% elif can_acknowledge %}
+    <form method="post" action="{% url 'arc_approval_acknowledge' obj.pk %}" data-testid="approval-ack-form">{% csrf_token %}
+      <p><label><input type="checkbox" name="read" required> {{ approval_checkbox }}</label></p>
+      <p class="help">One owner's acknowledgment covers your home. It does not change the approval or anything you need to do next.</p>
+      <div class="form-actions"><button type="submit">Acknowledge</button></div>
+    </form>
+  {% else %}
+    <p class="small muted" data-testid="approval-not-acknowledged">Not acknowledged yet. An owner of the home acknowledges it here, after signing in.</p>
+  {% endif %}
+  {% if approval_staff and not approval_ack %}
+    <p class="small muted" data-testid="approval-reminders">{% if approval_sold %}The home has been sold since the approval: no more reminders (the new owner is never reminded).{% elif approval_stopped %}Reminders stopped by {{ approval_stopped_name }} on {{ approval_stopped.created_at|date:"M j, Y" }}.{% elif approval_no_email %}No owner of the home has an email address: send the decision letter by mail once (Decisions, Send by mail).{% elif approval_waiting %}The owners are reminded by email every few days ({{ approval_reminders }} reminder{{ approval_reminders|pluralize }} so far).{% endif %}</p>
+    {% if can_stop_reminders %}<form method="post" action="{% url 'arc_approval_stop' obj.pk %}" data-confirm="Stop the reminders? The approval stays unacknowledged.">{% csrf_token %}<button type="submit" class="secondary small">Stop reminders</button></form>{% endif %}
+  {% endif %}
+</section>

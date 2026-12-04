@@ -1562,6 +1562,11 @@ def _record_decision(
         agreed_by=list(agreed_by),
         at_board_meeting=(at_meeting or "")[:200],
     )
+    # D-ARC-ACK: an approval keeps the exact "About this approval" wording it
+    # is sent with (the letter, the email and the request page show it).
+    from arc import approval_notice
+
+    approval_notice.record_for(decision)
     days = rule("arc.appeal_days")
     ArcRequest.objects.unscoped("decision timestamps").filter(pk=req.pk).update(
         decided_at=decision.decided_at,
@@ -1912,6 +1917,20 @@ def decision_letter(req: ArcRequest, decision: Decision, *, private_address: boo
     if decision.at_board_meeting:
         body += [("para", f"At the board meeting: {decision.at_board_meeting}")]
     body += [("para", f"Governing provision: {decision.citation}")]
+    from arc import approval_notice
+
+    notice = approval_notice.notice_for(decision)
+    if notice is not None:
+        # D-ARC-ACK: the wording this approval was sent with, never today's.
+        body += [("normal", f"**{approval_notice.HEADING}**")]
+        body += [("para", pdf.plain(p)) for p in approval_notice.paragraphs(notice.text)]
+        body += [
+            (
+                "para",
+                "Please acknowledge this on the request in the owner portal at "
+                f"{pdf.portal_address()}.",
+            )
+        ]
     if (
         req.appeal_due_on
         and not decision.is_appeal

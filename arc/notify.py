@@ -7,12 +7,19 @@ an official notice (a bounce asks the board for a paper copy, D74) and
 tagged ``arc_decision:<id>``, so the board sees on the ARC request whether it
 was delivered, bounced or is still pending (SMTP2Go's delivery reports,
 comms/delivery.py). A retry never emails an address that already got it.
+
+An approval (D-ARC-ACK, owner 2026-12-04) also goes to every owner of the
+home who owned it at the decision, with the decision letter attached (PDF)
+and "About this approval" in the text, asking them to acknowledge it on the
+request's page (arc/approval_notice.py); a denial stays link-only.
 """
 
 from __future__ import annotations
 
+import logging
+
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage, send_mail
 from django.db import transaction
 from django.urls import reverse
 
@@ -20,6 +27,7 @@ from core.scoping import system_access
 from core.site_name import short_name
 
 ABOUT = "arc_decision"
+logger = logging.getLogger(__name__)
 
 
 def about(decision) -> str:
@@ -66,12 +74,36 @@ def send_decision_email(decision_id: int) -> int:
             )
         )
     subject, body = decision_email(decision, req)
+    from arc import approval_notice
+
+    with system_access("ARC decision email: approval wording"):
+        notice = approval_notice.notice_for(decision)
+        attachment = None
+        if notice is not None:
+            # D-ARC-ACK (owner 2026-12-04): an approval goes to the owner side
+            # (the applicant and every owner of the home), with the letter
+            # attached and the wording to acknowledge.
+            for address in approval_notice.addresses(approval_notice.owners_still(req, decision)):
+                if address.lower() not in [a.lower() for a in addresses]:
+                    addresses.append(address)
+            attachment = (
+                approval_notice.letter_filename(req, decision),
+                approval_notice.letter_pdf(req, decision),
+            )
     sent = 0
     for address in addresses:
         if bounces.address_hash(address) in done:
             continue  # this address already got it (a retry)
         with mail_kind(NOTICE), mail_about(ABOUT, decision.pk):
-            sent += send_mail(subject, body, None, [address])
+            if attachment is None:
+                sent += send_mail(subject, body, None, [address])
+                continue
+            message = EmailMessage(subject, body, None, [address])
+            message.attach(attachment[0], attachment[1], "application/pdf")
+            try:
+                sent += message.send()
+            except Exception:  # one bad address never stops the rest
+                logger.warning("arc.decision_email_failed", extra={"decision_id": decision.pk})
     return sent
 
 
@@ -127,6 +159,24 @@ def decision_email(decision, req) -> tuple[str, str]:
     subject = f"[{short_name()}] Architectural request \u201c{short_title}\u201d: {outcome.lower()}"
     if decision.is_appeal:
         subject = f"[{short_name()}] Appeal of \u201c{short_title}\u201d: {outcome.lower()}"
+    from arc import approval_notice
+
+    with system_access("ARC decision email: approval wording"):
+        notice = approval_notice.notice_for(decision)
+    if notice is not None:
+        # D-ARC-ACK: the letter is attached; the owner acknowledges the
+        # wording on the request's page (sign-in needed, no one-click link).
+        body = (
+            f"{happened}\n\nOutcome: {outcome}.\n\nWhat to do: {todo}\n\n"
+            "Please acknowledge this approval: sign in, read \u201cAbout this approval\u201d "
+            f"on the request's page, tick \u201c{approval_notice.CHECKBOX}\u201d and press "
+            f"Acknowledge:\n{link}#approval-notice\n\n"
+            f"{approval_notice.HEADING}\n\n{notice.text}\n\n"
+            "The decision letter is attached (PDF): the conditions, if any, and how to appeal. "
+            "Until someone from your home acknowledges the approval, we will remind you every "
+            f"few days.\n\n-- \n{settings.SITE_NAME}"
+        )
+        return subject[:200], body
     body = (
         f"{happened}\n\nOutcome: {outcome}.\n\nWhat to do: {todo}\n\n"
         "Sign in to read the decision letter (the reasons, any conditions and how to appeal):\n"

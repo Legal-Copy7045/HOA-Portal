@@ -734,6 +734,11 @@ FIELDS: dict[str, dict[str, str]] = {
     "arc.ArcPaperScan": {"attachment_ids": K, "found_in": K},
     "arc.ArcPaperCheck": {"outcome": K, "note": TEXT, "responses": K, "objection_marked": K},
     "arc.SignoffProposal": {"signer_name": NAME, "position": K, "state": K},
+    # D-ARC-ACK: the board's approval wording and the copy each approval kept
+    # (the association's words, no personal data); reminders' channel.
+    "arc.ApprovalNoticeVersion": {"text": K, "citation": K},
+    "arc.DecisionNotice": {"text": K},
+    "arc.ApprovalReminder": {"channel": K},
     # --- compliance ----------------------------------------------------------------------
     "compliance.Violation": {"category": K, "description": TEXT, "state": K},
     "compliance.OwnerResponse": {"text": TEXT},

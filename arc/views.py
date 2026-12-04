@@ -418,6 +418,9 @@ def arc_detail(request, pk):
     ]
     roles = policy.roles_for(user)
     deliberation = services.deliberation(req, user)
+    from arc import approval_notice
+
+    panel.update(approval_notice.page_context(user, req))
     return render(
         request,
         "arc/detail.html",
@@ -433,6 +436,7 @@ def arc_detail(request, pk):
             "history": services.ARC.history(req),
             "action_url_name": "arc_action",
             "decisions": req.decisions.all(),
+            "decision_notices": approval_notice.decision_notices(req),
             "decision_delivery": arc_notify.delivery_for(req, user),
             "files": files,
             "revisions": req.revisions.all(),
@@ -663,6 +667,79 @@ def arc_letter(request, pk, decision_id):
             private_address=services.letter_shows_mailing_address(request.user, req),
         ),
         f"arc-decision-{req.pk}-{decision.pk}.pdf",
+    )
+
+
+@login_required
+@require_POST
+def arc_approval_acknowledge(request, pk):
+    """D-ARC-ACK: a signed-in owner of the home acknowledges the approval
+    wording (the request comes through their scoped queryset: 404 out of
+    scope; anyone else who can see it is refused)."""
+    from arc import approval_notice
+
+    req = _get(request, pk)
+    try:
+        approval_notice.acknowledge(
+            req, read=request.POST.get("read") == "on", actor=request.user, request=request
+        )
+    except approval_notice.NoticeError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Thank you: the approval is acknowledged for your home.")
+    return redirect(reverse("arc_detail", args=[req.pk]) + "#approval-notice")
+
+
+@login_required
+@require_POST
+def arc_approval_stop(request, pk):
+    """D-ARC-ACK: the board stops the reminders for an approval nobody
+    acknowledged (audited)."""
+    from arc import approval_notice
+
+    req = _get(request, pk)
+    try:
+        approval_notice.stop_reminders(req, actor=request.user, request=request)
+    except approval_notice.NoticeError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Reminders stopped.")
+    return redirect(reverse("arc_detail", args=[req.pk]) + "#approval-notice")
+
+
+@login_required
+def approval_wording(request):
+    """Board: the "About this approval" wording printed on every approval."""
+    from arc import approval_notice
+
+    policy.require(request.user, "arc.configure")
+    text = approval_notice.current_text()
+    citation = approval_notice.current_citation()
+    if request.method == "POST":
+        text = request.POST.get("text", "")
+        citation = request.POST.get("citation", "")
+        try:
+            approval_notice.save(text=text, citation=citation, actor=request.user, request=request)
+        except approval_notice.NoticeError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(
+                request,
+                "Wording saved. Approvals from now on use it; earlier approvals keep the "
+                "wording they were sent with.",
+            )
+            return redirect("arc_approval_wording")
+    return render(
+        request,
+        "arc/approval_wording.html",
+        {
+            "text": text,
+            "citation": citation,
+            "preview": approval_notice.paragraphs(approval_notice.fill(text)),
+            "history": approval_notice.history(),
+            "max_length": approval_notice.MAX_LENGTH,
+            "default_text": approval_notice.DEFAULT_TEXT,
+        },
     )
 
 
