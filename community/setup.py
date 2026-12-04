@@ -595,6 +595,8 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "smtp2go",
         "smtp",
         "bounce",
+        # The association inbox (0.70.0); part 3 adds its own wizard step.
+        "inbox",
         "stripe",
         "simplefin",
         "usps",

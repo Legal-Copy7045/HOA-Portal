@@ -330,6 +330,11 @@ REGISTRY: dict[str, str] = {
     # proposing or approving the removal of a login.
     "accounts.suspension:_require_fresh": "Suspend a login, confirm an emergency suspension, "
     "lift a suspension, or propose or approve removing a login",
+    # The association inbox (0.70.0, owner 2026-12-03): purging stored originals.
+    "comms.inbox_receive:purge_originals": "Purge stored original emails older than a chosen "
+    "age (or propose it at High)",
+    "comms.inbox_receive:approve_purge": "Approve another board member's purge of stored "
+    "original emails (High)",
     # D-CONFIG (owner 2026-12-03): the configuration file can carry service keys.
     "community.config_transfer:export": "Export the community's configuration",
     "community.config_transfer:import_file": "Import a configuration into a new, empty portal",

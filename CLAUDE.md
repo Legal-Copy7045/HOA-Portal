@@ -28,18 +28,19 @@ The full rules and reference live in `docs/claude/` (list below; D90): before ch
 ## Reference (docs/claude/)
 
 - `scope-and-stack.md`: what is built and decided (milestones, payments, votes), what is out of scope, the stack.
-- `architecture.md`: the seven non-negotiable architecture rules in full.
+- `architecture.md`: the seven architecture rules in full.
 - `authorization.md`: roles, seats and offices, accounts and contacts, owner requests, former owners, scoping, own matters, sysadmin.
 - `security.md`: sign-in, MFA, recovery, invitations, notices consent, passwords, uploads, logging, anonymous access; the audit log.
 - `governance.md`: ARC workflow and acknowledgements, threads, governing rules, voting and turnout, secret choices, meetings, packets, surveys, reservations, RSVPs.
 - `ui-navigation.md`: addresses, merged pages, sidebar and hubs, My items, phone layout, forms, search, owner help, features, workflows, URL matrix, setup wizard.
 - `finance.md`: ledger and accounts, payments and autopay, disbursements, books and close, statements and tax, finance options, special assessments, plans, reimbursements, budgets, vendor onboarding, renewals.
 - `comms.md`: bounced email, push and texts, paper mail, USPS tracking.
+- `inbox.md`: inbox contract.
 - `inbox-spec.md`: the inbox spec.
 - `roadmap.md`: start here: release queue, open decisions, how releases run.
 - `operations.md`: management commands, demo data, backups and drills, host security, health and monitoring, register import, access review, server resources.
 - `deployment.md`: updates and release tags, server tasks, file storage, production settings, scan queue, image pins, the POC VM, deployment targets.
-- `development.md`: testing rules, commands, CI and its gates, the regression suite, releases.
+- `development.md`: testing rules, commands, CI gates, the regression suite, releases.
 
 ## Never
 

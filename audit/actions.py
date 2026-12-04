@@ -857,6 +857,49 @@ _SPECS = [
     # EXP-001 (0.63.0): the worker refused to seal for an agent key in the
     # database that is not the one the agent wrote on the host. No key material.
     _spec("system.agent_key_mismatch", "Agent key in the database refused", "purpose"),
+    # The association inbox (0.70.0, docs/claude/inbox.md): ids, counts,
+    # kinds and keyed hashes only; never an address, subject or text.
+    _spec(
+        "inbox.read",
+        "Association inbox read",
+        "read",
+        "imported",
+        "landed",
+        "held",
+        "filed",
+        "skipped",
+        "duplicates",
+    ),
+    _spec(
+        "inbox.add_to_thread",
+        "Inbound email added to a thread",
+        "email_id",
+        "kind",
+        "object_id",
+        "confirmed",
+        "automatic",
+        "internal",
+    ),
+    _spec("inbox.filed", "Inbound email filed", "email_id"),
+    _spec("inbox.blocked", "Sender blocked in the inbox", "value_hash", "domain", "block_id"),
+    _spec("inbox.unblocked", "Inbox sender unblocked", "value_hash", "domain", "block_id"),
+    _spec("inbox.junk_deleted", "Junk email deleted from the inbox", "email_id", "sender_hash"),
+    _spec(
+        "inbox.purge_proposed", "Purge of stored original emails proposed", "action_id", "months"
+    ),
+    _spec(
+        "inbox.purged",
+        "Stored original emails purged",
+        "action_id",
+        "months",
+        "count",
+        "range_from",
+        "range_to",
+        "alone",
+    ),
+    _spec("inbox.retention", "Original emails past the keeping period removed", "count", "months"),
+    _spec("inbox.connection_tested", "Association inbox test emails sent", "topics", "ok"),
+    _spec("inbox.trash_moved", "Junk moved to the mailbox's Trash", "count"),
     # Bounced email (D74): counts and ids only, never an address.
     _spec(
         "comms.bounces_read",
