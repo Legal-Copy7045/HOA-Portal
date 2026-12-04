@@ -8,6 +8,10 @@ adds an entry here.
 
 ## 0.68.1 — 2026-12-04
 
+### Changed
+- Paper mail through a print service: one letter whose address cannot be read no longer holds up the rest. The service takes every letter it can read; the others are listed on the mailing's page with the address it tried and where to fix it, and "Print the letters not sent" prints just those. An unreadable return address still stops the whole mailing, since every letter needs it.
+- A home's account page: the "Statement for…" box also sends the statement (a calendar year, a fiscal year or a date range) by email or mail, through the same confirm page as Send statement. Sending covers the current owners; a former owners' statement is still downloaded.
+
 ### Fixed
 - Paper mail through a print service: a return address or mailing address with the town on one line and "PA 16055" on the next now reads as a US address.
 - The print service's address warning shows the address it could not read, and says when a letter keeps the address it was made with (an address-change letter or a seller's forwarding address), so changing the owner's page does not change it.
