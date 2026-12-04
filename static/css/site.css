@@ -221,6 +221,8 @@ label, .field-label { display: block; font-weight: 600; font-size: .9rem; margin
 /* A table row's checkbox wrapped in its label (the tap target, wider on phones). */
 .tap-check { display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 2px; cursor: pointer; }
 label.choice, .checkbox label { font-weight: 500; display: flex; gap: .5rem; align-items: center; margin: .25rem 0; }
+/* Inbox Block sender / Block and delete (0.71.0): whole-row 44 px tap targets on phones. */
+.inbox-junk label.choice { min-height: 44px; cursor: pointer; }
 .required-mark { color: var(--danger); margin-left: .15rem; }
 input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], input[type=datetime-local],
 input[type=month], input[type=time], input[type=tel], input[type=search], input[type=url], input:not([type]), select, textarea {

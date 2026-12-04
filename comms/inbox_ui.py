@@ -9,8 +9,9 @@ contract names (``comms.inbox`` forwards its stubs here):
 * the four actions: add to an item (``comms.inbox.add_to_thread``, part 1),
   make a new item (prefilled; nothing saved until Save), link to a person
   (saving the address needs a second board member, ``core.delayed``), file;
-* "Other email" only: block the sender (address or domain) and delete junk
-  (part 1's services; refused for known owners, contacts and vendors);
+* "Other email" and Filed: block the sender (address or domain), delete junk
+  (never a record: ``comms.inbox_receive.deletable``) or both in one step
+  (0.71.0; part 1's services; refused for known owners, contacts and vendors);
 * the Community settings: topic addresses, the block list (unblock), the
   management company name, "Keep full original emails for" and "Purge
   originals older than X months" (a fresh second factor; at High a second
@@ -218,12 +219,39 @@ def is_other(email: InboundEmail) -> bool:
     return email.hold == InboxHold.OTHER
 
 
+BULK_LABEL = "Bulk or marketing (filed automatically)"
+
+
+def filed_automatically(email: InboundEmail) -> bool:
+    """Filed at import as bulk, marketing, an automatic reply or a bounce."""
+    from comms import inbox_receive
+
+    return inbox_receive.filed_automatically(email)
+
+
+def filed_bulk(rows):
+    """Narrow Filed rows to those filed automatically at import (0.71.0)."""
+    return rows.exclude(noise="").filter(state=InboxState.FILED)
+
+
 def is_deletable(email: InboundEmail) -> bool:
-    """Only junk in "Other email" that never became part of an item (part 1's
-    rule, ``comms.inbox_receive.deletable``)."""
+    """Only junk, never a record (part 1's rule,
+    ``comms.inbox_receive.deletable``): "Other email" or bulk mail filed
+    automatically, never part of an item or from a known person."""
     from comms import inbox_receive
 
     return inbox_receive.deletable(email)
+
+
+def may_block(email: InboundEmail) -> bool:
+    """Block sender is offered on "Other email" and on filed email (0.71.0);
+    the service still refuses known owners, contacts and vendors."""
+    from comms.inbox import current_state
+
+    state = current_state(email)
+    if state == InboxState.JUNK_DELETED:
+        return False
+    return is_other(email) or state == InboxState.FILED
 
 
 # --- Link to a person ------------------------------------------------------------------------
@@ -449,11 +477,24 @@ def block_sender(email: InboundEmail, actor, *, domain: bool, request=None):
     from comms import inbox
 
     policy.require(actor, "inbox.junk")
-    if not is_other(email):
-        raise InboxUIError("Only senders of Other email can be blocked here.")
+    if not may_block(email):
+        raise InboxUIError("Only senders of Other email or filed email can be blocked here.")
     # Known owners, contacts and vendors (and a domain one of them uses) are
     # refused by part 1's service.
     return inbox.block_sender(block_from(email, domain=domain), actor, request=request)
+
+
+def block_and_delete(email: InboundEmail, actor, *, domain: bool, request=None):
+    """Block the sender and delete this email in one step (0.71.0): only
+    when the email is junk (``is_deletable``); all or nothing. Blocking
+    never deletes anything else: earlier mail from the sender stays."""
+    policy.require(actor, "inbox.junk")
+    if not is_deletable(email):
+        raise InboxUIError("This email is a record: it can be blocked but not deleted.")
+    with transaction.atomic():
+        block = block_sender(email, actor, domain=domain, request=request)
+        delete_junk(email, actor, request=request)
+    return block
 
 
 def unblock_sender(block: InboxBlockedSender, actor, *, request=None):
@@ -471,8 +512,8 @@ def delete_junk(email: InboundEmail, actor, *, request=None):
     policy.require(actor, "inbox.junk")
     if not is_deletable(email):
         raise InboxUIError(
-            "Only junk in Other email can be deleted. Mail that is part of an item, or came "
-            "to a topic address from a known person, is a record: file it instead."
+            "Only junk can be deleted: Other email, or bulk mail filed automatically. Mail on "
+            "a thread, part of an item or from a known person is a record: file it instead."
         )
     return inbox.delete_junk(email, actor, request=request)
 

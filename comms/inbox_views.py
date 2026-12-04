@@ -44,6 +44,11 @@ def inbox(request):
     rows = inbox_ui.tab_rows(user, key)
     if rows is None:
         raise Http404
+    show = request.GET.get("show", "") if key == "filed" else ""
+    if show == "bulk":
+        rows = inbox_ui.filed_bulk(rows)
+    else:
+        show = ""
     q = request.GET.get("q", "")
     rows = inbox_ui.search(rows, q).order_by("-received_at", "-id")
     page = Paginator(rows, inbox_ui.PAGE_SIZE).get_page(request.GET.get("page"))
@@ -53,6 +58,7 @@ def inbox(request):
             "people": inbox_ui.people_of(e),
             "first_line": inbox_ui.first_line(e),
             "files": len(inbox_ui.files_of(e, user)),
+            "bulk": inbox_ui.filed_automatically(e),
         }
         for e in page
     ]
@@ -66,6 +72,8 @@ def inbox(request):
             "items": items,
             "page": page,
             "q": q,
+            "show": show,
+            "bulk_label": inbox_ui.BULK_LABEL,
             "pending": inbox_ui.pending_addresses(user),
             "may_act": inbox_ui.may_act(user),
             "sees_all": inbox_ui.sees_all(user),
@@ -94,8 +102,10 @@ def inbox_email(request, pk):
             "files": files,
             "history": inbox_ui.history(email),
             "may_act": may_act,
-            "may_junk": policy.can(user, "inbox.junk") and inbox_ui.is_other(email),
+            "may_junk": policy.can(user, "inbox.junk") and inbox_ui.may_block(email),
             "deletable": policy.can(user, "inbox.junk") and inbox_ui.is_deletable(email),
+            "bulk": inbox_ui.filed_automatically(email),
+            "bulk_label": inbox_ui.BULK_LABEL,
             "may_propose": policy.can(user, "inbox.save_address_propose"),
             "add_kinds": inbox_ui.ADD_KINDS,
             "new_kinds": inbox_ui.new_kinds_for(user),
@@ -270,31 +280,55 @@ def inbox_file(request, pk):
 @login_required
 @require_POST
 def inbox_block(request, pk):
+    """Block the sender (address or domain); with ``and_delete`` also delete
+    this email in the same step when it is junk (0.71.0)."""
     email = _email_post(request, pk, "inbox.junk")
+    back = _list_after(email)
+    domain = request.POST.get("scope") == "domain"
+    and_delete = request.POST.get("and_delete") == "1"
     try:
-        inbox_ui.block_sender(
-            email, request.user, domain=request.POST.get("scope") == "domain", request=request
-        )
+        if and_delete:
+            inbox_ui.block_and_delete(email, request.user, domain=domain, request=request)
+        else:
+            inbox_ui.block_sender(email, request.user, domain=domain, request=request)
     except REFUSALS as exc:
         _error(request, exc)
         return redirect(_back(email))
-    messages.success(
-        request, "Blocked: mail from it stays in the mailbox and is not shown here again."
-    )
-    return redirect(reverse("inbox") + "?tab=other")
+    if and_delete:
+        messages.success(
+            request,
+            "Blocked and deleted: this email is moved to the mailbox's Trash; new mail from "
+            "the sender stays in the mailbox and is not shown here.",
+        )
+    else:
+        messages.success(
+            request, "Blocked: mail from it stays in the mailbox and is not shown here again."
+        )
+    return redirect(back)
 
 
 @login_required
 @require_POST
 def inbox_delete(request, pk):
     email = _email_post(request, pk, "inbox.junk")
+    back = _list_after(email)
     try:
         inbox_ui.delete_junk(email, request.user, request=request)
     except REFUSALS as exc:
         _error(request, exc)
         return redirect(_back(email))
     messages.success(request, "Deleted: moved to the mailbox's Trash.")
-    return redirect(reverse("inbox") + "?tab=other")
+    return redirect(back)
+
+
+def _list_after(email) -> str:
+    """The tab an email came from: Filed for filed mail, else Other email."""
+    from comms.inbox import current_state
+    from comms.models import InboxState
+
+    if current_state(email) == InboxState.FILED:
+        return reverse("inbox") + "?tab=filed"
+    return reverse("inbox") + "?tab=other"
 
 
 @login_required

@@ -7,7 +7,7 @@
     <div class="meta"><span>{% icon "mail" %}{{ email.sender_name|default:"" }} &lt;{{ email.sender_address }}&gt;</span><span>{{ email.received_at|date:"M j, Y g:i A" }}</span>
       {% if email.auth == "checked" %}<span class="status tone-success">Email checked</span>{% else %}<span class="status tone-warning" data-testid="not-checked">Not checked: the mail server could not confirm the sender</span>{% endif %}
       {% if email.to_address %}<span class="small muted">To {{ email.to_address }}</span>{% endif %}
-      {% if email.topic_kind %}<span class="status tone-neutral">{{ email.get_topic_kind_display }}</span>{% endif %}
+      {% if bulk %}<span class="status tone-neutral" data-testid="inbox-bulk">{{ bulk_label }}</span>{% elif email.topic_kind %}<span class="status tone-neutral">{{ email.get_topic_kind_display }}</span>{% endif %}
       <span class="status tone-neutral" data-testid="email-state">{% if state == "inbox" %}Waiting in the Inbox{% elif state == "filed" %}Filed{% elif state == "on_thread" %}Part of an item{% endif %}</span></div></div></div>
   {% if email.hold %}<p class="small" data-testid="hold">Why it waits: {{ email.get_hold_display }}.</p>{% endif %}
   {% if people %}<p class="small" data-testid="email-people">From: {% for p in people %}{% if p.pk %}<a href="{% url 'person_communication' p.pk %}">{{ p.display_name }}</a>{% endif %}{% if not forloop.last %} or {% endif %}{% endfor %}{% if people|length > 1 %} (they share this address: pick one when you act){% endif %}</p>{% endif %}
@@ -35,8 +35,9 @@
         <div class="form-actions"><button type="submit">Link</button></div></form></div></details>
     {% if state == "inbox" %}<form method="post" action="{% url 'inbox_file' email.pk %}" class="inline">{% csrf_token %}<button type="submit" class="secondary">File it</button></form>{% endif %}
     {% if may_junk %}<details class="panel" data-testid="inbox-block"><summary>Block sender</summary><div class="panel-body">
-      <form method="post" action="{% url 'inbox_block' email.pk %}" class="form-grid" data-confirm="Block this sender? Their mail stays in the mailbox and is not shown here again. Unblock it in Community settings.">{% csrf_token %}
-        <div class="field"><label><input type="radio" name="scope" value="address" checked> This address only</label><label><input type="radio" name="scope" value="domain"> The whole domain</label></div>
+      <form method="post" action="{% url 'inbox_block' email.pk %}" class="form-grid inbox-junk" data-confirm="Block this sender? Their new mail stays in the mailbox and is not shown here again; email already kept is not deleted unless you chose Block and delete. Unblock it in Community settings.">{% csrf_token %}
+        <div class="field"><label class="choice"><input type="radio" name="scope" value="address" checked> This address only</label><label class="choice"><input type="radio" name="scope" value="domain"> The whole domain</label></div>
+        {% if deletable %}<div class="field"><label class="choice"><input type="checkbox" name="and_delete" value="1" data-testid="inbox-block-and-delete"> Block and delete: also delete this email (moved to the mailbox's Trash)</label></div>{% endif %}
         <div class="form-actions"><button type="submit" class="danger">Block</button></div></form></div></details>{% endif %}
     {% if deletable %}<form method="post" action="{% url 'inbox_delete' email.pk %}" class="inline" data-confirm="Delete this email? It is removed from the portal and moved to the mailbox's Trash.">{% csrf_token %}<button type="submit" class="danger" data-testid="inbox-delete">Delete</button></form>{% endif %}
   </section>{% endif %}

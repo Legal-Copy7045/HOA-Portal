@@ -30,7 +30,7 @@ States (`InboxState`): `on_thread`, `inbox`, `filed`, `junk_deleted`. The curren
 
 Holds (`InboxHold`, why an email waits): `no_match`, `unknown_sender`, `not_checked`, `cannot_post` (view-only contact, tenant, former owner, no login), `vote_reply` ("Replies cannot vote or answer"), `rate_limit` (over 20 an hour from one sender), `topic` (new email to a topic address), `other` (the "Other email" tab: no topic and no known sender). Tabs: one per active topic address, plus "Other email" (`hold == other`), plus the rest ("Held replies").
 
-Deletable ("Other email" only): an email whose `hold` is `other` and that never became part of an item. Mail on a thread, or to a topic address from a known person, is a record: filed, never deleted. A junk delete records `InboxAction(kind=delete_junk, state=junk_deleted)`, removes the stored original and attachment files and queues the move to the mailbox's Trash; the append-only row stays (hidden everywhere).
+Deletable (junk only; 0.71.0, owner 2026-12-04): an email held as "Other email" (`hold` `other`, waiting or filed after) or filed automatically at import (`noise`, state `filed`: bulk and marketing mail, automatic replies, bounces), that never became part of an item (no `thread_message`; no `add_to_item`, `confirm_add`, `new_item` or `link_person` action) and whose sender is no address known for any person (no matched person, `people_for_address` empty): `comms.inbox_receive.deletable`. Mail on a thread, part of an item, or to a topic address from a known person, is a record: filed, never deleted. A junk delete records `InboxAction(kind=delete_junk, state=junk_deleted)`, removes the stored original and attachment files and queues the move to the mailbox's Trash; the append-only row stays (hidden everywhere). Block sender (address or domain) is offered on "Other email" and on filed email; "Block and delete" (`comms.inbox_ui.block_and_delete`) does both in one transaction, only when the email is deletable. Blocking never deletes a record. Filed shows noise as "Bulk or marketing (filed automatically)" and can be narrowed to it (`?tab=filed&show=bulk`).
 
 ## Policy (core/policy.py)
 
@@ -38,7 +38,7 @@ Deletable ("Other email" only): an email whose `hold` is `other` and that never 
 |---|---|
 | `inbox.view` | board, manager, auditor (read-only), ARC reviewer (ARC tab only, by scoping) |
 | `inbox.act` | board, manager, ARC reviewer (ARC tab only): add to an item, confirm and add, new item, link to a person, file |
-| `inbox.junk` | board, manager: block a sender, delete junk ("Other email" only) |
+| `inbox.junk` | board, manager: block a sender (Other email, Filed), delete junk (see Deletable) |
 | `inbox.purge` | board, with a fresh second factor (core.fresh_mfa); at High a second board member approves (`inbox.purge_approve`); in initial setup mode one board member alone (D112) |
 | `inbox.purge_approve` | board, never the proposer |
 | `inbox.save_address_propose` | board, manager |
