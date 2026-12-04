@@ -6,6 +6,29 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.71.0 — 2026-12-04
+
+Documents you can send, a guided board meeting, paper ARC forms by email, and a round of inbox and phone fixes.
+
+### Added
+- Send PDFs through the print-and-mail service with progress: the page shows "Sending letter N of M" while the background worker sends, keeps going after a restart, and never sends the same letter twice. Owner documents (violation notices, collection letters, ARC decision letters, resale certificates, payment plan agreements, ARC neighbor sign-off forms) can be sent by email or mail from their own pages.
+- Guided meeting: the chair starts the meeting, board members check in with "I'm here", the chair moves item by item, and each member votes on their own device. A member on the phone can be marked present by phone and confirm their recorded votes later. A read-only screen-share window is ready for Teams or Zoom.
+- ARC paper forms through the association inbox: a form emailed to the ARC address becomes a request the board can review, with the paper form attached.
+- ARC requests can have more than one project type and location, with multi-select that works on a phone, a progress bar while large files upload, and a printed form.
+- No page waits on a slow job: long work (notices, statements, books packages, bank imports) runs in the background and the page shows its progress.
+- Letters carry what they say is enclosed (the statement with a delinquency notice), and welcome and statement letters now say to pay online first.
+- Association inbox first connection: one sysadmin with a fresh check connects it, and it is live once its test passes; the board is told.
+- Inbox: delete or block filed junk, and save an email address for a person with one board member.
+- Inbox sender check for Google and Microsoft 365 mailboxes.
+- Test-system inbox mail: the inbox test email reaches its mailbox on a test system.
+
+### Fixed
+- System status "Online payments" opens the Stripe differences.
+- The setup step is titled "Association inbox".
+- The Board Mode switch link is readable in dark mode.
+- "Make it a new item" explains plainly when a request is for your own home.
+- Long status labels and web addresses no longer run off the screen on phones.
+
 ## 0.70.0 — 2026-12-04
 
 The association's shared email inbox, so email from owners lands in the portal instead of a personal mailbox.
