@@ -602,7 +602,21 @@ _SPECS = [
         "name_change_id",
         "change_request_id",
     ),
-    _spec("arc.project_type_saved", "ARC project type saved", "active", "permit_rule"),
+    _spec(
+        "arc.project_type_saved",
+        "ARC project type saved",
+        "active",
+        "permit_rule",
+        "permit_threshold",
+        "permit_unit",
+        "was_permit_rule",
+        "was_permit_threshold",
+        "was_permit_unit",
+    ),
+    _spec(
+        "arc.permit_uploaded", "Township permit uploaded to an ARC request", "files", "kind_tagged"
+    ),
+    _spec("arc.size_changed", "Size for the township permit rule given or changed", "kinds"),
     _spec(
         "register.imported",
         "Home and owner register imported",
