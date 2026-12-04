@@ -111,7 +111,7 @@ def test_owner_cannot_save_rules(client):
 
 @mock.patch("accounts.tasks.send_invitation.defer")
 def test_remind_button_confirms_with_the_count(_defer, client, board):
-    for i, age in enumerate((5, 1)):
+    for i, age in enumerate((9, 1)):  # 0.69.0: reminders go after 7 days
         person = community.record_person(
             display_name=f"Invitee {i}", email=f"invitee{i}@example.com", actor=SYSTEM
         )
