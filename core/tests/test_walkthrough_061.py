@@ -16,7 +16,7 @@ from django.conf import settings as dj_settings
 from django.urls import reverse
 
 from community.models import Role
-from community.tests.factories import LotFactory, PersonFactory, make_member
+from community.tests.factories import PersonFactory, make_member
 
 pytestmark = pytest.mark.django_db
 
