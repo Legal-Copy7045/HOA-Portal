@@ -98,8 +98,10 @@ def test_coming_up_shows_once_for_an_owner_and_a_board_member_with_a_home(client
     owner = make_member(lots=[LotFactory()])
     assert _get(client, owner).count(">Coming up</h2>") == 1
     board = make_member(board=True, lots=[LotFactory()])
-    html = _get(client, board)  # the combined dashboard: both zones
-    assert html.count(">Coming up</h2>") == 1
+    html = _get(client, board)  # one mode at a time (0.69.0): Board Mode's
+    assert html.count(">Coming up</h2>") == 0
+    client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
+    assert _get(client, board).count(">Coming up</h2>") == 1
 
 
 # --- 3. Pill counts ---------------------------------------------------------------------------

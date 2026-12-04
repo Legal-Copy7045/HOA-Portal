@@ -14,6 +14,9 @@
       {% if v == "home" %}
         <h1>Hello{% if fname %}, {{ fname }}{% endif %}</h1>
         <p class="subtitle" data-testid="hub-subtitle">{% if dash.home.address %}Your home: {{ dash.home.address }}{% elif dash.home.tenant_at %}{{ dash.home.tenant_at }}{% else %}{% now "l, F j" %}{% endif %}</p>
+      {% elif v == "auditor" %}
+        <h1>Welcome{% if fname %}, {{ fname }}{% endif %}</h1>
+        <p class="subtitle" data-testid="hub-subtitle">Read-only access to the books and records</p>
       {% elif v %}
         <h1>{% if dash.signin.previous %}Welcome back{% else %}Welcome{% endif %}{% if fname %}, {{ fname }}{% endif %}</h1>
         <p class="subtitle" data-testid="hub-subtitle">{{ dash.signin.line }}</p>
@@ -51,6 +54,9 @@
   {% if dash.parts %}
     {% include "partials/dash_parts.html" %}
     {% if dash.checklist and dash.variant == "home" and not dash.checklist_in_home %}{% include "partials/dash_checklist.html" %}{% endif %}
+  {% elif dash.variant == "auditor" %}
+    {# The auditor's read-only start (0.69.0): no to-dos, no More. #}
+    {% include "partials/dash_hub_auditor.html" %}
   {% elif dash.variant == "board" %}
     {# Staff with no home: always Board (or Staff) Mode (WP-008). #}
     {% include "partials/dash_hub_board.html" %}

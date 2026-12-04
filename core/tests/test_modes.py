@@ -153,12 +153,13 @@ def test_the_switch_needs_a_post_and_a_real_mode(client, board):
     assert client.post(reverse("ui_mode"), {"mode": "admin"}).status_code == 404
 
 
-def test_the_first_dashboard_of_a_session_shows_both_sides(client, board):
+def test_the_first_dashboard_of_a_session_shows_one_side_only(client, board):
+    # 0.69.0 (owner 2026-12-03): one dashboard per mode, never both stacked.
     html = client.get(reverse("home")).content.decode()
-    assert 'id="part-board"' in html and 'id="part-home"' in html
+    assert 'id="part-board"' in html and 'id="part-home"' not in html
     # The menu is Board Mode's default meanwhile, and nothing is stored yet.
     assert client.session.get(navigation.MODE_SESSION_KEY) is None
-    assert "cross-notice" not in html  # never on the combined dashboard
+    assert "cross-notice" not in html  # the dashboard has no notice
 
 
 def test_the_dashboard_follows_the_mode_once_one_is_chosen(client, board):
@@ -372,11 +373,11 @@ def test_nothing_waiting_on_the_other_side_shows_nothing(client, board, monkeypa
     assert 'data-testid="cross-notice"' not in html and 'data-testid="mode-dot"' not in html
 
 
-def test_the_notice_is_never_on_the_combined_dashboard(client, board, monkeypatch):
+def test_the_notice_is_never_on_the_dashboard(client, board, monkeypatch):
     _items(monkeypatch, board=1, overdue_board=2, home=1)
     html = client.get(reverse("home")).content.decode()
     assert 'data-testid="cross-notice"' not in html
-    assert 'id="part-board"' in html and 'id="part-home"' in html
+    assert 'id="part-board"' in html and 'id="part-home"' not in html
 
 
 def test_the_switch_in_the_notice_changes_the_mode(client, board, monkeypatch):
@@ -434,32 +435,26 @@ def zone(html: str, key: str) -> str:
     return html[start : ends[0] if ends else len(html)]
 
 
-def test_the_combined_dashboard_has_a_board_zone_and_a_home_zone(client, board, monkeypatch):
+def test_each_dashboard_holds_only_its_own_side(client, board, monkeypatch):
     _items(monkeypatch, board=2, home=1)
+    switch(client, "board")
     html = client.get(reverse("home")).content.decode()
-    assert html.index('id="zone-board"') < html.index('id="zone-home"')  # Board first for staff
-    board_zone, home_zone = zone(html, "board"), zone(html, "home")
-    assert "Go to Board Mode" in board_zone and "Go to Homeowner Mode" in home_zone
-    assert 'id="part-board"' in board_zone and 'id="part-home"' in home_zone
-    # Nothing of one side inside the other.
-    assert 'id="finance-glance"' not in home_zone and 'data-testid="home-balance"' not in board_zone
-    for card in ("Latest news", "Coming up"):
-        assert card not in board_zone
-    # Latest news shows when there is news (owner, 2026-12-02: a card with
-    # nothing to show is not drawn); Coming up always.
-    assert "Coming up" in home_zone
-    # Distinct titles: a short one like "B0" can occur inside a CSRF token.
-    assert "Board item 0" in board_zone and "Home item 0" in home_zone
-    assert "Board item 0" not in home_zone
+    board_zone = zone(html, "board")
+    assert 'id="zone-home"' not in html and "Go to " not in html
+    assert 'id="part-board"' in board_zone and 'data-testid="home-balance"' not in board_zone
+    assert "Board item 0" in board_zone and "Home item 0" not in html
+    switch(client, "home")
+    html = client.get(reverse("home")).content.decode()
+    home_zone = zone(html, "home")
+    assert 'id="zone-board"' not in html and "Go to " not in html
+    assert 'id="part-home"' in home_zone and "Coming up" in home_zone
+    assert "Home item 0" in home_zone and "Board item 0" not in html
 
 
-def test_the_zone_with_urgent_items_comes_first(client, board, monkeypatch):
+def test_urgent_home_items_never_stack_a_second_zone_above_the_board(client, board, monkeypatch):
     _items(monkeypatch, board=2, soon_home=1)
     html = client.get(reverse("home")).content.decode()
-    assert html.index('id="zone-home"') < html.index('id="zone-board"')
-    _items(monkeypatch, overdue_board=1, soon_home=1)  # both urgent: Board first again
-    html = client.get(reverse("home")).content.decode()
-    assert html.index('id="zone-board"') < html.index('id="zone-home"')
+    assert 'id="zone-board"' in html and 'id="zone-home"' not in html
 
 
 def test_each_mode_shows_only_its_zone(client, board):
@@ -479,14 +474,6 @@ def test_the_balance_shows_an_amount_never_paid_up(client, board):
     html = client.get(reverse("home")).content.decode()
     assert 'data-testid="owner-balance"' in html  # owner 2026-12-03: the balance card
     assert "$0.00" in html and "paid up" not in html
-
-
-def test_the_zone_bands_use_the_modes_colours():
-    from pathlib import Path
-
-    css = Path("static/css/site.css").read_text()
-    assert ".dash-zone-board .zone-band { background: var(--board); }" in css
-    assert ".dash-zone-home .zone-band { background: var(--green-600); }" in css
 
 
 def test_the_board_agenda_is_a_board_tool(client, board):

@@ -461,13 +461,25 @@ def _zones(data, user, roles, items, request) -> None:
     you need to do, Your home and Coming up; the counts are My items' own
     (``my_items.side_stats``, the same as the Board/Owner switch)."""
     from core import dashboard_zones as zones
+    from core import navigation
     from core.my_items import BOARD_SIDE, HOME
 
     data["need"] = zones.need_counts(request, items)
     # Someone with both a home and board work has two sides; everyone else
     # one, which holds every item (the switch is not drawn for them).
     both = bool(roles.groups & policy.RESIDENTS and roles.groups & WORK_GROUPS)
-    if roles.groups & WORK_GROUPS:
+    # One dashboard per mode (owner 2026-12-03): only the current mode's side
+    # is read, so the page costs what one side costs. Without a request (code
+    # that builds the data) both are.
+    mode = navigation.current_mode(request) if request is not None and both else ""
+    want_board, want_home = mode != navigation.HOME_MODE, mode != navigation.BOARD_MODE
+    # A committee member's own balance heads their reviews (owner 2026-12-03).
+    committee = both and navigation.mode_name(roles.groups) == navigation.COMMITTEE
+    data["auditor_start"] = None
+    if roles.groups & WORK_GROUPS == {policy.AUDITOR}:
+        # The auditor's read-only start (0.69.0): links, no to-dos.
+        data["auditor_start"] = zones.auditor_start(user, items, request)
+    if roles.groups & WORK_GROUPS and want_board and not data["auditor_start"]:
         side = BOARD_SIDE if both else None
         data["week"] = zones.this_week(
             user,
@@ -493,9 +505,15 @@ def _zones(data, user, roles, items, request) -> None:
         data["activity_url"] = reverse("board_activity") if activity.may_open(user) else ""
         data["ahead"] = zones.week_ahead(user, items)
         data["glance"] = zones.money_glance(user)
-    if roles.groups & policy.ACCOUNT_VIEWERS or roles.groups & policy.RESIDENTS:
+    if (roles.groups & policy.ACCOUNT_VIEWERS or roles.groups & policy.RESIDENTS) and (
+        want_home or committee
+    ):
         side = HOME if both else None
         homes = zones.your_homes(user, (data.get("owner") or {}).get("accounts", []))
+        if not want_home:
+            # Board side of a committee member: only the one-line balance.
+            data["owed_line"] = zones.owed_line(zones.owner_balances(user, homes, items))
+            return
         data["home"] = {
             "steps": zones.this_week(
                 user,

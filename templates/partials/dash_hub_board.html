@@ -1,14 +1,16 @@
 {% load portal %}{# Board Mode's guided hub (owner decision 2026-12-01; the approved dashboard 2026-12-02; plain-language dashboards 2026-12-02): Needs you (My items, most urgent first, a tag and one button each, one solid button; batch decisions ticked and approved together with one passkey check), Money at a glance (finance viewers only: operating cash, reserve fund, owners owe, the year's surplus worked out; the basis and as-of line once), This week and Since your last visit side by side, Latest news. #}
 {% with w=dash.week n=dash.needs %}
+{# Owner 2026-12-03 (WD-BOARD-011): a committee member who owes money sees it as one line first, with Pay now or How to pay, then the reviews. #}
+{% for o in dash.owed_line %}<p class="owed-line" data-testid="owed-line"><span class="owed-line-text">{% icon "wallet" %} {% if dash.owed_line|length > 1 %}<strong>{{ o.lot.label }}</strong>: {% endif %}{{ o.headline }}</span> <a class="btn small" href="{{ o.url }}" data-testid="owed-line-pay">{{ o.label }}</a></p>{% endfor %}
 {# Plain-language dashboards (owner, 2026-12-02, mockup approved): three tiles (Need you with about how long it all takes, Waiting on someone else, New since the last sign-in), then the Needs you cards (a deadline chip or "No deadline", about how long, the title, What and Why you, one button straight to the action) beside what waits on another role and what is new. Needs you is My items itself (scoped, only what this person may act on; recused matters are never there). #}
 <nav class="plain-tiles" aria-label="Summary" data-testid="plain-tiles">
-  <a class="plain-tile is-main" href="#next-steps" data-testid="tile-needs"><b data-testid="tile-needs-count">{{ w.total }}</b><span class="plain-tile-label">Need{{ w.total|pluralize:"s," }} you</span><span class="plain-tile-hint">{% if n.start_text %}<span data-testid="tile-needs-start">{{ n.start_text }}</span>{% elif n.minutes_text %}{{ n.minutes_text }}{% if n.overdue %} · <span class="plain-overdue" data-testid="tile-needs-overdue">{{ n.overdue }} overdue</span>{% endif %}{% else %}Nothing right now{% endif %}</span></a>
+  <a class="plain-tile is-main" href="#next-steps" data-testid="tile-needs"><b data-testid="tile-needs-count">{{ w.total }}</b><span class="plain-tile-label">Need{{ w.total|pluralize:"s," }} you{% if nav.mode_info %} in {{ nav.mode_info.board_label }} Mode{% endif %}</span><span class="plain-tile-hint">{% if n.start_text %}<span data-testid="tile-needs-start">{{ n.start_text }}</span>{% elif n.minutes_text %}{{ n.minutes_text }}{% if n.overdue %} · <span class="plain-overdue" data-testid="tile-needs-overdue">{{ n.overdue }} overdue</span>{% endif %}{% else %}Nothing right now{% endif %}</span></a>
   <a class="plain-tile" href="#waiting" data-testid="tile-waiting"><b data-testid="tile-waiting-count">{{ dash.waiting|length }}</b><span class="plain-tile-label">Waiting on someone else</span><span class="plain-tile-hint">Nothing for you to do</span></a>
   <a class="plain-tile" href="#since-last-visit" data-testid="tile-new"><b data-testid="tile-new-count">{{ dash.since|length }}</b><span class="plain-tile-label">New since {{ dash.since_words|default:"your last visit" }}</span><span class="plain-tile-hint">For your information</span></a>
 </nav>
 <div class="plain-split">
 <section class="card hub-card hub-steps plain-needs" id="next-steps" aria-labelledby="next-steps-h" data-testid="next-steps">
-  <div class="card-head"><h2 id="next-steps-h">Needs you</h2>{% if w.total %}<span class="count-pill" data-testid="next-steps-count"><span class="sr-only">Waiting: </span>{{ w.total }}</span>{% endif %}</div>
+  <div class="card-head"><h2 id="next-steps-h">{% if nav.mode_label == "Committee" %}Requests to review{% else %}Needs you{% endif %}</h2>{% if w.total %}<span class="count-pill" data-testid="next-steps-count"><span class="sr-only">Waiting: </span>{{ w.total }}</span>{% endif %}</div>
   {% if w.rows %}
     {% if w.ticks %}<form method="post" action="{% url 'decisions' %}" class="hub-batch-form" id="hub-batch" data-batch-form>{% csrf_token %}<input type="hidden" name="action" value="review">{% endif %}
     <ol class="need-list">{% for r in w.rows %}{% include "partials/need_card.html" with ticks=w.ticks %}{% endfor %}</ol>
@@ -80,4 +82,4 @@
     {% if user|can:"calendar.view" %}<span class="card-links"><a class="see-all-link" href="{% url 'calendar' %}">Calendar {% icon "arrow-right" %}</a>{% if user|can:"meeting.manage" %} <a class="see-all-link" href="{% url 'calendar' %}?type=meetings#results" data-testid="dash-meetings">Meetings {% icon "arrow-right" %}</a>{% endif %}</span>{% endif %}
   </section>
 </div>
-{# On the combined dashboard the Your home zone has the news (once per page). #}{% if dash.variant != "combined" %}{% include "partials/dash_news.html" with news=dash.latest_news zone="board" %}{% endif %}
+{% include "partials/dash_news.html" with news=dash.latest_news zone="board" %}

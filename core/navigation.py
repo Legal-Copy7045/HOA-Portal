@@ -1370,8 +1370,8 @@ def current_mode(request, groups: frozenset[str] | None = None) -> str:
             side = page_side(request) if request.method in ("GET", "HEAD") else None
             stored = _stored_mode(request)
             mode = side or stored or BOARD_MODE
-            # Chosen by where the person goes (or the switch); the first
-            # dashboard of a session shows both sides, so a default is not stored.
+            # Chosen by where the person goes (or the switch); a default is not
+            # stored (the dashboard may open on the side that has work, 0.69.0).
             request._ui_mode_chosen = bool(side or stored)
             if side and side != stored:
                 store_mode(request, side)
@@ -1395,17 +1395,6 @@ def dismiss_cross_side_notice(request, side: str) -> None:
         return
 
 
-def combined_dashboard(request) -> bool:
-    """The first dashboard of a session (no mode chosen yet) shows both sides."""
-    current_mode(request)
-    match = getattr(request, "resolver_match", None)
-    return (
-        getattr(match, "url_name", "") == "home"
-        and getattr(request, "_ui_mode", "") != ""
-        and not getattr(request, "_ui_mode_chosen", True)
-    )
-
-
 def _cross_side(request, mode: str, label: str) -> dict:
     """What waits on the other side (D116): counts from My items, an urgent
     flag (overdue or due within two days) and the notice's words."""
@@ -1420,7 +1409,9 @@ def _cross_side(request, mode: str, label: str) -> dict:
     row = stats[other]
     out = {"side": other, "count": row["n"], "urgent": row["urgent"], "stats": stats}
     out["notice"] = None
-    if row["n"] and row["urgent"] and not combined_dashboard(request):
+    # The dashboard has no notice (0.69.0): its own count and the switch say it.
+    match = getattr(request, "resolver_match", None)
+    if row["n"] and row["urgent"] and getattr(match, "url_name", "") != "home":
         if cross_side_notice_dismissed(request, other):
             return out
         parts = []
@@ -1611,7 +1602,6 @@ def build(request) -> dict:
             "other_side": cross["side"],
             "other_label": label if cross["side"] == BOARD_MODE else "Homeowner",
             "notice": cross["notice"],
-            "combined": combined_dashboard(request),
         }
     elif mode:
         # Board or staff with no homeowner side (WP-008, WD-010): always in

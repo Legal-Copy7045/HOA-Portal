@@ -91,17 +91,22 @@ def _count(html: str, testid: str) -> int:
 
 def test_every_count_comes_from_side_stats_and_they_agree(client, board, monkeypatch):
     _items(monkeypatch, board=4, overdue_board=1, home=2)
-    html = client.get(reverse("home")).content.decode()  # the combined dashboard
     board_n, home_n = 5, 2
+    # One dashboard per mode (0.69.0): each mode's dashboard shows its own
+    # count, the same as the switch segment and the menu badge.
+    switch(client, "board")
+    html = client.get(reverse("home")).content.decode()
     assert _count(html, "mode-count-board") == board_n
     assert _count(html, "mode-count-home") == home_n
-    assert f"{board_n} need you" in zone(html, "board")
-    assert f"{home_n} need you" in zone(html, "home")
-    # My items' badge in the menu counts the current mode's side, the same
-    # number as that segment of the switch (b067: each view counts its own).
+    assert (
+        f"{board_n} need you" in zone(html, "board")
+        or _count(zone(html, "board"), "tile-needs-count") == board_n
+    )
     assert f'>{board_n}<span class="sr-only"> waiting on you' in html
-    # In Board Mode the chip and the notice count the home side; in Homeowner
-    # Mode the board side, with the same numbers.
+    switch(client, "home")
+    html = client.get(reverse("home")).content.decode()
+    assert _count(zone(html, "home"), "what-you-need-count") == home_n
+    assert f'>{home_n}<span class="sr-only"> waiting on you' in html
     switch(client, "board")
     html = client.get(reverse("my_items")).content.decode()
     assert _count(html, "mode-dot") == home_n
@@ -160,14 +165,17 @@ def test_the_phone_pill_is_the_same_board_owner_pill(client, board):
 # --- WP-004: one banner above a board page's title ---------------------------------------------
 
 
-def test_a_board_page_has_one_banner_with_the_notice_inside(client, board, monkeypatch):
+def test_a_board_page_has_one_line_chip_with_the_switch(client, board, monkeypatch):
+    # 0.69.0 (owner 2026-12-03): the banner is a one-line chip, the mode's name
+    # and the switch; no notice and no Dismiss on a board page.
     _items(monkeypatch, home=1, soon_home=1)
     html = client.get(reverse("people")).content.decode()
     main = html.split('id="main"', 1)[1].split("<h1", 1)[0]
-    assert main.count('data-testid="cross-notice"') == 1
-    strip = main.split('class="board-strip"', 1)[1]
-    assert 'data-testid="cross-notice"' in strip
-    assert '<div class="cross-notice"' not in main
+    assert 'data-testid="cross-notice"' not in main and "Dismiss" not in main
+    strip = main.split('class="board-strip board-chip"', 1)[1].split("</div>", 1)[0]
+    assert "Board Mode" in strip and 'data-testid="chip-switch"' in strip
+    assert "Switch to Homeowner Mode (2 waiting)" in strip
+    assert "items at home need you" not in strip
 
 
 # --- WP-007: no "Go to" link to the mode one is in -------------------------------------------

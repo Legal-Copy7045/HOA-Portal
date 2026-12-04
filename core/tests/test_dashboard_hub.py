@@ -350,15 +350,17 @@ def test_a_board_member_in_homeowner_mode_sees_only_their_own_requests(client, b
 
 def test_every_hub_count_equals_my_items_and_the_switch(client, board, monkeypatch):
     _items(monkeypatch, _board_items())
-    html = _page(client, board)  # the combined dashboard: both zones
     board_n, home_n = 6, 1
+    # One dashboard per mode (0.69.0): the first one opens on Board Mode only.
+    html = _page(client, board)
+    assert 'id="zone-home"' not in html
     assert _count(html, "mode-count-board") == board_n
     assert _count(html, "mode-count-home") == home_n
     assert _count(zone(html, "board"), "next-steps-count") == board_n
-    assert _count(zone(html, "home"), "what-you-need-count") == home_n
     # Plain-language dashboards (owner, 2026-12-02): the Need you tile.
     assert _count(zone(html, "board"), "tile-needs-count") == board_n
     assert _count(zone(html, "board"), "tile-needs-overdue") == 1
+    assert "Need you in Board Mode" in html  # the count is labelled with its mode
     html = _page(client, board, mode="board")
     assert _count(html, "tile-needs-count") == board_n
     assert _count(html, "next-steps-count") == board_n
@@ -436,12 +438,16 @@ def test_the_variant_follows_the_mode_and_never_grants_anything():
     from core.views import hub_variant
 
     parts = [{"key": "board"}, {"key": "home"}]
-    assert hub_variant({"parts": parts}, "board", True) == "combined"
-    assert hub_variant({"parts": parts[:1]}, "board", False) == "board"
-    assert hub_variant({"parts": parts[1:]}, "home", False) == "home"
-    assert hub_variant({"week": zones.Week()}, "board", False) == "board"
-    assert hub_variant({"home": {"steps": None}}, "", False) == "home"
-    assert hub_variant({}, "", False) == ""
+    assert hub_variant({"parts": parts[:1]}, "board") == "board"
+    assert hub_variant({"parts": parts[1:]}, "home") == "home"
+    assert hub_variant({"week": zones.Week()}, "board") == "board"
+    assert hub_variant({"home": {"steps": None}}, "") == "home"
+    assert hub_variant({}, "") == ""
+    # The auditor's read-only start (0.69.0); a resident auditor's Homeowner
+    # Mode is still their home.
+    assert hub_variant({"auditor_start": {}, "week": None}, "") == "auditor"
+    assert hub_variant({"auditor_start": {}, "parts": parts}, "board") == "auditor"
+    assert hub_variant({"auditor_start": {}, "parts": parts}, "home") == "home"
 
 
 def test_a_sysadmin_only_login_keeps_system_status(client):

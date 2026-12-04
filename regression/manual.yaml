@@ -1116,3 +1116,7 @@
   check: "With the demo data's 'DEMO - replace' citations, a demo board member opening a draft formal vote sees at Open voting a yellow warning naming the quorum and pass rules, each with Fix this rule; the link opens Community settings at that rule with its form open. Voting still opens. On the open vote the warning stays for the board; a demo owner sees no warning. Desktop and a 390 px phone."
   steps: "Local demo or POC with fictional data (demo citations not yet replaced); demo board member and owner; Manage votes and surveys -> a draft formal vote."
   last: "not done yet"
+- key: one dashboard per mode on desktop and phone
+  check: "As a board member who owns a home, a committee member who owns a home and an auditor (desktop 1280 px and a 390 px phone): the dashboard shows only the mode you are in, the switch moves between Board and My home, a board page has a one-line chip with the switch, the committee member's balance (when owed) is one line above Requests to review, and the auditor's start is read-only with Audit export, Reports and General ledger (0.69.0)."
+  steps: "Sign in as each demo persona; open the dashboard and one board page; press the switch both ways; check there is no stacked second block and nothing is cut off on the phone."
+  last: "not done yet"

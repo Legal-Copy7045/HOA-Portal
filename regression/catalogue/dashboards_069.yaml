@@ -1,0 +1,14 @@
+# One dashboard per mode (0.69.0, owner's answers 2026-12-03; walkthrough WD-BOARD-002/011/015, WP-BOARD-005/006/024).
+# `match` runs over "<stage>:<check>".
+- feature: "Dashboard shows only the current mode's block (Board or My home); the switch moves between them; the count is labelled with its mode and appears once; own-home items only in Homeowner Mode; counts still agree with the menu badge, the switch and My items"
+  since: "0.69.0"
+  match: ["^unit:core/tests/test_dashboards_069.py::test_(a_board_member_sees_only|the_count_is_labelled|own_home_items_show_only)", "^unit:core/tests/test_modes.py::test_(the_first_dashboard_of_a_session_shows_one_side_only|each_dashboard_holds_only_its_own_side|each_mode_shows_only_its_zone)", "^unit:core/tests/test_modes_review.py::test_every_count_comes_from_side_stats", "^unit:core/tests/test_dashboard_hub.py::test_every_hub_count_equals_my_items_and_the_switch"]
+- feature: "The banner on every board page is a one-line chip with the mode's name and the switch (no repeated notice or Dismiss); the switch only changes the mode and grants nothing"
+  since: "0.69.0"
+  match: ["^unit:core/tests/test_dashboards_069.py::test_(board_pages_have_a_one_line_chip|the_chip_switch_changes|a_staff_page_without_a_home)", "^unit:core/tests/test_modes_review.py::test_a_board_page_has_one_line_chip"]
+- feature: "A committee member who also owns a home opens on their reviews when any wait: one-line balance first when they owe (Pay now or How to pay), then Requests to review; with nothing to review the first dashboard opens on My home"
+  since: "0.69.0"
+  match: ["^unit:core/tests/test_dashboards_069.py::test_(an_owed_balance_is_one_line|a_committee_member_who_owes_nothing|a_committee_member_with_no_reviews|the_first_dashboard_of_a_board_member_stays)"]
+- feature: "The auditor's start page is read-only: audit export, reports and general ledger (only pages their role may open), no board to-dos, no Waiting on someone else; a resident auditor's Homeowner Mode is their home; no new permission"
+  since: "0.69.0"
+  match: ["^unit:core/tests/test_dashboards_069.py::test_(the_auditor_starts|the_auditor_start_links_only|a_resident_auditors)", "^unit:core/tests/test_dashboard_hub.py::test_the_variant_follows_the_mode_and_never_grants_anything"]
