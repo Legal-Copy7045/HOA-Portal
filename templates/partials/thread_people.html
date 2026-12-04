@@ -1,0 +1,48 @@
+{% comment %}People in a thread's conversation, replies to several people and Anonymous mode (0.73.0, D-MULTI-REPLY). Included by partials/thread.html.{% endcomment %}
+{% if people.enabled %}
+  {% if people.anonymous %}<p class="small muted" data-testid="anonymous-on"><span class="badge">Anonymous mode</span> {% if people.board_side %}Homeowners see other homeowners as "Another Homeowner". The board side still sees names.{% else %}Homeowners on this conversation are shown as "Another Homeowner".{% endif %}</p>{% endif %}
+  {% if people.added %}<ul class="list small muted" data-testid="added-notes">{% for note in people.added %}<li>{{ note }}</li>{% endfor %}</ul>{% endif %}
+  {% if people.outside_count and not people.board_side %}<p class="small muted" data-testid="outside-note">Some people in this conversation are not portal members: what you write here is also sent to them by plain email.</p>{% endif %}
+  {% if people.board_side and people.participants or people.board_side and people.codes %}
+    <div class="thread-people" data-testid="thread-people">
+      <h3>People added to this conversation</h3>
+      <ul class="list small">
+        {% for p in people.participants %}<li><div class="grow">{{ p.person.display_name|default:"A portal member" }} <span class="muted">· portal member, gets a notice</span></div>{% if people.manage %}<form method="post" action="{% url 'thread_participant_end' kind obj.pk p.pk %}">{% csrf_token %}<button type="submit" class="secondary small">Take off</button></form>{% endif %}</li>{% endfor %}
+        {% for c, label in people.codes %}<li><div class="grow">{{ label }} <span class="muted">· outside the portal, gets the text by email</span></div>{% if people.manage %}<form method="post" action="{% url 'thread_outside_revoke' kind obj.pk c.pk %}">{% csrf_token %}<button type="submit" class="secondary small">Take off and stop their reply code</button></form>{% endif %}</li>{% endfor %}
+      </ul>
+      {% if people.outside_count %}<p class="small muted">Every public message on this thread, yours included, also goes to the people outside the portal by plain email, each in an email of their own.</p>{% endif %}
+    </div>
+  {% endif %}
+  {% if people.can_anonymous %}
+    <form method="post" action="{% url 'thread_anonymous' kind obj.pk %}" class="inline-form">{% csrf_token %}
+      {% if people.anonymous %}
+        {% if people.anonymous_pending %}<p class="small muted">Turning off Anonymous mode waits for a second board member.</p>{% else %}<input type="hidden" name="action" value="off"><button type="submit" class="secondary small">Turn off Anonymous mode</button> <span class="small muted">Messages written while it was on stay anonymous.</span>{% endif %}
+      {% else %}
+        <input type="hidden" name="action" value="on"><button type="submit" class="secondary small">Turn on Anonymous mode</button> <span class="small muted">Homeowners then see "Another Homeowner" in place of other homeowners' names.</span>
+      {% endif %}
+    </form>
+  {% endif %}
+  {% if people.manage %}
+    <details class="panel" data-testid="reply-many"><summary>Reply to several people</summary><div class="panel-body">
+      <form method="post" action="{% url 'thread_reply_many' kind obj.pk %}">{% csrf_token %}
+        <label for="reply-many-body-{{ obj.pk }}">Your reply</label>
+        <textarea id="reply-many-body-{{ obj.pk }}" name="body" rows="4" maxlength="5000" required></textarea>
+        <label for="reply-many-people-{{ obj.pk }}">Also send to people in People</label>
+        <select id="reply-many-people-{{ obj.pk }}" name="people" multiple size="6">
+          {% for p in people.choices %}<option value="{{ p.pk }}">{{ p.display_name|default:"(no name)" }}{% if not p.user_id %} (no portal login: gets the text by email){% endif %}</option>{% endfor %}
+        </select>
+        <p class="small muted">Portal members get a notice pointing to the portal, never the text.</p>
+        {% if people.outside_enabled %}
+          <label for="reply-many-outside-{{ obj.pk }}">Outside email addresses (optional)</label>
+          <textarea id="reply-many-outside-{{ obj.pk }}" name="outside" rows="2" maxlength="2000" placeholder="one or more addresses, separated by commas"></textarea>
+          <label for="reply-many-name-{{ obj.pk }}">Name to show for them (optional, only when you add one address)</label>
+          <input id="reply-many-name-{{ obj.pk }}" type="text" name="outside_name" maxlength="100">
+          <p class="notice tone-warning small" role="note"><strong>Plain email.</strong> People without a portal login get the text of this reply, and of every later public message on this thread, by ordinary email, with a short quote of the message before it (only messages written after they were added). Each gets their own email; no one sees anyone else's address. Their emailed replies are added here marked "From outside", and go on to the others at once. The homeowner side sees who was added.</p>
+          <p><label><input type="checkbox" name="confirm_outside"> I understand the text goes by plain email to the people outside the portal</label></p>
+        {% else %}<p class="small muted">People without a portal login can be added once the Association inbox is connected.</p>{% endif %}
+        {% if board_voice %}<p class="small muted">Your reply goes as <strong>{{ board_voice }}</strong>. Your name is kept with it and shown to the board side only.</p>{% endif %}
+        <div class="form-actions"><button type="submit">Send to everyone chosen</button></div>
+      </form>
+    </div></details>
+  {% endif %}
+{% endif %}

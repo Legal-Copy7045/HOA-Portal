@@ -193,10 +193,21 @@ class ThreadMessage(AppendOnlyModel):
 
     subject_kind = models.CharField(max_length=24)
     subject_id = models.PositiveBigIntegerField()
-    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    # Empty only for a reply from an outside address (0.73.0, D-MULTI-REPLY):
+    # ``outside_code`` then names who wrote it ("from outside").
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     body = models.TextField()
     internal = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now)
+    outside_code = models.ForeignKey(
+        "comms.ThreadOutsideCode",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
     # The association inbox (0.70.0): a message that came by email names its
     # inbound email ("sent by email"; the board side also sees the sender's
     # address and "Email checked" or "Email not checked"). ``added_by``: who
@@ -1595,6 +1606,14 @@ class InboundEmail(ScopedAppendOnlyModel):
     outgoing = models.ForeignKey(
         "comms.OutgoingEmail", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # 0.73.0 (D-MULTI-REPLY): the outside address's own reply code it came to.
+    outside_code = models.ForeignKey(
+        "comms.ThreadOutsideCode",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
     subject_kind = models.CharField(max_length=24, blank=True)  # the thread pointed to
     subject_id = models.PositiveBigIntegerField(null=True, blank=True)
     thread_message = models.ForeignKey(
@@ -1729,6 +1748,11 @@ class InboxActionKind(models.TextChoices):
     # 0.71.0: a paper ARC form matched by its reference, waiting on the request.
     ARC_PAPER = "arc_paper", "Filed on an ARC request as a paper form"
     ARC_PAPER_RETURNED = "arc_paper_returned", "Paper form returned to the Inbox"
+    # 0.73.0: filed under an item without a thread (an event, a meeting, a
+    # vendor...): the item's "Related emails" list, board side only.
+    FILE_UNDER = "file_under", "Filed under an item"
+    # 0.73.0: the tags changed on a sorted email (the new set on this action).
+    RETAG = "retag", "Tags changed"
 
 
 class InboxAction(ScopedAppendOnlyModel):
@@ -1816,3 +1840,66 @@ class InboxPollState(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("The inbox status is kept.")
+
+
+class InboxTag(models.Model):
+    """A category the board files Inbox email under (0.73.0, owner
+    2026-12-04): "Maintenance", "Snow removal"... A list setting kept by the
+    board (``inbox.configure``) in Community settings or created while filing;
+    never deleted, only archived (an archived tag is not offered any more but
+    still shows on email filed with it). Names are unique ignoring case."""
+
+    name = models.CharField(max_length=40)
+    name_key = models.CharField(max_length=40, unique=True)  # lower case, single spaces
+    description = models.CharField(max_length=200, blank=True)
+    active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    archived_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    archived_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["name_key"]
+
+    def __str__(self) -> str:
+        return self.name
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("A tag is archived, never deleted.")
+
+
+class InboxActionTag(AppendOnlyModel):
+    """One tag on one Inbox action (file, file under, add to an item or
+    retag). Append-only: changing an email's tags is a new action with the
+    new set; an email's current tags are those of its newest tagged action."""
+
+    action = models.ForeignKey(InboxAction, on_delete=models.PROTECT, related_name="tag_links")
+    tag = models.ForeignKey(InboxTag, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["action", "tag"], name="inbox_action_tag_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"inbox action tag #{self.pk}"
+
+
+# Replies to several people on a thread (0.73.0, D-MULTI-REPLY).
+from comms.models_threads import (  # noqa: E402,F401
+    DiscardWhy,
+    RevokeWhy,
+    ThreadAnonymity,
+    ThreadDelivery,
+    ThreadDeliveryHow,
+    ThreadDeliveryOutcome,
+    ThreadMessageDiscard,
+    ThreadOutsideCode,
+    ThreadOutsideCodeRevoke,
+    ThreadParticipant,
+    ThreadParticipantEnd,
+)

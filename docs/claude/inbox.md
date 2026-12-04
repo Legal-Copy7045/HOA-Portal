@@ -8,7 +8,7 @@ The approved design is `docs/claude/inbox-spec.md` (owner, Dec 3). This file is 
 - Everything is behind feature `inbox` (core/features.py, default off) and the "Association inbox" card on Keys and connections. With either off, nothing is read and nothing changes for anyone.
 - Logs and audit carry ids, counts and keyed hashes only (`comms.inbox.address_hash`, the same key as outgoing mail), never an address, subject or text.
 - Inbox rows are scoped: `Model.objects.for_user(user)` gives the board, the manager and the auditor (`lot.view_all`) every row, an ARC reviewer the ARC topic's rows only, everyone else (owners included) nothing; out of scope is 404. Services use `.unscoped(reason)` or `system_access(reason)`.
-- Thread emails keep never carrying message text (0.60.0); the portal never replies to an inbound email automatically.
+- Thread emails keep never carrying message text (0.60.0) for portal members; since 0.73.0 (D-MULTI-REPLY) a person the board added to a thread who is not a portal member (a typed outside address, or a person in People without a login) gets each public message's text by plain email, one email per recipient, with their own outside reply code. The portal never replies to an inbound email automatically.
 
 ## Models (comms/models.py, migrations comms 0023_inbox and 0024_inbox_reader_state; community 0039_inbox_settings)
 
@@ -39,6 +39,7 @@ Deletable (junk only; 0.71.0, owner 2026-12-04): an email held as "Other email" 
 | `inbox.view` | board, manager, auditor (read-only), ARC reviewer (ARC tab only, by scoping) |
 | `inbox.act` | board, manager, ARC reviewer (ARC tab only): add to an item, confirm and add, new item, link to a person, file |
 | `inbox.junk` | board, manager: block a sender (Other email, Filed), delete junk (see Deletable) |
+| `inbox.file_many` | board, manager: tick several emails in the Inbox list and "File under…" one item of any kind (0.73.0) |
 | `inbox.purge` | board, with a fresh second factor (core.fresh_mfa); at High a second board member approves (`inbox.purge_approve`); in initial setup mode one board member alone (D112) |
 | `inbox.purge_approve` | board, never the proposer |
 | `inbox.save_address_propose` | board, manager: save an emailed address for a person at once with a fresh check, never their own household; the person is emailed at their existing addresses, the board is told (D-INBOX-ADDRESS, 0.71.0) |
@@ -73,12 +74,48 @@ Part 2 (replies on threads) builds: reply addresses on thread emails (`reply_add
 
 Part 3 (Inbox and history) builds (stubs in comms/inbox.py until merged): the Inbox page and its tabs, `link_person`, `save_address` (0.71.0, D-INBOX-ADDRESS; `propose_save_address` / `decide_save_address` only for earlier proposals), `new_item_prefill` ("Make it a new item": nothing saved until Save), `communication_for(person, user)` (the person's Communication tab), the setup wizard step, the Community settings for topic addresses, block list, management company name and keeping period, the URL matrix rows and the feature's `url_names`.
 
+## Filing under items (0.73.0, `comms/inbox_filing.py`)
+
+- `KINDS`: owner request, ARC request, notice, work order (a thread) and committee topic, event, meeting, agenda item, board resolution, vendor, contract (no thread on the board side: committee topics' threads are read by committee members, so email is never posted there). Each kind names the permission the actor needs; `item_for(kind, pk, user)` fetches through that kind's scoping (404 outside), `may_act_on` adds staff access and never the actor's own matter (`core.conflicts`).
+- The email page's picker: `items_for_people(people, actor)` (the email's matched people and the people its address is known for; their requests, ARC requests, notices and the work orders raised from their requests), `search(q, actor)` (title, home, number, or a person's name through `Person.objects.for_user`). "Add to an item" posts `item=<kind>:<pk>` to `inbox_add` (the old `kind` + `subject_id` still work); every rule of `add_to_thread` stays.
+- `file_under(emails, actor, kind=, subject_id=, confirmed=)`: `inbox.file_many`; the item is refused as a whole for the actor's own matter (audited refusal) or out of scope (404). Then per email, each in its own try: a thread kind goes through `add_to_thread` with `staff_note` "(Received by email from <sender> and filed by <actor>.)" (written as the person only when the email is checked and exactly one matched person passes `may_write_as` and may post there); not-checked mail is always the actor's internal note in bulk (`staff_only`, no confirmation; owner 2026-12-04), while one email opened on its own can still be confirmed and posted as the owner; a kind without a thread records `InboxAction(kind=file_under, subject_kind, subject_id, state=filed)` (state left as it is for mail already on a thread; refused twice for the same item and for junk-deleted mail) and the audit event `inbox.filed_under` (email id, kind, object id). At most 50 emails at once.
+- `related_emails(kind, obj, user, request)`: the item's "Related emails" card, for those with `inbox.view` only (owners never), not in Homeowner Mode; every item of the kind is loaded once per request (no per-row queries on a list such as Resolutions).
+
+## Tags (0.73.0, `comms/inbox_tags.py`, owner 2026-12-04)
+
+- `InboxTag` (setting: never deleted, archived and unarchived; `name_key` unique ignoring case; name 1-40 plain characters (NFKC-normalized; no control, format, bidirectional or zero-width characters), description up to 200; who created and archived it and when); 18 defaults seeded by `comms` 0032 (Maintenance ... Other), all editable. The board keeps the list (`inbox.configure`): Community settings, "Association inbox", Tags; a board member may also create one from any tag picker while filing (`inbox_tag_create`, JSON for `static/js/app.js`; on the list without a script the `create_tag` step shows the list again with the ticks kept and the new tag chosen). Others pick existing active tags only.
+- File (one email, `inbox_file`, or several, `inbox_bulk` step `file_tags`) needs at least one active tag (at most 10); filing under an item may carry tags. Tags sit on the action (`InboxActionTag`, append-only); "Change tags" (`inbox_retag`, `inbox.act`) is a new `retag` action with the whole new set. Current tags = the newest action with tags (`current_tags`, `filter_by_tag`, `counts`). Filed shows chips per row, counts per tag, a filter and "No tag" (mail filed before tags); Inbox search matches current tag names only. A new tag typed while filing is created with a message saying so; under an item it is created only after the item passes its checks. Over 50 ticked emails are refused with a message, never cut short. An archived tag is not offered but still shows on email filed with it.
+- Audit: `inbox.tag_created` / `inbox.tag_archived` / `inbox.tag_unarchived` (tag id), `inbox.retagged` and `inbox.filed` / `inbox.filed_under` with `tag_ids` (comma-separated ids).
+
+## The Inbox count (0.73.0)
+
+The Inbox menu entry, its hub tile and the phone tab show the emails waiting (state Inbox, the person's own scope) as the yellow count chip ("99+" past 99, "N emails waiting" for screen readers): `core.my_items.inbox_waiting` (one count query, kept on the request; 0 without `inbox.act` (the auditor reads but sorts nothing), with the feature off, or in Homeowner Mode). Never part of My items or its total.
+
 ## Paper ARC forms (0.71.0, D-ARC-PAPER)
 
 `comms.inbox.paper_forms_address()` (the active ARC topic address, else the reply address; "" while off), `released_files(email)` (allowed type, clean scan, not quarantined), `file_on_arc_request(email, arc_request_id)` (`InboxAction` `arc_paper`, state filed) and `return_paper_form(email, actor, arc_request_id)` (`arc_paper_returned`, back to the Inbox). The reader calls `arc.services.paper_form_from_inbox(email)` for each new held email, inside its own try (an error leaves the email in the Inbox; only the error type is logged). The email page shows "Paper ARC application ARC-A…" for a matched blank application, and "Make it a new item" (ARC) is prefilled with its home and owner; nothing is saved until Save, and the person rule above applies.
 
 ## Audit events
 
-`inbox.imported` (counts per read), `inbox.add_to_thread`, `inbox.filed`, `inbox.blocked` / `inbox.unblocked` (keyed hash and whether a domain), `inbox.address_saved` (ids and the keyed address hash), `inbox.junk_deleted`, `inbox.purge_proposed` / `inbox.purged` (count and date range), `inbox.retention` (count), `inbox.connection_tested`. Metadata: ids, counts, hashes, kinds; never an address, subject or text.
+`inbox.imported` (counts per read), `inbox.add_to_thread` (`bulk` when from File under…), `inbox.filed`, `inbox.filed_under`, `inbox.blocked` / `inbox.unblocked` (keyed hash and whether a domain), `inbox.address_saved` (ids and the keyed address hash), `inbox.junk_deleted`, `inbox.purge_proposed` / `inbox.purged` (count and date range), `inbox.retention` (count), `inbox.connection_tested`. Metadata: ids, counts, hashes, kinds; never an address, subject or text.
 
 - 0.72.0 (owner 2026-12-04): thread kind `committee_mail` (a person's conversation with a committee, `governance.CommitteeConversation`) is an email kind: replies to a committee's emails land there by the same three-part match; the person posts as themselves, the committee's members answer for the committee; nothing lands on a board thread.
+
+## Replies to several people (0.73.0, D-MULTI-REPLY)
+
+Contract for `comms/thread_people.py` and `comms/thread_anonymity.py` (models in `comms/models_threads.py`, migration comms 0035_thread_people; all append-only, board side only through scoping).
+
+| Model | What it holds |
+|---|---|
+| `ThreadParticipant` / `ThreadParticipantEnd` | A portal member the board added to a thread (`person`, `subject_kind`, `subject_id`, `added_by`); taken off by an end row |
+| `ThreadOutsideCode` / `ThreadOutsideCodeRevoke` | An outside address on a thread: `code` (12 characters, `CODE_ALPHABET`, unique and never equal to a person's code), `address` (lower case), `address_hash`, `name` (board-given, shown to the owner side), `person` (People without a login, else empty), `issued_by`; revoked by a revoke row; lapses `OUTSIDE_CODE_DAYS` (180) after the last `ThreadDelivery` to it |
+| `ThreadDelivery` | One message sent to one added recipient: `participant` (`portal_notice`) or `outside_code` (`email_text`) |
+| `ThreadAnonymity` | Anonymous mode switched `on` / off on a thread (`actor`, `agreed_by`, `alone`); newest wins; a message written while on stays anonymous |
+| `ThreadMessage.outside_code` (author empty), `InboundEmail.outside_code` | A reply from an outside address ("From outside") |
+| `ThreadMessageDiscard` | A message from an outside address or an added person discarded as spam or phishing (`why`, `blocked`, `by`): hidden off the board side, kept |
+| `ThreadDelivery.outcome`, `ThreadOutsideCodeRevoke.why` | `sent` / `redirected` / `failed` / `bouncing` (only `sent` renews the lapse); `board` / `stop` / `discard` (`revoked_by` empty for a STOP) |
+
+- Policy: `thread.recipients` (board, manager; on ARC and violation threads also `thread.recipients_notices`, board only), `thread.discard` (board, manager), `thread.anonymous` (board). Caps: 20 outside addresses a thread, 30 new a day per person. Quotes only since the recipient was added. STOP to an outside code (from its address, checked) revokes it and is filed. The owner side sees "<name> was added to this conversation". Both only on the board side of the thread (`threads.access(...).post_internal`; never one's own matter).
+- Services: `reply(kind, obj, body=, person_ids=, outside_text=, outside_name=, confirm_outside=, actor=, request=)`, `end_participant`, `revoke_code`, `deliver` / `after_message` (called by `threads._after_post` and `inbox_receive._notify` for every public message), `writer_label(message, viewer=, viewer_code=, rows=)` (the one place that names a writer outside the board side), `match_outside` (called by `inbox_match.match` for a code that is no person's), `is_participant` (used by `threads.access`, `inbox_match._posting`, `inbox_receive._may_see`), `conversation_for`; `thread_anonymity.turn_on`, `turn_off` (a `core.delayed` `thread_anonymous_off` proposal at High), `rows_for`.
+- Pages: "Reply to several people", the people list and "Turn on Anonymous mode" in `partials/thread_people.html` (included by `partials/thread.html`); the participant's page `thread_conversation` (`/conversations/<kind>/<id>/`; 404 unless a current participant; the item's own people go to the item page).
+- Audit: `thread.recipients_added`, `thread.participant_ended`, `thread.outside_revoked`, `thread.outside_stopped`, `thread.message_discarded`, `thread.anonymous_on`, `thread.anonymous_off_proposed`, `thread.anonymous_off` (ids, counts, keyed hashes).

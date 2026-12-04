@@ -61,4 +61,5 @@
       <div class="form-actions"><button type="submit" class="secondary">Give proxy</button></div></form>
     <p class="small muted">Giving a new proxy replaces the old one. Choose a neighbor by typing part of their street address.</p></section>{% endif %}
   {% if proxies_held %}<section class="card"><h2>Proxies you hold</h2><p class="small">{% for p in proxies_held %}{{ p.lot.label }}{% if not forloop.last %}; {% endif %}{% endfor %}</p></section>{% endif %}
+  {% related_emails "meeting" m %}
 {% endblock %}

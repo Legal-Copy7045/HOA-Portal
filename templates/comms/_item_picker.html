@@ -1,0 +1,10 @@
+{# The item picker (0.73.0, comms.inbox_filing): one radio per item the actor may act on, open items only until "Show closed" is ticked (CSS :has, no script). Expects: choices; optional form (the form id the radios belong to). #}
+<fieldset class="item-picker" data-testid="item-picker"><legend>Choose the item</legend>
+  <label class="choice show-closed-toggle"><input type="checkbox" class="show-closed" data-testid="show-closed"> Show closed</label>
+  <ul class="list pick-list">
+    {% for c in choices %}<li class="pick{% if c.closed %} is-closed{% endif %}" data-testid="pick-{{ c.kind }}-{{ c.pk }}"><label class="choice grow"><input type="radio" name="item" value="{{ c.value }}" required{% if form %} form="{{ form }}"{% endif %}> <span><span class="pick-title"><strong>{{ c.kind_label }} {{ c.number }}</strong>: {{ c.title }}</span>
+      <span class="small muted pick-meta">{{ c.status }}{% if c.closed %} (closed){% endif %}{% if c.home %} · {{ c.home }}{% endif %}{% if c.last_activity %} · last activity {{ c.last_activity|date:"M j, Y" }}{% endif %}</span></span></label></li>
+    {% endfor %}
+  </ul>
+  <p class="small muted pick-none-open">Only closed items match: check Show closed to see them.</p>
+</fieldset>

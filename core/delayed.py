@@ -98,6 +98,9 @@ def _handlers() -> dict[str, Handler]:
         from comms import inbox_ui
 
         inbox_ui.register_delayed()
+        from comms import thread_anonymity
+
+        thread_anonymity.register_delayed()
     return HANDLERS
 
 

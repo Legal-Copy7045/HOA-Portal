@@ -344,6 +344,15 @@ PROTECTED = {
     "thread_post": ("POST", "request_b"),
     # Association inbox (0.70.0): "Confirm and add to the thread" on B's request.
     "thread_email_confirm": ("POST", "request_b"),
+    # Replies to several people and Anonymous mode (0.73.0, D-MULTI-REPLY):
+    # B's request is out of A's scope (404); the conversation page is only
+    # for someone the board added to it.
+    "thread_reply_many": ("POST", "request_b"),
+    "thread_participant_end": ("POST", "request_b"),
+    "thread_outside_revoke": ("POST", "request_b"),
+    "thread_anonymous": ("POST", "request_b"),
+    "thread_discard": ("POST", "request_b"),
+    "thread_conversation": ("GET", "request_b"),
     "follow_up_set": ("POST", "violation_b"),
     "lot_account_number": ("POST", "account_b"),
     "lot_account_contact_add": ("POST", "account_b"),
@@ -961,6 +970,15 @@ PROTECTED = {
     "inbox_unblock": ("POST", None),
     "inbox_purge": ("POST", None),
     "inbox_purge_decide": ("POST", None),
+    # 0.73.0: "File under..." from the Inbox list: board and manager
+    # (inbox.file_many); owners, the auditor and ARC reviewers get 403
+    # (comms/tests/test_inbox_filing_073.py).
+    "inbox_bulk": ("POST", None),
+    # Inbox tags (0.73.0): board only (inbox.configure) to create or archive;
+    # changing an email's tags is inbox.act (comms/tests/test_inbox_tags_073.py).
+    "inbox_tag_create": ("POST", None),
+    "inbox_tag_toggle": ("POST", None),
+    "inbox_retag": ("POST", None),
     "person_communication": ("GET", "person"),
 }
 # Pages refused before their record is looked up: any id will do (D72).
@@ -993,6 +1011,8 @@ PK_ONE = {
     "inbox_new_item",
     "inbox_link",
     "inbox_file",
+    "inbox_retag",
+    "inbox_tag_toggle",
     "inbox_block",
     "inbox_delete",
     "inbox_topic_toggle",
@@ -1817,6 +1837,14 @@ def _url(name, key, targets):
     elif name == "thread_email_confirm":
         kwargs["kind"] = "request"
         kwargs["email_id"] = 1
+    elif name in ("thread_reply_many", "thread_anonymous", "thread_conversation"):
+        kwargs["kind"] = "request"
+    elif name == "thread_participant_end":
+        kwargs.update(kind="request", participant_id=1)
+    elif name == "thread_outside_revoke":
+        kwargs.update(kind="request", code_id=1)
+    elif name == "thread_discard":
+        kwargs.update(kind="request", message_id=1)
     elif name == "follow_up_set":
         kwargs["kind"] = "violation"
     elif name == "work_order_action":

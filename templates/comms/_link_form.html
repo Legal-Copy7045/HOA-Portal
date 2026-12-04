@@ -1,0 +1,5 @@
+{# Link an email to a person (inbox_link): the Link to a person panel and Not this person? (0.73.0). Expects: email, all_people, may_propose. #}
+<form method="post" action="{% url 'inbox_link' email.pk %}" class="form-grid">{% csrf_token %}
+        <div class="field"><label for="link-person">Person</label><select id="link-person" name="person" required>{% for p in all_people %}<option value="{{ p.pk }}">{{ p.display_name }}</option>{% endfor %}</select></div>
+        {% if may_propose %}<div class="field"><label class="choice"><input type="checkbox" name="save_address" value="1" data-testid="save-address"> Also save this address as theirs: future emails from it go on their requests as them. They're emailed about it.</label><p class="small muted">Linking needs nobody else. Saving the address asks you to confirm it's you first.</p></div>{% endif %}
+        <div class="form-actions"><button type="submit">Link</button></div></form>

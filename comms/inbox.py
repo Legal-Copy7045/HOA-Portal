@@ -312,6 +312,8 @@ def add_to_thread(
     person=None,
     confirmed: bool = False,
     request=None,
+    staff_note: str = "",
+    staff_only: bool = False,
 ):
     """Put ``email`` on a thread as a message "by email". Built in part 1
     (``comms/inbox_receive.py`` holds the body); see docs/claude/inbox.md."""
@@ -325,15 +327,17 @@ def add_to_thread(
         person=person,
         confirmed=confirmed,
         request=request,
+        staff_note=staff_note,
+        staff_only=staff_only,
     )
 
 
-def file_email(email: InboundEmail, actor, *, request=None) -> InboxAction:
+def file_email(email: InboundEmail, actor, *, request=None, tags=()) -> InboxAction:
     """File an email: it stays searchable and on the person's history, never
     deleted. Part 1."""
     from comms import inbox_receive
 
-    return inbox_receive.file_email(email, actor, request=request)
+    return inbox_receive.file_email(email, actor, request=request, tags=tags)
 
 
 def block_sender(value: str, actor, *, request=None):

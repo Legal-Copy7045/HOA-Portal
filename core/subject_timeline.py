@@ -178,7 +178,9 @@ def _messages(kind: str, obj, user) -> list[Entry]:
         Entry(
             m.created_at,
             "message",
-            "Internal note" if m.internal else "Message",
+            "Internal note"
+            if m.internal
+            else ("Message from outside" if m.outside_code_id else "Message"),
             "",
             who=m.author,
             note=m.body,

@@ -1,14 +1,18 @@
 {% load portal %}
 <section class="card" id="thread"><h2>Messages</h2>
   {% if entries %}
-    <ul class="thread">
+    <ul class="thread" data-testid="thread-messages">
       {% for m, by in entries %}
-        <li class="thread-msg{% if m.internal %} is-internal{% endif %}{% if m.author_id == user.pk %} is-mine{% endif %}" id="msg-{{ m.pk }}">
-          <div class="small muted">{{ by.who }} · {{ m.created_at|date:"M j, Y g:i A" }}{% if by.by_email %} · <span class="badge">Sent by email</span>{% endif %}{% if m.internal %} · <span class="badge tone-warning">Internal note</span>{% endif %}</div>
-          {% if by.tag %}<div class="small muted thread-tag">{{ by.tag }}</div>{% endif %}
-          {% if by.email_mark %}<div class="small muted thread-email">{% if by.sender %}From {{ by.sender }} · {% endif %}<span class="badge {% if by.email_mark == 'Email checked' %}tone-success{% else %}tone-warning{% endif %}">{{ by.email_mark }}</span>{% if by.added %} · {{ by.added }}{% endif %}{% if by.address_added %} · <span data-testid="address-added">{{ by.address_added }}</span>{% endif %}</div>{% endif %}
-          {% if by.after_closed %}<div class="small"><span class="badge tone-warning">Reply after the item closed</span></div>{% endif %}
-          <div class="prose">{{ m.body|linebreaks }}</div>
+        <li class="thread-msg{% if m.internal %} is-internal{% endif %}{% if m.author_id == user.pk %} is-mine{% else %} is-other{% endif %}{% if by.grouped %} is-grouped{% endif %}" id="msg-{{ m.pk }}" data-side="{% if m.author_id == user.pk %}mine{% else %}other{% endif %}">
+          <div class="thread-head{% if by.grouped %} sr-only{% endif %}"><span class="thread-who">{{ by.who }}</span> · <time datetime="{{ m.created_at|date:'c' }}">{{ m.created_at|date:"M j, Y g:i A" }}</time>{% if m.author_id == user.pk %}<span class="sr-only"> (your message)</span>{% endif %}</div>
+          <div class="bubble">
+            {% if by.by_email or by.outside or m.internal %}<div class="small thread-marks">{% if by.by_email %}<span class="badge">Sent by email</span> {% endif %}{% if by.outside %}<span class="badge">From outside</span> {% endif %}{% if m.internal %}<span class="badge tone-warning">Internal note</span>{% endif %}</div>{% endif %}
+            {% if by.tag and not by.grouped %}<div class="small muted thread-tag">{{ by.tag }}</div>{% endif %}
+            {% if by.email_mark %}<div class="small muted thread-email">{% if by.sender %}From {{ by.sender }} · {% endif %}<span class="badge {% if by.email_mark == 'Email checked' %}tone-success{% else %}tone-warning{% endif %}">{{ by.email_mark }}</span>{% if by.added %} · {{ by.added }}{% endif %}{% if by.address_added %} · <span data-testid="address-added">{{ by.address_added }}</span>{% endif %}</div>{% endif %}
+            {% if by.after_closed %}<div class="small"><span class="badge tone-warning">Reply after the item closed</span></div>{% endif %}
+            <div class="prose">{{ m.body|linebreaks }}</div>
+            {% include "partials/thread_discard.html" %}
+          </div>
         </li>
       {% endfor %}
     </ul>
@@ -18,20 +22,22 @@
       <h3>Emailed replies waiting in the Inbox</h3>
       <ul class="thread">
         {% for h in held %}
-          <li class="thread-msg is-internal" id="held-{{ h.email.pk }}">
-            <div class="small muted">From {{ h.email.sender_address }} · {{ h.email.received_at|date:"M j, Y g:i A" }} · <span class="badge tone-warning">{{ h.why }}</span></div>
+          <li class="thread-msg is-internal is-other" id="held-{{ h.email.pk }}" data-side="other">
+            <div class="thread-head">From {{ h.email.sender_address }} · {{ h.email.received_at|date:"M j, Y g:i A" }}</div>
+            <div class="bubble"><div class="small"><span class="badge tone-warning">{{ h.why }}</span></div>
             <div class="prose">{% if h.email.text %}{{ h.email.text|linebreaks }}{% else %}<p class="muted">(attachments only)</p>{% endif %}</div>
             {% if h.can_confirm %}
               <form method="post" action="{% url 'thread_email_confirm' kind obj.pk h.email.pk %}">{% csrf_token %}
                 <p class="small muted">The mail server could not confirm who sent this. Add it only if you are sure it is from the owner.</p>
                 <div class="form-actions"><button type="submit" class="secondary">Confirm and add to the thread</button></div>
               </form>
-            {% endif %}
+            {% endif %}</div>
           </li>
         {% endfor %}
       </ul>
     </div>
   {% endif %}
+  {% include "partials/thread_people.html" %}
   {% if acc.post and reply_hint and not acc.post_internal %}<p class="small muted">{{ reply_hint }}</p>
   {% elif acc.post %}
     <form method="post" action="{% url 'thread_post' kind obj.pk %}">{% csrf_token %}
