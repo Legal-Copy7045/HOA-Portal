@@ -30,7 +30,7 @@ Start here when picking up the project in a new conversation: what is queued, th
 | 0.73.0 | Released 2026-12-04 (v0.73.0, PR #84) | |
 | 0.74.0 | Released 2026-12-04 (v0.74.0, PR #85): Inbox speed | `claude/b074-inbox-speed` |
 | 0.75.0 | Committee events and sign-up sheet, calendar type chips; ARC form tiles, township permit rules and the permit requirement (D172), the size question; ARC approval wording, email with the PDF, acknowledgment and reminders (D-ARC-ACK). Integrated; reviews `regression/reviews/committee-events.md`, `arc-permits.md`, `arc-approval-ack.md` | `claude/integ-075` (from `b07x-committee-events`, `b07x-arc-permits-b`, `b07x-arc-ack`) |
-| 0.76.0 | Pay from a saved bank (D-SAVED-BANK, payments 0008), HOA processing costs and the Cheapest badge (D-B076-COSTS, cost choices for the owner to confirm), Hostinger hostinger.io trust and connection-test evidence. Integrating after 0.75.0; credit card surcharge capped at the cost (owner, PC-1); reviews `regression/reviews/saved-bank.md`, `processing-costs.md`, `inbox-auth-hostinger.md` | `claude/integ-076` (from `b076-saved-bank`, `b076-processing-costs`, `b0751-inbox-auth`) |
+| 0.76.0 | Pay from a saved bank (D-SAVED-BANK, payments 0008), HOA processing costs and the Cheapest badge (D-B076-COSTS, owner-approved), Hostinger hostinger.io trust and connection-test evidence. Integrating after 0.75.0; credit card surcharge capped at the real cost (owner, PC-1); reviews `regression/reviews/saved-bank.md`, `processing-costs.md`, `inbox-auth-hostinger.md` | `claude/integ-076` (from `b076-saved-bank`, `b076-processing-costs`, `b0751-inbox-auth`) |
 | later | Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe | |
 
 ## Owner decisions not yet built
