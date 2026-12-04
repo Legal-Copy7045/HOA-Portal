@@ -270,31 +270,66 @@ def _email(lot, day: datetime.date, to: list[str], record: OpeningStatementSend)
     subject = f"[{short_name()}] Your opening statement"
     text = email_body(lot, day)
     send_id, account_id = record.pk, record.account_id
+    transaction.on_commit(lambda: _deliver(subject, text, data, to, send_id, account_id))
 
-    def go():
-        failed = 0
+
+def _deliver(subject, text, data, to, send_id: int, account_id: int) -> None:
+    failed = 0
+    try:
+        connection = get_connection(fail_silently=False)
+    except Exception:
+        connection, failed = None, len(to)
+    for address in to if connection is not None else []:
+        message = EmailMessage(
+            subject,
+            text,
+            None,
+            [address],
+            connection=connection,
+            headers={KIND_HEADER: STATEMENT},
+        )
+        message.attach("opening-statement.pdf", data, "application/pdf")
         try:
-            connection = get_connection(fail_silently=False)
+            message.send()
         except Exception:
-            connection, failed = None, len(to)
-        for address in to if connection is not None else []:
-            message = EmailMessage(
-                subject,
-                text,
-                None,
-                [address],
-                connection=connection,
-                headers={KIND_HEADER: STATEMENT},
-            )
-            message.attach("opening-statement.pdf", data, "application/pdf")
-            try:
-                message.send()
-            except Exception:
-                failed += 1
-        if failed:
-            _record_failure(send_id, account_id, failed)
+            failed += 1
+    if failed:
+        _record_failure(send_id, account_id, failed)
 
-    transaction.on_commit(go)
+
+def email_sends(send_ids: list[int], day: datetime.date, *, progress, skip: int = 0) -> int:
+    """The worker's second half of ``send(on_worker=True)``: each home's
+    statement made and emailed, one home at a time with progress; ``skip``
+    passes over the homes a run stopped part way already did. Returns how
+    many homes were done in all."""
+    from ledger import notice_email
+
+    emails = notice_email.recipients_by_lot()
+    with system_access("opening statements"):
+        records = list(
+            OpeningStatementSend.objects.filter(pk__in=send_ids)
+            .select_related("account__lot")
+            .order_by("pk")
+        )
+    total = len(records)
+    progress(skip, total, f"Making and emailing {total} statement(s)…")
+    for index, rec in enumerate(records):
+        if index < skip:
+            continue
+        progress(index, total, f"Statement {index + 1} of {total}")
+        to = emails.get(rec.account.lot_id, [])
+        if to:
+            lot = rec.account.lot
+            _deliver(
+                f"[{short_name()}] Your opening statement",
+                email_body(lot, day),
+                statement_pdf(lot, day),
+                to,
+                rec.pk,
+                rec.account_id,
+            )
+    progress(total, total)
+    return total
 
 
 def _record_failure(send_id: int, account_id: int, failed: int) -> None:
@@ -306,12 +341,50 @@ def _record_failure(send_id: int, account_id: int, failed: int) -> None:
     )
 
 
+RUN = "ledger.opening_statements"
+
+
+def queue_send(*, day: datetime.date, expect: str, actor, page: str = ""):
+    """Ask the worker to send the opening statements (owner 2026-12-04: a
+    statement made and emailed per home never runs inside the page). One run
+    at a time; the preview's fingerprint is the key, so a double press or a
+    reload finds the same run. ``(run, created)``."""
+    from core import background
+
+    require(actor, "statements.opening_send")
+    if day > timezone.localdate():
+        raise OpeningStatementError("Day 0 cannot be after today.")
+    running = background.active(RUN)
+    if running is not None:
+        return running, False
+    return background.start(
+        RUN,
+        actor=actor,
+        key=f"{day.isoformat()}:{expect or 'any'}",
+        params={"day": day.isoformat(), "expect": expect},
+        page=page,
+    )
+
+
+def send_run():
+    from core import background
+
+    return background.latest(RUN)
+
+
 def send(
-    *, day: datetime.date | None = None, expect: str = "", actor, request=None
+    *,
+    day: datetime.date | None = None,
+    expect: str = "",
+    actor,
+    request=None,
+    on_worker: bool = False,
 ) -> dict[str, int]:
     """Send every account's opening statement that has not been sent. With
     ``expect`` (the preview's fingerprint), refuses when the run changed
-    since the preview. Returns the counts."""
+    since the preview. Returns the counts. ``on_worker`` (the worker's run,
+    ``queue_send``) saves the records all or nothing and leaves the
+    statements and emails to ``email_sends`` (their ids are in "send_ids")."""
     from comms import services as comms
 
     require(actor, "statements.opening_send")
@@ -335,6 +408,7 @@ def send(
             if papers
             else None
         )
+        send_ids: list[int] = []
         for r in p.rows:
             rec = OpeningStatementSend.objects.create(
                 account=r["account"],
@@ -344,7 +418,10 @@ def send(
                 mailing=mailing if r["paper"] else None,
                 sent_by=actor,
             )
-            _email(r["lot"], day, r["to"], rec)
+            if on_worker:
+                send_ids.append(rec.pk)
+            else:
+                _email(r["lot"], day, r["to"], rec)
         counts = p.counts()
         record_event(
             "ledger.opening_statements_sent",
@@ -352,7 +429,7 @@ def send(
             request=request,
             metadata={**counts, "mailing_id": mailing.pk if mailing else None},
         )
-    return {**counts, "mailing_id": mailing.pk if mailing else None}
+    return {**counts, "mailing_id": mailing.pk if mailing else None, "send_ids": send_ids}
 
 
 def fingerprint(p: Plan) -> str:

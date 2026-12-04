@@ -33,3 +33,52 @@ def budget_notice(run, progress):
     if result["paper"]:
         words += f" {len(result['paper'])} owner(s) need a paper copy of this notice."
     return words
+
+
+@background.register(
+    "ledger.opening_statements",
+    label="Sending the opening statements",
+    permission="statements.opening_send",
+    waiting_for="the email service",
+)
+def opening_statements_send(run, progress):
+    """First the records, all or nothing (once); then each home's statement
+    made and emailed with progress, resuming where a restart stopped."""
+    import datetime
+
+    from django.urls import reverse
+
+    from core.models import BackgroundRun
+    from ledger import opening_statements as opening
+
+    day = datetime.date.fromisoformat(run.params["day"])
+    if "send_ids" not in run.params:
+        progress(step="Saving who gets a statement…")
+        try:
+            counts = opening.send(
+                day=day,
+                expect=run.params.get("expect", ""),
+                actor=run.requested_by,
+                on_worker=True,
+            )
+        except opening.OpeningStatementError as exc:
+            raise background.RunError(str(exc)) from exc
+        run.params = {
+            **run.params,
+            "send_ids": counts.pop("send_ids"),
+            "counts": {k: v for k, v in counts.items() if isinstance(v, int) or v is None},
+        }
+        BackgroundRun.objects.filter(pk=run.pk).update(params=run.params)
+    opening.email_sends(run.params["send_ids"], day, progress=progress, skip=run.done)
+    counts = run.params.get("counts", {})
+    words = (
+        f"Opening statements sent for {counts.get('accounts', 0)} account(s): "
+        f"{counts.get('emails', 0)} email(s) and {counts.get('letters', 0)} paper letter(s)"
+        + (" (print them on Paper mail)." if counts.get("letters") else ".")
+    )
+    url = (
+        reverse("paper_mail_detail", args=[counts["mailing_id"]])
+        if counts.get("mailing_id")
+        else ""
+    )
+    return words, url

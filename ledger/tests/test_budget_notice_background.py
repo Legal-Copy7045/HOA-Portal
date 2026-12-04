@@ -22,9 +22,9 @@ from operations.tests.test_compliance import _consenting_owner, board, budget  #
 pytestmark = pytest.mark.django_db
 
 
-def _post(client, budget, token="tok-1"):  # noqa: F811
+def _post(client, budget, press="tok-1"):  # noqa: F811
     return client.post(
-        reverse("budget_detail", args=[budget.pk]), {"notice": "proposed", "run_token": token}
+        reverse("budget_detail", args=[budget.pk]), {"notice": "proposed", "run_token": press}
     )
 
 
@@ -63,7 +63,7 @@ def test_a_double_press_is_one_run_and_one_email_each(client, board, budget):  #
     with mock.patch("core.background._defer"):
         _post(client, budget)
         _post(client, budget)  # the same token: a reload
-        _post(client, budget, token="tok-2")  # a new press while the first runs
+        _post(client, budget, press="tok-2")  # a new press while the first runs
     assert BackgroundRun.objects.filter(kind=ledger.BUDGET_NOTICE_RUN).count() == 1
     run = BackgroundRun.objects.get()
     assert background.execute(run.pk) == "done"
@@ -109,7 +109,7 @@ def test_only_the_board_sends_or_watches_it(client, board, budget, role):  # noq
         run, _ = ledger.queue_budget_notice(budget, stage="proposed", actor=board, token="t")
     user = make_member(roles=[role]) if role else make_member(lots=[LotFactory()])
     client.force_login(user)
-    assert _post(client, budget, token="x").status_code in (403, 404)
+    assert _post(client, budget, press="x").status_code in (403, 404)
     assert BackgroundRun.objects.count() == 1
     assert client.get(reverse("background_status", args=[run.pk])).status_code == 404
 
