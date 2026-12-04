@@ -304,6 +304,7 @@ MEMBER_READS = {
                 "reservation.request",
                 "survey.respond",
                 "event.rsvp",
+                "event.bring",
                 "reserves.view_summary",
                 "payments.pay",
                 "help.checklist",  # Getting started (D73): residents
@@ -336,6 +337,7 @@ MEMBER_READS = {
                 "reports.view",
                 "committee.view",
                 "committee.view_all",
+                "committee.spending_view",
                 "roster.view",
                 "budget.view_owner",
                 "reserves.view",

@@ -13,8 +13,6 @@ one's own or one's committee's, an event the committee does not run.
 
 from __future__ import annotations
 
-import datetime
-
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -441,5 +439,4 @@ def committee_page_extra(request, committee) -> dict:
         "can_view_spending": cs.can_view_spending(user, committee),
         "spending_note": SPENDING_NOTE,
         "sender_max": SENDER_NAME_MAX,
-        "today": datetime.date.today(),
     }
