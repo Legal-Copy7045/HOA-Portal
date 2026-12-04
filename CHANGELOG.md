@@ -26,6 +26,7 @@ Committee events with a sign-up sheet, type chips on the calendar, and a clearer
 
 ### Changed
 - ARC request pages: acknowledging the approval and uploading or checking a permit sit at the top with the next step when they are yours to do; otherwise they are with the details beside the conversation.
+- Checks: the page crawl that runs before each release may take up to 30 minutes (it had grown past 15).
 ## 0.74.0 — 2026-12-04
 
 A faster Inbox: one-click filing, board filing rules, saved replies, who is handling what, conversations, snooze and reminders, age colors and a daily Inbox email.

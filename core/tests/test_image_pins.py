@@ -156,7 +156,8 @@ def test_ci_keeps_the_known_gates_and_ci_result_needs_them_all():
     assert trivy["with"]["ignore-unfixed"] is True and trivy["with"]["exit-code"] == "1"
     assert any("GITHUB_STEP_SUMMARY" in s.get("run", "") for s in scan)
     pages = jobs["pages"]
-    assert pages["timeout-minutes"] <= 15
+    # 0.75.0: the crawl outgrew 15 minutes on a runner; a hang still stops at 30.
+    assert pages["timeout-minutes"] <= 30
     assert any("run.py --stage page" in s.get("run", "") for s in pages["steps"])
     docker = " ".join(s.get("run", "") for s in jobs["docker"]["steps"])
     assert "docker-compose.tunnel.yml config" in docker
