@@ -2171,3 +2171,11 @@ details.rm-area:not([open]) { padding-top: .3rem; padding-bottom: .3rem; margin-
 .owed-line { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin: 0 0 .75rem; padding: .5rem .8rem; border-left: 4px solid var(--warning, #b26a00); background: var(--surface-2, #fff7e6); border-radius: var(--radius-sm); font-weight: 600; }
 .owed-line .btn { min-height: 44px; }
 .auditor-start .auditor-links { margin: .75rem 0; }
+
+/* Owner 2026-12-04 (phone overflow): long status labels wrap inside the
+   screen instead of running off it, and long words (web addresses in
+   emails, messages and subjects) break rather than widen the page. */
+.status, .badge { max-width: 100%; }
+.status { white-space: normal; text-align: left; }
+.status::before { flex: none; }
+.prose, .page-head h1, .list .grow, .meta > * { overflow-wrap: anywhere; min-width: 0; }
