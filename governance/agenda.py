@@ -1350,6 +1350,7 @@ def tally(decision) -> dict:
         "objections": count["object"],
         "abstentions": count["abstain"],
         "absent": count["absent"],
+        "not_voting": count["novote"],
         "excluded": len(decision.excluded),
         "eligible": len(decision.eligible),
         "setup_note": setup_note(decision),
@@ -1457,6 +1458,11 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
     if item.state not in (AgendaState.SENT, AgendaState.VOTING, AgendaState.PROPOSED):
         raise AgendaError("This item has already been decided.")
     _refuse_own(actor, item, "record_votes", request)
+    from governance import live_meeting
+
+    live_open = live_meeting.open_decision(meeting)
+    if live_open is not None and live_open.item_id == item.pk:
+        raise AgendaError("A vote on this item is open at the live meeting: the chair closes it.")
     text = (motion_text or draft_motion(item)).strip()[:5000]
     eligible, excluded = voters(item)
     choices = {}
@@ -1536,6 +1542,7 @@ def _result(decision, outcome, how, actor, resolution=None, executive_number="")
         abstentions=t["abstentions"],
         absent=t["absent"],
         excluded=t["excluded"],
+        not_voting=t["not_voting"],
         resolution=resolution,
         executive_number=executive_number,
         how=how,
@@ -1898,8 +1905,21 @@ def _vote_rows(decision) -> list[dict]:
     with system_access("agenda: names of voters"):
         for p in Person.objects.filter(pk__in=list(decision.eligible) + list(decision.excluded)):
             names[p.pk] = p.display_name
+    from governance.models import LiveBallot
+
+    # Guided meeting (D-LIVE): votes the chair recorded for a member present
+    # by phone are marked so in the minutes.
+    by_phone = set(
+        LiveBallot.objects.filter(decision=decision, how="recorded").values_list(
+            "person_id", flat=True
+        )
+    )
     rows = [
-        {"name": names.get(v.person_id, ""), "choice": v.get_choice_display()}
+        {
+            "name": names.get(v.person_id, ""),
+            "choice": v.get_choice_display()
+            + (" (by phone, recorded by the chair)" if v.person_id in by_phone else ""),
+        }
         for v in BoardVote.objects.filter(decision=decision).order_by("pk")
     ]
     rows += [
@@ -1925,6 +1945,7 @@ def _decision_summary(item, *, with_names: bool) -> dict | None:
         "abstentions": r.abstentions,
         "absent": r.absent,
         "excluded": r.excluded,
+        "not_voting": r.not_voting,
         "votes": _vote_rows(decision) if with_names else [],
         "resolution": None,
         "executive_number": r.executive_number,
@@ -1984,7 +2005,16 @@ def minutes_draft(meeting) -> dict:
             "topic": TOPIC_LABELS.get(item.private_topic, ""),
         }
         (private if item.private else consents).append(row)
-    return {"public": public, "private": private, "notes": notes, "without_meeting": consents}
+    from governance import live_meeting
+
+    return {
+        "public": public,
+        "private": private,
+        "notes": notes,
+        "without_meeting": consents,
+        # Guided meeting (D-LIVE): who was present and how.
+        "attendance": live_meeting.attendance(meeting),
+    }
 
 
 def publication_content(meeting) -> dict:

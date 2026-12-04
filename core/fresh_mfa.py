@@ -335,6 +335,9 @@ REGISTRY: dict[str, str] = {
     "community.config_transfer:import_file": "Import a configuration into a new, empty portal",
     "community.config_views:_export_page": "Export the community's configuration (its page)",
     "community.config_views:_import_page": "Import a configuration (its page)",
+    # D-LIVE (owner 2026-12-04): I'm here at a live board meeting; covers that
+    # member's votes in that meeting on that browser session only (6 h at most).
+    "governance.live_meeting:check_in": "Check in at a live board meeting (I'm here)",
     "community.views:sysadmin_nominate": "Nominate a sysadmin",
     "community.views:nomination_decide": "Approve a sysadmin nomination",
     "community.views:seat_nomination_decide": "Approve a proposed board seat",

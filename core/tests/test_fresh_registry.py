@@ -114,6 +114,8 @@ FRESH_ACTIONS = {
     # D-CONFIG (owner 2026-12-03): exporting and importing the configuration.
     "config.export",
     "config.import",
+    # D-LIVE (owner 2026-12-04): I'm here at a live board meeting.
+    "meeting.check_in",
 }
 
 

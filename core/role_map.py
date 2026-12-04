@@ -162,6 +162,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "agenda.prepare": "Add agenda items, draft motions and order a meeting's agenda",
             "agenda.send": "Send an agenda item for board approval",
             "agenda.decide": "Vote on or sign a board decision, or record a meeting's votes",
+            "meeting.check_in": "Check in at a live board meeting (I'm here) to vote on your "
+            "own device",
             "agenda.publish": "Publish agendas and minutes, and accept owners' topics",
             "vote.turnout": "See live turnout and who has voted (never the choices)",
             "survey.view": "See surveys",
@@ -633,6 +635,9 @@ FRESH_MFA_ACTIONS = {
     "login.lift": "lifting a suspension",
     "login.remove_propose": "proposing to remove a login",
     "login.remove_approve": "approving the removal of a login",
+    "meeting.check_in": "checking in at a live board meeting (I'm here); that one check covers "
+    "the member's votes in that meeting on that browser session until the meeting ends or 6 "
+    "hours pass (D-LIVE), nothing else",
 }
 # Self-service steps that ask too (D164, no policy action of their own).
 FRESH_MFA_SELF = (

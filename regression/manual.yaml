@@ -1128,3 +1128,19 @@
   check: "On a phone (390 px) and a laptop, each role's menu is short and plain: an owner sees Home change requests and Violation notices under My home; the board sees Invitations, People and Records requests under Association with no '... overview' rows; the manager's and auditor's Community group is folded; Invitations reads top to bottom (Add a person, invite many, invite one, who has signed up) without sideways scrolling; Help ends with a large Ask the board button and is a short page."
   steps: "Demo portal: sign in as an owner, board member, manager, auditor and sysadmin; open the menu on each device; open Invitations, Help and Getting started."
   last: "not done yet"
+- key: guided meeting on several devices
+  check: "Three demo board members on three devices (two phones, one laptop) and the demo manager: the chair starts the meeting; each member presses I'm here and confirms with a passkey or app; Who's here and the quorum update on every screen within a few seconds; the chair takes up an item, amends the motion, opens the vote; each member votes and changes their vote, every screen shows the names and choices; the chair closes it and the result shows everywhere; the manager's screen follows with no buttons; End the meeting marks it held and the draft minutes list who was present (0.71.0, D-LIVE)."
+  steps: "Local demo or POC with fictional data; a board meeting starting now with two agenda items needing a decision; three board member logins on separate devices and the manager on a fourth."
+  last: "not done yet"
+- key: guided meeting check-in with a passkey on a phone
+  check: "On a phone, I'm here asks for the passkey once; votes then go through without asking again; signing out and in, or opening the meeting on another device, asks for I'm here again; after the chair ends the meeting the vote buttons are gone (0.71.0, D-LIVE)."
+  steps: "Demo board member with a passkey on a phone; a running guided meeting with a vote open."
+  last: "not done yet"
+- key: guided meeting phone vote confirm and dispute
+  check: "The chair marks a member present by phone and records their For; at that member's next sign-in My items shows Confirm the votes the chair recorded for you; Confirm clears it; on another such vote That's not what I said with a note puts A vote recorded by phone is disputed in the other board members' My items (and an email), the meeting's minutes cannot be approved until one of them records how it was settled (0.71.0, D-LIVE)."
+  steps: "Local demo with fictional data; two board member logins; a running guided meeting with a vote open; then the member's own sign-in."
+  last: "not done yet"
+- key: guided meeting screen-share window in Teams or Zoom
+  check: "The board's Screen-share window opens without menus, fills a 16:9 share legibly (title, agenda with the current item highlighted, motion, live tally by name, quorum, result), follows the chair within a few seconds, reads in light and dark mode, and during the executive session shows only Executive session: confidential matters; an owner watching the meeting page sees Now discussing and results only (0.71.0, D-LIVE)."
+  steps: "Local demo or POC; a running guided meeting with a public and a private item; share the window in a Teams or Zoom test call; a demo owner on the meeting page."
+  last: "not done yet"
