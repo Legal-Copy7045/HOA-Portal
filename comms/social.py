@@ -287,6 +287,7 @@ class BringRow:
     added_by: str  # "" when the person wrote it themselves
     mine: bool
     can_change: bool
+    changed_by: str = ""  # a committee member changed it after it was written
 
 
 def _visible_event(event: Event, actor) -> Event:
@@ -440,8 +441,11 @@ def change_bring_item(line: BringItem, *, item: str, note: str = "", actor, requ
         if not changed:
             return line
         line.item, line.note, line.updated_at = item, note, timezone.now()
+        # A committee member's change is shown as theirs; the person's own
+        # change makes the line theirs again.
+        line.changed_by = actor if by_committee else None
         with system_access("bring list: change line"):
-            line.save(update_fields=["item", "note", "updated_at"])
+            line.save(update_fields=["item", "note", "updated_at", "changed_by"])
         record_event(
             "event.bring_changed",
             actor=actor,
@@ -486,7 +490,7 @@ def bring_list(event: Event, user) -> list[BringRow]:
     with system_access("bring list"):
         lines = list(
             BringItem.objects.filter(event=event, removed=False)
-            .select_related("person", "added_by")
+            .select_related("person", "added_by", "changed_by")
             .order_by("created_at", "id")
         )
         people_users = {}
@@ -502,6 +506,11 @@ def bring_list(event: Event, user) -> list[BringRow]:
                 added_by="" if wrote_own else display_name(line.added_by),
                 mine=line.person_id == own,
                 can_change=can_change_line(user, line, event),
+                changed_by=(
+                    display_name(line.changed_by)
+                    if line.changed_by_id and line.changed_by_id != people_users.get(line.person_id)
+                    else ""
+                ),
             )
         )
     return rows
@@ -600,15 +609,27 @@ def email_announcement(announcement: Announcement) -> int:
 
     link = settings.PORTAL_BASE_URL + reverse("announcement_detail", args=[announcement.pk])
     committee = announcement.from_committee
+    # Only with the association inbox does a reply reach the committee's
+    # conversation; without it a reply goes to the sending address (review
+    # CI-014), so the email does not promise it.
+    replies = (
+        f"Replies to this email go to the {committee.name} committee.\n\n" if _inbox_ready() else ""
+    )
     body = (
         f"The {committee.name} committee posted an announcement on the "
         f"{settings.SITE_NAME} portal:\n\n  {single_line(announcement.title)}\n\n"
         f"Read it here (sign-in required):\n{link}\n\n"
-        f"Replies to this email go to the {committee.name} committee.\n\n-- \n"
+        f"{replies}-- \n"
         f"{settings.SITE_NAME}"
     )
     subject = f"[{short_name()}] {single_line(announcement.title)}"[:200]
     return _send_from_committee(committee, committee_recipients(), subject, body)
+
+
+def _inbox_ready() -> bool:
+    from comms import inbox
+
+    return inbox.feature_on() and bool(inbox.configured_reply_address())
 
 
 def _send_from_committee(committee, recipients, subject: str, body: str) -> int:
@@ -622,7 +643,7 @@ def _send_from_committee(committee, recipients, subject: str, body: str) -> int:
     from governance.committee_settings import from_address
 
     sender = from_address(committee)
-    inbox_ready = inbox.feature_on() and bool(inbox.configured_reply_address())
+    inbox_ready = _inbox_ready()
     sent = 0
     for address, person in recipients:
         if person is None:
@@ -839,9 +860,15 @@ def conversations_of(committee, user) -> list:
 
 
 def bookable_committees(user) -> list:
-    """Committees this person may book common areas for: the active
-    committees they are a member of."""
-    from governance.models import Committee
+    """Committees this person may book common areas for: the active social
+    committees they are a member of (a committee booking skips the home's
+    monthly limit, so only a committee that runs events has one; review
+    CI-014)."""
+    from governance.models import Committee, CommitteeKind
 
     ids = policy.roles_for(user).committee_ids if user is not SYSTEM else frozenset()
-    return list(Committee.objects.filter(pk__in=ids, active=True).order_by("name"))
+    return list(
+        Committee.objects.filter(pk__in=ids, active=True, kind=CommitteeKind.SOCIAL).order_by(
+            "name"
+        )
+    )

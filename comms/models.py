@@ -479,6 +479,13 @@ class BringItem(ScopedModel):
     added_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
+    # Who last changed the line, when a member of the committee changed it
+    # rather than the person named (shown as "changed by", never as the
+    # person's own words; review CI-014). Null: unchanged, or changed by the
+    # person.
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(default=timezone.now)
     removed = models.BooleanField(default=False)

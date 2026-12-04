@@ -786,3 +786,95 @@ def test_phone_layout_for_event_and_bring_list_pages():
     block = css.split("0.72.0 (owner 2026-12-04)", 1)[1]
     assert ".bring-list" in block and ".social-actions" in block
     assert "@media (max-width: 640px)" in block and "min-height: 44px" in block
+
+
+# --- Security review of 0.72.0 (CI-014) ------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Oak Creek \u2c82oard",  # Coptic capital vida for B
+        "\u0299\u1d0f\u1d00\u0280\u1d05 Club",  # Latin small capitals
+        "Social \u13f4oard",  # Cherokee letter that reads as B
+        "\u0181oard Club",  # B with hook
+        "Social \u1d0dANAGER",  # small capital M
+    ],
+)
+def test_look_alike_letters_outside_the_folding_table_are_refused(name):
+    """Review: letters from other scripts that read as Latin ones got past
+    the forbidden-word check; only Latin letters (accents allowed) pass."""
+    with pytest.raises(GovernanceError):
+        cs.check_sender_name(name)
+
+
+def test_accented_latin_sender_names_still_pass():
+    assert cs.check_sender_name("Café Club Socials") == "Café Club Socials"
+
+
+def test_a_committee_change_to_someones_own_line_is_not_shown_as_theirs(client, w):
+    """Review: a committee member changing a line the person wrote showed
+    the committee's words as the person's own."""
+    line = social.add_bring_item(w["event"], item="Cider", actor=w["bob"])
+    (row,) = social.bring_list(w["event"], w["carl"])
+    assert row.added_by == "" and row.changed_by == ""
+    social.change_bring_item(line, item="Nothing", actor=w["ben"])
+    (row,) = social.bring_list(w["event"], w["carl"])
+    assert row.line.item == "Nothing" and row.changed_by == "Ben Fictional"
+    client.force_login(w["carl"])
+    page = html.unescape(client.get(reverse("event_detail", args=[w["event"].pk])).content.decode())
+    assert "Changed by Ben Fictional" in page
+    # The person's own later change makes it theirs again.
+    social.change_bring_item(line, item="Cider", actor=w["bob"])
+    (row,) = social.bring_list(w["event"], w["carl"])
+    assert row.changed_by == ""
+    event = AuditEvent.objects.filter(action="event.bring_changed").first()
+    assert "Ben" not in str(event.metadata) and "Nothing" not in str(event.metadata)
+
+
+def test_only_a_social_committee_books_outside_the_homes_limit(w):
+    """Review: a member of any committee (not only a social one) could mark
+    a booking as the committee's and skip the home's monthly limit."""
+    from community import reservations
+
+    area = _area()
+    lot_id = next(iter(policy.roles_for(w["carl"]).owned_lot_ids))
+    start = _later(5)
+    assert w["general"] not in social.bookable_committees(w["carl"])
+    with pytest.raises(reservations.ReservationError):
+        reservations.request_reservation(
+            area=area,
+            lot_id=lot_id,
+            starts_at=start,
+            ends_at=start + datetime.timedelta(hours=1),
+            committee=w["general"],
+            actor=w["carl"],
+        )
+    assert w["social"] in social.bookable_committees(w["ben"])
+
+
+def test_the_conversation_page_says_who_else_reads_it(client, w):
+    """Review: the person was told only they and the committee's members
+    see the conversation; the board, manager and auditor read it too."""
+    client.force_login(w["carl"])
+    response = client.post(reverse("committee_conversation_start", args=[w["social"].pk]))
+    page = html.unescape(client.get(response.url).content.decode())
+    assert "Only you and the committee's members see" not in page
+    assert "the board, the manager and the auditor" in page
+
+
+def test_the_email_promises_replies_to_the_committee_only_when_they_get_there(w):
+    """Review: without the association inbox, a reply goes to the sending
+    address, not to the committee; the email must not say otherwise."""
+    a = social.publish_announcement(w["event"], title="Picnic", body="Come.", actor=w["ben"])
+    mail.outbox = []
+    social.email_announcement(a)
+    assert mail.outbox
+    assert all("Replies to this email go to" not in m.body for m in mail.outbox)
+
+
+def test_with_the_inbox_the_email_says_replies_go_to_the_committee(w, inbox_setup):
+    a = social.publish_announcement(w["event"], title="Picnic", body="Come.", actor=w["ben"])
+    mail.outbox = []
+    social.email_announcement(a)
+    assert any("Replies to this email go to the Social committee" in m.body for m in mail.outbox)

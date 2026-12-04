@@ -71,6 +71,13 @@ def skeleton(text: str) -> str:
     return re.sub(r"[^a-z]", "", text)
 
 
+def _latin_only(name: str) -> bool:
+    """Every character is plain ASCII once accents are taken off (and
+    compatibility forms, such as full-width letters, folded)."""
+    text = unicodedata.normalize("NFKD", name)
+    return "".join(c for c in text if not unicodedata.combining(c)).isascii()
+
+
 def _contains_forbidden(name: str) -> str:
     base = skeleton(name)
     # "rn" reads as "m" ("Rnanager"), "vv" as "w".
@@ -123,6 +130,14 @@ def check_sender_name(name: str) -> str:
         raise GovernanceError(
             f'A committee\'s sender name may not contain "{word.capitalize()}": '
             "owners must never mistake committee email for the board's or the manager's."
+        )
+    if not _latin_only(name):
+        # Letters of other scripts (Coptic, Cherokee, small capitals, ...)
+        # can read as Latin ones the folding table does not know, so they
+        # could spell "Board" or "Manager" unseen (review CI-014).
+        raise GovernanceError(
+            "Use Latin letters (accents are fine), numbers, spaces and & ' . , - ( ) only "
+            "in the sender name."
         )
     mine = skeleton(name)
     for other in association_sender_names():

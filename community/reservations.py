@@ -242,9 +242,10 @@ def request_reservation(
     if committee is not None and (
         actor is SYSTEM
         or not committee.active
+        or not committee.is_social
         or committee.pk not in policy.roles_for(actor).committee_ids
     ):
-        raise ReservationError("You can book only for a committee you are a member of.")
+        raise ReservationError("You can book only for a social committee you are a member of.")
     purpose = " ".join((purpose or "").split())[:200]
     with transaction.atomic():
         rules = (

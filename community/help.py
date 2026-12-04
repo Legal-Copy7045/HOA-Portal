@@ -766,8 +766,9 @@ def _events(request=None) -> list[Section]:
                 'Emails from the committee show its own name, for example "Oak Creek Social '
                 "Committee\", from the association's usual address. Replies go to the committee, "
                 "not the board. You can also use Message the committee on an event's page.",
-                "Only you and the committee's members see that conversation. Questions for the "
-                "board go through a request.",
+                "You, the committee's members, and the board, the manager and the auditor (who "
+                "oversee the committees) see that conversation. Questions for the board go "
+                "through a request.",
             ],
         ),
         Section(
