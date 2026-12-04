@@ -31,6 +31,7 @@ from core.append_only import AppendOnlyError
 from core.my_items import items_for
 from core.policy import SYSTEM
 from core.scoping import system_access
+from core.tests.pdftext import pdf_text
 from ledger import collection_costs, services
 from ledger.models import CollectionLetter, EntryKind, LedgerEntry, LetterKind
 from ledger.models_collect import CollectionMailingCost
@@ -242,17 +243,17 @@ def test_live_send_enters_the_invoice_and_charges_the_owner_with_the_rule(w, set
     assert invoice.vendor.name == "PostGrid" and invoice.category == w["postage"]
     assert invoice.amount_cents == result.estimated_cents > 0
     assert invoice.state == "draft"  # goes through the normal approval
-    # 1 page letter + the service's address page: $1.06 + $0.10.
-    assert result.estimated_cents == 116
+    # The letter, its statement page and the service's address page: $1.06 + 2 x $0.10.
+    assert result.estimated_cents == 116 + 10
     cost = CollectionMailingCost.objects.unscoped("t").get(letter=letter)
-    assert cost.amount_cents == 116 and cost.how == "service" and cost.citation == CITE
+    assert cost.amount_cents == 126 and cost.how == "service" and cost.citation == CITE
     # A collection cost (owner 2026-11-30), not an "other charge".
     assert cost.entry.kind == EntryKind.LEGAL_COST and CITE in cost.entry.description
     assert "Collection cost: mailing of first delinquency notice" in cost.entry.description
-    assert services.balance(w["lot_a"].pk) == before + 116
+    assert services.balance(w["lot_a"].pk) == before + 126
     assert MailingEvent.objects.unscoped("t").get(mailing=mailing).kind == "mailed"
     ev = AuditEvent.objects.get(action="collections.mailing_cost_charged")
-    assert ev.metadata["amount_cents"] == 116 and "owner" not in json.dumps(ev.metadata)
+    assert ev.metadata["amount_cents"] == 126 and "owner" not in json.dumps(ev.metadata)
 
 
 def test_without_the_rule_nothing_is_charged_and_the_reason_is_given(w, settings):
@@ -275,7 +276,7 @@ def test_a_final_notice_goes_certified_and_regular(w, settings):
     pieces = ProviderPiece.objects.unscoped("t").filter(provider_mailing=result.provider_mailing)
     assert sorted(p.mailing_class for p in pieces) == ["certified_return_receipt", "first_class"]
     # $1.16 regular + $1.16 + $9.85 certified with receipt.
-    assert result.estimated_cents == 116 + 116 + 985
+    assert result.estimated_cents == 2 * (116 + 10) + 985  # 2 pages: letter, statement
 
 
 def test_a_mailing_is_sent_once_and_cannot_also_be_marked_by_hand(w):
@@ -488,3 +489,22 @@ def test_the_test_box_refuses_live_mail(w, settings):
     assert environment.LIVE_MAIL_REFUSED in problems
     settings.POSTGRID_API_KEY = TEST_KEY
     assert postgrid.config().configured
+
+
+# --- Enclosures (owner 2026-12-04, "Enclosures by letter") ------------------------------
+
+
+def test_a_delinquency_notice_copy_carries_its_statement_on_every_path(w):
+    """The notice says "please review the attached statement of your
+    account": its paper copy printed from Paper mail and the piece the
+    service prints both carry the statement after the letter. Before, both
+    were the letter alone."""
+    _case, _letter, mailing = _case_copy(w)
+    letter = papermail.letters(mailing)[0]
+    for data in (
+        papermail.one_letter_pdf(mailing, letter)[0],
+        papermail.letters_pdf(mailing, duplex=False)[0],
+    ):
+        text = pdf_text(data)
+        assert "attached statement" in text  # the letter
+        assert "Account activity" in text and "What this amount is made of" in text

@@ -2970,6 +2970,18 @@ def paper_statement_paragraphs(
     return letters.statement_paragraphs(lot, recipient=(names, address), mailed=True)
 
 
+def notice_statement_paragraphs(lot: Lot, *, names: str, address: str) -> tuple[list, int]:
+    """The account statement a delinquency notice encloses (its "attached
+    statement of your account", ``letters.notice_pdf`` page 2), addressed to
+    the owners on one Paper mail letter: printed after each letter of a
+    Letters and certificates mailing, on paper and through a print-and-mail
+    service alike (owner 2026-12-04). Mailed as the official notice: no
+    prefer-email box."""
+    from ledger import letters
+
+    return letters.statement_paragraphs(lot, recipient=(names, address))
+
+
 @internal("ledger service")
 def homes_due_or_active(lot_ids, since: datetime.date) -> set[int]:
     """Of ``lot_ids``, the homes whose current account has an amount due

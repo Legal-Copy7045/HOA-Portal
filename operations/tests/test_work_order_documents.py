@@ -123,7 +123,9 @@ def test_approved_estimate_makes_the_authorized_work_order(w):
     assert "Approved by the board on" in text
     assert "Please contact us before doing any work that would cost more than $1,250.00" in text
     assert "may not be paid" in text
-    assert "Your quote: fence-quote.pdf (attached to the email)" in text
+    # The download carries no file: it says the quote goes with the email.
+    assert "Your quote: fence-quote.pdf (sent with the emailed copy)" in text
+    assert "attached to the email" not in text
     assert f"Put WO-{w['wo'].pk} on your invoice" in text and "One invoice per work order" in text
     assert "When the work is done" in text and "photos" in text
     # Approver names are never printed.
@@ -255,6 +257,8 @@ def test_authorized_send_attaches_the_approved_quote(w):
     names = [a[0] for a in message.attachments]
     assert names == [f"work-order-WO-{w['wo'].pk}.pdf", "fence-quote.pdf"]
     assert message.attachments[1][1] == SAMPLE_PDF
+    sent_pdf = pdf_text(message.attachments[0][1])
+    assert "Your quote: fence-quote.pdf (attached to the email)" in sent_pdf
     meta = max(_audit("work_order.sent_to_vendor"), key=lambda e: e.pk).metadata
     assert meta["mode"] == "authorized" and meta["estimate_id"] == estimate.pk
     assert meta["quote_attached"] is True and meta["files_attached"] == 1
@@ -318,3 +322,17 @@ def test_both_documents_fit_on_two_pages(w):
     assert len(PdfReader(io.BytesIO(wos.work_order_pdf(w["wo"]))).pages) <= 2
     _estimate(w)
     assert len(PdfReader(io.BytesIO(wos.work_order_pdf(w["wo"]))).pages) <= 2
+
+
+def test_a_file_that_could_not_be_read_is_not_called_attached(w, monkeypatch):
+    """Owner 2026-12-04 ("Enclosures by letter"): the emailed PDF said every
+    file was "attached to the email", even one the send could not read and
+    left off. Now only the files the email carries are called attached."""
+    _estimate(w)
+    monkeypatch.setattr(wos, "_read", lambda attachment: None)
+    wos.send_to_vendor(w["wo"], actor=w["manager"])
+    message = mail.outbox[-1]
+    assert len(message.attachments) == 1  # the work order alone
+    text = pdf_text(message.attachments[0][1])
+    assert "attached to the email" not in text
+    assert "fence-quote.pdf (ask us for a copy)" in text

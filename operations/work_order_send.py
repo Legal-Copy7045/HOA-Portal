@@ -350,10 +350,18 @@ def _email_files(plan: Plan) -> tuple[list, list]:
 
 
 def work_order_pdf(
-    wo: WorkOrder, *, include_owner_contact: bool = False, plan: Plan | None = None
+    wo: WorkOrder,
+    *,
+    include_owner_contact: bool = False,
+    plan: Plan | None = None,
+    attached: list | None = None,
 ) -> bytes:
     """The work order as the vendor gets it (0.60): a request for quote while
-    no estimate is approved, the authorized work order once one is (D150)."""
+    no estimate is approved, the authorized work order once one is (D150).
+    ``attached``: the files the email really carries (owner 2026-12-04,
+    "Enclosures by letter"): only those are "attached to the email", a file
+    that could not be read is "ask us for a copy"; None (the download) says
+    which files go with the emailed copy, since this PDF carries none."""
     profile = _profile()
     reqs = _requests(wo)
     plan = plan or send_plan(wo)
@@ -438,13 +446,16 @@ def work_order_pdf(
             )
         paras.append(("para", "**Do not start work until you receive an authorized work order.**"))
     sent, named = _email_files(plan)
+    if attached is not None:
+        ids = {a.pk for a in attached}
+        named = [a for a in sent if a.pk not in ids] + named
+        sent = [a for a in sent if a.pk in ids]
+    where = "attached to the email" if attached is not None else "sent with the emailed copy"
     if sent or named:
         paras.append(("subheading", "Files"))
         for attachment in sent:
             label = "Your quote: " if attachment is plan.quote else ""
-            paras.append(
-                ("normal", f"{label}{pdf.plain(_file_name(attachment))} (attached to the email)")
-            )
+            paras.append(("normal", f"{label}{pdf.plain(_file_name(attachment))} ({where})"))
         for attachment in named:
             paras.append(("normal", f"{pdf.plain(_file_name(attachment))} (ask us for a copy)"))
     if vendor is not None:
@@ -628,7 +639,6 @@ def send_to_vendor(
         raise SendError("This work order is closed; nothing was sent.")
     profile = _profile()
     plan = send_plan(wo)
-    data = work_order_pdf(wo, include_owner_contact=include_owner_contact, plan=plan)
     from documents.validation import download_filename
 
     files = []
@@ -636,6 +646,12 @@ def send_to_vendor(
         content = _read(attachment)
         if content is not None:
             files.append((attachment, content))
+    data = work_order_pdf(
+        wo,
+        include_owner_contact=include_owner_contact,
+        plan=plan,
+        attached=[a for a, _c in files],
+    )
     message_id = make_msgid(idstring=f"wo{wo.pk}", domain=DNS_NAME)
     message = EmailMessage(
         subject(wo, plan),

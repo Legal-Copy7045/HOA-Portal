@@ -493,7 +493,7 @@ def send_if_service_ready(mailing_id: int, *, actor, request=None) -> tuple[str,
     with system_access("send a prepared mailing through the service"):
         mailing = Mailing.objects.get(pk=mailing_id)
     chosen = print_mail.feature_on() and print_mail.provider() != print_mail.SELF
-    ready, why = print_mail.service_ready(enclosure=papermail.has_enclosure(mailing))
+    ready, why = print_mail.service_ready(enclosure=papermail.carries_enclosure(mailing))
     info = {"provider": "", "name": print_mail.provider_name() if chosen else ""}
     info["problem"] = why if chosen else ""
     if not ready:

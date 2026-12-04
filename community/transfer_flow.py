@@ -983,7 +983,14 @@ def notice_paragraphs(
         through = "the transfer date" if as_of >= on else _long(as_of)
         paras.append(
             f"Your settlement statement, your account through {through}, is "
-            + ("attached." if has_login is not None else "enclosed.")
+            + (
+                "attached."
+                if has_login is not None
+                # The copies to the board and the closing agent quote both
+                # notices: an email copy has nothing "enclosed" (owner
+                # 2026-12-04, "Enclosures by letter").
+                else "attached to the email and enclosed with the letter."
+            )
         )
     login = (
         "After that date you can still sign in with your login: the portal then shows My "
@@ -1242,7 +1249,8 @@ def _board_copy(lot, paras: list[str], rows: list[dict]) -> bool:
         post += f", {told['service']} by mail through the print-and-mail service"
     head = (
         f"Copy of the notice to the previous owners of {lot.street_address} "
-        f"({told['email']} by email, {post}). "
+        f"({told['email']} by email, {post}). Their settlement statement went with the "
+        "notice; it is not attached to this copy. "
         f"The home's page: {settings.PORTAL_BASE_URL}{reverse('lot_detail', args=[lot.pk])}"
     )
     body = "\n\n".join([head, "---", *paras, f"-- \n{settings.SITE_NAME}"])

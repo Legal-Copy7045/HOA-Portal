@@ -134,8 +134,8 @@ def test_mode(which: str | None = None) -> bool | None:
 # PDF (``papermail.one_letter_pdf``), enclosure included.
 TEXT_ONLY = frozenset({DOCUPOST})
 ENCLOSURE_REFUSED = (
-    "{name} prints letters from their text only and cannot print the enclosed statement: "
-    "print this mailing instead"
+    "{name} prints letters from their text only and cannot print the statement that goes "
+    "with each letter: print this mailing instead"
 )
 
 
@@ -1020,7 +1020,7 @@ def _send_docupost(
 
     if environment.mail_live_refused():
         raise PrintMailError(environment.DOCUPOST_REFUSED)
-    if papermail.has_enclosure(mailing):
+    if papermail.carries_enclosure(mailing):
         raise PrintMailError(ENCLOSURE_REFUSED.format(name=provider_name(DOCUPOST)) + ".")
     _refuse_own(mailing, actor, request)
     if papermail.closing_event(mailing) is not None:

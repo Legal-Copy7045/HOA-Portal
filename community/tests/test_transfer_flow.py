@@ -613,6 +613,11 @@ def test_the_board_gets_a_copy_as_board_mail(client, w, django_capture_on_commit
     assert all(m.subject.startswith("[Board] ") for m in copies)
     assert "1 by email" in copies[0].body
     assert AuditEvent.objects.get(action="transfer_flow.sellers_told").metadata["board_copy"]
+    # Owner 2026-12-04 ("Enclosures by letter"): the copy carries no file, so
+    # it never says the statement is enclosed; it says it went with the notice.
+    body = copies[0].body
+    assert "settlement statement" in body and not copies[0].attachments
+    assert "is enclosed." not in body and "not attached to this copy" in body
 
 
 @pytest.mark.parametrize("ticked", [True, False])
