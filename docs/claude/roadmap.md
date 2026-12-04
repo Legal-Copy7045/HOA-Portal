@@ -52,6 +52,7 @@ Start here when picking up the project in a new conversation: what is queued, th
 - Owner 2026-12-04: member on the call but can't use the portal (driving): chair marks them "present by phone" and records the votes they say aloud (how=recorded, recorded_by chair). At their next sign-in they see "Confirm the votes the chair recorded for you" -> Confirm, or "That's not what I said" with a note. Confirmation is recorded (append-only); a dispute does not change the result: it goes to the board as a My item and must be resolved before those minutes can be approved (correct the minutes / re-vote at next meeting). Not proxy voting: never for an absent member.
 
 ### Social committee (owner 2026-12-04, later release)
+- Owner 2026-12-04 (after the 0.72.0 review): a committee booking must name one of that committee's upcoming events (claude/b072-booking-event); sender names are refused only when they match the association's or board's name (names containing it are allowed); no rate limit on committee announcements; without the inbox, committee emails have no Reply-To. Accepted.
 - Operates independently: creates/changes/cancels its own events (Social category), limits, guests, RSVPs; publishes its own event announcements (no board sign-off).
 - "Bring list" per event: owners sign up to bring things (e.g. beer, chairs); committee members can add entries on someone's behalf from word of mouth ("Bob is bringing beer", entered by Ben, recorded as added by Ben).
 - Committee bookings for events not counted against members' homes; budget line view.
