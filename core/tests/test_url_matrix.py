@@ -333,6 +333,13 @@ PROTECTED = {
     "social_event_edit": ("GET", "social_event_b"),
     "social_event_cancel": ("POST", "social_event_b"),
     "social_event_announce": ("GET", "social_event_b"),
+    # Committee events, the sign-up sheet (0.73.0): B's committee-only event and
+    # its wanted item are invisible to owner A (404); A is no committee member.
+    "committee_event_new": ("GET", "committee_b"),
+    "committee_event_edit": ("GET", "committee_event_b"),
+    "event_want_add": ("POST", "event"),
+    "event_want_signup": ("POST", "want_b"),
+    "event_want_action": ("POST", "want_b"),
     "folder_create": ("POST", None),
     "document_move": ("POST", "board_document"),
     "request_detail": ("GET", "request_b"),
@@ -1696,6 +1703,22 @@ def _social_targets(board, owner_b, person_b) -> dict:
         actor=owner_b,
     )
     line_b = social.add_bring_item(event_b, item="Lot B lemonade", actor=owner_b)
+    from comms import services as comms_services
+
+    private_b = social.create_event(
+        social_b,
+        title="Lot B committee dinner",
+        starts_at=timezone.now() + timedelta(days=6),
+        committee_only=True,
+        actor=owner_b,
+    )
+    want_b = social.add_want(private_b, item="Lot B plates", needed=4, actor=owner_b)
+    committee_event_b = comms_services.create_event(
+        title="Lot B committee note",
+        starts_at=timezone.now() + timedelta(days=8),
+        committee=social_b,
+        actor=owner_b,
+    )
     proposal_b = committee_settings.propose_sender_name(
         social_b, name="Lot B Social Crew", actor=owner_b
     )
@@ -1703,6 +1726,8 @@ def _social_targets(board, owner_b, person_b) -> dict:
         "social_b": social_b.pk,
         "social_event_b": event_b.pk,
         "bring_line_b": line_b.pk,
+        "want_b": want_b.pk,
+        "committee_event_b": committee_event_b.pk,
         "conversation_b": social.conversation_for(social_b, person_b).pk,
         "sender_proposal_b": proposal_b.pk,
     }
@@ -1871,7 +1896,7 @@ def _url(name, key, targets):
         kwargs = {"pk": targets["packet_meeting"], "packet_id": targets["board_packet"]}
     elif name == "event_slot_action":
         kwargs["action"] = "join"
-    elif name == "event_bring_action":
+    elif name in ("event_bring_action", "event_want_action"):
         kwargs["action"] = "change"
     elif name == "committee_sender_decide":
         kwargs["decision"] = "accept"

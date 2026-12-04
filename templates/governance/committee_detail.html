@@ -12,11 +12,12 @@
       {% if committee.is_social %}
       {# Social committee (owner 2026-12-04, 0.72.0): its own community events, no board sign-off. #}
       <section class="card" id="social-events" data-testid="social-events"><div class="card-head"><h2>Community events</h2>
-        {% if social_runs %}<a class="btn small" href="{% url 'social_event_new' committee.pk %}" data-testid="social-event-new">{% icon "plus" %} New community event</a>{% endif %}</div>
-        {% if social_events %}<ul class="list">{% for e in social_events %}<li><div class="todo-icon">{% icon "calendar" %}</div><div class="grow"><a class="title" href="{% url 'event_detail' e.pk %}">{% if e.cancelled %}<s>{{ e.title }}</s>{% else %}{{ e.title }}{% endif %}</a><div class="small muted">{{ e.starts_at|date:"D M j, g:i A" }}{% if e.location %} · {{ e.location }}{% endif %}{% if e.cancelled %} · canceled{% endif %}</div></div>
-          {% if social_runs and not e.cancelled %}<a class="btn secondary small" href="{% url 'social_event_edit' e.pk %}">Change</a>{% endif %}</li>{% endfor %}</ul>
+        {% if social_runs %}<a class="btn small" href="{% url 'social_event_new' committee.pk %}" data-testid="social-event-new">{% icon "plus" %} Add an event</a>{% endif %}</div>
+        {% if social_events %}<ul class="list">{% for e in social_events %}<li><div class="todo-icon">{% icon "calendar" %}</div><div class="grow"><a class="title" href="{% url 'event_detail' e.pk %}">{% if e.cancelled %}<s>{{ e.title }}</s>{% else %}{{ e.title }}{% endif %}</a><div class="small muted">{{ e.starts_at|date:"D M j, g:i A" }}{% if e.location %} · {{ e.location }}{% endif %}{% if e.cancelled %} · canceled{% endif %}{% if e.audience == "committee" %} · committee only{% endif %}</div></div>
+          {% if e.hosted_by_id and not e.cancelled %}<a class="btn secondary small" href="{% url 'event_detail' e.pk %}#bring">Bring list</a>{% endif %}
+          {% if social_runs and not e.cancelled %}<a class="btn secondary small" href="{% url 'social_event_edit' e.pk %}" data-testid="event-change">Change</a>{% endif %}</li>{% endfor %}</ul>
         {% else %}<p class="muted small">No community events scheduled.</p>{% endif %}
-        {% if social_runs %}<p class="small muted">Your committee runs its own events: it adds them to everyone's calendar, takes RSVPs and keeps a bring list, and announces them, without waiting for the board.</p>{% endif %}
+        {% if social_runs %}<p class="small muted">Your committee runs its own events: it adds them to the calendar, takes RSVPs, keeps a sign-up sheet of items to bring, and announces them, without waiting for the board.</p>{% endif %}
         <div class="alert info" role="note" data-testid="committee-spending-note">{% icon "info" %}<span><strong>Spending goes to the board.</strong> {{ spending_note }}</span></div>
       </section>
       {% endif %}
@@ -76,14 +77,14 @@
           <div class="field"><label for="ct-due">Due date (optional)</label><input id="ct-due" type="date" name="due_date"></div>
           <div class="form-actions"><button type="submit" class="secondary">Add task</button></div></form></div></details>{% endif %}
       </section>
-      <section class="card"><h3>Events</h3>
-        {% if events %}<ul class="list">{% for e in events %}<li><div class="grow"><div class="title">{{ e.title }}</div><div class="small muted">{{ e.starts_at|date:"D M j, g:i A" }}{% if e.location %} · {{ e.location }}{% endif %}</div></div></li>{% endfor %}</ul>{% else %}<p class="muted small">Nothing scheduled.</p>{% endif %}
-        {% if can_work %}<details class="panel"><summary>Add an event</summary><div class="panel-body"><form method="post" action="{% url 'committee_action' committee.pk 'event' %}">{% csrf_token %}
-          <div class="field"><label for="ce-title">Meeting or event</label><input id="ce-title" type="text" name="title" maxlength="200" required></div>
-          <div class="field"><label for="ce-start">Starts</label><input id="ce-start" type="datetime-local" name="starts_at" required></div>
-          <div class="field"><label for="ce-where">Where (optional)</label><input id="ce-where" type="text" name="location" maxlength="200"></div>
-          <div class="form-actions"><button type="submit" class="secondary">Add event</button></div></form></div></details>{% endif %}
+      {% if not committee.is_social %}
+      <section class="card" id="committee-events" data-testid="committee-events"><h3>Events</h3>
+        {% if events %}<ul class="list">{% for e in events %}<li><div class="grow"><a class="title" href="{% url 'event_detail' e.pk %}">{{ e.title }}</a><div class="small muted">{{ e.starts_at|date:"D M j, g:i A" }}{% if e.location %} · {{ e.location }}{% endif %}</div></div>
+          {% if can_work %}<a class="btn secondary small" href="{% url 'committee_event_edit' e.pk %}" data-testid="event-change">Change</a>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="muted small">Nothing scheduled.</p>{% endif %}
+        {% if can_work %}<p><a class="btn secondary small" href="{% url 'committee_event_new' committee.pk %}" data-testid="committee-event-new">{% icon "plus" %} Add an event</a></p>
+        <div class="alert info" role="note" data-testid="social-kind-note">{% icon "info" %}<span>Want community events with RSVPs and a sign-up sheet of items to bring? Those are for social committees: ask the board to set this committee's kind to Social{% if can_manage %}. You can do it now under Settings, Change settings.{% else %}. They do it on this page, under Settings, Change settings.{% endif %}</span></div>{% endif %}
       </section>
+      {% endif %}
     </aside>
   </div>
 {% endblock %}

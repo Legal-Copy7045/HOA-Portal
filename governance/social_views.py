@@ -49,6 +49,12 @@ def _committee(request, pk) -> Committee:
     return committee
 
 
+def rsvp_errors():
+    from comms.rsvp import RsvpError
+
+    return RsvpError
+
+
 def _social(request, pk) -> Committee:
     """A social committee this person runs the events of; else 404."""
     committee = get_object_or_404(Committee, pk=pk)
@@ -244,12 +250,100 @@ class SocialEventForm(forms.Form):
         widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
     )
     location = forms.CharField(label="Place", max_length=social.LOCATION_MAX, required=False)
+    join_url = forms.URLField(
+        assume_scheme="https",
+        label="Join link (optional)",
+        max_length=500,
+        required=False,
+        help_text="For a video call. Only people who can open the event see it.",
+    )
     description = forms.CharField(
         label="Description",
         max_length=social.DESCRIPTION_MAX,
         required=False,
         widget=forms.Textarea(attrs={"rows": 4}),
     )
+    audience = forms.ChoiceField(
+        label="Who sees it",
+        choices=[
+            ("everyone", "Everyone in the community"),
+            ("committee", "The committee's members only"),
+        ],
+        initial="everyone",
+        required=False,
+    )
+    rsvp_enabled = forms.BooleanField(label="Take RSVPs for this event", required=False)
+    rsvp_cap = forms.IntegerField(
+        label="Headcount limit (guests included)",
+        min_value=1,
+        max_value=10_000,
+        required=False,
+        help_text="Leave empty for no limit.",
+    )
+    rsvp_max_guests = forms.IntegerField(
+        label="Guests each person may bring", min_value=0, max_value=10, initial=0, required=False
+    )
+    rsvp_deadline = forms.DateTimeField(
+        label="Answers close",
+        required=False,
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
+        help_text="Leave empty to close when the event starts.",
+    )
+    rsvp_remind = forms.BooleanField(
+        label="Email a reminder the day before to people going", required=False
+    )
+    wanted = forms.CharField(
+        label="Items to bring (optional)",
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 4}),
+        help_text='One per line, with how many: "Chairs x10", "Dessert x6", "Ice". '
+        "Neighbors sign up for them on the event's page. You can add more later.",
+    )
+
+
+class CommitteeEventForm(forms.Form):
+    """A committee's own event (shown to its members only): every detail."""
+
+    title = forms.CharField(label="Title", max_length=200)
+    starts_at = forms.DateTimeField(
+        label="Starts", widget=forms.DateTimeInput(attrs={"type": "datetime-local"})
+    )
+    ends_at = forms.DateTimeField(
+        label="Ends",
+        required=False,
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}),
+    )
+    location = forms.CharField(label="Place", max_length=200, required=False)
+    join_url = forms.URLField(
+        assume_scheme="https",
+        label="Join link (optional)",
+        max_length=500,
+        required=False,
+        help_text="For a video call. Only the committee's members see it.",
+    )
+    description = forms.CharField(
+        label="Description",
+        max_length=4000,
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 4}),
+    )
+
+
+def parse_wanted(text: str) -> list[tuple[str, int]]:
+    """ "Chairs x10" lines into (item, how many); no number means one."""
+    import re
+
+    out = []
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        m = re.match(r"^(.*?)[\s]*(?:[x\u00d7*]\s*(\d{1,3}))$", line, re.IGNORECASE)
+        if m and m.group(1):
+            out.append((m.group(1).strip(), int(m.group(2))))
+        else:
+            out.append((line, 1))
+    return out
 
 
 class AnnounceForm(forms.Form):
@@ -274,8 +368,41 @@ def _initial(event: Event) -> dict:
         "starts_at": timezone.localtime(event.starts_at).strftime(fmt),
         "ends_at": timezone.localtime(event.ends_at).strftime(fmt) if event.ends_at else None,
         "location": event.location,
+        "join_url": event.join_url,
         "description": event.description,
+        "audience": "committee" if event.audience == "committee" else "everyone",
+        "rsvp_enabled": event.rsvp_enabled,
+        "rsvp_cap": event.rsvp_cap,
+        "rsvp_max_guests": event.rsvp_max_guests,
+        "rsvp_deadline": timezone.localtime(event.rsvp_deadline).strftime(fmt)
+        if event.rsvp_deadline
+        else None,
+        "rsvp_remind": event.rsvp_remind,
     }
+
+
+def _save_rsvp(event: Event, data: dict, request) -> None:
+    from comms import rsvp
+
+    same = (
+        bool(data.get("rsvp_enabled")) == event.rsvp_enabled
+        and data.get("rsvp_cap") == event.rsvp_cap
+        and (data.get("rsvp_max_guests") or 0) == event.rsvp_max_guests
+        and _local(data.get("rsvp_deadline")) == event.rsvp_deadline
+        and bool(data.get("rsvp_remind")) == event.rsvp_remind
+    )
+    if same:
+        return
+    rsvp.save_settings(
+        event,
+        enabled=data.get("rsvp_enabled", False),
+        cap=data.get("rsvp_cap"),
+        max_guests=data.get("rsvp_max_guests") or 0,
+        deadline=_local(data.get("rsvp_deadline")),
+        remind=data.get("rsvp_remind", False),
+        actor=request.user,
+        request=request,
+    )
 
 
 @login_required
@@ -284,6 +411,7 @@ def social_event_new(request, pk):
     form = SocialEventForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
+        event = None
         try:
             event = social.create_event(
                 committee,
@@ -292,16 +420,27 @@ def social_event_new(request, pk):
                 ends_at=_local(data.get("ends_at")),
                 location=data.get("location") or "",
                 description=data.get("description") or "",
+                join_url=data.get("join_url") or "",
+                committee_only=data.get("audience") == "committee",
                 actor=request.user,
                 request=request,
             )
-        except social.SocialError as exc:
+            if data.get("rsvp_enabled"):
+                _save_rsvp(event, data, request)
+            for item, needed in parse_wanted(data.get("wanted", "")):
+                social.add_want(
+                    event, item=item, needed=needed, actor=request.user, request=request
+                )
+        except (social.SocialError, rsvp_errors()) as exc:
+            if event is not None:
+                messages.error(request, f"The event was added, but: {exc}")
+                return redirect("event_detail", pk=event.pk)
             form.add_error(None, str(exc))
         except PermissionDenied as exc:
             raise Http404 from exc
         else:
             messages.success(
-                request, "Event added to the calendar. Set up RSVPs and the bring list below."
+                request, "Event added to the calendar. Neighbors can now sign up to bring items."
             )
             return redirect("event_detail", pk=event.pk)
     return render(
@@ -333,10 +472,13 @@ def social_event_edit(request, pk):
                 ends_at=_local(data.get("ends_at")),
                 location=data.get("location") or "",
                 description=data.get("description") or "",
+                join_url=data.get("join_url") or "",
+                committee_only=data.get("audience") == "committee",
                 actor=request.user,
                 request=request,
             )
-        except social.SocialError as exc:
+            _save_rsvp(Event.objects.get(pk=event.pk), data, request)
+        except (social.SocialError, rsvp_errors()) as exc:
             form.add_error(None, str(exc))
         except PermissionDenied as exc:
             raise Http404 from exc
@@ -347,7 +489,7 @@ def social_event_edit(request, pk):
         request,
         "governance/social_event_form.html",
         {
-            "committee": event.hosted_by,
+            "committee": social.event_committee(event),
             "form": form,
             "event": event,
             "spending_note": SPENDING_NOTE,
@@ -374,6 +516,9 @@ def social_event_cancel(request, pk):
 @login_required
 def social_event_announce(request, pk):
     event = _hosted_event(request, pk)
+    if event.hosted_by_id is None:
+        messages.info(request, "Save the event once, then you can announce it.")
+        return redirect("social_event_edit", pk=event.pk)
     if not policy.can(request.user, "social.announce"):
         raise Http404
     when = timezone.localtime(event.starts_at)
@@ -440,3 +585,94 @@ def committee_page_extra(request, committee) -> dict:
         "spending_note": SPENDING_NOTE,
         "sender_max": SENDER_NAME_MAX,
     }
+
+
+# --- A committee's own event (not a social committee's community event) ------------------------
+
+
+def _member_committee(request, pk) -> Committee:
+    from governance.services import can_work_in_committee
+
+    committee = get_object_or_404(Committee, pk=pk)
+    if not can_work_in_committee(request.user, committee) or not committee.active:
+        raise Http404
+    return committee
+
+
+def _committee_event_fields(data: dict) -> dict:
+    return {
+        "title": data["title"],
+        "starts_at": _local(data["starts_at"]),
+        "ends_at": _local(data.get("ends_at")),
+        "location": data.get("location") or "",
+        "join_url": data.get("join_url") or "",
+        "description": data.get("description") or "",
+    }
+
+
+@login_required
+def committee_event_new(request, pk):
+    from comms import services as comms
+
+    committee = _member_committee(request, pk)
+    if committee.is_social:
+        return redirect("social_event_new", pk=committee.pk)
+    form = CommitteeEventForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            event = comms.create_event(
+                committee=committee,
+                actor=request.user,
+                request=request,
+                **_committee_event_fields(form.cleaned_data),
+            )
+        except comms.CommsError as exc:
+            form.add_error(None, str(exc))
+        except PermissionDenied as exc:
+            raise Http404 from exc
+        else:
+            messages.success(request, "Event added to the committee's page.")
+            return redirect("event_detail", pk=event.pk)
+    return render(
+        request,
+        "governance/social_event_form.html",
+        {"committee": committee, "form": form, "event": None, "plain": True},
+        status=400 if request.method == "POST" else 200,
+    )
+
+
+@login_required
+def committee_event_edit(request, pk):
+    from comms import services as comms
+
+    event = get_object_or_404(Event.objects.for_user(request.user), pk=pk)
+    committee = event.committee
+    if committee is None or event.audience != "committee":
+        raise Http404
+    if committee.is_social:
+        # A social committee's members change it with the full community-event form.
+        return redirect("social_event_edit", pk=event.pk)
+    _member_committee(request, committee.pk)
+    initial = {k: v for k, v in _initial(event).items() if k in CommitteeEventForm.base_fields}
+    form = CommitteeEventForm(request.POST or None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        try:
+            comms.update_committee_event(
+                event,
+                actor=request.user,
+                request=request,
+                **_committee_event_fields(form.cleaned_data),
+            )
+        except comms.CommsError as exc:
+            form.add_error(None, str(exc))
+        except PermissionDenied as exc:
+            raise Http404 from exc
+        else:
+            messages.success(request, "Event changed.")
+            return redirect("event_detail", pk=event.pk)
+    return render(
+        request,
+        "governance/social_event_form.html",
+        {"committee": committee, "form": form, "event": event, "plain": True},
+        status=400 if request.method == "POST" else 200,
+    )

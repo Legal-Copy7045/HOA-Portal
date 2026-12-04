@@ -1,21 +1,23 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{% if event %}Change {{ event.title }}{% else %}New community event{% endif %} · {{ SHORT_NAME }}{% endblock %}
+{% block title %}{% if event %}Change {{ event.title }}{% elif plain %}New committee event{% else %}New community event{% endif %} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'committee_detail' committee.pk %}">{{ committee.name }}</a> / {% if event %}<a href="{% url 'event_detail' event.pk %}">{{ event.title }}</a> / Change{% else %}New community event{% endif %}</div>
-  <div class="page-head"><div><h1>{% if event %}Change the event{% else %}New community event{% endif %}</h1>
-    <p class="subtitle">On everyone's calendar, in the Social category, run by the {{ committee.name }} committee.</p></div></div>
+  <div class="crumbs"><a href="{% url 'committee_detail' committee.pk %}">{{ committee.name }}</a> / {% if event %}<a href="{% url 'event_detail' event.pk %}">{{ event.title }}</a> / Change{% elif plain %}New committee event{% else %}New community event{% endif %}</div>
+  <div class="page-head"><div><h1>{% if event %}Change the event{% elif plain %}New committee event{% else %}New community event{% endif %}</h1>
+    {% if plain %}<p class="subtitle">Shown only to the {{ committee.name }} committee's members. Anyone on the committee can change it until it starts.</p>
+    {% else %}<p class="subtitle">Run by the {{ committee.name }} committee, in the Social category. Choose below whether everyone or only the committee sees it.</p>{% endif %}</div></div>
   <section class="card social-form">
     <form method="post" class="form-grid" data-testid="social-event-form">{% csrf_token %}
       {% include "partials/form_errors.html" with form=form %}
       {% if form.non_field_errors %}<div class="alert danger field wide" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|join:" " }}</span></div>{% endif %}
       {{ form }}
-      <div class="form-actions field wide"><button type="submit">{% if event %}Save changes{% else %}Add to the calendar{% endif %}</button>{% if event %} <a class="btn secondary" href="{% url 'event_detail' event.pk %}">Back</a>{% endif %}</div>
+      <div class="form-actions field wide"><button type="submit">{% if event %}Save changes{% else %}Add to the calendar{% endif %}</button>{% if event %} <a class="btn secondary" href="{% url 'event_detail' event.pk %}">Back</a>{% elif plain %} <a class="btn secondary" href="{% url 'committee_detail' committee.pk %}">Back</a>{% endif %}</div>
     </form>
-    {% if not event %}<p class="small muted">Next, on the event's page: RSVPs (a headcount limit, guests, when answers close), volunteer slots and the bring list. Then announce it.</p>{% endif %}
+    {% if not event and not plain %}<p class="small muted">Next, on the event's page: volunteer slots and more items to bring. Then announce it.</p>{% endif %}
+    {% if plain %}<p class="small muted">RSVPs, volunteer slots and a bring list are for community events: they need the board to set this committee's kind to Social (on this committee's page, under Committee settings).</p>{% endif %}
   </section>
-  <div class="alert info" role="note" data-testid="committee-spending-note">{% icon "info" %}<span><strong>Spending goes to the board.</strong> {{ spending_note }}</span></div>
-  {% if event and not event.cancelled %}
+  {% if not plain %}<div class="alert info" role="note" data-testid="committee-spending-note">{% icon "info" %}<span><strong>Spending goes to the board.</strong> {{ spending_note }}</span></div>{% endif %}
+  {% if event and not event.cancelled and not plain %}
   <section class="card"><h2>Cancel the event</h2>
     <p class="small">Everyone who said they are going is told by email.</p>
     <form method="post" action="{% url 'social_event_cancel' event.pk %}" data-confirm="Cancel this event for everyone? People going are told by email.">{% csrf_token %}<button type="submit" class="danger">Cancel this event</button></form>

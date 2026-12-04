@@ -464,6 +464,32 @@ class VolunteerSignup(ScopedModel):
         return f"signup #{self.pk}"
 
 
+class BringWant(models.Model):
+    """An item a committee wants brought to its event ("Chairs", 10 needed),
+    owner 2026-12-04. Residents sign up for it from the event page
+    (``BringItem.want``); removed lines stay as a record. Changed only
+    through comms.social."""
+
+    event = models.ForeignKey(Event, on_delete=models.PROTECT, related_name="+")
+    item = models.CharField(max_length=80)
+    needed = models.PositiveSmallIntegerField(default=1)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    removed = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["event", "created_at", "id"]
+        indexes = [models.Index(fields=["event", "removed"])]
+
+    def __str__(self) -> str:
+        return f"bring want #{self.pk}"
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Wanted items are removed, not deleted.")
+
+
 class BringItem(ScopedModel):
     """One line of an event's bring list ("Bob: beer, 2 cases"), owner
     2026-12-04 (0.72.0). ``person`` brings it; ``added_by`` is the login that
@@ -479,6 +505,12 @@ class BringItem(ScopedModel):
     added_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
+    # A line that answers an item the committee asked for (BringWant), and
+    # how many of it this person brings.
+    want = models.ForeignKey(
+        BringWant, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    quantity = models.PositiveSmallIntegerField(default=1)
     # Who last changed the line, when a member of the committee changed it
     # rather than the person named (shown as "changed by", never as the
     # person's own words; review CI-014). Null: unchanged, or changed by the

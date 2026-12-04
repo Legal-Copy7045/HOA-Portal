@@ -180,6 +180,9 @@ def committee_action(request, pk, action):
             messages.error(request, str(exc))
     elif action == "event":
         services.require_committee_member(user, committee)
+        if committee.is_social:
+            # One way to add an event: the full community-event form.
+            return redirect("social_event_new", pk=committee.pk)
         try:
             starts = timezone.make_aware(
                 datetime.datetime.fromisoformat(request.POST.get("starts_at", ""))

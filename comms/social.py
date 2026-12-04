@@ -32,13 +32,13 @@ from dataclasses import dataclass
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, models, transaction
 from django.http import Http404
 from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
-from comms.models import Announcement, Audience, BringItem, Event, EventCategory
+from comms.models import Announcement, Audience, BringItem, BringWant, Event, EventCategory
 from core import policy
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -52,6 +52,8 @@ BRING_ITEM_MAX = 80
 BRING_NOTE_MAX = 200
 BRING_LINES_PER_EVENT = 300
 BRING_LINES_PER_PERSON = 10
+WANTS_PER_EVENT = 60
+WANT_QUANTITY_MAX = 999
 
 
 class SocialError(ValueError):
@@ -101,8 +103,20 @@ def is_member_of(user, committee) -> bool:
     return committee.pk in policy.roles_for(user).committee_ids
 
 
+def event_committee(event: Event):
+    """The committee behind an event: the one hosting a community event, or
+    the one a committee-only event (made on the committee's page before
+    0.73.0) belongs to."""
+    if event.hosted_by_id is not None:
+        return event.hosted_by
+    if event.committee_id is not None:
+        return event.committee
+    return None
+
+
 def can_manage_event(user, event: Event) -> bool:
-    return event.hosted_by_id is not None and runs(user, event.hosted_by)
+    committee = event_committee(event)
+    return committee is not None and runs(user, committee)
 
 
 def can_see_names(user, event: Event) -> bool:
@@ -148,14 +162,18 @@ def create_event(
     ends_at=None,
     location: str = "",
     description: str = "",
+    join_url: str = "",
+    committee_only: bool = False,
     actor,
     request=None,
 ) -> Event:
-    """A Social event the committee runs, on everyone's calendar."""
+    """A Social event the committee runs: on everyone's calendar, or (with
+    ``committee_only``) shown to the committee's members alone."""
     require_runs(actor, committee)
     _refuse_read_only(actor)
     title = _text(title, TITLE_MAX, "a title", required=True)
     location = _text(location, LOCATION_MAX, "the place")
+    join_url = _join_url(join_url)
     description = _text(description, DESCRIPTION_MAX, "the description", one_line=False)
     _times(starts_at, ends_at)
     if starts_at <= timezone.now():
@@ -166,7 +184,9 @@ def create_event(
         ends_at=ends_at,
         location=location,
         description=description,
-        audience=Audience.MEMBERS,
+        join_url=join_url,
+        audience=Audience.COMMITTEE if committee_only else Audience.MEMBERS,
+        committee=committee if committee_only else None,
         category=EventCategory.SOCIAL,
         hosted_by=committee,
         created_by=actor,
@@ -176,12 +196,35 @@ def create_event(
         actor=_user(actor),
         request=request,
         target=event,
-        metadata={"audience": Audience.MEMBERS, "category": "social", "committee_id": committee.pk},
+        metadata={
+            "audience": event.audience,
+            "category": "social",
+            "committee_id": committee.pk,
+        },
     )
     return event
 
 
-EDITABLE = ("title", "starts_at", "ends_at", "location", "description")
+def _join_url(value: str) -> str:
+    from django.core.exceptions import ValidationError
+
+    from comms.calendar_links import clean_join_url
+
+    try:
+        return clean_join_url(value or "")
+    except ValidationError as exc:
+        raise SocialError(" ".join(exc.messages)) from exc
+
+
+EDITABLE = (
+    "title",
+    "starts_at",
+    "ends_at",
+    "location",
+    "description",
+    "join_url",
+    "committee_only",
+)
 
 
 def update_event(event: Event, *, actor, request=None, **fields) -> Event:
@@ -199,7 +242,10 @@ def update_event(event: Event, *, actor, request=None, **fields) -> Event:
             raise SocialError("This event was canceled.")
         if event.starts_at <= timezone.now():
             raise SocialError("This event has started; it can no longer be changed.")
+        committee = event_committee(event)
         clean = {
+            "join_url": _join_url,
+            "committee_only": bool,
             "title": lambda v: _text(v, TITLE_MAX, "a title", required=True),
             "location": lambda v: _text(v, LOCATION_MAX, "the place"),
             "description": lambda v: _text(v, DESCRIPTION_MAX, "the description", one_line=False),
@@ -209,9 +255,20 @@ def update_event(event: Event, *, actor, request=None, **fields) -> Event:
         changed = []
         for name, value in fields.items():
             value = clean[name](value)
-            if getattr(event, name) != value:
+            if name == "committee_only":
+                if (event.audience == Audience.COMMITTEE) != value:
+                    event.audience = Audience.COMMITTEE if value else Audience.MEMBERS
+                    event.committee = committee if value else None
+                    changed += ["audience", "committee"]
+            elif getattr(event, name) != value:
                 setattr(event, name, value)
                 changed.append(name)
+        # An event made on the committee's page before 0.73.0 becomes one the
+        # committee hosts: it gets the bring list and the rest.
+        if event.hosted_by_id is None:
+            event.hosted_by = committee
+            event.category = EventCategory.SOCIAL
+            changed += ["hosted_by", "category"]
         _times(event.starts_at, event.ends_at)
         if "starts_at" in changed and event.starts_at <= timezone.now():
             raise SocialError("Choose a time in the future.")
@@ -225,7 +282,10 @@ def update_event(event: Event, *, actor, request=None, **fields) -> Event:
                 actor=_user(actor),
                 request=request,
                 target=event,
-                metadata={"fields": " ".join(sorted(changed)), "committee_id": event.hosted_by_id},
+                metadata={
+                    "fields": " ".join(sorted(set(changed))),
+                    "committee_id": event.hosted_by_id,
+                },
             )
     return event
 
@@ -275,7 +335,8 @@ def _tell_going_cancelled(event: Event) -> None:
 
 
 def hosted_events(committee, *, upcoming_only: bool = True):
-    rows = Event.objects.filter(hosted_by=committee)
+    # Events it hosts, and its committee-only events made before 0.73.0.
+    rows = Event.objects.filter(models.Q(hosted_by=committee) | models.Q(committee=committee))
     if upcoming_only:
         rows = rows.filter(starts_at__gte=timezone.now() - datetime.timedelta(hours=6))
     return rows.order_by("starts_at", "id")
@@ -355,7 +416,15 @@ def _current_owner(person_id: int) -> bool:
 
 
 def add_bring_item(
-    event: Event, *, item: str, note: str = "", person=None, actor, request=None
+    event: Event,
+    *,
+    item: str = "",
+    note: str = "",
+    person=None,
+    want: BringWant | None = None,
+    quantity: int = 1,
+    actor,
+    request=None,
 ) -> BringItem:
     """Put a line on the bring list. Without ``person`` (or naming oneself):
     the actor signs themselves up. Naming someone else: only a member of the
@@ -363,7 +432,8 @@ def add_bring_item(
     that member."""
     if actor is SYSTEM:
         raise PermissionDenied("bring")
-    item = _text(item, BRING_ITEM_MAX, "what you are bringing", required=True)
+    if want is None:
+        item = _text(item, BRING_ITEM_MAX, "what you are bringing", required=True)
     note = _text(note, BRING_NOTE_MAX, "the note")
     own = _own_person_id(actor)
     for_other = person is not None and person.pk != own
@@ -389,15 +459,25 @@ def add_bring_item(
                 raise SocialError(
                     f"{BRING_LINES_PER_PERSON} lines is the most for one person on this list."
                 )
+            if want is not None:
+                want = _open_want(event, want.pk, quantity)
+                item = want.item
             line = BringItem.objects.create(
-                event=event, person_id=person_id, item=item, note=note, added_by=actor
+                event=event,
+                person_id=person_id,
+                item=item,
+                note=note,
+                added_by=actor,
+                want=want,
+                quantity=quantity if want is not None else 1,
             )
         record_event(
             "event.bring_added",
             actor=actor,
             request=request,
             target=event,
-            metadata={"line_id": line.pk, "for_someone_else": for_other},
+            metadata={"line_id": line.pk, "for_someone_else": for_other}
+            | ({"want_id": want.pk} if want is not None else {}),
         )
     return line
 
@@ -432,7 +512,9 @@ def _check_change(actor, line: BringItem, event: Event) -> bool:
     raise PermissionDenied("bring_line")
 
 
-def change_bring_item(line: BringItem, *, item: str, note: str = "", actor, request=None):
+def change_bring_item(
+    line: BringItem, *, item: str, note: str = "", quantity: int | None = None, actor, request=None
+):
     item = _text(item, BRING_ITEM_MAX, "what you are bringing", required=True)
     note = _text(note, BRING_NOTE_MAX, "the note")
     with transaction.atomic():
@@ -441,15 +523,26 @@ def change_bring_item(line: BringItem, *, item: str, note: str = "", actor, requ
         _refuse_read_only(actor)
         by_committee = _check_change(actor, line, event)
         _check_open(event)
-        changed = [f for f, v in (("item", item), ("note", note)) if getattr(line, f) != v]
+        if line.want_id is not None:
+            item = line.want.item  # a line for a wanted item keeps the committee's wording
+            if quantity is not None and quantity != line.quantity:
+                _open_want(event, line.want_id, quantity, excluding=line.pk)
+        else:
+            quantity = None
+        pairs = [("item", item), ("note", note)]
+        if quantity is not None:
+            pairs.append(("quantity", quantity))
+        changed = [f for f, v in pairs if getattr(line, f) != v]
         if not changed:
             return line
         line.item, line.note, line.updated_at = item, note, timezone.now()
+        if quantity is not None:
+            line.quantity = quantity
         # A committee member's change is shown as theirs; the person's own
         # change makes the line theirs again.
         line.changed_by = actor if by_committee else None
         with system_access("bring list: change line"):
-            line.save(update_fields=["item", "note", "updated_at", "changed_by"])
+            line.save(update_fields=["item", "note", "quantity", "updated_at", "changed_by"])
         record_event(
             "event.bring_changed",
             actor=actor,
@@ -482,6 +575,174 @@ def remove_bring_item(line: BringItem, *, actor, request=None) -> BringItem:
             metadata={"line_id": line.pk, "by_committee": by_committee},
         )
     return line
+
+
+# --- Items the committee wants brought ("Chairs x10") ------------------------------------------
+
+
+def _claimed(want_id: int, *, excluding: int | None = None) -> int:
+    from django.db.models import Sum
+
+    with system_access("bring list: claimed"):
+        rows = BringItem.objects.filter(want_id=want_id, removed=False)
+        if excluding is not None:
+            rows = rows.exclude(pk=excluding)
+        return rows.aggregate(n=Sum("quantity"))["n"] or 0
+
+
+def _open_want(event: Event, want_id: int, quantity: int, *, excluding: int | None = None):
+    """The wanted item, locked, when ``quantity`` more of it is still needed
+    (``excluding`` a line being changed); else a plain-words refusal."""
+    want = BringWant.objects.select_for_update().filter(pk=want_id, event=event).first()
+    if want is None or want.removed:
+        raise SocialError("That item is no longer on the list.")
+    if not 1 <= quantity <= WANT_QUANTITY_MAX:
+        raise SocialError(f"How many: 1 to {WANT_QUANTITY_MAX}.")
+    left = want.needed - _claimed(want.pk, excluding=excluding)
+    if quantity > left:
+        raise SocialError(
+            "Everything wanted of this item is already taken."
+            if left <= 0
+            else f"Only {left} more of {want.item} {'is' if left == 1 else 'are'} still wanted."
+        )
+    return want
+
+
+def _manage_wants(actor, event: Event) -> None:
+    if not can_manage_event(actor, event):
+        raise PermissionDenied("wants")
+    _refuse_read_only(actor)
+
+
+def add_want(event: Event, *, item: str, needed: int = 1, actor, request=None) -> BringWant:
+    """The committee asks for an item ("Chairs", 10): residents sign up for
+    it from the event page."""
+    item = _text(item, BRING_ITEM_MAX, "the item", required=True)
+    if not 1 <= needed <= WANT_QUANTITY_MAX:
+        raise SocialError(f"How many are wanted: 1 to {WANT_QUANTITY_MAX}.")
+    with transaction.atomic():
+        event = Event.objects.select_for_update().get(pk=event.pk)
+        _manage_wants(actor, event)
+        _check_open(event)
+        if BringWant.objects.filter(event=event, removed=False).count() >= WANTS_PER_EVENT:
+            raise SocialError(f"{WANTS_PER_EVENT} wanted items is the most for one event.")
+        want = BringWant.objects.create(event=event, item=item, needed=needed, created_by=actor)
+        record_event(
+            "event.want_added",
+            actor=_user(actor),
+            request=request,
+            target=event,
+            metadata={"want_id": want.pk, "committee_id": event_committee(event).pk},
+        )
+    return want
+
+
+def _locked_want(want_id: int, event: Event) -> BringWant:
+    found = BringWant.objects.select_for_update().filter(pk=want_id, event=event).first()
+    if found is None or found.removed:
+        raise SocialError("That item is no longer on the list.")
+    return found
+
+
+def change_want(want: BringWant, *, item: str, needed: int, actor, request=None) -> BringWant:
+    item = _text(item, BRING_ITEM_MAX, "the item", required=True)
+    if not 1 <= needed <= WANT_QUANTITY_MAX:
+        raise SocialError(f"How many are wanted: 1 to {WANT_QUANTITY_MAX}.")
+    with transaction.atomic():
+        event = Event.objects.select_for_update().get(pk=want.event_id)
+        _manage_wants(actor, event)
+        _check_open(event)
+        want = _locked_want(want.pk, event)
+        if needed < _claimed(want.pk):
+            raise SocialError(
+                f"{_claimed(want.pk)} are already signed up for this item; "
+                "ask people to change their lines first."
+            )
+        changed = [f for f, v in (("item", item), ("needed", needed)) if getattr(want, f) != v]
+        if changed:
+            want.item, want.needed = item, needed
+            want.save(update_fields=["item", "needed"])
+            # Lines keep the committee's wording of the item.
+            with system_access("bring list: reword lines"):
+                BringItem.objects.filter(want=want, removed=False).update(item=item)
+            record_event(
+                "event.want_changed",
+                actor=_user(actor),
+                request=request,
+                target=event,
+                metadata={"want_id": want.pk, "fields": " ".join(changed)},
+            )
+    return want
+
+
+def remove_want(want: BringWant, *, actor, request=None) -> BringWant:
+    """Take an item off the list. Sign-ups already made stay on the list as
+    the people's own lines."""
+    with transaction.atomic():
+        event = Event.objects.select_for_update().get(pk=want.event_id)
+        _manage_wants(actor, event)
+        want = _locked_want(want.pk, event)
+        want.removed = True
+        want.save(update_fields=["removed"])
+        with system_access("bring list: detach lines"):
+            BringItem.objects.filter(want=want).update(want=None)
+        record_event(
+            "event.want_removed",
+            actor=_user(actor),
+            request=request,
+            target=event,
+            metadata={"want_id": want.pk},
+        )
+    return want
+
+
+@dataclass
+class WantRow:
+    want: BringWant
+    claimed: int
+    left: int
+    lines: list  # (who, quantity, mine)
+    mine: BringItem | None
+
+
+def wants_for(event: Event, user) -> list[WantRow]:
+    """What the committee asked for, how much is taken and by whom (names
+    and homes are public within the community, D96), for someone who can
+    see the event."""
+    own = _own_person_id(user)
+    rows = []
+    with system_access("bring list: wants"):
+        wants = list(BringWant.objects.filter(event=event, removed=False).order_by("id"))
+        lines = list(
+            BringItem.objects.filter(event=event, removed=False, want__isnull=False)
+            .select_related("person")
+            .order_by("created_at", "id")
+        )
+    for want in wants:
+        mine_lines = [ln for ln in lines if ln.want_id == want.pk]
+        claimed = sum(ln.quantity for ln in mine_lines)
+        rows.append(
+            WantRow(
+                want=want,
+                claimed=claimed,
+                left=max(0, want.needed - claimed),
+                lines=[
+                    (ln.person.display_name, ln.quantity, ln.person_id == own) for ln in mine_lines
+                ],
+                mine=next((ln for ln in mine_lines if ln.person_id == own), None),
+            )
+        )
+    return rows
+
+
+def want_for_user(pk: int, user) -> BringWant:
+    """A wanted item on an event this person can see; else 404."""
+    want = BringWant.objects.select_related("event").filter(pk=pk).first()
+    if want is None or want.removed:
+        raise Http404
+    if not Event.objects.for_user(user).filter(pk=want.event_id).exists():
+        raise Http404
+    return want
 
 
 def bring_list(event: Event, user) -> list[BringRow]:
