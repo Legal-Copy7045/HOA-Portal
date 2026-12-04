@@ -1436,7 +1436,17 @@ _SPECS = [
         "lot_id",
         "state",
         "committee_id",
+        "event_id",
     ),
+    # Owner 2026-12-04 (0.72.0): a committee booking's event was canceled
+    # (flagged for the board), and the board kept the booking.
+    _spec(
+        "reservation.event_cancelled",
+        "Booking flagged: its committee event was canceled",
+        "area_id",
+        "event_id",
+    ),
+    _spec("reservation.kept", "Booking kept after its event was canceled", "area_id", "event_id"),
     _spec("reservation.approved", "Common area booking confirmed", "area_id", "lot_id"),
     _spec("reservation.declined", "Common area booking declined", "area_id", "lot_id"),
     _spec("reservation.cancelled", "Common area booking canceled", "area_id", "lot_id", "by"),

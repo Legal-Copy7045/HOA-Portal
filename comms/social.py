@@ -249,6 +249,10 @@ def cancel_event(event: Event, *, actor, request=None) -> Event:
             metadata={"committee_id": event.hosted_by_id},
         )
         _tell_going_cancelled(event)
+        # Its common-area bookings are flagged for the board, never removed.
+        from community.reservations import flag_event_cancelled
+
+        flag_event_cancelled(event, request=request)
     return event
 
 
@@ -857,6 +861,25 @@ def conversations_of(committee, user) -> list:
 
 
 # --- Common-area bookings for an event (decision 3) --------------------------------------------
+
+
+def bookable_events(user) -> list:
+    """The upcoming (not canceled) Social events of the committees this
+    person may book common areas for: a committee booking names one."""
+    committees = bookable_committees(user)
+    if not committees:
+        return []
+    today = timezone.localdate()
+    start_of_today = timezone.make_aware(datetime.datetime.combine(today, datetime.time.min))
+    rows = Event.objects.filter(
+        hosted_by__in=committees, cancelled=False, category=EventCategory.SOCIAL
+    ).select_related("hosted_by")
+    out = []
+    for event in rows.order_by("starts_at", "id"):
+        last = event.ends_at or event.starts_at
+        if last >= start_of_today:
+            out.append(event)
+    return out
 
 
 def bookable_committees(user) -> list:
