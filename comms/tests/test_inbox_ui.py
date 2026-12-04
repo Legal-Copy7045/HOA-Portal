@@ -744,7 +744,10 @@ def test_the_setup_wizard_has_the_optional_inbox_step(client, world):
     assert "inbox" not in setup.WORK_STEPS
     client.force_login(world["board"])
     page = client.get(reverse("setup_step", args=["inbox"])).content.decode()
-    assert "Association inbox (optional, later)" in page
+    assert "Association inbox" in page
+    # Owner 2026-12-04: the step's part says "Optional, later"; its title does not.
+    assert "(optional, later)" not in page.lower()
+    assert setup.BY_KEY["inbox"].title == "Association inbox"
     assert 'name="feature__inbox"' in page
     assert "Keys and connections" in page
     assert "sudo" not in page and ".sh" not in page
