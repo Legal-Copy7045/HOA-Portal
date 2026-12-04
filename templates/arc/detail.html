@@ -9,6 +9,11 @@
     {% if can_edit %}<div class="actions"><a class="btn secondary" href="{% url 'arc_edit' obj.pk %}">{% icon "pencil" %} Edit the details</a></div>{% endif %}</div>
   {% if recused %}<div class="alert warning">{% icon "alert" %}<span>You can't review this one because it's your home or a neighboring home. The reviewers' discussion is hidden from you, and you can't decide it.</span></div>{% endif %}
   <div class="item-layout" data-testid="item-layout">
+    <div class="item-top" data-testid="item-top">
+      {% workflow_stages obj %}
+      {% if can_decide or can_decide_appeal %}{% include "arc/_decision_panel.html" %}{% endif %}
+      {% if actions or own_matter and blocked_steps %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
+    </div>
     <div class="item-main">
       {% if obj.state == "changes_requested" %}
       <section class="card" id="changes" data-testid="changes-requested"><h2>Changes requested</h2>
@@ -64,23 +69,9 @@
       <details class="panel fold" data-testid="fold-neighbors"{% if owner_view or paper_waiting or obj.state == "draft" or obj.state == "neighbors" %} open{% endif %}><summary>Neighbor acknowledgments</summary><div class="panel-body">{% include "arc/_signoffs.html" %}</div></details>
       <details class="panel fold" data-testid="fold-messages"{% if owner_view %} open{% endif %}><summary>Messages</summary><div class="panel-body">{% thread_panel "arc" obj %}</div></details>
     </div>
-    <aside class="item-side" aria-label="Status and details">
-      {% workflow_stages obj %}
-      {% if vote_tally or can_decide or can_decide_appeal %}{# WD-BOARD-010 (0.68.0): one decision panel under the step banner. #}
-      <section class="card decision-panel" id="decide" data-testid="arc-decision-panel" aria-labelledby="decide-h">
-        <h2 id="decide-h">{% if not can_decide and not can_decide_appeal %}The decision so far{% elif obj.state == "appeal" %}Decide the appeal{% else %}Your review{% endif %}</h2>
-        <dl class="kv small">
-          {% if deliberation is not None and can_decide or my_position %}<dt>Your private opinion</dt><dd data-testid="my-position">{% if my_position %}{{ my_position.get_position_display }}{% else %}Not given{% endif %}</dd>{% endif %}
-          {% if vote_tally %}<dt>{% if obj.state == "appeal" %}Appeal votes{% else %}Formal decision{% endif %}</dt><dd data-testid="votes-so-far">{{ vote_tally.best }} of {{ vote_tally.need }} matching vote{{ vote_tally.need|pluralize }}{% if vote_tally.mine %} · you voted: {{ vote_tally.mine.outcome|state_label }}{% elif can_decide or can_decide_appeal %} · you have not voted{% endif %}</dd>{% endif %}
-        </dl>
-        {% if vote_tally %}<p class="small muted">{% if vote_tally.referred %}Too few members could decide this, so it is on the next board meeting's agenda. Board members who are not recused vote there; give the minutes or resolution reference with your vote. {% endif %}A decision takes effect when {{ vote_tally.need }} member{{ vote_tally.need|pluralize }} agree on the same outcome and the same conditions. Nobody votes on their own home or a neighboring one. Not shown to the applicant.</p>
-          {% if vote_tally.votes %}<ul class="list" id="votes" data-testid="vote-tally">{% for v in vote_tally.votes %}<li><div class="grow"><div class="title">{{ v.outcome }}{% if v.conditions_differ %} <span class="badge" data-testid="conditions-differ">Same decision, different conditions</span>{% endif %}</div><div class="small muted">{% actor_label v.voter %} · {{ v.created_at|date:"M j, Y" }}{% if v.conditions %} · Conditions: {{ v.conditions|truncatechars:160 }}{% endif %}{% if v.reasons %} · {{ v.reasons|truncatechars:120 }}{% endif %}</div></div></li>{% endfor %}</ul>{% else %}<p class="muted small" id="votes" data-testid="vote-tally">No votes yet.</p>{% endif %}{% endif %}
-        {% if can_decide %}<h3>{% if vote_tally.mine %}Change your vote{% else %}Vote on the decision{% endif %}</h3><form method="post" action="{% url 'arc_decide' obj.pk 'decision' %}" data-confirm="{% acting_confirm "Record your vote? It takes effect when enough members agree, and cannot be changed afterwards, only appealed." %}">{% csrf_token %}{{ decision_form }}<div class="form-actions"><button type="submit">{% for_board "Record decision" %}</button></div></form>
-          <details class="panel"><summary>Give a private opinion first (optional)</summary><div class="panel-body"><p class="small muted">Only reviewers see it. It is not a vote and does not decide the request.</p><form method="post" action="{% url 'arc_position' obj.pk %}" class="inline-form">{% csrf_token %}<div><label for="pos">My opinion</label><select id="pos" name="position" required><option value="" selected>Choose…</option>{% for v, l in positions %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div><div class="grow"><label for="pc">Comment</label><input id="pc" name="comment"></div><button type="submit" class="secondary">Record</button></form></div></details>{% endif %}
-        {% if can_decide_appeal %}<h3>Decide the appeal (board)</h3><form method="post" action="{% url 'arc_decide' obj.pk 'appeal' %}" data-confirm="{% acting_confirm "Record this appeal decision? It cannot be changed afterwards." %}">{% csrf_token %}{{ appeal_form }}<div class="form-actions"><button type="submit">{% for_board "Record appeal vote" %}</button></div></form>{% endif %}
-      </section>
-      {% endif %}
-      {% include "partials/workflow.html" with obj=obj no_history=True %}
+    <aside class="item-side" aria-label="Details">
+      {% if vote_tally and not can_decide and not can_decide_appeal %}{% include "arc/_decision_panel.html" %}{% endif %}
+      {% if not actions and not own_matter %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
       <section class="card" data-testid="arc-files"><h3>Plans and photos{% if files %} ({{ files|length }}){% endif %}</h3>
         {% if files %}<ul class="list files">{% for f in files %}<li>{% if f.thumbnail %}<a href="{% url 'arc_file' obj.pk f.pk %}" class="thumb"><img src="{% url 'arc_file' obj.pk f.pk %}?view=thumb" alt="" loading="lazy" width="56" height="56"></a>{% else %}{% icon "file" %}{% endif %}<div class="grow"><a href="{% url 'arc_file' obj.pk f.pk %}">{{ f.original_filename }}</a><div class="small muted">{{ f.uploaded_at|date:"M j, Y" }}{% if f.label %} · {{ f.label }}{% endif %}</div></div></li>{% endfor %}</ul>{% else %}<p class="muted small">None yet.</p>{% endif %}
         {% if can_attach and not checklist %}<details class="panel" data-testid="arc-more-options"{% if owner_view %} open{% endif %}><summary>{% if owner_view %}Add files{% else %}More options: add files{% endif %}</summary><div class="panel-body"><form method="post" action="{% url 'arc_attach' obj.pk %}" enctype="multipart/form-data">{% csrf_token %}<label for="af2">Add files</label><input id="af2" type="file" name="file" accept="image/*,application/pdf" multiple required><label for="af2-label">Description (optional)</label><input id="af2-label" name="label" maxlength="200"><p class="help">PDFs or photos; you can pick several at once. Every file is kept, including earlier versions.</p><button type="submit" class="secondary small">Add files</button></form></div></details>{% endif %}

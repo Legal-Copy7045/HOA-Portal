@@ -119,8 +119,16 @@ def inbox_bulk(request):
     ids = _int_list(request.POST.getlist("emails"))
     if request.POST.get("all_on_page") == "1":
         ids += _int_list(request.POST.getlist("page_ids"))
-    ids = list(dict.fromkeys(ids))[: inbox_filing.MAX_BULK]
+    ids = list(dict.fromkeys(ids))
     step = request.POST.get("step")
+    if len(ids) > inbox_filing.MAX_BULK and step in ("file", "file_tags"):
+        # Review F11: refused as a whole, never cut short without a word.
+        messages.error(
+            request,
+            f"{len(ids)} emails are selected: file at most {inbox_filing.MAX_BULK} at once.",
+        )
+        return redirect(reverse("inbox") + _list_query(request.POST))
+    ids = ids[: inbox_filing.MAX_BULK]
     if step == "create_tag":
         # Without JavaScript: make the tag, then show the list again with the
         # ticks kept and the new tag chosen.
@@ -184,6 +192,8 @@ def inbox_bulk(request):
     # Each email through the actor's own scoping (out of scope: skipped as not found).
     emails = {e.pk: e for e in inbox_ui.visible_emails(user).filter(pk__in=ids)}
     try:
+        # Review F8: the item is checked before a typed tag is created.
+        inbox_filing.check_item(kind, pk, user, request=request)
         _obj, results = inbox_filing.file_under(
             [emails[i] for i in ids if i in emails],
             user,
@@ -223,7 +233,10 @@ def _tags_from_post(request, *, required: bool = True) -> list:
     tags = inbox_tags.chosen(request.POST.getlist("tags"))
     new_name = (request.POST.get("new_tag") or "").strip()
     if new_name:
-        tag, _ = inbox_tags.create_tag(new_name, request.user, request=request)
+        tag, created = inbox_tags.create_tag(new_name, request.user, request=request)
+        if created:
+            # Review F8: said plainly, as it stays even if the filing is refused.
+            messages.info(request, f"Tag \u201c{tag.name}\u201d created.")
         if tag not in tags:
             tags.append(tag)
     if required and not tags:
@@ -268,15 +281,21 @@ def inbox_email(request, pk):
     current_tags = inbox_tags.current_tags([email]).get(email.pk, [])
     picker = None
     if may_act:
+        # The person's and their homes' items, and always a search for another
+        # item (review F5: a known sender may write about someone else's).
         pick_people = list({p.pk: p for p in [*people, *known]}.values())
-        if pick_people:
-            choices = inbox_filing.items_for_people(pick_people, user)
-            picker = {"mode": "person", "choices": choices} if choices else None
-        else:
-            picker = {
-                "mode": "search",
-                "choices": inbox_filing.search(find, user, kinds=inbox_filing.THREAD_KINDS),
-            }
+        choices = inbox_filing.items_for_people(pick_people, user) if pick_people else []
+        seen = {c.value for c in choices}
+        found = [
+            c
+            for c in inbox_filing.search(find, user, kinds=inbox_filing.THREAD_KINDS)
+            if c.value not in seen
+        ]
+        picker = {
+            "mode": "person" if pick_people else "search",
+            "person_count": len(choices),
+            "choices": choices + found,
+        }
     return render(
         request,
         "comms/inbox_email.html",

@@ -635,9 +635,9 @@ def test_owner_and_board_see_the_arc_tracker_on_the_page(client):
     req = services.create_request(lot=lot, title="Deck", description="Cedar", actor=owner)
     client.force_login(owner)
     html = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
-    # 0.73.0: at the top of the side column (first on a phone: CSS order -3).
-    side = html[html.index('class="item-side"') :]
-    assert side.index('data-testid="stages"') < side.index("<h2")
+    # 0.73.0: first in the page's top part (beside the conversation on a wide screen).
+    assert html.index('class="item-top"') < html.index('data-testid="stages"')
+    assert html.index('data-testid="stages"') < html.index('class="item-main"')
     assert "Step 1 of 5: Draft" in html and "You: finish and submit it" in html
     client.force_login(make_member(board=True))
     html = client.get(reverse("arc_detail", args=[req.pk])).content.decode()

@@ -10,6 +10,10 @@
     {% if obj.noticed_at %}<div class="actions"><a class="btn secondary" href="{% url 'violation_letter' obj.pk %}">{% icon "download" %} Notice letter</a></div>{% if not owner_view %}{% send_document "violation_notice" obj.pk %}{% endif %}{% endif %}
   </div>
   <div class="item-layout" data-testid="item-layout">
+    <div class="item-top" data-testid="item-top">
+      {% workflow_stages obj %}
+      {% if actions or own_matter and blocked_steps %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
+    </div>
     <div class="item-main">
       <section class="card prose">{{ obj.description|linebreaks }}</section>
       <section class="card" id="response"><h2>{% if owner_view %}Your response{% else %}Owner responses{% endif %}</h2>
@@ -19,9 +23,8 @@
       </section>
       {% if can_respond %}{% thread_panel "violation" obj "To answer this notice, use Your response above. Once you've responded, you can send the board questions here." %}{% else %}{% thread_panel "violation" obj %}{% endif %}
     </div>
-    <aside class="item-side" aria-label="Status and details">
-      {% workflow_stages obj %}
-      {% include "partials/workflow.html" with obj=obj no_history=True %}
+    <aside class="item-side" aria-label="Details">
+      {% if not actions and not own_matter %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
       {% follow_up_form "violation" obj %}<section class="card"><h3>Photos</h3>
       {% if photos %}<ul class="list files">{% for p in photos %}{% url 'violation_file' obj.pk p.pk as file_url %}<li>{% if p.thumbnail %}<a href="{{ file_url }}" class="thumb"><img src="{{ file_url }}?view=thumb" alt="" loading="lazy" width="56" height="56"></a>{% else %}{% icon "file" %}{% endif %}<div class="grow"><a href="{{ file_url }}">{{ p.original_filename }}</a><div class="small muted">{{ p.uploaded_at|date:"M j, Y" }}{% if p.label %} · {{ p.label }}{% endif %}</div></div></li>{% endfor %}</ul>{% else %}<p class="muted small">None.</p>{% endif %}
       {% if can_manage %}<form method="post" action="{% url 'violation_photo' obj.pk %}" enctype="multipart/form-data">{% csrf_token %}<input type="file" name="file" accept="image/*,application/pdf" multiple required aria-label="Photo"><div class="form-actions"><button type="submit" class="secondary small">Add photo</button></div></form>

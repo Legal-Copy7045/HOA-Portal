@@ -206,12 +206,15 @@ def test_closed_items_hidden_until_show_closed(client, w):
     assert ".item-picker:not(:has(.show-closed:checked)) .pick.is-closed { display: none; }" in css
 
 
-def test_add_to_an_item_hidden_when_the_person_has_no_item(client, w):
+def test_add_to_an_item_offers_a_search_when_the_person_has_no_item(client, w):
     lot_c = LotFactory(street_address="3 Charlie Way")
     owner_c = make_member(lots=[lot_c], email="cy@owners.example")
     email = mail(sender="cy@owners.example", people=[_person(owner_c)])
     html = _page(client, w["board"], email)
-    assert "Add to an item" not in html
+    # Review F5: the panel stays, saying so, with a search for another item.
+    assert 'data-testid="person-no-items"' in html and 'data-testid="item-search"' in html
+    html = _page(client, w["board"], email, "?find=Bravo")
+    assert f'data-testid="pick-request-{w["req_b"].pk}"' in html
 
 
 def test_unmatched_sender_gets_a_search(client, w):
@@ -431,3 +434,87 @@ def test_arc_reviewer_email_page_offers_only_what_they_may_act_on(client, w):
     html = _page(client, w["arc"], email)
     assert f"pick-request-{w['req_a'].pk}" not in html
     assert inbox_filing.search("Alpha", w["arc"], kinds=["request"]) == []
+
+
+def test_picker_and_search_query_count_does_not_grow_with_rows(w, django_assert_max_num_queries):
+    """Review F2: the per-row checks never query per row."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from operations import services as ops
+
+    def measure():
+        inbox_filing.items_for_people([w["person_a"]], w["board"])  # warm the role cache
+        with CaptureQueriesContext(connection) as people:
+            inbox_filing.items_for_people([w["person_a"]], w["board"])
+        with CaptureQueriesContext(connection) as found:
+            inbox_filing.search("Alpha", w["board"])
+        return len(people), len(found)
+
+    few = measure()
+    for i in range(8):
+        ops.submit_request(
+            lot=w["lot_a"],
+            request_type="maintenance",
+            subject=f"Item {i}",
+            description="x",
+            actor=w["owner_a"],
+        )
+    many = measure()
+    assert many == few
+    with django_assert_max_num_queries(12):
+        inbox_filing.items_for_people([w["person_a"]], w["board"])
+    with django_assert_max_num_queries(25):
+        inbox_filing.search("Alpha", w["board"])
+
+
+def test_known_sender_can_still_find_another_item(client, w):
+    email = mail(sender="pat@owners.example", people=[w["person_a"]])
+    html = _page(client, w["board"], email, "?find=Bravo")
+    assert f'data-testid="pick-request-{w["req_a"].pk}"' in html
+    assert f'data-testid="pick-request-{w["req_b"].pk}"' in html
+
+
+def test_more_than_fifty_selected_is_refused_with_a_message(client, w):
+    emails = [mail() for _ in range(51)]
+    response = _bulk(client, w["board"], [e.pk for e in emails], f"request:{w['req_a'].pk}")
+    msgs = [str(m) for m in response.wsgi_request._messages]
+    assert any("51 emails are selected" in m for m in msgs)
+    with system_access("t"):
+        assert not ThreadMessage.objects.filter(inbound_email__in=emails).exists()
+
+
+def test_related_emails_hidden_in_homeowner_mode_and_one_load_per_page(client, w, rf):
+    from comms.models import Event
+
+    with system_access("test"):
+        events = [
+            Event.objects.create(title=f"E{i}", starts_at=timezone.now(), created_by=w["board"])
+            for i in range(3)
+        ]
+    for ev in events:
+        _bulk(client, w["board"], [mail().pk], f"event:{ev.pk}")
+    request = rf.get("/")
+    request.user = w["board"]
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    inbox_filing.related_emails("event", events[0], w["board"], request)
+    with CaptureQueriesContext(connection) as c:
+        for ev in events:
+            assert len(inbox_filing.related_emails("event", ev, w["board"], request)) == 1
+    assert len(c) == 0
+    # Homeowner Mode: the card is not drawn (presentation only, D116).
+    from core import my_items
+
+    request = rf.get("/")
+    request.user = w["board"]
+    request.session = {}
+    with mock_side(my_items.HOME):
+        assert inbox_filing.related_emails("event", events[0], w["board"], request) == []
+
+
+def mock_side(side):
+    from unittest import mock
+
+    return mock.patch("core.my_items.view_side", lambda request: side)

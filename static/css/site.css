@@ -532,30 +532,31 @@ details.coverage ul { columns: 2; column-gap: 2rem; }
 .bubble .badge { white-space: normal; }
 @media (max-width: 640px) { .bubble, .thread-head { max-width: 85%; } }
 
-/* An item's page (0.73.0, owner 2026-12-04): on a wide screen the conversation
-   is the main column and the status, "What do you want to do?" and the details
-   sit in a side column; below 1100 px one column: the status, then the actions
-   only when they are the viewer's next step (or the own-home notice), then the
-   conversation, then the rest. */
+/* An item's page (0.73.0, owner 2026-12-04): three parts in reading order:
+   .item-top (the status, and the actions only when they are the viewer's next
+   step or carry the own-home notice), .item-main (the description and the
+   conversation), .item-side (the details, other steps and History). On a wide
+   screen the conversation is the main column and the top and side parts stack
+   in the column beside it (grid areas); below 1100 px the parts follow the
+   page's own order, so what is seen and what is read match (WCAG 1.3.2,
+   review F12). */
 .content.wide { max-width: 1440px; }
-.item-layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(18rem, 32%, 26rem); gap: 1rem; align-items: start; }
-.item-main, .item-side { min-width: 0; display: flex; flex-direction: column; }
-.item-main > *, .item-side > * { min-width: 0; }
+.item-layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(18rem, 32%, 26rem); grid-template-rows: auto 1fr; grid-template-areas: "main top" "main side"; column-gap: 1rem; align-items: start; }
+.item-top { grid-area: top; }
+.item-main { grid-area: main; }
+.item-side { grid-area: side; }
+.item-top, .item-main, .item-side { min-width: 0; display: flex; flex-direction: column; }
+.item-top > *, .item-main > *, .item-side > * { min-width: 0; }
 .item-main > .card.prose { max-width: none; }
 @media (min-width: 1101px) {
-  /* The stage tracker as a vertical list in the side column. */
-  .item-side .stages-strip { flex-direction: column; align-items: stretch; gap: .15rem; }
-  .item-side .stages-strip .stage { flex-direction: row; align-items: center; text-align: left; gap: .6rem; padding: .2rem 0; }
-  .item-side .stages-strip .stage + .stage::before { top: -50%; left: 14px; right: auto; width: 2px; height: 100%; }
-  .item-side .stages-strip .stage-label { margin-top: 0; }
+  /* The stage tracker as a vertical list in the column beside the conversation. */
+  .item-top .stages-strip { flex-direction: column; align-items: stretch; gap: .15rem; }
+  .item-top .stages-strip .stage { flex-direction: row; align-items: center; text-align: left; gap: .6rem; padding: .2rem 0; }
+  .item-top .stages-strip .stage + .stage::before { top: -50%; left: 14px; right: auto; width: 2px; height: 100%; }
+  .item-top .stages-strip .stage-label { margin-top: 0; }
 }
 @media (max-width: 1100px) {
-  .item-layout { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
-  .item-side { display: contents; }
-  .item-main { order: 0; }
-  .item-side > * { order: 1; }
-  .item-side > .stages { order: -3; }
-  .item-side > [data-testid="next-steps"]:has(.wf-choices), .item-side > [data-testid="next-steps"]:has(#own-home-note), .item-side > .decision-panel:has(form), .item-side > .item-next { order: -2; }
+  .item-layout { display: block; }
 }
 .pager { display: flex; align-items: center; gap: .75rem; justify-content: center; margin-top: 1rem; margin-bottom: 1.25rem; }
 

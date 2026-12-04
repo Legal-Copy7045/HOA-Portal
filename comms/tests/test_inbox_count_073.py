@@ -89,6 +89,9 @@ def test_manager_sees_it_owner_does_not():
     owner = make_member(lots=[LotFactory()])
     assert my_items.inbox_waiting(manager) == 1
     assert my_items.inbox_waiting(owner) == 0
+    # Review F7: the auditor reads the Inbox but sorts nothing: no chip.
+    auditor = make_member(roles=[Role.AUDITOR])
+    assert my_items.inbox_waiting(auditor) == 0
 
 
 def test_not_counted_in_my_items_total():

@@ -22,9 +22,9 @@
   {% if may_act and state != "junk_deleted" %}
   <section class="card" id="actions" data-testid="inbox-actions"><h2>Sort it</h2>
     {% if picker %}<details class="panel" id="add" data-testid="inbox-add"{% if find %} open{% endif %}><summary>Add to an item</summary><div class="panel-body">
-      {% if picker.mode == "search" %}<p class="small">No person is known for this address: find the item by home, person or title.</p>
-        <form method="get" action="{% url 'inbox_email' email.pk %}#add" class="inline-form" role="search" data-testid="item-search"><label for="add-find">Home, person or title</label><input type="search" id="add-find" name="find" value="{{ find }}" maxlength="100" minlength="2"><button type="submit" class="secondary small">Find</button></form>
-      {% else %}<p class="small">Items of {% for p in from_people %}{{ p.display_name }}{% if not forloop.last %} or {% endif %}{% endfor %} and their home{{ from_people|length|pluralize }}.</p>{% endif %}
+      {% if picker.mode == "person" %}{% if picker.person_count %}<p class="small">Items of {% for p in from_people %}{{ p.display_name }}{% if not forloop.last %} or {% endif %}{% endfor %} and their home{{ from_people|length|pluralize }}.</p>{% else %}<p class="small" data-testid="person-no-items">{% for p in from_people %}{{ p.display_name }}{% if not forloop.last %} or {% endif %}{% endfor %} {% if from_people|length > 1 %}have{% else %}has{% endif %} no item you can add to.</p>{% endif %}
+      {% else %}<p class="small">No person is known for this address: find the item by home, person or title.</p>{% endif %}
+      <form method="get" action="{% url 'inbox_email' email.pk %}#add" class="inline-form" role="search" data-testid="item-search"><label for="add-find">{% if picker.mode == "person" %}Another item: home, person, title or number{% else %}Home, person, title or number{% endif %}</label><input type="search" id="add-find" name="find" value="{{ find }}" maxlength="100" minlength="2"><button type="submit" class="secondary small">Find</button></form>
       {% if picker.choices %}<form method="post" action="{% url 'inbox_add' email.pk %}" class="form-grid">{% csrf_token %}
         {% include "comms/_item_picker.html" with choices=picker.choices %}
         {% if people|length > 1 %}<div class="field"><label for="add-person">Written by</label><select id="add-person" name="person">{% for p in people %}<option value="{{ p.pk }}">{{ p.display_name }}</option>{% endfor %}</select></div>{% endif %}

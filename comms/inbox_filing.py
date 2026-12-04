@@ -39,6 +39,7 @@ from core.scoping import system_access
 MAX_BULK = 50
 # How many rows the picker and its search show.
 PICK_LIMIT = 40
+SEARCH_PER_KIND = 15  # rows read per kind before the per-row checks (review F2)
 SEARCH_MAX = 100
 
 
@@ -154,6 +155,8 @@ def _scoped(kind: str, user):
         return model.objects.select_related("committee")  # committee.view_all reads every one
     if kind == "resolution":
         return model.objects.all()  # adopted resolutions are community records
+    if kind in HOME_KINDS:
+        return model.objects.for_user(user).select_related("lot")  # review F2
     return model.objects.for_user(user)
 
 
@@ -401,7 +404,9 @@ def search(q: str, actor, *, kinds=None) -> list[Choice]:
         if q.isdigit():
             cond |= Q(pk=int(q))
         objs = [
-            o for o in qs.filter(cond).order_by("-pk")[:PICK_LIMIT] if may_act_on(kind, o, actor)
+            o
+            for o in qs.filter(cond).order_by("-pk")[:SEARCH_PER_KIND]
+            if may_act_on(kind, o, actor)
         ]
         for c in describe(kind, objs):
             out[c.value] = c
@@ -447,6 +452,18 @@ class Outcome:
     message: str
 
 
+def check_item(kind: str, subject_id, actor, *, request=None):
+    """The item to file under, through scoping (404), never the actor's own
+    matter (audited refusal) and only one they may act on."""
+    obj = item_for(kind, subject_id, actor)  # 404 out of scope
+    conflicts.refuse(
+        actor, obj, area="Inbox", action="file_under", request=request, error=FilingError
+    )
+    if not may_act_on(kind, obj, actor):
+        raise PermissionDenied("inbox file under")
+    return obj
+
+
 def file_under(
     emails, actor, *, kind: str, subject_id, confirmed: bool = False, request=None, tags=()
 ):
@@ -463,12 +480,7 @@ def file_under(
     spec = KINDS.get(kind)
     if spec is None:
         raise FilingError("Choose the item.")
-    obj = item_for(kind, subject_id, actor)  # 404 out of scope
-    conflicts.refuse(
-        actor, obj, area="Inbox", action="file_under", request=request, error=FilingError
-    )
-    if not may_act_on(kind, obj, actor):
-        raise PermissionDenied("inbox file under")
+    obj = check_item(kind, subject_id, actor, request=request)
     results = []
     for email in emails:
         try:
@@ -559,23 +571,55 @@ def _to_related(email, actor, kind, obj, *, request, tags=()) -> None:
 # --- An item's "Related emails" (board side) -------------------------------------------------
 
 
-def related_emails(kind: str, obj, user) -> list[dict]:
+def related_emails(kind: str, obj, user, request=None) -> list[dict]:
     """Emails filed under ``obj`` with "File under…": only for those who see
-    the Inbox's rows (board, manager, auditor); owners never."""
+    the Inbox's rows (board, manager, auditor; owners never), and not in
+    Homeowner Mode (review F7). Every item of the kind is loaded once per
+    request (two queries), so a list such as Resolutions never queries per
+    row (review F3)."""
     if obj is None or kind not in KINDS or not policy.can(user, "inbox.view"):
         return []
+    if request is not None and hasattr(request, "session"):
+        from core.my_items import HOME, view_side
+
+        if view_side(request) == HOME:
+            return []
+    cache = getattr(request, "_related_emails", None) if request is not None else None
+    if cache is None:
+        cache = {}
+        if request is not None:
+            request._related_emails = cache
+    if kind not in cache:
+        cache[kind] = _related_by_item(kind, user)
+    return [{"email": e} for e in cache[kind].get(obj.pk, [])]
+
+
+def _related_by_item(kind: str, user) -> dict[int, list]:
     from comms.inbox import in_state
 
+    with system_access("inbox related emails"):
+        pairs = list(
+            InboxAction.objects.filter(
+                kind=InboxActionKind.FILE_UNDER, subject_kind=kind
+            ).values_list("subject_id", "email_id")
+        )
+    if not pairs:
+        return {}
     rows = InboundEmail.objects.for_user(user)
     junk = in_state(rows, InboxState.JUNK_DELETED).values("pk")
-    with system_access("inbox related emails"):
-        ids = list(
-            InboxAction.objects.filter(
-                kind=InboxActionKind.FILE_UNDER, subject_kind=kind, subject_id=obj.pk
-            ).values_list("email_id", flat=True)
-        )
-    emails = rows.filter(pk__in=ids).exclude(pk__in=junk).order_by("-received_at", "-id")
-    return [{"email": e} for e in emails]
+    emails = {
+        e.pk: e
+        for e in rows.filter(pk__in={e for _, e in pairs})
+        .exclude(pk__in=junk)
+        .order_by("-received_at", "-id")
+    }
+    out: dict[int, list] = {}
+    for subject_id, email_id in pairs:
+        if email_id in emails and emails[email_id] not in out.setdefault(subject_id, []):
+            out[subject_id].append(emails[email_id])
+    for items in out.values():
+        items.sort(key=lambda e: (e.received_at, e.pk), reverse=True)
+    return out
 
 
 def file_many(emails, actor, *, tags, request=None) -> list[Outcome]:

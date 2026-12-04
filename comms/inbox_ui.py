@@ -175,12 +175,13 @@ def search(rows, q: str):
     q = " ".join((q or "").split())[:100]
     if not q:
         return rows
+    rows, by_tag = inbox_tags.search(rows, q)
     return rows.filter(
         Q(subject__icontains=q)
         | Q(sender_address__icontains=q)
         | Q(sender_name__icontains=q)
         | Q(text__icontains=q)
-        | inbox_tags.search_q(q)  # a tag's name (0.73.0)
+        | by_tag  # a current tag's name (0.73.0)
     )
 
 

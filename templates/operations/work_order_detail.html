@@ -8,13 +8,16 @@
   <div class="page-head"><div><h1>{{ obj.title }}</h1>
     <div class="meta">{% status obj.state obj.get_state_display %}<span>{{ obj.get_priority_display }} priority</span>{% if obj.common_area %}<span>{% icon "pin" %}{{ obj.common_area }}</span>{% endif %}{% if obj.due_on %}<span>{% icon "clock" %}Due {{ obj.due_on|date:"M j" }}</span>{% endif %}</div></div></div>
   <div class="item-layout" data-testid="item-layout">
+    <div class="item-top" data-testid="item-top">
+      {% workflow_stages obj %}
+      {% if actions or own_matter and blocked_steps %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
+    </div>
     <div class="item-main">
       <section class="card prose">{{ obj.description|default:"No description."|linebreaks }}</section>
       {% thread_panel "work_order" obj %}
     </div>
-    <aside class="item-side" aria-label="Status and details">
-      {% workflow_stages obj %}
-      {% include "partials/workflow.html" with obj=obj no_history=True %}
+    <aside class="item-side" aria-label="Details">
+      {% if not actions and not own_matter %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
       {% follow_up_form "work_order" obj %}
       {% if from_requests %}<section class="card"><h3>From owner request</h3>{% for r in from_requests %}<p><a href="{% url 'request_detail' r.pk %}">Request #{{ r.pk }}</a></p>{% endfor %}</section>{% endif %}
       <section class="card"><h3>Vendor</h3>

@@ -14,6 +14,7 @@ under ("Maintenance", "Snow removal"...).
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count, OuterRef, Subquery
@@ -34,19 +35,28 @@ class TagError(ValueError):
     """A refused tag change; the message is safe to show."""
 
 
+def _hidden_characters(text: str) -> bool:
+    """Control, format (bidirectional overrides, zero-width), line or
+    paragraph separators, private-use or unpaired characters (review F9)."""
+    return any(unicodedata.category(c) in _HIDDEN for c in text)
+
+
+_HIDDEN = {"Cc", "Cf", "Zl", "Zp", "Co", "Cs", "Cn"}
+
+
 def clean_name(name: str) -> str:
-    name = " ".join((name or "").split())
+    name = " ".join(unicodedata.normalize("NFKC", name or "").split())
     if not name:
         raise TagError("Give the tag a name.")
     if len(name) > NAME_MAX:
         raise TagError(f"Keep tag names to {NAME_MAX} characters.")
-    if _BAD.search(name):
-        raise TagError("Use plain words for a tag name (no < or >).")
+    if _BAD.search(name) or _hidden_characters(name):
+        raise TagError("Use plain words for a tag name (no < or > and no hidden characters).")
     return name
 
 
 def key_of(name: str) -> str:
-    return " ".join((name or "").split()).lower()
+    return " ".join(unicodedata.normalize("NFKC", name or "").split()).lower()
 
 
 def active_tags():
@@ -62,10 +72,10 @@ def create_tag(name: str, actor, *, description: str = "", request=None) -> tupl
     (``created`` False); an archived one is refused (unarchive it instead)."""
     policy.require(actor, "inbox.configure")
     name = clean_name(name)
-    description = " ".join((description or "").split())
+    description = " ".join(unicodedata.normalize("NFKC", description or "").split())
     if len(description) > DESCRIPTION_MAX:
         raise TagError(f"Keep the description to {DESCRIPTION_MAX} characters.")
-    if _BAD.search(description):
+    if _BAD.search(description) or _hidden_characters(description):
         raise TagError("Use plain words for the description (no < or >).")
     existing = InboxTag.objects.filter(name_key=key_of(name)).first()
     if existing is not None:
@@ -170,7 +180,10 @@ def _latest_tagged_action():
 
 
 def with_tag_action(rows):
-    """Annotate email rows with ``tag_action`` (their newest tagged action)."""
+    """Annotate email rows with ``tag_action`` (their newest tagged action),
+    once."""
+    if "tag_action" in rows.query.annotations:
+        return rows
     with system_access("inbox tags"):
         return rows.annotate(tag_action=_latest_tagged_action())
 
@@ -226,15 +239,13 @@ def counts(rows) -> tuple[list[tuple[InboxTag, int]], int]:
     return [(t, per[t.pk]) for t in tags], untagged
 
 
-def search_q(q: str):
-    """A Q for emails that have ever been tagged with a tag whose name matches."""
+def search(rows, q: str):
+    """``rows`` annotated with their current tags and a Q matching an email
+    whose current tags include one named like ``q`` (review F10: never a tag
+    it no longer has)."""
     from django.db.models import Q
 
+    rows = with_tag_action(rows)
     with system_access("inbox tags"):
         actions = InboxActionTag.objects.filter(tag__name__icontains=q).values("action_id")
-        emails = (
-            InboxAction.objects.unscoped("inbox tag search")
-            .filter(pk__in=actions)
-            .values("email_id")
-        )
-    return Q(pk__in=emails)
+    return rows, Q(tag_action__in=actions)
