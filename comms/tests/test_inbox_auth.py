@@ -106,8 +106,8 @@ GOOGLE = inbox_parse.authserv_for("imap.gmail.com")
 MICROSOFT = inbox_parse.authserv_for("outlook.office365.com")
 
 
-def auth(raw: bytes, trusted: str) -> inbox_parse.Auth:
-    return inbox_parse.parse(raw, trusted_authserv_id=trusted).auth
+def auth(raw: bytes, trusted: str, *, stamps: bool = False) -> inbox_parse.Auth:
+    return inbox_parse.parse(raw, trusted_authserv_id=trusted, provider_stamps=stamps).auth
 
 
 # --- Provider defaults ------------------------------------------------------------------------
@@ -171,8 +171,11 @@ def test_gmail_dmarc_fail_and_a_misaligned_from_are_not_checked():
 
 
 def test_gmail_verdict_is_not_trusted_for_another_provider():
-    result = auth(gmail(GMAIL_PASS), "imap.mailhost.example")
+    result = auth(gmail(GMAIL_PASS), "imap.mailhost.example", stamps=True)
     assert not result.checked and result.detail == inbox_parse.NOT_PROVIDER
+    # Without the connection test's evidence, a header below Received is not read at all.
+    result = auth(gmail(GMAIL_PASS), "imap.mailhost.example")
+    assert not result.checked and result.detail == inbox_parse.NO_RESULT
     # The Microsoft form (no authserv-id) is never accepted for other providers.
     assert not auth(gmail(MS_PASS), "imap.mailhost.example").checked
     assert not auth(gmail(MS_PASS), GOOGLE).checked
@@ -371,16 +374,75 @@ HOSTINGER_PASS = (
 
 
 def test_hostinger_default_trusts_its_own_servers():
+    """Once its connection test showed it stamps inbound mail (``stamps``)."""
     assert HOSTINGER == "imap.hostinger.com"
-    assert auth(hostinger(HOSTINGER_PASS), HOSTINGER).checked
+    assert auth(hostinger(HOSTINGER_PASS), HOSTINGER, stamps=True).checked
     mx2 = HOSTINGER_PASS.replace("mx1.hostinger.com", "mx2.hostinger.com")
-    assert auth(hostinger(mx2), HOSTINGER).checked
+    assert auth(hostinger(mx2), HOSTINGER, stamps=True).checked
     # Another provider's name, a forged pass lower down, and a DMARC fail.
     other = HOSTINGER_PASS.replace("mx1.hostinger.com", "mx.hostinger.com.evil.example")
-    assert not auth(hostinger(other), HOSTINGER).checked
+    assert not auth(hostinger(other), HOSTINGER, stamps=True).checked
     failing = f"mx1.hostinger.com; spf=fail smtp.mailfrom={D}; dmarc=fail header.from={D}"
     forged = f"Authentication-Results: {HOSTINGER_PASS}"
-    assert not auth(hostinger(failing, below=[forged]), HOSTINGER).checked
+    assert not auth(hostinger(failing, below=[forged]), HOSTINGER, stamps=True).checked
+
+
+def test_a_forged_header_on_a_message_the_provider_did_not_stamp_never_counts():
+    """Security review 0.71.0: a provider that adds no Authentication-Results
+    of its own (to any message, or to this one) leaves the sender's forged
+    header topmost. Unless the provider is known to stamp every message
+    (Gmail, Microsoft 365) or its connection test came back with its own
+    header, only a header above the first Received line counts."""
+    forged = f"Authentication-Results: {HOSTINGER_PASS}"
+    assert not auth(hostinger(None, below=[forged]), HOSTINGER).checked
+    # The provider's own header where Hostinger puts it is not trusted either
+    # until the connection test has shown that it stamps.
+    assert not auth(hostinger(HOSTINGER_PASS), HOSTINGER).checked
+    # Any other provider by its IMAP host: the same.
+    generic = "mail.mailhost.example"
+    lie = HOSTINGER_PASS.replace("mx1.hostinger.com", "mx.mailhost.example")
+    plain = _message(
+        [
+            "Received: from relay.owners.example by mx.mailhost.example; "
+            "Thu, 03 Dec 2026 15:00:01 +0000",
+            f"Authentication-Results: {lie}",
+        ]
+    )
+    assert not auth(plain, generic).checked
+    # Above the first Received line (the receiving server's own place) it counts.
+    on_top = _message(
+        [
+            f"Authentication-Results: {lie}",
+            "Received: from relay.owners.example by mx.mailhost.example; "
+            "Thu, 03 Dec 2026 15:00:01 +0000",
+        ]
+    )
+    assert auth(on_top, generic).checked
+
+
+@pytest.mark.parametrize(
+    ("detail", "stamps"),
+    [
+        ("", False),
+        (inbox_parse.NO_RESULT, False),
+        (inbox_parse.NOT_PROVIDER, False),
+        ("spf=pass dkim=pass dmarc=pass", True),
+        ("spf=fail dmarc=fail", True),
+    ],
+)
+def test_provider_stamps_comes_only_from_the_test_email_carrying_its_header(detail, stamps):
+    state = InboxPollState(test_auth="checked" if detail else "", test_auth_detail=detail)
+    assert inbox_reader.provider_stamps(state) is stamps
+
+
+def test_the_connection_test_email_is_read_wherever_the_provider_put_its_header():
+    """The evidence itself: the portal's test email (its token checked by the
+    reader) is read with the provider's header below its own Received line."""
+    raw = hostinger(HOSTINGER_PASS).replace(
+        b"From: Pat Owner", b"X-Portal-Inbox-Test: tok123\r\nFrom: Pat Owner", 1
+    )
+    parsed = inbox_parse.parse(raw, trusted_authserv_id=HOSTINGER)
+    assert parsed.test_token and parsed.auth.checked
 
 
 @pytest.mark.django_db
@@ -395,6 +457,10 @@ def test_a_checked_coded_reply_through_hostinger_lands_on_its_thread(settings, s
     w = setup
     settings.INBOX_IMAP_HOST = "imap.hostinger.com"
     settings.INBOX_AUTHSERV_ID = ""
+    # The connection test came back carrying Hostinger's own header.
+    state = InboxPollState.get()
+    state.test_auth, state.test_auth_detail = "checked", "spf=pass dkim=pass dmarc=pass"
+    state.save()
     reply_to = f"board+{r.code_for(w)}@{r.DOMAIN}"
     domain = r.OWNER_ADDR.rpartition("@")[2]
     top = (

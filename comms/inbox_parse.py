@@ -394,12 +394,42 @@ def _microsoft_stamped(msg) -> bool:
     return auth_as == "anonymous" and bool(_MS_SOURCE_RE.match(source.rstrip(".")))
 
 
-def auth_result(msg, sender_domain: str, trusted: str) -> Auth:
+# Providers known to stamp every inbound message with their own
+# Authentication-Results (so their header is always the topmost one).
+_ALWAYS_STAMPS = (_GOOGLE_AUTHSERV, MICROSOFT_365)
+
+
+def _stamps_every_message(trusted: str, provider_stamps: bool) -> bool:
+    """Whether the topmost Authentication-Results may sit below Received
+    lines: only when the provider is known to stamp every inbound message
+    (Gmail, Microsoft 365) or its connection test came back carrying the
+    provider's own header (``provider_stamps``). Otherwise a provider that
+    adds no header of its own would leave a sender's forged one on top, so
+    only headers above the first Received line count (RFC 8601 section 5)."""
+    return provider_stamps or (trusted or "").strip().lower() in _ALWAYS_STAMPS
+
+
+def _above_first_received(msg) -> list:
+    headers = []
+    for name, value in msg.items():
+        lowered = name.lower()
+        if lowered == "received":
+            break
+        if lowered == "authentication-results":
+            headers.append(value)
+    return headers
+
+
+def auth_result(msg, sender_domain: str, trusted: str, *, provider_stamps: bool = False) -> Auth:
     """The receiving server's verdict. Only the topmost Authentication-Results
-    header counts, wherever it sits among Received lines: the receiving
-    provider adds its verdict above every header that came with the message
-    (Gmail and Microsoft 365 then add Received lines of their own internal
-    hops above it). It counts only when its authserv-id is the mail server's
+    header counts. For a provider that stamps every message (Gmail, Microsoft
+    365, or one whose connection test came back with its own header:
+    ``_stamps_every_message``) it may sit anywhere among Received lines: the
+    receiving provider adds its verdict above every header that came with the
+    message (Gmail and Microsoft 365 then add Received lines of their own
+    internal hops above it). For any other provider only a header above the
+    first Received line counts, so a sender's forged header on a message the
+    provider did not stamp never does. It counts only when its authserv-id is the mail server's
     (``trusted``); when the topmost is not, the email is not checked (a lower
     one is never used). Microsoft 365 writes no authserv-id: with the
     ``MICROSOFT_365`` rule the topmost header must be in that form and the
@@ -408,7 +438,10 @@ def auth_result(msg, sender_domain: str, trusted: str) -> Auth:
     aligned with it; a pass without it is not checked), or (no DMARC result)
     when DKIM passed for a signature aligned with the From domain and SPF
     passed. Comments are removed first."""
-    headers = [v for n, v in msg.items() if n.lower() == "authentication-results"]
+    if _stamps_every_message(trusted, provider_stamps):
+        headers = [v for n, v in msg.items() if n.lower() == "authentication-results"]
+    else:
+        headers = _above_first_received(msg)
     if not headers or not sender_domain:
         return Auth(False, NO_RESULT)
     top = strip_comments(one_line(str(headers[0]), 1000))
@@ -521,9 +554,17 @@ def _is_encrypted(msg) -> bool:
     return False
 
 
-def parse(raw: bytes, *, trusted_authserv_id: str = "", headers_only: bool = False) -> Parsed:
+def parse(
+    raw: bytes,
+    *,
+    trusted_authserv_id: str = "",
+    headers_only: bool = False,
+    provider_stamps: bool = False,
+) -> Parsed:
     """``raw``: the RFC 822 bytes (or only the header when ``headers_only``:
-    a message too large to import). Never raises for a malformed message."""
+    a message too large to import). ``provider_stamps``: the connection test
+    showed the provider adds its own Authentication-Results (``auth_result``).
+    Never raises for a malformed message."""
     msg = email.message_from_bytes(raw, policy=email.policy.default)
     out = Parsed()
     try:
@@ -552,7 +593,15 @@ def parse(raw: bytes, *, trusted_authserv_id: str = "", headers_only: bool = Fal
         out.date = None
     out.test_token = one_line(msg.get("X-Portal-Inbox-Test"), 40)
     out.noise = noise_of(msg, out.sender_address, out.subject)
-    out.auth = auth_result(msg, out.sender_domain, trusted_authserv_id)
+    # The connection test's own email (its token is checked by the reader;
+    # one with a wrong token is dropped unread) is read wherever the provider
+    # put its header: it is the evidence ``provider_stamps`` comes from.
+    out.auth = auth_result(
+        msg,
+        out.sender_domain,
+        trusted_authserv_id,
+        provider_stamps=provider_stamps or bool(out.test_token),
+    )
     if headers_only:
         out.too_large = True
         out.text = TOO_LARGE

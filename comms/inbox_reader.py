@@ -353,7 +353,12 @@ def _one(raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state) 
     """What to do with one message: (count key, whether to move it)."""
     if not raw or _spam(raw):
         return {"count": "skipped"}
-    parsed = inbox_parse.parse(raw, trusted_authserv_id=cfg.authserv_id, headers_only=large)
+    parsed = inbox_parse.parse(
+        raw,
+        trusted_authserv_id=cfg.authserv_id,
+        headers_only=large,
+        provider_stamps=provider_stamps(state),
+    )
     if parsed.test_token:
         if state.test_token and secrets.compare_digest(parsed.test_token, state.test_token):
             _test_arrived(parsed, state, now)
@@ -414,6 +419,18 @@ def _trash_junk(box: Mailbox, state) -> int:
 
 
 # --- The connection test ---------------------------------------------------------------------
+
+
+def provider_stamps(state) -> bool:
+    """The last connection test's email came back carrying the mail
+    provider's own Authentication-Results (trusted, whatever its verdict):
+    evidence that the provider stamps inbound mail, so its header may sit
+    below its own Received lines (``inbox_parse.auth_result``)."""
+    return bool(state.test_auth) and (state.test_auth_detail or "").strip().lower() not in (
+        "",
+        inbox_parse.NO_RESULT,
+        inbox_parse.NOT_PROVIDER,
+    )
 
 
 def _test_arrived(parsed, state, now) -> None:

@@ -246,7 +246,9 @@ def test_a_forged_authentication_header_from_the_sender_counts_for_nothing(setup
         )
     )
     assert email.hold == InboxHold.NOT_CHECKED
-    assert email.auth_reason == inbox_parse.REASON_NOT_PROVIDER
+    # Below the first Received line and no proof the provider stamps its own:
+    # not read at all (security review 0.71.0).
+    assert email.auth_reason == inbox_parse.REASON_NOT_FOUND
     # A topmost header from some other server's name is not trusted either.
     raw = raw_email(
         to=f"board+{code_for(w)}@{DOMAIN}",
