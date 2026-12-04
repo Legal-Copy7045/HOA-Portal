@@ -18,6 +18,7 @@ Pay from a saved bank, the HOA's processing costs with a Cheapest badge, and Hos
 
 ### Changed
 - Credit card surcharge: never more than the association's cost of accepting the card for that payment (it was a flat 3%, which on payments over about $2,300 could exceed the cost). Payments up to about $2,300 are unchanged; for example, $5,000.00 now carries $149.64 instead of $150.00. If the board lowers the credit card cost, the surcharge follows, and a cost of 0 means no surcharge.
+- Checks: no time limit under 3 hours on any automated check or test run (owner).
 
 ### Fixed
 - Inbox emails from Hostinger showed "Not checked" even when Hostinger had checked them. Its servers sign their check under hostinger.io, which is now trusted. The daily connection test no longer briefly forgets what it learned about the mail provider.
