@@ -678,20 +678,25 @@ def my_items(user, today=None) -> list:
             .order_by("-at", "-id")
             .values("pk")[:1]
         )
-        snoozes = list(
-            InboxAction.objects.filter(kind=InboxActionKind.SNOOZE, actor=user, until__lte=today)
-            .annotate(_newest=Subquery(newest_snooze))
-            .filter(pk=F("_newest"))
-            .values_list("email_id", "until")
-        )
         done = InboxAction.objects.filter(
             kind=InboxActionKind.FOLLOW_UP_DONE, answers=OuterRef("pk")
         )
-        reminders = list(
-            InboxAction.objects.filter(kind=InboxActionKind.FOLLOW_UP, actor=user, until__lte=today)
-            .exclude(Exists(done))
-            .values_list("pk", "email_id", "until", "note")
+        # One query for both kinds (the query budget of every board page).
+        rows = list(
+            InboxAction.objects.filter(
+                kind__in=[InboxActionKind.SNOOZE, InboxActionKind.FOLLOW_UP],
+                actor=user,
+                until__lte=today,
+            )
+            .annotate(_newest=Subquery(newest_snooze), _done=Exists(done))
+            .filter(
+                Q(kind=InboxActionKind.SNOOZE, pk=F("_newest"))
+                | Q(kind=InboxActionKind.FOLLOW_UP, _done=False)
+            )
+            .values_list("kind", "pk", "email_id", "until", "note")
         )
+    snoozes = [(e, u) for k, _pk, e, u, _n in rows if k == InboxActionKind.SNOOZE]
+    reminders = [(pk, e, u, n) for k, pk, e, u, n in rows if k == InboxActionKind.FOLLOW_UP]
     waiting = set(
         in_state(visible.filter(pk__in=[e for e, _ in snoozes]), InboxState.INBOX).values_list(
             "pk", flat=True

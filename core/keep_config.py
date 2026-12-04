@@ -92,6 +92,10 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     # The association inbox's lists (0.70.0): topic addresses and blocked senders.
     ("comms.InboxTopicAddress", "community_settings"),
     ("comms.InboxBlockedSender", "community_settings"),
+    # Inbox tags (0.73.0), filing rules and saved replies (0.74.0).
+    ("comms.InboxTag", "community_settings"),
+    ("comms.InboxFilingRule", "community_settings"),
+    ("comms.InboxSavedReply", "community_settings"),
     ("comms.PaperMailSettings", "letters_and_mail"),
     ("comms.ImbSerial", "letters_and_mail"),
     ("ledger.LetterTemplate", "letters_and_mail"),
@@ -199,7 +203,7 @@ _RESET = {
         EmailDelivery EmailProviderState ProviderMailing ProviderPiece ProviderPieceEvent
         ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
-        InboxAction InboxPollState
+        InboxAction InboxPollState InboxActionTag InboxDigestChoice
     """,
     "operations": """
         BoardTask Vendor WorkOrder Contract Invoice InvoiceApproval

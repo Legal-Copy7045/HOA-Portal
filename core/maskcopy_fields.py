@@ -434,7 +434,11 @@ FIELDS: dict[str, dict[str, str]] = {
     "comms.InboxReplyCode": {"code": REF, "subject_kind": K},
     "comms.InboxTopicAddress": {"local_part": K, "kind": K, "label": TEXT},
     "comms.InboxBlockedSender": {"value": CLEAR, "value_hash": HASH},
-    "comms.InboxAction": {"kind": K, "state": K, "subject_kind": K},
+    "comms.InboxAction": {"kind": K, "state": K, "subject_kind": K, "note": TEXT},
+    # Inbox tags (0.73.0) and Inbox speed (0.74.0): the board's own words.
+    "comms.InboxTag": {"name": K, "name_key": K, "description": TEXT},
+    "comms.InboxFilingRule": {"name": TEXT, "match": K, "value": TEXT, "item_kind": K},
+    "comms.InboxSavedReply": {"title": K, "title_key": K, "body": TEXT},
     "comms.InboxPollState": {
         "last_failure": K,
         "test_token": CLEAR,

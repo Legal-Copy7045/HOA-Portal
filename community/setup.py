@@ -510,7 +510,7 @@ STEPS: list[Step] = [
         "page, in the welcome letter and in My requests. An email never approves, votes, "
         "pays or changes anyone's details. To sort mail faster (0.74.0), the same section "
         "keeps the board's filing rules (mail from an address or domain, or with words in "
-        "its subject, gets a tag ticked or suggested and an item suggested; a person still "
+        "its subject, gets a tag checked or suggested and an item suggested; a person still "
         "files it) and saved replies (text with the person's name and home filled in, "
         "edited before Send, never sent by itself). Waiting email is colored by age against "
         "the records response time (Records, resale and board offices step). Board members "
