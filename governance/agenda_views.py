@@ -159,10 +159,7 @@ def _schedule(request):
     if meeting.kind == MeetingKind.EXECUTIVE:
         words += " Executive sessions are not noticed to owners."
     elif sent is not None:
-        words += f" Notice emailed to {sent['emailed']} owner(s)"
-        words += f"; {len(sent['paper'])} need paper (Paper mail)." if sent["paper"] else "."
-        if sent["short_days"]:
-            words += f" This is {sent['short_days']} day(s) short of the notice the rules require."
+        words += " The owners' notice is being sent: the meeting page shows its progress."
     else:
         from governance import services as gov
 

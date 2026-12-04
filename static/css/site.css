@@ -2145,3 +2145,4 @@ details.rm-area:not([open]) { padding-top: .3rem; padding-bottom: .3rem; margin-
 .access-table td { overflow-wrap: anywhere; }
 .access-table td .btn { margin-top: .25rem; }
 .row-link details, .row-link label { position: relative; z-index: 1; }
+.background-run progress { width: 100%; max-width: 32rem; height: 12px; accent-color: var(--green-700); }

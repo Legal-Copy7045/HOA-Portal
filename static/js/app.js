@@ -793,3 +793,29 @@ portalButtonConfirm();
     });
   });
 })();
+
+// Background work (core/background.py): a [data-poll] block asks its URL
+// for the run's progress every few seconds and replaces itself until the
+// run is finished (the fragment then has no data-poll). Slower after a
+// minute; on a network error it tries again later. No inline script.
+(function () {
+  "use strict";
+  if (!window.fetch || !window.DOMParser) return;
+  function poll(block, wait) {
+    window.setTimeout(function () {
+      if (!document.contains(block)) return;
+      fetch(block.getAttribute("data-poll"), { credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" } })
+        .then(function (r) { if (!r.ok || r.redirected) throw new Error("later"); return r.text(); })
+        .then(function (html) {
+          var doc = new DOMParser().parseFromString(html, "text/html");
+          var fresh = doc.querySelector("[data-testid=background-run]");
+          if (!fresh) throw new Error("later");
+          var node = document.importNode(fresh, true);
+          block.replaceWith(node);
+          if (node.hasAttribute("data-poll")) poll(node, Math.min(wait * 1.25, 10000));
+        })
+        .catch(function () { poll(block, 15000); });
+    }, wait);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-poll]"), function (block) { poll(block, 2000); });
+})();

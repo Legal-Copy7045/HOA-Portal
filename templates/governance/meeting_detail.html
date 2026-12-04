@@ -29,7 +29,8 @@
         <details class="panel board-actions board-panel" id="board-actions" open{% if not minutes_form.errors and not approve_form.errors %} data-collapse-narrow{% endif %}><summary>{% include "partials/board_cue.html" %} Board actions</summary><div class="panel-body stack">
         {% if can_manage %}
           {% if m.status == "scheduled" %}
-            {% if m.kind != "executive" and not m.notice_sent_at %}<form method="post" action="{% url 'meeting_action' m.pk 'notice' %}" class="stack" id="step-notice" data-testid="step-notice" data-confirm="Email the notice to every owner who has consented? Owners who have not consented to email need a paper notice; the page lists how many.">{% csrf_token %}
+            {% if notice_run %}<div id="notice-run">{% include "core/_background_panel.html" with bg=notice_run %}</div>{% endif %}
+            {% if m.kind != "executive" and not m.notice_sent_at and not notice_run_busy %}<form method="post" action="{% url 'meeting_action' m.pk 'notice' %}" class="stack" id="step-notice" data-testid="step-notice" data-busy="Sending…" data-confirm="Email the notice to every owner who has consented? Owners who have not consented to email need a paper notice; the page lists how many.">{% csrf_token %}
               <h4>1. Send the notice</h4>
               {% if deadlines %}<p><label for="notice-deadline">Also mark this recurring deadline done</label><select id="notice-deadline" name="deadline" aria-describedby="notice-deadline-help"><option value="">(none)</option>{% for d in deadlines %}<option value="{{ d.pk }}"{% if d.pk == deadline_default %} selected{% endif %}>{{ d.title }} (due {{ d.due_on|short_date }})</option>{% endfor %}</select></p>
               <p class="help" id="notice-deadline-help">From the recurring deadlines on Tasks and deadlines; marked done when the notice goes out.</p>{% endif %}

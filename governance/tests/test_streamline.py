@@ -526,7 +526,7 @@ def test_owners_cannot_upload_minutes_or_send_notice(client, w):
     assert meeting.notice_sent_at is None
 
 
-def test_notice_marks_the_annual_meeting_deadline_done(client, w):
+def test_notice_marks_the_annual_meeting_deadline_done(client, w, background_worker):
     from operations import services as operations
     from operations.models import ComplianceItem
 
@@ -537,14 +537,15 @@ def test_notice_marks_the_annual_meeting_deadline_done(client, w):
     response = client.get(reverse("meeting_detail", args=[meeting.pk]))
     assert response.context["deadline_default"] == item.pk
     assert f'value="{item.pk}" selected'.encode() in response.content
-    client.post(reverse("meeting_action", args=[meeting.pk, "notice"]), {"deadline": item.pk})
+    with background_worker():
+        client.post(reverse("meeting_action", args=[meeting.pk, "notice"]), {"deadline": item.pk})
     item.refresh_from_db()
     assert item.last_done_on == timezone.localdate()
     meeting.refresh_from_db()
     assert meeting.notice_sent_at is not None
 
 
-def test_notice_without_a_deadline_leaves_board_tasks_alone(client, w):
+def test_notice_without_a_deadline_leaves_board_tasks_alone(client, w, background_worker):
     from operations import services as operations
     from operations.models import ComplianceItem
 
@@ -553,7 +554,8 @@ def test_notice_without_a_deadline_leaves_board_tasks_alone(client, w):
     client.force_login(w["board"])
     response = client.get(reverse("meeting_detail", args=[board_meeting.pk]))
     assert response.context["deadline_default"] is None
-    client.post(reverse("meeting_action", args=[board_meeting.pk, "notice"]))
+    with background_worker():
+        client.post(reverse("meeting_action", args=[board_meeting.pk, "notice"]))
     assert not ComplianceItem.objects.filter(last_done_on__isnull=False).exists()
     executive = _meeting(w, kind="executive", title="Executive session")
     assert gov.notice_deadlines(executive) == ([], None)

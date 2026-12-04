@@ -1,0 +1,24 @@
+{% comment %}A background run's progress (core/background.py). static/js/app.js polls
+data-poll every few seconds and swaps this block until the run is finished;
+without JavaScript, the "Check again" link reloads the page.{% endcomment %}
+<div class="card background-run" data-testid="background-run" role="status" aria-live="polite"
+     {% if not run.finished %}data-poll="{{ poll_url }}"{% endif %} data-run-state="{{ run.state }}">
+  <h2>{{ run_label }}</h2>
+  {% if run.state == "done" %}
+    <p><span class="status tone-success">Finished</span> {{ run.message }}</p>
+    {% if run.result_url %}<p><a class="btn secondary" href="{{ run.result_url }}">Open the result</a></p>{% endif %}
+  {% elif run.state == "failed" %}
+    <p><span class="status tone-danger">Did not finish</span> {{ run.error }}</p>
+    {% if run.total %}<p class="small muted">{{ run.done }} of {{ run.total }} were done before it stopped; they are kept and are not done again.</p>{% endif %}
+  {% else %}
+    {% if run.total %}
+      <progress max="{{ run.total }}" value="{{ run.done }}" aria-label="{{ run_label }}">{{ run.percent }}%</progress>
+      <p>{% if run.step %}{{ run.step }}{% else %}{{ run.done }} of {{ run.total }} done{% endif %}</p>
+    {% elif run.state == "queued" %}
+      <p><span class="status tone-warning">Waiting for the background worker…</span></p>
+    {% else %}
+      <p><span class="status tone-info">{% if run.step %}{{ run.step }}{% elif waiting_for %}Waiting for {{ waiting_for }}…{% else %}Working…{% endif %}</span></p>
+    {% endif %}
+    <p class="small muted">This runs on the server: you can leave this page and come back; it will not be done twice. {% if page_url %}<a href="{{ page_url }}">Check again</a>{% endif %}</p>
+  {% endif %}
+</div>
