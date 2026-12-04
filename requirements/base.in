@@ -16,6 +16,9 @@ Pillow
 # Reads HEIC photos from iPhones for the vendor review photos (D140); they are re-encoded to JPEG.
 pillow-heif
 segno
+# Paper ARC forms emailed to the association inbox (0.71.0): reads the reference's QR
+# code from a scanned page or photo. Prebuilt wheels, no system library (D-ARC-PAPER).
+zxing-cpp
 # Register import (D54): reading and writing .xlsx, read-only, no macros.
 # defusedxml makes openpyxl parse the workbook's XML with entity expansion off.
 openpyxl

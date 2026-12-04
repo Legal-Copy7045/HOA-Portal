@@ -292,6 +292,10 @@ PROTECTED = {
     "onboarding": ("GET", None),
     "arc_signoff_action": ("POST", "arc_b"),
     "arc_signoff_form": ("GET", "arc_b"),
+    # 0.71.0: paper forms emailed to the Inbox (reviewers and the board only).
+    "arc_paper_check": ("POST", "arc_b"),
+    "arc_paper_file": ("GET", "arc_b"),
+    "arc_paper_application": ("GET", None),
     "arc_neighbors": ("GET", None),
     "signoff_detail": ("GET", "signoff_b"),
     "signoff_file": ("GET", "signoff_b"),
@@ -1744,6 +1748,10 @@ def _url(name, key, targets):
         kwargs["decision"] = "approve"
     elif name == "arc_signoff_action":
         kwargs["action"] = "prepare"
+    elif name == "arc_paper_check":
+        kwargs.update(scan_id=1, action="confirm")
+    elif name == "arc_paper_file":
+        kwargs.update(scan_id=1, file_id=1)
     elif name == "signoff_file":
         kwargs["file_id"] = targets["arc_b_file"]
     elif name == "election_action":

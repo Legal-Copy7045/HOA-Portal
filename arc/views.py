@@ -403,6 +403,9 @@ def arc_detail(request, pk):
         and req.state not in (ArcState.COMPLETED, ArcState.WITHDRAWN)
     )
     panel = panel_context(user, req)
+    from arc import paper_views
+
+    panel.update(paper_views.panel_context(user, req))
     files = _files(req)
     checklist = _checklist(req, user, actions, files, panel["signoff"])
     if checklist:

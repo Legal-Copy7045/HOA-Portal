@@ -572,6 +572,23 @@ def items_for(user) -> list[Item]:
                         "info",
                     )
                 )
+            if can(user, "arc.paper_confirm"):
+                # 0.71.0: a paper form emailed to the Inbox waits for a check.
+                from arc.paper import waiting_requests
+
+                waiting = waiting_requests()
+                for r in arc.filter(pk__in=waiting) if waiting else []:
+                    if is_recused(user, r):
+                        continue
+                    out.append(
+                        Item(
+                            "Architectural review",
+                            f"Paper form received: request #{r.pk} · {r.title}",
+                            "Check what the scanned form shows before it counts",
+                            reverse("arc_detail", args=[r.pk]) + "#paper-forms",
+                            "info",
+                        )
+                    )
             batch = list(
                 arc.filter(Q(state="submitted") | (referred_q if board_votes else Q(pk__in=[])))
             )

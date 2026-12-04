@@ -248,13 +248,55 @@ def recorded_line(response) -> str:
     )
 
 
+REF_SIZE = 22  # the reference, large enough to copy into an email's subject
+QR_MODULE = 2.5
+
+
+def paper_row(paper: dict) -> Row:
+    """The send-it-back box (0.71.0): the reference in large type, its QR
+    code, how to email the signed form to the association's inbox, and how
+    to answer online instead. ``paper`` from ``arc.paper.form_paper_block``."""
+    qr = pdf.QrBlock(paper["qr"], module_pt=QR_MODULE)
+    pad = 8
+    text_w = WIDTH - qr.side - 3 * pad
+    steps = pdf.wrap_text(paper["steps"], VALUE_SIZE, text_w, True)
+    online = pdf.wrap_text(paper["online"], NOTE_SIZE, text_w)
+    text_h = NOTE_LEAD + REF_SIZE + 6 + len(steps) * VALUE_LEAD + 4 + len(online) * NOTE_LEAD
+    height = max(qr.side, text_h) + 2 * pad
+
+    def draw(top):
+        x = LEFT + pad
+        y = top - pad - NOTE_SIZE
+        items = [
+            pdf.Rect(LEFT, top - height, WIDTH, height, dashed=False),
+            pdf.Text(x, y, "Reference (put it in the email's subject):", size=NOTE_SIZE),
+        ]
+        y -= REF_SIZE + 4
+        items.append(pdf.Text(x, y, paper["reference"], size=REF_SIZE, bold=True))
+        y -= 6
+        for line in steps:
+            y -= VALUE_LEAD
+            items.append(pdf.Text(x, y, line, size=VALUE_SIZE, bold=True))
+        y -= 4
+        for line in online:
+            y -= NOTE_LEAD
+            items.append(pdf.Text(x, y, line, size=NOTE_SIZE))
+        items.append(pdf.PlacedQr(RIGHT - pad - qr.side, top - pad, qr))
+        return items
+
+    return Row(height + 4, draw)
+
+
 def draw_form(data: dict) -> bytes:
     """``data``: what ``arc.signoffs.signoff_form_pdf`` gathers."""
     (_style, block), *_rest = pdf.letterhead(data["legal_name"])
     ref = data["reference"]
     letter_top = H_PAGE - 0.6 * 72
     first = [pdf.PlacedLetterhead(LEFT, letter_top - block.height, block, WIDTH)]
-    flow = Flow(f"{ref} alteration request form (continued)", letter_top - block.height - 16)
+    continued = f"{ref} alteration request form (continued)"
+    if data.get("paper"):
+        continued += f" · Reference {data['paper']['reference']}"
+    flow = Flow(continued, letter_top - block.height - 16)
     flow.pages = [first]
     flow.block(paragraph(data["return_to"], size=NOTE_SIZE, lead=NOTE_LEAD))
     flow.space(10)
@@ -262,13 +304,17 @@ def draw_form(data: dict) -> bytes:
         [
             _lines_row(["ALTERATION REQUEST FORM"], LEFT, 15, 19, bold=True),
             *paragraph(
-                f"Reference {ref}. Prefilled from the request in the owners' portal.",
+                data.get("intro")
+                or f"Reference {ref}. Prefilled from the request in the owners' portal.",
                 size=NOTE_SIZE,
                 lead=NOTE_LEAD,
             ),
         ]
     )
     flow.space(8)
+    if data.get("paper"):
+        flow.block([paper_row(data["paper"])])
+        flow.space(10)
 
     flow.block(
         [
@@ -344,6 +390,16 @@ def draw_form(data: dict) -> bytes:
             )
         rows.append(signature_row([("Name (print)", 0.68), ("Date", 0.32)]))
         rows.append(signature_row([("Signature", 0.68)], right_note=neighbor["reference"]))
+        if data.get("paper") and neighbor.get("reference"):
+            # The neighbor's own row shows the form's reference too, so a
+            # page emailed on its own still names its request.
+            rows += paragraph(
+                f"Form reference {data['paper']['reference']}",
+                x=LEFT + NUM_W,
+                width=WIDTH - NUM_W,
+                size=NOTE_SIZE,
+                lead=NOTE_LEAD,
+            )
         flow.block(rows, keep_first=len(rows))
     flow.space(12)
 

@@ -581,10 +581,23 @@ def new_item_prefill(email: InboundEmail, kind: str, actor) -> dict:
         text = "(attachments only)"
     subject = " ".join((email.subject or "").split())[:200] or "Email to the association"
     request_type = "billing" if email.topic_kind == InboxTopicKind.FINANCE else "general"
+    lot_id = lots[0].pk if len(lots) == 1 else None
+    person_id = person.pk if person is not None else None
+    if kind == "arc":
+        # 0.71.0: a blank paper application matched by its reference names the
+        # home (and the owner) it was printed for. Only a prefill: the person
+        # is still confirmed on Save (filed by staff unless the email is
+        # confirmed to be theirs).
+        from arc import services as arc_services
+
+        paper = arc_services.paper_application_for_email(email)
+        if paper is not None:
+            lot_id = paper["lot_id"]
+            person_id = person_id or paper["person_id"]
     return {
         "kind": kind,
-        "person": person.pk if person is not None else None,
-        "lot": lots[0].pk if len(lots) == 1 else None,
+        "person": person_id,
+        "lot": lot_id,
         "subject": subject,
         "title": subject,
         "description": text,

@@ -1,0 +1,20 @@
+# Paper ARC forms through the association inbox (0.71.0 part D, D-ARC-PAPER, docs/claude/governance.md).
+# `match` runs over "<stage>:<check>".
+- feature: "The printed ARC form carries its reference ARC-<request>-<code> (8 random characters, one per request, kept on reprints, append-only) in large print and as a QR code, the inbox address (ARC topic address, else the reply address; none while the inbox is off), 'sign, scan or photograph, and email it ... with ARC-... in the subject' and how to answer online instead"
+  since: "0.71.0"
+  match: ["^unit:arc/tests/test_paper_inbox.py::test_(the_printed_form|without_the_inbox|the_reference_is_append_only|the_qr_on_a_rendered)"]
+- feature: "Inbox matching: a held email whose subject, text or readable QR code (photo or scanned PDF) names exactly one valid reference, with a file that passed the upload checks and the scan, is filed on its request as 'Paper form received, check it' (audited, the email filed, nothing counted); a wrong or guessed code, two references, a plain request number, no clean file or a withdrawn request is normal Inbox triage; the email's Date header drives nothing"
+  since: "0.71.0"
+  match: ["^unit:arc/tests/test_paper_inbox.py::test_(a_reference_in|a_wrong_code|a_guessed_reference|two_different|a_plain_request|without_a_clean|a_form_for_a_withdrawn|the_email_date)"]
+- feature: "Outside input never stops the Inbox: oversized pictures are skipped before decoding, broken pictures and PDFs give no QR, an error while matching leaves the email in the Inbox, references and text searched are bounded"
+  since: "0.71.0"
+  match: ["^unit:arc/tests/test_paper_inbox.py::test_(bad_qr_bad_files|an_error_while_matching|long_text_and)"]
+- feature: "Nothing counts from an unread scan: an ARC reviewer or board member (never the manager, auditor, the requesting owner, a recused person or the person who emailed it) confirms which neighbors signed, the name, date and comments as written and any objection written on it (recorded only as 'Acknowledged on paper', flagged for the committee), or keeps it recording nothing, or returns it to the Inbox; once per scan; append-only and audited; bad rows refused before anything is recorded; My items asks reviewers"
+  since: "0.71.0"
+  match: ["^unit:arc/tests/test_paper_inbox.py::test_(a_reviewer_confirms|an_objection_written|a_form_is_checked_once|nobody_makes_it|only_reviewers|a_recused_reviewer|the_requesting_owner|bad_rows|keep_only|return_to_the_inbox|my_items_asks)"]
+- feature: "Pages: the owner sees 'Paper form received, being checked' and no check form; the reviewer checks on the request page and opens the scan (private, no-store); everyone else gets 403/404 on the check and file addresses and nothing is recorded; a scan is reached only through its own request"
+  since: "0.71.0"
+  match: ["^unit:arc/tests/test_paper_inbox.py::test_(the_owner_sees|the_reviewer_checks|check_and_file_pages|a_recused_reviewer_gets|the_scan_must_belong)", "^unit:core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data\\[arc_paper_", "^unit:core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in\\[arc_paper_"]
+- feature: "Blank paper application: staff (board, ARC reviewer, manager) print one for a home with its own reference ARC-A<n>-<code> (only an owner of that home may be named; audited); an emailed scan stays in the Inbox marked as that application, 'Make it a new item' is prefilled with the home and owner, nothing is saved until Save, and an unconfirmed sender is filed only as staff, with the review clock waiting for 'Received complete'"
+  since: "0.71.0"
+  match: ["^unit:arc/tests/test_paper_inbox.py::test_(staff_print_a_blank|a_blank_application_only|an_emailed_application)"]

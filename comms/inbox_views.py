@@ -104,8 +104,16 @@ def inbox_email(request, pk):
             if may_act
             else [],
             "pending": [p for p in inbox_ui.pending_addresses(user) if p["email_id"] == email.pk],
+            "paper_application": _paper_application(email),
         },
     )
+
+
+def _paper_application(email):
+    """0.71.0: the blank paper ARC application this email was matched to."""
+    from arc import services as arc_services
+
+    return arc_services.paper_application_for_email(email)
 
 
 def _email_post(request, pk, permission: str = "inbox.act"):

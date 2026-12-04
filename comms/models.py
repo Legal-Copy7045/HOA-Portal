@@ -1652,6 +1652,9 @@ class InboxActionKind(models.TextChoices):
     PURGE_ORIGINALS = "purge_originals", "Purged stored originals"
     PURGE_PROPOSE = "purge_propose", "Proposed a purge of stored originals"
     RETENTION = "retention", "Originals past the keeping period removed"
+    # 0.71.0: a paper ARC form matched by its reference, waiting on the request.
+    ARC_PAPER = "arc_paper", "Filed on an ARC request as a paper form"
+    ARC_PAPER_RETURNED = "arc_paper_returned", "Paper form returned to the Inbox"
 
 
 class InboxAction(ScopedAppendOnlyModel):

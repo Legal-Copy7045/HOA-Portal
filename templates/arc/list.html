@@ -4,7 +4,8 @@
 {% block content %}
   <div class="page-head"><div><h1>{% if mine %}Home change requests (ARC){% else %}ARC review queue{% endif %}</h1><p class="subtitle">{% if mine %}Exterior changes need approval from the Architectural Review Committee (ARC) before work starts. Describe your project, add plans and photos, then send it to your neighbors and the committee.{% else %}Requests from the community that need action, soonest decision first, and who each one is waiting on. Closed requests are under Closed and All.{% endif %} {% how_it_works "architectural-review" %}</p></div>
     <div class="actions">{% if can_submit and rows and not form.errors and not request.GET.new %}<a class="btn" href="?mine=1&amp;new=1#new-request" data-opens="new-request">{% icon "plus" %} Start a home change request</a>{% endif %}
-    {% if can_view_all and user|can:"arc.submit" %}{% if mine %}<a class="btn secondary" href="{% url 'arc_list' %}">ARC review queue</a>{% else %}<a class="btn secondary" href="{% url 'arc_list' %}?mine=1">{% icon "home" %} My own requests</a>{% endif %}{% endif %}</div></div>
+    {% if can_view_all and user|can:"arc.submit" %}{% if mine %}<a class="btn secondary" href="{% url 'arc_list' %}">ARC review queue</a>{% else %}<a class="btn secondary" href="{% url 'arc_list' %}?mine=1">{% icon "home" %} My own requests</a>{% endif %}{% endif %}
+    {% if not mine and user|can:"arc.intake" %}<a class="btn secondary" href="{% url 'arc_paper_application' %}" data-testid="paper-application-link">{% icon "download" %} Paper application for a home</a>{% endif %}</div></div>
   {% if arc_tab %}{% include "arc/_owner_tabs.html" %}{% endif %}
   {% if can_submit %}<details class="panel" id="new-request"{% if not rows or form.errors or request.GET.new %} open{% endif %}><summary>Start a home change request</summary><div class="panel-body">
     <form method="post" action="{% url 'arc_list' %}?mine=1">{% csrf_token %}
