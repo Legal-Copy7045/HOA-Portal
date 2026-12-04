@@ -463,7 +463,10 @@ def _test_arrived(parsed, state, now) -> None:
         missing.discard("+" if plus else local)
         if plus:
             state.test_arrived_at = now
-    if parsed.recipients and not state.test_auth:
+    if parsed.recipients:
+        # The latest test email's result replaces the last one (it is kept
+        # while a new test is on its way, so mail read meanwhile is judged as
+        # before: owner 2026-12-04, every email showed Not checked).
         state.test_auth = "checked" if parsed.auth.checked else "not_checked"
         state.test_auth_detail = parsed.auth.detail[:120]
     state.test_missing = " ".join(sorted(missing))
@@ -496,8 +499,8 @@ def send_connection_test(actor=None, *, now=None) -> dict:
         state.test_token = token
         state.test_sent_at = now
         state.test_arrived_at = None
-        state.test_auth = ""
-        state.test_auth_detail = ""
+        # test_auth and test_auth_detail are kept until this test's own email
+        # comes back (``provider_stamps`` must not lapse in between).
         state.test_missing = " ".join(sorted(targets))
         state.save()
     from comms import testmail

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-16515
+# highest issued: UNIT-17007
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -12888,3 +12888,10 @@ UNIT-16512: "payments/tests/test_processing_costs.py::test_they_are_operational_
 UNIT-16513: "payments/tests/test_processing_costs.py::test_costs_show_under_each_pay_button_only_when_switched_on"
 UNIT-16514: "payments/tests/test_processing_costs.py::test_one_cheapest_badge_as_text_whether_costs_show_or_not"
 UNIT-16515: "payments/tests/test_processing_costs.py::test_the_page_stays_scoped_to_the_payers_own_home"
+UNIT-17001: "comms/tests/test_inbox_auth.py::test_hostinger_real_shape_is_checked_without_any_setting"
+UNIT-17002: "comms/tests/test_inbox_auth.py::test_hostinger_io_trust_is_only_under_that_exact_domain[mx.hostinger.io.evil.example]"
+UNIT-17003: "comms/tests/test_inbox_auth.py::test_hostinger_io_trust_is_only_under_that_exact_domain[hostinger.io.example]"
+UNIT-17004: "comms/tests/test_inbox_auth.py::test_hostinger_io_trust_is_only_under_that_exact_domain[evilhostinger.io]"
+UNIT-17005: "comms/tests/test_inbox_auth.py::test_hostinger_io_trust_is_only_under_that_exact_domain[hostinger.co]"
+UNIT-17006: "comms/tests/test_inbox_auth.py::test_hostinger_io_trust_is_never_given_to_another_provider"
+UNIT-17007: "comms/tests/test_inbox_auth.py::test_hostinger_io_failing_or_forged_lower_is_not_checked"

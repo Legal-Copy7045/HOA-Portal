@@ -309,9 +309,10 @@ def test_the_health_check_says_whether_the_test_email_came_back_checked(inbox_on
         assert "came back Not checked" in words
         assert "Your mail provider's check was not found" in words
         assert "Keys and connections" in words
-    # A new test starts afresh.
+    # A new test keeps the last result until its own email comes back, so
+    # mail read meanwhile is judged as before (owner 2026-12-04).
     inbox_reader.send_connection_test()
-    assert InboxPollState.get().test_auth == ""
+    assert InboxPollState.get().test_auth == ("checked" if checked else "not_checked")
 
 
 # --- Public suffixes: never trust a whole country's suffix ------------------------------------
@@ -385,6 +386,63 @@ def test_hostinger_default_trusts_its_own_servers():
     failing = f"mx1.hostinger.com; spf=fail smtp.mailfrom={D}; dmarc=fail header.from={D}"
     forged = f"Authentication-Results: {HOSTINGER_PASS}"
     assert not auth(hostinger(failing, below=[forged]), HOSTINGER, stamps=True).checked
+
+
+def hostinger_real(top: str | None, *, below: list[str] = ()) -> bytes:
+    """Hostinger's inbound shape as seen on a real message (owner
+    2026-12-04, names and addresses here fictional): the inbound server
+    writes its verdict as <region>-smtpin<n>.hostinger.io at the very top,
+    above its own Received line."""
+    headers = ["Return-Path: <pat.owner@owners.example>", "Delivered-To: board@oakcreek.example"]
+    if top is not None:
+        headers.append(f"Authentication-Results: {top}")
+    headers += [
+        "Received: from mail.owners.example (mail.owners.example [192.0.2.10]) by "
+        "de-fra-smtpin3.hostinger.io (mx.hostinger.com) with ESMTPS; "
+        "Thu, 03 Dec 2026 15:00:01 +0000",
+        *below,
+    ]
+    return _message(headers)
+
+
+HOSTINGER_IO_PASS = (
+    f"de-fra-smtpin3.hostinger.io; dkim=pass header.d={D} header.s=s1; "
+    f'arc=pass ("example:s=a:i=1"); dmarc=pass (policy=none) header.from={D}; '
+    f"spf=pass (de-fra-smtpin3.hostinger.io: domain of {SENDER} designates 192.0.2.10 "
+    f"as permitted sender) smtp.mailfrom={SENDER}"
+)
+
+
+def test_hostinger_real_shape_is_checked_without_any_setting():
+    """Owner 2026-12-04: every email showed Not checked because Hostinger's
+    inbound servers stamp under hostinger.io, not hostinger.com."""
+    assert auth(hostinger_real(HOSTINGER_IO_PASS), HOSTINGER).checked
+    other_region = HOSTINGER_IO_PASS.replace("de-fra-smtpin3", "us-bos-smtpin1")
+    assert auth(hostinger_real(other_region), HOSTINGER).checked
+    assert inbox_parse.trusted_authserv("hostinger.io", HOSTINGER)
+
+
+@pytest.mark.parametrize(
+    "authserv",
+    ["mx.hostinger.io.evil.example", "hostinger.io.example", "evilhostinger.io", "hostinger.co"],
+)
+def test_hostinger_io_trust_is_only_under_that_exact_domain(authserv):
+    lie = HOSTINGER_IO_PASS.replace("de-fra-smtpin3.hostinger.io;", f"{authserv};", 1)
+    assert not auth(hostinger_real(lie), HOSTINGER).checked
+    assert not inbox_parse.trusted_authserv(authserv, HOSTINGER)
+
+
+def test_hostinger_io_trust_is_never_given_to_another_provider():
+    assert not inbox_parse.trusted_authserv("de-fra-smtpin3.hostinger.io", "mail.mailhost.example")
+    assert not inbox_parse.trusted_authserv("de-fra-smtpin3.hostinger.io", "mx.google.com")
+
+
+def test_hostinger_io_failing_or_forged_lower_is_not_checked():
+    failing = f"de-fra-smtpin3.hostinger.io; spf=fail smtp.mailfrom={D}; dmarc=fail header.from={D}"
+    forged = f"Authentication-Results: {HOSTINGER_IO_PASS}"
+    assert not auth(hostinger_real(failing, below=[forged]), HOSTINGER).checked
+    # Hostinger added nothing: a sender's header below its Received never counts.
+    assert not auth(hostinger_real(None, below=[forged]), HOSTINGER).checked
 
 
 def test_a_forged_header_on_a_message_the_provider_did_not_stamp_never_counts():
