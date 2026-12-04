@@ -171,6 +171,8 @@ def store(
                         internal=match.internal,
                         inbound_email_id=pk,
                         created_at=now,
+                        outside_code=getattr(match, "outside_code", None),
+                        as_board=False if getattr(match, "outside_code", None) else None,
                     )
                 email = InboundEmail(
                     pk=pk,
@@ -196,6 +198,7 @@ def store(
                     noise=parsed.noise,
                     reply_code=match.reply_code,
                     outgoing=match.outgoing,
+                    outside_code=getattr(match, "outside_code", None),
                     subject_kind=match.kind or "",
                     subject_id=match.subject_id,
                     thread_message=message,
@@ -246,7 +249,7 @@ def store(
                 "internal": match.internal,
             },
         )
-        _notify(match.kind, match.subject, match.user, internal=match.internal)
+        _notify(match.kind, match.subject, match.user, internal=match.internal, message=message)
     return email, True
 
 
@@ -256,17 +259,19 @@ def _forget(names: list[str]) -> None:
         _delete_file(name)
 
 
-def _notify(kind: str, obj, user, *, internal: bool) -> None:
+def _notify(kind: str, obj, user, *, internal: bool, message=None) -> None:
     """The usual "new message" email to the other side (never the text);
-    an internal note tells nobody, as in the portal."""
+    an internal note tells nobody, as in the portal. 0.73.0: and the people
+    the board added to the thread (``comms.thread_people``)."""
     if obj is None or internal:
         return
-    from comms import threads
+    from comms import thread_people, threads
 
     try:
         threads.notify_staff(kind, obj, exclude=user)
     except Exception as exc:  # the message is on the thread; only the email failed
         logger.warning("inbox.notify_failed", extra={"exc_type": type(exc).__name__})
+    thread_people.after_message(kind, obj, message)
 
 
 def rescan_waiting(limit: int = 20) -> int:
@@ -380,6 +385,9 @@ def add_to_thread(
         raise inbox.InboxError("That person is not linked to this email.")
     person = person or (matched[0] if len(matched) == 1 else None)
     author, internal = actor, True
+    outside = _outside_writer(email, kind, obj)
+    if outside is not None:
+        return _add_outside(email, actor, kind, obj, outside, confirmed=confirmed, request=request)
     # The words go in the person's name only when the email is theirs by
     # the portal's own match (never a link a staff member made by hand) and
     # the mail server confirmed it or it came from an address already known
@@ -424,7 +432,69 @@ def add_to_thread(
         },
     )
     if not internal and author is not actor:
-        _notify(kind, obj, author, internal=False)
+        _notify(kind, obj, author, internal=False, message=message)
+    return message
+
+
+def _outside_writer(email: InboundEmail, kind: str, obj):
+    """The outside code an email may be written as (0.73.0, D-MULTI-REPLY):
+    it came to that code, for this very thread, from the address the code
+    was issued for, and the code is still valid."""
+    from comms import thread_people
+
+    if not email.outside_code_id:
+        return None
+    from comms.models import ThreadOutsideCode
+
+    with system_access("inbox outside code"):
+        code = ThreadOutsideCode.objects.filter(pk=email.outside_code_id).first()
+    if code is None or (code.subject_kind, code.subject_id) != (kind, obj.pk):
+        return None
+    if inbox.normalize_address(email.sender_address) != code.address:
+        return None
+    return code if thread_people.code_valid(code) else None
+
+
+def _add_outside(email, actor, kind, obj, code, *, confirmed, request=None) -> ThreadMessage:
+    """Put an outside address's held reply on its thread, marked "from
+    outside" (e.g. after "Confirm and add to the thread")."""
+    with transaction.atomic(), system_access("inbox add outside reply"):
+        message = ThreadMessage.objects.create(
+            subject_kind=kind,
+            subject_id=obj.pk,
+            author=None,
+            body=_body(email.text),
+            internal=False,
+            as_board=False,
+            inbound_email=email,
+            outside_code=code,
+            added_by=_actor_or_none(actor),
+        )
+        InboxAction.objects.create(
+            email=email,
+            kind=InboxActionKind.CONFIRM_ADD if confirmed else InboxActionKind.ADD_TO_ITEM,
+            actor=_actor_or_none(actor),
+            state=InboxState.ON_THREAD,
+            subject_kind=kind,
+            subject_id=obj.pk,
+            person=code.person,
+            thread_message=message,
+        )
+    record_event(
+        "inbox.add_to_thread",
+        actor=actor,
+        request=request,
+        target=obj,
+        metadata={
+            "email_id": email.pk,
+            "kind": kind,
+            "object_id": obj.pk,
+            "confirmed": confirmed,
+            "automatic": False,
+            "internal": False,
+        },
+    )
+    _notify(kind, obj, None, internal=False, message=message)
     return message
 
 
@@ -455,7 +525,9 @@ def _may_see(kind, obj, user) -> bool:
     try:
         threads.subject_for(kind, obj.pk, user)
     except Http404:
-        return False
+        from comms import thread_people
+
+        return thread_people.is_participant(kind, obj.pk, user)
     return True
 
 

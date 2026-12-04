@@ -1233,3 +1233,19 @@
   check: "Replying from a real mailbox to a committee's email appears on that person's conversation with the committee, seen by the person and the committee's members, never on a board thread (0.72.0)."
   steps: "POC with the Association inbox connected; send a committee email to a test owner address and reply from that mailbox."
   last: "not done yet"
+- key: reply to several people with an outside address in a real mailbox
+  check: "On the test site with the Association inbox connected: Reply to several people with one portal member and one outside address (a tester's own mailbox) sends the member a notice with no text and the outside address a plain email with the text, its own board+code Reply-To, no other address in To, Cc or the headers, and the item number only in the subject."
+  steps: "Board login; a request; Reply to several people; choose a test owner and type a tester's outside address; tick the plain-email box; Send; open both mailboxes and view the full headers."
+  last: "not done yet (0.73.0)"
+- key: outside reply lands on its thread from a real mailbox
+  check: "Replying from the outside mailbox lands the reply on the thread marked From outside within 2 minutes; replying from another mailbox to the same code waits in the Inbox (sender not known); after Take off and stop their reply code, a reply waits in the Inbox."
+  steps: "Reply to the outside email; wait for the inbox to read; open the request as board and as the owner; forward the email to another tester mailbox and reply from there; revoke and reply again."
+  last: "not done yet (0.73.0)"
+- key: anonymous mode on a phone and in an outside email
+  check: "With two homeowners and an outside address on a thread, Turn on Anonymous mode: on a phone each homeowner sees the other as Another Homeowner and their own messages as You; the outside email says Another Homeowner wrote and quotes Another Homeowner; the board still sees names; at High, turning it off waits for a second board member."
+  steps: "Two owner logins on phones; post from each; board turns on Anonymous mode; post again; check both phones and the outside mailbox; set High and turn it off from a second board login."
+  last: "not done yet (0.73.0)"
+- key: participant conversation page on a phone
+  check: "A neighbor added to another home's request opens the notice link on a phone, sees only the conversation (no item details, no internal notes), answers there, and gets 404 after being taken off."
+  steps: "Board adds a test neighbor; open the notice email on a phone; read and answer; board takes them off; reload the link."
+  last: "not done yet (0.73.0)"

@@ -9,6 +9,7 @@ from comms import (
     pwa_views,
     rsvp_views,
     testmail_views,
+    thread_people_views,
     views,
 )
 
@@ -175,5 +176,33 @@ urlpatterns = [
         r"(?P<email_id>[0-9]+)/confirm/$",
         views.thread_email_confirm,
         name="thread_email_confirm",
+    ),
+    # Replies to several people and Anonymous mode (0.73.0, D-MULTI-REPLY).
+    re_path(
+        r"^threads/(?P<kind>request|arc|violation|work_order)/(?P<pk>[0-9]+)/reply-many/$",
+        thread_people_views.thread_reply_many,
+        name="thread_reply_many",
+    ),
+    re_path(
+        r"^threads/(?P<kind>request|arc|violation|work_order)/(?P<pk>[0-9]+)/people/"
+        r"(?P<participant_id>[0-9]+)/end/$",
+        thread_people_views.thread_participant_end,
+        name="thread_participant_end",
+    ),
+    re_path(
+        r"^threads/(?P<kind>request|arc|violation|work_order)/(?P<pk>[0-9]+)/outside/"
+        r"(?P<code_id>[0-9]+)/revoke/$",
+        thread_people_views.thread_outside_revoke,
+        name="thread_outside_revoke",
+    ),
+    re_path(
+        r"^threads/(?P<kind>request|arc|violation|work_order)/(?P<pk>[0-9]+)/anonymous/$",
+        thread_people_views.thread_anonymous,
+        name="thread_anonymous",
+    ),
+    re_path(
+        r"^conversations/(?P<kind>request|arc|violation|work_order)/(?P<pk>[0-9]+)/$",
+        thread_people_views.thread_conversation,
+        name="thread_conversation",
     ),
 ]

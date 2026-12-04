@@ -434,12 +434,17 @@ def thread_panel(context, kind, obj, reply_hint=""):
     ``obj`` was already fetched through its scoping by the page's view.
     ``reply_hint``: for the owner side, show this instead of the message box
     (a page with one formal reply box, e.g. a notice awaiting a response)."""
-    from comms import threads
+    from comms import thread_anonymity, thread_people, threads
 
     user = context["user"]
     acc = threads.access(kind, obj, user)
-    entries = [(m, threads.byline(m, user, acc)) for m in threads.messages_for(kind, obj, user)]
+    rows = thread_anonymity.rows_for(kind, obj.pk)
+    entries = [
+        (m, threads.byline(m, user, acc, rows)) for m in threads.messages_for(kind, obj, user)
+    ]
     return {
+        # Replies to several people and Anonymous mode (0.73.0, D-MULTI-REPLY).
+        "people": thread_people.panel(kind, obj, user),
         "reply_hint": reply_hint,
         "kind": kind,
         "obj": obj,

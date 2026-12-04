@@ -628,6 +628,17 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "inbox.save_address_propose": frozenset({BOARD, MANAGER}),
     "inbox.save_address_approve": frozenset({BOARD}),
     "inbox.configure": frozenset({BOARD}),
+    # Replies to several people on a thread (0.73.0, D-MULTI-REPLY, owner
+    # 2026-12-04): the board and the manager address a reply on a request,
+    # ARC request, notice or work order to more people (people on the
+    # thread, other People, outside addresses; outside ones get the text by
+    # plain email and their own reply code), take them off and revoke codes;
+    # only from the board side of that thread (never one's own matter).
+    # Anonymous mode on a thread ("Another Homeowner" for the owner side):
+    # the board decides, never the manager; switching it off needs a second
+    # board member at the High security level (comms.thread_anonymity).
+    "thread.recipients": frozenset({BOARD, MANAGER}),
+    "thread.anonymous": frozenset({BOARD}),
     # --- Community vendor reviews (D140, optional feature "vendor_reviews") ---
     # Anyone with community pages reads approved reviews and may report one
     # (former owners keep no current community pages). Owners, authorized

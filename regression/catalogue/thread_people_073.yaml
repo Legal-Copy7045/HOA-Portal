@@ -1,0 +1,20 @@
+# Replies to several people on a thread and Anonymous mode (0.73.0, D-MULTI-REPLY,
+# docs/claude/inbox.md "Replies to several people"). `match` runs over "<stage>:<check>".
+- feature: "Reply to several people: board and manager only, from the board side of the thread (never their own matter); people outside the actor's scope refused; owners and other owners get 404 on every new page; the manager never sees the Anonymous switch"
+  since: "0.73.0"
+  match: ["^unit:comms/tests/test_thread_people\\.py::test_(policy_board_and_manager|an_owner_cannot|the_manager_can_add|own_matter_is_refused|people_out_of|reply_many_page|manager_page_has|reply_many_through)", "^unit:core/tests/test_url_matrix\\.py::test_owner_a_cannot_reach_owner_b_data\\[thread_(reply_many|participant_end|outside_revoke|anonymous|conversation)\\]"]
+- feature: "Portal members added to a thread get the portal notice, never the text; they read and answer on the conversation page (public messages only; the item stays out of their scope); taken off, they get 404; the item's own people go to the item page"
+  since: "0.73.0"
+  match: ["^unit:comms/tests/test_thread_people\\.py::test_(all_portal_members|a_participant_reads|a_third_owner|the_item_owner_is_sent|owner_operations_requests)"]
+- feature: "Outside addresses and people without a login get each public message's text by plain email with a short quote of the one before, one email each with their own reply code, never another address; members on a mixed thread keep the notice; internal notes never go; the tick box, a valid address and the Association inbox are required; a typed address of someone in People adds that person; audit carries counts and keyed hashes only"
+  since: "0.73.0"
+  match: ["^unit:comms/tests/test_thread_people\\.py::test_(outside_addresses_get|later_messages_carry|internal_notes_never_reach|outside_needs_the_tick|a_typed_address|a_person_without_a_login)"]
+- feature: "Outside reply codes: valid only for their own address and thread, revoked codes and codes lapsed 180 days after the last email land nowhere, unconfirmed replies are held and can be confirmed; landed replies show 'From outside' with the board-given name (the address on the board side only)"
+  since: "0.73.0"
+  match: ["^unit:comms/tests/test_thread_people\\.py::test_an_(outside_reply_lands|outside_code_from_another|outside_code_works|unchecked_outside)", "^unit:comms/tests/test_thread_people\\.py::test_a_revoked_outside_code", "^unit:comms/tests/test_thread_people\\.py::test_an_outside_code_lapses"]
+- feature: "Who said what and Anonymous mode: homeowners see each other's names; with Anonymous mode on they see 'Another Homeowner' on the page, the conversation page and in outside emails (body, quote, headers); own messages stay 'You'; the board still sees names; switching off never reveals what was written while on; the board decides (never the manager), a second board member at High; audited with ids only"
+  since: "0.73.0"
+  match: ["^unit:comms/tests/test_thread_people\\.py::test_(homeowners_see_who|anonymous_mode_hides|switching_off_never|the_manager_never_decides|at_high_a_second|switching_is_audited)"]
+- feature: "Records and test systems: sent messages, recipients, codes and switches are append-only and out of every owner's scope; on a test system outside emails still go to testers only (D163)"
+  since: "0.73.0"
+  match: ["^unit:comms/tests/test_thread_people\\.py::test_(sent_records_are_append_only|owners_reach_none|on_a_test_system)"]

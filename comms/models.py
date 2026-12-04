@@ -193,10 +193,21 @@ class ThreadMessage(AppendOnlyModel):
 
     subject_kind = models.CharField(max_length=24)
     subject_id = models.PositiveBigIntegerField()
-    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    # Empty only for a reply from an outside address (0.73.0, D-MULTI-REPLY):
+    # ``outside_code`` then names who wrote it ("from outside").
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     body = models.TextField()
     internal = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now)
+    outside_code = models.ForeignKey(
+        "comms.ThreadOutsideCode",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
     # The association inbox (0.70.0): a message that came by email names its
     # inbound email ("sent by email"; the board side also sees the sender's
     # address and "Email checked" or "Email not checked"). ``added_by``: who
@@ -1595,6 +1606,14 @@ class InboundEmail(ScopedAppendOnlyModel):
     outgoing = models.ForeignKey(
         "comms.OutgoingEmail", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # 0.73.0 (D-MULTI-REPLY): the outside address's own reply code it came to.
+    outside_code = models.ForeignKey(
+        "comms.ThreadOutsideCode",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
     subject_kind = models.CharField(max_length=24, blank=True)  # the thread pointed to
     subject_id = models.PositiveBigIntegerField(null=True, blank=True)
     thread_message = models.ForeignKey(
@@ -1816,3 +1835,15 @@ class InboxPollState(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("The inbox status is kept.")
+
+
+# Replies to several people on a thread (0.73.0, D-MULTI-REPLY).
+from comms.models_threads import (  # noqa: E402,F401
+    ThreadAnonymity,
+    ThreadDelivery,
+    ThreadDeliveryHow,
+    ThreadOutsideCode,
+    ThreadOutsideCodeRevoke,
+    ThreadParticipant,
+    ThreadParticipantEnd,
+)

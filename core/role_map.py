@@ -191,6 +191,10 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "household; they and the board are told)",
             "inbox.save_address_approve": "Approve saving an address proposed before 0.71.0",
             "inbox.configure": "Keep the topic addresses, block list and inbox settings",
+            "thread.recipients": "Reply to several people on a thread, outside addresses "
+            "included (they get the text by email)",
+            "thread.anonymous": "Turn Anonymous mode on or off on a thread (owners see "
+            '"Another Homeowner")',
             "letter.manage": "Prepare the President's letter (facts, draft, signer)",
             "letter.approve": "Approve another board member's President's letter",
             "letter.sign": "Sign and publish the President's letter (the signer)",

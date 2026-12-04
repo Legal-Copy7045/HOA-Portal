@@ -8,7 +8,7 @@ The approved design is `docs/claude/inbox-spec.md` (owner, Dec 3). This file is 
 - Everything is behind feature `inbox` (core/features.py, default off) and the "Association inbox" card on Keys and connections. With either off, nothing is read and nothing changes for anyone.
 - Logs and audit carry ids, counts and keyed hashes only (`comms.inbox.address_hash`, the same key as outgoing mail), never an address, subject or text.
 - Inbox rows are scoped: `Model.objects.for_user(user)` gives the board, the manager and the auditor (`lot.view_all`) every row, an ARC reviewer the ARC topic's rows only, everyone else (owners included) nothing; out of scope is 404. Services use `.unscoped(reason)` or `system_access(reason)`.
-- Thread emails keep never carrying message text (0.60.0); the portal never replies to an inbound email automatically.
+- Thread emails keep never carrying message text (0.60.0) for portal members; since 0.73.0 (D-MULTI-REPLY) a person the board added to a thread who is not a portal member (a typed outside address, or a person in People without a login) gets each public message's text by plain email, one email per recipient, with their own outside reply code. The portal never replies to an inbound email automatically.
 
 ## Models (comms/models.py, migrations comms 0023_inbox and 0024_inbox_reader_state; community 0039_inbox_settings)
 
@@ -82,3 +82,20 @@ Part 3 (Inbox and history) builds (stubs in comms/inbox.py until merged): the In
 `inbox.imported` (counts per read), `inbox.add_to_thread`, `inbox.filed`, `inbox.blocked` / `inbox.unblocked` (keyed hash and whether a domain), `inbox.address_saved` (ids and the keyed address hash), `inbox.junk_deleted`, `inbox.purge_proposed` / `inbox.purged` (count and date range), `inbox.retention` (count), `inbox.connection_tested`. Metadata: ids, counts, hashes, kinds; never an address, subject or text.
 
 - 0.72.0 (owner 2026-12-04): thread kind `committee_mail` (a person's conversation with a committee, `governance.CommitteeConversation`) is an email kind: replies to a committee's emails land there by the same three-part match; the person posts as themselves, the committee's members answer for the committee; nothing lands on a board thread.
+
+## Replies to several people (0.73.0, D-MULTI-REPLY)
+
+Contract for `comms/thread_people.py` and `comms/thread_anonymity.py` (models in `comms/models_threads.py`, migration comms 0033_thread_people; all append-only, board side only through scoping).
+
+| Model | What it holds |
+|---|---|
+| `ThreadParticipant` / `ThreadParticipantEnd` | A portal member the board added to a thread (`person`, `subject_kind`, `subject_id`, `added_by`); taken off by an end row |
+| `ThreadOutsideCode` / `ThreadOutsideCodeRevoke` | An outside address on a thread: `code` (12 characters, `CODE_ALPHABET`, unique and never equal to a person's code), `address` (lower case), `address_hash`, `name` (board-given, shown to the owner side), `person` (People without a login, else empty), `issued_by`; revoked by a revoke row; lapses `OUTSIDE_CODE_DAYS` (180) after the last `ThreadDelivery` to it |
+| `ThreadDelivery` | One message sent to one added recipient: `participant` (`portal_notice`) or `outside_code` (`email_text`) |
+| `ThreadAnonymity` | Anonymous mode switched `on` / off on a thread (`actor`, `agreed_by`, `alone`); newest wins; a message written while on stays anonymous |
+| `ThreadMessage.outside_code` (author empty), `InboundEmail.outside_code` | A reply from an outside address ("From outside") |
+
+- Policy: `thread.recipients` (board, manager), `thread.anonymous` (board). Both only on the board side of the thread (`threads.access(...).post_internal`; never one's own matter).
+- Services: `reply(kind, obj, body=, person_ids=, outside_text=, outside_name=, confirm_outside=, actor=, request=)`, `end_participant`, `revoke_code`, `deliver` / `after_message` (called by `threads._after_post` and `inbox_receive._notify` for every public message), `writer_label(message, viewer=, viewer_code=, rows=)` (the one place that names a writer outside the board side), `match_outside` (called by `inbox_match.match` for a code that is no person's), `is_participant` (used by `threads.access`, `inbox_match._posting`, `inbox_receive._may_see`), `conversation_for`; `thread_anonymity.turn_on`, `turn_off` (a `core.delayed` `thread_anonymous_off` proposal at High), `rows_for`.
+- Pages: "Reply to several people", the people list and "Turn on Anonymous mode" in `partials/thread_people.html` (included by `partials/thread.html`); the participant's page `thread_conversation` (`/conversations/<kind>/<id>/`; 404 unless a current participant; the item's own people go to the item page).
+- Audit: `thread.recipients_added`, `thread.participant_ended`, `thread.outside_revoked`, `thread.anonymous_on`, `thread.anonymous_off_proposed`, `thread.anonymous_off` (ids, counts, keyed hashes).

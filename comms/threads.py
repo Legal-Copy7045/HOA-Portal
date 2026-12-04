@@ -195,14 +195,22 @@ def access(kind: str, obj, user) -> Access:
             kind == "arc" and policy.can(user, "arc.decide")
         )
         return Access(True, True, staff_post, staff_post)
-    return Access(read=True, post=_owner_side_may_post(kind, obj, user))
+    # 0.73.0 (D-MULTI-REPLY): someone the board added to the conversation
+    # posts on it (public messages only) while they stay on it.
+    from comms import thread_people
+
+    return Access(
+        read=True,
+        post=_owner_side_may_post(kind, obj, user)
+        or thread_people.is_participant(kind, obj.pk, user),
+    )
 
 
 def messages_for(kind: str, obj, user):
     acc = access(kind, obj, user)
     with system_access("thread messages"):
         qs = ThreadMessage.objects.filter(subject_kind=kind, subject_id=obj.pk).select_related(
-            "author", "added_by", "inbound_email"
+            "author", "added_by", "inbound_email", "outside_code__person"
         )
         if not acc.read_internal:
             qs = qs.filter(internal=False)
@@ -265,6 +273,11 @@ def _after_post(kind: str, obj, message, *, actor, staff: bool) -> None:
         notify_owner_side(kind, obj, exclude=actor, event="board_reply", message=message)
     else:
         notify_staff(kind, obj, exclude=actor)
+    if not internal:
+        # 0.73.0 (D-MULTI-REPLY): the people the board added to the thread.
+        from comms import thread_people
+
+        thread_people.after_message(kind, obj, message)
 
 
 def post_from_email(
@@ -362,7 +375,7 @@ def board_voice(*, capitalized: bool = True) -> str:
     return name
 
 
-def byline(message, viewer, acc: Access) -> dict:
+def byline(message, viewer, acc: Access, rows=None) -> dict:
     """How ``message`` is labeled for ``viewer`` on the thread: ``who`` (the
     name line), ``tag`` (board side: "Sent as the board · written by ..."),
     ``by_email`` ("sent by email", everyone), ``email_mark`` and ``sender``
@@ -388,8 +401,20 @@ def byline(message, viewer, acc: Access) -> dict:
         "added": "",
         "address_added": "",
         "after_closed": False,
+        "outside": False,
     }
-    if board_side:
+    if message.outside_code_id:
+        # A reply from an outside address (0.73.0, D-MULTI-REPLY): the board
+        # side sees the address; everyone else the name the board gave it.
+        from comms import thread_people
+
+        out["outside"] = True
+        out["who"] = (
+            thread_people.board_side_outside_label(message.outside_code)
+            if board_side
+            else thread_people.writer_label(message, viewer=viewer, rows=rows)
+        )
+    elif board_side:
         out["who"] = "You" if mine else _display_name(message.author)
         if board_msg:
             out["tag"] = f"Sent as {board_voice(capitalized=False)} \u00b7 written by " + (
@@ -400,7 +425,7 @@ def byline(message, viewer, acc: Access) -> dict:
     elif mine:
         out["who"] = "You"
     else:
-        out["who"] = _owner_side_label(message.author, viewer)
+        out["who"] = _owner_side_label(message, viewer, rows)
     email = message.inbound_email if message.inbound_email_id else None
     if email is not None:
         out["by_email"] = True
@@ -428,13 +453,14 @@ def byline(message, viewer, acc: Access) -> dict:
     return out
 
 
-def _owner_side_label(author, viewer) -> str:
-    """An owner-side writer as another owner-side reader sees them: the
-    existing rule (a role, never a staff member's or previous owner's
-    address; core.templatetags.portal.actor_label)."""
-    if viewer is not None and policy.can(viewer, "lot.view_all"):
-        return _display_name(author)
-    return "An owner"
+def _owner_side_label(message, viewer, rows=None) -> str:
+    """An owner-side writer as another owner-side reader sees them (owner
+    2026-12-04, D-MULTI-REPLY): by name, so a thread with several homeowners
+    shows who said what; "Another Homeowner" while the thread's Anonymous
+    mode hides them (``comms.thread_anonymity``). Never an address."""
+    from comms import thread_people
+
+    return thread_people.writer_label(message, viewer=viewer, rows=rows)
 
 
 # --- Notifications (never the message text) --------------------------------------------------

@@ -465,6 +465,52 @@ _SPECS = [
         "via_email",
         "added_from_inbox",
     ),
+    # Replies to several people on a thread and Anonymous mode (0.73.0,
+    # D-MULTI-REPLY): ids, counts and keyed address hashes, never an address
+    # or a text.
+    _spec(
+        "thread.recipients_added",
+        "Reply sent to several people on a thread",
+        "kind",
+        "object_id",
+        "message_id",
+        "people",
+        "person_ids",
+        "outside",
+        "address_hashes",
+    ),
+    _spec(
+        "thread.participant_ended",
+        "Person taken off a thread's conversation",
+        "kind",
+        "object_id",
+        "person_id",
+    ),
+    _spec(
+        "thread.outside_revoked",
+        "Outside address's reply code revoked",
+        "kind",
+        "object_id",
+        "code_id",
+        "address_hash",
+    ),
+    _spec("thread.anonymous_on", "Anonymous mode turned on", "kind", "object_id", "row_id"),
+    _spec(
+        "thread.anonymous_off_proposed",
+        "Turning off Anonymous mode proposed",
+        "kind",
+        "object_id",
+        "delayed_id",
+    ),
+    _spec(
+        "thread.anonymous_off",
+        "Anonymous mode turned off",
+        "kind",
+        "object_id",
+        "row_id",
+        "second",
+        "alone",
+    ),
     # Own matters (D65): a staff step on the actor's own home's matter, refused.
     _spec(
         "policy.own_matter_refused",

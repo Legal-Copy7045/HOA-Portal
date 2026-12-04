@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-384
+# highest issued: MAN-443
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -315,3 +315,7 @@ MAN-328: "guided meeting screen-share window in Teams or Zoom"
 MAN-340: "social event and bring list on a phone"
 MAN-341: "committee email shows its sender name in a real mailbox"
 MAN-342: "reply to a committee email lands on the conversation"
+MAN-440: "reply to several people with an outside address in a real mailbox"
+MAN-441: "outside reply lands on its thread from a real mailbox"
+MAN-442: "anonymous mode on a phone and in an outside email"
+MAN-443: "participant conversation page on a phone"
