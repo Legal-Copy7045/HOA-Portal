@@ -28,6 +28,7 @@ The association's shared email inbox, so email from owners lands in the portal i
 ### Fixed
 - ARC neighbor reminders: the page says who was emailed, who was not because they were emailed in the last day, and who has no portal login (it said "Reminders sent" even when nothing went).
 - Paper statements sent through a print service (PostGrid, Click2Mail): each home now gets its statement with the covering letter; before, only the letter was sent.
+- President's Letter: the fact sheet now includes years from the imported history (marked as such, with the accounting basis), and a year that straddles the start of the books counts each part once.
 
 ## 0.69.0 — 2026-12-04
 
