@@ -950,6 +950,12 @@ def lot_statement_pdf(request, pk, kind):
     )
 
 
+def _mail_classes():
+    from comms.document_send import CLASSES
+
+    return CLASSES
+
+
 @login_required
 def lot_statement_send(request, pk):
     """Send this home's statement now (owner 2026-12-02): GET shows the
@@ -989,6 +995,7 @@ def lot_statement_send(request, pk):
                 channel=channel,
                 period=period,
                 again=data.get("again") == "1",
+                mail_class=data.get("mail_class") or "first_class",
                 actor=request.user,
                 request=request,
             )
@@ -1022,6 +1029,7 @@ def lot_statement_send(request, pk):
             "plan": plan,
             "error": error,
             "again": data.get("again") == "1",
+            "mail_classes": _mail_classes(),
             "can_mail": policy.can(request.user, "mail.print"),
             "recent_minutes": statement_send.RECENT_MINUTES,
         },

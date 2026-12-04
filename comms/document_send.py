@@ -1,0 +1,438 @@
+"""Send an owner-addressed PDF by email or by mail (owner 2026-12-04, 0.71.0).
+
+Next to the existing download of a document addressed to an owner, the
+board side gets **Send by email** and **Send by mail** (``partials`` tag
+``{% send_document kind key %}``, POST ``document_send``):
+
+* the people the document is addressed to are listed with their chosen way
+  ("<name>'s chosen way is email": an active login with an email and
+  official notices by email, D44; otherwise mail), but either button works;
+* **email**: the PDF attached, to each of those people with an active login
+  and an email (never anyone else);
+* **mail**: the mail class is asked (First-Class; Certified + First-Class;
+  Certified with return receipt + First-Class). One Paper mail letter per
+  postal address of those people (``postal_address``: never a home a
+  former owner left), the document itself printed as the letter with that
+  letter's address at the window (``core.pdf.window_recipient``); the
+  mailing keeps ids only (``shared_values["document"]``) and the PDF is made
+  again whenever it prints. Sent at once through the chosen print-and-mail
+  service when it is ready (``comms.services.send_if_service_ready``),
+  otherwise it waits in Paper mail to print. Certified uses
+  ``shared_values[papermail.CERTIFIED]``, the return receipt
+  ``shared_values[RECEIPT]``.
+
+Who: exactly who may act on the page that offers the PDF (each kind's
+``permission``, through ``core.policy.require``; the object is fetched
+through its scoped queryset, out of scope is 404), plus ``mail.print`` for
+letters; never on one's own matter (``core.conflicts``). Audit
+``document.sent``: kind, ids, channel, class and counts, no personal data.
+The Mailing is append-only like every Paper mail mailing.
+
+The kinds and how each is found, who it is addressed to and how it is made
+are in ``comms/sendable.py``.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from django.core.mail import EmailMessage, get_connection
+from django.http import Http404
+
+from audit.services import record_event
+from core.policy import can, require
+from core.scoping import system_access
+
+logger = logging.getLogger(__name__)
+
+EMAIL, MAIL = "email", "mail"
+FIRST_CLASS, CERTIFIED, CERTIFIED_RECEIPT = "first_class", "certified", "certified_receipt"
+CLASSES = (
+    (FIRST_CLASS, "First-Class"),
+    (CERTIFIED, "Certified + First-Class"),
+    (CERTIFIED_RECEIPT, "Certified with return receipt + First-Class"),
+)
+CLASS_LABELS = dict(CLASSES)
+
+
+class SendError(ValueError):
+    """A refusal the page shows."""
+
+
+@dataclass
+class Document:
+    """One sendable document, as its page offers it."""
+
+    kind: str
+    key: str  # the object's id as the page names it ("12", "12-first")
+    title: str  # "Violation notice"
+    filename: str  # no names or numbers of people
+    lot: object | None
+    people: list[int]  # whom it is addressed to (Person ids)
+    matter: object  # for core.conflicts (own matter)
+    area: str  # conflicts' area word
+    permission: str  # the page's own action (core/policy.py)
+    page_url: str
+    source_url: str  # the download's URL name (its feature decides, core.features)
+    render: Callable[..., bytes] = field(repr=False, default=None)  # (final=False) -> PDF
+    email_ok: bool = True
+    classes: tuple = (FIRST_CLASS, CERTIFIED, CERTIFIED_RECEIPT)
+    default_class: str = FIRST_CLASS
+    extra_check: Callable[[object], bool] | None = field(repr=False, default=None)
+
+    @property
+    def spec(self) -> dict:
+        """What a Paper mail mailing keeps: ids only."""
+        return {"kind": self.kind, "key": self.key}
+
+
+# --- Finding a document -------------------------------------------------------------------
+
+
+def load(kind: str, key: str, user=None, *, final: bool = False) -> Document:
+    """The document of ``kind`` with ``key``: for ``user`` through the page's
+    scoped queryset (out of scope or unknown: Http404); with no user, for
+    printing a prepared mailing (Paper mail checked ``mail.print``).
+    ``final``: the copy that is printed or sent (an invitation letter then
+    gets its one-time code; a preview never does)."""
+    from comms import sendable
+
+    loader = sendable.KINDS.get(kind)
+    if loader is None:
+        raise Http404
+    doc = loader(str(key), user, final=final)
+    if doc is None:
+        raise Http404
+    return doc
+
+
+def may_send(user, doc: Document) -> bool:
+    """Whether ``user`` may send it: the page's own action, no recusal, not
+    their own matter. Mail also needs ``mail.print`` (``may_mail``)."""
+    from core import conflicts, features
+
+    if not features.url_name_enabled(doc.source_url):
+        return False
+    if not can(user, doc.permission):
+        return False
+    if doc.extra_check is not None and not doc.extra_check(user):
+        return False
+    return not conflicts.own_matter(user, doc.matter)
+
+
+def may_mail(user) -> bool:
+    return can(user, "mail.print")
+
+
+# --- Who and how --------------------------------------------------------------------------
+
+
+def _people(doc: Document) -> list:
+    from community.models import Person
+
+    with system_access("document send: people"):
+        found = {p.pk: p for p in Person.objects.filter(pk__in=doc.people).select_related("user")}
+    return [found[i] for i in doc.people if i in found]
+
+
+def chosen_way(person) -> str:
+    """EMAIL when the person has an active login with an email and chose
+    official notices by email (D44); MAIL otherwise."""
+    from community.models import ContactProfile
+
+    user = person.user if person.user_id else None
+    if user is None or not user.is_active or not user.email:
+        return MAIL
+    with system_access("document send: notice choice"):
+        consent = ContactProfile.objects.filter(
+            person_id=person.pk, electronic_notice_consent=True
+        ).exists()
+    return EMAIL if consent else MAIL
+
+
+def preference_lines(doc: Document) -> list[dict]:
+    """One line per addressed person: "<name>'s chosen way is email"."""
+    out = []
+    for person in _people(doc):
+        way = chosen_way(person)
+        out.append(
+            {
+                "name": person.display_name,
+                "way": way,
+                "text": f"{person.display_name}'s chosen way is {way}",
+            }
+        )
+    return out
+
+
+def email_targets(doc: Document) -> list[dict]:
+    """The addressed people with an active login and an email."""
+    out = []
+    for person in _people(doc):
+        user = person.user if person.user_id else None
+        if user is not None and user.is_active and user.email:
+            out.append({"person_id": person.pk, "name": person.display_name, "email": user.email})
+    return out
+
+
+def mail_groups(doc: Document) -> list[dict]:
+    """One letter per postal address of the addressed people (Paper mail's
+    groups: lot, people, names, address); people with no address are left
+    out (``left_out``)."""
+    from community.services import postal_address
+
+    groups: dict[str, dict] = {}
+    for person in _people(doc):
+        with system_access("document send: postal address"):
+            address, _source = postal_address(person, doc.lot)
+        address = (address or "").strip()
+        if not address or doc.lot is None:
+            continue
+        key = " ".join(address.lower().split())
+        group = groups.setdefault(
+            key,
+            {"lot": doc.lot, "people": [], "names": [], "address": address, "fixed": True},
+        )
+        group["people"].append(person.pk)
+        group["names"].append(person.display_name)
+    return list(groups.values())
+
+
+def offer(user, doc: Document) -> dict | None:
+    """What the page shows next to the download, or None when ``user`` may
+    not send it."""
+    if not may_send(user, doc):
+        return None
+    from comms import services as comms
+
+    groups = mail_groups(doc)
+    return {
+        "doc": doc,
+        "preference": preference_lines(doc),
+        "can_email": doc.email_ok and bool(email_targets(doc)),
+        "can_mail": may_mail(user) and bool(groups),
+        "letters": len(groups),
+        "classes": [(k, CLASS_LABELS[k]) for k in doc.classes],
+        "default_class": doc.default_class,
+        "service": comms.print_mail_outlook(len(groups), 1) if groups else {},
+    }
+
+
+# --- Sending ------------------------------------------------------------------------------
+
+
+def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
+    """(sent, failed): the PDF attached, one message per person."""
+    from django.conf import settings
+
+    from core.email import KIND_HEADER, NOTICE
+    from core.site_name import short_name
+
+    with system_access("document send: the emailed copy"):
+        data = doc.render(final=True)
+    subject = f"[{short_name()}] {doc.title}"
+    body = "\n".join(
+        [
+            f"The association sent you this document: {doc.title}.",
+            "",
+            "It is attached (PDF). You can also see your home's records on the owner portal "
+            "(sign in first):",
+            settings.PORTAL_BASE_URL + doc.page_url,
+            "",
+            f"-- \n{settings.SITE_NAME}",
+        ]
+    )
+    try:
+        connection = get_connection(fail_silently=False)
+    except Exception:
+        return 0, len(targets)
+    sent = failed = 0
+    for t in targets:
+        message = EmailMessage(
+            subject, body, None, [t["email"]], connection=connection, headers={KIND_HEADER: NOTICE}
+        )
+        message.attach(doc.filename, data, "application/pdf")
+        try:
+            message.send()
+            sent += 1
+        except Exception:
+            failed += 1
+    if failed:
+        logger.warning("comms.document_email_failed", extra={"failed": failed})
+    return sent, failed
+
+
+def _mail(doc: Document, mail_class: str, *, actor, request) -> tuple[object, str, dict]:
+    from comms import papermail
+    from comms import services as comms
+
+    groups = mail_groups(doc)
+    if not groups:
+        raise SendError("Nobody this is addressed to has a mailing address on record.")
+    street = " ".join((getattr(doc.lot, "street_address", "") or "").split())
+    try:
+        mailing = papermail.create_mailing(
+            actor=actor,
+            defaults=papermail.source_defaults(),
+            subject=f"{doc.title}{f' ({street})' if street else ''}",
+            body=(
+                f"The {doc.title.lower()} is printed as it is, one copy for each address; "
+                "there is no cover letter."
+            ),
+            lot_id=doc.lot.pk,
+            groups=groups,
+            request=request,
+            certified=mail_class != FIRST_CLASS,
+            document=doc.spec,
+            receipt=mail_class == CERTIFIED_RECEIPT,
+        )
+    except papermail.PaperMailError as exc:
+        raise SendError(str(exc)) from exc
+    outcome, service = comms.send_if_service_ready(
+        mailing.pk, actor=actor, request=request, receipt=mail_class == CERTIFIED_RECEIPT
+    )
+    return mailing, outcome, service
+
+
+def send(
+    kind: str,
+    key: str,
+    *,
+    channel: str,
+    mail_class: str = FIRST_CLASS,
+    actor,
+    request=None,
+    prepared: bool = False,
+) -> dict:
+    """Send the document now by ``channel``. The document is fetched through
+    ``actor``'s scoped queryset (404 when out of scope); ``prepared``: the
+    caller made it just now for this send (a printed invitation, after its
+    own checks), so it is fetched by id. The page's permission, recusal and
+    own-matter rules apply either way."""
+    from core import conflicts
+
+    doc = load(kind, key, None if prepared else actor)
+    from core import features
+
+    if not features.url_name_enabled(doc.source_url, request):
+        raise Http404
+    require(actor, doc.permission)
+    if doc.extra_check is not None and not doc.extra_check(actor):
+        raise SendError("You are recused from this matter: someone else sends it.")
+    conflicts.refuse(
+        actor,
+        doc.matter,
+        area=doc.area,
+        action="send_document",
+        request=request,
+        error=SendError,
+        message="This is your own matter: another board member sends it.",
+    )
+    emailed = failed = 0
+    mailing, outcome, service = None, "", {}
+    if channel == EMAIL:
+        if not doc.email_ok:
+            raise SendError("This document goes by mail only.")
+        targets = email_targets(doc)
+        if not targets:
+            raise SendError("Nobody this is addressed to has a portal login with an email.")
+        emailed, failed = _email(doc, targets)
+    elif channel == MAIL:
+        require(actor, "mail.print")
+        if mail_class not in doc.classes:
+            raise SendError("Choose how to mail it.")
+        mailing, outcome, service = _mail(doc, mail_class, actor=actor, request=request)
+    else:
+        raise SendError("Choose email or mail.")
+    record_event(
+        "document.sent",
+        actor=actor,
+        request=request,
+        target=doc.matter if hasattr(doc.matter, "_meta") else None,
+        metadata={
+            "kind": doc.kind,
+            "object_key": doc.key,
+            "lot_id": getattr(doc.lot, "pk", None),
+            "channel": channel,
+            "mail_class": mail_class if channel == MAIL else "",
+            "emailed": emailed,
+            "email_failed": failed,
+            "letters": mailing.letters_count if mailing else 0,
+            "mailing_id": mailing.pk if mailing else None,
+            "post": outcome,
+        },
+    )
+    return {
+        "doc": doc,
+        "channel": channel,
+        "mail_class": mail_class,
+        "emailed": emailed,
+        "email_failed": failed,
+        "letters": mailing.letters_count if mailing else 0,
+        "mailing_id": mailing.pk if mailing else None,
+        "post": outcome,
+        "service": service,
+    }
+
+
+def result_message(result: dict) -> str:
+    """What the page says after a send."""
+    title = result["doc"].title
+    if result["channel"] == EMAIL:
+        n, bad = result["emailed"], result["email_failed"]
+        text = f"{title} emailed to {n} {'person' if n == 1 else 'people'}"
+        if bad:
+            text += f"; {bad} email(s) could not be sent"
+        return text + "."
+    letters = result["letters"]
+    what = f"{letters} letter{'s' if letters != 1 else ''}"
+    how = CLASS_LABELS.get(result["mail_class"], "")
+    post, name = result["post"], result["service"].get("name", "")
+    if post == "service":
+        tail = f"sent through {name}"
+    elif post == "service_test":
+        tail = f"sent to {name} in test mode: nothing is mailed"
+    elif post == "service_queued":
+        tail = f"handed to {name}"
+    elif post == "service_failed":
+        tail = (
+            f"could not go through {name} ({result['service'].get('problem', '')}): "
+            "print it from Paper mail"
+        )
+    else:
+        tail = "ready to print and mail by hand in Paper mail"
+    return f"{title} by mail ({how}): {what} {tail}."
+
+
+# --- Printing a prepared mailing (comms/papermail.py) ----------------------------------------
+
+
+def render_letter(spec: dict, letter: dict, *, final: bool) -> bytes | None:
+    """The document of a Paper mail mailing for one of its letters, with
+    that letter's names and address at the envelope window; None when the
+    document is gone. Paper mail checked ``mail.print``."""
+    from core import pdf
+
+    try:
+        doc = load(str(spec["kind"]), str(spec["key"]), None, final=final)
+    except (Http404, KeyError, TypeError):
+        return None
+    lines = [letter["owner_names"], *[x for x in letter["address"].splitlines() if x.strip()]]
+    try:
+        with pdf.window_recipient(lines), system_access("paper mail: a sent document"):
+            return doc.render(final=final)
+    except (ValueError, OSError):
+        # The document cannot be made now (an invitation since used or
+        # revoked, a stored file the store lost): that letter is left out.
+        logger.warning("comms.document_render_failed", extra={"kind": doc.kind})
+        return None
+
+
+def matter_of(spec: dict):
+    """The own-matter object of a mailing's document (or None)."""
+    try:
+        return load(str(spec["kind"]), str(spec["key"]), None).matter
+    except (Http404, KeyError, TypeError):
+        return None

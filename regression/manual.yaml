@@ -1108,3 +1108,11 @@
   check: "On Decisions waiting for you with many rows, the Submit my decisions bar stays at the bottom of the screen while scrolling, on a desktop and on a phone above the tab bar (0.68.0)."
   steps: "Sign in as a board member with several waiting decisions; scroll the page on a desktop browser and on a phone."
   last: "not done yet"
+- key: send owner documents by email or mail
+  check: "As a board member (desktop and a 390 px phone): a violation notice, a collection case's reprints, an ARC decision letter, an issued resale certificate, a payment plan's agreement and the ARC sign-off form each show the download plus Send by email and Send by mail, the '<name>'s chosen way is ...' line, and the class list (First-Class; Certified + First-Class; Certified with return receipt + First-Class); the buttons fit beside the download on a phone. Send by mail without a service puts one letter per address in Paper mail and its print shows the document itself with that letter's address in the envelope window; with PostGrid in test mode the confirmation names test mode. The owner of the home sees the download only (0.71.0)."
+  steps: "Local demo or POC with fictional data; sign in as the demo board member; open each page; send one by email (Mailpit) and one by mail; open Paper mail and print the letters; repeat on a phone-width window; sign in as the demo owner and open their violation."
+  last: "not done yet"
+- key: invitation letters sent by mail
+  check: "Roll-out → choose an owner with no email → Send letters by mail: with no service the letter waits in Paper mail; printing it there gives a working sign-up code (the code typed at /invite works; printing again replaces it). With a print-and-mail service in test mode the message says nothing was mailed (0.71.0)."
+  steps: "Local demo with fictional data, Printed invitation letters on (Features); sign in as the demo board member; Roll-out; choose an owner with no email; Send letters by mail; open Paper mail and print it; type the code on the invitation page in a private window."
+  last: "not done yet"

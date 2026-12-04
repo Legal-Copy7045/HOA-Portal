@@ -438,10 +438,26 @@ class Result:
 
 
 def _refuse_own(mailing: Mailing, actor, request) -> None:
+    from core import conflicts
+
+    spec = papermail.document_spec(mailing)
+    if spec is not None:
+        # A document sent by mail (0.71.0): never one's own matter.
+        from comms import document_send
+
+        matter = document_send.matter_of(spec)
+        if matter is not None:
+            conflicts.refuse(
+                actor,
+                matter,
+                area="paper_mail",
+                action="service_send",
+                request=request,
+                error=PrintMailError,
+            )
     letter = case_letter(mailing)
     if letter is None:
         return
-    from core import conflicts
 
     with system_access("own matter: case of the letter"):
         case = letter.case
@@ -536,7 +552,7 @@ def _send_postgrid(
     try:
         for piece in the_plan.pieces:
             letter = letters[piece.group]
-            pdf_bytes, pages = papermail.one_letter_pdf(mailing, letter)
+            pdf_bytes, pages = papermail.one_letter_pdf(mailing, letter, final=True)
             piece.pages = pages
             piece.cost_cents = price(pages, piece.copy, receipt=receipt)
             key = uuid.uuid4().hex
@@ -768,7 +784,7 @@ def _send_click2mail(
     try:
         for piece in the_plan.pieces:
             letter = letters[piece.group]
-            pdf_bytes, pages = papermail.one_letter_pdf(mailing, letter)
+            pdf_bytes, pages = papermail.one_letter_pdf(mailing, letter, final=True)
             piece.pages = pages
             piece.cost_cents = price(pages, piece.copy, receipt=receipt)
             key = uuid.uuid4().hex

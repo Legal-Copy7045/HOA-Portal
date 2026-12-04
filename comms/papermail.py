@@ -90,6 +90,11 @@ ENCLOSURE = "enclosure"
 # shared_values key: a prepared letter whose wording goes certified and
 # regular mail (a former owner's final notice, owner 2026-12-02).
 CERTIFIED = "certified"
+# A document sent by mail (0.71.0, comms/document_send.py): ids only, the
+# document printed as the letter; and whether a certified copy asks for a
+# return receipt.
+DOCUMENT = "document"
+RECEIPT = "return_receipt"
 LABELS_PER_SHEET = 30
 MAX_BODY = 8000
 
@@ -238,6 +243,8 @@ def letter_values(letter: dict, mailing: Mailing, profile=None) -> dict[str, str
     values = dict(mailing.shared_values or {})
     values.pop(ENCLOSURE, None)  # what is printed after the letter, not a placeholder
     values.pop(CERTIFIED, None)
+    values.pop(DOCUMENT, None)
+    values.pop(RECEIPT, None)
     values.update(
         {
             "owner_names": letter["owner_names"],
@@ -355,7 +362,16 @@ def preview_pdf(
 
 
 def _unsaved(
-    defaults, subject, body, everyone, lot_id, groups, enclosure=None, certified=False
+    defaults,
+    subject,
+    body,
+    everyone,
+    lot_id,
+    groups,
+    enclosure=None,
+    certified=False,
+    document=None,
+    receipt=None,
 ) -> Mailing:
     from community.notices import CONSENT_VERSION
 
@@ -364,6 +380,10 @@ def _unsaved(
         shared[ENCLOSURE] = dict(enclosure)
     if certified:
         shared[CERTIFIED] = True
+        if receipt is not None:
+            shared[RECEIPT] = bool(receipt)
+    if document:
+        shared[DOCUMENT] = {"kind": str(document["kind"]), "key": str(document["key"])}
 
     return Mailing(
         kind=defaults["kind"],
@@ -406,6 +426,8 @@ def create_mailing(
     groups: list[dict] | None = None,
     enclosure: dict | None = None,
     certified: bool = False,
+    document: dict | None = None,
+    receipt: bool | None = None,
 ) -> Mailing:
     """Record a mailing (append-only) with who it goes to as of now.
     ``groups`` (lot, people, names, address, as ``who_gets_paper`` returns
@@ -413,14 +435,18 @@ def create_mailing(
     the deed (the notice to the previous owners after a transfer).
     ``enclosure``: ids (never text) of a document printed after each letter
     in the same envelope, made again whenever the letters print
-    (``community.services.mailing_enclosure``)."""
+    (``community.services.mailing_enclosure``). ``document``: the ids of a
+    document printed as the letter itself (comms/document_send.py);
+    ``receipt``: whether a certified copy asks for a return receipt."""
     require(actor, "mail.print")
     subject, body = _clean(subject, body)
     if groups is None:
         groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
     if not groups:
         raise PaperMailError("Nobody to write to: no owner here gets paper.")
-    mailing = _unsaved(defaults, subject, body, everyone, lot_id, groups, enclosure, certified)
+    mailing = _unsaved(
+        defaults, subject, body, everyone, lot_id, groups, enclosure, certified, document, receipt
+    )
     mailing.created_by = actor
     with transaction.atomic():
         mailing.save()
@@ -436,6 +462,8 @@ def create_mailing(
                 "homes": mailing.homes_count,
                 "consent_version": mailing.consent_version,
                 **({"enclosure": True} if enclosure else {}),
+                **({"document": str(document["kind"])} if document else {}),
+                **({"certified": True} if certified else {}),
             },
         )
     return mailing
@@ -812,6 +840,8 @@ def letters_pdf(
         from comms import paper_statements
 
         return paper_statements.batch_pdf(mailing, duplex=duplex, first_only=first_only, only=only)
+    if document_spec(mailing):
+        return _documents_pdf(mailing, duplex=duplex, first_only=first_only, only=only)
     conf, profile = settings(), _profile()
     letters = _letters(mailing)
     if first_only:
@@ -845,11 +875,74 @@ def letters_pdf(
     return pdf.render_placed(pages, title=f"Paper mail {mailing.pk}"), max(len(pages), 1)
 
 
-def one_letter_pdf(mailing: Mailing, letter: dict) -> tuple[bytes, int]:
+def document_spec(mailing: Mailing) -> dict | None:
+    """The ids of the document a mailing prints as its letter (0.71.0)."""
+    spec = (mailing.shared_values or {}).get(DOCUMENT)
+    return spec if isinstance(spec, dict) else None
+
+
+def receipt_wanted(mailing: Mailing) -> bool:
+    """Whether a certified copy asks for a return receipt (the sender's
+    choice when it was prepared; yes unless chosen otherwise)."""
+    return bool((mailing.shared_values or {}).get(RECEIPT, True))
+
+
+def _document_letter(mailing: Mailing, letter: dict, *, final: bool) -> bytes | None:
+    from comms import document_send
+
+    return document_send.render_letter(document_spec(mailing), letter, final=final)
+
+
+def _pdf_pages(data: bytes) -> int:
+    import io
+
+    from pypdf import PdfReader
+
+    return max(len(PdfReader(io.BytesIO(data)).pages), 1)
+
+
+def _documents_pdf(mailing: Mailing, *, duplex: bool, first_only: bool, only) -> tuple[bytes, int]:
+    """A document mailing's letters: the document once per letter with that
+    letter's address at the window, each starting on a front side with
+    ``duplex``. Printing it for real (not the first-letter preview) is the
+    final copy: a printed invitation gets its code then."""
+    import io
+
+    from pypdf import PdfReader, PdfWriter
+
+    letters = _letters(mailing)
+    if first_only:
+        letters = letters[:1]
+    if only is not None:
+        letters = [x for x in letters if x["index"] in only]
+    writer = PdfWriter()
+    for letter in letters:
+        data = _document_letter(mailing, letter, final=not first_only)
+        if data is None:
+            continue
+        reader = PdfReader(io.BytesIO(data))
+        for page in reader.pages:
+            writer.add_page(page)
+        if duplex and len(reader.pages) % 2:
+            writer.add_blank_page(width=W, height=H)
+    if not writer.pages:
+        return pdf.render_placed([[]], title=f"Paper mail {mailing.pk}"), 1
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue(), len(writer.pages)
+
+
+def one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> tuple[bytes, int]:
     """(PDF, pages) of one letter alone, without the tracking barcode: what
     the print-and-mail service prints (it adds its own address page and
     barcode). A mailing with an enclosure: the letter, then the enclosure's
-    pages, in one piece."""
+    pages, in one piece. A document mailing: the document (``final``: the
+    copy the service prints, not an estimate)."""
+    if document_spec(mailing):
+        data = _document_letter(mailing, letter, final=final)
+        if data is None:
+            raise PaperMailError("This letter's document can no longer be made.")
+        return data, _pdf_pages(data)
     conf, profile = settings(), _profile()
     pages = _letter_pages(mailing, letter, conf, profile, None)
     extra = enclosure_part(mailing)
@@ -860,7 +953,11 @@ def one_letter_pdf(mailing: Mailing, letter: dict) -> tuple[bytes, int]:
 
 
 def has_enclosure(mailing: Mailing) -> bool:
-    return bool((mailing.shared_values or {}).get(ENCLOSURE))
+    """A PDF beyond the portal's own letter text (an enclosure, or a document
+    printed as the letter): a service that prints from text only cannot
+    take it."""
+    shared = mailing.shared_values or {}
+    return bool(shared.get(ENCLOSURE) or shared.get(DOCUMENT))
 
 
 def enclosure_part(mailing: Mailing):

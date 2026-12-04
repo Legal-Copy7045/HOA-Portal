@@ -811,7 +811,24 @@ _SPECS = [
         "letters",
         "mailing_id",
         "post",
+        "mail_class",
         "again",
+    ),
+    # Owner 2026-12-04 (0.71.0): an owner-addressed PDF sent by email or
+    # mail from the page that offers it. Kind, ids, channel, class, counts.
+    _spec(
+        "document.sent",
+        "Document sent to its owners by email or mail",
+        "kind",
+        "object_key",
+        "lot_id",
+        "channel",
+        "mail_class",
+        "emailed",
+        "email_failed",
+        "letters",
+        "mailing_id",
+        "post",
     ),
     _spec(
         "ledger.opening_statement_resent",
@@ -970,6 +987,9 @@ _SPECS = [
         "consent_version",
         # Owner 2026-12-02: each letter carries an enclosure (yes or no only).
         "enclosure",
+        # 0.71.0: a document printed as the letter (its kind), certified or not.
+        "document",
+        "certified",
     ),
     _spec("mailing.printed", "Paper mailing printed", "format", "letters", "pages", "barcode"),
     _spec("mailing.mailed", "Paper mailing marked mailed", "kind", "letters", "homes"),

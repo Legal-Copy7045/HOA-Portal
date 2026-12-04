@@ -537,7 +537,9 @@ def _service_context(request, mailing, closing) -> dict | None:
     if sent is None and closing is None:
         from operations.models import ExpenseCategory
 
-        receipt = request.GET.get("receipt", "1") == "1"
+        # The return receipt as the sender chose it when preparing (0.71.0).
+        asked = "1" if papermail.receipt_wanted(mailing) else "0"
+        receipt = request.GET.get("receipt", asked) == "1"
         double_sided = request.GET.get("double_sided") == "1"
         the_plan = print_mail.plan(mailing, receipt=receipt)
         out.update(

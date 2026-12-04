@@ -1,6 +1,14 @@
 from django.urls import path, re_path
 
-from comms import bounce_views, papermail_views, pwa_views, rsvp_views, testmail_views, views
+from comms import (
+    bounce_views,
+    document_send_views,
+    papermail_views,
+    pwa_views,
+    rsvp_views,
+    testmail_views,
+    views,
+)
 
 urlpatterns = [
     # Testers (D163): test systems only (404 elsewhere), sysadmins with a
@@ -11,6 +19,13 @@ urlpatterns = [
         "board/people/<int:pk>/tester/",
         testmail_views.person_add_tester,
         name="person_add_tester",
+    ),
+    # Send an owner-addressed PDF by email or mail (owner 2026-12-04, 0.71.0):
+    # POST only, the page's own permission, its scoped queryset (404).
+    re_path(
+        r"^send/(?P<kind>[a-z_]{3,40})/(?P<key>[0-9]{1,12}(?:-[a-z]{1,12})?)/$",
+        document_send_views.document_send,
+        name="document_send",
     ),
     # Paper mail (D55): board and manager only.
     path("paper-mail/", papermail_views.paper_mail, name="paper_mail"),

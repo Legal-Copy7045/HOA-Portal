@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load portal %}
+{% load portal send_document %}
 {% block title %}Resale certificate #{{ obj.pk }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% if can_manage %}{% include "ledger/finance_nav.html" %}{% endif %}
@@ -7,7 +7,7 @@
   <div class="page-head">
     <div><h1>Resale certificate #{{ obj.pk }}</h1>
       <div class="meta">{% status obj.state obj.get_state_display %}<span>{% icon "home" %}{{ obj.lot.label }}</span><span class="lot-ref">{{ obj.lot.lot_ref }}</span><span>Requested by {{ obj.requester_name }}</span>{% if obj.due_on %}<span>{% icon "clock" %}Due {{ obj.due_on|date:"M j, Y" }}</span>{% endif %}{% if obj.fee_cents %}<span>Fee {{ obj.fee_cents|cents }}</span>{% endif %}</div></div>
-    {% if obj.state == "issued" or can_manage %}<div class="actions"><a class="btn secondary" href="{% url 'resale_pdf' obj.pk %}">{% icon "download" %} {% if obj.state == "issued" %}Certificate (PDF){% else %}Preview certificate{% endif %}</a></div>{% endif %}
+    {% if obj.state == "issued" or can_manage %}<div class="actions"><a class="btn secondary" href="{% url 'resale_pdf' obj.pk %}">{% icon "download" %} {% if obj.state == "issued" %}Certificate (PDF){% else %}Preview certificate{% endif %}</a></div>{% endif %}{% if obj.state == "issued" %}{% send_document "resale_certificate" obj.pk %}{% endif %}
   </div>
   {% workflow_stages obj %}
   {% if capital_contribution %}<p class="small" data-testid="capital-contribution-due">{{ capital_contribution }}</p>{% endif %}
