@@ -315,10 +315,11 @@ def test_a_tenant_cannot_acknowledge(w):
 def test_a_former_owner_cannot_acknowledge_and_the_new_owner_is_never_reminded(w):
     req, decision = _approve(w)
     buyer = make_member()
-    community.transfer_lot(
-        w["lot"], new_owners=[buyer.person], transfer_date=timezone.localdate(), actor=SYSTEM
-    )
     with _later(1):
+        community.transfer_lot(
+            w["lot"], new_owners=[buyer.person], transfer_date=timezone.localdate(), actor=SYSTEM
+        )
+    with _later(2):
         with pytest.raises(PermissionDenied):
             an.acknowledge(req, read=True, actor=w["owner"])
         assert an.sold(req, decision)
