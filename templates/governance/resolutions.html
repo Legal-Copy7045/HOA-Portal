@@ -28,6 +28,7 @@
       {% if told %}<p class="small muted" data-testid="owners-told">{{ told|get_item:r.pk }}</p>{% endif %}
       {% if r.pk in unread %}<form method="post" action="{% url 'resolution_read' r.pk %}" class="form-actions">{% csrf_token %}{% if show_all %}<input type="hidden" name="all" value="1">{% endif %}<button type="submit" class="secondary small" aria-label="Clear the new badge: {{ r.title }}" data-testid="resolution-read">Clear the new badge</button></form>{% endif %}
     </section>
+    {% related_emails "resolution" r %}
   {% empty %}<section class="card">{% include "partials/empty.html" with icon="book" title="None recorded" %}</section>{% endfor %}
   </div>
 {% endblock %}

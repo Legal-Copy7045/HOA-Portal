@@ -340,6 +340,8 @@ def add_to_thread(
     person=None,
     confirmed: bool = False,
     request=None,
+    staff_note: str = "",
+    staff_only: bool = False,
 ) -> ThreadMessage:
     """Put a waiting email on a thread (docs/claude/inbox.md). The actor needs
     ``inbox.act`` and the right to post on that thread as staff; the message
@@ -357,7 +359,10 @@ def add_to_thread(
     state = inbox.current_state(email)
     if state in (InboxState.ON_THREAD, InboxState.JUNK_DELETED):
         raise inbox.InboxError("This email is already on a thread or was deleted.")
-    if email.auth != InboxAuth.CHECKED and not confirmed:
+    # ``staff_only`` (bulk File under..., owner 2026-12-04, review F1): always the
+    # actor's own internal note, never the sender's words, so mail the server
+    # could not check needs no confirmation there.
+    if email.auth != InboxAuth.CHECKED and not confirmed and not staff_only:
         raise inbox.InboxError(
             "The mail server could not confirm the sender. Use Confirm and add to the thread."
         )
@@ -384,7 +389,7 @@ def add_to_thread(
     # the portal's own match (never a link a staff member made by hand) and
     # the mail server confirmed it or it came from an address already known
     # for them. Otherwise it is the actor's internal note, marked as staff-added.
-    writer = _person_user(person) if may_write_as(email, person, rows) else None
+    writer = _person_user(person) if not staff_only and may_write_as(email, person, rows) else None
     if writer is not None:
         writer_access = threads.access(kind, obj, writer) if _may_see(kind, obj, writer) else None
         if writer_access is not None and writer_access.post:
@@ -394,7 +399,7 @@ def add_to_thread(
             subject_kind=kind,
             subject_id=obj.pk,
             author=author,
-            body=_body(email.text, STAFF_ADDED if author is actor else ""),
+            body=_body(email.text, (staff_note or STAFF_ADDED) if author is actor else ""),
             internal=internal,
             inbound_email=email,
             added_by=_actor_or_none(actor),
@@ -421,6 +426,7 @@ def add_to_thread(
             "confirmed": confirmed,
             "automatic": False,
             "internal": internal,
+            "bulk": bool(staff_note),
         },
     )
     if not internal and author is not actor:
@@ -459,8 +465,9 @@ def _may_see(kind, obj, user) -> bool:
     return True
 
 
-def file_email(email: InboundEmail, actor, *, request=None) -> InboxAction:
-    """File it: it stays searchable and on the person's history."""
+def file_email(email: InboundEmail, actor, *, request=None, tags=()) -> InboxAction:
+    """File it: it stays searchable and on the person's history. ``tags``
+    (0.73.0): the board's categories, kept on the filing action."""
     policy.require(actor, "inbox.act")
     with system_access("inbox file"):
         email = InboundEmail.objects.for_user(actor).filter(pk=email.pk).first()
@@ -468,10 +475,18 @@ def file_email(email: InboundEmail, actor, *, request=None) -> InboxAction:
             raise inbox.InboxError("Not found.")
         if inbox.current_state(email) != InboxState.INBOX:
             raise inbox.InboxError("Only an email waiting in the Inbox can be filed.")
-        action = InboxAction.objects.create(
-            email=email, kind=InboxActionKind.FILE, actor=actor, state=InboxState.FILED
-        )
-    record_event("inbox.filed", actor=actor, request=request, metadata={"email_id": email.pk})
+        with transaction.atomic():
+            action = InboxAction.objects.create(
+                email=email, kind=InboxActionKind.FILE, actor=actor, state=InboxState.FILED
+            )
+            if tags:
+                from comms import inbox_tags
+
+                inbox_tags.attach(action, tags)
+    metadata = {"email_id": email.pk}
+    if tags:
+        metadata["tag_ids"] = ",".join(str(t.pk) for t in sorted(tags, key=lambda t: t.pk))
+    record_event("inbox.filed", actor=actor, request=request, metadata=metadata)
     return action
 
 

@@ -388,6 +388,8 @@ def byline(message, viewer, acc: Access) -> dict:
         "added": "",
         "address_added": "",
         "after_closed": False,
+        # Shown as the one board voice on the owner side (grouping, review F4).
+        "voice": False,
     }
     if board_side:
         out["who"] = "You" if mine else _display_name(message.author)
@@ -397,6 +399,7 @@ def byline(message, viewer, acc: Access) -> dict:
             )
     elif board_msg:
         out["who"] = board_voice()
+        out["voice"] = True
     elif mine:
         out["who"] = "You"
     else:
@@ -426,6 +429,34 @@ def byline(message, viewer, acc: Access) -> dict:
 
             out["address_added"] = address_added_note(email, message.created_at)
     return out
+
+
+# Consecutive messages from the same writer within this many minutes share one
+# name-and-time line (chat bubbles, 0.73.0).
+GROUP_MINUTES = 5
+
+
+def group_bylines(entries: list) -> None:
+    """Mark each ``(message, byline)`` whose name-and-time line can be left
+    out: the same writer, shown under the same name, as the message just
+    before, within ``GROUP_MINUTES``, and neither one by email nor an internal
+    note (those always keep their markers). Sets ``byline["grouped"]``."""
+    prev = None
+    for message, by in entries:
+        by["grouped"] = bool(
+            prev is not None
+            # The same writer; on the owner side any two board replies, so the
+            # grouping never tells an owner whether one member wrote both
+            # (owner 2026-12-04, review F4).
+            and (prev[0].author_id == message.author_id or (by["voice"] and prev[1]["voice"]))
+            and prev[1]["who"] == by["who"]
+            and not (message.internal or prev[0].internal)
+            and not (by["by_email"] or prev[1]["by_email"])
+            and by["tag"] == prev[1]["tag"]
+            and not by["after_closed"]
+            and (message.created_at - prev[0].created_at).total_seconds() <= GROUP_MINUTES * 60
+        )
+        prev = (message, by)
 
 
 def _owner_side_label(author, viewer) -> str:

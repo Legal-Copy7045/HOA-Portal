@@ -1,8 +1,23 @@
 {% extends "base.html" %}
 {% load portal %}
 {% block title %}{{ topic.title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content_class %}wide{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'committees' %}">Committees</a> / <a href="{% url 'committee_detail' topic.committee_id %}">{{ topic.committee.name }}</a> / Discussion</div>
   <div class="page-head"><div><h1>{{ topic.title }}</h1><div class="meta"><span>Started {{ topic.created_at|date:"M j, Y" }}</span></div></div></div>
-  {% thread_panel "committee_topic" topic %}
+  <div class="item-layout" data-testid="item-layout">
+    <div class="item-main">
+      {% thread_panel "committee_topic" topic %}
+    </div>
+    <aside class="item-side" aria-label="Details">
+      <section class="card" data-testid="topic-details"><h3>Details</h3>
+        <dl class="kv small">
+          <dt>Committee</dt><dd><a href="{% url 'committee_detail' topic.committee_id %}">{{ topic.committee.name }}</a></dd>
+          <dt>Started</dt><dd>{{ topic.created_at|date:"M j, Y" }}</dd>
+          <dt>Status</dt><dd>{% if topic.closed %}Closed{% else %}Open{% endif %}</dd>
+        </dl>
+      </section>
+      {% related_emails "committee_topic" topic %}
+    </aside>
+  </div>
 {% endblock %}

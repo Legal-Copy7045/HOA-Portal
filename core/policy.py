@@ -623,6 +623,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "inbox.view": frozenset({BOARD, MANAGER, AUDITOR, ARC_REVIEWER}),
     "inbox.act": frozenset({BOARD, MANAGER, ARC_REVIEWER}),
     "inbox.junk": frozenset({BOARD, MANAGER}),
+    # 0.73.0: select several emails in the Inbox list and file them under one
+    # item of any kind (never owners, the auditor or an ARC reviewer alone).
+    "inbox.file_many": frozenset({BOARD, MANAGER}),
     "inbox.purge": frozenset({BOARD}),
     "inbox.purge_approve": frozenset({BOARD}),
     "inbox.save_address_propose": frozenset({BOARD, MANAGER}),
