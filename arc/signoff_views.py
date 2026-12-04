@@ -130,17 +130,31 @@ def arc_signoff_action(request, pk, action):
             "No longer asked.",
         )
     elif action == "send":
-        sent = _flash(
-            request,
-            lambda: signoffs.send_signoffs(req, actor=user, request=request),
-            "Reminders sent.",
-        )
-        if sent and sent["no_contact"]:
-            messages.warning(
-                request,
-                f"{sent['no_contact']} neighbor(s) have no email on record: "
-                "print the acknowledgment form for them.",
-            )
+        # Say what actually happened: emailed, held back (emailed in the last
+        # day) or no portal login (owner 2026-12-04: "nothing seems to have sent").
+        try:
+            sent = signoffs.send_signoffs(req, actor=user, request=request)
+        except (signoffs.SignoffError, DocumentError) as exc:
+            messages.error(request, str(exc))
+            sent = None
+        if sent is not None:
+            if sent["portal"]:
+                messages.success(request, f"Reminder emailed to {sent['portal']} neighbor(s).")
+            if sent["recent"]:
+                messages.info(
+                    request,
+                    f"{sent['recent']} neighbor(s) were emailed in the last day, so no "
+                    "reminder went to them now: a neighbor gets at most one email a day. "
+                    "Try again tomorrow.",
+                )
+            if sent["no_contact"]:
+                messages.warning(
+                    request,
+                    f"{sent['no_contact']} neighbor(s) have no portal login, so nothing was "
+                    "emailed: print the acknowledgment form for them.",
+                )
+            if not (sent["portal"] or sent["recent"] or sent["no_contact"]):
+                messages.info(request, "No neighbor is waiting to respond: nothing was sent.")
     elif action == "paper":
         if not policy.can(user, "arc.intake"):
             raise PermissionDenied
