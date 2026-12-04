@@ -800,20 +800,26 @@ def rendered_text(mailing: Mailing, letter: dict) -> dict:
     }
 
 
-def letters_pdf(mailing: Mailing, *, duplex: bool, first_only: bool = False) -> tuple[bytes, int]:
+def letters_pdf(
+    mailing: Mailing, *, duplex: bool, first_only: bool = False, only=None
+) -> tuple[bytes, int]:
     """(PDF, pages): one letter per recipient group, each starting on a new
     sheet; with ``duplex``, a blank back page after any letter with an odd
-    number of pages, so every letter starts on a front side."""
+    number of pages, so every letter starts on a front side. ``only``: the
+    letter indexes to print (the ones a print-and-mail service skipped)."""
     if mailing.kind == MailingKind.STATEMENT:
         # Paper statements (0.55): a cover list and each home's statement.
         from comms import paper_statements
 
-        return paper_statements.batch_pdf(mailing, duplex=duplex, first_only=first_only)
+        return paper_statements.batch_pdf(mailing, duplex=duplex, first_only=first_only, only=only)
     conf, profile = settings(), _profile()
     letters = _letters(mailing)
     if first_only:
         letters = letters[:1]
+    # Serials for every letter first (review F4), then print the chosen ones.
     bars = {} if first_only else _pieces(mailing, letters)
+    if only is not None:
+        letters = [x for x in letters if x["index"] in only]
     extra = enclosure_part(mailing)
     if extra is not None:
         # Each letter, then its enclosure, padded as one piece (one envelope).

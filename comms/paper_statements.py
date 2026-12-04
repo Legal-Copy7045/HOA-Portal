@@ -282,13 +282,18 @@ def _one_line(text: str) -> str:
     return ", ".join(" ".join(line.split()) for line in (text or "").splitlines() if line.strip())
 
 
-def batch_pdf(mailing: Mailing, *, duplex: bool, first_only: bool = False) -> tuple[bytes, int]:
+def batch_pdf(
+    mailing: Mailing, *, duplex: bool, first_only: bool = False, only=None
+) -> tuple[bytes, int]:
     """(PDF, pages): a cover list, then one statement per letter, each on a
-    new sheet (with ``duplex``, a blank back after an odd page count)."""
+    new sheet (with ``duplex``, a blank back after an odd page count).
+    ``only``: the letter indexes to print."""
     from comms.papermail import _letters
     from ledger.services import paper_statement_paragraphs
 
     letters = _letters(mailing)
+    if only is not None:
+        letters = [x for x in letters if x["index"] in only]
     if first_only:
         letters = letters[:1]
     opening_on = _opening_on(mailing)
@@ -379,6 +384,18 @@ def for_lot(lot_id: int, limit: int = 12) -> list[dict]:
             "label": label_of(m.statement_period),
             "prepared_on": timezone.localdate(m.created_at),
             "event": events.get(m.pk),
+            # The service sent the batch but not this home's letter (owner 2026-12-04).
+            "skipped": _skipped_for(m, int(lot_id)),
         }
         for m in mailings
     ]
+
+
+def _skipped_for(mailing: Mailing, lot_id: int) -> bool:
+    from comms.models import ProviderMailing, ProviderPiece
+
+    with system_access("paper statements for a home"):
+        row = ProviderMailing.objects.filter(mailing=mailing).first()
+        if row is None:
+            return False
+        return not ProviderPiece.objects.filter(provider_mailing=row, lot_id=lot_id).exists()

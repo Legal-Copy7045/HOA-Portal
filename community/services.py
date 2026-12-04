@@ -3305,6 +3305,7 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
                 "names": names,
                 "owner_names": _names(names),
                 "address": address.strip(),
+                "kept": bool(g.get("address")),
                 "account_number": str(numbers.get(lot.pk) or ""),
             }
         )

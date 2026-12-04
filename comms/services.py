@@ -481,7 +481,8 @@ def send_if_service_ready(mailing_id: int, *, actor, request=None) -> tuple[str,
     recorded like any service send). Outcomes: "paper" (it waits in Paper
     mail to print; ``problem`` says why when a service is chosen),
     "service", "service_queued" (DocuPost), "service_test" (test key: mails
-    nothing) or "service_failed" (the mailing stays open, not sent). Never
+    nothing) or "service_failed" (the mailing stays open, not sent);
+    ``skipped`` counts letters the service could not take (the rest went). Never
     raises: the caller's own record stands whatever the service does."""
     import logging
 
@@ -519,6 +520,9 @@ def send_if_service_ready(mailing_id: int, *, actor, request=None) -> tuple[str,
         )
         info["problem"] = "the service could not be reached"
         return "service_failed", info
+    # Letters the service could not take went no further (owner 2026-12-04):
+    # the caller says so; they print from the mailing's page.
+    info["skipped"] = len(result.skipped)
     if result.live is None:
         return "service_queued", info
     return ("service" if result.live else "service_test"), info
