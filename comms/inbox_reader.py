@@ -46,6 +46,14 @@ HEADER_BYTES = 256 * 1024
 STALE_MINUTES = 30  # no successful read for this long: the health check is red
 TEST_WAIT_MINUTES = 30  # a test email not back after this long: its address fails
 TEST_HEADER = "X-Portal-Inbox-Test"
+# The connection test's fixed text: on a test system the testers-only backend
+# lets the test through to the inbox addresses only with exactly this text
+# (D-TESTMAIL-INBOX, comms/testmail.py).
+TEST_SUBJECT = "Association inbox test"
+TEST_BODY = (
+    "The portal sent this to check that mail to this address reaches the "
+    "association inbox. It is moved to Portal imported and never shown in the Inbox."
+)
 ALERT_HOURS = 24  # the board is told once a day while the inbox is failing
 
 _SIZE_RE = re.compile(rb"RFC822\.SIZE (\d+)")
@@ -468,18 +476,18 @@ def send_connection_test(actor=None, *, now=None) -> dict:
         state.test_arrived_at = None
         state.test_missing = " ".join(sorted(targets))
         state.save()
+    from comms import testmail
+
     sent = 0
     for address in targets.values():
         message = EmailMessage(
-            "Association inbox test",
-            "The portal sent this to check that mail to this address reaches the "
-            "association inbox. It is moved to Portal imported and never shown in the Inbox.",
-            None,
-            [address],
-            headers={TEST_HEADER: token},
+            TEST_SUBJECT, TEST_BODY, None, [address], headers={TEST_HEADER: token}
         )
         try:
-            sent += message.send()
+            # Marks these sends as the connection test's own: on a test system
+            # only they may reach the inbox addresses (D-TESTMAIL-INBOX).
+            with testmail.inbox_connection_test():
+                sent += message.send()
         except Exception as exc:  # reported by the health check (not back in time)
             logger.warning("inbox.test_send_failed", extra={"exc_type": type(exc).__name__})
     from audit.models import Channel
