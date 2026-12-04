@@ -1231,6 +1231,16 @@ _LATER: dict[str, dict[str, str]] = {
     "comms.PostGridTrueUp": {"journal_problem": K, "reason": TEXT},
     "comms.PrintMailState": {"last_failure": TEXT},
     "comms.ProviderMailing": {"provider": K},
+    # Send pressed on a mailing, followed by the worker (owner 2026-12-04).
+    "comms.ServiceSend": {"provider": K, "token": REF},
+    "comms.ServiceSendStep": {
+        "kind": K,
+        "copy": K,
+        "idempotency_key": K,
+        "order_id": REF,
+        "message": TEXT,
+        "result": JSON_TEXT,
+    },
     "comms.ProviderPiece": {
         "copy": K,
         "idempotency_key": K,

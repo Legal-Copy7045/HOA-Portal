@@ -1076,6 +1076,96 @@ class ProviderPieceEvent(ScopedAppendOnlyModel):
         return queryset.none()
 
 
+class ServiceSend(ScopedAppendOnlyModel):
+    """Send pressed on a mailing (owner 2026-12-04): the send waits for the
+    background worker, which sends the letters one by one and records each as
+    a ``ServiceSendStep``. Append-only; once per press. While a send has no
+    finishing step it is the mailing's only one (a second press or a reload
+    follows it instead of sending twice). ``token`` makes each letter's
+    idempotency key, so a resumed send asks the service for the same letters,
+    never new ones."""
+
+    mailing = models.ForeignKey(Mailing, on_delete=models.PROTECT, related_name="+")
+    provider = models.CharField(max_length=20)
+    token = models.CharField(max_length=32, unique=True)
+    category = models.ForeignKey(
+        "operations.ExpenseCategory",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    receipt = models.BooleanField(default=True)
+    double_sided = models.BooleanField(default=False)
+    quoted_cents = models.PositiveBigIntegerField(null=True, blank=True)
+    letters_total = models.PositiveIntegerField(default=0)
+    pieces_total = models.PositiveIntegerField(default=0)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    requested_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-requested_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Service send #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class ServiceSendStep(ScopedAppendOnlyModel):
+    """What the worker did for a ``ServiceSend``: a letter piece started and
+    accepted by the service (its order id and idempotency key, so a resumed
+    send skips it), a pause while the service could not be reached, and one
+    finishing step (finished or failed, with the result or the reason)."""
+
+    STARTED, ACCEPTED, PAUSED, FINISHED, FAILED = (
+        "started",
+        "accepted",
+        "paused",
+        "finished",
+        "failed",
+    )
+    ENDS = (FINISHED, FAILED)
+
+    send = models.ForeignKey(ServiceSend, on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=10)
+    group = models.PositiveIntegerField(null=True, blank=True)
+    copy = models.CharField(max_length=10, blank=True)
+    idempotency_key = models.CharField(max_length=64, blank=True)
+    order_id = models.CharField(max_length=90, blank=True)
+    pages = models.PositiveSmallIntegerField(default=0)
+    cost_cents = models.PositiveIntegerField(default=0)
+    message = models.TextField(blank=True)
+    result = models.JSONField(default=dict, blank=True)
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["recorded_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["send", "kind", "group", "copy"],
+                condition=models.Q(kind__in=["started", "accepted"]),
+                name="service_send_piece_once",
+            ),
+            models.UniqueConstraint(
+                fields=["send"],
+                condition=models.Q(kind__in=["finished", "failed"]),
+                name="service_send_ends_once",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Service send step #{self.pk} ({self.kind})"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
 class ProviderSettlement(ScopedAppendOnlyModel):
     """When every letter of a DocuPost mailing is accepted, failed or
     cancelled (owner 2026-11-30): what was really mailed and what it cost, from

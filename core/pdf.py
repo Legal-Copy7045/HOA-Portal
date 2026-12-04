@@ -14,6 +14,8 @@ the drawing operators.
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import textwrap
 import zlib
 from dataclasses import dataclass
@@ -489,10 +491,30 @@ def _envelope_window() -> dict:
     return address_window()
 
 
+_WINDOW_RECIPIENT: contextvars.ContextVar = contextvars.ContextVar("window_recipient", default=None)
+
+
+@contextlib.contextmanager
+def window_recipient(lines):
+    """Print ``lines`` (names and postal address) at the envelope window of
+    every letter made inside this block, instead of the address its generator
+    chose (0.71.0: a document sent by mail goes to each postal address of its
+    people, one letter each, and the window must show that letter's address)."""
+    token = _WINDOW_RECIPIENT.set(tuple(lines))
+    try:
+        yield
+    finally:
+        _WINDOW_RECIPIENT.reset(token)
+
+
 def address_block(lines) -> list:
     """[("address", AddressBlock)]: the recipient at the window position the
     board set on Paper mail (single window by default: 1 inch from the left,
-    2.13 inches from the top). Blank lines are dropped; at most six."""
+    2.13 inches from the top). Blank lines are dropped; at most six. Inside
+    ``window_recipient`` the lines given there are printed instead."""
+    override = _WINDOW_RECIPIENT.get()
+    if override is not None:
+        lines = override
     window = _envelope_window()
     clean = tuple(" ".join(str(x).split()) for x in lines if str(x or "").strip())[:6]
     left = _clamped(window["left"], ADDRESS_LEFT_MIN, ADDRESS_LEFT_MAX, "left")

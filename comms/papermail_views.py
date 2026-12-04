@@ -501,7 +501,7 @@ def _service_context(request, mailing, closing) -> dict | None:
     """What the mailing page shows about the service (PostGrid, DocuPost or
     Click2Mail): the send form while the
     mailing is open, the letters' status once sent; None with the feature off."""
-    from comms import print_mail
+    from comms import print_mail, service_send
     from comms.models import ProviderSettlement
     from core.scoping import system_access
 
@@ -522,6 +522,8 @@ def _service_context(request, mailing, closing) -> dict | None:
         "sent": sent,
         "settlement": settlement,
         "rows": print_mail.piece_rows(sent) if sent else [],
+        # Send pressed: the worker's progress, then its result (owner 2026-12-04).
+        "send": service_send.panel(mailing),
         # Letters the service did not take: printed by hand (owner 2026-12-04).
         "skipped": print_mail.skipped_letters(mailing) if sent else [],
         "all_or_nothing": print_mail.ALL_OR_NOTHING,
@@ -537,7 +539,9 @@ def _service_context(request, mailing, closing) -> dict | None:
     if sent is None and closing is None:
         from operations.models import ExpenseCategory
 
-        receipt = request.GET.get("receipt", "1") == "1"
+        # The return receipt as the sender chose it when preparing (0.71.0).
+        asked = "1" if papermail.receipt_wanted(mailing) else "0"
+        receipt = request.GET.get("receipt", asked) == "1"
         double_sided = request.GET.get("double_sided") == "1"
         the_plan = print_mail.plan(mailing, receipt=receipt)
         out.update(
@@ -566,8 +570,10 @@ def _service_context(request, mailing, closing) -> dict | None:
 @login_required
 @require_POST
 def paper_mail_send(request, pk):
-    """Send a prepared mailing through the board's service (board or manager)."""
-    from comms import print_mail
+    """Send a prepared mailing through the board's service (board or manager).
+    The refusals come at once; the letters go from the background worker and
+    the page follows them (owner 2026-12-04, comms/service_send.py)."""
+    from comms import print_mail, service_send
     from operations.models import ExpenseCategory
 
     mailing = _mailing(request, pk)
@@ -579,7 +585,7 @@ def paper_mail_send(request, pk):
             messages.error(request, "Choose an expense line from the list.")
             return redirect("paper_mail_detail", pk=mailing.pk)
     try:
-        result = print_mail.send(
+        _send, created = service_send.queue(
             mailing,
             actor=request.user,
             category=category,
@@ -591,56 +597,26 @@ def paper_mail_send(request, pk):
     except print_mail.PrintMailError as exc:
         messages.error(request, str(exc))
         return redirect("paper_mail_detail", pk=mailing.pk)
-    if result.skipped:
-        n = len(result.skipped)
-        messages.warning(
-            request,
-            f"{n} letter{'s' if n != 1 else ''} could not go through the service and "
-            f"{'were' if n != 1 else 'was'} not sent: print {'them' if n != 1 else 'it'} from "
-            "this page (Letters not sent through the service) and mail by hand, or fix the "
-            "address and send that home's letter on its own (not the whole mailing again).",
-        )
-    if result.provider == print_mail.DOCUPOST:
-        text = (
-            f"Queued {result.pieces} piece(s) at DocuPost for "
-            f"{format_cents(result.estimated_cents)}"
-            + (f", expected {result.estimated_delivery}" if result.estimated_delivery else "")
-            + ". When DocuPost accepts them, the mailing is marked, the cost DocuPost charged is "
-            "entered as its invoice for approval"
-            + (
-                " and the notice's cost goes on the owner's account"
-                if result.provider_mailing.charge_on_accept
-                else ""
-            )
-            + "."
-        )
-        messages.success(request, text)
-        return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")
-    name = print_mail.provider_name(result.provider)
-    if result.live:
-        text = (
-            f"Sent {result.pieces} piece(s) to {name} for printing and mailing; estimated "
-            f"cost {format_cents(result.estimated_cents)}, entered as {name}'s invoice for "
-            "approval."
-        )
-    elif result.provider == print_mail.CLICK2MAIL:
-        text = (
-            f"Test mode: Click2Mail's staging site accepted {result.pieces} piece(s) and will "
-            "not mail them. The mailing is closed as not sent."
-        )
-    else:
-        text = (
-            f"Test mode: {name} accepted {result.pieces} piece(s) and will not mail them. "
-            "The mailing is closed as not sent."
-        )
-    if result.charged_cents:
-        text += (
-            f" {format_cents(result.charged_cents)} mailing cost charged to the owner's account."
-        )
-    messages.success(request, text)
-    if result.charge_problem and result.live:
-        messages.warning(request, result.charge_problem)
-    return redirect("paper_mail_detail", pk=mailing.pk)
+    if not created:
+        messages.info(request, "This mailing is already being sent: follow it below.")
+    return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")
+
+
+@login_required
+def paper_mail_send_status(request, pk):
+    """The send's status panel alone, polled by the mailing's page while the
+    worker sends (a page reload shows the same without JavaScript)."""
+    from comms import service_send
+
+    mailing = _mailing(request, pk)
+    from comms import print_mail
+
+    if not print_mail.feature_on(request):
+        raise Http404
+    send = service_send.panel(mailing)
+    if send is None:
+        raise Http404
+    return render(request, "comms/_service_send.html", {"m": mailing, "send": send})
 
 
 @login_required

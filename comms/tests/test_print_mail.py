@@ -23,6 +23,7 @@ from comms.models import (
     ProviderPieceEvent,
 )
 from comms.services import paper_copy_of_case_letter
+from comms.tests.worker import run_sends
 from community import services as community
 from community.models import CommunityProfile, Role
 from community.tests.factories import LotFactory, make_member
@@ -461,6 +462,9 @@ def test_the_page_shows_the_send_form_then_the_status(w, client):
         reverse("paper_mail_send", args=[mailing.pk]), {"category": w["postage"].pk}
     )
     assert response.status_code == 302
+    page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
+    assert 'data-testid="service-send"' in page and "Send through PostGrid" not in page
+    run_sends(mailing)
     page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
     assert 'data-testid="print-mail-pieces"' in page and "Send through PostGrid" not in page
 

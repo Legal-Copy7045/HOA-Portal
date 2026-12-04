@@ -379,6 +379,7 @@ PROTECTED = {
     "rollout_remind": ("POST", None),
     "rollout_letters": ("POST", None),
     "rollout_letters_mailed": ("POST", None),
+    "rollout_letters_mail": ("POST", None),
     "invitation_action": ("POST", "invitation"),
     "reset_start": ("POST", "person"),
     "reset_decide": ("POST", "reset"),
@@ -561,6 +562,9 @@ PROTECTED = {
     "violation_photo": ("POST", "violation_b"),
     "violation_file": ("GET", "violation_b"),
     "violation_letter": ("GET", "violation_b"),
+    # Send an owner-addressed PDF by email or mail (0.71.0): the page's own
+    # scoped queryset and permission (comms/tests/test_document_send.py).
+    "document_send": ("POST", "violation_b"),
     "vendors": ("GET", None),
     "vendor_detail": ("GET", "vendor"),
     "work_orders": ("GET", None),
@@ -761,6 +765,7 @@ PROTECTED = {
     "paper_mail_mark": ("POST", "mailing"),
     "paper_mail_piece_checked": ("POST", "mailing"),
     "paper_mail_send": ("POST", "mailing"),
+    "paper_mail_send_status": ("GET", "mailing"),
     "paper_mail_service_checked": ("POST", "mailing"),
     # Renewals and records retention (D72): board, manager and auditor pages
     # (disposal and holds board only); a document's date, access history and
@@ -1700,6 +1705,8 @@ def _url(name, key, targets):
         kwargs["decision_id"] = 1
     elif name == "lot_transfer_forward":
         kwargs["person_id"] = targets["person"]
+    elif name == "document_send":
+        kwargs = {"kind": "violation_notice", "key": str(targets[key])}
     elif name == "violation_action":
         kwargs["action"] = "send_notice"
     elif name == "violation_file":

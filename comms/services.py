@@ -360,7 +360,16 @@ def prepare_opening_statements(groups, *, opening_on, actor, request=None):
 
 
 def prepare_home_statement(
-    groups, *, subject: str, body: str, lot_id: int, enclosure: dict, actor, request=None
+    groups,
+    *,
+    subject: str,
+    body: str,
+    lot_id: int,
+    enclosure: dict,
+    actor,
+    request=None,
+    certified: bool = False,
+    receipt: bool | None = None,
 ):
     """One home's statement by post (owner 2026-12-02, ledger/statement_send.py):
     a Paper mail letter per postal address with the statement enclosed
@@ -377,6 +386,8 @@ def prepare_home_statement(
         groups=list(groups),
         request=request,
         enclosure=enclosure,
+        certified=certified,
+        receipt=receipt,
     )
 
 
@@ -471,7 +482,14 @@ def address_window() -> dict:
     }
 
 
-def send_if_service_ready(mailing_id: int, *, actor, request=None) -> tuple[str, dict]:
+def send_if_service_ready(
+    mailing_id: int,
+    *,
+    actor,
+    request=None,
+    receipt: bool | None = None,
+    background: bool = False,
+) -> tuple[str, dict]:
     """(outcome, {"provider", "name", "problem"}) for a prepared Paper mail
     mailing (owner 2026-12-02): sent at once through the chosen print-and-mail
     service when it is ready (``print_mail.service_ready``: the Paper mail
@@ -483,7 +501,12 @@ def send_if_service_ready(mailing_id: int, *, actor, request=None) -> tuple[str,
     "service", "service_queued" (DocuPost), "service_test" (test key: mails
     nothing) or "service_failed" (the mailing stays open, not sent);
     ``skipped`` counts letters the service could not take (the rest went). Never
-    raises: the caller's own record stands whatever the service does."""
+    raises: the caller's own record stands whatever the service does.
+    ``receipt``: a certified copy with a return receipt (default: what the
+    mailing was prepared with, ``papermail.receipt_wanted``). ``background``
+    (owner 2026-12-04, Send by mail): the refusals come now, the letters go
+    from the background worker (``comms.service_send``) and the outcome is
+    "service_sending" with ``send_id``; the mailing's page follows it."""
     import logging
 
     from comms import papermail, print_mail
@@ -504,10 +527,24 @@ def send_if_service_ready(mailing_id: int, *, actor, request=None) -> tuple[str,
         quoted = None
         if which == print_mail.DOCUPOST:
             quoted = print_mail.quote(mailing).total_cents
+        if background:
+            from comms import service_send
+
+            send, _created = service_send.queue(
+                mailing,
+                actor=actor,
+                category=print_mail.default_category(),
+                receipt=papermail.receipt_wanted(mailing) if receipt is None else bool(receipt),
+                quoted_cents=quoted,
+                request=request,
+            )
+            info["send_id"] = send.pk
+            return "service_sending", info
         result = print_mail.send(
             mailing,
             actor=actor,
             category=print_mail.default_category(),
+            receipt=papermail.receipt_wanted(mailing) if receipt is None else bool(receipt),
             quoted_cents=quoted,
             request=request,
         )

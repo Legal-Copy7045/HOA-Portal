@@ -30,6 +30,7 @@
     {% if plan.nobody %}<p class="board-note">Nobody on this account gets the statement this way. Choose another way, or check the owners' contact details.</p>
     {% else %}<form method="post" data-confirm="Send {{ lot.label }}'s statement now?">{% csrf_token %}
       <input type="hidden" name="channel" value="{{ plan.channel }}"><input type="hidden" name="period" value="{{ plan.period }}">{% if plan.recent %}<input type="hidden" name="again" value="1">{% endif %}
+      {% if plan.letters %}<p><label for="statement-mail-class">Mail the letters by</label><select id="statement-mail-class" name="mail_class" data-testid="statement-send-class">{% for value, label in mail_classes %}<option value="{{ value }}"{% if forloop.first %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></p>{% endif %}
       <div class="form-actions"><button type="submit" data-testid="statement-send-go">{% icon "send" %} {% if plan.recent %}Send again{% else %}Send statement{% endif %}</button> <a class="btn secondary" href="{% url 'lot_ledger' lot.pk %}">Cancel</a></div>
     </form>{% endif %}
   </section>{% endif %}

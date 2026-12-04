@@ -23,6 +23,7 @@ from comms import click2mail, papermail, postgrid, print_mail, print_mail_provid
 from comms.models import MailingEvent, ProviderMailing, ProviderPiece, ProviderPieceEvent
 from comms.tests.test_print_mail import CITE, _case_copy, _rule
 from comms.tests.test_print_mail import w as postgrid_w  # noqa: F401 - the shared fixture
+from comms.tests.worker import run_sends
 from community import services as community
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
@@ -770,11 +771,10 @@ def test_the_mailing_page_shows_staging_and_the_send_form(client, c):
         "Test mode (Click2Mail's staging site)" in page
     )
     assert 'data-testid="click2mail-about"' in page and "Send through Click2Mail" in page
-    response = client.post(
-        reverse("paper_mail_send", args=[mailing.pk]), {"category": c["postage"].pk}, follow=True
-    )
-    assert "staging site accepted 1 piece(s)" in response.content.decode()
+    client.post(reverse("paper_mail_send", args=[mailing.pk]), {"category": c["postage"].pk})
+    run_sends(mailing)
     page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
+    assert "staging site accepted 1 piece(s)" in page
     assert 'data-testid="print-mail-pieces"' in page and "Sent to Click2Mail in test mode" in page
 
 

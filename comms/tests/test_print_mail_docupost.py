@@ -26,6 +26,7 @@ from comms.models import (
 )
 from comms.tests.test_print_mail import CITE, _case_copy, _rule
 from comms.tests.test_print_mail import w as postgrid_w  # noqa: F401 - the shared fixture
+from comms.tests.worker import run_sends
 from community import services as community
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
@@ -391,7 +392,9 @@ def test_the_mailing_page_offers_the_quote_then_the_send(client, d):
         reverse("paper_mail_send", args=[mailing.pk]),
         {"category": d["postage"].pk, "quoted_cents": "147"},
     )
-    assert response.status_code == 302 and len(d["dp"].sent()) == 1
+    assert response.status_code == 302 and d["dp"].sent() == []  # queued, not sent inline
+    run_sends(mailing)
+    assert len(d["dp"].sent()) == 1
 
 
 def test_owners_and_the_auditor_cannot_send(client, d):

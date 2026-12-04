@@ -49,6 +49,11 @@ urlpatterns = [
     path("board/rollout/remind/", rollout_views.rollout_remind, name="rollout_remind"),
     path("board/rollout/letters/", rollout_views.rollout_letters, name="rollout_letters"),
     path(
+        "board/rollout/letters/mail/",
+        rollout_views.rollout_letters_mail,
+        name="rollout_letters_mail",
+    ),
+    path(
         "board/rollout/letters/mailed/",
         rollout_views.rollout_letters_mailed,
         name="rollout_letters_mailed",

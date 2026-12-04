@@ -648,6 +648,107 @@ def print_letters(person_ids, *, actor, request=None) -> tuple[bytes, int]:
     return data, len(letters)
 
 
+def homes_of(person) -> list:
+    """The homes ``person`` is on the deed of today (oldest first)."""
+    from community.models import Ownership
+
+    with system_access("printed invitation: homes"):
+        return [
+            o.lot
+            for o in Ownership.objects.active()
+            .filter(person=person)
+            .select_related("lot")
+            .order_by("start_date", "pk")
+        ]
+
+
+def invitation_letter_pdf(inv: Invitation, *, final: bool = False) -> bytes:
+    """One printed invitation (the same two pages as Print letters) for a
+    letter sent by mail (0.71.0, comms/document_send.py). ``final`` (it is
+    being printed or handed to the print-and-mail service) gives it a new
+    one-time code, replacing any earlier one; otherwise a sample code is
+    shown and nothing changes."""
+    with system_access("printed invitation"):
+        person = inv.person
+    homes = homes_of(person)
+    code = "X" * CODE_LENGTH
+    if final:
+        if inv.status in ("accepted", "revoked", "expired"):
+            raise RolloutError("This invitation can no longer be used.")
+        code = new_code()
+        with transaction.atomic(), system_access("printed invitation"):
+            locked = Invitation.objects.select_for_update().get(pk=inv.pk)
+            locked.token_hash = services.token_hash(code)
+            locked.sent_at = timezone.now()
+            locked.send_count = (locked.send_count or 0) + 1
+            locked.save(update_fields=["token_hash", "sent_at", "send_count"])
+            inv.sent_at = locked.sent_at
+    entry = {"person": person, "homes": homes}
+    return letters_pdf([{"entry": entry, "invitation": inv, "code": code}])
+
+
+def mail_letters(person_ids, *, mail_class: str = "first_class", actor, request=None) -> dict:
+    """Send printed invitations by mail (owner 2026-12-04): for each chosen
+    owner with no login whose email is missing or bouncing, a paper
+    invitation (as Print letters) in a Paper mail letter of its own, sent at
+    once through the print-and-mail service when it is ready (its code is
+    made only then, so the letter the service prints is the one that
+    works), otherwise waiting in Paper mail, where printing it makes the
+    code. Nothing needs to come back: the owner signs up with the code or
+    the QR link. Returns counts and the mailing ids."""
+    from comms import document_send
+
+    _require_letters(actor)
+    require(actor, "mail.print")
+    wanted = _ids(person_ids)
+    ov = overview()
+    chosen = [e for e in ov.owners if e["person"].pk in wanted and e["can_letter"]]
+    if not chosen:
+        raise RolloutError("Choose owners with no email or a bouncing email and no login.")
+    out = {"sent": 0, "waiting": 0, "failed": 0, "test": 0, "skipped": 0, "mailings": []}
+    for entry in chosen[:MAX_BATCH]:
+        person = entry["person"]
+        try:
+            inv = services.create_invitation(
+                person=person,
+                actor=actor,
+                request=request,
+                send_email=False,
+                channel=InvitationChannel.PAPER,
+            )
+        except services.InvitationError:
+            out["skipped"] += 1
+            continue
+        try:
+            result = document_send.send(
+                "invitation",
+                str(inv.pk),
+                channel=document_send.MAIL,
+                mail_class=mail_class,
+                actor=actor,
+                request=request,
+                prepared=True,
+            )
+        except document_send.SendError:
+            out["skipped"] += 1
+            continue
+        out["mailings"].append(result["mailing_id"])
+        post = result["post"]
+        if post in ("service", "service_queued"):
+            out["sent"] += 1
+            record_mailed([inv.pk], actor=actor, request=request)
+        elif post == "service_test":
+            out["test"] += 1
+        elif post == "service_failed":
+            out["failed"] += 1
+        else:
+            out["waiting"] += 1
+    out["skipped"] += len(wanted) - len(chosen)
+    if not out["mailings"]:
+        raise RolloutError("None of these owners can get a letter now.")
+    return out
+
+
 def _long(value) -> str:
     day = timezone.localdate(value) if isinstance(value, datetime.datetime) else value
     return f"{day:%B} {day.day}, {day.year}"

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load portal finance_options %}
+{% load portal finance_options send_document %}
 {% block title %}Collection case #{{ obj.pk }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
@@ -32,10 +32,10 @@
         {% with cost=mailing_costs|get_item:l.pk %}{% if cost %}<span class="small muted" data-testid="mailing-cost-{{ l.pk }}">Mailing cost {{ cost.amount_cents|cents }} on the account</span>{% elif can_charge_postage %}<form method="post" action="{% url 'collection_mailing_cost' obj.pk %}" class="inline" data-confirm="Charge this postage to the owner's account, citing the collection policy? It is recorded permanently; a correction is a reversal.">{% csrf_token %}<input type="hidden" name="letter" value="{{ l.pk }}"><label class="sr-only" for="postage-{{ l.pk }}">Postage paid</label><input id="postage-{{ l.pk }}" name="amount" inputmode="decimal" size="6" placeholder="0.00" required><button type="submit" class="secondary small">Charge postage paid</button></form>{% endif %}{% endwith %}</li>{% endfor %}</ul>{% endif %}
       {% if own_matter %}<p class="board-note small">{{ own_note }}</p>{% endif %}
       {% if can_collect %}<h3>Reprint</h3><ul class="list">
-      <li><a class="grow" href="{% url 'collection_notice_pdf' obj.pk 'statement' %}">{% icon "download" %} Statement of account</a></li>
-      <li><a class="grow" href="{% url 'collection_notice_pdf' obj.pk 'first' %}">{% icon "download" %} First notice + statement</a></li>
-      <li><a class="grow" href="{% url 'collection_notice_pdf' obj.pk 'second' %}">{% icon "download" %} Second notice + statement (certified)</a></li>
-      <li><a class="grow" href="{% url 'collection_notice_pdf' obj.pk 'final' %}">{% icon "download" %} Final notice + statement (certified)</a></li></ul>{% endif %}
+      <li><a class="grow" href="{% url 'collection_notice_pdf' obj.pk 'statement' %}">{% icon "download" %} Statement of account</a>{% send_document "collection_notice" obj.pk "statement" compact=False %}</li>
+      <li><a class="grow" href="{% url 'collection_notice_pdf' obj.pk 'first' %}">{% icon "download" %} First notice + statement</a>{% send_document "collection_notice" obj.pk "first" compact=True %}</li>
+      <li><a class="grow" href="{% url 'collection_notice_pdf' obj.pk 'second' %}">{% icon "download" %} Second notice + statement (certified)</a>{% send_document "collection_notice" obj.pk "second" compact=True %}</li>
+      <li><a class="grow" href="{% url 'collection_notice_pdf' obj.pk 'final' %}">{% icon "download" %} Final notice + statement (certified)</a>{% send_document "collection_notice" obj.pk "final" compact=True %}</li></ul>{% endif %}
       {% if can_packet %}<h3>For counsel</h3><ul class="list"><li><a class="grow" href="{% url 'collection_referral_packet' obj.pk %}" data-testid="referral-packet">{% icon "download" %} Referral packet (statement, notices sent, ledger)</a></li></ul>{% endif %}
       <p class="small muted">Printed and mailed by the board. Wording: Finance, Letters.</p></section>
       {% if policy_step %}<section class="card" data-testid="policy-step"><h3>Collection policy</h3><p class="small">{{ policy_step.status }}{% if policy_step.next_key %}<br>Next: <strong>{{ policy_step.next_label }}</strong>, {% if policy_step.due %}due {% else %}on {% endif %}{{ policy_step.due_on|short_date }}{% endif %}</p></section>{% endif %}</aside>
