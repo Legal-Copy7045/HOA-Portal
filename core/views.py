@@ -36,7 +36,7 @@ def hub_variant(dash: dict, mode: str) -> str:
     read-only start, 0.69.0) or "" (a sysadmin-only login, a former owner:
     their own cards). One mode at a time (owner 2026-12-03); the mode is
     presentation only (D116): it never decides what may be seen."""
-    if dash.get("auditor_start") and (not dash.get("parts") or mode == "board"):
+    if dash.get("auditor_start") is not None and (not dash.get("parts") or mode == "board"):
         return "auditor"
     if dash.get("parts"):
         return mode

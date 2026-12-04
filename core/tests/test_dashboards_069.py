@@ -111,7 +111,7 @@ def test_the_chip_switch_changes_the_mode_and_grants_nothing(client):
 
 def test_a_staff_page_without_a_home_has_a_chip_without_a_switch(client):
     manager = make_member(roles=[Role.MANAGER])
-    html = _page(client, manager, url=reverse("people"))
+    html = _page(client, manager, url=reverse("invoices"))
     main = html.split('id="main"', 1)[1].split("<h1", 1)[0]
     assert 'data-testid="mode-chip-strip"' in main and 'data-testid="chip-switch"' not in main
 
