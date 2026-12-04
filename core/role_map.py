@@ -192,6 +192,11 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "household; they and the board are told)",
             "inbox.save_address_approve": "Approve saving an address proposed before 0.71.0",
             "inbox.configure": "Keep the topic addresses, block list and inbox settings",
+            "inbox.claim": "Say you're handling an Inbox email, or take one over with a note",
+            "inbox.snooze": "Snooze an Inbox email until a date",
+            "inbox.follow_up": "Set a follow-up reminder on an Inbox email for yourself",
+            "inbox.saved_reply_use": "Use the board's saved replies in a message box",
+            "inbox.digest": "Get the daily Inbox email (each turns it off for their login)",
             "thread.recipients": "Reply to several people on a thread, outside addresses "
             "included (they get the text by email)",
             "thread.recipients_notices": "Add people to an ARC request's or a notice's "

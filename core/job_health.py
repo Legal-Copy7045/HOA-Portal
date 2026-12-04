@@ -45,6 +45,7 @@ WORDS = {
     "weekly_digest": "Weekly summary emails",
     "board_digest_daily": "The daily board digest",
     "board_digest_weekly": "The weekly board digest",
+    "inbox_digest_daily": "The daily Inbox email to the board",
     "event_reminders": "Event reminder emails",
     "email_announcement": "Announcement emails",
     "notify_board": "Emails to the board",

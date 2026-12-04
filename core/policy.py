@@ -631,6 +631,21 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "inbox.save_address_propose": frozenset({BOARD, MANAGER}),
     "inbox.save_address_approve": frozenset({BOARD}),
     "inbox.configure": frozenset({BOARD}),
+    # Inbox speed (0.74.0, owner 2026-12-04). "Jane is handling this": the
+    # board and the manager claim an email (or its conversation), and take
+    # one over with a note. Snooze and follow-up reminders: whoever sorts the
+    # Inbox. Saved replies go into a thread's message box for staff who
+    # write there (edited and sent by a person, never sent by themselves).
+    # The daily Inbox email: board members (each turns it off for their own
+    # login). Filing rules and saved replies are kept with inbox.configure.
+    "inbox.claim": frozenset({BOARD, MANAGER}),
+    # Owner 2026-12-04 (review S3): snoozing hides mail from everyone's
+    # waiting list, so board and manager only; reminders for oneself also
+    # for ARC reviewers.
+    "inbox.snooze": frozenset({BOARD, MANAGER}),
+    "inbox.follow_up": frozenset({BOARD, MANAGER, ARC_REVIEWER}),
+    "inbox.saved_reply_use": frozenset({BOARD, MANAGER, ARC_REVIEWER}),
+    "inbox.digest": frozenset({BOARD}),
     # Replies to several people on a thread (0.73.0, D-MULTI-REPLY, owner
     # 2026-12-04): the board and the manager address a reply on a request,
     # ARC request, notice or work order to more people (people on the

@@ -1,0 +1,31 @@
+# Inbox speed (0.74.0, owner 2026-12-04: all eight suggestions; docs/claude/inbox.md "Inbox speed").
+- feature: "Inbox email page: one-click Add to <item> when one known person has exactly one open item, the subject names one of their open items, or a board filing rule names an item the viewer may act on; posts to the usual Add to an item (not-checked mail still needs the tick); never the actor's own household, never without inbox.act, nothing added by viewing"
+  since: "0.74.0"
+  match: ["^unit:comms/tests/test_inbox_speed_074.py::test_(one_person_with_one_open_item|the_subject_naming|no_suggestion_for|not_checked_mail_needs|a_rules_item_is_suggested)"]
+- feature: "Inbox filing rules (board, inbox.configure; Community settings, Association inbox): sender address, domain or subject words tick a tag in advance or suggest it and suggest an item; a rule never files; input limits; switched off, never deleted; audit by id"
+  since: "0.74.0"
+  match: ["^unit:comms/tests/test_inbox_speed_074.py::test_(board_makes_a_rule|rule_matching|rule_input_limits|only_the_board_keeps_rules)"]
+- feature: "Saved replies (board-kept; archived, never deleted): picked in a thread's message box by staff who post there, with {name}, {home} and {board} filled in by plain replacement; edited before Send, never sent by themselves; owners never see them; limits; audit by id"
+  since: "0.74.0"
+  match: ["^unit:comms/tests/test_inbox_speed_074.py::test_(board_keeps_saved_replies|owners_and_the_manager_cannot_keep|saved_reply_limits)"]
+- feature: "Inbox: \"<name> is handling this\" on an email and the rest of its waiting conversation (board, manager); take over only with a note, the earlier holder told without text; only the holder stops; never the actor's own household (audited refusal); the list, the email page and the count chip's words show who has it; every step a new append-only action"
+  since: "0.74.0"
+  match: ["^unit:comms/tests/test_inbox_speed_074.py::test_(claim_take_over|who_may_claim|own_household_email|claim_covers|count_chip_words)"]
+- feature: "Inbox list groups a conversation (Message-ID, In-Reply-To, References; then subject and sender for mail without them) into one row with its count; Each email shows them apart; ticking the row files every email of it; the email page lists the rest of the conversation"
+  since: "0.74.0"
+  match: ["^unit:comms/tests/test_inbox_speed_074.py::test_(grouping_by_headers|the_list_shows_one_row)"]
+- feature: "Inbox snooze (until a date within a year; waiting email only) leaves the waiting tabs and the count until its date, shows under Snoozed, then returns for everyone and to My items for the person who snoozed it; Back to the Inbox now; follow-up reminders in the setter's My items on their date, Done by the setter only; never outside the viewer's scope"
+  since: "0.74.0"
+  match: ["^unit:comms/tests/test_inbox_speed_074.py::test_(snooze_hides|unsnooze_and_snooze_limits|follow_up_reminder|my_items_never_shows|an_arc_reviewer_cannot_reach)"]
+- feature: "Inbox age colors: waiting email oldest first by default, each with its age in words (New today, Waiting N days, answer soon past half of the records response time, past the response time) and a matching tone; Newest first on request; Filed stays newest first"
+  since: "0.74.0"
+  match: ["^unit:comms/tests/test_inbox_speed_074.py::test_(age_text_always|list_is_oldest_first)"]
+- feature: "Daily Inbox email to board members (feature on, something waiting or a reminder due): counts per tab, ages, who handles them and the oldest waiting by number and link only (no subject, sender or text); each board member turns it off for their own login; testers only on a test system (D163)"
+  since: "0.74.0"
+  match: ["^unit:comms/tests/test_inbox_speed_074.py::test_daily_email_", "^unit:comms/tests/test_inbox_speed_074.py::test_feature_off_hides_every_new_page"]
+- feature: "Setup wizard: the Association inbox step names filing rules, saved replies, age colors against the records response time and the daily Inbox email"
+  since: "0.74.0"
+  match: ["^unit:community/tests/test_setup_wizard_guard.py::test_the_inbox_speed_settings_are_on_the_inbox_step"]
+- feature: "Inbox list shown after Find items or a new tag in File the selected: its tabs, filters, order, pages and search go to the Inbox, never the file-under address (owner saw a 405 on ?tab=held); a GET on the file-under address goes to the Inbox with the same tab and filters, refused for someone without the Inbox"
+  since: "0.74.0"
+  match: ["^unit:comms/tests/test_inbox_file_under_links_074.py::"]

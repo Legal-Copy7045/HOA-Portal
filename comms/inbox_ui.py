@@ -44,7 +44,10 @@ from comms.models import (
     InboxAction,
     InboxActionKind,
     InboxBlockedSender,
+    InboxFilingRule,
     InboxHold,
+    InboxRuleMatch,
+    InboxSavedReply,
     InboxState,
     InboxTag,
     InboxTopicAddress,
@@ -115,9 +118,19 @@ class Tab:
 
 
 def _waiting(user):
+    """Emails waiting in the Inbox, snoozed ones left out until their date
+    (0.74.0): the tabs, the count chip and the daily email."""
+    from comms import inbox_speed
     from comms.inbox import in_state
 
-    return in_state(visible_emails(user), InboxState.INBOX)
+    return inbox_speed.without_snoozed(in_state(visible_emails(user), InboxState.INBOX))
+
+
+def _snoozed(user):
+    from comms import inbox_speed
+    from comms.inbox import in_state
+
+    return inbox_speed.only_snoozed(in_state(visible_emails(user), InboxState.INBOX))
 
 
 def tab_rows(user, key: str):
@@ -130,6 +143,8 @@ def tab_rows(user, key: str):
         if topic is None:
             return None
         return waiting.filter(topic=topic)
+    if key == "snoozed":
+        return _snoozed(user)  # 0.74.0: everyone sees what is snoozed in their scope
     if not sees_all(user):
         return None  # ARC reviewers: the ARC tabs only
     if key == "other":
@@ -164,6 +179,10 @@ def tabs(user) -> list[Tab]:
             )
         )
         out.append(Tab("filed", "Filed", tab_rows(user, "filed").count(), "Sorted and kept"))
+    if out:
+        snoozed = _snoozed(user).count()
+        if snoozed:
+            out.append(Tab("snoozed", "Snoozed", snoozed, "Back in the Inbox on its date"))
     return out
 
 
@@ -941,8 +960,13 @@ def item_url(kind: str, pk) -> str:
 # --- History of one email --------------------------------------------------------------------
 
 
-def history(email: InboundEmail) -> list[dict]:
-    """Who did what with this email, oldest first."""
+PRIVATE_NOTE_KINDS = (InboxActionKind.SNOOZE, InboxActionKind.FOLLOW_UP)
+
+
+def history(email: InboundEmail, viewer=None) -> list[dict]:
+    """Who did what with this email, oldest first. A snooze's or reminder's
+    note shows to its writer only (owner 2026-12-04, review S2); a
+    take-over's note is meant to be read by everyone who sees the email."""
     from core import delayed
 
     with system_access("inbox email history"):
@@ -958,6 +982,11 @@ def history(email: InboundEmail) -> list[dict]:
             "who": delayed.name(r.actor) if r.actor_id else "The portal",
             "person": r.person,
             "url": item_url(r.subject_kind, r.subject_id),
+            # 0.74.0: a snooze or reminder date, and a take-over's note.
+            "until": r.until,
+            "note": r.note
+            if r.kind not in PRIVATE_NOTE_KINDS or (viewer is not None and r.actor_id == viewer.pk)
+            else "",
         }
         for r in rows
     ]
@@ -1105,7 +1134,21 @@ def settings_context(user) -> dict:
         "purge_min": PURGE_MONTHS_MIN,
         "purge_max": PURGE_MONTHS_MAX,
         "purge_pending": _purge_pending(user),
+        # Inbox speed (0.74.0): filing rules and saved replies (board-kept).
+        "rules": list(InboxFilingRule.objects.select_related("tag")),
+        "rule_matches": InboxRuleMatch.choices,
+        "active_tags": [t for t in InboxTag.objects.all() if t.active],
+        "item_kinds": _rule_item_kinds(),
+        "replies": list(InboxSavedReply.objects.all()),
     }
+
+
+def _rule_item_kinds() -> list[tuple[str, str]]:
+    from comms import inbox_filing
+
+    return [
+        (k, spec.label) for k, spec in inbox_filing.KINDS.items() if k in inbox_filing.THREAD_KINDS
+    ]
 
 
 def save_settings(*, actor, company: str | None = None, months=None, request=None) -> None:
