@@ -986,6 +986,7 @@ _SPECS = [
         "provider",
         "quoted_cents",
         "charge_on_accept",
+        "skipped",  # letter indexes the service did not take (0.68.1)
     ),
     _spec("mailing.service_checked", "Returned service letter: address checked", "piece_id"),
     # Owner 2026-11-30: DocuPost's letters settled with its actual costs.
