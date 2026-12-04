@@ -278,6 +278,14 @@ def render_meeting(
     workspace = meeting_workspace.wanted(request)
     extra = _workspace_context(request, meeting, approval, step, packet) if workspace else {}
     notice_run = services.notice_run(meeting) if can_manage else None
+    # The guided meeting (D-LIVE): the board's workspace links to the live
+    # page; owners watching see "Now discussing" and the results.
+    from governance import live_meeting
+
+    live_state = live_meeting.live_of(meeting)
+    extra["live_state"] = live_state
+    if not workspace and live_state is not None:
+        extra["live_watch"] = live_meeting.public_view(meeting)
     return render(
         request,
         "governance/meeting_detail.html",

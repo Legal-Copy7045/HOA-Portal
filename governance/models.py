@@ -1250,3 +1250,14 @@ from governance.models_letter import (  # noqa: E402, F401
     PublishedLetter,
     PublishedLetterDelivery,
 )
+
+# The guided meeting (0.71.0 part C, D-LIVE): governance/models_live.py.
+from governance.models_live import (  # noqa: E402, F401
+    CheckInHow,
+    DisputeOutcome,
+    LiveBallot,
+    LiveMeeting,
+    MeetingCheckIn,
+    PhoneVoteAnswer,
+    PhoneVoteDisputeResolution,
+)

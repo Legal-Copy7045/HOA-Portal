@@ -119,6 +119,8 @@ FRESH_ACTIONS = {
     "inbox.purge_approve",
     # Saving an address from the Inbox: core.delayed agreement (agree_needs_fresh).
     "inbox.save_address_approve",
+    # D-LIVE (owner 2026-12-04): I'm here at a live board meeting.
+    "meeting.check_in",
 }
 
 

@@ -520,6 +520,15 @@ PROTECTED = {
     "document_archive": ("POST", "board_document"),
     "meeting_detail": ("GET", "executive_meeting"),
     "meeting_action": ("POST", "executive_meeting"),
+    # The guided meeting (0.71.0 part C, D-LIVE): the board's live page,
+    # its changes and the screen-share window are board and manager only;
+    # owners watching read meeting_live_status on meetings they may open
+    # (an executive session is 404); phone_votes is the board's own.
+    "meeting_live": ("GET", "executive_meeting"),
+    "meeting_live_action": ("POST", "executive_meeting"),
+    "meeting_live_status": ("GET", "executive_meeting"),
+    "meeting_present": ("GET", "executive_meeting"),
+    "phone_votes": ("GET", None),
     # Board agenda (D124): board and manager only; owners get 404.
     "board_agenda": ("GET", None),
     # Redirects to Decisions waiting for you (D134) for the board only.
@@ -1701,6 +1710,8 @@ def _url(name, key, targets):
         kwargs["action"] = "archive"
     elif name == "meeting_action":
         kwargs["action"] = "notice"
+    elif name == "meeting_live_action":
+        kwargs["action"] = "end"
     elif name == "records_request_action":
         kwargs["action"] = "withdraw"
     elif name == "vote_action" or name == "survey_action":

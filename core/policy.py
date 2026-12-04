@@ -549,6 +549,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "agenda.send": frozenset({BOARD}),
     "agenda.decide": frozenset({BOARD}),
     "agenda.publish": frozenset({BOARD}),
+    # The guided meeting (D-LIVE): a serving board member's "I'm here" on
+    # their own device, after a fresh passkey or app check; it covers their
+    # votes in that meeting on that browser session (6 hours at most).
+    "meeting.check_in": frozenset({BOARD}),
     "agenda.request_topic": frozenset({OWNER, AUTHORIZED}),
     "meetings.archive": COMMUNITY,
     # --- The President's letter (D128) ---

@@ -462,6 +462,10 @@ def approve_minutes(meeting, *, approved_on=None, note="", version_id=None, acto
 
     require(actor, "minutes.adopt")
     approved_on = approved_on or timezone.localdate()
+    # The guided meeting (D-LIVE): a disputed phone vote blocks approval.
+    from governance import live_meeting
+
+    live_meeting.refuse_minutes_with_disputes(meeting, GovernanceError)
     with transaction.atomic():
         current = Meeting.objects.select_for_update().get(pk=meeting.pk)
         if not current.minutes_document_id:
