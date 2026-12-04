@@ -363,7 +363,6 @@ def test_sysadmin_settings_goes_straight_to_branding(client):
         "Server tasks",
         "Keys and connections",
         "Incidents",
-        "Invitations",
         "Branding",
     ]
     item = entry(client, sysadmin, "Branding")

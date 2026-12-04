@@ -273,9 +273,9 @@ def test_owner_accounts_with_a_balance_filter(client, w):
 def test_invitations_status_pills(client, w):
     """The status pills live on the Invitations page (0.69.0)."""
     client.force_login(w["board"])
-    page = client.get(reverse("rollout") + "?status=signed").content.decode()
-    assert 'href="?status=needs#rollout-homes"' in page or "Not invited yet" in page
-    assert 'aria-current="true"' in page
+    page = client.get(reverse("rollout")).content.decode()
+    assert 'href="?#rollout-homes" aria-current="true">Everyone (' in page
+    assert 'aria-label="Sign-up status"' in page
 
 
 def test_owner_cannot_open_lists_through_the_new_filters(client, w):
