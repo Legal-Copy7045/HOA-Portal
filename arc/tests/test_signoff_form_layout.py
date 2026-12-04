@@ -166,3 +166,12 @@ def test_a_form_without_neighbors_has_blank_blocks_and_no_objection(w):
     assert "Left neighbor: name and address" in text
     assert "Right neighbor: name and address" in text
     assert "object" not in text.replace(form_pdf.NEIGHBOR_NOTE, "").lower()
+
+
+def test_files_in_the_portal_are_not_said_to_be_attached_to_the_paper(w):
+    """Owner 2026-12-04 ("Enclosures by letter"): the printed form said files
+    uploaded in the portal were "already attached", but the PDF carries none.
+    It now says they are on file with the request."""
+    text = " ".join(pdf_text(_form(w)).split())
+    assert "already attached" not in text
+    assert "already on file" in text

@@ -352,8 +352,8 @@ def draw_form(data: dict) -> bytes:
         + paragraph(
             "Please attach a drawing of the proposed alteration, including a site or plot "
             "plan, material samples, photographs, manufacturer's literature and color chips "
-            "(if applicable), and two 'before' pictures of the area. Files uploaded in the "
-            "portal are already attached.",
+            "(if applicable), and two 'before' pictures of the area. Files you uploaded with "
+            "this request in the owner portal are already on file: no need to send them again.",
             x=LEFT + NUM_W,
             width=WIDTH - NUM_W,
         )

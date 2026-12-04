@@ -1177,3 +1177,19 @@
   check: "With PostGrid in test mode, a 40-letter Paper mail mailing (a letter to every demo home): Send through PostGrid disables the button at once and the page switches to the status panel, which counts up 'Sending letter 1 of 40' ... 'Sending letter 40 of 40' every couple of seconds, then shows the result (test mode: accepted 40 pieces, the mailing closed as not sent) and the piece list; pressing Send again, reloading, or opening the page in a second tab never sends a second set (PostGrid's test dashboard shows 40 letters, not 80); leaving the page and coming back shows where it is; with JavaScript off the page reloads itself until it is done; restarting the worker part way through carries on from the next letter with no duplicates. Reads well on a phone."
   steps: "POC or local demo with fictional data; PostGrid test key on Keys and connections; Features -> Print and mail service on; Paper mail -> new letter to every home -> Send through PostGrid; watch the panel; once, run docker compose restart worker while it counts; check PostGrid's test dashboard; repeat at phone width."
   last: "not done yet"
+- key: delinquency notice through a print service carries its statement
+  check: "A collection case's paper copy sent through PostGrid or Click2Mail (test or staging) arrives as the notice followed by the home's account statement, in one envelope, the address on the first page only."
+  steps: "Open a case on a test home; Paper copy; Send through the service in test mode; open the service's proof PDF; check page 2 onward is the statement."
+  last: ""
+- key: DocuPost refuses letters that carry a statement
+  check: "With DocuPost chosen, a paper statement batch and a delinquency notice's Paper mail page say DocuPost cannot print the statement and offer printing instead; a plain letter still offers the quote."
+  steps: "Choose DocuPost on Print and mail service; open a statement batch and a notice mailing; read the service card; open a plain letter's mailing."
+  last: ""
+- key: printed statement reads online first
+  check: "A printed statement with online payments on reads: Pay online (QR code scans to the sign-in and the home's payment), then autopay, then a short 'Paying by check?' line and the small slip only when checks are accepted; with checks off there is no slip and no check wording."
+  steps: "Print a home's statement with accept checks Yes, then No; scan the QR code with a phone; compare the How to pay block and the foot of the page."
+  last: ""
+- key: owner pay wording on a phone
+  check: "On a phone, My account's How to pay leads with paying online and autopay; the check line is small and last, and absent when checks are not accepted."
+  steps: "Sign in as an owner on a phone; open My account with accept checks Yes and No."
+  last: ""

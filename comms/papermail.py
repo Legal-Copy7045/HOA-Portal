@@ -355,10 +355,20 @@ def preview_pdf(
         raise PaperMailError("Nobody to write to: no owner here gets paper.")
     draft = _unsaved(defaults, subject, body, everyone, lot_id, groups)
     conf, profile = settings(), _profile()
-    pages: list = []
+    parts: list = []
+    total = 0
     for letter in _letters(draft):
-        pages += _letter_pages(draft, letter, conf, profile, None)
-    return pdf.render_placed(pages, title="Paper mail preview"), max(len(pages), 1)
+        own = _letter_pages(draft, letter, conf, profile, None)
+        parts.append(("placed", own))
+        total += len(own)
+        # What goes with each letter (a delinquency notice's statement).
+        extra = letter_enclosure(draft, letter)
+        if extra is not None:
+            parts.append(extra)
+            total += pdf.part_pages(extra)
+    if not parts:
+        parts = [("placed", [[]])]
+    return pdf.render_parts(parts, title="Paper mail preview"), max(total, 1)
 
 
 def _unsaved(
@@ -850,15 +860,18 @@ def letters_pdf(
     bars = {} if first_only else _pieces(mailing, letters)
     if only is not None:
         letters = [x for x in letters if x["index"] in only]
-    extra = enclosure_part(mailing)
-    if extra is not None:
+    if carries_enclosure(mailing):
         # Each letter, then its enclosure, padded as one piece (one envelope).
         parts: list = []
         total = 0
         for letter in letters:
             own = _letter_pages(mailing, letter, conf, profile, bars.get(letter["index"]))
-            count = len(own) + pdf.part_pages(extra)
-            parts += [("placed", own), extra]
+            extra = letter_enclosure(mailing, letter)
+            parts.append(("placed", own))
+            count = len(own)
+            if extra is not None:
+                parts.append(extra)
+                count += pdf.part_pages(extra)
             if duplex and count % 2:
                 parts.append(("placed", [[]]))
                 count += 1
@@ -965,14 +978,11 @@ def one_letter_pdf(mailing: Mailing, letter: dict, *, final: bool = False) -> tu
         return data, _pdf_pages(data)
     conf, profile = settings(), _profile()
     pages = _letter_pages(mailing, letter, conf, profile, None)
-    extra = enclosure_part(mailing)
-    if mailing.kind == MailingKind.STATEMENT:
-        # A statement batch: the covering letter ("Your account statement is
-        # enclosed"), then that home's statement. Before 0.70.0 the service
-        # got the letter alone (owner 2026-12-04).
-        from comms import paper_statements
-
-        extra = paper_statements.statement_part(mailing, letter)
+    # A statement batch: the covering letter ("Your account statement is
+    # enclosed"), then that home's statement; before 0.70.0 the service got
+    # the letter alone (owner 2026-12-04). A delinquency notice: the letter,
+    # then the statement it says is attached.
+    extra = letter_enclosure(mailing, letter)
     if extra is not None:
         data = pdf.render_parts([("placed", pages), extra], title=f"Paper mail {mailing.pk}")
         return data, len(pages) + pdf.part_pages(extra)
@@ -985,6 +995,51 @@ def has_enclosure(mailing: Mailing) -> bool:
     take it."""
     shared = mailing.shared_values or {}
     return bool(shared.get(ENCLOSURE) or shared.get(DOCUMENT))
+
+
+
+# Letters and certificates wording that encloses the home's account
+# statement ("please review the attached statement of your account"), as
+# ``ledger.letters.notice_pdf`` does on its page 2.
+STATEMENT_NOTICES = frozenset({"first", "second", "final"})
+
+
+def encloses_statement(mailing: Mailing) -> bool:
+    """A Letters and certificates delinquency notice: each letter carries
+    its home's account statement."""
+    return mailing.kind == MailingKind.TEMPLATE and mailing.template_kind in STATEMENT_NOTICES
+
+
+def carries_enclosure(mailing: Mailing) -> bool:
+    """Does each letter of this mailing travel with pages after it (owner
+    2026-12-04, "Enclosures by letter" in docs/claude/comms.md)? A paper
+    statement batch (the covering letter and the statement), a delinquency
+    notice (the statement), or a mailing with an enclosure spec. A service
+    that prints from text only cannot send it."""
+    return (
+        mailing.kind == MailingKind.STATEMENT
+        or encloses_statement(mailing)
+        or has_enclosure(mailing)
+    )
+
+
+def letter_enclosure(mailing: Mailing, letter: dict):
+    """What prints after this letter in the same envelope, as a
+    ``core.pdf.render_parts`` part, or None: every path that prints or sends
+    a letter (download, print-and-mail service) takes it from here."""
+    if mailing.kind == MailingKind.STATEMENT:
+        from comms import paper_statements
+
+        return paper_statements.statement_part(mailing, letter)
+    if encloses_statement(mailing):
+        from ledger.letters import STATEMENT_MARGIN
+        from ledger.services import notice_statement_paragraphs
+
+        paras, _amount = notice_statement_paragraphs(
+            letter["lot"], names=letter["owner_names"], address=letter["address"]
+        )
+        return ("flow", paras, STATEMENT_MARGIN)
+    return enclosure_part(mailing)
 
 
 def enclosure_part(mailing: Mailing):

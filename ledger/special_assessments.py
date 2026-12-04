@@ -606,11 +606,23 @@ def notice_text(sa: SpecialAssessment) -> tuple[str, str]:
         "",
         "Each installment appears on your account on its due date and can be paid like the "
         "monthly charge.",
+        *_pay_lines(),
         f"Your account: {settings.PORTAL_BASE_URL}{reverse('my_account')}",
         "",
         f"-- \n{settings.SITE_NAME}",
     ]
     return f"[{short_name()}] Special assessment: {sa.title}", "\n".join(lines)
+
+
+def _pay_lines() -> list[str]:
+    """How to pay, online first (owner 2026-12-04)."""
+    from payments.services import email_pay_lines
+
+    pay = email_pay_lines(
+        pay_link=f"{settings.PORTAL_BASE_URL}{reverse('my_account')}",
+        check_where="My account and your statement say who to make it out to and where to send it.",
+    )
+    return ["", *pay] if pay else []
 
 
 def _resolution_label(sa: SpecialAssessment) -> str:

@@ -86,8 +86,8 @@ def letter_text(target) -> tuple[str, str]:
         else "",
         "Each home has one ballot, cast on the owners' portal. Your home has no portal "
         "login with an email address yet, so this letter comes by mail.",
-        "To vote, sign up for the portal with the invitation code in your welcome "
-        f"letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you have no "
+        "To vote, sign up for the portal with the invitation code mailed with your "
+        f"welcome letter at {settings.PORTAL_BASE_URL}/ and open Votes and surveys. If you have no "
         "code or it no longer works, or you need help to vote, please contact {contact} before "
         "voting closes.",
     ]

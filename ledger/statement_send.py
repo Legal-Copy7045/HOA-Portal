@@ -483,9 +483,20 @@ def plan(lot, *, channel: str, period: str, actor) -> Plan:
 def _letter_words(p: Plan) -> tuple[str, str]:
     street = " ".join(p.lot.street_address.split())
     subject = f"Your account statement {p.period_label}"
+    from core import pdf
+    from payments.services import online_payments_enabled
+
     body = (
         f"Your account statement for {street} {p.period_label} is enclosed. It shows the "
         "amount due, how to pay and the account's activity.\n\n"
+    )
+    if online_payments_enabled():
+        # Online first (owner 2026-12-04).
+        body += (
+            f"The quickest way to pay is online: sign in at {pdf.portal_address()} and open My "
+            "account, or scan the code on the statement.\n\n"
+        )
+    body += (
         "If you have already paid, thank you. You can also see your account at any time on "
         "the owner portal."
     )
@@ -510,6 +521,13 @@ def _email_body(p: Plan) -> str:
     grace = go_live.owner_line(p.lot.pk)
     if grace:
         lines.append(grace)
+    if owed > 0:
+        # Online first (owner 2026-12-04).
+        from payments.services import email_pay_lines
+
+        pay = email_pay_lines(pay_link=base + reverse("my_account"))
+        if pay:
+            lines += ["", *pay]
     lines += [
         "",
         "See your account (sign in first):",

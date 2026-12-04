@@ -327,7 +327,7 @@ def paper_mail_detail(request, pk):
             # Paper statements (0.55): the homes in the batch, not a letter.
             "statement_letters": letters if statements else None,
             # Owner 2026-12-02: each letter prints with an enclosure after it.
-            "enclosure": papermail.has_enclosure(mailing),
+            "enclosure": papermail.carries_enclosure(mailing) and not statements,
             "statement_period": paper_statements.label_of(mailing.statement_period)
             if statements
             else "",
@@ -535,8 +535,15 @@ def _service_context(request, mailing, closing) -> dict | None:
         "problem": problem,
         "balance": print_mail.balance_summary() if which == print_mail.DOCUPOST else None,
         "case_letter": letter,
+        # A text-only service cannot carry what goes with each letter (a
+        # statement): said before anyone tries (owner 2026-12-04).
+        "refused": ""
+        if sent is not None
+        or print_mail.takes_enclosures(which)
+        or not papermail.carries_enclosure(mailing)
+        else print_mail.ENCLOSURE_REFUSED.format(name=print_mail.provider_name(which)),
     }
-    if sent is None and closing is None:
+    if sent is None and closing is None and not out["refused"]:
         from operations.models import ExpenseCategory
 
         # The return receipt as the sender chose it when preparing (0.71.0).

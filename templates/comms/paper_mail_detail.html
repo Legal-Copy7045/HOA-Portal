@@ -15,7 +15,7 @@
         <p><label><input type="checkbox" name="duplex" value="1"{% if settings.duplex %} checked{% endif %}> Printing on both sides: start every statement on a front side</label></p>
         <div class="form-actions"><button type="submit">{% icon "file" %} Cover list and statements (PDF)</button><a class="btn secondary small" href="{% url 'paper_mail_letters' m.pk %}?first=1">First statement only</a></div></form>
       {% else %}      <form method="get" action="{% url 'paper_mail_letters' m.pk %}" class="stack"><h3>Letters</h3>
-        {% if enclosure %}<p class="small" data-testid="paper-enclosure">Each letter prints with the settlement statement as its following pages: fold them together into one envelope (the address shows on the letter's first page).</p>{% endif %}
+        {% if enclosure %}<p class="small" data-testid="paper-enclosure">Each letter prints with its statement as the following pages: fold them together into one envelope (the address shows on the letter's first page).</p>{% endif %}
         <p><label><input type="checkbox" name="duplex" value="1"{% if settings.duplex %} checked{% endif %}> Printing on both sides: start every letter on a front side</label></p>
         <div class="form-actions"><button type="submit">{% icon "file" %} Letters (PDF)</button><a class="btn secondary small" href="{% url 'paper_mail_letters' m.pk %}?first=1">First letter only</a></div></form>{% endif %}
       <h3>Envelopes or labels</h3>
@@ -61,6 +61,7 @@
         <p><a class="btn secondary" href="{% url 'paper_mail_letters' m.pk %}?skipped=1" data-testid="print-skipped">{% icon "download" %} Print the letters not sent</a></p></div>{% endif %}
     {% elif closing %}<p class="muted">This mailing is already marked; prepare a new one to send it through {{ service.name }}.</p>
     {% elif not service.configured %}<p class="muted">{{ service.name }} cannot be used yet: {{ service.problem }}.</p>
+    {% elif service.refused %}<p class="muted" data-testid="print-mail-enclosure-refused">{{ service.refused }}.</p>
     {% else %}
       {% if service.docupost %}
       <p class="small muted">DocuPost prints each letter, addresses the envelope and mails it from its prepaid balance. {% if service.plan.certified %}This wording is sent certified and regular mail, so each letter goes twice: certified and First-Class.{% endif %} DocuPost quotes the exact price first; the cost it actually charges for each letter goes into the books as its invoice for approval.</p>

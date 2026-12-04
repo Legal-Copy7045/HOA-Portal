@@ -96,6 +96,8 @@ def recipients_by_lot() -> dict[int, list[str]]:
 
 
 def body(kind: str, owed_cents: int) -> str:
+    from payments.services import email_pay_lines
+
     base = settings.PORTAL_BASE_URL
     return "\n".join(
         [
@@ -106,7 +108,13 @@ def body(kind: str, owed_cents: int) -> str:
             "",
             f"Amount past due: {format_cents(owed_cents)}.",
             "",
-            "See your account and pay online (sign in first):",
+            # Online first (owner 2026-12-04); a check only while accepted.
+            *email_pay_lines(
+                pay_link=base + reverse("my_account"),
+                check_where="The notice says who to make it out to and where to send it.",
+            ),
+            "",
+            "See your account (sign in first):",
             base + reverse("my_account"),
             "",
             "If you have already paid, thank you. If you have a question or want to arrange "

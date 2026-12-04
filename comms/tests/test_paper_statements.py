@@ -197,7 +197,7 @@ def test_batch_pdf_has_cover_list_and_each_statement(w, client):
     assert text.count("Account statement as of") == 3
     assert f"Statements for {TODAY:%B %Y}" in text and "do not mail it" in text
     assert "Nora Nologin" in text and "1 Example Lane" in text
-    assert "How to pay" in text and "PO Box 77" in text and "REMITTANCE SLIP" in text
+    assert "How to pay" in text and "PO Box 77" in text and "Paying by check?" in text
     # Home 2 gets the email only: no paper statement for it.
     assert "2 Example Lane" not in text
     assert AuditEvent.objects.filter(action="mailing.printed").exists()
