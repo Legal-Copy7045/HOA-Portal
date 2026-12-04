@@ -1,10 +1,13 @@
 # The inbox sender check fix (0.71.0, docs/claude/inbox.md, inbox-spec.md "Authentication results").
 - feature: "Inbox sender check: the topmost Authentication-Results header wherever it sits among Received lines, trusted only by the provider's authserv-id (Gmail mx.google.com by default) or for Microsoft 365 by its own form plus Exchange Online's AuthAs and AuthSource stamps; forged lower headers, DMARC fail and a misaligned From are not checked"
   since: "0.71.0"
-  match: ["^unit:comms/tests/test_inbox_auth.py::test_(known_provider|the_reader_uses|genuine_|gmail_|microsoft_365_|residual_risk)"]
+  match: ["^unit:comms/tests/test_inbox_auth.py::test_(known_provider|the_reader_uses|genuine_|gmail_|microsoft_365_|residual_risk|a_host_under|a_registrable|hostinger_)"]
 - feature: "Inbox: why an email was not checked, in plain words, on the email page"
   since: "0.71.0"
   match: ["^unit:comms/tests/test_inbox_auth.py::test_the_reason_in_plain_words", "^unit:comms/tests/test_inbox_ui.py::test_the_email_page_says_why_it_was_not_checked"]
 - feature: "Association inbox health says whether the connection test's email came back checked by the mail provider"
   since: "0.71.0"
   match: ["^unit:comms/tests/test_inbox_auth.py::test_the_health_check_says_whether"]
+- feature: "Inbox: a checked reply with its reply code lands on its thread end to end through the reader (Hostinger shape, no authserv-id set)"
+  since: "0.71.0"
+  match: ["^unit:comms/tests/test_inbox_auth.py::test_a_checked_coded_reply_through_hostinger"]

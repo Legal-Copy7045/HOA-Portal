@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from comms import inbox_parse, inbox_reader
 from comms.models import InboxPollState
+from comms.tests.test_inbox_receiving import setup  # noqa: F401 (the shared fixture)
 
 SENDER = "pat.owner@owners.example"
 D = "owners.example"
@@ -308,3 +309,108 @@ def test_the_health_check_says_whether_the_test_email_came_back_checked(inbox_on
     # A new test starts afresh.
     inbox_reader.send_connection_test()
     assert InboxPollState.get().test_auth == ""
+
+
+# --- Public suffixes: never trust a whole country's suffix ------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("trusted", "good", "forged"),
+    [
+        ("mail.example.co.uk", "mx.example.co.uk", "mx.attacker.co.uk"),
+        ("imap.example.com.au", "mx1.example.com.au", "mx.attacker.com.au"),
+    ],
+)
+def test_a_host_under_a_multi_label_public_suffix_trusts_only_its_own_domain(trusted, good, forged):
+    assert inbox_parse.trusted_authserv(good, trusted)
+    assert not inbox_parse.trusted_authserv(forged, trusted)
+    suffix = ".".join(trusted.split(".")[-2:])
+    assert not inbox_parse.trusted_authserv(suffix, trusted)
+    # The parsed message too: a verdict from another .co.uk / .com.au name is not checked.
+    top = f"{forged}; spf=pass smtp.mailfrom={D}; dmarc=pass header.from={D}"
+    raw = _message([f"Authentication-Results: {top}", "Received: by mx; Thu, 3 Dec 2026"])
+    assert auth(raw, trusted).detail == inbox_parse.NOT_PROVIDER
+
+
+def test_a_registrable_domain_under_a_public_suffix_trusts_only_itself():
+    assert inbox_parse.trusted_authserv("example.co.uk", "example.co.uk")
+    assert not inbox_parse.trusted_authserv("attacker.co.uk", "example.co.uk")
+    assert not inbox_parse.trusted_authserv("co.uk", "example.co.uk")
+    assert not inbox_parse.trusted_authserv("mx.other.example", "example.com")
+    assert not inbox_parse.trusted_authserv("com", "example.com")
+
+
+# --- Hostinger (the owner's provider) ---------------------------------------------------------
+
+HOSTINGER = inbox_parse.authserv_for("imap.hostinger.com")
+
+
+def hostinger(top: str | None, *, below: list[str] = ()) -> bytes:
+    """Hostinger's inbound shape as assumed (not confirmed from a real message):
+    its MX (mx1/mx2.hostinger.com) adds its verdict, then the mailbox server
+    adds a Received line above it on delivery."""
+    headers = [
+        "Return-Path: <pat.owner@owners.example>",
+        "Received: from mx1.hostinger.com by mailbox.hostinger.com with LMTP; "
+        "Thu, 03 Dec 2026 15:00:02 +0000",
+    ]
+    if top is not None:
+        headers.append(f"Authentication-Results: {top}")
+    headers += [
+        "Received: from mail.owners.example (mail.owners.example [192.0.2.10]) by "
+        "mx1.hostinger.com with ESMTPS; Thu, 03 Dec 2026 15:00:01 +0000",
+        *below,
+    ]
+    return _message(headers)
+
+
+HOSTINGER_PASS = (
+    f"mx1.hostinger.com; dkim=pass header.d={D} header.s=s1; "
+    f"spf=pass smtp.mailfrom={SENDER}; dmarc=pass header.from={D}"
+)
+
+
+def test_hostinger_default_trusts_its_own_servers():
+    assert HOSTINGER == "imap.hostinger.com"
+    assert auth(hostinger(HOSTINGER_PASS), HOSTINGER).checked
+    mx2 = HOSTINGER_PASS.replace("mx1.hostinger.com", "mx2.hostinger.com")
+    assert auth(hostinger(mx2), HOSTINGER).checked
+    # Another provider's name, a forged pass lower down, and a DMARC fail.
+    other = HOSTINGER_PASS.replace("mx1.hostinger.com", "mx.hostinger.com.evil.example")
+    assert not auth(hostinger(other), HOSTINGER).checked
+    failing = f"mx1.hostinger.com; spf=fail smtp.mailfrom={D}; dmarc=fail header.from={D}"
+    forged = f"Authentication-Results: {HOSTINGER_PASS}"
+    assert not auth(hostinger(failing, below=[forged]), HOSTINGER).checked
+
+
+@pytest.mark.django_db
+def test_a_checked_coded_reply_through_hostinger_lands_on_its_thread(settings, setup):  # noqa: F811
+    """End to end through the reader: IMAP host imap.hostinger.com, no
+    authserv-id set, Hostinger's verdict below its own Received line."""
+    from comms.models import InboundEmail, InboxAuth, InboxState, ThreadMessage
+    from comms.tests import test_inbox_receiving as r
+    from comms.tests.fake_imap import FakeMailbox
+    from core.scoping import system_access
+
+    w = setup
+    settings.INBOX_IMAP_HOST = "imap.hostinger.com"
+    settings.INBOX_AUTHSERV_ID = ""
+    reply_to = f"board+{r.code_for(w)}@{r.DOMAIN}"
+    domain = r.OWNER_ADDR.rpartition("@")[2]
+    top = (
+        f"mx1.hostinger.com; dkim=pass header.d={domain}; spf=pass smtp.mailfrom={domain}; "
+        f"dmarc=pass header.from={domain}"
+    )
+    raw = r.raw_email(to=reply_to, auth="none", message_id="<hg1@mail.example>")
+    raw = (
+        b"Received: from mx1.hostinger.com by mailbox.hostinger.com with LMTP; "
+        b"Thu, 03 Dec 2026 15:00:02 +0000\r\n" + f"Authentication-Results: {top}\r\n".encode() + raw
+    )
+    box = FakeMailbox()
+    box.deliver(raw)
+    inbox_reader.poll(factory=box.factory())
+    with system_access("test"):
+        email = InboundEmail.objects.get(message_id="hg1@mail.example")
+        message = ThreadMessage.objects.get(pk=email.thread_message_id)
+    assert email.auth == InboxAuth.CHECKED and email.state == InboxState.ON_THREAD
+    assert message.author == w["owner"] and message.added_by_id is None

@@ -344,17 +344,42 @@ def auth_reason(detail: str) -> str:
     return REASON_FAILED
 
 
+def _looks_public_suffix(name: str) -> bool:
+    """A two-label name shaped like a country's second-level public suffix
+    (co.uk, com.au, org.nz, ne.jp, ...): a two-letter country code under a
+    label of at most three letters. Without the full Public Suffix List this
+    errs on the safe side: such a name is never trusted as a base, so a real
+    short domain there (e.g. abc.de) is trusted only by its exact name."""
+    labels = name.split(".")
+    return len(labels) == 2 and len(labels[1]) == 2 and len(labels[0]) <= 3
+
+
+def _trusted_base(trusted: str) -> str:
+    """The domain whose names are trusted along with ``trusted`` itself: its
+    parent (the name without its first label), never a single label and never
+    a name shaped like a public suffix (``_looks_public_suffix``); "" when
+    there is none (only the exact name is trusted)."""
+    labels = trusted.split(".")
+    if len(labels) < 3:
+        return ""
+    base = ".".join(labels[1:])
+    return "" if _looks_public_suffix(base) else base
+
+
 def trusted_authserv(authserv: str, trusted: str) -> bool:
-    """The header's authserv-id is the receiving server's: the configured id,
-    or a name under the mail server's own domain (its last two labels)."""
+    """The header's authserv-id is the receiving server's: exactly the trusted
+    name, or a name under its parent domain (``_trusted_base``: mx.google.com
+    trusts *.google.com, imap.hostinger.com trusts *.hostinger.com, but
+    mail.example.co.uk trusts only *.example.co.uk and example.co.uk only
+    itself)."""
     authserv = authserv.strip().lower().rstrip(".")
     trusted = trusted.strip().lower().rstrip(".")
     if not authserv or not trusted or trusted == MICROSOFT_365:
         return False
     if authserv == trusted:
         return True
-    base = ".".join(trusted.split(".")[-2:])
-    return authserv == base or authserv.endswith("." + base)
+    base = _trusted_base(trusted)
+    return bool(base) and (authserv == base or authserv.endswith("." + base))
 
 
 def _microsoft_stamped(msg) -> bool:
