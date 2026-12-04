@@ -17,7 +17,7 @@ def test_manager_is_not_offered_the_people_page(client):
 
 def test_board_still_sees_the_people_link(client):
     client.force_login(make_member(board=True))
-    html = client.get(reverse("lot_list") + "?view=signups").content.decode()
+    html = client.get(reverse("rollout")).content.decode()
     assert 'href="/board/people/"' in html
 
 

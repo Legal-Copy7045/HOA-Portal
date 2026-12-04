@@ -13,9 +13,8 @@
     <p>{{ step.detail }}</p>
     {% if payments %}<ul class="list" data-testid="flow-payments">{% for p in payments %}<li><div class="grow"><div class="title">{{ p.lot.label }}</div><div class="small muted">{% if p.owed %}You owe {{ p.owed|cents }} now.{% else %}Nothing is owed now.{% endif %}</div>
       <div class="flow-actions"><a class="btn" href="{{ p.pay }}">Make a payment</a><a class="btn secondary" href="{{ p.monthly }}">Monthly auto-pay</a><a class="btn secondary" href="{{ p.annual }}">Annual auto-pay</a></div></div></li>{% endfor %}</ul>{% endif %}
-    {% if tour %}<ul class="tiles" data-testid="flow-tour">{% for t in tour %}<li><a class="tile" href="{{ t.url }}">{% icon t.icon %}<div><strong>{{ t.label }}</strong><span>{{ t.text }}</span></div></a></li>{% endfor %}</ul>{% endif %}
-    {% if step.key != "tour" %}<p class="flow-actions"><a class="btn{% if step.done %} secondary{% endif %}" href="{{ go_url }}" data-testid="flow-open">{{ step.link_label }}</a></p>
-    <p class="small muted">The page opens here in the portal; when you save there, you come back to this step.</p>{% endif %}
+    <p class="flow-actions"><a class="btn{% if step.done %} secondary{% endif %}" href="{{ go_url }}" data-testid="flow-open">{{ step.link_label }}</a></p>
+    <p class="small muted">The page opens here in the portal; when you save there, you come back to this step.</p>
   </section>
   <nav class="flow-nav" aria-label="Steps">
     <a class="btn secondary" href="{{ back_url }}" data-testid="flow-back">Back</a>

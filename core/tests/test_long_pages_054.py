@@ -232,8 +232,8 @@ def test_long_setup_steps_fold_each_group_and_keep_every_setting(client, w, key)
     if specs:
         assert groups
         assert html.count('<span class="summary-edit">Change</span>') >= len(groups)
-    # The step's Save and continue stays in the sticky bar.
-    assert '<div class="setup-actions">' in html and "Save and continue" in html
+    # The step's Save and next stays in the sticky bar.
+    assert '<div class="setup-actions">' in html and "Save and next" in html
 
 
 def test_a_group_needing_a_value_starts_open(w):

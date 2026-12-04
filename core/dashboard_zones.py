@@ -1156,6 +1156,63 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
     return out
 
 
+def owed_line(balances: list[dict]) -> list[dict]:
+    """A committee member's money owed as one line each, first on their
+    reviews dashboard (owner 2026-12-03, WD-BOARD-011): "You owe $158.38." with
+    Pay now, else How to pay (My account). Nothing for a balance that is
+    paid, a credit or only for information."""
+    out = []
+    for b in balances:
+        if b["tone"] != "warning":
+            continue
+        out.append(
+            {
+                "lot": b["lot"],
+                "headline": b["headline"],
+                "url": b["pay_url"] or reverse("my_account"),
+                "label": "Pay now" if b["pay_url"] else "How to pay",
+            }
+        )
+    return out
+
+
+# The auditor's read-only start page (owner 2026-12-03): the pages an auditor
+# reads most, each only if their role may already open it (the page's own
+# permission) and its feature is on. No to-dos: they cannot act on any.
+AUDITOR_PAGES = (
+    (
+        "audit_exports",
+        "books.audit_export",
+        "Audit export",
+        "download",
+        "The year's books, packaged for the audit.",
+    ),
+    ("reports", "reports.view", "Reports", "chart", "Financial and community reports."),
+    (
+        "general_ledger",
+        "books.view",
+        "General ledger",
+        "book",
+        "Every entry in the books, by account.",
+    ),
+)
+
+
+def auditor_start(user, items, request) -> dict:
+    from core import features
+
+    pages = []
+    for name, permission, label, icon, sub in AUDITOR_PAGES:
+        if not policy.can(user, permission):
+            continue
+        if not features.url_name_enabled(name, request):
+            continue
+        pages.append({"key": name, "label": label, "icon": icon, "sub": sub, "url": reverse(name)})
+    # The login's own sign-in step (a backup method) is theirs to act on.
+    signin = [i for i in items if i.area == "Sign-in and security"][:2]
+    return {"pages": pages, "signin": signin}
+
+
 def owner_banner(steps: Week, *, today: datetime.date | None = None) -> dict | None:
     """The top of "For you to do" (owner 2026-12-03, mockup approved): money
     owed always comes first (owner 2026-12-03); otherwise the most urgent of

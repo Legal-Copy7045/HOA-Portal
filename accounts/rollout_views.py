@@ -8,7 +8,8 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
-from accounts import rollout
+from accounts import rollout, services
+from accounts.board_views import invitation_rows
 from core import features, policy
 
 
@@ -31,7 +32,27 @@ def rollout_page(request):
         show = ""
     stale = rollout.stale_person_ids()
     due = rollout.reminders_due(ov)
+    # D59: a person who set a password but no passkey or app gets a new setup
+    # link where allowed (this was the Sign-ups tab's button).
+    for home in ov.homes:
+        for e in home["owners"]:
+            if e["status"] == "no_authenticator":
+                inv = e["invitation"]
+                e["setup_link_open"] = bool(inv and inv.status in ("pending", "queued"))
+                e["setup_refusal"] = services.setup_again_refusal(e["person"])
+    from community import notices
+    from community.services import notice_choice_counts
+
     context = {
+        "invitations": invitation_rows(request.user),
+        "can_open_people": policy.can(request.user, "person.manage"),
+        "can_resend": policy.can(request.user, "invite.resend"),
+        "can_revoke": policy.can(request.user, "invite.revoke"),
+        "notice_counts": notice_choice_counts(),
+        "notice_version": notices.CONSENT_VERSION,
+        "notice_wording": notices.consent_text(),
+        "invite_all_count": sum(1 for e in ov.owners if e["can_email"]),
+        "no_email_count": ov.counts["no_email"],
         "ov": ov,
         "homes": rollout.filter_homes(ov, show),
         "status_filter": show,

@@ -1,0 +1,19 @@
+# The owner's Dec 3 decisions 3 and 7 (0.69.0; WD-BOARD-022, WP-BOARD-020, WD-BOARD-020). `match` runs over "<stage>:<check>".
+- feature: "Meeting workspace (decision 3): in Board Mode the meeting page is one workspace with the steps Notice, Agenda, Packet, Meeting, Minutes (done, next, the next step open, ?step= opens another); Send notice, Open agenda and Build packet at the top; the notice sent, the agenda run, the packet built, the meeting marked held and the minutes uploaded, approved and published from it; board and manager"
+  since: "0.69.0"
+  match: ["^unit:governance/tests/test_meeting_workspace_069.py::test_(board_and_manager_get|steps_show_what|a_held_meeting|notice_step_keeps|a_packet_built|a_packet_form_error)", "^unit:core/tests/test_walkthrough_041.py::test_meeting_board_steps_carry", "^unit:governance/tests/test_calendar_meetings.py::test_steps_"]
+- feature: "Meeting workspace keeps every legal step: the notice period and its citation with the last day to send, executive sessions not noticed and board only, the packet's board and owner variants, minutes approval and publishing, 'Decide by written consent'"
+  since: "0.69.0"
+  match: ["^unit:governance/tests/test_meeting_workspace_069.py::test_(notice_step_keeps|executive_session_skips|written_consent_wording)"]
+- feature: "Owners keep the public meeting page (notice, public agenda, owner packet, approved minutes), never the workspace, board-only items or the executive session, whatever the address; the board can see that page (?view=owner) with a link back; a mode switch lands on the same meeting"
+  since: "0.69.0"
+  match: ["^unit:governance/tests/test_meeting_workspace_069.py::test_(owners_see_the_public|board_sees_the_owners|the_mode_follows|a_mode_switch_lands)"]
+- feature: "Old addresses keep working: a meeting's board agenda and packet builder redirect to their workspace steps, their forms still post there and come back to the workspace, owners are refused as before"
+  since: "0.69.0"
+  match: ["^unit:governance/tests/test_meeting_workspace_069.py::test_(old_agenda_and_packet|agenda_forms_post)", "^unit:governance/tests/test_packets.py::test_packet_page_is_for_builders_only"]
+- feature: "One numbered agenda: a typed list agenda and the board agenda's items number on as one list on the meeting page, the workspace and the packets (no restart); prose stays as typed"
+  since: "0.69.0"
+  match: ["^unit:governance/tests/test_meeting_workspace_069.py::test_(typed_agenda_and_items|prose_agenda_stays)"]
+- feature: "Binding vote rules, warn only (decision 7): a formal vote whose quorum or pass rule lacks a value or a real citation (demo placeholder included) shows the board a warning with a Fix this rule link to that rule in Community settings, on the vote page and at Open voting; the vote still opens; owners and the manager never see it"
+  since: "0.69.0"
+  match: ["^unit:governance/tests/test_meeting_workspace_069.py::test_(demo_citations_warn|the_vote_still_opens|no_warning_when|a_rule_without_a_value|informal_polls_never)"]

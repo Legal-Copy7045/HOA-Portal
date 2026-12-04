@@ -1,0 +1,11 @@
+# Community setup in two parts (0.69.0, walkthrough WD-BOARD-013, WP-BOARD-023).
+# `match` runs over "<stage>:<check>".
+- feature: "Community setup has two parts: Before opening (community details, server and email, people and access, security level, the monthly charge, online payments) and Optional, later; each step says in one line what skipping it means"
+  since: "0.69"
+  match: ["^unit:community/tests/test_setup_parts_069\\.py::test_before_opening", "^unit:community/tests/test_setup_parts_069\\.py::test_every_step_but_review", "^unit:community/tests/test_setup_parts_069\\.py::test_the_two_parts", "^unit:community/tests/test_setup_parts_069\\.py::test_step_page_shows_part"]
+- feature: "One progress count per part, in the same words on the Settings card, the My items setup card and every wizard page; 'Step N of M' counts within the part; Save and next closes each step"
+  since: "0.69"
+  match: ["^unit:community/tests/test_setup_parts_069\\.py::test_one_count_per_part", "^unit:community/tests/test_setup_parts_069\\.py::test_no_28_steps", "^unit:community/tests/test_setup_parts_069\\.py::test_save_and_next", "^unit:community/tests/test_setup_parts_069\\.py::test_setup_mode_still_ends"]
+- feature: "Long setup steps are split (special assessments and plans / reimbursements and the budget; interest and forecast / collection costs, projects and claims; meetings, voting and calendar / records, resale and board offices); every rule stays on exactly one step; the server step folds its detailed checks under the email status; 'citation' is explained once"
+  since: "0.69"
+  match: ["^unit:community/tests/test_setup_parts_069\\.py::test_split_steps", "^unit:community/tests/test_setup_parts_069\\.py::test_citation_is_explained_once", "^unit:community/tests/test_setup_wizard_order\\.py::test_the_step_order_is_deliberate"]

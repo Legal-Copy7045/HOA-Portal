@@ -1,0 +1,126 @@
+{% load portal %}{# The board's meeting workspace (decision 3, WD-BOARD-022, WP-BOARD-020): one section per step, the next step open; ?step= opens another. Each step's controls only for whoever may use them (core.policy); the services decide. Was four pages: the meeting page's board panel, the meeting's board agenda, the packet builder and the notice. #}
+{% include "governance/meeting/_strip.html" %}
+
+{# 1. Notice #}
+<details class="panel meeting-step board-panel" id="ws-notice"{% if open_step == "notice" %} open{% endif %} data-testid="ws-notice"><summary><span class="ws-num">1.</span> Notice <span class="small muted">{{ strip_steps.0.detail }}</span></summary><div class="panel-body stack">
+  {% if m.kind == "executive" %}<p class="small muted">Executive sessions are not noticed to owners and are not on the community calendar.</p>
+  {% else %}
+    {% if notice_rule.days is not None %}<p class="small" data-testid="notice-rule">Owners must get notice at least {{ notice_rule.days }} day{{ notice_rule.days|pluralize }} before the meeting{% if notice_rule.citation %} ({{ notice_rule.citation }}){% endif %}{% if not m.notice_sent_at and m.status == "scheduled" %}: send it by {{ notice_rule.send_by|date:"l, F j" }}{% endif %}.</p>
+    {% else %}<p class="small" data-testid="notice-rule">The notice period is not set: <a href="{% url 'community_settings' %}#rule-meeting.owner_notice_days">set it in Community settings</a>.</p>{% endif %}
+    {% if m.notice_sent_at %}<p>{% icon "check" %} Sent {{ m.notice_sent_at|date:"M j, Y" }}</p>{% if notice_delivery %}<p class="small" data-testid="notice-delivery">Emails: {{ notice_delivery.delivered }} delivered · {{ notice_delivery.bounced }} bounced · {{ notice_delivery.pending }} pending{% if not notice_delivery.tracked %} (delivery is reported only with SMTP2Go){% endif %}{% if notice_delivery.bounced %}. Bounced notices are on Paper mail.{% endif %}</p>{% endif %}
+    {% elif m.status == "scheduled" %}<p class="small muted">Not sent yet.</p>{% else %}<p class="small muted">No notice was sent.</p>{% endif %}
+    {% if can_manage and m.status == "scheduled" and not m.notice_sent_at %}<form method="post" action="{% url 'meeting_action' m.pk 'notice' %}" class="stack" id="step-notice" data-testid="step-notice" data-confirm="Email the notice to every owner who has consented? Owners who have not consented to email need a paper notice; the page lists how many.">{% csrf_token %}
+      <p class="small">The notice email gives the date, time and place, with a link to this meeting's page for the agenda.</p>
+      {% if deadlines %}<p><label for="notice-deadline">Also mark this recurring deadline done</label><select id="notice-deadline" name="deadline" aria-describedby="notice-deadline-help"><option value="">(none)</option>{% for d in deadlines %}<option value="{{ d.pk }}"{% if d.pk == deadline_default %} selected{% endif %}>{{ d.title }} (due {{ d.due_on|short_date }})</option>{% endfor %}</select></p>
+      <p class="help" id="notice-deadline-help">From the recurring deadlines on Tasks and deadlines; marked done when the notice goes out.</p>{% endif %}
+      <div><button type="submit">{% icon "mail" %} Send notice to owners</button></div></form>{% endif %}
+    {% if paper %}<div class="stack" data-testid="paper-notices"><h4>Paper notices</h4>
+      {% if paper.paper_mailed %}<p class="small">{% icon "check" %} Paper notices mailed {{ paper.paper_mailed.1.mailed_on|date:"M j, Y" }} to {{ paper.paper_mailed.0.homes_count }} home{{ paper.paper_mailed.0.homes_count|pluralize }}{% if paper.paper_sorted is not None %} — {{ paper.paper_sorted }} sorted for delivery (<a href="{% url 'paper_mail_detail' paper.paper_mailed.0.pk %}#tracking">USPS tracking</a>){% endif %}.</p>
+      {% elif paper.paper_open %}<p class="small"><a href="{% url 'paper_mail_detail' paper.paper_open.pk %}">{% icon "mail" %} Paper notices prepared ({{ paper.paper_open.letters_count }} letter{{ paper.paper_open.letters_count|pluralize }}), not marked as mailed</a></p>
+      {% elif paper.paper_homes and m.status == "scheduled" %}<p class="small">{{ paper.paper_homes }} home{{ paper.paper_homes|pluralize }} need{{ paper.paper_homes|pluralize:"s," }} a paper notice{% if m.notice_sent_at %}{% else %} (once the notice is sent){% endif %}.</p><p><a class="btn secondary small" href="{% url 'paper_mail_new' %}?meeting={{ m.pk }}">{% icon "mail" %} Prepare paper notices</a></p>
+      {% else %}<p class="small muted">No paper notices needed.</p>{% endif %}
+    </div>{% endif %}
+    {% if m.calendar_event_id %}<p class="small"><a href="{% url 'event_detail' m.calendar_event_id %}">{% icon "calendar" %} On the community calendar</a></p>{% endif %}
+  {% endif %}
+</div></details>
+
+{# 2. Agenda: one numbered list (the typed agenda, then the board agenda's items); private items board only. #}
+<details class="panel meeting-step board-panel" id="ws-agenda"{% if open_step == "agenda" %} open{% endif %} data-testid="ws-agenda"><summary><span class="ws-num">2.</span> Agenda <span class="small muted">{{ strip_steps.1.detail }}</span></summary><div class="panel-body stack" data-testid="meeting-items">
+  {% if agenda_intro %}<div class="prose small">{{ agenda_intro|linebreaks }}</div>{% endif %}
+  {% if typed_agenda or items %}<ol class="list agenda-list" data-testid="agenda-list">
+    {% for line in typed_agenda %}<li><div class="grow">{{ line }} <span class="small muted">(typed on the meeting)</span></div></li>{% endfor %}
+    {% for i in items %}<li><div class="grow"><a class="title" href="{% url 'agenda_item' i.pk %}">{{ i.title }}</a>
+        <div class="small muted">{% status i.state i.stage_label %}{% if i.private %} <span class="badge tone-warning">Private: executive session ({{ topic_labels|get_item:i.private_topic }})</span>{% endif %}{% if i.added_at_meeting %} · added at the meeting{% endif %}{% if i.needs_decision %} · needs a decision{% endif %}</div></div>
+      {% if can_prepare and not started and m.status == "scheduled" %}<form method="post" action="{% url 'meeting_agenda' m.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="item" value="{{ i.pk }}"><button type="submit" name="action" value="up" class="secondary small" aria-label="Move {{ i.title }} up">Up</button><button type="submit" name="action" value="down" class="secondary small" aria-label="Move {{ i.title }} down">Down</button></form>{% endif %}</li>{% endfor %}
+  </ol>{% else %}<p class="muted">No items on this meeting's agenda yet.</p>{% endif %}
+  {% if m.kind != "executive" %}<p class="small muted">Owners see the public items and one line for private business: "{{ structured_agenda.executive_line }}".</p>{% endif %}
+  {% if started %}<p class="small muted">The meeting has started: the order is fixed; items added now are marked "added at the meeting".</p>{% endif %}
+  {% if m.status == "scheduled" and m.kind == "board" %}<p class="small" data-testid="written-consent-hint">An item that does not need a meeting? Open it from the <a href="{% url 'board_agenda' %}">Board agenda</a> and choose <strong>Decide by written consent</strong>.</p>{% endif %}
+  {% if add_rows %}<details class="panel" id="add-waiting" data-testid="add-waiting-items"><summary>Add waiting items ({{ add_rows|length }})</summary><div class="panel-body">
+    <p class="help">Items on the Board agenda that are not on a meeting yet. Each goes on this meeting exactly as from its own page.</p>
+    <form method="post" action="{% url 'meeting_agenda' m.pk %}">{% csrf_token %}<input type="hidden" name="action" value="add_items">
+      <ul class="list check-list">{% for r in add_rows %}<li><label><input type="checkbox" name="items" value="{{ r.item.pk }}"{% if m.kind == "executive" and not r.executive_ok %} disabled{% endif %}> <strong>{{ r.item.title }}</strong> <span class="small muted">{{ r.kind }}{% if r.item.private %} · Private: executive session{% endif %}</span>{% if m.kind == "executive" and not r.executive_ok %} <span class="small muted" data-testid="not-for-executive">· {{ r.why_not_executive }}</span>{% endif %}</label></li>{% endfor %}</ul>
+      <div class="form-actions"><button type="submit">Put the checked items on this meeting</button></div>
+    </form>
+  </div></details>{% endif %}
+  {% if can_prepare and m.status == "scheduled" %}<details class="panel" id="add-on-the-fly"><summary>Add an item to this meeting{% if started %} (at the meeting){% endif %}</summary><div class="panel-body">
+    <form method="post" action="{% url 'board_agenda' %}" class="form-grid">{% csrf_token %}<input type="hidden" name="meeting" value="{{ m.pk }}">
+      {% if m.kind == "executive" %}<p class="help" data-testid="executive-private-only">An executive session takes private items only: a public item goes on an open board meeting.</p>{% endif %}
+      {{ form.as_div }}
+      {% if documents %}<div class="field"><label for="mt-docs">Documents from the library (optional)</label><select id="mt-docs" name="documents" multiple size="5">{% for d in documents %}<option value="{{ d.pk }}">{{ d.title }}</option>{% endfor %}</select></div>{% endif %}
+      <div class="form-actions"><button type="submit">Add to this meeting</button></div></form></div></details>{% endif %}
+</div></details>
+
+{# 3. Packet: build here; the latest of each kind downloads below. #}
+<details class="panel meeting-step board-panel" id="ws-packet"{% if open_step == "packet" %} open{% endif %} data-testid="ws-packet"><summary><span class="ws-num">3.</span> Packet <span class="small muted">{{ strip_steps.2.detail }}</span></summary><div class="panel-body stack" id="build-packet">
+  {% if packets %}{% for variant, p in packets.items %}<div class="stack">
+    <p class="small"><strong>{% if variant == "board" %}Board packet{% else %}Owner packet{% endif %}</strong>{% if variant == "board" %} <span class="badge tone-warning">Confidential – board only</span>{% endif %}<br><span class="muted">Built {{ p.built_at|short_date }}, version {{ p.version.number }}</span></p>
+    <p><a class="btn secondary small" href="{% url 'document_download' p.document_id %}">{% icon "file" %} Packet (PDF)</a> <a class="btn secondary small" href="{% url 'meeting_packet_zip' m.pk p.pk %}">{% icon "file" %} Packet with attachments (.zip)</a></p>
+    {% if p.not_in_zip %}<p class="small muted" data-testid="not-in-zip">{{ p.not_in_zip }} attachment{{ p.not_in_zip|pluralize }} {{ p.not_in_zip|pluralize:"is,are" }} not included in the .zip; NOT-INCLUDED.txt inside it says why.</p>{% endif %}
+  </div>{% endfor %}{% endif %}
+  {% if packet_forms and m.status != "cancelled" %}
+    <details class="small"><summary>What goes in a packet</summary><div class="prose small">
+      <p>One PDF with a cover page, the agenda, the minutes, a financial summary (totals only) and an index of the attachments you choose. It is saved in Documents as a new version each time you build it; attachments are bundled in a separate .zip download, never copied into the PDF.</p>
+      <ul><li><strong>Board packet</strong>: board, manager and auditor only. Adds draft minutes for approval, receivables aging and open-item counts, marked “Confidential – board only”.</li>
+      {% if m.kind != "executive" %}<li><strong>Owner packet</strong>: every owner can open it from the meeting page as soon as it is built. It never includes delinquency, violation or collection details.</li>{% else %}<li>Executive sessions get a board packet only.</li>{% endif %}</ul>
+    </div></details>
+    {% for variant, label, pform in packet_forms %}
+      <details class="panel"{% if open_variant == variant or not open_variant and forloop.first %} open{% endif %} id="build-{{ variant }}"><summary>Build the {{ label|lower }}</summary><div class="panel-body">
+        <form method="post" action="{% url 'meeting_packet' m.pk %}" class="form-grid" data-confirm="{% if variant == 'owner' %}Build and publish the owner packet? Owners can open it from the meeting page right away.{% else %}Build the board packet? It is saved in Documents for the board, manager and auditor only.{% endif %}">{% csrf_token %}
+          {% include "partials/form_errors.html" with form=pform %}
+          <input type="hidden" name="variant" value="{{ variant }}">
+          {% for field in pform %}{% if field.name == "attachments" %}
+            {# b068 (WD-BOARD-023): the agenda's own documents start checked; a search narrows the list (static/js/app.js, "Checklist search"; without script the whole list shows). #}
+            <div class="field wide" data-check-filter-box hidden><label for="attach-search-{{ variant }}">Find a document</label><input id="attach-search-{{ variant }}" type="search" maxlength="100" autocomplete="off" data-check-filter="attach-list-{{ variant }}" placeholder="Type part of its title"></div>
+            <div class="wide" id="attach-list-{{ variant }}" data-testid="packet-attachments">{{ field.as_field_group }}</div>
+            {% if field.initial %}<p class="help wide" data-testid="agenda-preselected">The documents attached to this meeting's agenda are checked to start with.</p>{% endif %}
+          {% else %}{{ field.as_field_group }}{% endif %}{% endfor %}
+          {% if not pform.fields.attachments.queryset.exists %}<p class="help">No documents to attach yet. Upload them in Documents first.</p>{% endif %}
+          <div class="form-actions"><button type="submit">Build {{ label|lower }}</button></div>
+        </form>
+      </div></details>
+    {% endfor %}
+    {% if packet_history %}<details class="panel" id="built-packets"><summary>Every packet built ({{ packet_history|length }})</summary><div class="panel-body"><ul class="list">{% for p in packet_history %}<li>
+      <div class="grow"><strong>{{ p.get_variant_display }}</strong>{% if p.variant == "board" %} <span class="badge tone-warning">Confidential – board only</span>{% endif %}
+        <div class="small muted">Version {{ p.version.number }} · built {{ p.built_at|short_date }} · {{ p.items.all|length }} attachment{{ p.items.all|length|pluralize }}</div></div>
+      <a class="btn secondary small" href="{% url 'document_version_download' p.document_id p.version.number %}">PDF</a>
+      <a class="btn secondary small" href="{% url 'meeting_packet_zip' m.pk p.pk %}">.zip</a>
+    </li>{% endfor %}</ul></div></details>{% endif %}
+  {% elif not packets %}<p class="small muted">No packet built.</p>{% endif %}
+</div></details>
+
+{# 4. Meeting: hold it, record the board's votes on each item, mark it held. #}
+<details class="panel meeting-step board-panel" id="ws-meeting"{% if open_step == "meeting" %} open{% endif %} data-testid="ws-meeting"><summary><span class="ws-num">4.</span> {{ strip_steps.3.label }} <span class="small muted">{{ strip_steps.3.detail }}</span></summary><div class="panel-body stack">
+  {% if m.status == "cancelled" %}<p class="small muted">This meeting was canceled.</p>
+  {% else %}
+    {% if m.join_url and m.status == "scheduled" %}<p class="small"><a href="{{ m.join_url }}" target="_blank" rel="noopener noreferrer">{% icon "arrow-right" %} Join online</a></p>{% endif %}
+    {% if decide_items %}<div class="stack" data-testid="meeting-decisions"><h4>Items to decide</h4><ul class="list small">{% for i in decide_items %}<li><span class="grow">{{ i.title }}{% if i.private %} <span class="badge tone-warning">Private</span>{% endif %} <span class="muted">· {{ i.get_state_display }}</span></span><a href="{% url 'agenda_item' i.pk %}">{% if can_decide and i.state == "sent" or can_decide and i.state == "voting" %}Record the board's votes{% else %}Open{% endif %}</a></li>{% endfor %}</ul><p class="help">Each item's page records every serving member's vote once the meeting has started.</p></div>{% endif %}
+    {% if can_manage and m.status == "scheduled" %}<div class="wf-actions" data-testid="step-held">
+      <form method="post" action="{% url 'meeting_action' m.pk 'held' %}" class="wf-action" data-confirm="Mark this meeting held? You can then upload and approve its minutes.">{% csrf_token %}<button type="submit" class="secondary">Mark held</button></form>
+      {% if not minutes_form.is_bound %}<div class="wf-action is-blocked"><button type="button" class="secondary" disabled aria-describedby="blocked-minutes">Upload the minutes</button><p class="help" id="blocked-minutes">After the meeting is marked held.</p></div>{% endif %}
+      <form method="post" action="{% url 'meeting_action' m.pk 'cancelled' %}" class="wf-action" data-confirm="Cancel this meeting?{% if m.calendar_event_id %} It is taken off the community calendar.{% endif %} Owners already sent a notice are not told automatically: post an announcement.">{% csrf_token %}<button type="submit" class="danger">Cancel meeting</button></form>
+    </div>{% elif m.status == "held" %}<p class="small">{% icon "check" %} Held {{ m.starts_at|date:"M j, Y" }}.</p>{% endif %}
+    {% if can_record_resolution %}<div class="stack" id="record-resolution"><p><a class="btn secondary small" href="{% url 'resolutions' %}?meeting={{ m.pk }}#record">{% icon "plus" %} Record a resolution adopted at this meeting</a></p></div>{% endif %}
+    {% if linked_votes or linked_elections or linked_resolutions %}<div class="stack" id="decisions"><h4>Votes, elections and resolutions</h4>{% include "governance/meeting/_linked.html" %}</div>{% endif %}
+  {% endif %}
+</div></details>
+
+{# 5. Minutes: upload, approve, draft and notes, publish to owners (the executive session's minutes stay board only). #}
+<details class="panel meeting-step board-panel" id="ws-minutes"{% if open_step == "minutes" %} open{% endif %} data-testid="ws-minutes"><summary><span class="ws-num">5.</span> Minutes <span class="small muted">{% if strip_steps.4 %}{{ strip_steps.4.detail }}{% endif %}</span></summary><div class="panel-body stack">
+  {% if m.status == "cancelled" %}<p class="small muted">This meeting was canceled.</p>
+  {% else %}
+    {% if m.minutes_document_id %}<p class="small"><a href="{% url 'document_detail' m.minutes_document_id %}">{% icon "file" %} Minutes</a> {% if minutes_approval %}<span class="badge tone-success">Approved {{ minutes_approval.approved_on|short_date }}</span>{% else %}<span class="badge tone-warning">Draft, not yet approved</span>{% endif %}</p>{% endif %}
+    {% if can_manage %}
+      {% if minutes_form and m.status == "held" or minutes_form.is_bound %}{% include "governance/_minutes_upload.html" %}{% elif m.status == "scheduled" and not m.minutes_document_id %}<p class="small muted">Upload the minutes once the meeting is marked held.</p>{% endif %}
+      {% if m.status == "held" and minutes_choices and not m.minutes_document_id %}<details><summary class="small">Or attach minutes already in Documents</summary><form method="post" action="{% url 'meeting_action' m.pk 'minutes' %}">{% csrf_token %}<label for="doc">Minutes document</label><select id="doc" name="document">{% for d in minutes_choices %}<option value="{{ d.pk }}">{{ d.title }}</option>{% endfor %}</select><p class="help">From Documents, category Minutes.</p><button type="submit" class="secondary small">Attach</button></form></details>{% endif %}
+    {% endif %}
+    {% if approve_form %}<form method="post" action="{% url 'meeting_action' m.pk 'approve_minutes' %}" class="stack" id="approve-minutes" data-testid="step-approve" data-confirm="Mark {% if minutes_version %}version {{ minutes_version.number }} of {% endif %}these minutes approved by the board? This is recorded permanently, and owner packets then list them as approved minutes. A corrected version later needs its own approval.">{% csrf_token %}
+      <h4>Mark minutes approved</h4>{% include "partials/form_errors.html" with form=approve_form %}{{ approve_form }}
+      {% if minutes_version %}<p class="small" data-testid="minutes-version">You are approving version {{ minutes_version.number }} ({{ minutes_version.original_filename }}, added {{ minutes_version.uploaded_at|short_date }}).</p>{% endif %}
+      <p class="help">Attached minutes are a draft until the board approves them.</p>
+      <button type="submit" class="secondary small">Mark minutes approved</button></form>
+    {% elif minutes_approval %}<p class="small muted">{% icon "check" %} Minutes approved {{ minutes_approval.approved_on|short_date }}{% if minutes_approval.note %}: {{ minutes_approval.note }}{% endif %}.</p>
+    {% elif m.minutes_document_id %}<p class="small muted">Minutes attached. A board member marks them approved, usually at the next meeting.</p>{% endif %}
+    {% if draft %}{% include "governance/meeting/_minutes_draft.html" %}{% endif %}
+  {% endif %}
+</div></details>

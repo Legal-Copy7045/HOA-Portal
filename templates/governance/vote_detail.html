@@ -13,6 +13,7 @@
   </div>
   {% workflow_stages vote %}
   {% if window_form %}<section class="card" id="open-voting"><h2>Open voting</h2>
+    {% include "governance/_vote_rule_warning.html" with testid="open-rule-warning" %}
     <p class="small muted">Set when voting opens and closes. Voting closes by itself at the closing time; the deadline can be extended once, before it passes, but never shortened. Options and rules are frozen once open, and owners are emailed a personal link to their ballot.</p>
     <form method="post" action="{% url 'vote_action' vote.pk 'open' %}" class="form-grid" data-confirm="Open voting? Options, rules and the opening time are frozen once open.">{% csrf_token %}{% include "partials/form_errors.html" with form=window_form %}{{ window_form }}<div class="form-actions"><button type="submit">Open voting</button></div></form>
   </section>{% endif %}
@@ -26,6 +27,7 @@
   {% if vote.status == "closed" and vote.closed_at_deadline %}<p class="small muted">Closed automatically at the deadline.</p>{% elif vote.status == "closed" and vote.early_close_reason %}<p class="small muted">Closed early by the board: {{ vote.early_close_reason }}</p>{% endif %}
   {% if window_not_started %}<div class="alert info">{% icon "calendar" %}<span>Voting opens {{ vote.opens_at|date:"F j, Y g:i A" }} and closes {{ vote.closes_at|date:"F j, Y g:i A" }}.</span></div>{% endif %}
   {% if vote.kind == "formal" %}<div class="alert info" data-testid="vote-rules">{% icon "vote" %}<span>Formal vote: the result is binding, one ballot per home.{% if vote.rules_sentence %} {{ vote.rules_sentence }}{% if vote.rules_source %} <span class="small muted">(From {{ vote.rules_source }}.)</span>{% endif %}{% endif %}</span></div>{% endif %}
+  {% if vote.status != "draft" %}{% include "governance/_vote_rule_warning.html" %}{% endif %}
   <div class="split">
     <div>
       {% if vote.description %}<section class="card prose">{{ vote.description|linebreaks }}</section>{% endif %}

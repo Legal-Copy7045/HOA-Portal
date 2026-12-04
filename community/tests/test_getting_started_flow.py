@@ -114,13 +114,6 @@ def test_continue_applies_the_step_s_own_button_for_this_login_only(client, w):
     assert not next(s for s in checklist.steps(other) if s.key == "contact").done
     client.post(_step_url("home"), {"action": "continue"})
     assert next(s for s in checklist.steps(owner) if s.key == "home").done
-    # The tour's four tiles, then Got it.
-    page = client.get(_step_url("tour")).content.decode()
-    assert 'data-testid="flow-tour"' in page
-    for label in ("My account", "My requests", "Votes and surveys", "Documents"):
-        assert f"<strong>{label}</strong>" in page, label
-    assert client.post(_step_url("tour"), {"action": "continue"})["Location"].startswith(FLOW)
-    assert next(s for s in checklist.steps(owner) if s.key == "tour").done
 
 
 def test_an_unknown_step_is_not_found(client, w):
@@ -135,7 +128,7 @@ def test_an_unknown_step_is_not_found(client, w):
 def test_steps_by_role(client, w):
     owner = _keys(w["owner"])
     assert owner[:4] == ["signin", "contact", "notices", "home"]
-    assert owner[-1] == "tour" and "board_role" not in owner
+    assert "tour" not in owner and "board_role" not in owner
     board = _keys(w["board"])  # a board member who owns a home
     assert {"board_role", "board_items", "board_decisions"} <= set(board)
     tenant = _keys(w["tenant"])
@@ -284,18 +277,6 @@ def test_a_payment_option_opens_with_the_way_back(client, w, option):
     assert 'data-testid="flow-return"' in page and _step_url("autopay") in page
 
 
-def test_a_tour_tile_opens_with_the_way_back(client, w):
-    client.force_login(w["owner"])
-    page = client.get(_step_url("tour")).content.decode()
-    go = reverse("getting_started_go", args=["tour"])
-    assert f'href="{go}?to=documents"' in page
-    response = client.get(go + "?to=documents")
-    assert response.status_code == 302
-    assert response["Location"].startswith(reverse("documents") + "?next=")
-    page = client.get(reverse("documents")).content.decode()
-    assert 'data-testid="flow-return"' in page and _step_url("tour") in page
-
-
 @pytest.mark.parametrize(
     "choice",
     ["https://evil.example/", "/admin/", "documents?x=1", "pay-x", "monthly-", "", "my_account "],
@@ -303,7 +284,7 @@ def test_a_tour_tile_opens_with_the_way_back(client, w):
 )
 def test_an_unknown_choice_is_not_found(client, w, choice):
     client.force_login(w["owner"])
-    for key in ("autopay", "tour"):
+    for key in ("autopay", "ask"):
         response = client.get(reverse("getting_started_go", args=[key]), {"to": choice})
         assert response.status_code == 404
     assert checklist.FLOW_SESSION not in client.session
@@ -360,10 +341,10 @@ def test_help_is_the_only_guidance_entry_in_each_resident_menu(client, w, who):
         assert gone not in labels, gone
     assert "Who can do what" not in labels
     page = client.get(reverse("help")).content.decode()
-    assert 'data-testid="help-tile-welcome"' in page
+    assert 'data-testid="help-tile-getting-started"' in page
     assert 'data-testid="help-tile-who"' in page
     # The pages and addresses stay; Help is current on them.
-    for name in ("faq", "welcome", "who_can_do_what"):
+    for name in ("faq", "getting_started", "who_can_do_what"):
         response = client.get(reverse(name))
         assert response.status_code == 200, name
         current = [

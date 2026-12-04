@@ -189,7 +189,7 @@ def board_agenda(request):
     if request.method == "POST" and request.POST.get("action") == "schedule":
         schedule_form, meeting = _schedule(request)
         if meeting is not None:
-            return redirect("meeting_agenda", pk=meeting.pk)
+            return redirect(workspace_url(meeting, "agenda"))
     form = ItemForm(request.POST if request.method == "POST" and schedule_form is None else None)
     if request.method == "POST" and schedule_form is None:
         policy.require(request.user, "agenda.prepare")
@@ -220,7 +220,7 @@ def board_agenda(request):
             )
             if item:
                 if meeting is not None:
-                    return redirect("meeting_agenda", pk=meeting.pk)
+                    return redirect(workspace_url(meeting, "agenda"))
                 return redirect("agenda_item", pk=item.pk)
     else:
         agenda.sync_sources()
@@ -640,88 +640,105 @@ def _sign(request, item):
 
 @login_required
 def meeting_agenda(request, pk):
+    """The meeting's board agenda, now the Agenda and Minutes steps of the
+    meeting workspace (decision 3, WD-BOARD-022): a GET redirects there; the
+    POSTs (order, notes, waiting items, publish) work here as before and
+    return to the workspace."""
     _board(request.user)
     meeting = get_object_or_404(Meeting.objects.for_user(request.user), pk=pk)
     user = request.user
-    if request.method == "POST":
-        action = request.POST.get("action", "")
-        if action in ("up", "down"):
-            ids = _ids([request.POST.get("item", "")])
-            item = get_object_or_404(
-                AgendaItem.objects.for_user(user), pk=ids[0] if ids else 0, meeting=meeting
-            )
-            _ok(
-                request,
-                lambda: agenda.move(item, up=action == "up", actor=user, request=request),
-                "Agenda order saved.",
-            )
-        elif action == "notes":
-            _ok(
-                request,
-                lambda: agenda.save_minutes_notes(
-                    meeting,
-                    public_notes=request.POST.get("public_notes", ""),
-                    private_notes=request.POST.get("private_notes", ""),
-                    actor=user,
-                    request=request,
-                ),
-                "Minutes notes saved.",
-            )
-        elif action == "add_items":
-            n = len(_ids(request.POST.getlist("items")))
-            _ok(
-                request,
-                lambda: (
-                    agenda.send_many_to_meeting(
-                        _ids(request.POST.getlist("items")), meeting, actor=user, request=request
-                    )
-                    and None
-                ),
-                f"Put {n} item{'s' if n != 1 else ''} on this meeting's agenda.",
-            )
-        elif action == "publish":
-            if _ok(
-                request,
-                lambda: agenda.publish(meeting, actor=user, request=request),
-                "Published to owners: the agenda and minutes are in Documents and the meeting "
-                "archive.",
-            ):
-                return redirect("meetings_archive_meeting", pk=meeting.pk)
-        else:
-            raise Http404
-        return redirect("meeting_agenda", pk=meeting.pk)
-    draft = agenda.minutes_draft(meeting)
-    preview = agenda.publication_content(meeting) if request.GET.get("preview") else None
-    return render(
-        request,
-        "governance/agenda/meeting.html",
-        {
-            "m": meeting,
-            "items": agenda.meeting_items(meeting),
-            "draft": draft,
-            "preview": preview,
-            "publication": agenda.latest_publication(meeting),
-            "can_prepare": policy.can(user, "agenda.prepare"),
-            "can_publish": policy.can(user, "agenda.publish")
-            and meeting.status == MeetingStatus.HELD
-            and meeting.kind != MeetingKind.EXECUTIVE,
-            "started": timezone.now() >= meeting.starts_at,
-            # An executive session takes private items only: the form starts ticked.
-            "form": ItemForm(
-                initial={"private": True} if meeting.kind == MeetingKind.EXECUTIVE else None
+    if request.method != "POST":
+        if request.GET.get("preview"):
+            return redirect(workspace_url(meeting, "minutes", "preview=1") + "#publish")
+        return redirect(workspace_url(meeting, "agenda"))
+    action = request.POST.get("action", "")
+    step = "agenda"
+    if action in ("up", "down"):
+        ids = _ids([request.POST.get("item", "")])
+        item = get_object_or_404(
+            AgendaItem.objects.for_user(user), pk=ids[0] if ids else 0, meeting=meeting
+        )
+        _ok(
+            request,
+            lambda: agenda.move(item, up=action == "up", actor=user, request=request),
+            "Agenda order saved.",
+        )
+    elif action == "notes":
+        step = "minutes"
+        _ok(
+            request,
+            lambda: agenda.save_minutes_notes(
+                meeting,
+                public_notes=request.POST.get("public_notes", ""),
+                private_notes=request.POST.get("private_notes", ""),
+                actor=user,
+                request=request,
             ),
-            "documents": _documents_choices(user),
-            "topic_labels": agenda.TOPIC_LABELS,
-            # Add several waiting items at once (owner 2026-11-30), while the
-            # meeting is still ahead; the item page adds one during it.
-            "add_rows": _waiting_rows(user)
-            if policy.can(user, "agenda.send")
-            and meeting.status == MeetingStatus.SCHEDULED
-            and timezone.now() < meeting.starts_at
-            and meeting.kind in (MeetingKind.BOARD, MeetingKind.EXECUTIVE)
-            else [],
-        },
-    )
+            "Minutes notes saved.",
+        )
+    elif action == "add_items":
+        n = len(_ids(request.POST.getlist("items")))
+        _ok(
+            request,
+            lambda: (
+                agenda.send_many_to_meeting(
+                    _ids(request.POST.getlist("items")), meeting, actor=user, request=request
+                )
+                and None
+            ),
+            f"Put {n} item{'s' if n != 1 else ''} on this meeting's agenda.",
+        )
+    elif action == "publish":
+        step = "minutes"
+        if _ok(
+            request,
+            lambda: agenda.publish(meeting, actor=user, request=request),
+            "Published to owners: the agenda and minutes are in Documents and the meeting archive.",
+        ):
+            return redirect("meetings_archive_meeting", pk=meeting.pk)
+    else:
+        raise Http404
+    return redirect(workspace_url(meeting, step))
+
+
+def workspace_url(meeting, step: str, extra: str = "") -> str:
+    """The meeting workspace opened at one step (decision 3)."""
+    from django.urls import reverse
+
+    query = f"step={step}" + (f"&{extra}" if extra else "")
+    return f"{reverse('meeting_detail', args=[meeting.pk])}?{query}"
+
+
+def meeting_agenda_context(request, meeting) -> dict:
+    """The Agenda and Minutes steps' context (was the meeting agenda page)."""
+    user = request.user
+    if not policy.can(user, "agenda.view"):
+        return {"can_agenda": False}
+    return {
+        "items": agenda.meeting_items(meeting),
+        "draft": agenda.minutes_draft(meeting),
+        "preview": agenda.publication_content(meeting) if request.GET.get("preview") else None,
+        "publication": agenda.latest_publication(meeting),
+        "can_prepare": policy.can(user, "agenda.prepare"),
+        "can_publish": policy.can(user, "agenda.publish")
+        and meeting.status == MeetingStatus.HELD
+        and meeting.kind != MeetingKind.EXECUTIVE,
+        "started": timezone.now() >= meeting.starts_at,
+        # An executive session takes private items only: the form starts ticked.
+        "form": ItemForm(
+            initial={"private": True} if meeting.kind == MeetingKind.EXECUTIVE else None
+        ),
+        "documents": _documents_choices(user),
+        "topic_labels": agenda.TOPIC_LABELS,
+        # Add several waiting items at once (owner 2026-11-30), while the
+        # meeting is still ahead; the item page adds one during it.
+        "add_rows": _waiting_rows(user)
+        if policy.can(user, "agenda.send")
+        and meeting.status == MeetingStatus.SCHEDULED
+        and timezone.now() < meeting.starts_at
+        and meeting.kind in (MeetingKind.BOARD, MeetingKind.EXECUTIVE)
+        else [],
+    }
 
 
 # --- The owners' meeting archive ------------------------------------------------------------

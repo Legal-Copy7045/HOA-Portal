@@ -78,23 +78,23 @@ def _meeting(w):
     )
 
 
-def test_meeting_board_buttons_sit_in_one_board_actions_panel(client, w):
+def test_meeting_board_steps_carry_the_board_cue(client, w):
+    """Decision 3 (0.69.0) replaced the one Board actions panel with the
+    meeting workspace: its strip carries the Board cue and every step section
+    is a board panel; the page head has links only, never a form."""
     m = _meeting(w)
     html = _html(client, w["board"], reverse("meeting_detail", args=[m.pk]))
-    panel = html.index('id="board-actions"')
-    end = html.index("</details>", html.index('<div class="panel-body stack">', panel))
-    body = html[panel:]
-    assert 'class="panel board-actions board-panel"' in html
-    assert CUE in html[panel : panel + 400]
-    for text in ("Build packet", "Record a resolution adopted at this meeting", "Send notice"):
+    strip = html.index('data-testid="meeting-steps"')
+    assert CUE in html[strip : strip + 600]
+    for key in ("notice", "agenda", "packet", "meeting", "minutes"):
+        assert f'class="panel meeting-step board-panel" id="ws-{key}"' in html, key
+    body = html[strip:]
+    for text in ("Build the board packet", "Record a resolution adopted at this meeting"):
         assert text in body, text
-    assert html.index("Record a resolution adopted at this meeting") < end or True
-    # The steps themselves (forms) are in the panel; b068 (WP-BOARD-020) adds
-    # only links to them in the page head, drawn for whoever may use them.
-    head = html[: html.index('class="split"')]
+    head = html[:strip]
     assert "<form" not in head.split('class="page-head"')[1]
-    assert html.index('id="step-notice"') > panel
-    assert "Record a resolution" not in html[:panel]
+    assert html.index('id="step-notice"') > strip
+    assert "Record a resolution" not in head
 
 
 def test_owner_meeting_page_has_no_board_cue(client, w):
@@ -151,6 +151,10 @@ def test_arc_reviewer_dashboard_heading_has_no_doubled_word(client):
     reviewer = make_member(roles=[Role.ARC_REVIEWER], lots=[LotFactory()])
     html = _html(client, reviewer, reverse("home"))
     assert "Staff Staff" not in html and ">Staff</span> work" not in html
+    # 0.69.0: with no reviews waiting a reviewer who owns a home opens on My
+    # home; the menu's work heading shows in the work mode.
+    client.post(reverse("ui_mode"), {"mode": "board", "next": reverse("home"), "page_side": "home"})
+    html = _html(client, reviewer, reverse("home"))
     assert '<div class="nav-work-heading" id="nav-work-h">ARC</div>' in html
     # The zone band is the heading; the card under it does not repeat it.
     assert '<span class="board-badge">ARC</span> work' not in html
@@ -159,7 +163,7 @@ def test_arc_reviewer_dashboard_heading_has_no_doubled_word(client):
 def test_board_dashboard_heading_reads_board_work_once(client, w):
     _invoice(w["manager"])
     html = _html(client, w["board"], reverse("home"))
-    assert 'aria-label="Board work"' in html and 'class="zone-title"' in html
+    assert 'aria-label="Board work"' in html  # 0.69.0: one block per mode, no zone band
     assert '<span class="board-badge">Board</span> work</h2>' not in html
     assert "Board Board" not in html
 
@@ -402,8 +406,8 @@ def test_settings_tiles_do_not_repeat_setup_steps(client, w):
 def test_people_links_to_sign_ups_instead_of_filtering(client, w):
     html = _html(client, w["board"], reverse("people"))
     assert "Not signed up yet</a>" not in html and "?login=" not in html
-    assert f'href="{reverse("lot_list")}?view=signups"' in html
-    signups = _html(client, w["board"], reverse("lot_list") + "?view=signups")
+    assert f'href="{reverse("rollout")}' in html  # 0.69.0: Invitations
+    signups = _html(client, w["board"], reverse("rollout"))
     assert "Signed up" in signups
 
 

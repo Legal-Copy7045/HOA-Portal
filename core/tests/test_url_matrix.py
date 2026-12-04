@@ -524,6 +524,8 @@ PROTECTED = {
     "decisions": ("GET", None),
     "agenda_item": ("GET", "agenda_item"),
     "agenda_sign": ("POST", "agenda_item"),
+    # Decision 3 (0.69.0): now the meeting workspace's Agenda step; GET
+    # redirects there for the board and manager, owners still get 404.
     "meeting_agenda": ("GET", "packet_meeting"),
     # Not published yet: 404 for everyone.
     "meetings_archive_meeting": ("GET", "packet_meeting"),
@@ -640,6 +642,8 @@ PROTECTED = {
     "retention_run": ("POST", None),
     # Meeting packets (M5): the build page is for builders; the board packet's
     # .zip lives on a meeting owners can see, and must still refuse them.
+    # Decision 3 (0.69.0): GET redirects builders to the workspace's Packet
+    # step (POST still builds here); owners are refused as before.
     "meeting_packet": ("GET", "executive_meeting"),
     "meeting_packet_zip": ("GET", "board_packet"),
     # Event RSVPs and volunteer sign-ups (rsvp): a board-only event's pages
@@ -1964,9 +1968,10 @@ def test_board_pages_load(client, world):
     client.force_login(world["board"])
     # The old Board overview sends bookmarks to My items (streamlining).
     assert client.get(reverse("board_home"))["Location"] == reverse("my_items")
-    # Sign-ups are a view of Homes and owners for the board (WT-002).
-    signups = reverse("lot_list") + "?view=signups"
-    assert client.get(reverse("invitations"))["Location"] == signups
+    # Invitations is one page for the board (0.69.0); the old addresses redirect.
+    signups = reverse("rollout")
+    assert client.get(reverse("invitations"))["Location"].startswith(signups)
+    assert client.get(reverse("lot_list") + "?view=signups")["Location"] == signups
     assert client.get(signups).status_code == 200
     assert client.get(reverse("approvals"))["Location"] == reverse("decisions") + "?kind=second"
     for name in (

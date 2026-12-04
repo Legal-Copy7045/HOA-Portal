@@ -171,6 +171,8 @@ a.title:hover { color: var(--green-700); text-decoration: underline; }
 .btn.secondary:hover, button.secondary:hover { background: var(--surface-2); color: var(--ink); border-color: var(--ink-2); }
 :where(button[type=submit]).danger, button.danger, .btn.danger { background: var(--surface); color: var(--danger); border-color: var(--danger-line); }
 .btn.danger:hover, button.danger:hover { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+.btn.btn-large { min-height: 52px; padding: .6rem 1.5rem; font-size: 1.1rem; }
+.ask-board { text-align: center; }
 .btn.small, button.small { min-height: 44px; padding: .3rem .75rem; font-size: .9rem; }
 button.link { background: none; border: 0; padding: 0; color: var(--green-700); text-decoration: underline; cursor: pointer; font: inherit; min-height: 0; }
 button[disabled], .btn[aria-disabled="true"] { pointer-events: none;  opacity: .55; cursor: not-allowed; }
@@ -626,7 +628,6 @@ fieldset.choices legend { padding: 0; margin-bottom: .4rem; }
 .checklist-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .checklist-actions form.inline { margin: 0; }
 .checklist-progress { width: 100%; height: .6rem; margin-bottom: .75rem; accent-color: var(--green-700); }
-.guide-section h3 { margin-bottom: .25rem; }
 @media (max-width: 640px) { .checklist-actions { width: 100%; } .checklist-actions .btn, .checklist-actions button { min-height: 44px; } }
 .search-results mark { background: var(--warning-bg); color: inherit; padding: 0 .1em; border-radius: 3px; }
 .search-snippet { color: var(--ink-2); overflow-wrap: anywhere; margin-top: .15rem; }
@@ -1057,6 +1058,20 @@ meter.bar { width: 100%; max-width: 16rem; height: 1rem; vertical-align: middle;
 .stages-list .stage-label { margin-top: 0; text-align: left; }
 .stages-next { margin: .6rem 0 0; color: var(--ink-2); }
 @media (max-width: 640px) { .stages-strip { display: none; } .stages-compact { display: block; } }
+/* The meeting workspace (decision 3, 0.69.0): the strip's steps are links to their sections. */
+.meeting-steps .stage-link { display: flex; flex-direction: column; align-items: center; color: inherit; text-decoration: none; min-height: 44px; }
+.stages-list .stage-link { flex-direction: row; gap: .6rem; }
+.meeting-steps .stage-link:hover .stage-label, .meeting-steps .stage-link:focus-visible .stage-label { text-decoration: underline; }
+.ws-steps-title { font-size: 1rem; margin: 0 0 .75rem; }
+.meeting-step > summary { font-weight: 600; }
+.meeting-step > summary .small { font-weight: 400; margin-left: .35rem; }
+.ws-num { color: var(--muted); }
+.ws-owner-view, .ws-link { margin: 0 0 .75rem; }
+.agenda-list > li { align-items: center; flex-wrap: wrap; gap: .5rem; }
+.agenda-list .grow { min-width: 0; flex: 1 1 12rem; }
+.agenda-list .badge, .agenda-list .status { white-space: normal; }
+.meeting-step .panel-body { min-width: 0; overflow-wrap: anywhere; }
+
 @media print { .stages-compact { display: none; } .stages-strip { display: flex; } }
 
 /* Layout of 0.46.0 (D100): folded groups, "Show N more", the account links and
@@ -2145,3 +2160,14 @@ details.rm-area:not([open]) { padding-top: .3rem; padding-bottom: .3rem; margin-
 .access-table td { overflow-wrap: anywhere; }
 .access-table td .btn { margin-top: .25rem; }
 .row-link details, .row-link label { position: relative; z-index: 1; }
+
+/* 0.69.0 (owner 2026-12-03): the banner on every board page is one line, a chip with the mode's name and the switch. */
+.board-chip { flex-wrap: nowrap; justify-content: space-between; padding: .2rem .7rem; margin-bottom: .6rem; }
+.board-chip .board-strip-text { flex: 1 1 auto; font-weight: 600; min-width: 0; }
+.board-chip form { margin: 0; flex: none; }
+.board-chip button.link { min-height: 36px; font-size: inherit; white-space: nowrap; }
+@media (max-width: 40rem) { .board-chip button.link { min-height: 44px; } }
+/* A committee member's balance, one line above the reviews. */
+.owed-line { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin: 0 0 .75rem; padding: .5rem .8rem; border-left: 4px solid var(--warning, #b26a00); background: var(--surface-2, #fff7e6); border-radius: var(--radius-sm); font-weight: 600; }
+.owed-line .btn { min-height: 44px; }
+.auditor-start .auditor-links { margin: .75rem 0; }

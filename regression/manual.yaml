@@ -1108,3 +1108,23 @@
   check: "On Decisions waiting for you with many rows, the Submit my decisions bar stays at the bottom of the screen while scrolling, on a desktop and on a phone above the tab bar (0.68.0)."
   steps: "Sign in as a board member with several waiting decisions; scroll the page on a desktop browser and on a phone."
   last: "not done yet"
+- key: meeting workspace runs a meeting from one page (0.69.0)
+  check: "Demo board member and the demo manager, at 1280 px and on a 390 px phone: a scheduled board meeting opens in Board Mode with the strip Notice, Agenda, Packet, Meeting, Minutes showing what is done and the next step open; on the phone the strip is one line ('Step 1 of 5: Notice') that opens the list. Send notice at the top opens the Notice step with the notice period, its citation and the last day to send; the agenda reads as one numbered list (no restart after the typed lines), private items marked; Build packet opens the Packet step with the agenda's documents ticked; after Mark held the Minutes step opens. 'See the page owners see' shows the public page with a link back. A demo owner sees the public page only: notice, public agenda with one executive-session line, owner packet, approved minutes."
+  steps: "Local demo or POC with fictional data; demo board member, manager and owner; Calendar -> a board meeting; a phone or a 390 px window and a desktop window."
+  last: "not done yet"
+- key: binding vote rule warning points to the rule (0.69.0)
+  check: "With the demo data's 'DEMO - replace' citations, a demo board member opening a draft formal vote sees at Open voting a yellow warning naming the quorum and pass rules, each with Fix this rule; the link opens Community settings at that rule with its form open. Voting still opens. On the open vote the warning stays for the board; a demo owner sees no warning. Desktop and a 390 px phone."
+  steps: "Local demo or POC with fictional data (demo citations not yet replaced); demo board member and owner; Manage votes and surveys -> a draft formal vote."
+  last: "not done yet"
+- key: one dashboard per mode on desktop and phone
+  check: "As a board member who owns a home, a committee member who owns a home and an auditor (desktop 1280 px and a 390 px phone): the dashboard shows only the mode you are in, the switch moves between Board and My home, a board page has a one-line chip with the switch, the committee member's balance (when owed) is one line above Requests to review, and the auditor's start is read-only with Audit export, Reports and General ledger (0.69.0)."
+  steps: "Sign in as each demo persona; open the dashboard and one board page; press the switch both ways; check there is no stacked second block and nothing is cut off on the phone."
+  last: "not done yet"
+- key: setup parts and progress on a phone
+  check: "As a board member on a phone and a desktop: Settings > Community setup says Before opening (6 steps) and Optional, later with the same count as the My items card and the wizard; a step's page shows its part, 'Step N of M', a one-line 'If you skip it' note, and Save and next stays at the bottom while scrolling; the server step shows the email status with the other checks folded; no step is taller than a few screens (0.69.0)."
+  steps: "Sign in as a board member; open Settings; start setup; step through Before opening; skip an optional step and check its note and that the count does not change; open Features, Books and Meetings and voting on a phone."
+  last: "not done yet"
+- key: menus invitations and help read well on a phone (0.69.0)
+  check: "On a phone (390 px) and a laptop, each role's menu is short and plain: an owner sees Home change requests and Violation notices under My home; the board sees Invitations, People and Records requests under Association with no '... overview' rows; the manager's and auditor's Community group is folded; Invitations reads top to bottom (Add a person, invite many, invite one, who has signed up) without sideways scrolling; Help ends with a large Ask the board button and is a short page."
+  steps: "Demo portal: sign in as an owner, board member, manager, auditor and sysadmin; open the menu on each device; open Invitations, Help and Getting started."
+  last: "not done yet"

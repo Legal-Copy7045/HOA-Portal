@@ -598,7 +598,7 @@ def test_private_items_never_reach_owners(client, board, owner, django_capture_o
 def test_the_board_sees_everything_and_searches_private_items(client, board):
     meeting, _public, _private = _held_meeting_with_items(board)
     client.force_login(board[1])
-    page = client.get(reverse("meeting_agenda", args=[meeting.pk])).content.decode()
+    page = client.get(reverse("meeting_agenda", args=[meeting.pk]), follow=True).content.decode()
     assert "Zebra" in page and "Executive session (board only)" in page
     page = client.get(reverse("meetings_archive") + "?q=Zebra").content.decode()
     assert 'data-testid="board-hits"' in page and "Zebra" in page
@@ -853,7 +853,7 @@ def test_pages_load_for_the_board(client, board, owner):
     assert client.get(reverse("board_agenda")).status_code == 200
     page = client.get(reverse("agenda_item", args=[item.pk])).content.decode()
     assert 'data-testid="send-for-approval"' in page and 'data-testid="open-meeting-only"' in page
-    assert client.get(reverse("meeting_agenda", args=[meeting.pk])).status_code == 200
+    assert client.get(reverse("meeting_agenda", args=[meeting.pk]), follow=True).status_code == 200
     response = client.post(
         reverse("board_agenda"),
         {"title": "Board added item", "kind": "other", "description": "Notes"},

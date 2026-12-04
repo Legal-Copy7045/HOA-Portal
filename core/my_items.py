@@ -137,6 +137,7 @@ AREA_NAV = {
     "Common area bookings": "reservations",
     "Recurring deadlines": "tasks",
     "People": "people",
+    "Invitations": "rollout",
     "Voting": "voting",
     "Owner requests": "requests",
     "Architectural review": "arc_list",
@@ -171,6 +172,7 @@ AREA_ICONS = {
     "Homes and owners": "map",
     "Common area bookings": "calendar",
     "People": "users",
+    "Invitations": "send",
     "Voting": "vote",
     "Architectural review": "pencil",
     "Violations": "flag",
@@ -1125,8 +1127,10 @@ def items_for(user) -> list[Item]:
             else ""
         )
         if setup.needs_finishing():
-            left = setup.steps_left(setup.current_run())
-            parts = [f"{left} step{'' if left == 1 else 's'} left" if left else "review and finish"]
+            # One count, the same words as Settings and the wizard (0.69.0).
+            prog = setup.progress(setup.current_run())
+            left = prog[setup.BEFORE]["left"] + prog[setup.LATER]["left"]
+            parts = [prog["text"].rstrip(".") if left else "review and finish"]
             if rules_text:
                 parts.append(rules_text)
             out.append(

@@ -148,7 +148,10 @@ def test_setup_step_headings_and_titles_differ_from_the_work_pages(client):
     html = _page(client, board, reverse("setup_step", args=["vendors"]))
     assert "<h1>Setup: Vendors</h1>" in html
     assert re.search(r"<title>(Board · )?Setup: Vendors ·", html)  # D116 prefix in Board Mode
-    assert re.search(r"Community setup</a> / Step \d+ of \d+</div>", html)
+    # 0.69.0: the step counts within its part ("Optional, later: step N of M").
+    assert re.search(
+        r"Community setup</a> / (Before opening|Optional, later): step \d+ of \d+</div>", html
+    )
 
 
 # --- WT-021: the tab title starts with the heading ----------------------------------------

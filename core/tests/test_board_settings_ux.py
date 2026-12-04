@@ -111,7 +111,7 @@ def test_owner_cannot_save_rules(client):
 
 @mock.patch("accounts.tasks.send_invitation.defer")
 def test_remind_button_confirms_with_the_count(_defer, client, board):
-    for i, age in enumerate((5, 1)):
+    for i, age in enumerate((9, 1)):  # 0.69.0: reminders go after 7 days
         person = community.record_person(
             display_name=f"Invitee {i}", email=f"invitee{i}@example.com", actor=SYSTEM
         )
@@ -123,8 +123,8 @@ def test_remind_button_confirms_with_the_count(_defer, client, board):
             created_at=timezone.now() - datetime.timedelta(days=age)
         )
     client.force_login(board)
-    page = client.get(reverse("lot_list"), {"view": "signups"}).content.decode()
-    assert 'data-confirm="Email a new invitation link to 1 person who was invited' in page
+    page = client.get(reverse("rollout")).content.decode()
+    assert 'data-confirm="Email a gentle reminder with a new link to 1 owner who hasn' in page
     assert "Remind those who haven't signed up (1)" in page
     assert len(accounts.reminder_due()) == 1
 

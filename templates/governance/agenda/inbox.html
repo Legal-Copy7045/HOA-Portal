@@ -4,14 +4,14 @@
 {% block content %}
   <div class="page-head"><div><h1>Board agenda</h1>
     <p class="muted">Items waiting for the board's decision: proposed budgets and reserve plans, contracts above the two-approver limit, referrals to counsel, owners' topics, the governance calendar's yearly topics, and anything a board member or the manager adds. Each one is sent for board approval: decided without a meeting by written consent, or put on the next board meeting.</p></div>
-    <div class="actions">{% if waiting %}<a class="btn" href="{% url 'decisions' %}" data-testid="decisions-waiting">{% icon "check" %} Decisions waiting for you ({{ waiting }})</a>{% endif %}{% if next_meeting %}<a class="btn secondary" href="{% url 'meeting_agenda' next_meeting.pk %}">{% icon "calendar" %} Next meeting's agenda</a>{% endif %}</div></div>
+    <div class="actions">{% if waiting %}<a class="btn" href="{% url 'decisions' %}" data-testid="decisions-waiting">{% icon "check" %} Decisions waiting for you ({{ waiting }})</a>{% endif %}{% if next_meeting %}<a class="btn secondary" href="{% url 'meeting_detail' next_meeting.pk %}?step=agenda">{% icon "calendar" %} Next meeting's agenda</a>{% endif %}</div></div>
   <nav class="subnav" aria-label="Show" data-testid="agenda-tabs"><a href="{% url 'board_agenda' %}"{% if show == "open" %} aria-current="page"{% endif %}>Waiting</a><a href="{% url 'board_agenda' %}?show=done"{% if show == "done" %} aria-current="page"{% endif %}>Decided and closed</a></nav>
   <section class="card" data-testid="agenda-inbox">
     {% if items %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Item</th><th>Stage</th><th>Meeting or deadline</th></tr></thead>
       <tbody>{% for i in items %}<tr class="row-link"><td class="cell-title"><a class="row-main" href="{% url 'agenda_item' i.pk %}">{{ i.title }}</a>
         <div class="small muted">{{ kind_labels|get_item:i.pk }}{% if i.private %} · <span class="badge tone-warning">Private: executive session</span>{% endif %}{% if i.source_key == "topic_request" %} · asked by an owner{% endif %}{% if i.offline %} · discussed offline until {{ i.offline_until|short_date }}{% endif %}{% if i.outcome_note %} · {{ i.outcome_note }}{% endif %}</div></td>
         <td data-label="Stage">{% status i.state i.stage_label %}</td>
-        <td data-label="When" class="nowrap">{% if i.meeting %}<a href="{% url 'meeting_agenda' i.meeting_id %}">{{ i.meeting.starts_at|date:"M j, Y" }}</a>{% elif i.due_on %}Due by {{ i.due_on|short_date }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+        <td data-label="When" class="nowrap">{% if i.meeting %}<a href="{% url 'meeting_detail' i.meeting_id %}?step=agenda">{{ i.meeting.starts_at|date:"M j, Y" }}</a>{% elif i.due_on %}Due by {{ i.due_on|short_date }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
     {% else %}<p class="muted">Nothing {% if show == "open" %}is waiting for the board{% else %}decided yet{% endif %}.</p>{% endif %}
   </section>
   {% if schedule_form and show == "open" %}<details class="panel" id="schedule" data-testid="schedule-meeting"{% if schedule_form.errors %} open{% endif %}><summary>Schedule a board meeting</summary><div class="panel-body">

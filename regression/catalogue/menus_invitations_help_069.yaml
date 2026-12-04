@@ -1,0 +1,13 @@
+# 0.69.0 (owner's decisions of 2026-12-03, parts 4, 5 and 6): the menu, one Invitations page, Help and Getting started. `match` runs over "<stage>:<check>".
+- feature: "Menu: owners have Home change requests and Violation notices (with its count) in My home; the board has Invitations, People and Records requests in Association; the sysadmin has no empty Invitations entry (it opens from System status); the manager's and auditor's Community group starts folded; counts agree with My items"
+  since: "0.69"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_menus_069\\.py"]
+- feature: "Invitations: Roll-out, Sign-ups and the old Invitations page are one page (Add a person at the top; invite many, invite one, who has signed up in plain words, official notices, every invitation with re-send and revoke); the old addresses (/board/invitations/, Homes and owners' Sign-ups view) redirect there; only the board (invite.send) opens it and a sysadmin re-sends and revokes from System status"
+  since: "0.69"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:accounts/tests/test_invitations_page_069\\.py", "^unit:accounts/tests/test_rollout\\.py", "^unit:accounts/tests/test_onboarding\\.py"]
+- feature: "Help: Welcome is part of Getting started (the old Welcome address redirects; the welcome letter sits on Getting started; the stepper opens at the first unfinished step); the What's where section and the Where things are step are gone; Ask the board is last and large"
+  since: "0.69"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:community/tests/test_help_getting_started_069\\.py", "^unit:community/tests/test_owner_help\\.py", "^unit:community/tests/test_getting_started_flow\\.py"]

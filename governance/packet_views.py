@@ -1,13 +1,13 @@
-"""Meeting packet pages (M5): build on the meeting's Meeting packet page,
-download the .zip from the meeting page."""
+"""Meeting packets (M5): built in the Packet step of the meeting workspace
+(decision 3), downloaded as a .zip from the meeting page."""
 
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, StreamingHttpResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect
 
-from core import features, policy
+from core import policy
 from documents.models import Document
 from governance import packets
 from governance.models import Meeting, MeetingKind, MeetingPacket, PacketVariant
@@ -52,63 +52,78 @@ class PacketForm(forms.Form):
         return chosen
 
 
-@login_required
-def meeting_packet(request, pk):
-    policy.require(request.user, "meeting.packet_build")
-    meeting = get_object_or_404(Meeting.objects.for_user(request.user), pk=pk)
+def packet_forms(user, meeting, data=None, posted=None) -> dict:
+    """One builder form per variant this meeting has (executive sessions: the
+    board packet only); ``posted`` is the variant ``data`` was sent for."""
     variants = [PacketVariant.BOARD]
     if meeting.kind != MeetingKind.EXECUTIVE:
         variants.append(PacketVariant.OWNER)
-    posted = request.POST.get("variant") if request.method == "POST" else None
-    if posted is not None and posted not in variants:
-        raise Http404
-    forms_by_variant = {
-        v: PacketForm(
-            request.POST if posted == v else None, user=request.user, meeting=meeting, variant=v
-        )
+    return {
+        v: PacketForm(data if posted == v else None, user=user, meeting=meeting, variant=v)
         for v in variants
     }
-    if posted:
-        form = forms_by_variant[posted]
-        if form.is_valid():
-            minutes = form.cleaned_data.get("minutes")
-            try:
-                packets.build_packet(
-                    meeting,
-                    variant=posted,
-                    attachment_ids=[d.pk for d in form.cleaned_data["attachments"]],
-                    minutes_id=minutes.pk if minutes else None,
-                    actor=request.user,
-                    request=request,
-                )
-            except packets.PacketError as exc:
-                form.add_error(None, str(exc))
-            else:
-                messages.success(
-                    request,
-                    "Board packet saved in Documents (board only)."
-                    if posted == PacketVariant.BOARD
-                    else "Owner packet published: owners can open it from the meeting page.",
-                )
-                return redirect("meeting_packet", pk=meeting.pk)
-    history = (
-        MeetingPacket.objects.filter(meeting=meeting)
+
+
+def packet_context(user, meeting, *, forms_by_variant=None, posted=None) -> dict:
+    """The Packet step of the meeting workspace (was the packet page)."""
+    if not policy.can(user, "meeting.packet_build"):
+        return {}
+    forms_by_variant = forms_by_variant or packet_forms(user, meeting)
+    return {
+        "packet_forms": [(v, PacketVariant(v).label, f) for v, f in forms_by_variant.items()],
+        "open_variant": posted,
+        "packet_history": MeetingPacket.objects.filter(meeting=meeting)
         .select_related("version", "built_by")
-        .prefetch_related("items")
-    )
-    return render(
+        .prefetch_related("items"),
+    }
+
+
+@login_required
+def meeting_packet(request, pk):
+    """Build a packet: the Packet step of the meeting workspace (decision 3).
+    A GET redirects there; the POST builds here as before and returns to the
+    workspace, or draws it again with the form's errors."""
+    from governance.agenda_views import workspace_url
+
+    policy.require(request.user, "meeting.packet_build")
+    meeting = get_object_or_404(Meeting.objects.for_user(request.user), pk=pk)
+    if request.method != "POST":
+        return redirect(workspace_url(meeting, "packet"))
+    posted = request.POST.get("variant")
+    forms_by_variant = packet_forms(request.user, meeting, request.POST, posted)
+    if posted not in forms_by_variant:
+        raise Http404
+    form = forms_by_variant[posted]
+    if form.is_valid():
+        minutes = form.cleaned_data.get("minutes")
+        try:
+            packets.build_packet(
+                meeting,
+                variant=posted,
+                attachment_ids=[d.pk for d in form.cleaned_data["attachments"]],
+                minutes_id=minutes.pk if minutes else None,
+                actor=request.user,
+                request=request,
+            )
+        except packets.PacketError as exc:
+            form.add_error(None, str(exc))
+        else:
+            messages.success(
+                request,
+                "Board packet saved in Documents (board only)."
+                if posted == PacketVariant.BOARD
+                else "Owner packet published: owners can open it from the meeting page.",
+            )
+            return redirect(workspace_url(meeting, "packet"))
+    from governance.views import render_meeting
+
+    return render_meeting(
         request,
-        "governance/meeting_packet.html",
-        {
-            "m": meeting,
-            "forms": [(v, PacketVariant(v).label, forms_by_variant[v]) for v in variants],
-            "open_variant": posted,
-            "history": history,
-            "latest": packets.visible_packets(request.user, meeting),
-            # The crumb goes straight to the meetings list (on the Calendar
-            # when that feature is on, D49), never through a redirect.
-            "calendar_on": features.enabled("calendar", request),
-        },
+        meeting,
+        step="packet",
+        packet=packet_context(
+            request.user, meeting, forms_by_variant=forms_by_variant, posted=posted
+        ),
     )
 
 

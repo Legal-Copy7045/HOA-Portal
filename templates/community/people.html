@@ -7,7 +7,7 @@
   <nav class="subnav" aria-label="Views" data-testid="people-tabs">
     {% if user|can:"lot.view_all" %}<a href="{% url 'lot_list' %}#results">Homes</a>{% endif %}
     {% if user|can:"roster.view" %}<a href="{% url 'lot_list' %}?view=roster#results">Accounts, contacts and balances</a>{% endif %}
-    {% if user|can:"invite.send" %}<a href="{% url 'lot_list' %}?view=signups#results">Sign-ups</a>{% endif %}
+    {% if user|can:"invite.send" %}<a href="{% url 'rollout' %}">Invitations</a>{% endif %}
     <a href="{% url 'people' %}" aria-current="page">People</a>
   </nav>
   {% if access_review %}
@@ -16,9 +16,9 @@
         {% if access_review.due %}A review is due: the board checks every login's access each quarter.{% else %}The next review is due within 90 days of the last one.{% endif %}</p>
     </section>
   {% endif %}
-  {# Who has not signed up is answered in one place, by home: the Sign-ups view of Homes and owners (WT-001, D88). #}
+  {# Who has not signed up is answered in one place, by home: the Invitations page (WT-001, D88). #}
   {% if user|can:"login.suspensions_view" %}<p class="small muted" id="suspended-link">Logins switched off for now or for good: <a href="{% url 'suspended_logins' %}">Suspended logins</a>.</p>{% endif %}
-  {% if user|can:"invite.send" %}<p class="small muted" id="signups-link">Who has signed up, and invitations: <a href="{% url 'lot_list' %}?view=signups">Sign-ups (by home)</a>.</p>{% endif %}
+  {% if user|can:"invite.send" %}<p class="small muted" id="signups-link">Who has signed up, and invitations: <a href="{% url 'rollout' %}#who-signed-up">Invitations</a>.</p>{% endif %}
   {# WT-023 (0.54.0): the search stays at the top, sticky under the phone top bar; 25 people a page. #}
   <form method="get" class="inline-form list-search sticky-search" role="search" action="#results" data-testid="people-search"><div class="grow"><label for="people-q">Find a person</label><input id="people-q" type="search" name="q" value="{{ q }}" maxlength="100" placeholder="Name, email or home address" autocomplete="off"></div>{% if role %}<input type="hidden" name="role" value="{{ role }}">{% endif %}<button type="submit" class="secondary">Find</button>{% if q or role %}<a class="btn secondary" href="{% url 'people' %}#results">Show all {{ total }}</a>{% endif %}</form>
   <nav class="filters" aria-label="Role" data-swap data-testid="people-role-filter">{% for f in filters %}<a href="?{% if f.key %}role={{ f.key }}{% endif %}{% if q %}{% if f.key %}&amp;{% endif %}q={{ q|urlencode }}{% endif %}#results"{% if f.key == role %} aria-current="true"{% endif %}>{{ f.label }} ({{ f.count }})</a>{% endfor %}</nav>
@@ -31,5 +31,5 @@
   {% if page.has_other_pages %}<p class="small muted" data-testid="people-range">{{ page.start_index }} to {{ page.end_index }} of {{ matched }}</p>{% endif %}
   {% include "partials/pager.html" %}
   </div>
-  <details class="panel"><summary>Add a person</summary><div class="panel-body"><form method="post" class="form-grid">{% csrf_token %}{{ form }}<div class="form-actions"><button type="submit">Add person</button></div></form></div></details>
+  <details class="panel" id="add-person"{% if request.GET.add %} open{% endif %}><summary>Add a person</summary><div class="panel-body"><form method="post" class="form-grid">{% csrf_token %}{{ form }}<div class="form-actions"><button type="submit">Add person</button></div></form></div></details>
 {% endblock %}

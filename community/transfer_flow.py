@@ -63,10 +63,10 @@ HOW_BUYER = {
     "letter": "No email: a printed invitation letter with the welcome letter, to print on "
     "the next page",
     "none": "No email and printed invitations are off: no invitation can be sent. Add their "
-    "email to their record (or switch on printed invitations), then invite them from Roll-out",
+    "email to their record (or switch on printed invitations), then invite them from Invitations",
     "login": "Already has a login: the welcome letter is emailed to them",
     "login_off": "Has a login that is switched off: nothing is sent",
-    "not_invited": "Not invited now (you can invite them later from Roll-out)",
+    "not_invited": "Not invited now (you can invite them later from Invitations)",
     "skipped": "Not invited: their email already belongs to another login, or they were "
     "invited already",
     "welcome_failed": "The welcome letter email could not be sent; it is on their Welcome page",
@@ -1707,12 +1707,12 @@ def _invitation_items(user) -> list:
         if conflicts.own_matter(user, own.lot):
             continue
         if how == "letter" and _paper_on():
-            detail = "No email on record: print their invitation letter from Roll-out"
+            detail = "No email on record: print their invitation letter from Invitations"
             url = reverse("rollout") + "?status=paper"
         else:
             detail = (
                 "No email on record and printed invitations are off: add their email, or "
-                "switch on printed invitations, then invite them from Roll-out"
+                "switch on printed invitations, then invite them from Invitations"
             )
             url = reverse("person_detail", args=[pid])
         out.append(

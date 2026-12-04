@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import datetime
 import hashlib
+import re
 from collections.abc import Callable
 
 from django.conf import settings
@@ -1812,12 +1813,31 @@ def meeting_items(meeting) -> list[AgendaItem]:
     )
 
 
+_LIST_MARK = re.compile(r"^\s*(?:\d{1,3}[.)]|[-*\u2022])\s+")
+
+
+def text_agenda(text: str) -> tuple[str, list[str]]:
+    """(prose, lines) of a meeting's typed agenda. When every line is a list
+    line ("1. Budget", "- Pond"), its lines without their own numbers, so one
+    numbered list carries on into the board agenda's items (WD-BOARD-022:
+    the numbering restarted at 1 under the typed list); otherwise the text
+    as typed, shown above the list, and no lines."""
+    rows = [line.strip() for line in (text or "").splitlines() if line.strip()]
+    if rows and all(_LIST_MARK.match(r) for r in rows):
+        return "", [_LIST_MARK.sub("", r, count=1).strip() for r in rows]
+    return (text or "").strip(), []
+
+
 def owner_agenda(meeting) -> dict:
-    """What owners see of a meeting's structured agenda: the public items'
-    titles in order and, if there is any private business, one generic
-    line at the end (no count, topic or position)."""
+    """What owners see of a meeting's structured agenda: the typed agenda's
+    lines, then the public items' titles in order, numbered as one list, and
+    one generic line at the end for private business (no count, topic or
+    position)."""
     items = meeting_items(meeting)
+    intro, lines = text_agenda(meeting.agenda)
     return {
+        "intro": intro,
+        "lines": lines,
         "items": [i for i in items if not i.private],
         # The same line on every meeting, private business or not (0.48.0):
         # its presence never tells owners that there was any.
@@ -2620,7 +2640,11 @@ def packet_agenda_lines(meeting, *, board: bool) -> list[str]:
     every item (private ones marked); the owner packet the public items and
     one generic line."""
     lines = []
+    _intro, typed = text_agenda(meeting.agenda)
     position = 0
+    for text in typed:  # one numbered list with the typed agenda (WD-BOARD-022)
+        position += 1
+        lines.append(f"{position}. {text}")
     for item in meeting_items(meeting):
         if item.private and not board:
             continue

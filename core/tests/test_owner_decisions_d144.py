@@ -44,8 +44,9 @@ def test_one_requests_entry_with_one_combined_count(client, role, monkeypatch):
         client.post(reverse("ui_mode"), {"mode": "board", "next": "/"})
     item = _entry(client, user, "Owner questions and problems")
     assert item is not None and item["url"] == reverse("requests")
-    assert item["count"] == 5
-    assert _entry(client, user, "Records requests") is None
+    assert item["count"] == 2  # 0.69.0: Records requests has its own entry (and count)
+    records = _entry(client, user, "Records requests")
+    assert records is None or records["count"] == 3
     assert _entry(client, user, "Owner requests") is None
 
 
@@ -72,7 +73,7 @@ def test_the_two_tabs_and_each_list_keeps_its_page(client):
     current = [
         i["label"] for s in response.context["nav"]["sections"] for i in s["items"] if i["current"]
     ]
-    assert current == ["Owner questions and problems"]
+    assert current == ["Records requests"]  # 0.69.0: its own menu entry
 
 
 def test_owners_see_no_tabs_and_keep_their_own_requests(client):
@@ -91,7 +92,13 @@ OWNER = {
     "": ["Dashboard", "Help"],
     # D-MENUS: one My requests (ARC requests and violations inside it);
     # the catch-all group "More" is named "Community".
-    "My home": ["My home", "My account", "My requests"],
+    "My home": [
+        "My home",
+        "My account",
+        "My requests",
+        "Home change requests (ARC)",
+        "Violation notices",
+    ],
     "Votes and meetings": ["Votes and surveys", "Calendar", "Announcements"],
     "Documents": ["Documents", "Resolutions and policies", "Budget and money"],
     "Community": ["About the community"],
@@ -139,7 +146,7 @@ def test_contacts_see_only_what_they_saw_and_tenants_keep_the_flat_menu(client):
     users = role_users(board)
     view_only = menu(client, users["view_only"])
     assert "Pay and account" not in view_only
-    assert view_only["My home"] == ["My home", "My account", "My requests"]
+    assert view_only["My home"] == ["My home", "My account", "My requests", "Violation notices"]
     tenant = menu(client, users["tenant"])
     assert list(tenant) == ["", "Community"]
     assert tenant[""] == ["Dashboard", "My requests", "Help"]
