@@ -43,7 +43,7 @@ def _names(nav) -> dict[str, str]:
 def test_owner_menu_has_home_change_requests_and_violation_notices(client, users):
     nav = _nav(client, users["owner"])
     names = _names(nav)
-    assert names["arc_list?mine=1"] == "Home change requests"
+    assert names["arc_list?mine=1"] == "Home change requests (ARC)"
     assert names["violations?mine=1"] == "Violation notices"
     group = next(s for s in nav["sections"] if s["title"] == "My home")
     # (My history is only for people with past ownerships.)

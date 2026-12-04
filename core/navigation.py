@@ -666,7 +666,7 @@ SECTIONS = [
             # 0.69.0 (owner 2026-12-03): asking for a home change and the
             # violation notices have their own entries (they were hidden
             # inside My requests); each counts its own waiting items.
-            ("Home change requests", "arc_list?mine=1", "pencil", "arc.submit"),
+            ("Home change requests (ARC)", "arc_list?mine=1", "pencil", "arc.submit"),
             ("Violation notices", "violations?mine=1", "flag", "lot.view_own"),
             ("My history", "my_history", "clock", "history.view_own"),
             # My reimbursements (D77) left the menu in 0.43.0: claims are board

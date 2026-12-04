@@ -107,6 +107,9 @@ MY_HOME = [
     # D-MENUS (owner 2026-12-02): Home change requests (ARC) and My violations are part
     # of My requests (filter chips); records requests are a section of it.
     "My requests",
+    # 0.69.0 (owner 2026-12-03): both have their own entries again.
+    "Home change requests (ARC)",
+    "Violation notices",
 ]
 COMMUNITY = [
     "Announcements",
@@ -124,7 +127,17 @@ def _owner_menu(home: list[str]) -> dict[str, list[str]]:
     """The owner's grouped menu (WP-010, owner 2026-11-30) from the entries
     the login has: My home (with My account), Votes and meetings, Documents,
     Community (collapsed; "More" before D-MENUS)."""
-    mine = [i for i in ("My home", "My account", "My requests") if i in home]
+    mine = [
+        i
+        for i in (
+            "My home",
+            "My account",
+            "My requests",
+            "Home change requests (ARC)",
+            "Violation notices",
+        )
+        if i in home
+    ]
     return {
         "My home": mine,
         "Votes and meetings": ["Votes and surveys", "Calendar", "Announcements"],
@@ -162,6 +175,10 @@ ASSOCIATION = [
     "Violations",
     "Tasks and deadlines",
     "Homes and owners",
+    # 0.69.0 (owner 2026-12-03): in the menu, no longer only on the overview.
+    "Invitations",
+    "People",
+    "Records requests",
 ]
 # Every role's sidebar with the default features (reservations, online
 # payments and texts are off by default).
@@ -228,7 +245,6 @@ MENUS = {
             "Server tasks",
             "Keys and connections",
             "Incidents",
-            "Invitations",
             "Branding",
         ],
     },
@@ -295,7 +311,7 @@ def test_board_menu_has_every_section_and_no_retired_entries(client, board):
     # Records requests is the second tab of Requests for the board (WD-007);
     # the owner side is a section of My requests (D95), and My
     # reimbursements left the menu.
-    assert everything.count("Records requests") == 0
+    assert everything.count("Records requests") == 1
     for gone in ("My records requests", "My reimbursements", "Notices about my home"):
         assert gone not in everything, gone
     assert len(everything) == len(set(everything)), "duplicate menu labels"
@@ -370,9 +386,9 @@ def test_hub_with_several_pages_links_to_the_hub(client, board):
 
 def test_subpages_mark_their_entry_current(client, board):
     cases = [
-        ("access_review", "Association overview"),  # People is on the overview (D145)
+        ("access_review", "People"),  # 0.69.0: People is a menu entry
         ("tasks", "Tasks and deadlines"),
-        ("signoffs_mine", "My requests"),  # D-MENUS
+        ("signoffs_mine", "Home change requests (ARC)"),  # 0.69.0
     ]
     for name, label in cases:
         url = reverse(name) + ("?tab=deadlines" if name == "tasks" else "")

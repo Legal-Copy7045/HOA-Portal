@@ -86,7 +86,7 @@ TOPICS: list[Topic] = [
         "How violation notices work",
         "What a notice about your home means, the time to fix it, responding and hearings.",
         ("lot.view_own", "violation.view_all"),
-        ("My violations", "violations?mine=1"),
+        ("Violation notices", "violations?mine=1"),
         ("Violations", "violations"),
         feature="violations",
     ),

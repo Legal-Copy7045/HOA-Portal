@@ -59,8 +59,8 @@ def test_board_dashboard_lists_invoice_waiting_for_me(client):
     [
         (
             [Role.SYSADMIN],
-            ["System status", "Invitations", "Branding"],
-            ["Owner accounts", "People", "My home", "Settings"],
+            ["System status", "Branding"],
+            ["Owner accounts", "People", "My home", "Settings", "Invitations"],
         ),
         ([Role.AUDITOR], ["Owner accounts", "Reports"], ["Approvals", "People"]),
         ([Role.MANAGER], ["Invoices", "Tasks and deadlines"], ["Approvals", "People"]),
@@ -84,4 +84,4 @@ def test_current_page_is_marked(client):
         for i in navigation.entries(s)
         if i["current"]
     ]
-    assert current == ["Association overview"]  # People is on the overview (D145)
+    assert current == ["People"]  # 0.69.0: People has its own menu entry

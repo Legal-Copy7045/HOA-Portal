@@ -81,6 +81,9 @@ def test_the_board_sidebar_groups(client, board):
             "Violations",
             "Tasks and deadlines",
             "Homes and owners",
+            "Invitations",
+            "People",
+            "Records requests",
         ],
         "Publish and decide": [
             "Board agenda",
@@ -183,7 +186,6 @@ def test_overviews_list_every_page_with_counts_and_the_bubble_is_their_sum(
 def test_rare_pages_mark_their_overview_current(client, board):
     _board_mode(client, board)
     for name, hub in (
-        ("people", "Association overview"),
         ("paper_mail", "Association overview"),
         ("presidents_letters", "Publish and decide overview"),
         ("renewals", "Property and vendors overview"),

@@ -50,7 +50,7 @@ STATUS_LABELS = {
     "invited": "Invited",
     "opened": "Opened the invitation",
     "expired": "Invitation expired",
-    "no_authenticator": "Started signing up, no passkey or app yet",
+    "no_authenticator": "Signed in, no passkey or app yet",
     "signed_up": "Signed up",
     "backup_set": "Signed up, with a backup way in",
     "bounced": "Email does not arrive",

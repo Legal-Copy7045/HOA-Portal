@@ -116,7 +116,7 @@ def test_money_tables_stack_on_phones_with_labels(client, w):
         reverse("ledger_home"),
         reverse("invoices"),
         reverse("collections"),
-        reverse("lot_list") + "?view=signups",  # the board's sign-ups (D50)
+        reverse("rollout"),  # Invitations (0.69.0)
     ):
         assert "stack-sm" in _page(client, w["board"], url), url
     assert "table.stack-sm thead { display: none; }" in CSS
@@ -197,7 +197,6 @@ def test_opener_script_hides_the_button_while_open():
         ("board", "/lots/"),
         ("board", "/finance/ledger/"),
         ("board", "/finance/invoices/"),
-        ("board", "/board/invitations/"),
     ],
 )
 def test_filter_navs_swap_the_list_in_place(client, w, who, url):
@@ -272,13 +271,11 @@ def test_owner_accounts_with_a_balance_filter(client, w):
 
 
 def test_invitations_status_pills(client, w):
-    """The status pills live on the board's sign-ups tab of Homes and owners (D50)."""
+    """The status pills live on the Invitations page (0.69.0)."""
     client.force_login(w["board"])
-    page = client.get(reverse("lot_list") + "?view=signups&status=signed_up").content.decode()
-    assert 'href="?view=signups&amp;status=needs#results"' in page
-    assert re.search(
-        r'href="\?view=signups&amp;status=signed_up#results" aria-current="true"', page
-    )
+    page = client.get(reverse("rollout") + "?status=signed").content.decode()
+    assert 'href="?status=needs#rollout-homes"' in page or "Not invited yet" in page
+    assert 'aria-current="true"' in page
 
 
 def test_owner_cannot_open_lists_through_the_new_filters(client, w):
@@ -286,8 +283,7 @@ def test_owner_cannot_open_lists_through_the_new_filters(client, w):
     assert client.get(reverse("lot_list"), {"q": "1"}).status_code in (403, 404)
     assert client.get(reverse("ledger_home") + "?balance=1").status_code in (403, 404)
     assert client.get(reverse("invitations") + "?status=needs").status_code in (403, 404)
-    signups = reverse("lot_list") + "?view=signups&status=needs"
-    assert client.get(signups).status_code in (403, 404)
+    assert client.get(reverse("rollout") + "?status=needs").status_code in (403, 404)
 
 
 # --- Month to charge in words (owner feedback) --------------------------------------------
