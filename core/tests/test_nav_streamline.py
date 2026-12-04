@@ -120,7 +120,7 @@ COMMUNITY = [
     "Budget and money",
     "About the community",
 ]
-CONTACT_HOME = ["My home", "My account", "My requests"]
+CONTACT_HOME = ["My home", "My account", "My requests", "Violation notices"]
 
 
 def _owner_menu(home: list[str]) -> dict[str, list[str]]:
@@ -180,6 +180,8 @@ ASSOCIATION = [
     "People",
     "Records requests",
 ]
+# A manager reads Records requests but neither invites nor manages people.
+MANAGER_ASSOCIATION = [a for a in ASSOCIATION if a not in ("Invitations", "People")]
 # Every role's sidebar with the default features (reservations, online
 # payments and texts are off by default).
 # Help (D73) is in the first section for everyone who sees the community
@@ -213,7 +215,7 @@ MENUS = {
         # A manager with no home has no Homeowner Mode (WP-008): Announcements,
         # Calendar and Documents are drawn once, as their Board tools entries.
         "Community": [c for c in READ_ONLY if c not in ("Announcements", "Calendar", "Documents")],
-        "Association": ASSOCIATION,
+        "Association": MANAGER_ASSOCIATION,
         "Property and vendors": MAINTENANCE,
         "Finance": FINANCE,
         # Paper mail settings opens from Paper mail, so Settings has one page
