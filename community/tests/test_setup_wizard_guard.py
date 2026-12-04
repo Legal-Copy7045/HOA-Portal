@@ -242,3 +242,19 @@ def test_the_server_step_shows_the_environment(client, board, settings):
     settings.TEST_EMAIL_INBOX = ""
     page = _page(client, "server")
     assert "This is the test box" in page and "TEST_EMAIL_INBOX is not set" in page
+
+
+def test_the_inbox_speed_settings_are_on_the_inbox_step(client, board):
+    """0.74.0: filing rules, saved replies, age colors (the records response
+    time) and the daily Inbox email are named on the Association inbox step,
+    which links to the Community settings section that keeps them."""
+    page = _page(client, "inbox")
+    for words in (
+        "filing rules",
+        "saved replies",
+        "records response time",
+        "daily Inbox email",
+        "turns it off for their own login",
+        "Community settings (Association inbox)",
+    ):
+        assert words in page, words

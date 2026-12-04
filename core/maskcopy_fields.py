@@ -457,7 +457,10 @@ FIELDS: dict[str, dict[str, str]] = {
     # expense categories; a typed description is masked.
     "comms.InboxTag": {"name": K, "name_key": K, "description": TEXT},
     "comms.InboxActionTag": {},
-    "comms.InboxAction": {"kind": K, "state": K, "subject_kind": K},
+    "comms.InboxAction": {"kind": K, "state": K, "subject_kind": K, "note": TEXT},
+    # Inbox speed (0.74.0): the board's own words.
+    "comms.InboxFilingRule": {"name": TEXT, "match": K, "value": TEXT, "item_kind": K},
+    "comms.InboxSavedReply": {"title": K, "title_key": K, "body": TEXT},
     "comms.InboxPollState": {
         "last_failure": K,
         "test_token": CLEAR,

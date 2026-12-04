@@ -39,6 +39,35 @@ _ACTIONS = (
         "A topic address added or switched on or off",
         ("topic_id", "kind", "active", "arc_reviewers_see"),
     ),
+    # Inbox speed (0.74.0): ids, counts and dates only.
+    (
+        "inbox.claimed",
+        "Handling an Inbox email (and its conversation)",
+        ("email_id", "count", "from_user_ids"),
+    ),
+    (
+        "inbox.taken_over",
+        "Took over an Inbox email from someone else, with a note",
+        ("email_id", "count", "from_user_ids"),
+    ),
+    ("inbox.released", "Stopped handling an Inbox email", ("email_id", "count")),
+    ("inbox.snoozed", "Inbox email snoozed until a date", ("email_id", "until")),
+    ("inbox.snooze_ended", "Inbox email back from snooze", ("email_id",)),
+    ("inbox.follow_up_set", "Follow-up reminder set on an Inbox email", ("email_id", "until")),
+    (
+        "inbox.follow_up_done",
+        "Follow-up reminder on an Inbox email done",
+        ("email_id", "action_id"),
+    ),
+    ("inbox.rule_created", "Inbox filing rule created", ("rule_id",)),
+    ("inbox.rule_on", "Inbox filing rule switched on", ("rule_id",)),
+    ("inbox.rule_off", "Inbox filing rule switched off", ("rule_id",)),
+    ("inbox.saved_reply_created", "Saved reply created", ("reply_id",)),
+    ("inbox.saved_reply_changed", "Saved reply changed", ("reply_id",)),
+    ("inbox.saved_reply_archived", "Saved reply archived", ("reply_id",)),
+    ("inbox.saved_reply_unarchived", "Saved reply unarchived", ("reply_id",)),
+    ("inbox.digest_choice", "Daily Inbox email turned on or off for one's own login", ("daily",)),
+    ("inbox.digest_sent", "Daily Inbox emails sent to the board", ("sent", "failed")),
 )
 
 for _name, _text, _fields in _ACTIONS:

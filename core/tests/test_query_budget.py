@@ -74,6 +74,8 @@ pytestmark = pytest.mark.django_db
 # names waiting for the board (the committee.manage permission, then one query).
 # 0.67.0 (WP-BOARD-010): the sysadmin's dashboard reads once whether the server's
 # agent answers, so a failing check's fix points to Repair while it is silent.
+# 0.74.0: +1 on every board page measured over its budget: My items reads the
+# board member's own Inbox snoozes and follow-up reminders (one query).
 BUDGETS = {
     ("owner", "home"): 72,  # 0.56.0: 62, 0.57.0: 66 (D162)
     ("owner", "my_items"): 54,  # 0.55.0: 50, 0.56.0: 47

@@ -1301,3 +1301,23 @@
   check: "With a newer release available, Install now and Install tonight on the card open the release notes review; after the box is ticked, installing or scheduling returns to Server tasks and the card shows the update requested or scheduled; Cancel tonight's update on the card clears the schedule and stays on Server tasks (0.72.1)."
   steps: "POC VM one release behind; a sysadmin login; schedule tonight's update from the card, then cancel it."
   last: "not done yet"
+- key: inbox one-click item and filing rules
+  check: "On a waiting email from an owner with one open request, the Sort it card shows one Add to <request> button, and pressing it adds the email to that thread. A board filing rule for a domain checks its tag in advance under File it and says it only suggests: nothing is filed until a person presses a button. The rule switches off in Community settings and stays listed."
+  steps: "Local demo with fictional data; board login; Community settings, Association inbox, Add a filing rule; open an Inbox email from that domain and one from a demo owner; repeat at phone width."
+  last: "not done yet (0.74.0)"
+- key: inbox saved replies
+  check: "A saved reply with {name} and {home} appears under Use a saved reply in an owner request's message box for the board and the manager, never for the owner or an added person. Picking it fills that box only, with the owner's name and home; it can be edited, and nothing is sent until Send."
+  steps: "Board adds a saved reply in Community settings; open a demo owner request as the board, then the manager, then the owner; pick it, edit, Send; check Mailpit holds only the usual thread email."
+  last: "not done yet (0.74.0)"
+- key: inbox handling, take over and conversations
+  check: "I'll handle it shows the board member's name to another board member and the manager on the list and the email page, for that sender's waiting emails (one row with a count; another sender's Reply all keeps its own row). Take it over asks for a note and emails the earlier holder without it. The sidebar Inbox count's tooltip and screen-reader words say how many are yours, others' and nobody's."
+  steps: "Two board logins (or board plus manager), desktop and phone; send a demo email, a reply to it and a Reply all from a second address; claim from the list; take over from the other login; check Mailpit; use a screen reader on the count."
+  last: "not done yet (0.74.0)"
+- key: inbox snooze, follow-up and age colors
+  check: "Snoozing (board or manager) removes the email from its tab and the count; it shows under Snoozed and returns on its date in the snoozer's My items (Done removes it). An ARC reviewer can set a reminder but not snooze. A follow-up reminder shows only in its setter's My items on its date, and its note only to them. Waiting rows show their age in words with a color that reads in light and dark mode, oldest first."
+  steps: "Local demo; snooze to tomorrow and set a follow-up with a note; sign in as an ARC reviewer and another board member; move the clock (or wait a day); check My items and What was done for each; switch the OS between light and dark mode."
+  last: "not done yet (0.74.0)"
+- key: daily inbox email
+  check: "Each board member gets [Board] The Inbox today with counts, ages, who handles what and the oldest emails by number with full links (no subject, sender or text). Turn it off on the Inbox page stops it for that login only. On the test box it reaches testers only."
+  steps: "Local demo with mail waiting; run the daily Inbox email job by hand (or wait for 7:20); read it in Mailpit and open a link; turn it off for one board login and run again; repeat on the POC test box."
+  last: "not done yet (0.74.0)"

@@ -482,7 +482,29 @@ def file_under(
         raise FilingError("Choose the item.")
     obj = check_item(kind, subject_id, actor, request=request)
     results = []
+    from comms import inbox_speed
+
     for email in emails:
+        # D65 (coordinator 2026-12-04): an email from the actor's own household
+        # is refused on its own, audited, and the rest go on.
+        if inbox_speed.own_household(actor, email):
+            from comms import inbox_ui
+
+            conflicts.audit_refusal(
+                actor,
+                inbox_ui.people_of(email)[0],
+                area="Inbox",
+                action="file_under",
+                request=request,
+            )
+            results.append(
+                Outcome(
+                    email.pk,
+                    False,
+                    "From your own household: another board member or the manager files it.",
+                )
+            )
+            continue
         try:
             if spec.thread:
                 _to_thread(email, actor, kind, obj, confirmed=confirmed, request=request, tags=tags)

@@ -145,6 +145,8 @@ AREA_NAV = {
     "Collections": "collections",
     "Work orders": "work_orders",
     "Records requests": "records_requests",
+    # 0.74.0: not in the menu chip (the Inbox chip counts waiting email only).
+    "Inbox": "",
     "Tasks": "tasks",
     "Vendors": "vendors",
     "Renewals": "renewals",
@@ -184,6 +186,7 @@ AREA_ICONS = {
     "Renewals": "shield",
     "Records retention": "clock",
     "Records requests": "inbox",
+    "Inbox": "mail",
     "Recurring deadlines": "calendar",
     "Tasks": "list",
     "Setup": "sliders",
@@ -218,6 +221,7 @@ AREAS = [
     "Vendors",
     "Renewals",
     "Records requests",
+    "Inbox",
     "Records retention",
     "Recurring deadlines",
     "Tasks",
@@ -1598,6 +1602,11 @@ def items_for(user) -> list[Item]:
     from core import delayed
 
     out.extend(delayed.board_items(user))
+    # Inbox (0.74.0): the person's own snoozed emails that came back and their
+    # follow-up reminders that are due (never the waiting count itself).
+    from comms import inbox_speed
+
+    out.extend(inbox_speed.my_items(user))
     # Guarded server tasks waiting for a board member, and a recovery kit to
     # save (D136).
     from core import browser_ops, recovery_kit
@@ -2308,12 +2317,36 @@ def inbox_waiting(user, request=None) -> int:
         return 0
     if request is not None and hasattr(request, "session") and view_side(request) == HOME:
         return 0
-    from comms import inbox_ui
+    from comms import inbox_speed, inbox_ui
 
-    n = inbox_ui._waiting(user).count()
+    waiting = inbox_ui._waiting(user)
+    if inbox_speed.may_see_claims(user):
+        # 0.74.0: who has them, for the chip's words (the same one query).
+        claims = inbox_speed.claim_counts(waiting, user)
+        n = claims["mine"] + claims["others"] + claims["nobody"]
+        if request is not None:
+            request._inbox_claims = claims
+    else:
+        n = waiting.count()
     if request is not None:
         request._inbox_waiting = n
     return n
+
+
+def inbox_claims_words(request) -> str:
+    """The Inbox chip's extra words (0.74.0): ", 2 yours, 1 someone else's,
+    4 nobody's yet"; "" when the person does not see who handles email."""
+    claims = getattr(request, "_inbox_claims", None) if request is not None else None
+    if not claims:
+        return ""
+    parts = []
+    if claims["mine"]:
+        parts.append(f"{claims['mine']} yours")
+    if claims["others"]:
+        parts.append(f"{claims['others']} handled by others")
+    if claims["nobody"]:
+        parts.append(f"{claims['nobody']} nobody is handling")
+    return (": " + ", ".join(parts)) if parts else ""
 
 
 SOON_DAYS = 2
