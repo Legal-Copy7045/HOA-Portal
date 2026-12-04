@@ -67,8 +67,9 @@ pytestmark = pytest.mark.django_db
 # second board member (payments.differences.board_items, one query).
 # 0.71.0 (D-ARC-PAPER): board pages +1: My items asks once for paper ARC forms
 # emailed to the Inbox that wait for a reviewer's check (arc.paper.waiting_requests).
-# 0.71.0 integration (measured): board pages +2 in all (paper ARC forms waiting for a check, +1; phone-vote
-# disputes waiting for the other board members in My items, +1); the dashboard +1, opening_statements +3.
+# 0.71.0 integration (measured): board pages +2 in all (paper ARC forms waiting for a
+# check, +1; phone-vote disputes waiting for the other board members, +1); the dashboard
+# +1, opening_statements +3.
 # 0.67.0 (WP-BOARD-010): the sysadmin's dashboard reads once whether the server's
 # agent answers, so a failing check's fix points to Repair while it is silent.
 BUDGETS = {
