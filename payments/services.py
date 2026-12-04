@@ -49,7 +49,12 @@ def disclosure() -> str:
 
 
 def payment_options(amount_cents: int) -> list[dict]:
-    """Each way to pay with its fee and total, shown before the redirect."""
+    """Each way to pay with its fee and total, shown before the redirect;
+    with what it costs the association to process the amount charged
+    (``hoa_cost_cents``) and exactly one marked ``cheapest`` for the payer
+    (D-B076-COSTS). The amounts charged are unchanged."""
+    from payments import costs
+
     bp = surcharge_bp()
     citation = rule_with_citation(SURCHARGE_RULE)[1]
     out = []
@@ -67,8 +72,12 @@ def payment_options(amount_cents: int) -> list[dict]:
                 "total_cents": amount_cents + fee,
                 "total_text": format_cents(amount_cents + fee),
                 "citation": citation if method == CREDIT else "",
+                "hoa_cost_cents": costs.cost(amount_cents + fee, method),
             }
         )
+    best = costs.cheapest(out) if out else ""
+    for o in out:
+        o["cheapest"] = o["method"] == best
     return out
 
 

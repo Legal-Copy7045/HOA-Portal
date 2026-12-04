@@ -711,6 +711,12 @@ GROUP_FEATURES: dict[str, tuple[str, ...]] = {
 KEY_FEATURES: dict[str, tuple[str, ...]] = {
     "payments.credit_card_surcharge_bp": ("online_payments",),
     "payments.autopay_review_cents": ("autopay",),
+    "payments.show_processing_costs": ("online_payments",),
+    **{
+        f"payments.cost_{m}_{part}": ("online_payments",)
+        for m in ("bank", "debit", "credit")
+        for part in ("bp", "fixed_cents", "cap_cents")
+    },
     "invitations.letter_days": ("paper_invitations",),
     # The year-end tax figures need the books; the 1099 rules do not.
     "tax.hoa_rate_bp": ("books",),

@@ -18,6 +18,7 @@ from django.urls import reverse
 
 from core.money import format_cents
 from payments import checkout as flow
+from payments import costs
 from payments import services as fees
 
 PAY, MONTHLY, ANNUAL = "pay", "monthly", "annual"
@@ -94,6 +95,8 @@ def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict
         "surcharge_bp": fees.surcharge_bp(),
         "surcharge_text": fees.percent_text(fees.surcharge_bp()),
         "review_cents": auto.review_cents(),
+        # D-B076-COSTS: the HOA's processing cost under each Pay button.
+        "show_costs": costs.shown(),
     }
     if option == PAY:
         out.update(_one_time(request, lot, due, **state))

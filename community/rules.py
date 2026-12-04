@@ -106,6 +106,54 @@ RECORDS_SCHEDULE: tuple[tuple[str, str, str, str], ...] = (
 )
 
 
+# Owner 2026-12-04 (D-B076-COSTS): processing costs per way of paying, the
+# processor's published prices as defaults (cards 2.9% + $0.30; bank 0.8%,
+# at most $5.00). Percent at most 10%, fee at most $10.00, cap blank or
+# positive (a blank cap is no cap, ``recorded_blank``).
+PROCESSING_COST_DEFAULTS: tuple[tuple[str, str, str, str, str | None], ...] = (
+    ("bank", "bank account", "80", "0", "500"),
+    ("debit", "debit card", "290", "30", None),
+    ("credit", "credit card", "290", "30", None),
+)
+
+
+def _processing_cost_specs() -> list[RuleSpec]:
+    specs = []
+    for method, words, bp, fixed, cap in PROCESSING_COST_DEFAULTS:
+        specs += [
+            RuleSpec(
+                f"payments.cost_{method}_bp",
+                f"HOA cost to process a {words} payment: percent (%)",
+                BASIS_POINTS,
+                bp,
+                "Online payments",
+                f"The processor's percent on each {words} payment, of the amount charged "
+                "(surcharge included). At most 10%. Used only to show the cost, never charged.",
+                maximum=1000,
+            ),
+            RuleSpec(
+                f"payments.cost_{method}_fixed_cents",
+                f"HOA cost to process a {words} payment: fixed fee",
+                CENTS,
+                fixed,
+                "Online payments",
+                f"Added to the percent on each {words} payment. At most $10.00.",
+                maximum=1000,
+            ),
+            RuleSpec(
+                f"payments.cost_{method}_cap_cents",
+                f"HOA cost to process a {words} payment: most per payment",
+                CENTS,
+                cap,
+                "Online payments",
+                f"The most one {words} payment costs, whatever the percent. Leave blank for no "
+                "limit.",
+                minimum=1,
+            ),
+        ]
+    return specs
+
+
 REGISTRY: dict[str, RuleSpec] = {
     spec.key: spec
     for spec in [
@@ -496,6 +544,19 @@ REGISTRY: dict[str, RuleSpec] = {
             "Bank and debit card payments never carry a fee.",
             maximum=300,
         ),
+        # Owner 2026-12-04 (D-B076-COSTS): what each way of paying costs the
+        # association, shown under the Pay buttons only when switched on.
+        RuleSpec(
+            "payments.show_processing_costs",
+            "Show HOA costs to payers",
+            BOOL,
+            "false",
+            "Online payments",
+            "On: under each Pay button on the one-time payment page, payers see what that way "
+            'of paying costs the association to process ("HOA costs: $0.32"). Off: hidden. The '
+            "cheapest option for the payer is marked either way. Nobody is charged these costs.",
+        ),
+        *_processing_cost_specs(),
         # D44: official notices go by email only to owners who agreed.
         RuleSpec(
             "notices.electronic_consent_required",
@@ -1956,6 +2017,24 @@ def _resolve(key: str) -> tuple[str | None, str, str]:
     return None, citation, "unset"
 
 
+def recorded_blank(key: str) -> bool:
+    """Whether the board recorded the rule as blank (cleared), as opposed to
+    never setting it: an optional limit whose default is a number (the bank
+    processing-cost cap, D-B076-COSTS) reads a recorded blank as "none"."""
+    from community.models import GoverningRule
+    from core import request_cache
+
+    REGISTRY[key]  # unknown keys fail loudly
+    if request_cache.active():
+        rows = request_cache.remember(
+            "rules", lambda: {r.key: r for r in GoverningRule.objects.all()}
+        )
+        row = rows.get(key)
+    else:
+        row = GoverningRule.objects.filter(key=key).first()
+    return row is not None and row.value == ""
+
+
 def rule(key: str):
     """The rule's value (parsed): the board's recorded value, else the default,
     else the Pennsylvania statutory fallback, else None."""
@@ -2189,6 +2268,14 @@ OPERATIONAL_KEYS: frozenset[str] = frozenset(
         "vote.show_turnout_to_owners",
         # Online payments: whether the check address is shown.
         "payments.accept_checks",
+        # Online payments: the HOA's processing costs and whether payers see
+        # them (D-B076-COSTS), the processor's prices, not a governing rule.
+        "payments.show_processing_costs",
+        *(
+            f"payments.cost_{m}_{part}"
+            for m in ("bank", "debit", "credit")
+            for part in ("bp", "fixed_cents", "cap_cents")
+        ),
         # Notices: paper statements and the welcome email.
         "statements.paper_frequency",
         "statements.paper_only_due_or_activity",
