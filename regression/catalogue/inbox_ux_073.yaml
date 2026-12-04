@@ -1,0 +1,16 @@
+# Item pages and the Inbox (0.73.0, owner 2026-12-04; docs/claude/inbox.md, ui-navigation.md).
+- feature: "Item pages with a thread (owner request, ARC request, notice, work order, committee topic): the conversation as the main column, status, actions and details in a side column on wide screens; one column on phones with the status first and the actions first only when they are the next step; the own-home notice stays visible"
+  since: "0.73.0"
+  match: ["^unit:core/tests/test_thread_chat_073.py::test_(every_thread_page|status_and_actions|wide_screen|phone_one_column|own_home_notice|committee_topic_page)", "^unit:arc/tests/test_decision_panel.py::test_reviewer_gets_one_panel_at_the_top", "^unit:core/tests/test_stages.py::test_owner_and_board_see_the_arc_tracker_on_the_page"]
+- feature: "Messages as chat bubbles: the viewer's own on the right, everyone else's on the left (staff replies by others signed as the association included), name and time above (left out for the same writer within minutes), internal notes distinct and never shown to owners, AA contrast in light and dark, long words wrap"
+  since: "0.73.0"
+  match: ["^unit:core/tests/test_thread_chat_073.py::test_(bubbles_left|bubble_text_passes_aa|both_schemes|alignment_is_not|owner_view_own_right|board_view_own_right|manager_view_own_right|consecutive_messages)"]
+- feature: "Inbox email page: Link to a person only when no person is known for the sender's address or several share it (then only them)"
+  since: "0.73.0"
+  match: ["^unit:comms/tests/test_inbox_filing_073.py::test_link_"]
+- feature: "Inbox email page: Add to an item as a picker of the person's and their homes' items (open only until Show closed), a search by home, person or title when nobody matches; never another owner's item out of scope (404) or the actor's own household"
+  since: "0.73.0"
+  match: ["^unit:comms/tests/test_inbox_filing_073.py::test_(picker_|closed_items|add_to_an_item_hidden|unmatched_sender|picking_an_item|forcing_an_item)"]
+- feature: "Inbox list: select several emails (or all on the page) and File under one item of any kind: on a thread as the sender when add_to_thread allows, else an internal note; Related emails on items without a thread (board side only); one bad email never stops the rest; junk refused; board and manager only; never the actor's own household; audit by ids"
+  since: "0.73.0"
+  match: ["^unit:comms/tests/test_inbox_filing_073.py::test_(bulk_filing|junk_deleted|select_all|inbox_list_has|auditor_sees)"]

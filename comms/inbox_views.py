@@ -17,7 +17,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from comms import inbox_ui
+from comms import inbox as inbox_svc
+from comms import inbox_filing, inbox_ui
 from comms.inbox_ui import InboxUIError
 from comms.models import InboxAction, InboxActionKind, InboxBlockedSender, InboxTopicAddress
 from core import fresh_mfa, policy
@@ -33,25 +34,26 @@ def _error(request, exc) -> None:
     messages.error(request, str(exc) or "That could not be done.")
 
 
-@login_required
-def inbox(request):
-    policy.require(request.user, "inbox.view")
+def _list_context(request, params, *, selected=(), find="", results=None) -> dict:
+    """The Inbox list's context, from GET (the page) or the bulk form's POST
+    (its hidden copy of tab, show, q and page)."""
     user = request.user
     tabs = inbox_ui.tabs(user)
     if not tabs:
         raise Http404
-    key = request.GET.get("tab") or tabs[0].key
+    key = params.get("tab") or tabs[0].key
     rows = inbox_ui.tab_rows(user, key)
     if rows is None:
         raise Http404
-    show = request.GET.get("show", "") if key == "filed" else ""
+    show = params.get("show", "") if key == "filed" else ""
     if show == "bulk":
         rows = inbox_ui.filed_bulk(rows)
     else:
         show = ""
-    q = request.GET.get("q", "")
+    q = params.get("q", "")
     rows = inbox_ui.search(rows, q).order_by("-received_at", "-id")
-    page = Paginator(rows, inbox_ui.PAGE_SIZE).get_page(request.GET.get("page"))
+    page = Paginator(rows, inbox_ui.PAGE_SIZE).get_page(params.get("page"))
+    selected = set(selected)
     items = [
         {
             "email": e,
@@ -59,26 +61,114 @@ def inbox(request):
             "first_line": inbox_ui.first_line(e),
             "files": len(inbox_ui.files_of(e, user)),
             "bulk": inbox_ui.filed_automatically(e),
+            "selected": e.pk in selected,
         }
         for e in page
     ]
-    return render(
-        request,
-        "comms/inbox.html",
-        {
-            "tabs": tabs,
-            "tab": key,
-            "current": next((t for t in tabs if t.key == key), None),
-            "items": items,
-            "page": page,
-            "q": q,
-            "show": show,
-            "bulk_label": inbox_ui.BULK_LABEL,
-            "pending": inbox_ui.pending_addresses(user),
-            "may_act": inbox_ui.may_act(user),
-            "sees_all": inbox_ui.sees_all(user),
-        },
-    )
+    return {
+        "tabs": tabs,
+        "tab": key,
+        "current": next((t for t in tabs if t.key == key), None),
+        "items": items,
+        "page": page,
+        "q": q,
+        "show": show,
+        "bulk_label": inbox_ui.BULK_LABEL,
+        "pending": inbox_ui.pending_addresses(user),
+        "may_act": inbox_ui.may_act(user),
+        "sees_all": inbox_ui.sees_all(user),
+        # "File under..." (0.73.0): board and manager.
+        "may_file_many": inbox_filing.may_file_many(user),
+        "find": find,
+        "find_results": results,
+        "selected_count": len(selected),
+    }
+
+
+@login_required
+def inbox(request):
+    policy.require(request.user, "inbox.view")
+    return render(request, "comms/inbox.html", _list_context(request, request.GET))
+
+
+@login_required
+@require_POST
+def inbox_bulk(request):
+    """ "File under..." from the Inbox list (0.73.0): ``step=find`` shows the
+    list again with the ticks kept and the items found; ``step=file`` files
+    every ticked email under the chosen item, one result per email."""
+    policy.require(request.user, "inbox.file_many")
+    user = request.user
+    ids = _int_list(request.POST.getlist("emails"))
+    if request.POST.get("all_on_page") == "1":
+        ids += _int_list(request.POST.getlist("page_ids"))
+    ids = list(dict.fromkeys(ids))[: inbox_filing.MAX_BULK]
+    if request.POST.get("step") == "find":
+        find = request.POST.get("find", "")
+        ctx = _list_context(
+            request,
+            request.POST,
+            selected=ids,
+            find=find,
+            results=inbox_filing.search(find, user),
+        )
+        return render(request, "comms/inbox.html", ctx)
+    back = reverse("inbox") + _list_query(request.POST)
+    if not ids:
+        messages.error(request, "Tick at least one email first.")
+        return redirect(back)
+    try:
+        kind, pk = inbox_filing.parse_choice(request.POST.get("item", ""))
+    except inbox_filing.FilingError as exc:
+        _error(request, exc)
+        return redirect(back)
+    # Each email through the actor's own scoping (out of scope: skipped as not found).
+    emails = {e.pk: e for e in inbox_ui.visible_emails(user).filter(pk__in=ids)}
+    try:
+        _obj, results = inbox_filing.file_under(
+            [emails[i] for i in ids if i in emails],
+            user,
+            kind=kind,
+            subject_id=pk,
+            confirmed=request.POST.get("confirmed") == "1",
+            request=request,
+        )
+    except PermissionDenied:
+        messages.error(request, "You cannot file email under that item.")
+        return redirect(back)
+    except REFUSALS as exc:
+        _error(request, exc)
+        return redirect(back)
+    missing = [i for i in ids if i not in emails]
+    done = sum(1 for r in results if r.ok)
+    if done:
+        messages.success(
+            request, f"Filed {done} email{'' if done == 1 else 's'} under the chosen item."
+        )
+    for r in results:
+        if not r.ok:
+            subject = emails[r.email_id].subject or "(no subject)"
+            messages.error(request, f"Not filed: “{subject[:80]}”: {r.message}")
+    for _ in missing:
+        messages.error(request, "Not filed: an email that is no longer in the Inbox.")
+    return redirect(back)
+
+
+def _int_list(values) -> list[int]:
+    out = []
+    for v in values:
+        try:
+            out.append(int(v))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def _list_query(params) -> str:
+    from urllib.parse import urlencode
+
+    keep = {k: params.get(k) for k in ("tab", "show", "q", "page") if params.get(k)}
+    return ("?" + urlencode(keep)) if keep else ""
 
 
 @login_required
@@ -92,6 +182,23 @@ def inbox_email(request, pk):
     may_act = inbox_ui.may_act(user)
     people = inbox_ui.people_of(email)
     files = inbox_ui.files_of(email, user)
+    # 0.73.0: the people the sender's address is known for. One: "From <name>"
+    # and no "Link to a person"; several: link to pick one; none: link to anyone.
+    known = inbox_svc.people_for_address(email.sender_address)
+    from_people = people or known
+    link_to = "" if len(known) == 1 else ("shared" if known else "anyone")
+    find = request.GET.get("find", "") if may_act else ""
+    picker = None
+    if may_act:
+        pick_people = list({p.pk: p for p in [*people, *known]}.values())
+        if pick_people:
+            choices = inbox_filing.items_for_people(pick_people, user)
+            picker = {"mode": "person", "choices": choices} if choices else None
+        else:
+            picker = {
+                "mode": "search",
+                "choices": inbox_filing.search(find, user, kinds=inbox_filing.THREAD_KINDS),
+            }
     return render(
         request,
         "comms/inbox_email.html",
@@ -108,11 +215,16 @@ def inbox_email(request, pk):
             "bulk_label": inbox_ui.BULK_LABEL,
             "may_propose": policy.can(user, "inbox.save_address_propose"),
             "add_kinds": inbox_ui.ADD_KINDS,
+            "from_people": from_people,
+            "link_to": link_to,
+            "known": known,
+            "picker": picker,
+            "find": find,
             "new_kinds": inbox_ui.new_kinds_for(user),
             "default_kind": inbox_ui.default_kind(email),
             "all_people": Person.objects.for_user(user).filter(merged_into__isnull=True)
-            if may_act
-            else [],
+            if may_act and link_to == "anyone"
+            else [p for p in known if may_act],
             "pending": [p for p in inbox_ui.pending_addresses(user) if p["email_id"] == email.pk],
             "paper_application": _paper_application(email),
         },
@@ -140,18 +252,27 @@ def inbox_add(request, pk):
     person = None
     if request.POST.get("person"):
         person = get_object_or_404(Person.objects.for_user(request.user), pk=request.POST["person"])
-    try:
-        subject_id = int(request.POST.get("subject_id") or 0)
-    except ValueError:
-        subject_id = 0
+    kind = request.POST.get("kind", "")
+    if request.POST.get("item"):
+        # The item picker (0.73.0): "kind:number", fetched through scoping below.
+        try:
+            kind, subject_id = inbox_filing.parse_choice(request.POST["item"])
+        except inbox_filing.FilingError as exc:
+            _error(request, exc)
+            return redirect(_back(email))
+    else:
+        try:
+            subject_id = int(request.POST.get("subject_id") or 0)
+        except ValueError:
+            subject_id = 0
     if subject_id <= 0:
-        messages.error(request, "Enter the item's number.")
+        messages.error(request, "Choose the item.")
         return redirect(_back(email))
     try:
         inbox_ui.add_to_item(
             email,
             request.user,
-            kind=request.POST.get("kind", ""),
+            kind=kind,
             subject_id=subject_id,
             person=person,
             confirmed=request.POST.get("confirmed") == "1",
@@ -241,6 +362,12 @@ def inbox_link(request, pk):
         if request.POST.get("link", "1") == "1" and person not in inbox_ui.people_of(email):
             inbox_ui.link_person(email, person, request.user, request=request)
             messages.success(request, f"Linked to {person.display_name}.")
+        elif not save:
+            messages.info(
+                request,
+                f"{person.display_name} is already matched to this email: pick them under "
+                "Written by when you add it to an item.",
+            )
         if save:
             inbox_ui.save_address(email, person, request.user, request=request)
             messages.success(

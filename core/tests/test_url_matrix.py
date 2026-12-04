@@ -941,6 +941,10 @@ PROTECTED = {
     "inbox_unblock": ("POST", None),
     "inbox_purge": ("POST", None),
     "inbox_purge_decide": ("POST", None),
+    # 0.73.0: "File under..." from the Inbox list: board and manager
+    # (inbox.file_many); owners, the auditor and ARC reviewers get 403
+    # (comms/tests/test_inbox_filing_073.py).
+    "inbox_bulk": ("POST", None),
     "person_communication": ("GET", "person"),
 }
 # Pages refused before their record is looked up: any id will do (D72).

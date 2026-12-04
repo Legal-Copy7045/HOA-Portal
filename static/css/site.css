@@ -500,12 +500,68 @@ details.coverage ul { columns: 2; column-gap: 2rem; }
 .branding-preview { width: 100%; max-height: 260px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); margin-bottom: .5rem; }
 .branding-preview.phone { width: auto; max-width: 160px; max-height: 284px; aspect-ratio: 9 / 16; }
 
-/* Message threads (M3) */
-.thread { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .75rem; }
-.thread-msg { border: 1px solid var(--line-2); border-radius: 10px; padding: .6rem .8rem; }
-.thread-msg.is-mine { background: var(--info-bg); }
-.thread-msg.is-internal { border-style: dashed; background: var(--warning-bg); }
-.thread-msg .prose p:last-child { margin-bottom: 0; }
+/* Message threads (M3; chat bubbles 0.73.0, owner 2026-12-04): the viewer's own
+   messages on the right in a tinted bubble, everyone else's on the left in a
+   neutral one; internal notes dashed and amber. Each bubble sets its own text,
+   muted-text and border colors from the pairs below, so both pass WCAG AA in
+   light and dark (core/tests/test_thread_chat_073.py computes the ratios).
+   The alignment is never the only cue: the name line says "You" or the writer. */
+:root {
+  --bubble-mine-bg: #e3efe8; --bubble-mine-ink: #1b2420; --bubble-mine-muted: #3c4842; --bubble-mine-line: #b9d3c4;
+  --bubble-other-bg: #f1f0eb; --bubble-other-ink: #1b2420; --bubble-other-muted: #4f5b55; --bubble-other-line: #e2e1da;
+  --bubble-internal-bg: #fdf2d8; --bubble-internal-ink: #2b2100; --bubble-internal-muted: #5c4300; --bubble-internal-line: #8a5a00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bubble-mine-bg: #1d4434; --bubble-mine-ink: #eef5f1; --bubble-mine-muted: #c3d8cc; --bubble-mine-line: #3d7a5f;
+    --bubble-other-bg: #2b302d; --bubble-other-ink: #eceeed; --bubble-other-muted: #c2c9c5; --bubble-other-line: #4a524d;
+    --bubble-internal-bg: #3d300c; --bubble-internal-ink: #fbecc6; --bubble-internal-muted: #e8d29a; --bubble-internal-line: #c99a2e;
+  }
+}
+.thread { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: .75rem; }
+.thread-msg { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.thread-msg.is-mine { align-items: flex-end; }
+.thread-msg.is-grouped { margin-top: -.45rem; }
+.thread-head { max-width: 75%; color: var(--ink-2); font-size: .87rem; margin: 0 .4rem .2rem; overflow-wrap: anywhere; }
+.thread-msg.is-mine .thread-head { text-align: right; }
+.thread-head .thread-who { font-weight: 650; color: var(--ink); }
+.bubble { max-width: 75%; min-width: 0; padding: .55rem .8rem; border-radius: 14px 14px 14px 4px; border: 1px solid var(--bubble-other-line); background: var(--bubble-other-bg); color: var(--bubble-other-ink); overflow-wrap: anywhere; word-break: break-word; }
+.bubble .muted, .bubble .small.muted { color: var(--bubble-other-muted); }
+.thread-msg.is-mine .bubble { border-radius: 14px 14px 4px 14px; border-color: var(--bubble-mine-line); background: var(--bubble-mine-bg); color: var(--bubble-mine-ink); }
+.thread-msg.is-mine .bubble .muted { color: var(--bubble-mine-muted); }
+.thread-msg.is-internal .bubble { border: 2px dashed var(--bubble-internal-line); background: var(--bubble-internal-bg); color: var(--bubble-internal-ink); }
+.thread-msg.is-internal .bubble .muted { color: var(--bubble-internal-muted); }
+.bubble .prose { color: inherit; }
+.bubble .prose p:last-child { margin-bottom: 0; }
+.bubble .thread-tag, .bubble .thread-email { margin: 0 0 .3rem; }
+.bubble .badge { white-space: normal; }
+@media (max-width: 640px) { .bubble, .thread-head { max-width: 85%; } }
+
+/* An item's page (0.73.0, owner 2026-12-04): on a wide screen the conversation
+   is the main column and the status, "What do you want to do?" and the details
+   sit in a side column; below 1100 px one column: the status, then the actions
+   only when they are the viewer's next step (or the own-home notice), then the
+   conversation, then the rest. */
+.content.wide { max-width: 1440px; }
+.item-layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(18rem, 32%, 26rem); gap: 1rem; align-items: start; }
+.item-main, .item-side { min-width: 0; display: flex; flex-direction: column; }
+.item-main > *, .item-side > * { min-width: 0; }
+.item-main > .card.prose { max-width: none; }
+@media (min-width: 1101px) {
+  /* The stage tracker as a vertical list in the side column. */
+  .item-side .stages-strip { flex-direction: column; align-items: stretch; gap: .15rem; }
+  .item-side .stages-strip .stage { flex-direction: row; align-items: center; text-align: left; gap: .6rem; padding: .2rem 0; }
+  .item-side .stages-strip .stage + .stage::before { top: -50%; left: 14px; right: auto; width: 2px; height: 100%; }
+  .item-side .stages-strip .stage-label { margin-top: 0; }
+}
+@media (max-width: 1100px) {
+  .item-layout { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+  .item-side { display: contents; }
+  .item-main { order: 0; }
+  .item-side > * { order: 1; }
+  .item-side > .stages { order: -3; }
+  .item-side > [data-testid="next-steps"]:has(.wf-choices), .item-side > [data-testid="next-steps"]:has(#own-home-note), .item-side > .decision-panel:has(form), .item-side > .item-next { order: -2; }
+}
 .pager { display: flex; align-items: center; gap: .75rem; justify-content: center; margin-top: 1rem; margin-bottom: 1.25rem; }
 
 /* Community settings: PA law guidance */
@@ -2199,3 +2255,21 @@ label.tap-choice input { flex: none; }
 .status { white-space: normal; text-align: left; }
 .status::before { flex: none; }
 .prose, .page-head h1, .list .grow, .meta > * { overflow-wrap: anywhere; min-width: 0; }
+/* The Inbox item picker and "File under..." (0.73.0, comms/_item_picker.html):
+   closed items stay hidden until "Show closed" is ticked; every choice is a
+   44 px tap target; the rows wrap on a phone. */
+.item-picker { border: 0; padding: 0; margin: 0 0 .75rem; min-width: 0; }
+.item-picker legend { font-weight: 600; padding: 0; margin-bottom: .35rem; }
+.item-picker .pick-list { margin: .35rem 0 0; max-height: 26rem; overflow-y: auto; }
+.item-picker .pick > label { display: flex; align-items: flex-start; gap: .55rem; min-height: 44px; padding: .35rem 0; cursor: pointer; overflow-wrap: anywhere; }
+.item-picker .pick input[type=radio] { margin-top: .3rem; flex: none; }
+.item-picker .pick-title, .item-picker .pick-meta { display: block; }
+.item-picker:not(:has(.show-closed:checked)) .pick.is-closed { display: none; }
+.item-picker:not(:has(.pick.is-closed)) .show-closed-toggle { display: none; }
+.item-picker .pick-none-open { display: none; }
+.item-picker:not(:has(.pick:not(.is-closed))):not(:has(.show-closed:checked)) .pick-none-open { display: block; }
+.show-closed-toggle { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
+.inbox-select { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: 0; flex: none; }
+.inbox-select input { width: 1.2rem; height: 1.2rem; }
+.inbox-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin: 0 0 .5rem; }
+.inbox-bulk-bar label { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }

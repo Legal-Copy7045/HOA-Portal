@@ -439,6 +439,7 @@ def thread_panel(context, kind, obj, reply_hint=""):
     user = context["user"]
     acc = threads.access(kind, obj, user)
     entries = [(m, threads.byline(m, user, acc)) for m in threads.messages_for(kind, obj, user)]
+    threads.group_bylines(entries)
     return {
         "reply_hint": reply_hint,
         "kind": kind,
@@ -806,3 +807,14 @@ def my_items_url(context, side: str = "") -> str:
     if side in ("home", "board") and nav.get("mode_info"):
         return f"{base}?side={side}"
     return base
+
+
+@register.inclusion_tag("partials/related_emails.html", takes_context=True)
+def related_emails(context, kind, obj):
+    """{% related_emails "event" obj %}: emails filed under an item without a
+    thread from the Inbox's "File under..." (0.73.0). Board side only: the
+    list is empty for anyone who cannot read the Inbox (owners never)."""
+    from comms.inbox_filing import related_emails as rows
+
+    user = context.get("user")
+    return {"rows": rows(kind, obj, user) if user is not None else []}

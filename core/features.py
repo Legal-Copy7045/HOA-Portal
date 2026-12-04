@@ -521,6 +521,7 @@ FEATURES: list[Feature] = [
             "inbox_unblock",
             "inbox_purge",
             "inbox_purge_decide",
+            "inbox_bulk",
             "person_communication",
         },
         default=False,

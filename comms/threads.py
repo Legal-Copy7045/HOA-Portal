@@ -399,6 +399,31 @@ def byline(message, viewer, acc: Access) -> dict:
     return out
 
 
+# Consecutive messages from the same writer within this many minutes share one
+# name-and-time line (chat bubbles, 0.73.0).
+GROUP_MINUTES = 5
+
+
+def group_bylines(entries: list) -> None:
+    """Mark each ``(message, byline)`` whose name-and-time line can be left
+    out: the same writer, shown under the same name, as the message just
+    before, within ``GROUP_MINUTES``, and neither one by email nor an internal
+    note (those always keep their markers). Sets ``byline["grouped"]``."""
+    prev = None
+    for message, by in entries:
+        by["grouped"] = bool(
+            prev is not None
+            and prev[0].author_id == message.author_id
+            and prev[1]["who"] == by["who"]
+            and not (message.internal or prev[0].internal)
+            and not (by["by_email"] or prev[1]["by_email"])
+            and by["tag"] == prev[1]["tag"]
+            and not by["after_closed"]
+            and (message.created_at - prev[0].created_at).total_seconds() <= GROUP_MINUTES * 60
+        )
+        prev = (message, by)
+
+
 def _owner_side_label(author, viewer) -> str:
     """An owner-side writer as another owner-side reader sees them: the
     existing rule (a role, never a staff member's or previous owner's

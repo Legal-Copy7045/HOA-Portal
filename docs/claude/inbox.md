@@ -39,6 +39,7 @@ Deletable (junk only; 0.71.0, owner 2026-12-04): an email held as "Other email" 
 | `inbox.view` | board, manager, auditor (read-only), ARC reviewer (ARC tab only, by scoping) |
 | `inbox.act` | board, manager, ARC reviewer (ARC tab only): add to an item, confirm and add, new item, link to a person, file |
 | `inbox.junk` | board, manager: block a sender (Other email, Filed), delete junk (see Deletable) |
+| `inbox.file_many` | board, manager: tick several emails in the Inbox list and "File under…" one item of any kind (0.73.0) |
 | `inbox.purge` | board, with a fresh second factor (core.fresh_mfa); at High a second board member approves (`inbox.purge_approve`); in initial setup mode one board member alone (D112) |
 | `inbox.purge_approve` | board, never the proposer |
 | `inbox.save_address_propose` | board, manager: save an emailed address for a person at once with a fresh check, never their own household; the person is emailed at their existing addresses, the board is told (D-INBOX-ADDRESS, 0.71.0) |
@@ -73,10 +74,17 @@ Part 2 (replies on threads) builds: reply addresses on thread emails (`reply_add
 
 Part 3 (Inbox and history) builds (stubs in comms/inbox.py until merged): the Inbox page and its tabs, `link_person`, `save_address` (0.71.0, D-INBOX-ADDRESS; `propose_save_address` / `decide_save_address` only for earlier proposals), `new_item_prefill` ("Make it a new item": nothing saved until Save), `communication_for(person, user)` (the person's Communication tab), the setup wizard step, the Community settings for topic addresses, block list, management company name and keeping period, the URL matrix rows and the feature's `url_names`.
 
+## Filing under items (0.73.0, `comms/inbox_filing.py`)
+
+- `KINDS`: owner request, ARC request, notice, work order (a thread) and committee topic, event, meeting, agenda item, board resolution, vendor, contract (no thread on the board side: committee topics' threads are read by committee members, so email is never posted there). Each kind names the permission the actor needs; `item_for(kind, pk, user)` fetches through that kind's scoping (404 outside), `may_act_on` adds staff access and never the actor's own matter (`core.conflicts`).
+- The email page's picker: `items_for_people(people, actor)` (the email's matched people and the people its address is known for; their requests, ARC requests, notices and the work orders raised from their requests), `search(q, actor)` (title, home, number, or a person's name through `Person.objects.for_user`). "Add to an item" posts `item=<kind>:<pk>` to `inbox_add` (the old `kind` + `subject_id` still work); every rule of `add_to_thread` stays.
+- `file_under(emails, actor, kind=, subject_id=, confirmed=)`: `inbox.file_many`; the item is refused as a whole for the actor's own matter (audited refusal) or out of scope (404). Then per email, each in its own try: a thread kind goes through `add_to_thread` with `staff_note` "(Received by email from <sender> and filed by <actor>.)" (written as the person only when exactly one matched person passes `may_write_as` and may post there); not-checked mail needs `confirmed`; a kind without a thread records `InboxAction(kind=file_under, subject_kind, subject_id, state=filed)` (state left as it is for mail already on a thread; refused twice for the same item and for junk-deleted mail) and the audit event `inbox.filed_under` (email id, kind, object id). At most 50 emails at once.
+- `related_emails(kind, obj, user)`: the item's "Related emails" card, for those with `inbox.view` only (owners never).
+
 ## Paper ARC forms (0.71.0, D-ARC-PAPER)
 
 `comms.inbox.paper_forms_address()` (the active ARC topic address, else the reply address; "" while off), `released_files(email)` (allowed type, clean scan, not quarantined), `file_on_arc_request(email, arc_request_id)` (`InboxAction` `arc_paper`, state filed) and `return_paper_form(email, actor, arc_request_id)` (`arc_paper_returned`, back to the Inbox). The reader calls `arc.services.paper_form_from_inbox(email)` for each new held email, inside its own try (an error leaves the email in the Inbox; only the error type is logged). The email page shows "Paper ARC application ARC-A…" for a matched blank application, and "Make it a new item" (ARC) is prefilled with its home and owner; nothing is saved until Save, and the person rule above applies.
 
 ## Audit events
 
-`inbox.imported` (counts per read), `inbox.add_to_thread`, `inbox.filed`, `inbox.blocked` / `inbox.unblocked` (keyed hash and whether a domain), `inbox.address_saved` (ids and the keyed address hash), `inbox.junk_deleted`, `inbox.purge_proposed` / `inbox.purged` (count and date range), `inbox.retention` (count), `inbox.connection_tested`. Metadata: ids, counts, hashes, kinds; never an address, subject or text.
+`inbox.imported` (counts per read), `inbox.add_to_thread` (`bulk` when from File under…), `inbox.filed`, `inbox.filed_under`, `inbox.blocked` / `inbox.unblocked` (keyed hash and whether a domain), `inbox.address_saved` (ids and the keyed address hash), `inbox.junk_deleted`, `inbox.purge_proposed` / `inbox.purged` (count and date range), `inbox.retention` (count), `inbox.connection_tested`. Metadata: ids, counts, hashes, kinds; never an address, subject or text.

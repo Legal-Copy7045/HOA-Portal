@@ -88,6 +88,7 @@ urlpatterns = [
     # The association inbox (0.70.0 part 3): board, manager, auditor (read),
     # ARC reviewers (the ARC tab). Feature "inbox".
     path("board/inbox/", inbox_views.inbox, name="inbox"),
+    path("board/inbox/file-under/", inbox_views.inbox_bulk, name="inbox_bulk"),
     path("board/inbox/<int:pk>/", inbox_views.inbox_email, name="inbox_email"),
     path("board/inbox/<int:pk>/add/", inbox_views.inbox_add, name="inbox_add"),
     path("board/inbox/<int:pk>/new/", inbox_views.inbox_new_item, name="inbox_new_item"),

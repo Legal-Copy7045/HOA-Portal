@@ -184,6 +184,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "inbox.view": "Read the association Inbox (ARC reviewers: the ARC tab only)",
             "inbox.act": "Sort Inbox email: add to an item, make a new item, link, file",
             "inbox.junk": "Block a sender and delete junk (Other email, bulk mail in Filed)",
+            "inbox.file_many": "Select several Inbox emails and file them under one item",
             "inbox.purge": "Purge stored original emails older than a chosen age",
             "inbox.purge_approve": "Approve another board member's purge of original emails",
             "inbox.save_address_propose": "Save an emailed address for a person (never own "

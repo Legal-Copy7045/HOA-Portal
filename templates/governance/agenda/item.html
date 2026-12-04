@@ -79,4 +79,5 @@
       {% if item.private_locked %}<p class="help">This item is about a named owner or home: it stays private.</p>{% endif %}
       <div class="form-actions"><button type="submit">Save</button></div></form></div></details>{% endif %}
   {% if decisions %}<section class="card"><h2>History</h2><ul class="list small">{% for d in decisions %}<li><span class="grow">{{ d.get_path_display }}, sent {{ d.created_at|date:"M j, Y" }}{% if d.closes_at %}, open until {{ d.closes_at|date:"M j, Y" }}{% endif %}</span><span>{% if d.result %}{{ d.result.get_outcome_display }}{% else %}Open{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+  {% related_emails "agenda_item" item %}
 {% endblock %}

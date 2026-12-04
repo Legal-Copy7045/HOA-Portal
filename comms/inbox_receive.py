@@ -340,6 +340,7 @@ def add_to_thread(
     person=None,
     confirmed: bool = False,
     request=None,
+    staff_note: str = "",
 ) -> ThreadMessage:
     """Put a waiting email on a thread (docs/claude/inbox.md). The actor needs
     ``inbox.act`` and the right to post on that thread as staff; the message
@@ -394,7 +395,7 @@ def add_to_thread(
             subject_kind=kind,
             subject_id=obj.pk,
             author=author,
-            body=_body(email.text, STAFF_ADDED if author is actor else ""),
+            body=_body(email.text, (staff_note or STAFF_ADDED) if author is actor else ""),
             internal=internal,
             inbound_email=email,
             added_by=_actor_or_none(actor),
@@ -421,6 +422,7 @@ def add_to_thread(
             "confirmed": confirmed,
             "automatic": False,
             "internal": internal,
+            "bulk": bool(staff_note),
         },
     )
     if not internal and author is not actor:

@@ -1663,6 +1663,9 @@ class InboxActionKind(models.TextChoices):
     # 0.71.0: a paper ARC form matched by its reference, waiting on the request.
     ARC_PAPER = "arc_paper", "Filed on an ARC request as a paper form"
     ARC_PAPER_RETURNED = "arc_paper_returned", "Paper form returned to the Inbox"
+    # 0.73.0: filed under an item without a thread (an event, a meeting, a
+    # vendor...): the item's "Related emails" list, board side only.
+    FILE_UNDER = "file_under", "Filed under an item"
 
 
 class InboxAction(ScopedAppendOnlyModel):

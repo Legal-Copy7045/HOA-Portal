@@ -48,4 +48,5 @@
         <form method="post" class="inline-form" data-confirm="Set the last day this contract covers? This can't be changed afterwards.">{% csrf_token %}<input type="date" name="ends_on" required aria-label="Last day"><button type="submit" class="secondary small">Set end date</button></form></section>{% endif %}
     </aside>
   </div>
+  {% related_emails "contract" obj %}
 {% endblock %}

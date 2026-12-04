@@ -834,3 +834,22 @@ portalButtonConfirm();
   }
   Array.prototype.forEach.call(document.querySelectorAll("[data-poll]"), function (el) { follow(el, 2000); });
 })();
+// "Select all on this page" (Inbox, 0.73.0): ticks every box of its group. The
+// server also files the whole page when it is ticked, so it works without this.
+(function () {
+  Array.prototype.forEach.call(document.querySelectorAll("[data-select-all]"), function (all) {
+    var group = all.getAttribute("data-select-all");
+    var boxes = document.querySelectorAll('[data-select-item="' + group + '"]');
+    function sync() {
+      var ticked = 0;
+      Array.prototype.forEach.call(boxes, function (b) { if (b.checked) { ticked += 1; } });
+      all.checked = boxes.length > 0 && ticked === boxes.length;
+      all.indeterminate = ticked > 0 && ticked < boxes.length;
+    }
+    all.addEventListener("change", function () {
+      Array.prototype.forEach.call(boxes, function (b) { b.checked = all.checked; });
+    });
+    Array.prototype.forEach.call(boxes, function (b) { b.addEventListener("change", sync); });
+    sync();
+  });
+})();

@@ -16,4 +16,5 @@
     <aside>{% include "operations/onboarding/_vendor_card.html" %}{% feature_on "renewal_vendor" as renewals_on %}{% if renewals_on and user|can:"renewals.view" %}<section class="card"><h3>Insurance certificate</h3><p class="small">{% if vendor.insurance_expires_on %}Expires {{ vendor.insurance_expires_on|date:"M j, Y" }}.{% else %}None on file.{% endif %} <a href="{% url 'renewal_vendor' vendor.pk %}">Certificates and renewal</a></p></section>{% endif %}{% if can_manage %}<section class="card"><h3>Details</h3><form method="post">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Save</button></div></form></section>{% endif %}</aside>
   </div>
   {% url "timeline_vendor" vendor.pk as history_url %}{% include "partials/timeline_link.html" with url=history_url what="vendor" %}
+  {% related_emails "vendor" vendor %}
 {% endblock %}
