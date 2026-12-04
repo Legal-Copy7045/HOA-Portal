@@ -306,6 +306,22 @@ def _audit(name, actor, request, meeting, **metadata) -> None:
     )
 
 
+def _refuse_own_first(meeting, actor, request, action, *, current=False) -> None:
+    """Refuse a step on the actor's own matter before the step's
+    transaction opens (core.conflicts.refuse audits, then raises; inside the
+    transaction the refusal's audit record would be rolled back). The item
+    is the open vote's, or with ``current`` the item the meeting is on; the
+    step checks again under its lock."""
+    if current:
+        live = live_of(meeting)
+        item = live.current_item if live is not None else None
+    else:
+        decision = open_decision(meeting)
+        item = decision.item if decision is not None else None
+    if item is not None:
+        agenda._refuse_own(actor, item, action, request)
+
+
 def _executive_meeting(meeting) -> bool:
     return meeting.kind == MeetingKind.EXECUTIVE
 
@@ -482,6 +498,7 @@ def amend_motion(meeting, text, *, actor, request=None) -> AgendaItem:
     text = (text or "").strip()[:5000]
     if not text:
         raise LiveMeetingError("Write the motion.")
+    _refuse_own_first(meeting, actor, request, "live_amend", current=True)
     with transaction.atomic():
         live = _running(meeting)
         _require_chair(live, actor, request)
@@ -501,6 +518,7 @@ def amend_motion(meeting, text, *, actor, request=None) -> AgendaItem:
 def open_vote(meeting, *, actor, request=None) -> BoardDecision:
     """The chair opens the vote on the current item, with its motion as it
     stands. Needs the quorum of the members who may vote on it."""
+    _refuse_own_first(meeting, actor, request, "live_open_vote", current=True)
     with transaction.atomic():
         live = _running(meeting)
         _require_chair(live, actor, request)
@@ -609,6 +627,7 @@ def record_phone_vote(meeting, person, choice, *, decision_id=None, actor, reque
     Never for a member who is not present by phone (not proxy voting)."""
     if choice not in CHOICES:
         raise LiveMeetingError("Choose For, Against or Abstain.")
+    _refuse_own_first(meeting, actor, request, "live_phone_vote")
     with transaction.atomic():
         live = _running(meeting)
         _require_chair(live, actor, request)
@@ -649,6 +668,7 @@ def close_vote(meeting, *, actor, request=None) -> BoardDecisionResult:
     becomes their ``BoardVote``; present members who did not vote are
     "present, did not vote", the others absent. Adopted by a majority of
     the votes cast (For, Against, Abstain) once a quorum is present."""
+    _refuse_own_first(meeting, actor, request, "live_close_vote")
     with transaction.atomic():
         live = _running(meeting)
         _require_chair(live, actor, request)
@@ -719,11 +739,14 @@ def close_vote(meeting, *, actor, request=None) -> BoardDecisionResult:
 def withdraw_vote(meeting, *, actor, request=None) -> None:
     """The chair withdraws an open vote (the quorum was lost, or the motion
     needs more work): no votes are counted; the item stays on the agenda."""
+    _refuse_own_first(meeting, actor, request, "live_withdraw_vote")
     with transaction.atomic():
         live = _running(meeting)
         _require_chair(live, actor, request)
         decision = _decision_open_for(meeting, None)
         item = agenda._items().select_for_update().get(pk=decision.item_id)
+        # Withdrawing stops the board's vote on the matter: never on one's own.
+        agenda._refuse_own(actor, item, "live_withdraw_vote", request)
         agenda._result(decision, DecisionOutcome.WITHDRAWN, "withdrawn", actor)
         agenda._set_state(item, AgendaState.SENT, "Vote withdrawn at the meeting; still on it")
         _touch(live)
