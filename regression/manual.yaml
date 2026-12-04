@@ -1336,4 +1336,7 @@
 - key: saved bank line and confirm step on desktop and phone
   check: "The Saved bank line with Remove, the Save this bank tick on the bank choice, the 'Pay $X from <bank>' choice and the confirm page read clearly and need no sideways scrolling at 390 px; Remove asks to confirm first (D-SAVED-BANK)."
   steps: "POC with fictional data; a test owner with a saved bank on a desktop window and a phone-size window."
+- key: HOA costs and Cheapest badge on the payment cards desktop and phone
+  check: "With Show HOA costs to payers on, an owner's One-time payment cards (Bank account, Debit card, Credit card) each show 'HOA costs: $X' in small text directly under the Pay button, lined up across the three cards on a desktop and under each button when the cards stack on a phone (390 px) with no sideways scrolling; exactly one card shows the Cheapest badge beside its name, readable in light and dark themes and not by colour alone; a screen reader on the Pay button of that card says it is the cheapest way to pay; with the setting off the costs are gone and the badge stays (B076)."
+  steps: "Demo site with fictional data; board login turns the setting on in Community settings (Online payments); owner login, My account, Make a one-time payment, Continue; desktop window and a phone-size window; then turn it off and reload."
   last: "not done yet"

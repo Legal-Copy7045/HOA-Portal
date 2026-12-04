@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-16038
+# highest issued: UNIT-16515
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -12873,3 +12873,18 @@ UNIT-16035: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_da
 UNIT-16036: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[saved_bank_remove]"
 UNIT-16037: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[pay_saved_bank]"
 UNIT-16038: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[saved_bank_remove]"
+UNIT-16501: "payments/tests/test_processing_costs.py::test_percent_plus_fixed_rounds_half_up_to_the_cent"
+UNIT-16502: "payments/tests/test_processing_costs.py::test_the_cap_limits_the_whole_cost"
+UNIT-16503: "payments/tests/test_processing_costs.py::test_zero_costs_nothing"
+UNIT-16504: "payments/tests/test_processing_costs.py::test_defaults_are_the_processors_prices"
+UNIT-16505: "payments/tests/test_processing_costs.py::test_a_cleared_cap_means_no_cap"
+UNIT-16506: "payments/tests/test_processing_costs.py::test_credit_cost_is_on_the_total_charged_and_charges_are_unchanged"
+UNIT-16507: "payments/tests/test_processing_costs.py::test_exactly_one_cheapest_and_bank_beats_debit_when_both_free"
+UNIT-16508: "payments/tests/test_processing_costs.py::test_a_tie_for_the_payer_goes_to_the_lower_hoa_cost"
+UNIT-16509: "payments/tests/test_processing_costs.py::test_a_full_tie_goes_to_the_first_option_and_the_lowest_total_wins_first"
+UNIT-16510: "payments/tests/test_processing_costs.py::test_input_is_validated"
+UNIT-16511: "payments/tests/test_processing_costs.py::test_only_the_board_changes_them_and_each_change_is_audited_by_name"
+UNIT-16512: "payments/tests/test_processing_costs.py::test_they_are_operational_settings_on_the_wizards_payments_step"
+UNIT-16513: "payments/tests/test_processing_costs.py::test_costs_show_under_each_pay_button_only_when_switched_on"
+UNIT-16514: "payments/tests/test_processing_costs.py::test_one_cheapest_badge_as_text_whether_costs_show_or_not"
+UNIT-16515: "payments/tests/test_processing_costs.py::test_the_page_stays_scoped_to_the_payers_own_home"

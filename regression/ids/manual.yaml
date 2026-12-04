@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-504
+# highest issued: MAN-531
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -341,3 +341,4 @@ MAN-501: "saved bank first payment then pay from it on portal-dev"
 MAN-502: "saved bank failed debit in Stripe test mode"
 MAN-503: "saved bank remove and sale detach in the Stripe dashboard"
 MAN-504: "saved bank line and confirm step on desktop and phone"
+MAN-531: "HOA costs and Cheapest badge on the payment cards desktop and phone"

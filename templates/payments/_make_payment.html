@@ -38,26 +38,32 @@
     {% elif not mp.quote.charge_ids %}<p class="small">Any open charges are paid first, oldest first; the rest is a credit on your account for future {% term "terms" %}.</p>{% endif %}
     <p class="small" data-testid="surcharge-disclosure">{{ mp.disclosure }}</p>
     <div class="grid grid-3 pay-methods">
-    {% for o in mp.quote.options %}
+    {% for o in mp.pay_options %}
       <form method="post" action="{% url 'pay_checkout' mp.lot.pk %}" class="stat pay-method">{% csrf_token %}
         {% for cid in mp.quote.charge_ids %}<input type="hidden" name="charge" value="{{ cid }}">{% endfor %}
         {% if not mp.quote.charge_ids %}<input type="hidden" name="amount" value="{{ mp.amount }}">{% endif %}
         <input type="hidden" name="method" value="{{ o.method }}">
-        <div class="label">{{ o.label }}</div>
+        <div class="label">{{ o.label }}{% if o.cheapest %} <span class="status tone-success" data-testid="cheapest">Cheapest</span>{% endif %}</div>
         <div class="small">{{ mp.quote.base_cents|cents }}{% if o.fee_cents %} + {{ o.fee_cents|cents }} surcharge{% else %}, no fee{% endif %}</div>
         <div class="value">{{ o.total_cents|cents }}</div>
         {% if o.method == "bank" and mp.saved_bank.can_save %}<div class="small"><input type="checkbox" name="save_bank" value="1" id="{{ mp.anchor }}-save-bank" data-testid="save-bank"> <label for="{{ mp.anchor }}-save-bank">Save this bank for future payments</label><br><span class="muted">Stripe asks you to agree to a standing debit authorization. Later payments are then taken from this bank here, without Stripe's page; you can remove it any time.</span></div>{% endif %}
-        <button type="submit">Pay {{ o.total_cents|cents }}</button>
+        <button type="submit"{% if o.cheapest %} aria-describedby="{{ mp.anchor }}-cheapest"{% endif %}>Pay {{ o.total_cents|cents }}</button>
+        {% if o.cheapest %}<span class="sr-only" id="{{ mp.anchor }}-cheapest">Cheapest way to pay</span>{% endif %}
+        {% if mp.show_costs %}<div class="small muted" data-testid="hoa-cost">HOA costs: {{ o.hoa_cost_cents|cents }}</div>{% endif %}
       </form>
     {% endfor %}
-    {% if mp.saved_bank.usable %}
+    {% if mp.saved_bank_option %}
       <form method="post" action="{% url 'pay_saved_bank' mp.lot.pk %}" class="stat pay-method" data-testid="pay-saved-bank">{% csrf_token %}
         {% for cid in mp.quote.charge_ids %}<input type="hidden" name="charge" value="{{ cid }}">{% endfor %}
         {% if not mp.quote.charge_ids %}<input type="hidden" name="amount" value="{{ mp.amount }}">{% endif %}
-        <div class="label">Saved bank</div>
+        {% with sb=mp.saved_bank_option %}
+        <div class="label">Saved bank{% if sb.cheapest %} <span class="status tone-success" data-testid="cheapest">Cheapest</span>{% endif %}</div>
         <div class="small">{{ mp.saved_bank.label }}, no fee</div>
-        <div class="value">{{ mp.quote.base_cents|cents }}</div>
-        <button type="submit">Pay {{ mp.quote.base_cents|cents }} from {{ mp.saved_bank.label }}</button>
+        <div class="value">{{ sb.total_cents|cents }}</div>
+        <button type="submit"{% if sb.cheapest %} aria-describedby="{{ mp.anchor }}-cheapest"{% endif %}>Pay {{ sb.total_cents|cents }} from {{ mp.saved_bank.label }}</button>
+        {% if sb.cheapest %}<span class="sr-only" id="{{ mp.anchor }}-cheapest">Cheapest way to pay</span>{% endif %}
+        {% if mp.show_costs %}<div class="small muted" data-testid="hoa-cost">HOA costs: {{ sb.hoa_cost_cents|cents }}</div>{% endif %}
+        {% endwith %}
       </form>
     {% endif %}
     </div>
