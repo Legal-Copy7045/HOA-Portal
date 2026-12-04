@@ -1412,7 +1412,7 @@ def test_a_text_only_service_prepares_the_letter_to_print(
     monkeypatch.setattr(print_mail, "configured", lambda which=None: (True, ""))
     monkeypatch.setattr(print_mail, "test_mode", lambda which=None: True)
     ready, why = print_mail.service_ready(enclosure=True)
-    assert not ready and "cannot print the enclosed statement" in why
+    assert not ready and "cannot print the statement" in why
     assert print_mail.service_ready(enclosure=False)[0]
     _consent(w["seller_person"], yes=False)
     _walk(
@@ -1424,7 +1424,7 @@ def test_a_text_only_service_prepares_the_letter_to_print(
     )
     assert _told()["paper"] == str(w["seller_person"].pk)
     done = _done(client, w)
-    assert "service wasn" in done and "cannot print the enclosed statement" in done
+    assert "service wasn" in done and "cannot print the statement" in done
     with system_access("test"):
         mailing = Mailing.objects.get()
     with pytest.raises(print_mail.PrintMailError):

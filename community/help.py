@@ -334,24 +334,18 @@ def _paying(request=None) -> list[Section]:
             if bp
             else "or by credit card"
         )
+        # Online first (owner 2026-12-04): the quickest way, then autopay;
+        # a check last and only while checks are accepted.
         ways.paras.append(
-            "Pay online from My account with Pay online: by bank account or debit card with no "
-            f"fee, {card}. Payment happens on Stripe's secure page; the portal never sees your "
-            "card or bank numbers."
-        )
-    from payments.services import checks_accepted
-
-    if checks_accepted(request):
-        # "also" only beside online payment (0.67.0, WP-HOME-001).
-        ways.paras.append(
-            ("You can also pay by check" if online_payments_enabled(request) else "Pay by check")
-            + ": How to pay on My account and your statement say who to make it out to and "
-            "where to send it."
+            "The quickest way to pay is online: open My account and use Make a payment. Pay "
+            f"from your bank account or with a debit card with no fee, {card}. Payment happens "
+            "on Stripe's secure page; the portal never sees your card or bank numbers."
         )
     from payments.autopay import autopay_enabled, review_cents
+    from payments.services import checks_accepted
 
     if autopay_enabled(request):
-        ways.items.append(
+        ways.paras.append(
             term_text(
                 "Automatic payments: on My account, choose Pay {terms} automatically to have "
                 "each month's {term} paid on its due day, or the next twelve months once a "
@@ -362,6 +356,13 @@ def _paying(request=None) -> list[Section]:
         ways.items.append(
             f"An automatic payment above {_money(review_cents())} waits until a board member "
             "who does not pay for your home approves it."
+        )
+    if checks_accepted(request):
+        # "Paying by check?" only beside online payment (0.67.0, WP-HOME-001).
+        ways.paras.append(
+            ("Paying by check? " if online_payments_enabled(request) else "Pay by check: ")
+            + "How to pay on My account and your statement say who to make it out to and "
+            "where to send it."
         )
     out.append(ways)
 
@@ -683,8 +684,9 @@ def _switching(request=None) -> list[Section]:
     if checks_accepted(request):
         checks = Section("Paying by check")
         checks.paras.append(
-            "You can still pay by check: My account and your statement say who to make it out "
-            "to and where to send it. Write your account number on the check."
+            "Checks are still accepted, though paying online is quicker: My account and your "
+            "statement say who to make it out to and where to send it. Write your account "
+            "number on the check."
         )
         out.append(checks)
 

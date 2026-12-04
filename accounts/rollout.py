@@ -695,7 +695,12 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
     from core import pdf
     from core.qr import matrix
     from ledger.services import check_payment_details
-    from payments.services import checks_accepted, online_payments_enabled
+    from payments.services import (
+        ONLINE_METHODS,
+        autopay_on,
+        checks_accepted,
+        online_payments_enabled,
+    )
 
     inv, code = letter["invitation"], letter["code"]
     out: list = [
@@ -747,8 +752,14 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
         out.append(
             (
                 "para",
-                "In the owner portal: **Pay now** on My account, or set up automatic "
-                "payments so each month is paid on time.",
+                # Online first (owner 2026-12-04).
+                "**Pay online, the quickest way:** in the owner portal, use **Pay now** on My "
+                f"account to pay {ONLINE_METHODS}."
+                + (
+                    " Or set up autopay there so your charges are paid automatically when due."
+                    if autopay_on()
+                    else ""
+                ),
             )
         )
     else:
@@ -761,9 +772,9 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
             out.append(
                 (
                     "para",
-                    f"By check: payable to **{pdf.plain(details['payable_to'])}**, mailed to "
-                    f"{pdf.plain(', '.join(details['remit_lines']))}. Write your account "
-                    f"number **{pdf.plain(details['account_number'])}** in the memo.",
+                    f"Paying by check? Make it payable to **{pdf.plain(details['payable_to'])}**, "
+                    f"mail it to {pdf.plain(', '.join(details['remit_lines']))} and write your "
+                    f"account number **{pdf.plain(details['account_number'])}** in the memo.",
                 )
             )
         elif not online_payments_enabled():

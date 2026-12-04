@@ -83,17 +83,33 @@ def _paragraphs(lot: Lot, year: int) -> list[tuple[str, str]]:
         profile.legal_name
     ]
     street = lot.street_address or lot.label
+    from payments.services import autopay_on, online_payments_enabled
+
     out: list[tuple[str, str]] = [
         *pdf.letterhead(profile.legal_name),
         ("title", f"Payment slips for {year}"),
         ("big", pdf.plain(f"{street} · account {account_number}")),
+    ]
+    if online_payments_enabled():
+        # Online first (owner 2026-12-04): these slips are only for checks.
+        out.append(
+            (
+                "note",
+                f"**The quickest way to pay is online:** sign in at {pdf.portal_address()} and "
+                "open My account"
+                + (", where you can also set up autopay." if autopay_on() else ".")
+                + " No slip needed.",
+            )
+        )
+    out.append(
         (
             "note",
-            "Send one slip with each check, by its due date. Write your account number on the "
-            "check. If the board changes the amount during the year, pay the new amount "
-            "(you will be told) and print a new set from My account.",
-        ),
-    ]
+            f"Paying by check? Make it payable to {pdf.plain(profile.legal_name)}, write your "
+            "account number on it and send one slip with each check by its due date. If the "
+            "board changes the amount during the year, pay the new amount (you will be told) "
+            "and print a new set from My account.",
+        )
+    )
     for n, s in enumerate(slips(lot, year)):
         if n and n % SLIPS_PER_PAGE == 0:
             out.append(("pagebreak", ""))
@@ -103,16 +119,15 @@ def _paragraphs(lot: Lot, year: int) -> list[tuple[str, str]]:
             (
                 "rowhead",
                 _SLIP.format(
-                    f"PAYMENT SLIP {s.month:%B %Y}", "Account number:", account_number[:16]
+                    f"Paying by check? {s.month:%B %Y}", "Account number:", account_number[:16]
                 ),
             ),
             (
                 "row",
                 _SLIP.format(
-                    pdf.plain(profile.legal_name)[:48], "Amount due:", format_cents(s.amount_cents)
+                    pdf.plain(names)[:48], f"Due {s.due_on:%b %-d}:", format_cents(s.amount_cents)
                 ),
             ),
-            ("row", _SLIP.format(pdf.plain(names)[:48], "Due by:", f"{s.due_on:%b %-d, %Y}")),
             ("row", _SLIP.format(pdf.plain(street)[:48], "Amount enclosed:", "$__________")),
             ("note", pdf.plain(detail)),
             ("row", pdf.plain(f"Mail to: {', '.join(remit)}")[:84]),

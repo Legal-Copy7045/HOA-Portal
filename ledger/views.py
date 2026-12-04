@@ -190,6 +190,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
     from core import preview as owner_preview
     from ledger import go_live
     from payments import hub
+    from payments.autopay import autopay_enabled
     from payments.autopay import for_payer as autopay_for_payer
     from payments.autopay import status_line as autopay_status_line
     from payments.bank_status import processing as bank_processing
@@ -297,6 +298,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             "remit_lines": [line for line in profile.remit_to.splitlines() if line.strip()],
             # Owner, 2026-12-01: check instructions only while checks are accepted.
             "checks_ok": checks_accepted(request),
+            "autopay_on": online and autopay_enabled(request),
         },
     )
 

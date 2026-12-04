@@ -24,14 +24,13 @@ from comms.models import (
     ProviderPieceEvent,
     ProviderSettlement,
 )
-from comms.tests.test_print_mail import CITE, _case_copy, _rule
+from comms.tests.test_print_mail import _case_copy, _rule
 from comms.tests.test_print_mail import w as postgrid_w  # noqa: F401 - the shared fixture
 from community import services as community
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.append_only import AppendOnlyError
 from core.my_items import items_for
-from ledger import services
 from ledger.models_collect import CollectionMailingCost
 from operations.models import Invoice
 

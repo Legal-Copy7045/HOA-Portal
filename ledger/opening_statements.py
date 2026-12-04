@@ -154,11 +154,13 @@ def email_body(lot, day: datetime.date) -> str:
     grace = go_live.owner_line(lot.pk)
     if grace:
         lines.append(grace)
-    lines += ["", "How to pay: sign in and open My account:", base + reverse("my_account")]
-    from payments.services import checks_accepted
+    from payments.services import email_pay_lines
 
-    if checks_accepted():
-        lines.append("Checks are accepted too: the attached statement says where to send them.")
+    pay = email_pay_lines(
+        pay_link=base + reverse("my_account"),
+        check_where="The attached statement says who to make it out to and where to send it.",
+    )
+    lines += ["", *(pay or ["See your account (sign in first):", base + reverse("my_account")])]
     lines += [
         "",
         "Your statement is attached (PDF).",

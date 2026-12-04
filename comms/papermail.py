@@ -901,7 +901,9 @@ def carries_enclosure(mailing: Mailing) -> bool:
     notice (the statement), or a mailing with an enclosure spec. A service
     that prints from text only cannot send it."""
     return (
-        mailing.kind == MailingKind.STATEMENT or encloses_statement(mailing) or has_enclosure(mailing)
+        mailing.kind == MailingKind.STATEMENT
+        or encloses_statement(mailing)
+        or has_enclosure(mailing)
     )
 
 

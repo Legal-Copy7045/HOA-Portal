@@ -25,9 +25,7 @@ pytestmark = pytest.mark.django_db
 
 
 def _sent(w, settings):  # noqa: F811
-    from comms import print_mail
-
-    from comms import papermail
+    from comms import papermail, print_mail
 
     _live(w, settings)
     # A one-page letter with nothing enclosed: $1.16 with the address page.

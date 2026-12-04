@@ -34,6 +34,7 @@ PLACEHOLDERS = {
     "term": "What the monthly charge is called (e.g. assessment)",
     "contact": "The contact line from Letters and certificates",
     "documents": "The governing documents in the library, by title",
+    "how_to_pay": "How to pay, online first (the owner portal, autopay)",
 }
 
 # The default wording (owner 2026-12-01): short, warm, a welcome to the
@@ -46,7 +47,8 @@ DEFAULT_BODY = (
     "we hope you'll soon feel part of the neighborhood.\n\n"
     "The association looks after the things we all share and keeps our community a lovely "
     "place to live. Every home contributes a monthly {term} of {dues}, due on day {due_day} "
-    "of each month. It pays for upkeep, insurance and our savings for future repairs.\n\n"
+    "of each month. It pays for upkeep, insurance and our savings for future repairs. "
+    "{how_to_pay}\n\n"
     "Our governing documents ({documents}) explain how the community runs, and they are "
     "always in the owner portal at {portal_address}. If you ever have a question, {contact} "
     "is happy to help.\n\n"
@@ -165,7 +167,23 @@ def values(person=None, lot=None) -> dict[str, str]:
         "term": charge_term().variants()["term"],
         "contact": (profile.letter_contact or profile.signin_help_contact or "the board").strip(),
         "documents": _documents(),
+        "how_to_pay": how_to_pay(),
     }
+
+
+def how_to_pay() -> str:
+    """One sentence, online first (owner 2026-12-04): the owner portal and
+    autopay; never a check (the printed invitation's second page says how
+    to pay by check while checks are accepted)."""
+    from payments.services import autopay_on, online_payments_enabled
+
+    if online_payments_enabled():
+        return "The quickest way to pay is online in the owner portal" + (
+            ", where you can also set up autopay so it is paid automatically."
+            if autopay_on()
+            else "."
+        )
+    return "My account in the owner portal shows how to pay."
 
 
 def pdf_portal_address() -> str:

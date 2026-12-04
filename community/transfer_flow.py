@@ -956,9 +956,11 @@ def notice_paragraphs(
     statement: bool = False,
     continuing: bool = False,
     as_of: datetime.date | None = None,
+    copy: bool = False,
 ) -> list[str]:
     """The previous owners' notice, in plain words (``has_login`` None: a
-    letter that may reach either). ``continuing``: only some owners leave and
+    letter that may reach either; ``copy``: the board's and the closing
+    agent's email copy of both notices). ``continuing``: only some owners leave and
     the household carries on (BUG-003): their name comes off the home, the
     account continues with the remaining owners, and nothing is said about a
     balance, a refund, autopay or a settlement statement. ``as_of``: the day
@@ -990,6 +992,8 @@ def notice_paragraphs(
                 # notices: an email copy has nothing "enclosed" (owner
                 # 2026-12-04, "Enclosures by letter").
                 else "attached to the email and enclosed with the letter."
+                if copy
+                else "enclosed."
             )
         )
     login = (
@@ -1058,11 +1062,12 @@ def notice_facts(lot, on, seller_account_id, leaving, *, continuing: bool) -> di
     return {"as_of": as_of, "balance": balance, "pdf": data, "continuing": False}
 
 
-def _paras(lot, on, facts: dict, *, has_login: bool | None) -> list[str]:
+def _paras(lot, on, facts: dict, *, has_login: bool | None, copy: bool = False) -> list[str]:
     return notice_paragraphs(
         lot,
         on,
         has_login=has_login,
+        copy=copy,
         balance_cents=facts["balance"],
         statement=facts["pdf"] is not None,
         continuing=facts["continuing"],
@@ -1137,7 +1142,7 @@ def _tell(
             row["hows"] = [outcome if h == "paper" else h for h in row["hows"]]
     for row in rows:
         row["how"] = row["hows"][0]
-    copy = _paras(lot, on, facts, has_login=None)
+    copy = _paras(lot, on, facts, has_login=None, copy=True)
     board = _board_copy(lot, copy, rows)
     agent_sent = False
     if agent["copy"]:

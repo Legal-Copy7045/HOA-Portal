@@ -536,7 +536,8 @@ def _service_context(request, mailing, closing) -> dict | None:
         # A text-only service cannot carry what goes with each letter (a
         # statement): said before anyone tries (owner 2026-12-04).
         "refused": ""
-        if sent is not None or print_mail.takes_enclosures(which)
+        if sent is not None
+        or print_mail.takes_enclosures(which)
         or not papermail.carries_enclosure(mailing)
         else print_mail.ENCLOSURE_REFUSED.format(name=print_mail.provider_name(which)),
     }

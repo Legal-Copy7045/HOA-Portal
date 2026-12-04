@@ -394,12 +394,21 @@ def reminder_email(lot: Lot, owed: int, today) -> tuple[str, str]:
     amount = format_cents(owed)
     day = f"{today:%B} {today.day}, {today.year}"
     subject = f"[{short_name()}] A friendly reminder: {amount} past due for {home}"[:200]
+    from payments.services import email_pay_lines
+
+    account = f"{settings.PORTAL_BASE_URL}{reverse('my_account')}"
+    # Online first (owner 2026-12-04): the pay link, autopay, then a check
+    # only while checks are accepted.
+    pay = email_pay_lines(
+        pay_link=account,
+        check_where="Your account page says who to make it out to and where to send it.",
+    )
     body = (
         f"Our records show {amount} past due on the account for {home} as of {day}.\n\n"
-        "What to do: please pay the past-due amount; your account page shows the balance and "
-        "how to pay. If you have already paid, thank you: there is nothing to do and you can "
-        "disregard this note.\n\n"
-        f"Your account (sign-in required):\n{settings.PORTAL_BASE_URL}{reverse('my_account')}"
+        "What to do: please pay the past-due amount. If you have already paid, thank you: "
+        "there is nothing to do and you can disregard this note.\n\n"
+        + ("\n".join(pay) + "\n\n" if pay else "")
+        + f"Your account (sign-in required):\n{account}"
         f"\n\n-- \n{settings.SITE_NAME}"
     )
     return subject, body
