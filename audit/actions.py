@@ -2075,6 +2075,7 @@ _SPECS = [
         "saved_anyway",
         "pin_change",
         "stripe_step",
+        "inbox_step",
         # Only for a service whose values are not secrets (the AI model id, 0.52.0).
         "old_value",
         "new_value",

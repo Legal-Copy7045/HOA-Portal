@@ -1,0 +1,13 @@
+# The association inbox's first connection (0.71.0, D171, docs/claude/security.md).
+- feature: "Association inbox first connection: one sysadmin with a fresh check and a passing test, live at once at High, Medium and Low, the board emailed, audited by name"
+  since: "0.71.0"
+  match: ["^unit:core/tests/test_inbox_first_d171.py::test_the_first_connection"]
+- feature: "Association inbox later changes keep the email-key rule (D111); keys removed and entered again, a refused or pending change, the audit history or server settings mean it is not a first connection"
+  since: "0.71.0"
+  match: ["^unit:core/tests/test_inbox_first_d171.py::test_(a_later_change|keys_removed|a_refused_or_pending|inbox_settings_on_the_server|the_audit_history)"]
+- feature: "Association inbox first connection refused without a sysadmin, a fresh check or a passing test"
+  since: "0.71.0"
+  match: ["^unit:core/tests/test_inbox_first_d171.py::test_(without_a_fresh_check|a_failing_test|without_a_test|a_non_sysadmin|the_page_refuses)"]
+- feature: "Keys and connections and the setup wizard say the inbox's first-connection rule and the later-change rule at the security level"
+  since: "0.71.0"
+  match: ["^unit:core/tests/test_inbox_first_d171.py::test_(the_page_says|the_rule_words|the_setup_wizard_step)"]

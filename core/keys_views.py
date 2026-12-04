@@ -242,6 +242,11 @@ def _typed_values(service, form) -> dict:
             values[f.name] = credential_checks.pem_upload_b64(raw) if raw else ""
         else:
             values[f.name] = (raw or "").strip() if isinstance(raw, str) else raw
+    if values.get("INBOX_REPLY_ADDRESS"):
+        # Checked before the test sends to it (refused in plain words).
+        values["INBOX_REPLY_ADDRESS"] = credentials.clean_reply_address(
+            values["INBOX_REPLY_ADDRESS"]
+        )
     return {k: v for k, v in values.items() if v not in (None, "")}
 
 
@@ -398,7 +403,14 @@ def _keys_service(request, svc):
             and (
                 svc.key != credentials.STRIPE
                 or credentials.stripe_step() == credentials.STRIPE_CHANGE
+            )
+            and (
+                svc.key != credentials.INBOX or credentials.inbox_step() == credentials.INBOX_CHANGE
             ),
+            # D171: the first connection and the rule for later changes, said plainly.
+            "inbox_rule": credentials.inbox_rule_words(request.user)
+            if svc.key == credentials.INBOX
+            else "",
             **_method_context(),
             "seal": _seal_info() if svc.key == "esign_seal" else None,
             "default_model": _default_model() if svc.key == "ai_model" else "",

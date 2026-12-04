@@ -929,8 +929,18 @@ def _context(request, step, run, states, **extra):
         "run": run,
         "state": states.get(step.key, ""),
         "links": _links(request, step),
+        # D171: the association inbox's first connection and its later changes.
+        "key_rule": _key_rule(request, step),
         **extra,
     }
+
+
+def _key_rule(request, step) -> str:
+    if step.key != "inbox":
+        return ""
+    from core import credentials
+
+    return credentials.inbox_rule_words(request.user)
 
 
 def _go_next(step_key):
