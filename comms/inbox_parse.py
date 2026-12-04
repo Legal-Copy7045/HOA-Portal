@@ -13,9 +13,10 @@ parses it; nothing is executed or fetched:
 * attachments are listed with their bytes (at most ``MAX_ATTACHMENTS``,
   ``MAX_ATTACHMENT_BYTES`` in all); the caller checks types and scans them;
 * the receiving server's verdict is read from the topmost
-  Authentication-Results header only, and only when its authserv-id is the
-  mail server's (``auth_result``); a sender's own forged header lower down
-  never counts;
+  Authentication-Results header only (wherever it sits among Received lines),
+  and only when its authserv-id is the mail provider's, or for Microsoft 365
+  its own form with Exchange Online's stamps (``auth_result``); a sender's
+  own forged header lower down never counts;
 * automatic replies, out-of-office messages and bounces are recognized
   (``noise``); S/MIME and PGP encrypted mail is kept unopened.
 """
@@ -298,30 +299,117 @@ def _aligned(domain: str, sender_domain: str) -> bool:
     return bool(domain) and (sender_domain == domain or sender_domain.endswith("." + domain))
 
 
+# The Microsoft 365 form: Exchange Online writes its Authentication-Results
+# with no authserv-id, so it is trusted by Exchange's own stamps instead
+# (``auth_result``). A configured INBOX_AUTHSERV_ID never takes this value
+# unless typed exactly.
+MICROSOFT_365 = "microsoft-365:no-authserv-id"
+_GOOGLE_IMAP = "imap.gmail.com"
+_GOOGLE_AUTHSERV = "mx.google.com"
+_MS_HOSTS = ("outlook.office365.com", "outlook.office.com", "outlook.com")
+_MS_SOURCE_RE = re.compile(r"^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*\.outlook\.com$")
+_NO_AUTHSERV_RE = re.compile(r"^(spf|dkim|dmarc|arc|compauth)\s*=", re.I)
+
+# auth_detail values that are not a provider's words (and their plain words).
+NO_RESULT = "no result"
+NOT_PROVIDER = "result not from the mail server"
+REASON_NOT_FOUND = "Your mail provider's check was not found"
+REASON_NOT_PROVIDER = "The check was not from your mail provider"
+REASON_FAILED = "The sender's domain failed its check"
+
+
+def authserv_for(imap_host: str, configured: str = "") -> str:
+    """Whose Authentication-Results to trust: the configured id; else the
+    known provider default for the IMAP host (Gmail and Google Workspace:
+    mx.google.com; Microsoft 365: its own form without an authserv-id); else
+    the IMAP host (its domain is matched, ``trusted_authserv``)."""
+    configured = (configured or "").strip().lower().rstrip(".")
+    if configured:
+        return configured
+    host = (imap_host or "").strip().lower().rstrip(".")
+    if host == _GOOGLE_IMAP:
+        return _GOOGLE_AUTHSERV
+    if host in _MS_HOSTS or host.endswith(".outlook.com"):
+        return MICROSOFT_365
+    return host
+
+
+def auth_reason(detail: str) -> str:
+    """Why an email was not checked, in plain words, from its auth_detail."""
+    detail = (detail or "").strip().lower()
+    if not detail or detail == NO_RESULT:
+        return REASON_NOT_FOUND
+    if detail == NOT_PROVIDER:
+        return REASON_NOT_PROVIDER
+    return REASON_FAILED
+
+
+def _looks_public_suffix(name: str) -> bool:
+    """A two-label name shaped like a country's second-level public suffix
+    (co.uk, com.au, org.nz, ne.jp, ...): a two-letter country code under a
+    label of at most three letters. Without the full Public Suffix List this
+    errs on the safe side: such a name is never trusted as a base, so a real
+    short domain there (e.g. abc.de) is trusted only by its exact name."""
+    labels = name.split(".")
+    return len(labels) == 2 and len(labels[1]) == 2 and len(labels[0]) <= 3
+
+
+def _trusted_base(trusted: str) -> str:
+    """The domain whose names are trusted along with ``trusted`` itself: its
+    parent (the name without its first label), never a single label and never
+    a name shaped like a public suffix (``_looks_public_suffix``); "" when
+    there is none (only the exact name is trusted)."""
+    labels = trusted.split(".")
+    if len(labels) < 3:
+        return ""
+    base = ".".join(labels[1:])
+    return "" if _looks_public_suffix(base) else base
+
+
 def trusted_authserv(authserv: str, trusted: str) -> bool:
-    """The header's authserv-id is the receiving server's: the configured id,
-    or a name under the mail server's own domain (its last two labels)."""
+    """The header's authserv-id is the receiving server's: exactly the trusted
+    name, or a name under its parent domain (``_trusted_base``: mx.google.com
+    trusts *.google.com, imap.hostinger.com trusts *.hostinger.com, but
+    mail.example.co.uk trusts only *.example.co.uk and example.co.uk only
+    itself)."""
     authserv = authserv.strip().lower().rstrip(".")
     trusted = trusted.strip().lower().rstrip(".")
-    if not authserv or not trusted:
+    if not authserv or not trusted or trusted == MICROSOFT_365:
         return False
     if authserv == trusted:
         return True
-    base = ".".join(trusted.split(".")[-2:])
-    return authserv == base or authserv.endswith("." + base)
+    base = _trusted_base(trusted)
+    return bool(base) and (authserv == base or authserv.endswith("." + base))
 
 
-def auth_result(msg, sender_domain: str, trusted: str) -> Auth:
-    """The receiving server's verdict. Only the topmost Authentication-Results
-    header above the first Received line counts (the receiving server adds its
-    own on top; anything below came with the message), and only when its
-    authserv-id is the mail server's. Checked when DMARC passed and names the
-    From domain (``header.from``, aligned with it; a pass without it is not
-    checked), or (no DMARC result) when DKIM passed for a signature aligned
-    with the From domain and SPF passed. Comments are removed first."""
-    # Only headers above the first Received line: the receiving server adds
-    # its Received line on arrival and its verdict above it, so a header that
-    # came with the message always sits below (RFC 8601 section 5).
+def _microsoft_stamped(msg) -> bool:
+    """Exchange Online's own stamps: its header firewall removes every
+    X-MS-Exchange-Organization-* header that arrives with internet mail and
+    then adds AuthAs ("Anonymous" for internet mail, after which it always
+    adds its Authentication-Results on top) and AuthSource (the Exchange
+    Online server, a name under outlook.com). Both must be present; only the
+    topmost of each counts."""
+    auth_as = str(msg.get("X-MS-Exchange-Organization-AuthAs") or "").strip().lower()
+    source = str(msg.get("X-MS-Exchange-Organization-AuthSource") or "").strip().lower()
+    return auth_as == "anonymous" and bool(_MS_SOURCE_RE.match(source.rstrip(".")))
+
+
+# Providers known to stamp every inbound message with their own
+# Authentication-Results (so their header is always the topmost one).
+_ALWAYS_STAMPS = (_GOOGLE_AUTHSERV, MICROSOFT_365)
+
+
+def _stamps_every_message(trusted: str, provider_stamps: bool) -> bool:
+    """Whether the topmost Authentication-Results may sit below Received
+    lines: only when the provider is known to stamp every inbound message
+    (Gmail, Microsoft 365) or its connection test came back carrying the
+    provider's own header (``provider_stamps``). Otherwise a provider that
+    adds no header of its own would leave a sender's forged one on top, so
+    only headers above the first Received line count (RFC 8601 section 5)."""
+    return provider_stamps or (trusted or "").strip().lower() in _ALWAYS_STAMPS
+
+
+def _above_first_received(msg) -> list:
     headers = []
     for name, value in msg.items():
         lowered = name.lower()
@@ -329,17 +417,48 @@ def auth_result(msg, sender_domain: str, trusted: str) -> Auth:
             break
         if lowered == "authentication-results":
             headers.append(value)
+    return headers
+
+
+def auth_result(msg, sender_domain: str, trusted: str, *, provider_stamps: bool = False) -> Auth:
+    """The receiving server's verdict. Only the topmost Authentication-Results
+    header counts. For a provider that stamps every message (Gmail, Microsoft
+    365, or one whose connection test came back with its own header:
+    ``_stamps_every_message``) it may sit anywhere among Received lines: the
+    receiving provider adds its verdict above every header that came with the
+    message (Gmail and Microsoft 365 then add Received lines of their own
+    internal hops above it). For any other provider only a header above the
+    first Received line counts, so a sender's forged header on a message the
+    provider did not stamp never does. It counts only when its authserv-id is the mail server's
+    (``trusted``); when the topmost is not, the email is not checked (a lower
+    one is never used). Microsoft 365 writes no authserv-id: with the
+    ``MICROSOFT_365`` rule the topmost header must be in that form and the
+    message must carry Exchange Online's own stamps (``_microsoft_stamped``).
+    Checked when DMARC passed and names the From domain (``header.from``,
+    aligned with it; a pass without it is not checked), or (no DMARC result)
+    when DKIM passed for a signature aligned with the From domain and SPF
+    passed. Comments are removed first."""
+    if _stamps_every_message(trusted, provider_stamps):
+        headers = [v for n, v in msg.items() if n.lower() == "authentication-results"]
+    else:
+        headers = _above_first_received(msg)
     if not headers or not sender_domain:
-        return Auth(False, "no result")
-    top = strip_comments(one_line(headers[0], 1000))
-    authserv = top.split(";", 1)[0].strip().split()[0] if top.split(";", 1)[0].strip() else ""
-    if not trusted_authserv(authserv, trusted):
-        return Auth(False, "result not from the mail server")
+        return Auth(False, NO_RESULT)
+    top = strip_comments(one_line(str(headers[0]), 1000))
+    first = top.split(";", 1)[0].strip()
+    if (trusted or "").strip().lower() == MICROSOFT_365:
+        if not (first and _NO_AUTHSERV_RE.match(first) and _microsoft_stamped(msg)):
+            return Auth(False, NOT_PROVIDER)
+    else:
+        authserv = first.split()[0] if first else ""
+        if _NO_AUTHSERV_RE.match(authserv) or not trusted_authserv(authserv, trusted):
+            return Auth(False, NOT_PROVIDER)
     results: dict[str, list[tuple[str, dict]]] = {}
     for method, verdict, rest in _RESULT_RE.findall(top):
         props = {k.lower(): v for k, v in _PROP_RE.findall(rest)}
         results.setdefault(method.lower(), []).append((verdict.lower(), props))
     words = " ".join(f"{m}={results[m][0][0]}" for m in ("spf", "dkim", "dmarc") if m in results)
+    words = words or "no spf, dkim or dmarc result"
     dmarc = results.get("dmarc", [])
     if any(v == "pass" for v, _ in dmarc):
         for verdict, props in dmarc:
@@ -435,9 +554,17 @@ def _is_encrypted(msg) -> bool:
     return False
 
 
-def parse(raw: bytes, *, trusted_authserv_id: str = "", headers_only: bool = False) -> Parsed:
+def parse(
+    raw: bytes,
+    *,
+    trusted_authserv_id: str = "",
+    headers_only: bool = False,
+    provider_stamps: bool = False,
+) -> Parsed:
     """``raw``: the RFC 822 bytes (or only the header when ``headers_only``:
-    a message too large to import). Never raises for a malformed message."""
+    a message too large to import). ``provider_stamps``: the connection test
+    showed the provider adds its own Authentication-Results (``auth_result``).
+    Never raises for a malformed message."""
     msg = email.message_from_bytes(raw, policy=email.policy.default)
     out = Parsed()
     try:
@@ -466,7 +593,15 @@ def parse(raw: bytes, *, trusted_authserv_id: str = "", headers_only: bool = Fal
         out.date = None
     out.test_token = one_line(msg.get("X-Portal-Inbox-Test"), 40)
     out.noise = noise_of(msg, out.sender_address, out.subject)
-    out.auth = auth_result(msg, out.sender_domain, trusted_authserv_id)
+    # The connection test's own email (its token is checked by the reader;
+    # one with a wrong token is dropped unread) is read wherever the provider
+    # put its header: it is the evidence ``provider_stamps`` comes from.
+    out.auth = auth_result(
+        msg,
+        out.sender_domain,
+        trusted_authserv_id,
+        provider_stamps=provider_stamps or bool(out.test_token),
+    )
     if headers_only:
         out.too_large = True
         out.text = TOO_LARGE

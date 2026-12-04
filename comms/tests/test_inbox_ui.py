@@ -95,6 +95,7 @@ def mail(
     subject="A question",
     auth=InboxAuth.CHECKED,
     people=(),
+    auth_detail="",
 ):
     n = next(_n)
     email = InboundEmail.objects.create(
@@ -110,6 +111,7 @@ def mail(
         text=text,
         received_at=timezone.now(),
         auth=auth,
+        auth_detail=auth_detail,
         state=InboxState.INBOX,
         hold=hold,
     )
@@ -144,6 +146,24 @@ def test_owners_get_404_or_403_on_every_inbox_page(client, world):
     assert not InboxAction.objects.unscoped("t").exists()
     # Not in the owner's menu.
     assert reverse("inbox") not in client.get(reverse("my_items")).content.decode()
+
+
+@pytest.mark.parametrize(
+    ("detail", "reason"),
+    [
+        ("no result", "Your mail provider&#x27;s check was not found"),
+        ("result not from the mail server", "The check was not from your mail provider"),
+        ("spf=fail dkim=none dmarc=fail", "The sender&#x27;s domain failed its check"),
+    ],
+)
+def test_the_email_page_says_why_it_was_not_checked(client, world, detail, reason):
+    held = mail(hold=InboxHold.NOT_CHECKED, auth="not_checked", auth_detail=detail)
+    client.force_login(world["board"])
+    page = client.get(reverse("inbox_email", args=[held.pk])).content.decode()
+    assert 'data-testid="not-checked-reason"' in page and reason in page
+    checked = mail(auth_detail="spf=pass dkim=pass dmarc=pass")
+    page = client.get(reverse("inbox_email", args=[checked.pk])).content.decode()
+    assert 'data-testid="not-checked-reason"' not in page
 
 
 def test_the_board_sees_every_tab_and_the_email(client, world):
