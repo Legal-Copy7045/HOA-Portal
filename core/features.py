@@ -475,7 +475,7 @@ FEATURES: list[Feature] = [
         "Paper mail can be sent through PostGrid, DocuPost or Click2Mail (the board chooses) "
         "instead of printed here: regular or certified mail, tracked, with the cost entered as "
         "the service's invoice (needs the service's key or login on Keys and connections).",
-        {"paper_mail_send", "paper_mail_service_checked"},
+        {"paper_mail_send", "paper_mail_send_status", "paper_mail_service_checked"},
         default=False,
     ),
     # Bounced email (D74): also needs the bounce mailbox's login on Keys and
@@ -535,7 +535,7 @@ FEATURES: list[Feature] = [
         "Invitations. The owner types the code at the sign-in page's invitation step, "
         "confirms an email address of their own with an emailed code, chooses a password "
         "and adds a passkey or app as with any invitation.",
-        {"rollout_letters", "rollout_letters_mailed", "invite_code"},
+        {"rollout_letters", "rollout_letters_mail", "rollout_letters_mailed", "invite_code"},
         default=False,
     ),
     # Phone sign-in codes (D164, owner 2026-12-01): an owner-only exception

@@ -14,6 +14,8 @@ the drawing operators.
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import textwrap
 import zlib
 from dataclasses import dataclass
@@ -489,10 +491,30 @@ def _envelope_window() -> dict:
     return address_window()
 
 
+_WINDOW_RECIPIENT: contextvars.ContextVar = contextvars.ContextVar("window_recipient", default=None)
+
+
+@contextlib.contextmanager
+def window_recipient(lines):
+    """Print ``lines`` (names and postal address) at the envelope window of
+    every letter made inside this block, instead of the address its generator
+    chose (0.71.0: a document sent by mail goes to each postal address of its
+    people, one letter each, and the window must show that letter's address)."""
+    token = _WINDOW_RECIPIENT.set(tuple(lines))
+    try:
+        yield
+    finally:
+        _WINDOW_RECIPIENT.reset(token)
+
+
 def address_block(lines) -> list:
     """[("address", AddressBlock)]: the recipient at the window position the
     board set on Paper mail (single window by default: 1 inch from the left,
-    2.13 inches from the top). Blank lines are dropped; at most six."""
+    2.13 inches from the top). Blank lines are dropped; at most six. Inside
+    ``window_recipient`` the lines given there are printed instead."""
+    override = _WINDOW_RECIPIENT.get()
+    if override is not None:
+        lines = override
     window = _envelope_window()
     clean = tuple(" ".join(str(x).split()) for x in lines if str(x or "").strip())[:6]
     left = _clamped(window["left"], ADDRESS_LEFT_MIN, ADDRESS_LEFT_MAX, "left")
@@ -1519,6 +1541,23 @@ class Rect:
             _real(getattr(self, name), name)
 
 
+@dataclass(frozen=True)
+class PlacedQr:
+    """A QR code (``QrBlock``: validated booleans only) with its quiet zone's
+    top-left corner at (``x``, ``top``), points from the page's bottom (0.71.0:
+    the reference on a paper ARC form). The block's caption is not drawn."""
+
+    x: float
+    top: float
+    block: QrBlock
+
+    def __post_init__(self):
+        _real(self.x, "x")
+        _real(self.top, "top")
+        if not isinstance(self.block, QrBlock):
+            raise TypeError("A placed QR code takes a QrBlock.")
+
+
 # Intelligent Mail barcode dimensions (USPS-B-3200): bar width 0.020 in,
 # 22 bars per inch, full bar 0.145 in, tracker 0.048 in.
 IMB_BAR_W = 0.020 * INCH
@@ -1588,6 +1627,8 @@ def _placed_ops(items, width: float, height: float, images: dict | None = None) 
             ops += _bars_ops(item)
         elif isinstance(item, PlacedPreferEmail):
             ops += _prefer_email_ops(item.box, item.x, item.top, item.width)
+        elif isinstance(item, PlacedQr):
+            ops += _qr_symbol_ops(item.block.modules, item.block.module_pt, item.x, item.top)
         elif isinstance(item, Stroke):
             ops += ["q", f"{_num(item.gray)} G", f"{_num(item.width)} w"]
             ops += [f"{_num(item.x1)} {_num(height - item.y1)} m"]
@@ -1599,7 +1640,7 @@ def _placed_ops(items, width: float, height: float, images: dict | None = None) 
             ops += [f"{_num(item.x)} {_num(height - item.y)} Td", f"({_escape(text)}) Tj", "ET"]
         else:
             raise TypeError(
-                "A placed page holds Text, Line, Rect, Bars, Placed, Stroke, "
+                "A placed page holds Text, Line, Rect, Bars, Placed, Stroke, PlacedQr, "
                 "PlacedLetterhead and PlacedPreferEmail items only."
             )
     return ops

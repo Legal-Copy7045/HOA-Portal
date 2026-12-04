@@ -16,6 +16,7 @@ from audit.models import AuditEvent
 from comms import papermail, print_mail
 from comms.models import ProviderPiece
 from comms.tests.test_print_mail import w  # noqa: F401  (fixture)
+from comms.tests.worker import run_sends
 from community.models import CommunityProfile
 from community.tests.factories import LotFactory, make_member
 from core.scoping import system_access
@@ -98,10 +99,9 @@ def test_the_page_lists_and_prints_the_letters_not_sent(w, client):  # noqa: F81
     client.force_login(w["board"])
     page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
     assert 'data-testid="print-mail-skipped-plan"' in page and "Send through PostGrid" in page
-    reply = client.post(
-        reverse("paper_mail_send", args=[mailing.pk]), {"category": w["postage"].pk}, follow=True
-    )
-    body = reply.content.decode()
+    client.post(reverse("paper_mail_send", args=[mailing.pk]), {"category": w["postage"].pk})
+    run_sends(mailing)
+    body = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
     assert "could not go through the service" in body
     assert 'data-testid="print-mail-skipped"' in body and lot.label in body
     pdf = client.get(reverse("paper_mail_letters", args=[mailing.pk]) + "?skipped=1")

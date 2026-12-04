@@ -1,7 +1,8 @@
-{% load portal %}
+{% load portal send_document %}
 <section class="card" id="signoffs"><div class="card-head"><h2>Neighbor acknowledgments</h2>
   {# WD-HOME-027: only the counts that are not zero. #}
   <div class="small" data-testid="signoff-counts">{% with c=signoff.counts %}{% if c.approved %}<span>{{ c.approved }} no objection</span>{% endif %}{% if c.objected %}{% if c.approved %} · {% endif %}<span>{{ c.objected }} object</span>{% endif %}{% if c.acknowledged %}{% if c.approved or c.objected %} · {% endif %}<span data-testid="paper-acknowledged">{{ c.acknowledged }} acknowledged on paper</span>{% endif %}{% if c.pending %}{% if c.approved or c.objected or c.acknowledged %} · {% endif %}<span>{{ c.pending }} waiting</span>{% endif %}{% if c.no_response %}{% if c.approved or c.objected or c.acknowledged or c.pending %} · {% endif %}<span>{{ c.no_response }} no response</span>{% endif %}{% if not c.approved and not c.objected and not c.acknowledged and not c.pending and not c.no_response %}No answers yet{% endif %}{% endwith %}</div></div>
+  {% include "arc/_paper_forms.html" %}
   {% if obj.state == "neighbors" and signoff.deadline %}<p class="small" data-testid="signoff-deadline">Neighbors are asked to respond by <strong>{{ signoff.deadline|date:"F j, Y" }}</strong>; those who have not answered are reminded before then.</p>{% endif %}
   {% if signoff.late %}<div class="alert warning" data-testid="late-answers">{% icon "alert" %}<span>{{ signoff.late }} neighbor{{ signoff.late|pluralize }} answered after the deadline: read {{ signoff.late|pluralize:"it,them" }} below before deciding.</span></div>{% endif %}
   <p class="small muted">{% if obj.state == "draft" %}Your neighbors are asked to review and acknowledge the project before the committee reviews it. They can comment, or object. {% elif obj.state == "neighbors" %}Waiting for acknowledgments. The request goes to the committee automatically when the last one is in. {% endif %}Neighbors' views inform the committee; they do not decide the request.</p>
@@ -19,6 +20,7 @@
       {% if obj.state == "neighbors" and signoff.counts.pending %}<form method="post" action="{% url 'arc_signoff_action' obj.pk 'send' %}" data-confirm="Email the neighbors who have not responded yet?">{% csrf_token %}<button type="submit" class="secondary">{% icon "mail" %} Send a reminder</button></form>{% endif %}
       <a class="btn secondary" href="{% url 'arc_signoff_form' obj.pk %}">{% icon "download" %} Print a paper form</a>
     </div>
+    {% send_document "arc_signoff_form" obj.pk %}
     <p class="small muted">A neighbor who doesn't use the portal can sign the paper form instead.</p>
     <details class="panel"><summary>More options</summary><div class="panel-body">
       <h3>Ask another homeowner</h3>

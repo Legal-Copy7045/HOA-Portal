@@ -1,0 +1,18 @@
+# The guided meeting (0.71.0 part C, owner 2026-12-04; D-LIVE): live check-in, each member votes on their own device, present by phone, screen-share window.
+# `match` runs over "<stage>:<check>".
+- feature: "Guided meeting: the chair starts the meeting, members check in (I'm here) with one fresh passkey or app check, live quorum, the chair moves item by item, amends the motion, opens and closes each vote; members vote For/Against/Abstain on their own device and change it until the close; names shown; the result is a BoardVote per member (how=own) and the agenda's adoption (resolution or EX- number); every board screen follows by polling; the meeting ends held; draft minutes carry attendance, motions and votes"
+  since: "0.71.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_guided_meeting_071.py::test_(a_meeting_from_start|the_board_page_follows|present_and_not_voting|withdrawing_a_vote|no_quorum_no_vote)", "^manual:guided meeting on several devices", "^manual:guided meeting check-in with a passkey on a phone"]
+- feature: "Guided meeting check-in trade-off (D-LIVE): the check-in needs a fresh second factor; it covers that member's votes in that meeting on that browser session only, until the meeting ends or 6 hours pass; signing out, another device or another meeting needs a new check-in; votes are audited as cast under the check-in; nothing else is covered"
+  since: "0.71.0"
+  match: ["^unit:governance/tests/test_guided_meeting_071.py::test_(check_in_needs|check_in_covers|check_in_lapses|check_in_does_not_cover|the_check_in_ends)", "^unit:core/tests/test_fresh_registry.py"]
+- feature: "Guided meeting authorization: only serving board members check in and vote; a recused member (own matter) sees You're recused and cannot vote, and cannot chair that item; only the chair runs the meeting and another member may take the chair; the manager reads and never votes; owners and the auditor get 404 on the board pages; votes, check-ins and answers are append-only; audit metadata is ids, choices and counts"
+  since: "0.71.0"
+  match: ["^unit:governance/tests/test_guided_meeting_071.py::test_(a_recused_member|only_the_chair|the_manager_reads|owners_and_the_auditor|check_ins_and_ballots|audit_metadata)", "^unit:core/tests/test_url_matrix.py"]
+- feature: "Present by phone: the chair marks a member present by phone and records the votes they say aloud (how=recorded, recorded by the chair), never for a member not present; the member confirms or disputes at their next sign-in (My items); a dispute keeps the result, becomes a board My item, blocks the minutes' approval until another board member settles it"
+  since: "0.71.0"
+  match: ["^unit:governance/tests/test_guided_meeting_071.py::test_(the_chair_records_a_phone_vote|a_dispute_keeps|never_a_phone_vote)", "^manual:guided meeting phone vote confirm and dispute"]
+- feature: "Owners watching and the screen-share window: owners see Now discussing: item N (their numbering) and each closed public vote's result, no buttons; the executive session is a board-only phase shown as one line; the screen-share window (board and manager only, read-only, no menus, 16:9, large type, light and dark) shows the agenda with the current item, the motion, the tally by name, quorum and result, private items as one line unless the meeting is an executive session"
+  since: "0.71.0"
+  match: ["^unit:governance/tests/test_guided_meeting_071.py::test_(executive_session_is_board_only|owners_see_now_discussing|the_screen_share_window)", "^manual:guided meeting screen-share window in Teams or Zoom"]

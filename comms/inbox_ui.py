@@ -9,8 +9,9 @@ contract names (``comms.inbox`` forwards its stubs here):
 * the four actions: add to an item (``comms.inbox.add_to_thread``, part 1),
   make a new item (prefilled; nothing saved until Save), link to a person
   (saving the address needs a second board member, ``core.delayed``), file;
-* "Other email" only: block the sender (address or domain) and delete junk
-  (part 1's services; refused for known owners, contacts and vendors);
+* "Other email" and Filed: block the sender (address or domain), delete junk
+  (never a record: ``comms.inbox_receive.deletable``) or both in one step
+  (0.71.0; part 1's services; refused for known owners, contacts and vendors);
 * the Community settings: topic addresses, the block list (unblock), the
   management company name, "Keep full original emails for" and "Purge
   originals older than X months" (a fresh second factor; at High a second
@@ -218,12 +219,39 @@ def is_other(email: InboundEmail) -> bool:
     return email.hold == InboxHold.OTHER
 
 
+BULK_LABEL = "Bulk or marketing (filed automatically)"
+
+
+def filed_automatically(email: InboundEmail) -> bool:
+    """Filed at import as bulk, marketing, an automatic reply or a bounce."""
+    from comms import inbox_receive
+
+    return inbox_receive.filed_automatically(email)
+
+
+def filed_bulk(rows):
+    """Narrow Filed rows to those filed automatically at import (0.71.0)."""
+    return rows.exclude(noise="").filter(state=InboxState.FILED)
+
+
 def is_deletable(email: InboundEmail) -> bool:
-    """Only junk in "Other email" that never became part of an item (part 1's
-    rule, ``comms.inbox_receive.deletable``)."""
+    """Only junk, never a record (part 1's rule,
+    ``comms.inbox_receive.deletable``): "Other email" or bulk mail filed
+    automatically, never part of an item or from a known person."""
     from comms import inbox_receive
 
     return inbox_receive.deletable(email)
+
+
+def may_block(email: InboundEmail) -> bool:
+    """Block sender is offered on "Other email" and on filed email (0.71.0);
+    the service still refuses known owners, contacts and vendors."""
+    from comms.inbox import current_state
+
+    state = current_state(email)
+    if state == InboxState.JUNK_DELETED:
+        return False
+    return is_other(email) or state == InboxState.FILED
 
 
 # --- Link to a person ------------------------------------------------------------------------
@@ -252,9 +280,133 @@ def link_person(email: InboundEmail, person, actor, *, request=None) -> InboxAct
     return action
 
 
+ADDRESS_NOTE_DAYS = 30
+
+
+def mask_address(address: str) -> str:
+    """``pat@else.example`` -> ``p***@e***.example``: enough for the person
+    to recognise it, not enough to read it off a screen or a mail log."""
+    local, _, domain = (address or "").partition("@")
+    host, dot, tld = domain.rpartition(".")
+    if not host:
+        host, dot, tld = domain, "", ""
+    return f"{local[:1]}***@{host[:1]}***{dot}{tld}"
+
+
+def save_address(email: InboundEmail, person, actor, *, request=None) -> InboxAction:
+    """Save the sender's address as one of ``person``'s addresses at once
+    (owner 2026-12-04, D-INBOX-ADDRESS): one board member or the manager with a fresh
+    passkey or authenticator check, never for their own household (D65). The
+    person is emailed at the addresses already known for them (never the new
+    one), the board is told, and emails from the address that land on a
+    thread in the next 30 days show who added it. Audit: ids and the
+    address's keyed hash only."""
+    from comms.inbox import address_hash, known_addresses, normalize_address
+    from comms.notify import send_now
+    from community import services as community
+    from community.models import ContactMethodKind
+    from core import conflicts, delayed, fresh_mfa
+    from core.people import display_name
+
+    policy.require(actor, "inbox.save_address_propose")
+    fresh_mfa.require(request)
+    address = normalize_address(email.sender_address)
+    if not address or "@" not in address:
+        raise InboxUIError("This email has no sender address to save.")
+    if person.merged_into_id:
+        raise InboxUIError("That record is merged into another; use the kept record.")
+    if policy.roles_for(actor).person_id == person.pk or conflicts.shares_a_home(actor, person):
+        conflicts.audit_refusal(actor, person, area="Inbox", action="save_address")
+        raise InboxUIError(
+            "This is your own household's address: another board member or the manager saves it."
+        )
+    before = known_addresses(person)
+    if address in before:
+        raise InboxUIError("That address is already one of theirs.")
+    with transaction.atomic():
+        try:
+            community.add_contact_method(
+                person,
+                kind=ContactMethodKind.EMAIL,
+                value=address,
+                label="From the Inbox",
+                actor=policy.SYSTEM,
+            )
+        except (ValueError, PermissionDenied) as exc:
+            raise InboxUIError(str(exc) or "The address could not be saved.") from exc
+        action = InboxAction.objects.create(
+            email=email, kind=InboxActionKind.SAVE_ADDRESS, actor=actor, person=person
+        )
+        hashed = address_hash(address)
+        record_event(
+            "inbox.address_saved",
+            actor=actor,
+            request=request,
+            metadata={
+                "email_id": email.pk,
+                "person_id": person.pk,
+                "address_hash": hashed,
+                "action_id": action.pk,
+            },
+        )
+        by = display_name(actor)
+        masked = mask_address(address)
+        send_now(
+            sorted(before),
+            subject="An email address was added to your account",
+            body=(
+                f"The address {masked} was added to your account by {by}, from an email "
+                "sent to the association. Emails from it now go on your requests as you.\n\n"
+                "If it isn't yours, tell the board."
+            ),
+        )
+        delayed.tell_board(
+            "An emailed address was saved for a person",
+            f"{by} saved the address {masked} for {person.display_name} from Inbox email "
+            f"#{email.pk}. They were emailed at the addresses already on file.",
+            link=_url_email_pk(email.pk),
+        )
+    return action
+
+
+def _url_email_pk(pk: int) -> str:
+    from django.urls import reverse
+
+    return reverse("inbox_email", args=[pk])
+
+
+def address_added_note(email: InboundEmail, at) -> str:
+    """ "Address added by <name> on <date>" when the email's address was
+    saved from the Inbox within the 30 days before ``at`` (board side)."""
+    from core.people import display_name
+
+    if not email.sender_hash or at is None:
+        return ""
+    since = at - datetime.timedelta(days=ADDRESS_NOTE_DAYS)
+    with system_access("inbox address note"):
+        saved = (
+            InboxAction.objects.filter(
+                kind__in=[InboxActionKind.SAVE_ADDRESS, InboxActionKind.SAVE_ADDRESS_APPROVE],
+                email__sender_hash=email.sender_hash,
+                at__gte=since,
+                at__lte=at,
+            )
+            .select_related("actor", "answers__actor")
+            .order_by("-at", "-id")
+            .first()
+        )
+        if saved is None:
+            return ""
+        who = saved.actor or (saved.answers.actor if saved.answers_id else None)
+    when = timezone.localtime(saved.at).strftime("%b %-d, %Y")
+    name = display_name(who) if who is not None else "a board member"
+    return f"Address added by {name} on {when}"
+
+
 def propose_save_address(email: InboundEmail, person, actor, *, request=None) -> InboxAction:
-    """Propose saving the sender's address as one of ``person``'s addresses.
-    A saved address lets future emails land on threads, so a second board
+    """The path before D-INBOX-ADDRESS (0.71.0), no longer offered on the pages: kept so
+    proposals already waiting can still be decided. Propose saving the
+    sender's address as one of ``person``'s addresses; a second board
     member agrees first (``core.delayed``; never the proposer; in initial
     setup mode one board member with a fresh second factor completes it)."""
     from comms.inbox import address_hash, known_addresses, normalize_address
@@ -449,11 +601,24 @@ def block_sender(email: InboundEmail, actor, *, domain: bool, request=None):
     from comms import inbox
 
     policy.require(actor, "inbox.junk")
-    if not is_other(email):
-        raise InboxUIError("Only senders of Other email can be blocked here.")
+    if not may_block(email):
+        raise InboxUIError("Only senders of Other email or filed email can be blocked here.")
     # Known owners, contacts and vendors (and a domain one of them uses) are
     # refused by part 1's service.
     return inbox.block_sender(block_from(email, domain=domain), actor, request=request)
+
+
+def block_and_delete(email: InboundEmail, actor, *, domain: bool, request=None):
+    """Block the sender and delete this email in one step (0.71.0): only
+    when the email is junk (``is_deletable``); all or nothing. Blocking
+    never deletes anything else: earlier mail from the sender stays."""
+    policy.require(actor, "inbox.junk")
+    if not is_deletable(email):
+        raise InboxUIError("This email is a record: it can be blocked but not deleted.")
+    with transaction.atomic():
+        block = block_sender(email, actor, domain=domain, request=request)
+        delete_junk(email, actor, request=request)
+    return block
 
 
 def unblock_sender(block: InboxBlockedSender, actor, *, request=None):
@@ -471,8 +636,8 @@ def delete_junk(email: InboundEmail, actor, *, request=None):
     policy.require(actor, "inbox.junk")
     if not is_deletable(email):
         raise InboxUIError(
-            "Only junk in Other email can be deleted. Mail that is part of an item, or came "
-            "to a topic address from a known person, is a record: file it instead."
+            "Only junk can be deleted: Other email, or bulk mail filed automatically. Mail on "
+            "a thread, part of an item or from a known person is a record: file it instead."
         )
     return inbox.delete_junk(email, actor, request=request)
 
@@ -581,10 +746,23 @@ def new_item_prefill(email: InboundEmail, kind: str, actor) -> dict:
         text = "(attachments only)"
     subject = " ".join((email.subject or "").split())[:200] or "Email to the association"
     request_type = "billing" if email.topic_kind == InboxTopicKind.FINANCE else "general"
+    lot_id = lots[0].pk if len(lots) == 1 else None
+    person_id = person.pk if person is not None else None
+    if kind == "arc":
+        # 0.71.0: a blank paper application matched by its reference names the
+        # home (and the owner) it was printed for. Only a prefill: the person
+        # is still confirmed on Save (filed by staff unless the email is
+        # confirmed to be theirs).
+        from arc import services as arc_services
+
+        paper = arc_services.paper_application_for_email(email)
+        if paper is not None:
+            lot_id = paper["lot_id"]
+            person_id = person_id or paper["person_id"]
     return {
         "kind": kind,
-        "person": person.pk if person is not None else None,
-        "lot": lots[0].pk if len(lots) == 1 else None,
+        "person": person_id,
+        "lot": lot_id,
         "subject": subject,
         "title": subject,
         "description": text,

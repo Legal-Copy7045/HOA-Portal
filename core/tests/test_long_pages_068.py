@@ -256,3 +256,36 @@ def test_board_permissions_stay_refused_to_others(client):
             403,
             404,
         )
+
+
+def test_status_sends_online_payments_to_the_stripe_differences(client, monkeypatch):
+    """Owner 2026-12-04: "Online payments" under Do these first opened only
+    the Health checks fold; it now opens Finance -> Online payments at the
+    differences, where each one is explained and closed."""
+    _checks(
+        monkeypatch,
+        [Result("payments", "Online payments", False, "4 difference(s) with Stripe (22 h ago)")],
+    )
+    from core import features
+    from core.policy import SYSTEM
+
+    features.set_feature("online_payments", True, actor=SYSTEM)
+    board = make_member(board=True, roles=[Role.SYSADMIN])
+    client.force_login(board)
+    html = client.get(reverse("system_status")).content.decode()
+    target = reverse("online_payments") + "#stripe-differences"
+    assert f'href="{target}"' in html
+    assert client.get(reverse("online_payments")).status_code == 200
+
+
+def test_status_keeps_online_payments_on_the_page_without_finance(client, admin, monkeypatch):
+    """A sysadmin who may not open Finance is not sent to a page that refuses them."""
+    from core import policy
+
+    _checks(monkeypatch, [Result("payments", "Online payments", False, "1 difference(s)")])
+    client.force_login(admin)
+    response = client.get(reverse("system_status"))
+    if policy.can(admin, "finance.view"):
+        pytest.skip("this role map lets a sysadmin open Finance")
+    assert response.context["do_first"][0]["href"] == "#health"
+    assert reverse("online_payments") not in response.content.decode()

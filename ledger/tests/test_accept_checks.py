@@ -202,31 +202,32 @@ def test_no_how_to_pay_button_with_online_payments_on(w, client, online):
 
 def test_statement_has_check_text_and_slip_only_when_checks_are_accepted(w, online):
     text = _text(letters.statement_paragraphs(w["lot"])[0])
-    assert "By check:" not in text and "REMITTANCE SLIP" not in text
-    assert "PO Box 4417" not in text and "Scan to pay online" in text
+    assert "Paying by check?" not in text and "Send this slip" not in text
+    assert "PO Box 4417" not in text and "Scan the code" in text
     _set("yes")
     text = _text(letters.statement_paragraphs(w["lot"])[0])
-    assert "By check:" in text and "REMITTANCE SLIP" in text and "PO Box 4417" in text
+    assert "Paying by check?" in text and "Send this slip" in text and "PO Box 4417" in text
 
 
 def test_statement_without_checks_and_without_online_says_whom_to_contact(w):
     _set("no")
     text = _text(letters.statement_paragraphs(w["lot"])[0])
-    assert "By check:" not in text and "REMITTANCE SLIP" not in text
+    assert "Paying by check?" not in text and "Send this slip" not in text
     assert "to arrange payment" in text
 
 
 def test_collection_notice_carries_check_text_only_when_accepted(w, online):
     data = pdf_text(letters.notice_pdf(w["lot"], LetterKind.FIRST))
-    assert "DELINQUENT NOTICE" in data and "By check" not in data and "PO Box 4417" not in data
+    assert "DELINQUENT NOTICE" in data and "Paying by check" not in data
+    assert "PO Box 4417" not in data
     _set("yes")
     data = pdf_text(letters.notice_pdf(w["lot"], LetterKind.FIRST))
-    assert "By check" in data and "PO Box 4417" in data
+    assert "Paying by check" in data and "PO Box 4417" in data
 
 
 def test_statement_pdf_by_default_offline_still_has_checks(w):
     data = pdf_text(letters.statement_pdf(w["lot"]))
-    assert "By check" in data and "REMITTANCE SLIP" in data
+    assert "Paying by check?" in data and "Send this slip" in data
 
 
 def _period_pdf(w) -> str:
@@ -246,16 +247,16 @@ def _period_pdf(w) -> str:
 
 def test_period_statement_and_balance_questions_follow_the_setting(w, online):
     assert letters.balance_questions()["remit_lines"] == []
-    assert "Checks payable" not in _period_pdf(w)
+    assert "Paying by check" not in _period_pdf(w)
     _set("yes")
     assert letters.balance_questions()["remit_lines"]
-    assert "Checks payable" in _period_pdf(w)
+    assert "Paying by check" in _period_pdf(w)
 
 
 def test_statement_email_attachment_has_no_check_text_when_not_accepted(w, online):
-    assert "By check" not in pdf_text(services.statement_pdf(w["lot"]))
+    assert "Paying by check" not in pdf_text(services.statement_pdf(w["lot"]))
     _set("yes")
-    assert "By check" in pdf_text(services.statement_pdf(w["lot"]))
+    assert "Paying by check" in pdf_text(services.statement_pdf(w["lot"]))
 
 
 # --- Payment slips --------------------------------------------------------------------------
@@ -315,6 +316,6 @@ def test_owner_help_mentions_checks_only_when_accepted(w, client, online):
     FeatureSetting.objects.update_or_create(key="owner_help", defaults={"enabled": True})
     client.force_login(w["owner"])
     url = reverse("help_topic", args=["paying"])
-    assert "pay by check" not in client.get(url).content.decode()
+    assert "by check" not in client.get(url).content.decode().lower()
     _set("yes")
-    assert "pay by check" in client.get(url).content.decode()
+    assert "paying by check?" in client.get(url).content.decode().lower()

@@ -19,8 +19,9 @@ until their branch is merged):
 * part 2 (replies on threads): ``board_name`` callers, reply addresses on
   thread emails, "Confirm and add to the thread" (calls ``add_to_thread``
   with ``confirmed=True``);
-* part 3 (Inbox and history): ``link_person``, ``propose_save_address``,
-  ``decide_save_address``, ``new_item_prefill``, ``communication_for``.
+* part 3 (Inbox and history): ``link_person``, ``save_address``
+  (D-INBOX-ADDRESS; ``propose_save_address`` and ``decide_save_address``
+  only for proposals made before it), ``new_item_prefill``, ``communication_for``.
 
 Logs and audit never carry an address, a subject or a text: only ids,
 counts and keyed hashes (``address_hash``).
@@ -39,7 +40,9 @@ from django.db.models import OuterRef, Q, Subquery
 from comms.models import (
     InboundEmail,
     InboxAction,
+    InboxActionKind,
     InboxReplyCode,
+    InboxState,
 )
 from core.scoping import system_access
 
@@ -375,6 +378,14 @@ def link_person(email: InboundEmail, person, actor, *, request=None) -> InboxAct
     return inbox_ui.link_person(email, person, actor, request=request)
 
 
+def save_address(email: InboundEmail, person, actor, *, request=None) -> InboxAction:
+    """Save the sender's address for ``person`` at once: one board member or
+    the manager with a fresh check, never their own household (D-INBOX-ADDRESS)."""
+    from comms import inbox_ui
+
+    return inbox_ui.save_address(email, person, actor, request=request)
+
+
 def propose_save_address(email: InboundEmail, person, actor, *, request=None) -> InboxAction:
     """Propose saving the sender's address as ``person``'s address; a second
     board member approves (``inbox.save_address_approve``)."""
@@ -403,3 +414,70 @@ def communication_for(person, user) -> list:
     from comms import inbox_ui
 
     return inbox_ui.communication_for(person, user)
+
+
+# --- Paper ARC forms (0.71.0 part D) ---------------------------------------------------------
+# arc.paper matches an emailed paper form by its printed reference; these are
+# the Inbox side of that: the address the form prints, the email's released
+# files, and the two actions (filed on the request; returned to the Inbox).
+
+
+def paper_forms_address() -> str:
+    """The address a paper ARC form asks people to email it to: the active
+    ARC topic address (``arc@<domain>``) when the board listed one, else the
+    reply address (``board@<domain>``); "" while the inbox is off or not set
+    up (the form then gives only the return-to instructions)."""
+    from comms.models import InboxTopicAddress, InboxTopicKind
+
+    if not feature_on():
+        return ""
+    base = configured_reply_address()
+    local, _, domain = base.partition("@")
+    if not (local and domain):
+        return ""
+    topic = (
+        InboxTopicAddress.objects.filter(active=True, kind=InboxTopicKind.ARC)
+        .order_by("pk")
+        .first()
+    )
+    return f"{topic.local_part}@{domain}" if topic is not None else base
+
+
+def released_files(email: InboundEmail) -> list:
+    """The email's files that passed the type check and the safety scan and
+    are not quarantined (the only ones a paper form is ever filed from)."""
+    from comms import inbox_receive
+
+    with system_access("inbox paper form files"):
+        files = list(email.attachments.filter(quarantined=False).order_by("pk"))
+        return [a for a in files if inbox_receive.downloadable(a)]
+
+
+def file_on_arc_request(email: InboundEmail, arc_request_id: int) -> InboxAction:
+    """The worker filed the email on an ARC request as a paper form waiting
+    for a reviewer's check (the email leaves the Inbox; it is a record)."""
+    from core import policy
+
+    with system_access("inbox paper form filed"):
+        return _record(
+            email,
+            InboxActionKind.ARC_PAPER,
+            policy.SYSTEM,
+            state=InboxState.FILED,
+            subject_kind="arc",
+            subject_id=arc_request_id,
+        )
+
+
+def return_paper_form(email: InboundEmail, actor, arc_request_id: int) -> InboxAction:
+    """A reviewer found the scan is not a form for that request: back to the
+    Inbox for a person to sort, like any unmatched email."""
+    with system_access("inbox paper form returned"):
+        return _record(
+            email,
+            InboxActionKind.ARC_PAPER_RETURNED,
+            actor,
+            state=InboxState.INBOX,
+            subject_kind="arc",
+            subject_id=arc_request_id,
+        )

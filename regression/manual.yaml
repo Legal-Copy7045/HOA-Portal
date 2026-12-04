@@ -1165,3 +1165,59 @@
   check: "The Inbox tabs, an email's actions and the Make it a new item form read and work at phone width with no sideways scroll."
   steps: "Open Inbox on a phone; switch tabs; open an email; open each action."
   last: "not done yet (0.70.0)"
+- key: send owner documents by email or mail
+  check: "As a board member (desktop and a 390 px phone): a violation notice, a collection case's reprints, an ARC decision letter, an issued resale certificate, a payment plan's agreement and the ARC sign-off form each show the download plus Send by email and Send by mail, the '<name>'s chosen way is ...' line, and the class list (First-Class; Certified + First-Class; Certified with return receipt + First-Class); the buttons fit beside the download on a phone. Send by mail without a service puts one letter per address in Paper mail and its print shows the document itself with that letter's address in the envelope window; with PostGrid in test mode the confirmation names test mode. The owner of the home sees the download only (0.71.0)."
+  steps: "Local demo or POC with fictional data; sign in as the demo board member; open each page; send one by email (Mailpit) and one by mail; open Paper mail and print the letters; repeat on a phone-width window; sign in as the demo owner and open their violation."
+  last: "not done yet"
+- key: invitation letters sent by mail
+  check: "Roll-out → choose an owner with no email → Send letters by mail: with no service the letter waits in Paper mail; printing it there gives a working sign-up code (the code typed at /invite works; printing again replaces it). With a print-and-mail service in test mode the message says nothing was mailed (0.71.0)."
+  steps: "Local demo with fictional data, Printed invitation letters on (Features); sign in as the demo board member; Roll-out; choose an owner with no email; Send letters by mail; open Paper mail and print it; type the code on the invitation page in a private window."
+  last: "not done yet"
+- key: print-and-mail send progress
+  check: "With PostGrid in test mode, a 40-letter Paper mail mailing (a letter to every demo home): Send through PostGrid disables the button at once and the page switches to the status panel, which counts up 'Sending letter 1 of 40' ... 'Sending letter 40 of 40' every couple of seconds, then shows the result (test mode: accepted 40 pieces, the mailing closed as not sent) and the piece list; pressing Send again, reloading, or opening the page in a second tab never sends a second set (PostGrid's test dashboard shows 40 letters, not 80); leaving the page and coming back shows where it is; with JavaScript off the page reloads itself until it is done; restarting the worker part way through carries on from the next letter with no duplicates. Reads well on a phone."
+  steps: "POC or local demo with fictional data; PostGrid test key on Keys and connections; Features -> Print and mail service on; Paper mail -> new letter to every home -> Send through PostGrid; watch the panel; once, run docker compose restart worker while it counts; check PostGrid's test dashboard; repeat at phone width."
+  last: "not done yet"
+- key: delinquency notice through a print service carries its statement
+  check: "A collection case's paper copy sent through PostGrid or Click2Mail (test or staging) arrives as the notice followed by the home's account statement, in one envelope, the address on the first page only."
+  steps: "Open a case on a test home; Paper copy; Send through the service in test mode; open the service's proof PDF; check page 2 onward is the statement."
+  last: ""
+- key: DocuPost refuses letters that carry a statement
+  check: "With DocuPost chosen, a paper statement batch and a delinquency notice's Paper mail page say DocuPost cannot print the statement and offer printing instead; a plain letter still offers the quote."
+  steps: "Choose DocuPost on Print and mail service; open a statement batch and a notice mailing; read the service card; open a plain letter's mailing."
+  last: ""
+- key: printed statement reads online first
+  check: "A printed statement with online payments on reads: Pay online (QR code scans to the sign-in and the home's payment), then autopay, then a short 'Paying by check?' line and the small slip only when checks are accepted; with checks off there is no slip and no check wording."
+  steps: "Print a home's statement with accept checks Yes, then No; scan the QR code with a phone; compare the How to pay block and the foot of the page."
+  last: ""
+- key: owner pay wording on a phone
+  check: "On a phone, My account's How to pay leads with paying online and autopay; the check line is small and last, and absent when checks are not accepted."
+  steps: "Sign in as an owner on a phone; open My account with accept checks Yes and No."
+  last: ""
+- key: background work shows its progress and survives a restart
+  check: "Send a meeting notice, a budget notice, the opening statements and a special assessment notice, build a year-end package, import a PDF bank statement and draft the president's letter with AI: each button turns to 'Sending…' (or Building…/Writing…/Uploading…) at once, the page comes back within a second with a panel that counts up ('Sending to owner 12 of 44') or says 'Waiting for Gemini…', updates by itself, and ends with Finished and the result (or a plain reason). Pressing twice or reloading makes no second run. Restarting the worker container part way through a notice finishes it within about 15 minutes after the worker is back, with nobody emailed twice (check the test mailbox)."
+  steps: "POC or local demo with fictional data and the test mailbox; as a board member; for the restart: docker compose restart worker while a notice is sending, then watch the panel."
+  last: "not done yet"
+- key: multi-select on a phone
+  check: "On a phone (390 px), the new home change request and the edit page show Kind of project and Where on your property as tick-boxes, each row at least 44 px tall and easy to tap with a thumb; ticking Side and Back (rear) and Patio and Hot tub saves, and the request page reads 'Side and back' and 'Patio, hot tub'; ticking Other shows 'If other, where?'; saving with nothing ticked says what to tick and keeps what was typed (0.71.0)."
+  steps: "Demo POC as an owner on a phone: Home change requests > Start a home change request; tick two kinds and two places, save; open the request; Edit; change the ticks, save; check the earlier wording folds under Earlier wording."
+  last: "not done yet"
+- key: upload progress bar on a slow phone upload
+  check: "On a phone with a throttled connection, adding a large photo or PDF on an ARC request, a capital project and an insurance claim shows a progress bar with a percent, then 'Checking the file...', then the saved page with its message; the button is disabled meanwhile and a second tap does nothing; switching to airplane mode during the upload shows 'The upload did not go through' and the button works again; with JavaScript turned off the same form still uploads (0.71.0)."
+  steps: "Demo POC on a phone with the browser's network set to Slow 3G (or a real weak signal): choose a 5 MB photo on each of the three pages and press Add files; watch the bar, the status line and the result; repeat with a blocked file type to see the server's refusal shown on the page."
+  last: "not done yet"
+- key: guided meeting on several devices
+  check: "Three demo board members on three devices (two phones, one laptop) and the demo manager: the chair starts the meeting; each member presses I'm here and confirms with a passkey or app; Who's here and the quorum update on every screen within a few seconds; the chair takes up an item, amends the motion, opens the vote; each member votes and changes their vote, every screen shows the names and choices; the chair closes it and the result shows everywhere; the manager's screen follows with no buttons; End the meeting marks it held and the draft minutes list who was present (0.71.0, D-LIVE)."
+  steps: "Local demo or POC with fictional data; a board meeting starting now with two agenda items needing a decision; three board member logins on separate devices and the manager on a fourth."
+  last: "not done yet"
+- key: guided meeting check-in with a passkey on a phone
+  check: "On a phone, I'm here asks for the passkey once; votes then go through without asking again; signing out and in, or opening the meeting on another device, asks for I'm here again; after the chair ends the meeting the vote buttons are gone (0.71.0, D-LIVE)."
+  steps: "Demo board member with a passkey on a phone; a running guided meeting with a vote open."
+  last: "not done yet"
+- key: guided meeting phone vote confirm and dispute
+  check: "The chair marks a member present by phone and records their For; at that member's next sign-in My items shows Confirm the votes the chair recorded for you; Confirm clears it; on another such vote That's not what I said with a note puts A vote recorded by phone is disputed in the other board members' My items (and an email), the meeting's minutes cannot be approved until one of them records how it was settled (0.71.0, D-LIVE)."
+  steps: "Local demo with fictional data; two board member logins; a running guided meeting with a vote open; then the member's own sign-in."
+  last: "not done yet"
+- key: guided meeting screen-share window in Teams or Zoom
+  check: "The board's Screen-share window opens without menus, fills a 16:9 share legibly (title, agenda with the current item highlighted, motion, live tally by name, quorum, result), follows the chair within a few seconds, reads in light and dark mode, and during the executive session shows only Executive session: confidential matters; an owner watching the meeting page sees Now discussing and results only (0.71.0, D-LIVE)."
+  steps: "Local demo or POC; a running guided meeting with a public and a private item; share the window in a Teams or Zoom test call; a demo owner on the meeting page."
+  last: "not done yet"

@@ -4,6 +4,7 @@ from governance import agenda_views as av
 from governance import committee_views as cv
 from governance import election_views as ev
 from governance import letter_views as lv
+from governance import live_views as lmv
 from governance import packet_views as pv
 from governance import survey_views as sv
 from governance import views
@@ -67,6 +68,16 @@ urlpatterns = [
         views.meeting_action,
         name="meeting_action",
     ),
+    # The guided meeting (0.71.0 part C, D-LIVE).
+    path("meetings/<int:pk>/live/", lmv.meeting_live, name="meeting_live"),
+    re_path(
+        r"^meetings/(?P<pk>[0-9]+)/live/(?P<action>[a-z_]+)/$",
+        lmv.meeting_live_action,
+        name="meeting_live_action",
+    ),
+    path("meetings/<int:pk>/watch/", lmv.meeting_live_status, name="meeting_live_status"),
+    path("meetings/<int:pk>/present/", lmv.meeting_present, name="meeting_present"),
+    path("meetings/phone-votes/", lmv.phone_votes, name="phone_votes"),
     path("meetings/<int:pk>/packet/", pv.meeting_packet, name="meeting_packet"),
     path(
         "meetings/<int:pk>/packets/<int:packet_id>/zip/",

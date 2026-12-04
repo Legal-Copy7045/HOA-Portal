@@ -24,7 +24,8 @@
     <div>
       {% if letter.state == "drafting" %}
       <details class="panel"{% if error_action == "draft" or not letter.body %} open{% endif %} id="draft"><summary>Draft the letter</summary><div class="panel-body">
-        <form method="post" action="{% url 'presidents_letter_action' letter.pk 'draft' %}" class="form-grid"{% if letter.body %} data-confirm="Write a new draft? The current text is replaced."{% endif %}>{% csrf_token %}
+        {% if draft_run %}<div id="draft-run">{% include "core/_background_panel.html" with bg=draft_run %}</div>{% endif %}
+        {% if not draft_busy %}<form method="post" action="{% url 'presidents_letter_action' letter.pk 'draft' %}" class="form-grid" data-busy="Writing…"{% if letter.body %} data-confirm="Write a new draft? The current text is replaced."{% endif %}>{% csrf_token %}<input type="hidden" name="run_key" value="{{ run_key }}">
           <div class="field"><label for="tone">Tone</label><select id="tone" name="tone">{% for v, l in tones %}<option value="{{ v }}"{% if v == letter.tone %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
           <div class="field"><label for="length_words">Length</label><select id="length_words" name="length_words">{% for n in lengths %}<option value="{{ n }}"{% if n == letter.length_words %} selected{% endif %}>About {{ n }} words</option>{% endfor %}</select></div>
           <div class="field"><label for="notes">Your notes to include</label><textarea id="notes" name="notes" rows="4" maxlength="1500">{% if posted_notes %}{{ posted_notes }}{% else %}{{ letter.personal_notes }}{% endif %}</textarea>
@@ -32,7 +33,7 @@
           <div class="field"><label><input type="checkbox" name="use_ai" value="1"{% if ai_available %} checked{% else %} disabled{% endif %}> Draft with AI (Gemini)</label>
             <p class="help">{% if ai_available %}Sends only the facts sheet, the tone, the length and your notes.{% else %}No Gemini key is set on Keys and connections: the letter is written from the facts sheet.{% endif %}</p></div>
           <div class="form-actions"><button type="submit">Draft the letter</button></div>
-        </form></div></details>
+        </form>{% endif %}</div></details>
       {% endif %}
 
       {% if letter.state != "facts" %}

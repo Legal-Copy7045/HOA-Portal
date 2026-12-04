@@ -361,7 +361,8 @@ def _arc_request(sc, rng):
             lot=_lot(home),
             title="Rear fence (simulation)",
             description="4 ft black aluminum fence in the rear yard (fictional).",
-            project_type=types[0].name if types else "",
+            project_types=[types[0].name] if types else ["Other"],
+            locations=["rear"],
             actor=home.owners[0],
         )
         signoffs.prepare_signoffs(req, actor=home.owners[0])

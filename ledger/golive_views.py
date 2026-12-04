@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.models import Account, Lot
-from core import policy
+from core import background, policy
 from documents.attachments import pdf_response
 from ledger import carried_stage, double_payments, opening_statements
 
@@ -75,26 +75,24 @@ def opening_statements_page(request):
     policy.require(request.user, "statements.opening_send")
     day = _day(request)
     if request.method == "POST":
+        # Made and emailed on the worker (owner 2026-12-04); this page shows
+        # the progress. The preview's fingerprint keys the run, so a double
+        # press or reload finds the same one.
         try:
-            counts = opening_statements.send(
+            _, created = opening_statements.queue_send(
                 day=day,
                 expect=request.POST.get("expect", ""),
                 actor=request.user,
-                request=request,
+                page=reverse("opening_statements"),
             )
         except opening_statements.OpeningStatementError as exc:
             messages.error(request, str(exc))
         else:
-            messages.success(
-                request,
-                f"Opening statements sent for {counts['accounts']} account(s): "
-                f"{counts['emails']} email(s) and {counts['letters']} paper letter(s)"
-                + (" (print them on Paper mail)." if counts["letters"] else "."),
-            )
-            if counts.get("mailing_id"):
-                return redirect("paper_mail_detail", pk=counts["mailing_id"])
-        return redirect(f"{request.path}?day={day.isoformat()}")
+            if created:
+                messages.success(request, "The opening statements are being sent: see below.")
+        return redirect(f"{request.path}?day={day.isoformat()}#send-run")
     plan = opening_statements.plan(day)
+    run = opening_statements.send_run()
     from ledger.books.funds import books_start
 
     return render(
@@ -108,6 +106,8 @@ def opening_statements_page(request):
             "books_start": books_start(),
             "sent": opening_statements.sent_rows(),
             "today": timezone.localdate(),
+            "send_run": background.shown(run),
+            "send_busy": bool(run and not run.finished),
         },
     )
 

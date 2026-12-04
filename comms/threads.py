@@ -343,7 +343,9 @@ def byline(message, viewer, acc: Access) -> dict:
     ``by_email`` ("sent by email", everyone), ``email_mark`` and ``sender``
     (board side: "Email checked" / "Email not checked" and the address),
     ``added`` (board side: "Sender not confirmed by the mail server · added
-    by ..." or "Added from the Inbox by ...") and ``after_closed``. The owner
+    by ..." or "Added from the Inbox by ..."), ``address_added`` (board side:
+    "Address added by ... on ..." for 30 days after the sender's address was
+    saved from the Inbox, D-INBOX-ADDRESS) and ``after_closed``. The owner
     side never sees a board member's name (spec, 0.70.0)."""
     board_side = acc.read_internal and message.subject_kind != "committee_topic"
     mine = viewer is not None and message.author_id == getattr(viewer, "pk", None)
@@ -355,6 +357,7 @@ def byline(message, viewer, acc: Access) -> dict:
         "email_mark": "",
         "sender": "",
         "added": "",
+        "address_added": "",
         "after_closed": False,
     }
     if board_side:
@@ -390,6 +393,9 @@ def byline(message, viewer, acc: Access) -> dict:
                     if checked
                     else f"Sender not confirmed by the mail server \u00b7 added by {adder}"
                 )
+            from comms.inbox_ui import address_added_note
+
+            out["address_added"] = address_added_note(email, message.created_at)
     return out
 
 

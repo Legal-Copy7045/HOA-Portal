@@ -1,0 +1,26 @@
+# Long-running work on the worker with a progress panel (owner 2026-12-04: "a hung api process or
+# large batch in the background"; core/background.py). `match` runs over "<stage>:<check>".
+- feature: "Background runs: one press is one run (natural key or the form's one-time token; a double press or reload finds it), the worker does the work as the person who pressed, progress and plain-words errors on a polled panel only they or people allowed to do the work can read, a worker restart is resumed or ended plainly"
+  since: "next"
+  match: ["^unit:core/tests/test_background.py::", "^unit:core/tests/test_url_matrix.py::.*background_status"]
+- feature: "Meeting notice (meeting page and Board agenda scheduling) emailed on the worker with 'Sending to owner N of M'; refused for executive sessions and once sent; resumes without emailing anyone twice"
+  since: "next"
+  match: ["^unit:governance/tests/test_notice_background.py::", "^unit:governance/tests/test_streamline.py::test_notice_"]
+- feature: "Budget notice (proposed and adopted, and the adoption through the board agenda) emailed on the worker with progress; send again keeps working"
+  since: "next"
+  match: ["^unit:ledger/tests/test_budget_notice_background.py::", "^unit:governance/tests/test_board_agenda.py::test_budget_by_written_consent"]
+- feature: "Opening statements: records saved once, all or nothing; each home's statement made and emailed on the worker with progress; the run links to the paper mailing"
+  since: "next"
+  match: ["^unit:ledger/tests/test_opening_statements.py::test_(send_emails_and_prepares_paper_once|the_send_is_queued_once|a_restart_part_way)"]
+- feature: "PDF bank statements read by Gemini on the worker: 'Waiting for Gemini…' on the review page, one read per import, a failed read sets the upload aside with the reason"
+  since: "next"
+  match: ["^unit:ledger/tests/test_statement_import.py::test_(pdf_read_is_queued|a_failed_pdf_read)"]
+- feature: "President's letter: the AI draft is written on the worker with its status; refused notes are refused before anything is queued"
+  since: "next"
+  match: ["^unit:governance/tests/test_presidents_letter.py::test_(the_ai_draft_is_written_on_the_worker|a_refused_ai_draft)"]
+- feature: "Year-end package built on the worker with its steps; a restart part way asks for a new press; board and auditor only"
+  since: "next"
+  match: ["^unit:ledger/tests/test_package_background.py::"]
+- feature: "Special assessment notice: recorded once, emailed on the worker with progress, resumed without a second email"
+  since: "next"
+  match: ["^unit:ledger/tests/test_sa_notice_background.py::"]

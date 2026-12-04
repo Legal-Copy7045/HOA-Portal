@@ -1,0 +1,17 @@
+{% load portal %}{# Send pressed: the worker's progress, then its result (owner 2026-12-04, comms/service_send.py). Polled while it runs (static/js/app.js data-poll); without JavaScript the page reloads itself. #}
+<div id="service-send" class="board-note" data-testid="service-send" data-state="{{ send.state }}" role="status" aria-live="polite"{% if send.pending %} data-poll="{% url 'paper_mail_send_status' m.pk %}"{% endif %}>
+  {% if send.state == "finished" %}
+    <h3>{% icon "check" %} Sent through {{ send.name }}</h3>
+    {% for tone, text in send.lines %}<p{% if tone == "warning" %} class="alert warning"{% endif %} data-testid="service-send-line">{{ text }}</p>{% endfor %}
+  {% elif send.state == "failed" %}
+    <h3>{% icon "alert" %} Not sent through {{ send.name }}</h3>
+    <p class="alert error" role="alert" data-testid="service-send-error">{{ send.words }}</p>
+    <p class="small muted">Nothing was recorded for this mailing: fix what the message says and send again, or print it.</p>
+  {% else %}
+    <h3>Sending through {{ send.name }}</h3>
+    <p data-testid="service-send-progress">{{ send.words }}</p>
+    <p><progress max="{{ send.letters_total|default:1 }}" value="{{ send.letters_done }}" aria-label="Letters accepted by {{ send.name }}">{{ send.letters_done }} of {{ send.letters_total }}</progress></p>
+    <p class="small muted">{{ send.letters_done }} of {{ send.letters_total }} letter{{ send.letters_total|pluralize }} accepted{% if send.pieces_total != send.letters_total %} ({{ send.pieces_done }} of {{ send.pieces_total }} pieces){% endif %}. You can leave this page: the sending goes on, and this page shows where it is when you come back. Pressing Send again does not send twice.</p>
+    <noscript><p class="small">This page reloads itself every few seconds; reload it to see the latest.</p></noscript>
+  {% endif %}
+</div>

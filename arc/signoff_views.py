@@ -245,7 +245,9 @@ def arc_signoff_form(request, pk):
     req = _arc(request, pk)
     if not (signoffs.can_arrange(request.user, req) or policy.can(request.user, "arc.view_all")):
         raise PermissionDenied
-    return attachments.pdf_response(signoffs.signoff_form_pdf(req), f"ARC-{req.pk}-signoffs.pdf")
+    return attachments.pdf_response(
+        signoffs.signoff_form_pdf(req, actor=request.user), f"ARC-{req.pk}-signoffs.pdf"
+    )
 
 
 # --- The neighbor's side (portal) ---------------------------------------------------

@@ -117,8 +117,7 @@ def email_failed(checkout: PendingCheckout) -> bool:
             "Your bank did not send the money, so nothing was taken and nothing changed on "
             "your account. What you meant to pay is still due.",
             "",
-            "Please pay another way: by card, from another bank account, or by check. "
-            "Make a payment:",
+            _another_way(),
             _pay_url(lot.pk),
             "",
             f"-- \n{settings.SITE_NAME}",
@@ -130,6 +129,19 @@ def email_failed(checkout: PendingCheckout) -> bool:
         body=body,
     )
     return True
+
+
+def _another_way() -> str:
+    """Online first (owner 2026-12-04): a card or another bank account; a
+    check only while checks are accepted (it was named whatever the setting)."""
+    from payments.services import checks_accepted
+
+    if checks_accepted():
+        return (
+            "Please pay another way: by card or from another bank account (or, if you prefer, "
+            "by check: My account says where to send it). Make a payment:"
+        )
+    return "Please pay another way: by card or from another bank account. Make a payment:"
 
 
 @internal("bank payment emails")
@@ -160,8 +172,7 @@ def email_returned(payment, *, reversed_: bool) -> bool:
             "",
             what,
             "",
-            "Please pay another way: by card, from another bank account, or by check. "
-            "Make a payment:",
+            _another_way(),
             _pay_url(lot.pk),
             "",
             f"-- \n{settings.SITE_NAME}",

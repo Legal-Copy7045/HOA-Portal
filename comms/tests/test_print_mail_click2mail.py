@@ -23,6 +23,7 @@ from comms import click2mail, papermail, postgrid, print_mail, print_mail_provid
 from comms.models import MailingEvent, ProviderMailing, ProviderPiece, ProviderPieceEvent
 from comms.tests.test_print_mail import CITE, _case_copy, _rule
 from comms.tests.test_print_mail import w as postgrid_w  # noqa: F401 - the shared fixture
+from comms.tests.worker import run_sends
 from community import services as community
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
@@ -424,14 +425,14 @@ def test_production_enters_click2mails_invoice_and_charges_the_owner_with_the_ru
     _case, letter, mailing = _case_copy(c)
     before = services.balance(c["lot_a"].pk)
     result = print_mail.send(mailing, actor=c["manager"], category=c["postage"])
-    assert result.live and result.pieces == 1 and result.estimated_cents == 116
+    assert result.live and result.pieces == 1 and result.estimated_cents == 116 + 10  # 2 pages
     invoice = result.invoice
     assert invoice.vendor.name == "Click2Mail" and invoice.number == f"C2M-{mailing.pk}"
-    assert invoice.amount_cents == 116 and invoice.state == "draft"  # normal approval
+    assert invoice.amount_cents == 126 and invoice.state == "draft"  # normal approval
     assert "Click2Mail's statement" in invoice.description
     cost = CollectionMailingCost.objects.unscoped("t").get(letter=letter)
-    assert cost.amount_cents == 116 and cost.how == "service" and cost.citation == CITE
-    assert services.balance(c["lot_a"].pk) == before + 116
+    assert cost.amount_cents == 126 and cost.how == "service" and cost.citation == CITE
+    assert services.balance(c["lot_a"].pk) == before + 126
     assert MailingEvent.objects.unscoped("t").get(mailing=mailing).kind == "mailed"
     assert all(c_["host"] == "rest.click2mail.com" for c_ in c["c2m"].calls)
 
@@ -454,7 +455,7 @@ def test_a_final_notice_goes_certified_with_receipt_and_regular(c, settings):
     assert sorted(p.mailing_class for p in pieces) == ["certified_return_receipt", "first_class"]
     words = sorted(j["fields"]["mailClass"] for j in c["c2m"].jobs.values())
     assert words == ["Certified Mail with Electronic Return Receipt", "First Class"]
-    assert result.estimated_cents == 116 + 116 + 985
+    assert result.estimated_cents == 2 * (116 + 10) + 985  # 2 pages: letter, statement
 
 
 def test_a_final_notice_without_the_receipt_goes_plain_certified(c, settings):
@@ -770,11 +771,10 @@ def test_the_mailing_page_shows_staging_and_the_send_form(client, c):
         "Test mode (Click2Mail's staging site)" in page
     )
     assert 'data-testid="click2mail-about"' in page and "Send through Click2Mail" in page
-    response = client.post(
-        reverse("paper_mail_send", args=[mailing.pk]), {"category": c["postage"].pk}, follow=True
-    )
-    assert "staging site accepted 1 piece(s)" in response.content.decode()
+    client.post(reverse("paper_mail_send", args=[mailing.pk]), {"category": c["postage"].pk})
+    run_sends(mailing)
     page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
+    assert "staging site accepted 1 piece(s)" in page
     assert 'data-testid="print-mail-pieces"' in page and "Sent to Click2Mail in test mode" in page
 
 

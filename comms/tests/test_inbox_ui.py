@@ -95,6 +95,7 @@ def mail(
     subject="A question",
     auth=InboxAuth.CHECKED,
     people=(),
+    auth_detail="",
 ):
     n = next(_n)
     email = InboundEmail.objects.create(
@@ -110,6 +111,7 @@ def mail(
         text=text,
         received_at=timezone.now(),
         auth=auth,
+        auth_detail=auth_detail,
         state=InboxState.INBOX,
         hold=hold,
     )
@@ -144,6 +146,24 @@ def test_owners_get_404_or_403_on_every_inbox_page(client, world):
     assert not InboxAction.objects.unscoped("t").exists()
     # Not in the owner's menu.
     assert reverse("inbox") not in client.get(reverse("my_items")).content.decode()
+
+
+@pytest.mark.parametrize(
+    ("detail", "reason"),
+    [
+        ("no result", "Your mail provider&#x27;s check was not found"),
+        ("result not from the mail server", "The check was not from your mail provider"),
+        ("spf=fail dkim=none dmarc=fail", "The sender&#x27;s domain failed its check"),
+    ],
+)
+def test_the_email_page_says_why_it_was_not_checked(client, world, detail, reason):
+    held = mail(hold=InboxHold.NOT_CHECKED, auth="not_checked", auth_detail=detail)
+    client.force_login(world["board"])
+    page = client.get(reverse("inbox_email", args=[held.pk])).content.decode()
+    assert 'data-testid="not-checked-reason"' in page and reason in page
+    checked = mail(auth_detail="spf=pass dkim=pass dmarc=pass")
+    page = client.get(reverse("inbox_email", args=[checked.pk])).content.decode()
+    assert 'data-testid="not-checked-reason"' not in page
 
 
 def test_the_board_sees_every_tab_and_the_email(client, world):
@@ -452,58 +472,60 @@ def test_records_request_from_email(client, world):
 # --- Link to a person and save the address -----------------------------------------------
 
 
-def test_link_a_person_and_saving_the_address_needs_a_second_board_member(client, world):
+def test_link_a_person_and_save_the_address_alone_with_a_fresh_check(client, world):
+    """D-INBOX-ADDRESS (owner 2026-12-04): one board member or the manager saves it."""
     email = mail(sender="pat.work@else.example")
     person = world["person_a"]
     client.force_login(world["manager"])
+    # Without a fresh check: sent to the check first, nothing done.
+    response = client.post(
+        reverse("inbox_link", args=[email.pk]), {"person": person.pk, "save_address": "1"}
+    )
+    assert (
+        response.status_code == 302
+        and reverse("inbox_email", args=[email.pk]) not in (response["Location"])
+    )
+    assert not InboundEmailPerson.objects.unscoped("t").filter(email=email).exists()
+    with system_access("t"):
+        assert not ContactMethod.objects.filter(person=person, value="pat.work@else.example")
+    fresh(client)
     client.post(reverse("inbox_link", args=[email.pk]), {"person": person.pk, "save_address": "1"})
     assert InboundEmailPerson.objects.unscoped("t").filter(email=email, person=person).exists()
-    assert AuditEvent.objects.filter(action="inbox.person_linked").exists()
-    proposal = InboxAction.objects.unscoped("t").get(kind=InboxActionKind.SAVE_ADDRESS_PROPOSE)
-    event = AuditEvent.objects.get(action="inbox.save_address_proposed")
-    assert "else.example" not in str(event.metadata) and event.metadata["address_hash"]
-    with system_access("t"):
-        assert not ContactMethod.objects.filter(person=person, value="pat.work@else.example")
-    # The manager never decides.
-    url = reverse("inbox_address_decide", args=[proposal.pk, "approve"])
-    assert client.post(url).status_code == 403
-    # A board member without a fresh check is refused, nothing saved.
-    client.force_login(world["board"])
-    client.post(url)
-    with system_access("t"):
-        assert not ContactMethod.objects.filter(person=person, value="pat.work@else.example")
-    fresh(client)
-    client.post(url)
     with system_access("t"):
         assert ContactMethod.objects.filter(person=person, value="pat.work@else.example").exists()
-    assert (
-        InboxAction.objects.unscoped("t")
-        .filter(kind=InboxActionKind.SAVE_ADDRESS_APPROVE, answers=proposal)
-        .exists()
-    )
-    assert AuditEvent.objects.filter(action="inbox.save_address_decided").exists()
+    assert InboxAction.objects.unscoped("t").filter(kind=InboxActionKind.SAVE_ADDRESS).exists()
+    assert not InboxAction.objects.unscoped("t").filter(kind=InboxActionKind.SAVE_ADDRESS_PROPOSE)
+    event = AuditEvent.objects.get(action="inbox.address_saved")
+    assert "else.example" not in str(event.metadata) and event.metadata["address_hash"]
 
 
-def test_the_proposer_never_approves_their_own_address(client, world):
+def test_proposals_made_before_still_resolve(client, world):
+    """Proposals waiting from before D-INBOX-ADDRESS can still be approved or refused by
+    a board member who is not the proposer."""
     email = mail(sender="pat.home@else.example")
+    proposal = inbox_ui.propose_save_address(email, world["person_a"], world["board"])
     client.force_login(world["board"])
     fresh(client)
-    client.post(
-        reverse("inbox_link", args=[email.pk]),
-        {"person": world["person_a"].pk, "save_address": "1"},
-    )
-    proposal = InboxAction.objects.unscoped("t").get(kind=InboxActionKind.SAVE_ADDRESS_PROPOSE)
+    page = client.get(reverse("inbox")).content.decode()
+    assert "Addresses proposed earlier" in page
     client.post(reverse("inbox_address_decide", args=[proposal.pk, "approve"]))
     with system_access("t"):
         assert not ContactMethod.objects.filter(value="pat.home@else.example").exists()
-    # A second board member refuses: recorded, nothing saved.
     client.force_login(world["board2"])
-    client.post(reverse("inbox_address_decide", args=[proposal.pk, "refuse"]))
+    fresh(client)
+    client.post(reverse("inbox_address_decide", args=[proposal.pk, "approve"]))
+    with system_access("t"):
+        assert ContactMethod.objects.filter(value="pat.home@else.example").exists()
+    # Nothing waiting: the section is gone.
+    assert "Addresses proposed earlier" not in client.get(reverse("inbox")).content.decode()
+    other = mail(sender="pat.other@else.example")
+    refused = inbox_ui.propose_save_address(other, world["person_a"], world["board"])
+    client.post(reverse("inbox_address_decide", args=[refused.pk, "refuse"]))
     assert (
         InboxAction.objects.unscoped("t").filter(kind=InboxActionKind.SAVE_ADDRESS_REFUSE).exists()
     )
     with system_access("t"):
-        assert not ContactMethod.objects.filter(value="pat.home@else.example").exists()
+        assert not ContactMethod.objects.filter(value="pat.other@else.example").exists()
 
 
 # --- File, block, delete -------------------------------------------------------------------
@@ -744,7 +766,10 @@ def test_the_setup_wizard_has_the_optional_inbox_step(client, world):
     assert "inbox" not in setup.WORK_STEPS
     client.force_login(world["board"])
     page = client.get(reverse("setup_step", args=["inbox"])).content.decode()
-    assert "Association inbox (optional, later)" in page
+    assert "Association inbox" in page
+    # Owner 2026-12-04: the step's part says "Optional, later"; its title does not.
+    assert "(optional, later)" not in page.lower()
+    assert setup.BY_KEY["inbox"].title == "Association inbox"
     assert 'name="feature__inbox"' in page
     assert "Keys and connections" in page
     assert "sudo" not in page and ".sh" not in page

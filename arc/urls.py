@@ -1,5 +1,6 @@
 from django.urls import path, re_path
 
+from arc import paper_views as pv
 from arc import signoff_views as sv
 from arc import views
 
@@ -28,6 +29,18 @@ urlpatterns = [
         name="arc_signoff_action",
     ),
     path("arc/<int:pk>/signoff-form.pdf", sv.arc_signoff_form, name="arc_signoff_form"),
+    # 0.71.0: paper forms emailed to the association inbox.
+    re_path(
+        r"^arc/(?P<pk>[0-9]+)/paper/(?P<scan_id>[0-9]+)/(?P<action>confirm|keep|return)/$",
+        pv.arc_paper_check,
+        name="arc_paper_check",
+    ),
+    path(
+        "arc/<int:pk>/paper/<int:scan_id>/files/<int:file_id>/",
+        pv.arc_paper_file,
+        name="arc_paper_file",
+    ),
+    path("arc/paper-application/", pv.arc_paper_application, name="arc_paper_application"),
     path("board/arc-neighbors/", sv.neighbors_page, name="arc_neighbors"),
     path("signoffs/", sv.signoffs_mine, name="signoffs_mine"),
     path("signoffs/<int:pk>/", sv.signoff_detail, name="signoff_detail"),

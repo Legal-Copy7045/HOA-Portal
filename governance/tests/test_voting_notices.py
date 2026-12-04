@@ -96,6 +96,9 @@ def test_opening_a_formal_vote_prepares_one_letter_per_unreached_home(w):
     [group] = mailing.groups
     assert group["lot"] == w["paper_lot"].pk and len(group["people"]) == 2
     assert "Repave the pond path?" in mailing.body and "invitation code" in mailing.body
+    # The code is on the invitation's own page, mailed with the welcome letter
+    # (owner 2026-12-04, "Enclosures by letter"): not "in" the welcome letter.
+    assert "code mailed with your welcome letter" in mailing.body
     event = AuditEvent.objects.get(action="vote.paper_notices_prepared")
     assert event.metadata == {"kind": "vote", "homes": 1}
     # The board is asked to send it.

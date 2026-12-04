@@ -134,8 +134,8 @@ def test_mode(which: str | None = None) -> bool | None:
 # PDF (``papermail.one_letter_pdf``), enclosure included.
 TEXT_ONLY = frozenset({DOCUPOST})
 ENCLOSURE_REFUSED = (
-    "{name} prints letters from their text only and cannot print the enclosed statement: "
-    "print this mailing instead"
+    "{name} prints letters from their text only and cannot print the statement that goes "
+    "with each letter: print this mailing instead"
 )
 
 
@@ -438,10 +438,26 @@ class Result:
 
 
 def _refuse_own(mailing: Mailing, actor, request) -> None:
+    from core import conflicts
+
+    spec = papermail.document_spec(mailing)
+    if spec is not None:
+        # A document sent by mail (0.71.0): never one's own matter.
+        from comms import document_send
+
+        matter = document_send.matter_of(spec)
+        if matter is not None:
+            conflicts.refuse(
+                actor,
+                matter,
+                area="paper_mail",
+                action="service_send",
+                request=request,
+                error=PrintMailError,
+            )
     letter = case_letter(mailing)
     if letter is None:
         return
-    from core import conflicts
 
     with system_access("own matter: case of the letter"):
         case = letter.case
@@ -459,10 +475,14 @@ def send(
     double_sided: bool = False,
     quoted_cents: int | None = None,
     request=None,
+    job=None,
 ) -> Result:
     """Send ``mailing`` through the service the board chose. For DocuPost,
     ``quoted_cents`` is the total the person saw on the confirmation; the
-    letters are sent only if DocuPost still quotes exactly that."""
+    letters are sent only if DocuPost still quotes exactly that. ``job``: the
+    background worker's ``comms.service_send.Progress`` (owner 2026-12-04):
+    each letter recorded as it goes, a resumed send skipping the letters the
+    service already accepted and asking again with the same idempotency key."""
     if provider() == SELF:
         raise PrintMailError(
             "The board chose to print paper mail itself (Print and mail service): print this "
@@ -477,6 +497,7 @@ def send(
             double_sided=double_sided,
             quoted_cents=quoted_cents,
             request=request,
+            job=job,
         )
     elif provider() == CLICK2MAIL:
         result = _send_click2mail(
@@ -486,6 +507,7 @@ def send(
             receipt=receipt,
             double_sided=double_sided,
             request=request,
+            job=job,
         )
     else:
         result = _send_postgrid(
@@ -495,12 +517,63 @@ def send(
             receipt=receipt,
             double_sided=double_sided,
             request=request,
+            job=job,
         )
     try:
         result.skipped = skipped_letters(mailing)
     except Exception:  # the letters went and are recorded; the list is a convenience (F6)
         logger.warning("comms.skipped_letters_failed")
     return result
+
+
+def check_send(
+    mailing: Mailing,
+    *,
+    actor,
+    category=None,
+    receipt: bool = True,
+    quoted_cents: int | None = None,
+    request=None,
+) -> Plan:
+    """The refusals ``send`` makes before it contacts the service, made when
+    Send is pressed so the person hears them at once (owner 2026-12-04: the
+    letters themselves go from the background worker, which makes every check
+    again). Contacts nobody; returns the plan (letters and pieces to send)."""
+    which = provider()
+    if which == SELF:
+        raise PrintMailError(
+            "The board chose to print paper mail itself (Print and mail service): print this "
+            "mailing."
+        )
+    require(actor, "mail.print")
+    if not feature_on(request):
+        raise PrintMailError("The print and mail service is switched off (Features).")
+    module = {DOCUPOST: docupost, CLICK2MAIL: click2mail}.get(which, postgrid)
+    cfg = module.config()
+    if not cfg.configured:
+        raise PrintMailError(f"{provider_name(which)} cannot be used: {cfg.problem}.")
+    if which == DOCUPOST:
+        from core import environment
+
+        if environment.mail_live_refused():
+            raise PrintMailError(environment.DOCUPOST_REFUSED)
+        if papermail.has_enclosure(mailing):
+            raise PrintMailError(ENCLOSURE_REFUSED.format(name=provider_name(DOCUPOST)) + ".")
+    _refuse_own(mailing, actor, request)
+    if papermail.closing_event(mailing) is not None:
+        raise PrintMailError("This mailing is already marked as mailed or not sent.")
+    if provider_mailing(mailing) is not None:
+        raise PrintMailError("This mailing was already sent through the service.")
+    if which == DOCUPOST:
+        if category is None:
+            raise PrintMailError("Choose the expense line for DocuPost's invoice.")
+        if quoted_cents is None:
+            raise PrintMailError("Get DocuPost's price first, then send.")
+    elif cfg.live and category is None:
+        raise PrintMailError("Choose the expense line for the service's invoice.")
+    the_plan = plan(mailing, receipt=receipt, render=False)
+    _refuse_plan(the_plan)  # all or nothing for notices (0.68.1), before queuing
+    return the_plan
 
 
 def _send_postgrid(
@@ -511,6 +584,7 @@ def _send_postgrid(
     receipt: bool = True,
     double_sided: bool = False,
     request=None,
+    job=None,
 ) -> Result:
     require(actor, "mail.print")
     if not feature_on(request):
@@ -536,10 +610,16 @@ def _send_postgrid(
     try:
         for piece in the_plan.pieces:
             letter = letters[piece.group]
-            pdf_bytes, pages = papermail.one_letter_pdf(mailing, letter)
+            if job is not None:
+                prior = job.prior(piece)
+                if prior is not None:
+                    sent.append(prior)
+                    continue
+                job.starting(piece)
+            pdf_bytes, pages = papermail.one_letter_pdf(mailing, letter, final=True)
             piece.pages = pages
             piece.cost_cents = price(pages, piece.copy, receipt=receipt)
-            key = uuid.uuid4().hex
+            key = job.key(piece) if job is not None else uuid.uuid4().hex
             order = _create_with_retry(
                 to=_recipient(letter),
                 sender=sender,
@@ -553,8 +633,14 @@ def _send_postgrid(
             if order.live != live:
                 raise postgrid.PostGridError("mode")
             sent.append((piece, key, order.id))
+            if job is not None:
+                job.accepted(piece, key, order.id)
     except postgrid.PostGridError as exc:
+        if job is not None:
+            job.interrupted(exc, retry_ok=True)  # raises to try again later
         cancelled = _cancel_all([order_id for _p, _k, order_id in sent])
+        if job is not None:
+            job.cancelled = cancelled
         note = ""
         if sent:
             note = (
@@ -742,6 +828,7 @@ def _send_click2mail(
     receipt: bool = True,
     double_sided: bool = False,
     request=None,
+    job=None,
 ) -> Result:
     require(actor, "mail.print")
     if not feature_on(request):
@@ -768,10 +855,16 @@ def _send_click2mail(
     try:
         for piece in the_plan.pieces:
             letter = letters[piece.group]
-            pdf_bytes, pages = papermail.one_letter_pdf(mailing, letter)
+            if job is not None:
+                prior = job.prior(piece)
+                if prior is not None:
+                    sent.append(prior)
+                    continue
+                job.starting(piece)
+            pdf_bytes, pages = papermail.one_letter_pdf(mailing, letter, final=True)
             piece.pages = pages
             piece.cost_cents = price(pages, piece.copy, receipt=receipt)
-            key = uuid.uuid4().hex
+            key = job.key(piece) if job is not None else uuid.uuid4().hex
             order = click2mail.create_letter(
                 to=_recipient(letter),
                 sender=sender,
@@ -781,11 +874,16 @@ def _send_click2mail(
                 reference=f"portal-{key[:20]}",
             )
             sent.append((piece, key, order.id))
+            if job is not None:
+                job.accepted(piece, key, order.id)
     except click2mail.Click2MailError as exc:
         job_ids = [job_id for _p, _k, job_id in sent]
         if exc.job_id:
             job_ids.append(exc.job_id)
         cancelled = _click2mail_cancel_all(job_ids)
+        if job is not None:
+            # No idempotency key at Click2Mail: never sent again, canceled now.
+            job.cancelled = cancelled
         note = ""
         if job_ids:
             rest = "" if cancelled == len(job_ids) else "; cancel the rest in Click2Mail's job list"
@@ -1009,6 +1107,7 @@ def _send_docupost(
     double_sided: bool = False,
     quoted_cents: int | None = None,
     request=None,
+    job=None,
 ) -> Result:
     require(actor, "mail.print")
     if not feature_on(request):
@@ -1020,7 +1119,7 @@ def _send_docupost(
 
     if environment.mail_live_refused():
         raise PrintMailError(environment.DOCUPOST_REFUSED)
-    if papermail.has_enclosure(mailing):
+    if papermail.carries_enclosure(mailing):
         raise PrintMailError(ENCLOSURE_REFUSED.format(name=provider_name(DOCUPOST)) + ".")
     _refuse_own(mailing, actor, request)
     if papermail.closing_event(mailing) is not None:
@@ -1063,7 +1162,13 @@ def _send_docupost(
     sent: list[tuple[PlannedPiece, str, str]] = []
     try:
         for piece in the_quote.pieces:
-            key = uuid.uuid4().hex
+            if job is not None:
+                prior = job.prior(piece)
+                if prior is not None:
+                    sent.append(prior)
+                    continue
+                job.starting(piece)
+            key = job.key(piece) if job is not None else uuid.uuid4().hex
             queued = _docupost_create_with_retry(
                 to=_recipient(letters[piece.group]),
                 sender=sender,
@@ -1074,8 +1179,14 @@ def _send_docupost(
                 description=f"Paper mail {mailing.pk}, letter {piece.group + 1} ({piece.copy})",
             )
             sent.append((piece, key, queued.id))
+            if job is not None:
+                job.accepted(piece, key, queued.id)
     except docupost.DocuPostError as exc:
+        if job is not None:
+            job.interrupted(exc, retry_ok=True)  # raises to try again later
         cancelled = _docupost_cancel_all([letter_id for _p, _k, letter_id in sent])
+        if job is not None:
+            job.cancelled = cancelled
         note = ""
         if sent:
             note = (

@@ -39,6 +39,25 @@ sends may reach anyone but a tester:
   opens with a banner naming every original recipient by name and role,
   attachments are kept, and Cc, Bcc, Reply-To and any recipient header are
   removed: no other address is ever handed to the relay.
+
+  Two narrow exceptions (D-TESTMAIL-INBOX, owner 2026-12-04):
+
+  * *The association inbox's connection test* goes out unredirected, so the
+    test can pass on a test system: only a message sent inside
+    ``comms.inbox_reader.send_connection_test`` (the in-process mark
+    :func:`inbox_connection_test`, never the header alone), whose
+    ``X-Portal-Inbox-Test`` header is the current ``InboxPollState.test_token``,
+    with exactly one To and no Cc, Bcc or Reply-To, to the reply address's
+    local part plus "+<code>" or an active topic address's local part at the
+    reply address's domain, with the fixed test subject and text and no
+    attachment or other part (:func:`inbox_test_target`). Logged by count.
+  * *The portal's own reply address* stays as Reply-To (:func:`portal_reply_to`):
+    exactly one Reply-To that is the configured reply address with a
+    well-formed code (``comms.inbox.code_in``), the inbox feature on, so a
+    tester's reply reaches the association inbox. The message itself still
+    goes only to the tester; any other Reply-To, Cc and Bcc are removed. A
+    reply on a code issued for someone else is held "sender not known for
+    that person" by the inbox's matcher, never posted as them.
 * **Push**: only to logins on the Testers list (:func:`push_user_ids`,
   :func:`only_testers`); a push for anyone else goes to the tester who
   caused it, or nowhere.
@@ -59,6 +78,7 @@ import copy
 import html
 import logging
 import re
+import secrets
 from contextvars import ContextVar
 from dataclasses import dataclass
 
@@ -464,8 +484,97 @@ def rewrite(message, target: str, why: str):
         for k, v in (getattr(message, "extra_headers", None) or {}).items()
         if k.lower() not in RECIPIENT_HEADERS
     }
-    out.reply_to = []
+    out.reply_to = portal_reply_to(message)
     return out, intended
+
+
+# --- The two narrow exceptions (D-TESTMAIL-INBOX, owner 2026-12-04) --------------------------
+
+
+_inbox_test: ContextVar[bool] = ContextVar("testmail_inbox_test", default=False)
+
+
+@contextlib.contextmanager
+def inbox_connection_test():
+    """Marks a send as the association inbox's connection test. Used only by
+    ``comms.inbox_reader.send_connection_test`` (a test holds that)."""
+    token = _inbox_test.set(True)
+    try:
+        yield
+    finally:
+        _inbox_test.reset(token)
+
+
+def portal_reply_to(message) -> list[str]:
+    """The Reply-To a test system keeps: the portal's own reply address with
+    a well-formed code, when it is the only one and the inbox is on; else
+    none."""
+    from comms import inbox
+
+    reply_to = list(getattr(message, "reply_to", None) or [])
+    if len(reply_to) != 1 or not isinstance(reply_to[0], str):
+        return []
+    try:
+        if not inbox.feature_on():
+            return []
+        code = inbox.code_in(reply_to[0])
+        if not code:
+            return []
+        local, _, domain = inbox.configured_reply_address().partition("@")
+    except Exception as exc:  # never widens: on any doubt, no Reply-To
+        logger.warning("testmail.reply_to_check_failed", extra={"exc_type": type(exc).__name__})
+        return []
+    return [f"{local}+{code}@{domain}"]
+
+
+def _header(message, name: str) -> str | None:
+    headers = getattr(message, "extra_headers", None) or {}
+    found = [v for k, v in headers.items() if k.lower() == name.lower()]
+    return found[0] if len(found) == 1 and isinstance(found[0], str) else None
+
+
+def inbox_test_target(message) -> str:
+    """The one inbox address the connection test's ``message`` may reach
+    unredirected, or "" (every condition in the module docstring)."""
+    if not _inbox_test.get():
+        return ""
+    try:
+        from comms import inbox
+        from comms.inbox_reader import TEST_BODY, TEST_HEADER, TEST_SUBJECT
+        from comms.models import InboxPollState, InboxTopicAddress
+
+        headers = getattr(message, "extra_headers", None) or {}
+        if {k.lower() for k in headers} != {TEST_HEADER.lower()}:
+            return ""
+        token = _header(message, TEST_HEADER)
+        expected = InboxPollState.get().test_token or ""
+        if not (token and expected and secrets.compare_digest(token, expected)):
+            return ""
+        to = list(message.to or [])
+        if len(to) != 1 or message.cc or message.bcc or message.reply_to:
+            return ""
+        if message.subject != TEST_SUBJECT or message.body != TEST_BODY:
+            return ""
+        if getattr(message, "content_subtype", "plain") != "plain":
+            return ""
+        if getattr(message, "attachments", None) or getattr(message, "alternatives", None):
+            return ""
+        local, _, domain = inbox.configured_reply_address().partition("@")
+        if not (local and domain) or not isinstance(to[0], str):
+            return ""
+        address = inbox.normalize_address(to[0])
+        got_local, at, got_domain = address.partition("@")
+        if not at or got_domain != domain:
+            return ""
+        head, plus, code = got_local.partition("+")
+        if plus:
+            ok = head == local and bool(inbox.CODE_RE.match(code))
+        else:
+            ok = InboxTopicAddress.objects.filter(active=True, local_part=got_local).exists()
+        return f"{got_local}@{domain}" if ok else ""
+    except Exception as exc:  # never widens: on any doubt, the normal routing
+        logger.warning("testmail.inbox_test_check_failed", extra={"exc_type": type(exc).__name__})
+        return ""
 
 
 class TestersOnlyBackend(RedirectingBackend):
@@ -483,10 +592,17 @@ class TestersOnlyBackend(RedirectingBackend):
         email_messages = elevation.guard_messages(list(email_messages), _kind_of)
         listed = set(testers())
         allowed = listed | ({fallback().lower()} - {""})
-        ready, dropped = [], 0
+        ready, dropped, inbox_tests = [], 0, 0
         for message in email_messages:
             if not message.recipients():
                 continue
+            inbox_target = inbox_test_target(message)
+            if inbox_target:  # D-TESTMAIL-INBOX: the connection test, unredirected
+                tagged = self._inbox_test_copy(message, inbox_target)
+                if tagged is not None:
+                    inbox_tests += 1
+                    ready.append(tagged)
+                    continue
             target, why = route(message.recipients())
             if not target or target.lower() not in allowed:
                 dropped += 1
@@ -498,7 +614,8 @@ class TestersOnlyBackend(RedirectingBackend):
                 logger.warning("email.not_tagged", extra={"exc_type": type(exc).__name__})
                 tagged = rewritten
             tagged.portal_intended = intended
-            tagged.to, tagged.cc, tagged.bcc, tagged.reply_to = [target], [], [], []
+            tagged.to, tagged.cc, tagged.bcc = [target], [], []
+            tagged.reply_to = portal_reply_to(message)
             # The last word: nothing but the one allowed address is handed on.
             if {a.lower() for a in tagged.recipients()} - allowed:
                 dropped += 1
@@ -506,9 +623,25 @@ class TestersOnlyBackend(RedirectingBackend):
             ready.append(tagged)
         if dropped:
             logger.warning("testmail.dropped", extra={"count": dropped})
+        if inbox_tests:
+            logger.info("testmail.inbox_test_sent", extra={"count": inbox_tests})
         if not ready:
             return 0
         return self._send_and_record(ready)
+
+    @staticmethod
+    def _inbox_test_copy(message, target: str):
+        """The connection test's message, tagged, to ``target`` alone."""
+        try:
+            tagged = tag(message)
+        except Exception as exc:  # a missing token never stops an email
+            logger.warning("email.not_tagged", extra={"exc_type": type(exc).__name__})
+            tagged = copy.copy(message)
+        tagged.to, tagged.cc, tagged.bcc, tagged.reply_to = [target], [], [], []
+        tagged.portal_intended = [target]
+        if [a.lower() for a in tagged.recipients()] != [target]:
+            return None
+        return tagged
 
 
 # --- Push and texts ---------------------------------------------------------------------

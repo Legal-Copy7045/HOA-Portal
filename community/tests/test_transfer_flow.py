@@ -613,6 +613,11 @@ def test_the_board_gets_a_copy_as_board_mail(client, w, django_capture_on_commit
     assert all(m.subject.startswith("[Board] ") for m in copies)
     assert "1 by email" in copies[0].body
     assert AuditEvent.objects.get(action="transfer_flow.sellers_told").metadata["board_copy"]
+    # Owner 2026-12-04 ("Enclosures by letter"): the copy carries no file, so
+    # it never says the statement is enclosed; it says it went with the notice.
+    body = copies[0].body
+    assert "settlement statement" in body and not copies[0].attachments
+    assert "is enclosed." not in body and "not attached to this copy" in body
 
 
 @pytest.mark.parametrize("ticked", [True, False])
@@ -1407,7 +1412,7 @@ def test_a_text_only_service_prepares_the_letter_to_print(
     monkeypatch.setattr(print_mail, "configured", lambda which=None: (True, ""))
     monkeypatch.setattr(print_mail, "test_mode", lambda which=None: True)
     ready, why = print_mail.service_ready(enclosure=True)
-    assert not ready and "cannot print the enclosed statement" in why
+    assert not ready and "cannot print the statement" in why
     assert print_mail.service_ready(enclosure=False)[0]
     _consent(w["seller_person"], yes=False)
     _walk(
@@ -1419,7 +1424,7 @@ def test_a_text_only_service_prepares_the_letter_to_print(
     )
     assert _told()["paper"] == str(w["seller_person"].pk)
     done = _done(client, w)
-    assert "service wasn" in done and "cannot print the enclosed statement" in done
+    assert "service wasn" in done and "cannot print the statement" in done
     with system_access("test"):
         mailing = Mailing.objects.get()
     with pytest.raises(print_mail.PrintMailError):

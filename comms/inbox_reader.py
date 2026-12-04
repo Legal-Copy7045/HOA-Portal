@@ -46,6 +46,14 @@ HEADER_BYTES = 256 * 1024
 STALE_MINUTES = 30  # no successful read for this long: the health check is red
 TEST_WAIT_MINUTES = 30  # a test email not back after this long: its address fails
 TEST_HEADER = "X-Portal-Inbox-Test"
+# The connection test's fixed text: on a test system the testers-only backend
+# lets the test through to the inbox addresses only with exactly this text
+# (D-TESTMAIL-INBOX, comms/testmail.py).
+TEST_SUBJECT = "Association inbox test"
+TEST_BODY = (
+    "The portal sent this to check that mail to this address reaches the "
+    "association inbox. It is moved to Portal imported and never shown in the Inbox."
+)
 ALERT_HOURS = 24  # the board is told once a day while the inbox is failing
 
 _SIZE_RE = re.compile(rb"RFC822\.SIZE (\d+)")
@@ -101,7 +109,9 @@ def config() -> Config:
     password_set = bool(password) or credentials.is_set("INBOX_IMAP_PASSWORD")
     if not (user and password_set):
         return no("The inbox's user name and password are not set.")
-    return Config(host, port, user, password, folder, reply, authserv or host, True)
+    return Config(
+        host, port, user, password, folder, reply, inbox_parse.authserv_for(host, authserv), True
+    )
 
 
 def active() -> bool:
@@ -351,7 +361,12 @@ def _one(raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state) 
     """What to do with one message: (count key, whether to move it)."""
     if not raw or _spam(raw):
         return {"count": "skipped"}
-    parsed = inbox_parse.parse(raw, trusted_authserv_id=cfg.authserv_id, headers_only=large)
+    parsed = inbox_parse.parse(
+        raw,
+        trusted_authserv_id=cfg.authserv_id,
+        headers_only=large,
+        provider_stamps=provider_stamps(state),
+    )
     if parsed.test_token:
         if state.test_token and secrets.compare_digest(parsed.test_token, state.test_token):
             _test_arrived(parsed, state, now)
@@ -375,7 +390,21 @@ def _one(raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state) 
         key = "filed"
     else:
         key = "held"
+        _paper_form(email)
     return {"count": key, "move": True, "topics": topics, "imported": True}
+
+
+def _paper_form(email) -> None:
+    """A held email may be a paper ARC form by its printed reference (0.71.0):
+    filed on the request for a reviewer's check, or left in the Inbox. Any
+    problem leaves it in the Inbox; the read goes on (only the error's type is
+    logged)."""
+    from arc import services as arc_services
+
+    try:
+        arc_services.paper_form_from_inbox(email)
+    except Exception as exc:
+        logger.warning("inbox.paper_form_failed", extra={"exc_type": type(exc).__name__})
 
 
 def _trash_junk(box: Mailbox, state) -> int:
@@ -414,6 +443,18 @@ def _trash_junk(box: Mailbox, state) -> int:
 # --- The connection test ---------------------------------------------------------------------
 
 
+def provider_stamps(state) -> bool:
+    """The last connection test's email came back carrying the mail
+    provider's own Authentication-Results (trusted, whatever its verdict):
+    evidence that the provider stamps inbound mail, so its header may sit
+    below its own Received lines (``inbox_parse.auth_result``)."""
+    return bool(state.test_auth) and (state.test_auth_detail or "").strip().lower() not in (
+        "",
+        inbox_parse.NO_RESULT,
+        inbox_parse.NOT_PROVIDER,
+    )
+
+
 def _test_arrived(parsed, state, now) -> None:
     missing = set(state.test_missing.split())
     for addr in parsed.recipients:
@@ -422,6 +463,9 @@ def _test_arrived(parsed, state, now) -> None:
         missing.discard("+" if plus else local)
         if plus:
             state.test_arrived_at = now
+    if parsed.recipients and not state.test_auth:
+        state.test_auth = "checked" if parsed.auth.checked else "not_checked"
+        state.test_auth_detail = parsed.auth.detail[:120]
     state.test_missing = " ".join(sorted(missing))
     if missing:
         return
@@ -452,20 +496,22 @@ def send_connection_test(actor=None, *, now=None) -> dict:
         state.test_token = token
         state.test_sent_at = now
         state.test_arrived_at = None
+        state.test_auth = ""
+        state.test_auth_detail = ""
         state.test_missing = " ".join(sorted(targets))
         state.save()
+    from comms import testmail
+
     sent = 0
     for address in targets.values():
         message = EmailMessage(
-            "Association inbox test",
-            "The portal sent this to check that mail to this address reaches the "
-            "association inbox. It is moved to Portal imported and never shown in the Inbox.",
-            None,
-            [address],
-            headers={TEST_HEADER: token},
+            TEST_SUBJECT, TEST_BODY, None, [address], headers={TEST_HEADER: token}
         )
         try:
-            sent += message.send()
+            # Marks these sends as the connection test's own: on a test system
+            # only they may reach the inbox addresses (D-TESTMAIL-INBOX).
+            with testmail.inbox_connection_test():
+                sent += message.send()
         except Exception as exc:  # reported by the health check (not back in time)
             logger.warning("inbox.test_send_failed", extra={"exc_type": type(exc).__name__})
     from audit.models import Channel
@@ -558,7 +604,17 @@ def health(now=None):
             "these addresses is not arriving (the mailbox's catch-all or plus addressing may be "
             "off). Test the connection again on Keys and connections (Association inbox)"
         )
-    return True, f"Last read {_ago(state.last_success_at, now)}"
+    words = f"Last read {_ago(state.last_success_at, now)}"
+    if state.test_auth == "checked":
+        return True, f"{words}; the test email came back checked by the mail provider"
+    if state.test_auth == "not_checked":
+        reason = inbox_parse.auth_reason(state.test_auth_detail)
+        return True, (
+            f"{words}. The test email came back Not checked ({reason}), so genuine replies "
+            "may also show Not checked: a sysadmin should enter the mail server's name in "
+            "Authentication-Results on Keys and connections (Association inbox)"
+        )
+    return True, words
 
 
 def daily(now=None) -> dict:

@@ -263,6 +263,7 @@ NAMES_AND_OFFICES = {"board_and_committees"}
 # name -> (method, kwargs builder key). Every one must refuse owner A when
 # pointed at owner B's data, and send anonymous visitors to sign in.
 PROTECTED = {
+    "background_status": ("GET", "background_b"),
     "my_lot": ("GET", None),
     "lot_list": ("GET", None),
     "lot_detail": ("GET", "lot"),
@@ -291,6 +292,10 @@ PROTECTED = {
     "onboarding": ("GET", None),
     "arc_signoff_action": ("POST", "arc_b"),
     "arc_signoff_form": ("GET", "arc_b"),
+    # 0.71.0: paper forms emailed to the Inbox (reviewers and the board only).
+    "arc_paper_check": ("POST", "arc_b"),
+    "arc_paper_file": ("GET", "arc_b"),
+    "arc_paper_application": ("GET", None),
     "arc_neighbors": ("GET", None),
     "signoff_detail": ("GET", "signoff_b"),
     "signoff_file": ("GET", "signoff_b"),
@@ -379,6 +384,7 @@ PROTECTED = {
     "rollout_remind": ("POST", None),
     "rollout_letters": ("POST", None),
     "rollout_letters_mailed": ("POST", None),
+    "rollout_letters_mail": ("POST", None),
     "invitation_action": ("POST", "invitation"),
     "reset_start": ("POST", "person"),
     "reset_decide": ("POST", "reset"),
@@ -518,6 +524,15 @@ PROTECTED = {
     "document_archive": ("POST", "board_document"),
     "meeting_detail": ("GET", "executive_meeting"),
     "meeting_action": ("POST", "executive_meeting"),
+    # The guided meeting (0.71.0 part C, D-LIVE): the board's live page,
+    # its changes and the screen-share window are board and manager only;
+    # owners watching read meeting_live_status on meetings they may open
+    # (an executive session is 404); phone_votes is the board's own.
+    "meeting_live": ("GET", "executive_meeting"),
+    "meeting_live_action": ("POST", "executive_meeting"),
+    "meeting_live_status": ("GET", "executive_meeting"),
+    "meeting_present": ("GET", "executive_meeting"),
+    "phone_votes": ("GET", None),
     # Board agenda (D124): board and manager only; owners get 404.
     "board_agenda": ("GET", None),
     # Redirects to Decisions waiting for you (D134) for the board only.
@@ -561,6 +576,9 @@ PROTECTED = {
     "violation_photo": ("POST", "violation_b"),
     "violation_file": ("GET", "violation_b"),
     "violation_letter": ("GET", "violation_b"),
+    # Send an owner-addressed PDF by email or mail (0.71.0): the page's own
+    # scoped queryset and permission (comms/tests/test_document_send.py).
+    "document_send": ("POST", "violation_b"),
     "vendors": ("GET", None),
     "vendor_detail": ("GET", "vendor"),
     "work_orders": ("GET", None),
@@ -761,6 +779,7 @@ PROTECTED = {
     "paper_mail_mark": ("POST", "mailing"),
     "paper_mail_piece_checked": ("POST", "mailing"),
     "paper_mail_send": ("POST", "mailing"),
+    "paper_mail_send_status": ("GET", "mailing"),
     "paper_mail_service_checked": ("POST", "mailing"),
     # Renewals and records retention (D72): board, manager and auditor pages
     # (disposal and holds board only); a document's date, access history and
@@ -983,6 +1002,14 @@ def test_every_named_url_is_classified():
         and not name.startswith(OWN_ACCOUNT_PREFIXES)
     }
     assert unclassified == set(), f"Classify these URLs in {__name__}: {sorted(unclassified)}"
+
+
+def _background_run_for(user):
+    from core.models import BackgroundRun
+
+    return BackgroundRun.objects.create(
+        kind="governance.meeting_notice", key="matrix:1", requested_by=user, params={}
+    )
 
 
 def build_world():
@@ -1579,6 +1606,9 @@ def build_world():
         "recovery_b": (recovery_b := _recovery_for(owner_b)).pk,
         "shorten_b": _shortening_for(recovery_b, board).pk,
         "board_announcement": board_note.pk,
+        # A background run's progress (owner 2026-12-04): only the person
+        # who pressed or someone allowed to do the work reads it.
+        "background_b": _background_run_for(board).pk,
         "event": board_event.pk,
         "event_slot": event_slot.pk,
         "task": task.pk,
@@ -1684,6 +1714,8 @@ def _url(name, key, targets):
         kwargs["action"] = "archive"
     elif name == "meeting_action":
         kwargs["action"] = "notice"
+    elif name == "meeting_live_action":
+        kwargs["action"] = "end"
     elif name == "records_request_action":
         kwargs["action"] = "withdraw"
     elif name == "vote_action" or name == "survey_action":
@@ -1700,6 +1732,8 @@ def _url(name, key, targets):
         kwargs["decision_id"] = 1
     elif name == "lot_transfer_forward":
         kwargs["person_id"] = targets["person"]
+    elif name == "document_send":
+        kwargs = {"kind": "violation_notice", "key": str(targets[key])}
     elif name == "violation_action":
         kwargs["action"] = "send_notice"
     elif name == "violation_file":
@@ -1714,6 +1748,10 @@ def _url(name, key, targets):
         kwargs["decision"] = "approve"
     elif name == "arc_signoff_action":
         kwargs["action"] = "prepare"
+    elif name == "arc_paper_check":
+        kwargs.update(scan_id=1, action="confirm")
+    elif name == "arc_paper_file":
+        kwargs.update(scan_id=1, file_id=1)
     elif name == "signoff_file":
         kwargs["file_id"] = targets["arc_b_file"]
     elif name == "election_action":

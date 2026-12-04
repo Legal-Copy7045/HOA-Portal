@@ -211,13 +211,49 @@ def meeting_notice_values(meeting: Meeting) -> dict:
     return {"values": values, "subject": subject, "body": body}
 
 
-def send_notice(meeting: Meeting, *, actor, request=None) -> dict:
-    """Email owners who consented to electronic notice; list those who need paper."""
+def _check_noticeable(meeting: Meeting, actor) -> None:
     require(actor, "meeting.manage")
     if meeting.kind == MeetingKind.EXECUTIVE:
         raise GovernanceError("Executive sessions are not noticed to owners.")
     if meeting.status != MeetingStatus.SCHEDULED:
         raise GovernanceError("Only scheduled meetings can be noticed.")
+
+
+NOTICE_RUN = "governance.meeting_notice"
+
+
+def queue_notice(meeting: Meeting, *, actor, deadline_id=None, page: str = ""):
+    """Ask the worker to send the notice (owner 2026-12-04: one email per
+    owner never runs inside the page). Same checks as ``send_notice``; one
+    run per meeting, so a double press or reload finds the same run.
+    Returns ``(run, created)``."""
+    from core import background
+
+    _check_noticeable(meeting, actor)
+    if meeting.notice_sent_at:
+        raise GovernanceError("The notice for this meeting has already been sent.")
+    return background.start(
+        NOTICE_RUN,
+        actor=actor,
+        key=str(meeting.pk),
+        params={"meeting_id": meeting.pk, "deadline_id": deadline_id},
+        page=page,
+    )
+
+
+def notice_run(meeting: Meeting):
+    """The latest notice run of this meeting, if any (for its page)."""
+    from core import background
+
+    return background.latest(NOTICE_RUN, f"{meeting.pk}")
+
+
+def send_notice(meeting: Meeting, *, actor, request=None, progress=None, skip: int = 0) -> dict:
+    """Email owners who consented to electronic notice; list those who need paper.
+
+    On the worker (``queue_notice``) ``progress`` reports each owner and
+    ``skip`` passes over the owners a run stopped part way already did."""
+    _check_noticeable(meeting, actor)
     link = settings.PORTAL_BASE_URL + reverse("meeting_detail", args=[meeting.pk])
     when = timezone.localtime(meeting.starts_at).strftime("%A %B %-d, %Y at %-I:%M %p")
     body = (
@@ -227,16 +263,26 @@ def send_notice(meeting: Meeting, *, actor, request=None) -> dict:
     )
     emailed, paper = 0, []
     with system_access("meeting notice recipients"):
-        owners = Person.objects.filter(
-            pk__in=Ownership.objects.active().values("person_id")
-        ).select_related("user")
+        owners = list(
+            Person.objects.filter(pk__in=Ownership.objects.active().values("person_id"))
+            .select_related("user")
+            .order_by("pk")
+        )
         consent = set(
             ContactProfile.objects.filter(electronic_notice_consent=True).values_list(
                 "person_id", flat=True
             )
         )
-        for person in owners:
+        total = len(owners)
+        if progress:
+            progress(total=total, step=f"Sending the notice to {total} owner(s)…")
+        for index, person in enumerate(owners):
+            if progress:
+                progress(index, total, f"Sending to owner {index + 1} of {total}")
             if person.pk in consent and (person.email or person.user_id):
+                if index < skip:  # done before a restart
+                    emailed += 1
+                    continue
                 to = [person.user.email if person.user_id else person.email]
                 to += [e for e in community_services.notice_emails(person) if e not in to]
                 # A bounce asks for a paper copy (D74); delivery shows on the meeting.
@@ -250,6 +296,8 @@ def send_notice(meeting: Meeting, *, actor, request=None) -> dict:
                 emailed += 1
             else:
                 paper.append(person)
+        if progress:
+            progress(total, total)
     shortfall = notice_shortfall_days(meeting)
     Meeting.objects.filter(pk=meeting.pk).update(notice_sent_at=timezone.now())
     record_event(
@@ -414,6 +462,10 @@ def approve_minutes(meeting, *, approved_on=None, note="", version_id=None, acto
 
     require(actor, "minutes.adopt")
     approved_on = approved_on or timezone.localdate()
+    # The guided meeting (D-LIVE): a disputed phone vote blocks approval.
+    from governance import live_meeting
+
+    live_meeting.refuse_minutes_with_disputes(meeting, GovernanceError)
     with transaction.atomic():
         current = Meeting.objects.select_for_update().get(pk=meeting.pk)
         if not current.minutes_document_id:
@@ -715,7 +767,10 @@ def submit_records_request_for_owner(
         raise GovernanceError("Only an owner of a home can ask to inspect the records.")
     if roles_for(actor).person_id == person.pk or conflicts.shares_a_home(actor, person):
         conflicts.audit_refusal(actor, person, area="Inbox", action="new_item")
-        raise GovernanceError("This is your own household's: another board member makes it.")
+        raise GovernanceError(
+            "This email is about your own home, so you can't make it into an item. "
+            "Another board member will need to do it."
+        )
     days = rule("records.response_days")
     due = timezone.localdate() + datetime.timedelta(days=days) if days else None
     obj = RecordsRequest.objects.create(

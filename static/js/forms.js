@@ -5,19 +5,27 @@
 
   // <div data-guidance-for="id_project_type"><p data-type="Fence">...</p></div>
   // shows only the guidance for the kind of project chosen.
+  // The choice is a select, or a group of tick-boxes ([data-choice-group]
+  // holds them): the guidance of every ticked kind shows.
+  function chosenValues(control) {
+    if (control.tagName === "SELECT") return [control.value];
+    return Array.prototype.map.call(control.querySelectorAll("input:checked"), function (i) { return i.value; });
+  }
   document.querySelectorAll("[data-guidance-for]").forEach(function (box) {
-    var select = document.getElementById(box.getAttribute("data-guidance-for"));
-    if (!select) return;
+    var id = box.getAttribute("data-guidance-for");
+    var control = document.getElementById(id);
+    if (!control) return;
     function update() {
+      var values = chosenValues(control);
       var any = false;
       box.querySelectorAll("[data-type]").forEach(function (p) {
-        var match = p.getAttribute("data-type") === select.value;
+        var match = values.indexOf(p.getAttribute("data-type")) !== -1;
         p.hidden = !match;
         any = any || match;
       });
       box.hidden = !any;
     }
-    select.addEventListener("change", update);
+    control.addEventListener("change", update);
     update();
   });
 
@@ -30,9 +38,15 @@
       var parts = rule.split("=");
       var field = form.elements[parts[0]];
       if (!field) return;
-      // A checkbox counts as its value only while ticked ("opt_in=on").
-      var value = field.type === "checkbox" ? (field.checked ? field.value : "") : field.value;
-      var on = value === parts[1];
+      var on;
+      if (field.length !== undefined && field.tagName !== "SELECT") {
+        // A group of tick-boxes: on while the named one is ticked.
+        on = Array.prototype.some.call(field, function (i) { return i.checked && i.value === parts[1]; });
+      } else {
+        // A checkbox counts as its value only while ticked ("opt_in=on").
+        var value = field.type === "checkbox" ? (field.checked ? field.value : "") : field.value;
+        on = value === parts[1];
+      }
       if (el.hasAttribute("data-show-if")) {
         el.hidden = !on;
       } else {

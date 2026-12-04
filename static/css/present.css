@@ -1,0 +1,26 @@
+/* The guided meeting's screen-share window (D-LIVE): 16:9, large type, no
+   menus, light and dark. */
+:root { --bg: #ffffff; --ink: #1b2420; --muted: #55615b; --accent: #1f5a43; --hi: #e3efe8; --no: #b42318; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111714; --ink: #eef2ef; --muted: #a9b4ae; --accent: #7fd3a8; --hi: #1d3329; --no: #ffb4ab; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
+body.present { font: 2vw/1.35 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+.present-frame { aspect-ratio: 16 / 9; max-height: 100vh; max-width: 177.78vh; margin: 0 auto; padding: 2.5vw 3vw; display: flex; flex-direction: column; gap: 1.5vw; }
+.present-head { display: flex; align-items: baseline; justify-content: space-between; gap: 2vw; border-bottom: .2vw solid var(--accent); }
+.present-head h1 { font-size: 3vw; margin: 0 0 .6vw; }
+.present-quorum, .present-state { color: var(--muted); margin: 0; }
+.present-body { display: grid; grid-template-columns: 2fr 3fr; gap: 3vw; flex: 1; min-height: 0; }
+.present-agenda { margin: 0; padding-left: 0; list-style: none; overflow: hidden; }
+.present-agenda li { padding: .4vw .8vw; border-radius: .5vw; color: var(--muted); }
+.present-agenda li.is-current { background: var(--hi); color: var(--ink); font-weight: 700; }
+.present-agenda .n { display: inline-block; min-width: 2.2em; }
+.present-now h2 { font-size: 1.6vw; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0; }
+.present-motion { font-size: 2.4vw; margin: .5vw 0 1.5vw; }
+.present-exec { font-size: 2.6vw; color: var(--muted); }
+.present-tally { border-collapse: collapse; width: 100%; }
+.present-tally td { padding: .3vw .6vw; border-bottom: .1vw solid var(--hi); }
+.present-counts, .present-result { font-weight: 700; }
+.ok { color: var(--accent); }
+.no { color: var(--no); }

@@ -2,6 +2,7 @@ from django.urls import path, re_path
 
 from comms import (
     bounce_views,
+    document_send_views,
     inbox_views,
     papermail_views,
     pwa_views,
@@ -19,6 +20,13 @@ urlpatterns = [
         "board/people/<int:pk>/tester/",
         testmail_views.person_add_tester,
         name="person_add_tester",
+    ),
+    # Send an owner-addressed PDF by email or mail (owner 2026-12-04, 0.71.0):
+    # POST only, the page's own permission, its scoped queryset (404).
+    re_path(
+        r"^send/(?P<kind>[a-z_]{3,40})/(?P<key>[0-9]{1,12}(?:-[a-z]{1,12})?)/$",
+        document_send_views.document_send,
+        name="document_send",
     ),
     # Paper mail (D55): board and manager only.
     path("paper-mail/", papermail_views.paper_mail, name="paper_mail"),
@@ -62,6 +70,11 @@ urlpatterns = [
     path("paper-mail/<int:pk>/mailed/", papermail_views.paper_mail_mark, name="paper_mail_mark"),
     # The print-and-mail service (D155): optional feature print_mail_service.
     path("paper-mail/<int:pk>/send/", papermail_views.paper_mail_send, name="paper_mail_send"),
+    path(
+        "paper-mail/<int:pk>/send/status/",
+        papermail_views.paper_mail_send_status,
+        name="paper_mail_send_status",
+    ),
     path(
         "paper-mail/<int:pk>/service-checked/",
         papermail_views.paper_mail_service_checked,

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load portal %}
+{% load static portal %}
 {% block title %}{{ m.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs">{% if calendar_on %}<a href="{% url 'calendar' %}?type=meetings">Calendar</a>{% else %}<a href="{% url 'meetings' %}">Meetings</a>{% endif %} / {{ m.starts_at|date:"M j, Y" }}</div>
@@ -14,6 +14,7 @@
     {% include "governance/meeting/_workspace.html" %}
   {% else %}
   {% if workspace_link %}<p class="small ws-link" data-testid="workspace-link">{% if request.GET.view == "owner" %}{% if m.kind == "executive" %}Owners cannot open an executive session; this is how it would look. {% else %}This is the page owners see. {% endif %}{% endif %}<a href="?step=next">Run this meeting: notice, agenda, packet, minutes</a> (opens in Board Mode).</p>{% endif %}
+  {% if live_watch.live %}<div data-live-url="{% url 'meeting_live_status' m.pk %}" data-live-every="5">{% include "governance/live/_owner.html" with watch=live_watch %}</div><script src="{% static 'js/live-poll.js' %}"></script>{% endif %}
   <div class="split">
     <section class="card prose" data-testid="meeting-agenda"><h2>Agenda</h2>
       {# One numbered list (WD-BOARD-022): the typed agenda's lines, then the public items; private business only as one line. #}

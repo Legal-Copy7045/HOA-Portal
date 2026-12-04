@@ -125,7 +125,10 @@ def test_qr_code_holds_only_the_plain_pay_address(st, online):
     block = _qr(paras)
     assert block is not None and block.modules == qr.matrix(url)
     caption = "\n".join(block.caption)
-    assert "Scan to pay online. You'll sign in first." in caption and url in caption
+    # Online first (owner 2026-12-04): the portal's short address in words,
+    # the full address in the code only.
+    assert "Pay online: the quickest way to pay" in caption
+    assert "Scan the code, or sign in at portal.example.com and open My account." in caption
 
 
 def test_qr_matrix_round_trips_through_the_pdf(st, online):
@@ -157,7 +160,7 @@ def test_no_qr_code_or_online_wording_when_online_payments_are_off(st, settings)
     assert _qr(paras) is None
     text = _text(paras)
     assert "Pay online" not in text and "surcharge" not in text and "sign in" not in text
-    assert "By check:" in text
+    assert "Paying by check?" in text
 
 
 def test_no_qr_code_without_stripe_keys_or_a_site_address(st, online, settings):
@@ -190,11 +193,10 @@ def test_the_fee_line_reads_the_configured_surcharge(st, online):
 
 def test_delinquency_notices_carry_the_qr_code_on_the_attached_statement(st, online):
     _charge(st, 4500, TODAY - datetime.timedelta(days=40))
-    url = fees.statement_pay_url(st["lot"]).encode()
     for kind in (LetterKind.FIRST, LetterKind.SECOND, LetterKind.FINAL):
         data = letters.notice_pdf(st["lot"], kind)
         assert data.startswith(b"%PDF") and b"/Count 2" in data
-        assert url in data and b"0 0 0 rg" in data and b"Amount due: $45.00" in data
+        assert b"0 0 0 rg" in data and b"Amount due: $45.00" in data
 
 
 def test_qr_block_accepts_only_a_square_matrix_of_booleans():
@@ -308,7 +310,7 @@ def test_past_due_says_since_when_and_partly_paid_charges_say_so(st):
     # The activity shows the payment as a payment, with its check number.
     payment = next(line for line in text.splitlines() if "Payment (check) #1042" in line)
     assert "$40.00" in payment and "-$40.00" not in payment
-    assert "Pay by:" in text and "Past due" in text  # the slip
+    assert "Past due:" in text and "Send this slip with your check" in text  # the slip
 
 
 def test_credit_says_nothing_to_pay_and_shows_the_prepaid_months(st):
@@ -319,7 +321,7 @@ def test_credit_says_nothing_to_pay_and_shows_the_prepaid_months(st):
     assert "You have a credit of $135.00. Nothing to pay." in text
     assert "Amount due: $45.00" not in text and "Past due" not in text
     assert "Paid ahead" in text and text.count("covered by your credit") == 3
-    assert "Nothing due" in text  # the slip
+    assert "Send this slip with your check" in text  # the slip
 
 
 def test_part_of_a_month_left_over_from_a_prepayment_is_explained(st):

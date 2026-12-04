@@ -1,0 +1,10 @@
+# 0.71.0: several kinds and places in one ARC request; upload progress on every upload form.
+- feature: "An ARC request can name several kinds of project and several places on the property (tick-boxes, at least one of each, only known values, 'Other' detail only when Other is ticked); shown as 'Side and back' and 'Patio, hot tub' on the detail page, the list export, search, the neighbor page and the printed form; earlier single values read as one-item lists and are carried over by a data migration; earlier wording on append-only revisions stays unchanged"
+  since: "0.71.0"
+  match: ["^unit:arc/tests/test_multiple_choices.py::test_(display_wording|form_needs|form_accepts_only|service_refuses|other_detail_kept|new_request_form_is_tick|create_show_and_edit|form_without_a_choice|reviewer_list_csv|neighbor_page_and_printed|old_single_values|old_revision|editing_an_old)", "^unit:community/tests/test_owner_side.py::test_(board_configures_types|new_request_form_needs)", "^manual:multi-select on a phone"]
+- feature: "Cross-owner access to the ARC detail and edit pages is unchanged by the multiple choices (another owner gets 404, a reviewer cannot edit)"
+  since: "0.71.0"
+  match: ["^unit:arc/tests/test_multiple_choices.py::test_cross_owner_access_is_unchanged"]
+- feature: "Every upload form shows a progress bar with a percent while the browser uploads, then 'Checking the file...' while the server checks and scans, a clear error if it fails, and a button that cannot be pressed twice; one shared script (static/js/upload-progress.js), role=progressbar, aria-valuenow, a live status region, no inline script, the plain form still works without JavaScript; the upload checks, scan and authorization are unchanged"
+  since: "0.71.0"
+  match: ["^unit:core/tests/test_upload_progress.py::", "^manual:upload progress bar on a slow phone upload"]

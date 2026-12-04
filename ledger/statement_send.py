@@ -483,9 +483,20 @@ def plan(lot, *, channel: str, period: str, actor) -> Plan:
 def _letter_words(p: Plan) -> tuple[str, str]:
     street = " ".join(p.lot.street_address.split())
     subject = f"Your account statement {p.period_label}"
+    from core import pdf
+    from payments.services import online_payments_enabled
+
     body = (
         f"Your account statement for {street} {p.period_label} is enclosed. It shows the "
         "amount due, how to pay and the account's activity.\n\n"
+    )
+    if online_payments_enabled():
+        # Online first (owner 2026-12-04).
+        body += (
+            f"The quickest way to pay is online: sign in at {pdf.portal_address()} and open My "
+            "account, or scan the code on the statement.\n\n"
+        )
+    body += (
         "If you have already paid, thank you. You can also see your account at any time on "
         "the owner portal."
     )
@@ -510,6 +521,13 @@ def _email_body(p: Plan) -> str:
     grace = go_live.owner_line(p.lot.pk)
     if grace:
         lines.append(grace)
+    if owed > 0:
+        # Online first (owner 2026-12-04).
+        from payments.services import email_pay_lines
+
+        pay = email_pay_lines(pay_link=base + reverse("my_account"))
+        if pay:
+            lines += ["", *pay]
     lines += [
         "",
         "See your account (sign in first):",
@@ -566,10 +584,23 @@ def _send_emails(p: Plan) -> tuple[int, int]:
 # --- Sending ------------------------------------------------------------------------------
 
 
-def send(lot, *, channel: str, period: str, again: bool = False, actor, request=None) -> dict:
+def send(
+    lot,
+    *,
+    channel: str,
+    period: str,
+    again: bool = False,
+    mail_class: str = "first_class",
+    actor,
+    request=None,
+) -> dict:
     """Send the home's statement now. ``again`` confirms a second send
-    within ``RECENT_MINUTES``. Returns what happened (counts, the record,
-    the mailing and what the print-and-mail service did)."""
+    within ``RECENT_MINUTES``; ``mail_class`` how letters go (0.71.0:
+    First-Class, Certified + First-Class, or Certified with return receipt
+    + First-Class, ``comms.document_send.CLASSES``). Returns what happened
+    (counts, the record, the mailing and what the print-and-mail service
+    did)."""
+    from comms import document_send
     from comms import services as comms
     from comms.papermail import PaperMailError
     from core import conflicts
@@ -589,6 +620,10 @@ def send(lot, *, channel: str, period: str, again: bool = False, actor, request=
                 message="This is your own home: another board member sends its statement. "
                 "Your own statement is on My account.",
             )
+    if mail_class not in document_send.CLASS_LABELS:
+        raise StatementSendError("Choose how to mail it.")
+    certified = mail_class != document_send.FIRST_CLASS
+    receipt = mail_class == document_send.CERTIFIED_RECEIPT
     p = plan(lot, channel=channel, period=period, actor=actor)
     if p.nobody:
         raise StatementSendError(
@@ -621,6 +656,8 @@ def send(lot, *, channel: str, period: str, again: bool = False, actor, request=
                     enclosure=enclosure_spec(p.account, p.period, p.as_of),
                     actor=actor,
                     request=request,
+                    certified=certified,
+                    receipt=receipt,
                 )
             except PaperMailError as exc:
                 raise StatementSendError(str(exc)) from exc
@@ -639,7 +676,9 @@ def send(lot, *, channel: str, period: str, again: bool = False, actor, request=
             )
     outcome, service = ("", {})
     if mailing is not None:
-        outcome, service = comms.send_if_service_ready(mailing.pk, actor=actor, request=request)
+        outcome, service = comms.send_if_service_ready(
+            mailing.pk, actor=actor, request=request, receipt=receipt
+        )
     record_event(
         "ledger.statement_sent",
         actor=actor,
@@ -655,6 +694,7 @@ def send(lot, *, channel: str, period: str, again: bool = False, actor, request=
             "letters": len(p.letters),
             "mailing_id": mailing.pk if mailing else None,
             "post": outcome,
+            "mail_class": mail_class if mailing else "",
             "again": bool(recent is not None),
         },
     )

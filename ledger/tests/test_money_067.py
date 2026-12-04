@@ -284,7 +284,7 @@ def test_paying_help_says_also_only_beside_online_payment(monkeypatch):
     monkeypatch.setattr(pay, "online_payments_enabled", lambda request=None: False)
     assert "Pay by check: How to pay on My account" in text() and "also pay" not in text()
     monkeypatch.setattr(pay, "online_payments_enabled", lambda request=None: True)
-    assert "You can also pay by check" in text()
+    assert "Paying by check? How to pay on My account" in text()
 
 
 def test_interest_words_fall_back_when_the_grace_rule_changed_since_posting():

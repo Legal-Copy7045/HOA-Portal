@@ -344,6 +344,63 @@ def test_ai_failure_falls_back_to_the_template(w, settings, monkeypatch):
     assert result["source"] == "template" and "could not be reached" in result["fallback"]
 
 
+def test_the_ai_draft_is_written_on_the_worker(client, w, settings, monkeypatch):
+    """Gemini can take 90 seconds (owner 2026-12-04): the page queues the
+    draft, shows "Waiting for Gemini…" and hides the form; a double press is
+    one run; the worker writes it as the president; others cannot watch."""
+    from unittest import mock
+
+    from core import background
+    from core.models import BackgroundRun
+
+    settings.GEMINI_API_KEY = "test-key-not-real"
+    fake = FakeGemini(AI_TEXT)
+    monkeypatch.setattr("core.ai.urllib.request.urlopen", fake)
+    letter = _ready(w)
+    client.force_login(w["pres"])
+    url = reverse("presidents_letter_action", args=[letter.pk, "draft"])
+    data = {"tone": "warm", "length_words": "600", "notes": "", "use_ai": "1", "run_key": "t1"}
+    with mock.patch("core.background._defer"):
+        response = client.post(url, data)
+        client.post(url, data)  # double press
+        client.post(url, {**data, "run_key": "t2"})  # a new press while it runs
+    assert response["Location"].endswith("#draft-run")
+    assert fake.sent == []  # nothing sent to Gemini inside the request
+    run = BackgroundRun.objects.get(kind=service.DRAFT_RUN)
+    page = client.get(reverse("presidents_letter", args=[letter.pk])).content.decode()
+    assert "data-poll=" in page and "Writing the draft with AI" in page
+    assert url not in page  # no second draft button while it runs
+    assert background.execute(run.pk) == "done" and len(fake.sent) == 1
+    run.refresh_from_db()
+    assert run.message.startswith("Draft written with AI")
+    letter.refresh_from_db()
+    assert letter.draft_source == "ai"
+    assert AuditEvent.objects.filter(action="letter.drafted", actor=w["pres"]).exists()
+    client.force_login(w["owner_a"])
+    assert client.get(reverse("background_status", args=[run.pk])).status_code == 404
+
+
+def test_a_refused_ai_draft_is_not_queued(client, w, settings):
+    from core.models import BackgroundRun
+
+    settings.GEMINI_API_KEY = "test-key-not-real"
+    letter = _ready(w)
+    with system_access("t"):
+        name = w["owner_b"].person.display_name
+    client.force_login(w["pres"])
+    client.post(
+        reverse("presidents_letter_action", args=[letter.pk, "draft"]),
+        {"tone": "warm", "length_words": "600", "notes": f"Thank {name}", "use_ai": "1"},
+    )
+    assert not BackgroundRun.objects.exists()
+    client.force_login(w["owner_a"])
+    response = client.post(
+        reverse("presidents_letter_action", args=[letter.pk, "draft"]),
+        {"tone": "warm", "length_words": "600", "notes": "", "use_ai": "1"},
+    )
+    assert response.status_code in (403, 404) and not BackgroundRun.objects.exists()
+
+
 def test_notes_naming_an_owner_are_refused(w):
     letter = _ready(w)
     with system_access("t"):

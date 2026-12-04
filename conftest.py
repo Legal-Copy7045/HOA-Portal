@@ -264,3 +264,24 @@ def _clock_on_the_modules_today(request):
     moment = datetime.datetime.combine(today, now.time(), tzinfo=now.tzinfo)
     with time_machine.travel(moment, tick=True):
         yield
+
+
+@pytest.fixture
+def background_worker(django_capture_on_commit_callbacks):
+    """``with background_worker(): client.post(...)`` runs the background
+    runs the press queued (core/background.py) as the worker would, once
+    the request's transaction commits. Without it nothing is run."""
+    import contextlib
+    from unittest import mock
+
+    from core import background
+
+    @contextlib.contextmanager
+    def run():
+        with (
+            mock.patch("core.background._defer", side_effect=background.execute),
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            yield
+
+    return run

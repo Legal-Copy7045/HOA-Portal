@@ -42,8 +42,25 @@ from core.scoping import system_access
 OFF, MONTHLY, QUARTERLY = "off", "monthly", "quarterly"
 BODY = (
     "Your account statement is enclosed. It shows the amount due, how to pay and your "
-    "account's recent activity. Please send the slip at its foot with a check."
+    "account's recent activity."
 )
+
+
+def body() -> str:
+    """The covering letter (owner 2026-12-04): paying online first, then a
+    check only while checks are accepted (the slip is on the statement)."""
+    from payments.services import autopay_on, checks_accepted, online_payments_enabled
+
+    words = [BODY]
+    if online_payments_enabled():
+        words.append(
+            f"The quickest way to pay is online: sign in at {pdf.portal_address()} and open My "
+            "account, or scan the code on the statement."
+            + (" You can also set up autopay there." if autopay_on() else "")
+        )
+    if checks_accepted():
+        words.append("Paying by check? Send the slip at the foot of the statement with it.")
+    return "\n\n".join(words)
 
 
 def frequency() -> str:
@@ -195,7 +212,7 @@ def prepare(*, actor, request=None, on: datetime.date | None = None) -> Mailing:
         mailing = Mailing.objects.create(
             kind=MailingKind.STATEMENT,
             subject=f"Statements for {period['label']}",
-            body=BODY,
+            body=body(),
             audience=MailingAudience.PAPER,
             statement_period=period["key"],
             groups=[{"lot": g["lot"].pk, "people": list(g["people"])} for g in groups],
@@ -236,7 +253,7 @@ def prepare_opening(groups: list[dict], *, opening_on, actor, request=None) -> M
     mailing = Mailing.objects.create(
         kind=MailingKind.STATEMENT,
         subject="Opening statements",
-        body=BODY,
+        body=body(),
         audience=MailingAudience.PAPER,
         statement_period=OPENING,
         shared_values={"opening_on": opening_on.isoformat()},
