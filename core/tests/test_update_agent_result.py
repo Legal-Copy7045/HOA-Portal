@@ -54,7 +54,7 @@ g() {{
 """
     script = stubs + _update_block() + 'printf "%s\\n%s\\n" "$RESULT" "$MESSAGE"\n'
     done = subprocess.run(  # noqa: S603  # nosec B603
-        [BASH, "-c", script], capture_output=True, text=True, timeout=60, check=False
+        [BASH, "-c", script], capture_output=True, text=True, timeout=3 * 3600, check=False
     )
     assert done.returncode == 0, done.stderr
     result, message = done.stdout.strip().splitlines()
@@ -123,6 +123,6 @@ def test_a_status_left_running_is_recovered_by_the_next_run():
 
 def test_the_agent_parses():
     done = subprocess.run(  # noqa: S603  # nosec B603
-        [BASH, "-n", str(AGENT)], capture_output=True, text=True, timeout=30, check=False
+        [BASH, "-n", str(AGENT)], capture_output=True, text=True, timeout=3 * 3600, check=False
     )
     assert done.returncode == 0, done.stderr

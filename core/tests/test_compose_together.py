@@ -24,7 +24,7 @@ def _lib(snippet: str, *args: str, env: dict | None = None) -> subprocess.Comple
         capture_output=True,
         text=True,
         env=env,
-        timeout=60,
+        timeout=3 * 3600,
     )
 
 

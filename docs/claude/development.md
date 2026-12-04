@@ -4,6 +4,8 @@ Moved from CLAUDE.md when it was cut to its essentials (D90): the same rules and
 
 ## Testing and quality
 
+- **No short time limits (owner 2026-12-04: "Stop with these 30 minute limits on things ... there can't be limits less than 3 hours").** Every CI job (`timeout-minutes`, all workflows), every test-run or suite limit (`regression/run.py`), and every subprocess a test starts gets at least 3 hours (180 minutes; `3 * 3600` seconds); GitHub's own cap is 6 hours. `core/tests/test_image_pins.py` checks every workflow job. Not covered: the product's own network timeouts (a request to Stripe, SMTP, IMAP and the like), which protect the running site, and test probes that expect a blocked connection to fail fast.
+
 - Full regression (`/regression`, `regression/README.md`): every few features or when the owner asks. Every run includes a full security audit (claims and whole codebase, plus the new code and the deployment surface). Every feature change keeps it current: tests, a `regression/catalogue/*.yaml` entry whose `match` finds them, `regression/manual.yaml` for anything only a person can check, and new IDs in `regression/ids/` committed. A regression run fixes nothing in product code; findings go to the report.
 
 - Every change includes tests. Authorization, ownership-transfer, recusal, and audit behaviors are mandatory test targets.
