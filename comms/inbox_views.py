@@ -20,7 +20,7 @@ from django.views.decorators.http import require_POST
 from comms import inbox_ui
 from comms.inbox_ui import InboxUIError
 from comms.models import InboxAction, InboxActionKind, InboxBlockedSender, InboxTopicAddress
-from core import policy
+from core import fresh_mfa, policy
 
 REFUSALS = (InboxUIError, ValueError)  # comms.inbox.InboxError is a ValueError
 
@@ -222,17 +222,23 @@ def inbox_link(request, pk):
     person = get_object_or_404(
         Person.objects.for_user(request.user), pk=request.POST.get("person") or 0
     )
+    save = request.POST.get("save_address") == "1"
+    if save:
+        # Saving an address needs a fresh passkey or authenticator check
+        # (D-INBOX-ADDRESS): asked before anything is done, the POST finished after it.
+        policy.require(request.user, "inbox.save_address_propose")
+        if not fresh_mfa.is_fresh(request):
+            return fresh_mfa.ask(request, _back(email))
     try:
         if request.POST.get("link", "1") == "1" and person not in inbox_ui.people_of(email):
             inbox_ui.link_person(email, person, request.user, request=request)
             messages.success(request, f"Linked to {person.display_name}.")
-        if request.POST.get("save_address") == "1":
-            policy.require(request.user, "inbox.save_address_propose")
-            inbox_ui.propose_save_address(email, person, request.user, request=request)
-            messages.info(
+        if save:
+            inbox_ui.save_address(email, person, request.user, request=request)
+            messages.success(
                 request,
-                "Saving the address waits for a second board member: it lets future emails "
-                "from it land on threads.",
+                f"Address saved for {person.display_name}: they were emailed about it at "
+                "the addresses already on file, and the board was told.",
             )
     except REFUSALS as exc:
         _error(request, exc)

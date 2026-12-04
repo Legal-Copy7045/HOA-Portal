@@ -4,7 +4,7 @@
 {% block content %}
   {# The association inbox (0.70.0): every email that did not land on a thread, by tab. ARC reviewers see the ARC tabs only; the auditor reads. #}
   <div class="page-head"><div><h1>Inbox</h1><p class="subtitle">Email to the association that did not land on a thread by itself, newest first. Add it to an item, make it a new item, link it to a person or file it. An email only adds words: it never approves, votes or changes anyone's details.</p></div></div>
-  {% if pending %}<section class="card" id="pending" data-testid="inbox-pending"><h2>Addresses waiting for a second board member</h2>
+  {% if pending %}<section class="card" id="pending" data-testid="inbox-pending"><h2>Addresses proposed earlier, waiting for a board member</h2>
     <ul class="list">{% for p in pending %}<li><div class="grow"><div class="title">Save an emailed address for {{ p.person.display_name }}</div><div class="small muted">Proposed by {{ p.by }} {{ p.at|short_date }} · <a href="{% url 'inbox_email' p.email_id %}">Open the email</a></div></div>
       {% if p.may_decide %}<form method="post" action="{% url 'inbox_address_decide' p.proposal.pk 'approve' %}" class="inline">{% csrf_token %}<button type="submit" class="small">Approve</button></form><form method="post" action="{% url 'inbox_address_decide' p.proposal.pk 'refuse' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Refuse</button></form>{% elif p.mine %}<span class="status tone-neutral">Yours: another board member decides</span>{% endif %}</li>{% endfor %}</ul>
   </section>{% endif %}

@@ -1555,6 +1555,7 @@ class InboxActionKind(models.TextChoices):
     SAVE_ADDRESS_PROPOSE = "save_address_propose", "Proposed saving the address"
     SAVE_ADDRESS_APPROVE = "save_address_approve", "Approved saving the address"
     SAVE_ADDRESS_REFUSE = "save_address_refuse", "Refused saving the address"
+    SAVE_ADDRESS = "save_address", "Saved the address (fresh check)"
     FILE = "file", "Filed"
     BLOCK = "block", "Blocked the sender"
     UNBLOCK = "unblock", "Unblocked a sender"

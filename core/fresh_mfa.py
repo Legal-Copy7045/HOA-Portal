@@ -336,6 +336,10 @@ REGISTRY: dict[str, str] = {
     "age (or propose it at High)",
     "comms.inbox_receive:approve_purge": "Approve another board member's purge of stored "
     "original emails (High)",
+    # D-INBOX-ADDRESS (owner 2026-12-04): saving an emailed address for a
+    # person, one board member or the manager alone.
+    "comms.inbox_ui:save_address": "Save an emailed address for a person from the Inbox",
+    "comms.inbox_views:inbox_link": "Save an emailed address for a person (Link to a person)",
     # D-CONFIG (owner 2026-12-03): the configuration file can carry service keys.
     "community.config_transfer:export": "Export the community's configuration",
     "community.config_transfer:import_file": "Import a configuration into a new, empty portal",

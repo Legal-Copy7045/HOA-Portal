@@ -119,6 +119,8 @@ FRESH_ACTIONS = {
     "inbox.purge_approve",
     # Saving an address from the Inbox: core.delayed agreement (agree_needs_fresh).
     "inbox.save_address_approve",
+    # D-INBOX-ADDRESS (owner 2026-12-04): saving it alone, with a fresh check.
+    "inbox.save_address_propose",
 }
 
 

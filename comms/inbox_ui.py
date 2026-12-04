@@ -280,9 +280,133 @@ def link_person(email: InboundEmail, person, actor, *, request=None) -> InboxAct
     return action
 
 
+ADDRESS_NOTE_DAYS = 30
+
+
+def mask_address(address: str) -> str:
+    """``pat@else.example`` -> ``p***@e***.example``: enough for the person
+    to recognise it, not enough to read it off a screen or a mail log."""
+    local, _, domain = (address or "").partition("@")
+    host, dot, tld = domain.rpartition(".")
+    if not host:
+        host, dot, tld = domain, "", ""
+    return f"{local[:1]}***@{host[:1]}***{dot}{tld}"
+
+
+def save_address(email: InboundEmail, person, actor, *, request=None) -> InboxAction:
+    """Save the sender's address as one of ``person``'s addresses at once
+    (owner 2026-12-04, D-INBOX-ADDRESS): one board member or the manager with a fresh
+    passkey or authenticator check, never for their own household (D65). The
+    person is emailed at the addresses already known for them (never the new
+    one), the board is told, and emails from the address that land on a
+    thread in the next 30 days show who added it. Audit: ids and the
+    address's keyed hash only."""
+    from comms.inbox import address_hash, known_addresses, normalize_address
+    from comms.notify import send_now
+    from community import services as community
+    from community.models import ContactMethodKind
+    from core import conflicts, delayed, fresh_mfa
+    from core.people import display_name
+
+    policy.require(actor, "inbox.save_address_propose")
+    fresh_mfa.require(request)
+    address = normalize_address(email.sender_address)
+    if not address or "@" not in address:
+        raise InboxUIError("This email has no sender address to save.")
+    if person.merged_into_id:
+        raise InboxUIError("That record is merged into another; use the kept record.")
+    if policy.roles_for(actor).person_id == person.pk or conflicts.shares_a_home(actor, person):
+        conflicts.audit_refusal(actor, person, area="Inbox", action="save_address")
+        raise InboxUIError(
+            "This is your own household's address: another board member or the manager saves it."
+        )
+    before = known_addresses(person)
+    if address in before:
+        raise InboxUIError("That address is already one of theirs.")
+    with transaction.atomic():
+        try:
+            community.add_contact_method(
+                person,
+                kind=ContactMethodKind.EMAIL,
+                value=address,
+                label="From the Inbox",
+                actor=policy.SYSTEM,
+            )
+        except (ValueError, PermissionDenied) as exc:
+            raise InboxUIError(str(exc) or "The address could not be saved.") from exc
+        action = InboxAction.objects.create(
+            email=email, kind=InboxActionKind.SAVE_ADDRESS, actor=actor, person=person
+        )
+        hashed = address_hash(address)
+        record_event(
+            "inbox.address_saved",
+            actor=actor,
+            request=request,
+            metadata={
+                "email_id": email.pk,
+                "person_id": person.pk,
+                "address_hash": hashed,
+                "action_id": action.pk,
+            },
+        )
+        by = display_name(actor)
+        masked = mask_address(address)
+        send_now(
+            sorted(before),
+            subject="An email address was added to your account",
+            body=(
+                f"The address {masked} was added to your account by {by}, from an email "
+                "sent to the association. Emails from it now go on your requests as you.\n\n"
+                "If it isn't yours, tell the board."
+            ),
+        )
+        delayed.tell_board(
+            "An emailed address was saved for a person",
+            f"{by} saved the address {masked} for {person.display_name} from Inbox email "
+            f"#{email.pk}. They were emailed at the addresses already on file.",
+            link=_url_email_pk(email.pk),
+        )
+    return action
+
+
+def _url_email_pk(pk: int) -> str:
+    from django.urls import reverse
+
+    return reverse("inbox_email", args=[pk])
+
+
+def address_added_note(email: InboundEmail, at) -> str:
+    """ "Address added by <name> on <date>" when the email's address was
+    saved from the Inbox within the 30 days before ``at`` (board side)."""
+    from core.people import display_name
+
+    if not email.sender_hash or at is None:
+        return ""
+    since = at - datetime.timedelta(days=ADDRESS_NOTE_DAYS)
+    with system_access("inbox address note"):
+        saved = (
+            InboxAction.objects.filter(
+                kind__in=[InboxActionKind.SAVE_ADDRESS, InboxActionKind.SAVE_ADDRESS_APPROVE],
+                email__sender_hash=email.sender_hash,
+                at__gte=since,
+                at__lte=at,
+            )
+            .select_related("actor", "answers__actor")
+            .order_by("-at", "-id")
+            .first()
+        )
+        if saved is None:
+            return ""
+        who = saved.actor or (saved.answers.actor if saved.answers_id else None)
+    when = timezone.localtime(saved.at).strftime("%b %-d, %Y")
+    name = display_name(who) if who is not None else "a board member"
+    return f"Address added by {name} on {when}"
+
+
 def propose_save_address(email: InboundEmail, person, actor, *, request=None) -> InboxAction:
-    """Propose saving the sender's address as one of ``person``'s addresses.
-    A saved address lets future emails land on threads, so a second board
+    """The path before D-INBOX-ADDRESS (0.71.0), no longer offered on the pages: kept so
+    proposals already waiting can still be decided. Propose saving the
+    sender's address as one of ``person``'s addresses; a second board
     member agrees first (``core.delayed``; never the proposer; in initial
     setup mode one board member with a fresh second factor completes it)."""
     from comms.inbox import address_hash, known_addresses, normalize_address
