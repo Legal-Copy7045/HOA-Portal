@@ -5,7 +5,7 @@
   <div class="crumbs"><a href="{% url 'inbox' %}">Inbox</a> / Email</div>
   <div class="page-head"><div><h1>{{ email.subject|default:"(no subject)" }}</h1>
     <div class="meta"><span>{% icon "mail" %}{{ email.sender_name|default:"" }} &lt;{{ email.sender_address }}&gt;</span><span>{{ email.received_at|date:"M j, Y g:i A" }}</span>
-      {% if email.auth == "checked" %}<span class="status tone-success">Email checked</span>{% else %}<span class="status tone-warning" data-testid="not-checked">Not checked: the mail server could not confirm the sender</span>{% endif %}
+      {% if email.auth == "checked" %}<span class="status tone-success">Email checked</span>{% else %}<span class="status tone-warning" data-testid="not-checked">Not checked: the mail server could not confirm the sender</span><span class="small" data-testid="not-checked-reason">{{ email.auth_reason }}.</span>{% endif %}
       {% if email.to_address %}<span class="small muted">To {{ email.to_address }}</span>{% endif %}
       {% if email.topic_kind %}<span class="status tone-neutral">{{ email.get_topic_kind_display }}</span>{% endif %}
       <span class="status tone-neutral" data-testid="email-state">{% if state == "inbox" %}Waiting in the Inbox{% elif state == "filed" %}Filed{% elif state == "on_thread" %}Part of an item{% endif %}</span></div></div></div>

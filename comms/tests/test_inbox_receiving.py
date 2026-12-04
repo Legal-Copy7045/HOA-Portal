@@ -230,11 +230,23 @@ def test_a_faked_sender_never_lands_on_a_thread(setup):
 def test_a_forged_authentication_header_from_the_sender_counts_for_nothing(setup):
     w = setup
     forged = AUTH_OK.format(d="mail.example")
-    # No header from the receiving server; the sender added one of its own.
+    # The receiving server's own header failed; the sender's passing one
+    # (even with the server's name) lower down never counts.
     email = receive(
-        raw_email(to=f"board+{code_for(w)}@{DOMAIN}", auth="none", extra_auth_below=forged)
+        raw_email(to=f"board+{code_for(w)}@{DOMAIN}", auth="fail", extra_auth_below=forged)
     )
     assert email.hold == InboxHold.NOT_CHECKED
+    # No header from the receiving server; the sender added one under its own name.
+    email = receive(
+        raw_email(
+            to=f"board+{code_for(w)}@{DOMAIN}",
+            auth="none",
+            message_id="<m3@mail.example>",
+            extra_auth_below=forged.replace("mx.mailhost.example", "mx.mail.example"),
+        )
+    )
+    assert email.hold == InboxHold.NOT_CHECKED
+    assert email.auth_reason == inbox_parse.REASON_NOT_PROVIDER
     # A topmost header from some other server's name is not trusted either.
     raw = raw_email(
         to=f"board+{code_for(w)}@{DOMAIN}",

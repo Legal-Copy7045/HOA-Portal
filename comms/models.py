@@ -1460,6 +1460,13 @@ class InboundEmail(ScopedAppendOnlyModel):
             models.Index(fields=["sender_hash", "imported_at"]),
         ]
 
+    @property
+    def auth_reason(self) -> str:
+        """Why it was not checked, in plain words (from ``auth_detail``)."""
+        from comms.inbox_parse import auth_reason
+
+        return auth_reason(self.auth_detail)
+
     def __str__(self) -> str:  # never the address or subject
         return f"inbound email #{self.pk}"
 
@@ -1626,6 +1633,11 @@ class InboxPollState(models.Model):
     test_token = models.CharField(max_length=40, blank=True)
     test_arrived_at = models.DateTimeField(null=True, blank=True)
     test_missing = models.TextField(blank=True)  # space-separated local parts
+    # Whether the test email came back checked by the mail provider (0.71.0):
+    # "checked" / "not_checked" ("" until one arrives) and the provider's words
+    # or the reason code (``inbox_parse.auth_reason``); no personal data.
+    test_auth = models.CharField(max_length=14, blank=True)
+    test_auth_detail = models.CharField(max_length=120, blank=True)
     last_board_alert_at = models.DateTimeField(null=True, blank=True)
     # How far the reader got in the folder (UIDs), so mail it leaves in the
     # mailbox (not addressed to the portal, blocked) is not read again; and

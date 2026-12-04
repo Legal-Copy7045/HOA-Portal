@@ -387,7 +387,13 @@ SERVICES: tuple[Service, ...] = (
                 "INBOX_AUTHSERV_ID",
                 "Mail server's name in Authentication-Results",
                 TEXT,
-                "Optional. Blank: the IMAP server's domain.",
+                (
+                    "Optional. Blank: Gmail and Google Workspace (imap.gmail.com) use "
+                    "mx.google.com; Microsoft 365 (outlook.office365.com) is recognized by "
+                    "its own marks; any other provider uses the IMAP server's domain. If the "
+                    "connection test's email comes back Not checked, enter the name your "
+                    "provider writes first in Authentication-Results."
+                ),
                 required=False,
                 max_length=253,
             ),

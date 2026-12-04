@@ -13,9 +13,10 @@ parses it; nothing is executed or fetched:
 * attachments are listed with their bytes (at most ``MAX_ATTACHMENTS``,
   ``MAX_ATTACHMENT_BYTES`` in all); the caller checks types and scans them;
 * the receiving server's verdict is read from the topmost
-  Authentication-Results header only, and only when its authserv-id is the
-  mail server's (``auth_result``); a sender's own forged header lower down
-  never counts;
+  Authentication-Results header only (wherever it sits among Received lines),
+  and only when its authserv-id is the mail provider's, or for Microsoft 365
+  its own form with Exchange Online's stamps (``auth_result``); a sender's
+  own forged header lower down never counts;
 * automatic replies, out-of-office messages and bounces are recognized
   (``noise``); S/MIME and PGP encrypted mail is kept unopened.
 """
@@ -298,12 +299,57 @@ def _aligned(domain: str, sender_domain: str) -> bool:
     return bool(domain) and (sender_domain == domain or sender_domain.endswith("." + domain))
 
 
+# The Microsoft 365 form: Exchange Online writes its Authentication-Results
+# with no authserv-id, so it is trusted by Exchange's own stamps instead
+# (``auth_result``). A configured INBOX_AUTHSERV_ID never takes this value
+# unless typed exactly.
+MICROSOFT_365 = "microsoft-365:no-authserv-id"
+_GOOGLE_IMAP = "imap.gmail.com"
+_GOOGLE_AUTHSERV = "mx.google.com"
+_MS_HOSTS = ("outlook.office365.com", "outlook.office.com", "outlook.com")
+_MS_SOURCE_RE = re.compile(r"^[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*\.outlook\.com$")
+_NO_AUTHSERV_RE = re.compile(r"^(spf|dkim|dmarc|arc|compauth)\s*=", re.I)
+
+# auth_detail values that are not a provider's words (and their plain words).
+NO_RESULT = "no result"
+NOT_PROVIDER = "result not from the mail server"
+REASON_NOT_FOUND = "Your mail provider's check was not found"
+REASON_NOT_PROVIDER = "The check was not from your mail provider"
+REASON_FAILED = "The sender's domain failed its check"
+
+
+def authserv_for(imap_host: str, configured: str = "") -> str:
+    """Whose Authentication-Results to trust: the configured id; else the
+    known provider default for the IMAP host (Gmail and Google Workspace:
+    mx.google.com; Microsoft 365: its own form without an authserv-id); else
+    the IMAP host (its domain is matched, ``trusted_authserv``)."""
+    configured = (configured or "").strip().lower().rstrip(".")
+    if configured:
+        return configured
+    host = (imap_host or "").strip().lower().rstrip(".")
+    if host == _GOOGLE_IMAP:
+        return _GOOGLE_AUTHSERV
+    if host in _MS_HOSTS or host.endswith(".outlook.com"):
+        return MICROSOFT_365
+    return host
+
+
+def auth_reason(detail: str) -> str:
+    """Why an email was not checked, in plain words, from its auth_detail."""
+    detail = (detail or "").strip().lower()
+    if not detail or detail == NO_RESULT:
+        return REASON_NOT_FOUND
+    if detail == NOT_PROVIDER:
+        return REASON_NOT_PROVIDER
+    return REASON_FAILED
+
+
 def trusted_authserv(authserv: str, trusted: str) -> bool:
     """The header's authserv-id is the receiving server's: the configured id,
     or a name under the mail server's own domain (its last two labels)."""
     authserv = authserv.strip().lower().rstrip(".")
     trusted = trusted.strip().lower().rstrip(".")
-    if not authserv or not trusted:
+    if not authserv or not trusted or trusted == MICROSOFT_365:
         return False
     if authserv == trusted:
         return True
@@ -311,35 +357,50 @@ def trusted_authserv(authserv: str, trusted: str) -> bool:
     return authserv == base or authserv.endswith("." + base)
 
 
+def _microsoft_stamped(msg) -> bool:
+    """Exchange Online's own stamps: its header firewall removes every
+    X-MS-Exchange-Organization-* header that arrives with internet mail and
+    then adds AuthAs ("Anonymous" for internet mail, after which it always
+    adds its Authentication-Results on top) and AuthSource (the Exchange
+    Online server, a name under outlook.com). Both must be present; only the
+    topmost of each counts."""
+    auth_as = str(msg.get("X-MS-Exchange-Organization-AuthAs") or "").strip().lower()
+    source = str(msg.get("X-MS-Exchange-Organization-AuthSource") or "").strip().lower()
+    return auth_as == "anonymous" and bool(_MS_SOURCE_RE.match(source.rstrip(".")))
+
+
 def auth_result(msg, sender_domain: str, trusted: str) -> Auth:
     """The receiving server's verdict. Only the topmost Authentication-Results
-    header above the first Received line counts (the receiving server adds its
-    own on top; anything below came with the message), and only when its
-    authserv-id is the mail server's. Checked when DMARC passed and names the
-    From domain (``header.from``, aligned with it; a pass without it is not
-    checked), or (no DMARC result) when DKIM passed for a signature aligned
-    with the From domain and SPF passed. Comments are removed first."""
-    # Only headers above the first Received line: the receiving server adds
-    # its Received line on arrival and its verdict above it, so a header that
-    # came with the message always sits below (RFC 8601 section 5).
-    headers = []
-    for name, value in msg.items():
-        lowered = name.lower()
-        if lowered == "received":
-            break
-        if lowered == "authentication-results":
-            headers.append(value)
+    header counts, wherever it sits among Received lines: the receiving
+    provider adds its verdict above every header that came with the message
+    (Gmail and Microsoft 365 then add Received lines of their own internal
+    hops above it). It counts only when its authserv-id is the mail server's
+    (``trusted``); when the topmost is not, the email is not checked (a lower
+    one is never used). Microsoft 365 writes no authserv-id: with the
+    ``MICROSOFT_365`` rule the topmost header must be in that form and the
+    message must carry Exchange Online's own stamps (``_microsoft_stamped``).
+    Checked when DMARC passed and names the From domain (``header.from``,
+    aligned with it; a pass without it is not checked), or (no DMARC result)
+    when DKIM passed for a signature aligned with the From domain and SPF
+    passed. Comments are removed first."""
+    headers = [v for n, v in msg.items() if n.lower() == "authentication-results"]
     if not headers or not sender_domain:
-        return Auth(False, "no result")
-    top = strip_comments(one_line(headers[0], 1000))
-    authserv = top.split(";", 1)[0].strip().split()[0] if top.split(";", 1)[0].strip() else ""
-    if not trusted_authserv(authserv, trusted):
-        return Auth(False, "result not from the mail server")
+        return Auth(False, NO_RESULT)
+    top = strip_comments(one_line(str(headers[0]), 1000))
+    first = top.split(";", 1)[0].strip()
+    if (trusted or "").strip().lower() == MICROSOFT_365:
+        if not (first and _NO_AUTHSERV_RE.match(first) and _microsoft_stamped(msg)):
+            return Auth(False, NOT_PROVIDER)
+    else:
+        authserv = first.split()[0] if first else ""
+        if _NO_AUTHSERV_RE.match(authserv) or not trusted_authserv(authserv, trusted):
+            return Auth(False, NOT_PROVIDER)
     results: dict[str, list[tuple[str, dict]]] = {}
     for method, verdict, rest in _RESULT_RE.findall(top):
         props = {k.lower(): v for k, v in _PROP_RE.findall(rest)}
         results.setdefault(method.lower(), []).append((verdict.lower(), props))
     words = " ".join(f"{m}={results[m][0][0]}" for m in ("spf", "dkim", "dmarc") if m in results)
+    words = words or "no spf, dkim or dmarc result"
     dmarc = results.get("dmarc", [])
     if any(v == "pass" for v, _ in dmarc):
         for verdict, props in dmarc:

@@ -101,7 +101,9 @@ def config() -> Config:
     password_set = bool(password) or credentials.is_set("INBOX_IMAP_PASSWORD")
     if not (user and password_set):
         return no("The inbox's user name and password are not set.")
-    return Config(host, port, user, password, folder, reply, authserv or host, True)
+    return Config(
+        host, port, user, password, folder, reply, inbox_parse.authserv_for(host, authserv), True
+    )
 
 
 def active() -> bool:
@@ -422,6 +424,9 @@ def _test_arrived(parsed, state, now) -> None:
         missing.discard("+" if plus else local)
         if plus:
             state.test_arrived_at = now
+    if parsed.recipients and not state.test_auth:
+        state.test_auth = "checked" if parsed.auth.checked else "not_checked"
+        state.test_auth_detail = parsed.auth.detail[:120]
     state.test_missing = " ".join(sorted(missing))
     if missing:
         return
@@ -452,6 +457,8 @@ def send_connection_test(actor=None, *, now=None) -> dict:
         state.test_token = token
         state.test_sent_at = now
         state.test_arrived_at = None
+        state.test_auth = ""
+        state.test_auth_detail = ""
         state.test_missing = " ".join(sorted(targets))
         state.save()
     sent = 0
@@ -558,7 +565,17 @@ def health(now=None):
             "these addresses is not arriving (the mailbox's catch-all or plus addressing may be "
             "off). Test the connection again on Keys and connections (Association inbox)"
         )
-    return True, f"Last read {_ago(state.last_success_at, now)}"
+    words = f"Last read {_ago(state.last_success_at, now)}"
+    if state.test_auth == "checked":
+        return True, f"{words}; the test email came back checked by the mail provider"
+    if state.test_auth == "not_checked":
+        reason = inbox_parse.auth_reason(state.test_auth_detail)
+        return True, (
+            f"{words}. The test email came back Not checked ({reason}), so genuine replies "
+            "may also show Not checked: a sysadmin should enter the mail server's name in "
+            "Authentication-Results on Keys and connections (Association inbox)"
+        )
+    return True, words
 
 
 def daily(now=None) -> dict:
