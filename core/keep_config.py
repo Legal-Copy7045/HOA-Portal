@@ -172,7 +172,7 @@ _RESET = {
     "core": """
         WorkflowEvent ErrorTally ErrorSignature AlertState DemoSeed DemoPersona OpsEvent
         OpsTally ProviderCheck GrowthSnapshot Incident IncidentEntry IncidentClosure
-        DashboardVisit HostTaskDecision DrTest
+        DashboardVisit HostTaskDecision DrTest BackgroundRun
         ChainEpoch ChainSeal ChainWatermark ChainAnchor ChainVerification
     """,
     "accounts": """
@@ -217,7 +217,7 @@ _RESET = {
         SignerSlot SignatureEvent SignedDocument StandingAcknowledgement InsurancePolicy
         VendorCertificate ContractTerms RenewalDecision RenewalReminder RenewalSetAside LegalHold
         LegalHoldRelease DisposalRequest DisposalRequestItem DisposalDecision DocumentDisposal
-        RetentionScan DisposalCertificate BackgroundRun
+        RetentionScan DisposalCertificate
     """,
     "governance": """
         Meeting Attendance Resolution ResolutionRead DailySummaryLine DailySummaryPaper
