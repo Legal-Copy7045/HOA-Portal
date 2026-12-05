@@ -53,7 +53,8 @@ Start no work on these before Monday 10:00 ET (owner is preserving credits).
    b. Drop the separate line "Saved bank: <bank> ••1234 (saved by you for one-time payments)": the button already names the bank. The saved-bank card itself carries the "Remove saved bank" link.
    c. Auto-pay status reads "Autopay: Monthly", "Autopay: Yearly" (green) or "Autopay: Off" (red) instead of "On" for both. The rest of the page stays as it is.
 8. Dashboard button (owner 2026-12-05): "Pay now" when something is due or upcoming; when the account's credit already covers it, the button says "My account" instead.
-9. Later, unscheduled: dark theme; Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe.
+9. Committee "Change settings" panel layout (owner 2026-12-05, screenshot of the board's committee page in a narrow side card): the form squeezes into two narrow columns, so "Kind of committee" is cut off ("Social (runs…"), the sender-name box is clipped, and its long help text runs down a skinny column. Make it one column in narrow cards (full-width fields, select shows the whole choice), shorten the help text (e.g. "Shown as the sender name; the address stays the association's. Not 'Board' or 'Manager', not the association's own name. Empty = the association."), and check every other side-card form for the same squeeze, desktop and phone.
+10. Later, unscheduled: dark theme; Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe.
 
 ## Owner decisions not yet built
 
