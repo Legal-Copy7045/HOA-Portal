@@ -133,7 +133,7 @@ def _run(
         capture_output=True,
         text=True,
         env=env,
-        timeout=60,
+        timeout=3 * 3600,
     )
     psql = (vm / "psql.log").read_text() if (vm / "psql.log").exists() else ""
     return result, psql

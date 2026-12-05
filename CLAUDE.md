@@ -9,9 +9,9 @@ The full rules and reference live in `docs/claude/`: before changing an area, re
 ## Run and test
 
 - First time: `cp .env.example .env`; then `docker compose up` (site :8000, mail :8025 on localhost).
-- Before a PR is marked ready: `python3 regression/run.py --stage ci` (lint, security, migrations, audit, versions, privacy) and `pytest` on the areas changed; CI on the owner's PC (Bruce) runs the whole suite and `ci-result` gates the merge. `run.py check` runs all locally (needs Postgres: `docker/postgres/init-roles.sh`).
+- Before a PR is marked ready: `python3 regression/run.py --stage ci` (lint, security, migrations, audit, versions, privacy) and `pytest` on the areas changed; CI (Bruce) runs the whole suite; `ci-result` gates the merge. No CI or test time limit under 3 h (owner). `run.py check` runs all locally (needs Postgres: `docker/postgres/init-roles.sh`).
 - One area: `pytest <app>/tests/`; lint: `ruff check . && ruff format --check .`
-- Full regression, walkthrough, both: `/regression`, `/walkthrough`, `/full-check` (global skills; `regression/README.md`). A run fixes no product code; every finding with a clear fix goes in the next release unasked; ask the owner only when a fix is uncertain, weakens security, changes a legal or governance rule, or merges or removes pages.
+- Full regression, walkthrough, both: `/regression`, `/walkthrough`, `/full-check` (`regression/README.md`). A run fixes no product code; every finding with a clear fix goes in the next release unasked; ask the owner only when a fix is uncertain, weakens security, changes a legal or governance rule, or merges or removes pages.
 
 ## Rules for every change
 

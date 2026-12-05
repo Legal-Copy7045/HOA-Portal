@@ -298,7 +298,7 @@ def _agent(tmp_path, claim, **env):
             "HOA_PROC_STAT": str(tmp_path / "stat"),
             **env,
         },
-        timeout=60,
+        timeout=3 * 3600,
     )
     psql = (tmp_path / "psql.log").read_text() if (tmp_path / "psql.log").exists() else ""
     ran = log.read_text() if log.exists() else ""

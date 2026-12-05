@@ -293,8 +293,8 @@ def session_params(checkout: PendingCheckout, home: str) -> dict:
                     "currency": "usd",
                     "unit_amount": checkout.surcharge_cents,
                     "product_data": {
-                        "name": "Credit card surcharge "
-                        f"({fees.percent_text(checkout.surcharge_bp)})"
+                        # No percent: it is capped at the cost (D-B076-COSTS).
+                        "name": "Credit card surcharge"
                     },
                 },
             }
@@ -315,6 +315,13 @@ def session_params(checkout: PendingCheckout, home: str) -> dict:
         "cancel_url": base + reverse("pay_return", args=[checkout.pk]) + "?cancelled=1",
         "expires_at": int(checkout.expires_at.timestamp()),
     }
+    if checkout.method == Method.BANK and checkout.save_bank:
+        # D-SAVED-BANK: the payer ticked "Save this bank". The session is the
+        # account's Stripe Customer's, and Stripe's page shows its standing
+        # debit authorization and makes a multi-use mandate. Without the
+        # tick nothing is saved.
+        params["customer"] = checkout.customer_id
+        params["payment_intent_data"]["setup_future_usage"] = "off_session"
     if checkout.method == Method.BANK:
         params["payment_method_types"] = ["us_bank_account"]
         params["payment_method_options"] = {
@@ -337,9 +344,19 @@ def session_params(checkout: PendingCheckout, home: str) -> dict:
     return params
 
 
-def start(user, lot, *, method: str, charge_ids=None, amount_cents=None, request=None) -> str:
+def start(
+    user,
+    lot,
+    *,
+    method: str,
+    charge_ids=None,
+    amount_cents=None,
+    save_bank: bool = False,
+    request=None,
+) -> str:
     """Create the PendingCheckout, then the Stripe session; returns the
-    Stripe-hosted page to send the owner to."""
+    Stripe-hosted page to send the owner to. ``save_bank``: the payer ticked
+    "Save this bank for future payments" (bank only, D-SAVED-BANK)."""
     from community.services import _refuse_read_only
 
     _refuse_read_only(user)
@@ -367,6 +384,26 @@ def start(user, lot, *, method: str, charge_ids=None, amount_cents=None, request
     person, account = _person_and_account(user, lot)
     surcharge = fees.surcharge(q.base_cents, method)
     now = timezone.now()
+    customer_id = ""
+    save_bank = bool(save_bank) and method == Method.BANK
+    if save_bank:
+        from payments import saved_bank
+
+        if account is None:
+            raise PaymentError("This home has no account yet, so a bank cannot be saved.")
+        # Security review SB-2: saving is a payment-method change (the D58
+        # recovery lock, as Remove and auto-pay), and never replaces a bank
+        # already saved for the account: it is removed first.
+        try:
+            saved_bank._refuse_if_locked(user)
+        except saved_bank.SavedBankError as exc:
+            raise PaymentError(str(exc)) from exc
+        if saved_bank.current(account.pk) is not None:
+            raise PaymentError(
+                "A bank is already saved for this home. Remove it on My account before "
+                "saving another, or pay without saving."
+            )
+        customer_id = saved_bank.customer_for(account, cfg.livemode)
     checkout = PendingCheckout.objects.create(
         nonce=secrets.token_hex(32),
         lot=lot,
@@ -380,6 +417,8 @@ def start(user, lot, *, method: str, charge_ids=None, amount_cents=None, request
         surcharge_bp=fees.surcharge_bp() if method == Method.CREDIT else 0,
         total_cents=q.base_cents + surcharge,
         livemode=cfg.livemode,
+        save_bank=save_bank,
+        customer_id=customer_id,
         expires_at=now + datetime.timedelta(hours=CHECKOUT_HOURS) - datetime.timedelta(minutes=5),
     )
     try:
@@ -412,6 +451,7 @@ def start(user, lot, *, method: str, charge_ids=None, amount_cents=None, request
             "checkout_id": checkout.pk,
             "method": method,
             "amount_cents": checkout.total_cents,
+            "save_bank": save_bank,
         },
     )
     return url
@@ -454,6 +494,11 @@ def _verify_session(checkout: PendingCheckout, session: dict) -> None:
         raise Mismatch("currency")
     if session.get("amount_total") != checkout.total_cents:
         raise Mismatch("amount")
+    if checkout.save_bank:
+        customer = session.get("customer")
+        customer = customer.get("id") if isinstance(customer, dict) else customer
+        if not checkout.customer_id or customer != checkout.customer_id:
+            raise Mismatch("customer")
 
 
 def _verify_paid(checkout: PendingCheckout, pi: dict) -> dict:
@@ -535,6 +580,11 @@ def check(checkout: PendingCheckout, now=None) -> str:
     paid and everything matches. Idempotent. Returns the checkout's state."""
     if checkout.state in (CheckoutState.PAID, CheckoutState.MISMATCH, CheckoutState.FAILED):
         return checkout.state
+    if checkout.saved_bank_id:
+        # A debit from a saved bank (D-SAVED-BANK) has no Stripe session.
+        from payments import saved_bank
+
+        return saved_bank.check(checkout)
     if not checkout.session_id:
         return checkout.state
     PendingCheckout.objects.filter(pk=checkout.pk).update(last_checked_at=timezone.now())
@@ -606,6 +656,21 @@ def _from_payment_intent(checkout: PendingCheckout, pi: dict) -> str:
                 target=checkout,
                 metadata={"checkout_id": checkout.pk, "code": str(status)},
             )
+            if checkout.saved_bank_id:
+                # D-SAVED-BANK: a failed debit makes the saved bank unusable
+                # (never retried); the email below tells the payer.
+                from payments import saved_bank
+
+                error = _obj(pi.get("last_payment_error"))
+                saved_bank.debit_failed(
+                    checkout, str(error.get("decline_code") or error.get("code") or status)
+                )
+            elif checkout.save_bank:
+                # D-SAVED-BANK: a bank whose first payment failed is never
+                # kept; nor left on the customer at Stripe (review SB-4).
+                from payments import saved_bank
+
+                saved_bank.discard_unkept(checkout, pi)
             from payments.bank_status import email_failed
 
             email_failed(checkout)
@@ -618,6 +683,11 @@ def _from_payment_intent(checkout: PendingCheckout, pi: dict) -> str:
     except stripe_api.StripeError:
         return checkout.state
     _record(checkout, pi, charge)
+    if checkout.save_bank and checkout.state == CheckoutState.PAID:
+        # D-SAVED-BANK: keep the bank only once its first payment is paid.
+        from payments import saved_bank
+
+        saved_bank.save_from_payment(checkout, pi, charge)
     return CheckoutState.PAID
 
 

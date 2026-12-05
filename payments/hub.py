@@ -7,9 +7,9 @@ what is shown: who may pay, which charges and how much are always worked out
 again on the server, and a ``home`` the person may not pay for opens nothing.
 
 The forms post to the existing endpoints (``pay_online`` for the quote,
-``pay_checkout``, ``autopay_start``, ``autopay_schedule``,
-``autopay_cancel``); the old pages (``pay_online`` and ``autopay`` by GET)
-redirect here.
+``pay_checkout``, ``pay_saved_bank``, ``saved_bank_remove``,
+``autopay_start``, ``autopay_schedule``, ``autopay_cancel``); the old
+pages (``pay_online`` and ``autopay`` by GET) redirect here.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from django.urls import reverse
 
 from core.money import format_cents
 from payments import checkout as flow
+from payments import costs
 from payments import services as fees
 
 PAY, MONTHLY, ANNUAL = "pay", "monthly", "annual"
@@ -68,6 +69,7 @@ def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict
     a quote or an error from a posted form (``quote``, ``error``, ``amount``,
     ``chosen``, ``paying_all``, ``choose``)."""
     from payments import autopay as auto
+    from payments import saved_bank
 
     monthly = auto._monthly_cents()
     year = auto.yearly_cents()
@@ -91,12 +93,19 @@ def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict
             for o in ((PAY, MONTHLY, ANNUAL) if info is not None else (PAY,))
         ],
         "disclosure": fees.disclosure(),
-        "surcharge_bp": fees.surcharge_bp(),
-        "surcharge_text": fees.percent_text(fees.surcharge_bp()),
+        # Truthy only when a credit card payment can carry a surcharge.
+        "surcharge_bp": fees.surcharge_bp() if fees.surcharge_applies() else 0,
+        "surcharge_text": fees.surcharge_words(),
         "review_cents": auto.review_cents(),
+        # D-SAVED-BANK: the account's saved bank (or a failed one) and
+        # whether this payer may pay from it.
+        "saved_bank": saved_bank.for_payer(request.user, lot),
+        # D-B076-COSTS: the HOA's processing cost under each Pay button.
+        "show_costs": costs.shown(),
     }
     if option == PAY:
         out.update(_one_time(request, lot, due, **state))
+        out.update(_pay_options(out.get("quote"), out["saved_bank"]))
     elif option in AUTOPAY_OPTIONS and info is not None:
         out.update(_autopay(lot, option, info, monthly, year))
     elif option:
@@ -140,6 +149,34 @@ def _one_time(
         "paying_all": paying_all,
         "choose": choose or bool(request.GET.get("choose")),
     }
+
+
+SAVED_BANK = "saved_bank"
+
+
+def _pay_options(quote, saved) -> dict:
+    """The One-time payment cards (D-B076-COSTS with D-SAVED-BANK): the
+    quote's ways to pay and, when this payer may pay from the account's
+    saved bank, that card too, with exactly one of them marked Cheapest.
+    The saved bank charges no fee and costs the association what a bank
+    payment costs; it comes first, so on a tie with a new bank payment it
+    is the one marked (it needs no new bank verification). Copies, so the
+    quote's own options stay as quoted."""
+    if quote is None:
+        return {"pay_options": [], "saved_bank_option": None}
+    options = [dict(o) for o in quote.options]
+    sb = None
+    if saved and saved.get("usable"):
+        sb = {
+            "method": SAVED_BANK,
+            "total_cents": quote.base_cents,
+            "hoa_cost_cents": costs.cost(quote.base_cents, costs.BANK),
+        }
+    candidates = ([sb] if sb else []) + options
+    best = costs.cheapest(candidates) if candidates else ""
+    for o in candidates:
+        o["cheapest"] = o["method"] == best
+    return {"pay_options": options, "saved_bank_option": sb}
 
 
 def _autopay(lot, option, info, monthly, year) -> dict:

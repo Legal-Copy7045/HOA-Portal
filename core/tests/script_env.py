@@ -62,7 +62,7 @@ def script_env(env: dict[str, str]) -> dict[str, str]:
         env=full,
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=3 * 3600,
     )
     assert started.returncode == 0, (
         "the test's Python cannot start in the scripts' environment: " + started.stderr[-500:]

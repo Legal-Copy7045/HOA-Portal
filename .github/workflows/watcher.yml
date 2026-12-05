@@ -23,7 +23,7 @@ concurrency:
 jobs:
   watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 40  # one 25-minute window for all failing hosts together, plus the checks
+    timeout-minutes: 180  # owner 2026-12-04: no limit under 3 hours (the 25-minute alert window is unchanged)
     permissions:
       contents: read
       issues: write

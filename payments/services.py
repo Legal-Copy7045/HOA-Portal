@@ -22,12 +22,67 @@ def surcharge_bp() -> int:
 
 def surcharge(amount_cents: int, method: str) -> int:
     """The surcharge added to a payment of ``amount_cents``: credit cards
-    only, rounded up to the next cent; zero for bank and debit."""
+    only; zero for bank and debit. Every surcharge in the portal (Pay online,
+    automatic payments, quotes, statements) comes from here.
+
+    Capped at the association's real cost of accepting the card for that
+    payment (owner 2026-12-04, D-B076-COSTS, PC-1: "Cap surcharge at cost",
+    then "Real cost (Recommended)"): the largest whole-cent ``s`` with
+    ``s <= `` the surcharge rule (at most 3%, rounded up to the next cent)
+    and ``s <= costs.cost(amount_cents + s, credit)``, the same figure the
+    "HOA costs" line shows for the amount charged. At the defaults (3%;
+    2.9% + $0.30) that is the full 3% up to about $2,307.69 and slightly
+    less above. A credit card cost of 0 means no surcharge."""
     if method not in (BANK, DEBIT, CREDIT):
         raise ValueError("Unknown payment method.")
     if amount_cents <= 0 or method != CREDIT:
         return 0
-    return -(-amount_cents * surcharge_bp() // 10_000)  # ceiling division
+    flat = -(-amount_cents * surcharge_bp() // 10_000)  # ceiling division
+    return _capped_at_cost(amount_cents, flat)
+
+
+def _capped_at_cost(amount_cents: int, flat: int) -> int:
+    """The largest ``s`` in ``0..flat`` with ``s <= cost(amount + s)``.
+
+    ``cost(amount + s) - s`` never grows as ``s`` grows (the percent is at
+    most 10%, so one more cent of surcharge adds at most one cent of cost),
+    so the cents that qualify run from 0 up to the answer: a binary search
+    finds it in at most about 40 steps, whatever the amount."""
+    from payments import costs
+
+    bp, fixed, cap = costs.schedule(costs.CREDIT)  # read once: the same rules as cost()
+
+    def fits(s: int) -> bool:
+        return s <= costs.calculate(amount_cents + s, bp=bp, fixed_cents=fixed, cap_cents=cap)
+
+    if flat <= 0:
+        return 0
+    if fits(flat):
+        return flat
+    low, high = 0, flat  # fits(low) always (cost is never negative); not fits(high)
+    while high - low > 1:
+        mid = (low + high) // 2
+        if fits(mid):
+            low = mid
+        else:
+            high = mid
+    return low
+
+
+def surcharge_applies() -> bool:
+    """A credit card payment can carry a surcharge: the rule is above zero
+    and the configured credit card cost is not zero."""
+    from payments import costs
+
+    if not surcharge_bp():
+        return False
+    bp, fixed, _cap = costs.schedule(costs.CREDIT)
+    return bool(bp or fixed)
+
+
+def surcharge_words() -> str:
+    """How the surcharge is described in general: "up to 3%"."""
+    return f"up to {percent_text(surcharge_bp())}"
 
 
 def percent_text(bp: int) -> str:
@@ -38,25 +93,32 @@ def percent_text(bp: int) -> str:
 def disclosure() -> str:
     """The surcharge notice shown before an owner pays (counsel to confirm the
     wording before live payments; runbook go-live checklist)."""
-    bp = surcharge_bp()
-    if not bp:
+    if not surcharge_applies():
         return "No surcharge applies to any online payment."
     return (
-        f"A {percent_text(bp)} surcharge applies to credit card payments; no surcharge on "
+        f"A surcharge of {surcharge_words()} applies to credit card payments; no surcharge on "
         "debit cards or bank payments. The surcharge is not greater than our cost of "
         "accepting credit cards."
     )
 
 
 def payment_options(amount_cents: int) -> list[dict]:
-    """Each way to pay with its fee and total, shown before the redirect."""
-    bp = surcharge_bp()
+    """Each way to pay with its fee and total, shown before the redirect;
+    with what it costs the association to process the amount charged
+    (``hoa_cost_cents``) and exactly one marked ``cheapest`` for the payer
+    (D-B076-COSTS). The credit card surcharge is ``surcharge`` (capped at
+    the credit card cost)."""
+    from payments import costs
+
     citation = rule_with_citation(SURCHARGE_RULE)[1]
+    credit_label = (
+        f"Credit card (surcharge {surcharge_words()})" if surcharge_applies() else "Credit card"
+    )
     out = []
     for method, label in (
         (BANK, "Bank account (no fee)"),
         (DEBIT, "Debit card (no fee)"),
-        (CREDIT, f"Credit card (+{percent_text(bp)} surcharge)" if bp else "Credit card"),
+        (CREDIT, credit_label),
     ):
         fee = surcharge(amount_cents, method)
         out.append(
@@ -67,8 +129,12 @@ def payment_options(amount_cents: int) -> list[dict]:
                 "total_cents": amount_cents + fee,
                 "total_text": format_cents(amount_cents + fee),
                 "citation": citation if method == CREDIT else "",
+                "hoa_cost_cents": costs.cost(amount_cents + fee, method),
             }
         )
+    best = costs.cheapest(out) if out else ""
+    for o in out:
+        o["cheapest"] = o["method"] == best
     return out
 
 
@@ -101,10 +167,12 @@ def checks_accepted(request=None) -> bool:
 def fee_summary() -> str:
     """The fee rule in one line for printed statements (D43): bank and
     debit free, credit cards at the configured surcharge."""
-    bp = surcharge_bp()
-    if not bp:
+    if not surcharge_applies():
         return "No fee for any online payment."
-    return f"Bank transfer or debit card: no fee. Credit card: {percent_text(bp)} surcharge."
+    return (
+        f"Bank transfer or debit card: no fee. Credit card: surcharge {surcharge_words()}, "
+        "never more than the cost of accepting the card."
+    )
 
 
 # --- How to pay, in one place (owner 2026-12-04) ----------------------------------------
@@ -434,8 +502,10 @@ def record_refund(alert, *, actor, request=None):
 
 def ownership_changed(lot_id: int) -> int:
     """For ledger.services.account_periods_change: a sale or ended ownership
-    cancels automatic payments of every account of the lot that is now
-    closed (the new owners never inherit them)."""
+    cancels automatic payments and ends the saved bank of every account of
+    the lot that is now closed (the new owners never inherit them)."""
     from payments.autopay import ownership_changed as cancel_closed
+    from payments.saved_bank import ownership_changed as end_saved_banks
 
-    return cancel_closed(lot_id)
+    # D-SAVED-BANK: saved banks of closed accounts end too (detached).
+    return cancel_closed(lot_id) + end_saved_banks(lot_id)

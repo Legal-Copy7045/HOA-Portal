@@ -151,7 +151,7 @@ def test_annual_set_up_names_the_schedule_and_amount(client, aw):
     # A card's authorization names the surcharge on the whole amount.
     _start(client, aw, "card")
     body = aw["fake"].posts()[-1]["body"]
-    assert "surcharge to the whole amount" in body["custom_text"]["submit"]["message"]
+    assert "surcharge of up to 3% on the whole amount" in body["custom_text"]["submit"]["message"]
 
 
 def test_a_month_is_required_for_the_annual_schedule(client, aw):
@@ -187,7 +187,8 @@ def test_annual_charge_is_twelve_months_less_credit_with_the_card_surcharge(
         autopay.charge_due(aw["due"] + datetime.timedelta(days=2))
     (call,) = _intent_posts(aw["fake"])
     base = YEAR - 5_000
-    surcharge = -(-base * 300 // 10_000)
+    # 3% is $70.50; the real cost on $2,350.00 + s (2.9% + $0.30) covers $70.49 (PC-1).
+    surcharge = 7_049
     assert call["body"]["amount"] == str(base + surcharge)
     assert call["headers"]["Idempotency-Key"] == (
         f"autopay-{setup.account_id}-annual-{aw['due'].year}-1"
@@ -559,15 +560,15 @@ def test_an_annual_charge_waits_and_a_decline_emails_the_payer(
     autopay.run()
     assert not _intent_posts(aw["fake"])
     (review,) = _reviews()
-    total = YEAR + YEAR * 3 // 100  # surcharge on the whole year
+    total = YEAR + 7_199  # surcharge on the whole year, capped at the real cost (PC-1)
     assert (review.schedule, review.total_cents) == ("annual", total)
     account = _account(aw["lot"])
     assert autopay.describe_for_statement(account) == (
-        "Your annual automatic payment of $2,472.00 is waiting for the board's review."
+        "Your annual automatic payment of $2,471.99 is waiting for the board's review."
     )
     _fresh(client, aw["owner"])
     page = _hub(client, aw)
-    assert "Your annual payment of $2,472.00 is waiting for the board" in page
+    assert "Your annual payment of $2,471.99 is waiting for the board" in page
     client.force_login(aw["board"])
     url = reverse("autopay_review", args=[review.pk])
     client.post(url, {"decision": "decline", "reason": "  "})
@@ -578,7 +579,7 @@ def test_an_annual_charge_waits_and_a_decline_emails_the_payer(
     assert autopay_review.status(review) == autopay_review.DECLINED
     (email,) = [m for m in mail.outbox if "not approved" in m.subject]
     assert aw["owner"].email in email.to
-    assert "$2,472.00" in email.body and "1 Alpha Way" in email.body
+    assert "$2,471.99" in email.body and "1 Alpha Way" in email.body
     assert "Please talk to the treasurer first." in email.body
     assert "monthly payments do not start" in email.body
     assert "https://portal.example.com" + reverse("my_account") in email.body

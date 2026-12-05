@@ -156,8 +156,7 @@ def test_ci_keeps_the_known_gates_and_ci_result_needs_them_all():
     assert trivy["with"]["ignore-unfixed"] is True and trivy["with"]["exit-code"] == "1"
     assert any("GITHUB_STEP_SUMMARY" in s.get("run", "") for s in scan)
     pages = jobs["pages"]
-    # 0.75.0: the crawl outgrew 15 minutes on a runner; a hang still stops at 30.
-    assert pages["timeout-minutes"] <= 30
+    assert pages["timeout-minutes"] >= 180  # owner 2026-12-04: never under 3 hours
     assert any("run.py --stage page" in s.get("run", "") for s in pages["steps"])
     docker = " ".join(s.get("run", "") for s in jobs["docker"]["steps"])
     assert "docker-compose.tunnel.yml config" in docker
@@ -177,7 +176,8 @@ def test_every_job_has_a_timeout_and_the_workflows_least_permissions():
         assert wf["permissions"] == {"contents": "read"}, path.name
         for name, job in wf["jobs"].items():
             if "uses" not in job:  # reusable workflows set their own timeouts
-                assert job.get("timeout-minutes"), f"{path.name}: {name}"
+                # Owner 2026-12-04: no job limit under 3 hours (GitHub's own cap is 6).
+                assert 180 <= job.get("timeout-minutes", 0) <= 360, f"{path.name}: {name}"
     jobs = _workflow("ci.yml")["jobs"]
     widened = {n for n, j in jobs.items() if j.get("permissions")}
     assert widened == {"release"} and jobs["release"]["permissions"] == {"contents": "write"}

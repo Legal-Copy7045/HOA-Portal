@@ -109,7 +109,7 @@ def _run(vm: Path, point: str, fail: bool = False, by: str = "7"):
         capture_output=True,
         text=True,
         env=env,
-        timeout=60,
+        timeout=3 * 3600,
     )
     psql = (vm / "psql.log").read_text() if (vm / "psql.log").exists() else ""
     ran = (vm / "ran.log").read_text() if (vm / "ran.log").exists() else ""
@@ -220,7 +220,7 @@ def _summary(tmp_path, kind, rc, output):
         [BASH, "-c", SUMMARY, "s", str(POC / "host-tasks.sh"), kind, str(rc), str(out)],
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=3 * 3600,
     )
     assert result.returncode == 0, result.stderr
     return result.stdout.strip()
@@ -286,7 +286,7 @@ def test_the_local_list_has_only_complete_real_backup_folders(tmp_path):
         capture_output=True,
         text=True,
         env={**os.environ, "HOA_BACKUP_DIR": str(root)},
-        timeout=30,
+        timeout=3 * 3600,
     )
     assert result.returncode == 0, result.stderr
     rows = json.loads(result.stdout)
@@ -323,7 +323,7 @@ def test_backup_release_ok(label, installed, ok, says):
         [BASH, "-c", LIB, "l", str(POC / "lib.sh"), label, installed],
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=3 * 3600,
     )
     assert (result.returncode == 0) is ok
     assert says in result.stderr

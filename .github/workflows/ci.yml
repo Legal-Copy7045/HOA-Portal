@@ -33,7 +33,7 @@ jobs:
   changes:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 180
     outputs:
       release: ${{ steps.c.outputs.release }}
       full: ${{ steps.c.outputs.full }}
@@ -87,7 +87,7 @@ jobs:
     needs: changes
     if: github.event_name != 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
@@ -106,7 +106,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.lockfiles == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
@@ -147,10 +147,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.tests == 'true'
     runs-on: ${{ fromJSON(needs.changes.outputs.test_runner) }}
-    # 45, not 30 (0.51.0): a shard of the 7,000-test suite takes about 27 minutes.
-    # 60 (0.73.0): the suite is 12,500 tests and a GitHub shard took 39 minutes, so the
-    # large-schema emptying test's 30-minute allowance needs room; a normal run is unchanged.
-    timeout-minutes: 60
+    # Owner 2026-12-04: no time limit under 3 hours on any job or test run
+    # (docs/claude/development.md). Earlier limits of 30, 45 and 60 minutes
+    # stopped passing runs as the suite grew.
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -262,7 +262,7 @@ jobs:
     needs: [changes, test-shard]
     if: always() && needs.changes.outputs.tests == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    timeout-minutes: 180
     steps:
       - name: All shards passed
         env:
@@ -276,7 +276,7 @@ jobs:
     needs: changes
     if: github.event_name != 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
@@ -297,7 +297,7 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.image == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
@@ -344,16 +344,15 @@ jobs:
   # The regression page crawl (regression/run.py --stage page): a demo
   # community, every page for six roles on a desktop and a phone, the
   # cross-role refusals and a passkey sign-in, in a real browser. About 3
-  # minutes locally. On a runner the crawl took 12.1 minutes in 0.74.0 and
-  # passed the old 15-minute limit in 0.75.0 as pages were added, so the job
-  # has 30 (D57; a passing run costs no more minutes; a hang still stops).
+  # minutes locally; 12.1 on a runner in 0.74.0. No limit under 3 hours
+  # (owner 2026-12-04; a passing run costs no more minutes).
   # On a pull request only when it touches pages, views, URLs, templates,
   # static files, models or permissions; weekly on main (D86).
   pages:
     needs: [changes]
     if: needs.changes.outputs.pages == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 180
     services:
       postgres:
         image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
@@ -423,7 +422,7 @@ jobs:
     if: always()
     needs: [changes, lint, audit, privacy, privacy-denylist, secrets, test-shard, test, docker, image-scan, pages, release]
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    timeout-minutes: 180
     steps:
       - env:
           RESULTS: ${{ toJSON(needs.*.result) }}

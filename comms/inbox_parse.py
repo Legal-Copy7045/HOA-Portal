@@ -366,10 +366,22 @@ def _trusted_base(trusted: str) -> str:
     return "" if _looks_public_suffix(base) else base
 
 
+# A provider whose receiving servers stamp under a second domain of its own
+# (seen on a real message, owner 2026-12-04: Hostinger's IMAP server is
+# imap.hostinger.com but its inbound servers write Authentication-Results as
+# de-fra-smtpin3.hostinger.io). Only names under these exact domains count.
+_PROVIDER_ALSO = {"hostinger.com": ("hostinger.io",)}
+
+
+def _under(name: str, domain: str) -> bool:
+    return name == domain or name.endswith("." + domain)
+
+
 def trusted_authserv(authserv: str, trusted: str) -> bool:
     """The header's authserv-id is the receiving server's: exactly the trusted
     name, or a name under its parent domain (``_trusted_base``: mx.google.com
-    trusts *.google.com, imap.hostinger.com trusts *.hostinger.com, but
+    trusts *.google.com, imap.hostinger.com trusts *.hostinger.com and, as
+    Hostinger's inbound servers stamp there, *.hostinger.io; but
     mail.example.co.uk trusts only *.example.co.uk and example.co.uk only
     itself)."""
     authserv = authserv.strip().lower().rstrip(".")
@@ -379,7 +391,9 @@ def trusted_authserv(authserv: str, trusted: str) -> bool:
     if authserv == trusted:
         return True
     base = _trusted_base(trusted)
-    return bool(base) and (authserv == base or authserv.endswith("." + base))
+    if not base:
+        return False
+    return _under(authserv, base) or any(_under(authserv, d) for d in _PROVIDER_ALSO.get(base, ()))
 
 
 def _microsoft_stamped(msg) -> bool:

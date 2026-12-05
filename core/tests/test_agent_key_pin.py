@@ -234,7 +234,7 @@ def _publish(root: Path, key: Path) -> subprocess.CompletedProcess:
         ),
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=3 * 3600,
     )
 
 

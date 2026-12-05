@@ -64,7 +64,7 @@ g() {{ git -C {repo["path"]} "$@"; }}
         [BASH, "-c", script],
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=3 * 3600,
         check=False,
         env={"PATH": "/usr/bin:/bin", "RUNNING": running, "UPDATE_POLL_SECONDS": "0"},
     )
@@ -131,7 +131,7 @@ g() {{ case "$1" in diff) echo app.py ;; *) : ;; esac; }}
 echo REBUILD
 """
     return subprocess.run(  # noqa: S603  # nosec B603
-        [BASH, "-c", script], capture_output=True, text=True, timeout=60, check=False
+        [BASH, "-c", script], capture_output=True, text=True, timeout=3 * 3600, check=False
     )
 
 

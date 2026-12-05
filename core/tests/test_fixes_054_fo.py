@@ -549,5 +549,5 @@ def test_ci_prints_the_short_summary_last_and_quiets_postgres():
     assert quiet["run"].index('pg_isready -h "$PGHOST" -p "$PGPORT"', restart) > restart
     names = [s.get("name") for s in job["steps"]]
     assert names.index(quiet["name"]) < names.index("pytest")
-    # 60 since 0.73.0 (the suite grew to 12,500 tests; ci.yml says why).
-    assert job["timeout-minutes"] == 60
+    # Owner 2026-12-04: no limit under 3 hours (60 had been raised from 45).
+    assert job["timeout-minutes"] >= 180

@@ -457,6 +457,38 @@ GUIDES["payments.credit_card_surcharge_bp"] = Guide(
     "after counsel review.",
 )
 
+# Owner 2026-12-04 (D-B076-COSTS): the association's processing costs.
+GUIDES["payments.show_processing_costs"] = Guide(
+    BOARD,
+    "Not covered by the Act: whether owners see what each way of paying costs the "
+    "association is the board's choice. The costs are never charged to the payer; only the "
+    "credit card surcharge is.",
+    "Off until the board decides to show them; on to nudge owners towards bank payments.",
+)
+for _method, _words, _bp, _fixed, _cap in (
+    ("bank", "bank account (ACH)", "0.8%", "$0.00", "$5.00"),
+    ("debit", "debit card", "2.9%", "$0.30", "no limit"),
+    ("credit", "credit card", "2.9%", "$0.30", "no limit"),
+):
+    for _part, _example in (
+        ("bp", _bp),
+        ("fixed_cents", _fixed),
+        ("cap_cents", _cap),
+    ):
+        GUIDES[f"payments.cost_{_method}_{_part}"] = Guide(
+            BOARD,
+            "Not covered by the Act: the payment processor's published price for a "
+            f"{_words} payment, from the processor's pricing page or the association's "
+            "statement. Shown to payers only when the board switches it on; never charged."
+            + (
+                " The credit card cost also caps the credit card surcharge for each payment "
+                "(card-network rules: no more than the cost of acceptance; owner 2026-12-04)."
+                if _method == "credit"
+                else ""
+            ),
+            f"{_example}: the processor's standard pricing.",
+        )
+
 GUIDES["notices.electronic_consent_required"] = Guide(
     BYLAWS,
     "Pennsylvania law generally permits notice by electronic means to an owner who has "
