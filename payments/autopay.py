@@ -2060,6 +2060,12 @@ def charge_text(method: AutopayEvent | None, base: int, surcharge: int) -> str:
     return format_cents(base)
 
 
+def schedule_chip(schedule: str | None) -> str:
+    """The status chip for automatic payments that are on (owner,
+    2026-12-05: "Autopay: Monthly" or "Autopay: Yearly", not "On" for both)."""
+    return "Autopay: Yearly" if schedule == ANNUAL else "Autopay: Monthly"
+
+
 @internal("autopay status line")
 def status_line(lot_id: int) -> dict | None:
     """The one line My account shows about automatic payments for a home's
@@ -2067,25 +2073,30 @@ def status_line(lot_id: int) -> dict | None:
     existing state: on (monthly or once a year, with the next charge), being
     set up, paused (with the reason), or off. Shown to everyone who sees the
     account (owners, authorized and view-only contacts); None while the
-    feature is off. ``tone`` is the status chip's tone."""
+    feature is off. ``tone`` is the status chip's tone; the chip reads
+    "Autopay: Monthly" or "Autopay: Yearly" (green) or "Autopay: Off" (red)
+    (owner, 2026-12-05), and ``text`` follows it (empty when the chip says
+    it all)."""
     if not autopay_enabled():
         return None
     account = _current_account(lot_id)
     st = state(account.pk) if account is not None else State(OFF)
     if st.status == PAUSED:
         reason = (
-            f"paused. A payment from your {_from_text(st.method) or 'payment method'} didn't go "
+            f"A payment from your {_from_text(st.method) or 'payment method'} didn't go "
             "through, so nothing is charged automatically until the payment method is set "
             "up again."
         )
-        return {"tone": "warning", "chip": "Paused", "text": reason, "fix": True}
+        return {"tone": "warning", "chip": "Autopay: Paused", "text": reason, "fix": True}
     if st.status == ON:
-        text = f"on, {st.schedule_text} from your {_from_text(st.method)}"
+        chip = schedule_chip(st.schedule)
+        text = f"Paying {st.schedule_text} from your {_from_text(st.method)}"
         retry_on = _retry_on(st)
         if retry_on is not None:
+            # Still on, but a payment failed: the chip stays a warning.
             return {
                 "tone": "warning",
-                "chip": "On",
+                "chip": chip,
                 "text": text + f". The last payment didn't go through; it is tried again on "
                 f"{_short_date(retry_on)}.",
                 "fix": True,
@@ -2094,13 +2105,13 @@ def status_line(lot_id: int) -> dict | None:
         if nxt is not None:
             when, base, surcharge = nxt
             text += f", next on {_short_date(when)}: " + charge_text(st.method, base, surcharge)
-        return {"tone": "success", "chip": "On", "text": text + ".", "fix": False}
+        return {"tone": "success", "chip": chip, "text": text + ".", "fix": False}
     if (
         account is not None
         and AutopaySetup.objects.filter(account=account, state=SetupState.WAITING).exists()
     ):
-        return {"tone": "warning", "chip": "Being set up", "text": "being set up.", "fix": False}
-    return {"tone": "neutral", "chip": "Off", "text": "off.", "fix": False}
+        return {"tone": "warning", "chip": "Autopay: Being set up", "text": "", "fix": False}
+    return {"tone": "danger", "chip": "Autopay: Off", "text": "", "fix": False}
 
 
 @internal("autopay owner view")
