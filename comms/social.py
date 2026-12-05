@@ -445,6 +445,7 @@ def add_bring_item(
         raise PermissionDenied("bring")
     if want is None:
         item = _text(item, BRING_ITEM_MAX, "what you are bringing", required=True)
+        _check_quantity(quantity)
     note = _text(note, BRING_NOTE_MAX, "the note")
     own = _own_person_id(actor)
     for_other = person is not None and person.pk != own
@@ -509,7 +510,7 @@ def add_bring_item(
                 note=note,
                 added_by=actor,
                 want=want,
-                quantity=quantity if want is not None else 1,
+                quantity=quantity,
             )
         record_event(
             "event.bring_added",
@@ -567,8 +568,8 @@ def change_bring_item(
             item = line.want.item  # a line for a wanted item keeps the committee's wording
             if quantity is not None and quantity != line.quantity:
                 _open_want(event, line.want_id, quantity, excluding=line.pk)
-        else:
-            quantity = None
+        elif quantity is not None:
+            _check_quantity(quantity)  # "something else": how many, no limit to check against
         pairs = [("item", item), ("note", note)]
         if quantity is not None:
             pairs.append(("quantity", quantity))
@@ -628,6 +629,11 @@ def _claimed(want_id: int, *, excluding: int | None = None) -> int:
         if excluding is not None:
             rows = rows.exclude(pk=excluding)
         return rows.aggregate(n=Sum("quantity"))["n"] or 0
+
+
+def _check_quantity(quantity: int) -> None:
+    if not 1 <= quantity <= WANT_QUANTITY_MAX:
+        raise SocialError(f"Choose how many, from 1 to {WANT_QUANTITY_MAX}.")
 
 
 def _open_want(event: Event, want_id: int, quantity: int, *, excluding: int | None = None):

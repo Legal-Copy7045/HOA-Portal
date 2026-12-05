@@ -26,11 +26,19 @@ class BringForm(forms.Form):
         max_length=social.BRING_ITEM_MAX,
         help_text='For example "Beer" or "Folding chairs".',
     )
+    quantity = forms.IntegerField(
+        label="How many",
+        min_value=1,
+        max_value=social.WANT_QUANTITY_MAX,
+        initial=1,
+        required=False,
+        widget=forms.NumberInput(attrs={"class": "qty", "inputmode": "numeric"}),
+    )
     note = forms.CharField(
-        label="How much, or a note",
+        label="Note",
         max_length=social.BRING_NOTE_MAX,
         required=False,
-        help_text='Optional, for example "2 cases" or "6 chairs".',
+        help_text='Optional, for example "cases" or "the big blue one".',
     )
     person = forms.TypedChoiceField(
         label="Who is bringing it",
@@ -94,6 +102,7 @@ def event_bring_add(request, pk):
                 event,
                 item=form.cleaned_data["item"],
                 note=form.cleaned_data.get("note") or "",
+                quantity=form.cleaned_data.get("quantity") or 1,
                 person=person,
                 actor=request.user,
                 request=request,

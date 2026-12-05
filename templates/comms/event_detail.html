@@ -109,7 +109,8 @@
           <td class="acts">{% if r.can_change %}<details class="bring-change"><summary>Change</summary><div class="change-body">
             <form method="post" action="{% url 'event_bring_action' r.line.pk 'change' %}" class="inline-fields">{% csrf_token %}<input type="hidden" name="item" value="{{ r.line.item }}">
               <label for="bq-{{ r.line.pk }}">How many</label><input id="bq-{{ r.line.pk }}" type="number" name="quantity" value="{{ r.line.quantity }}" min="1" max="{{ r.line.quantity|add:w.left }}" class="qty" inputmode="numeric">
-              <label for="bn-{{ r.line.pk }}">Note</label><input id="bn-{{ r.line.pk }}" type="text" name="note" value="{{ r.line.note }}" maxlength="200">
+              <label for="bo-{{ r.line.pk }}">How many</label><input id="bo-{{ r.line.pk }}" type="number" name="quantity" value="{{ r.line.quantity }}" min="1" max="999" class="qty" inputmode="numeric">
+          <label for="bn-{{ r.line.pk }}">Note</label><input id="bn-{{ r.line.pk }}" type="text" name="note" value="{{ r.line.note }}" maxlength="200">
               <button type="submit" class="small">Save</button></form>
             <form method="post" action="{% url 'event_bring_action' r.line.pk 'remove' %}" data-confirm="Take this off the bring list?">{% csrf_token %}<button type="submit" class="danger small">Remove</button></form>
           </div></details>{% endif %}</td>
@@ -145,7 +146,7 @@
 
     {% if social.others %}<h3>Also bringing</h3>
     <ul class="list">{% for r in social.others %}<li class="bring-row" data-testid="bring-row">
-      <div class="grow"><div class="title"><span class="nowrap">{{ r.line.item }}</span> · {{ r.who }}{% if r.mine %} <span class="small muted">(you)</span>{% endif %}</div>
+      <div class="grow"><div class="title"><span class="nowrap" data-testid="bring-other-item">{{ r.line.item }}{% if r.line.quantity > 1 %} &times;{{ r.line.quantity }}{% endif %}</span> · {{ r.who }}{% if r.mine %} <span class="small muted">(you)</span>{% endif %}</div>
         {% if r.line.note %}<div class="small">{{ r.line.note }}</div>{% endif %}
         {% if r.added_by %}<div class="small muted" data-testid="bring-added-by">Added by {{ r.added_by }}</div>{% endif %}{% if r.changed_by %}<div class="small muted" data-testid="bring-changed-by">Changed by {{ r.changed_by }}</div>{% endif %}</div>
       {% if r.can_change %}<details class="bring-change"><summary>Change</summary><div class="change-body">

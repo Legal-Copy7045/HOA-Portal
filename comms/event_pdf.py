@@ -182,7 +182,7 @@ def bring_pdf(event, wants: list, extra_lines: list) -> bytes:
             still += 1
     for r in extra_lines:
         people.add(r.line.person_id)
-        rows.append(([r.line.item, "", "", r.who, "", ""], True, True, True))
+        rows.append(([r.line.item, "", str(r.line.quantity), r.who, "", ""], True, True, True))
     if rows:
         doc.grid(columns, rows, boxes="Arrived")
     else:
