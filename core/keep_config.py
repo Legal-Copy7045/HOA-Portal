@@ -199,7 +199,8 @@ _RESET = {
     """,
     "comms": """
         Announcement AnnouncementRead AnnouncementDismissal Event ThreadMessage FaqEntry
-        DigestItem BoardDigestItem SmsVerification UrgentNotice EventRsvp VolunteerSlot
+        DigestItem BoardDigestItem SmsVerification UrgentNotice EventRsvp EventRsvpHousehold
+        VolunteerSlot
         VolunteerSignup Mailing MailingEvent MailPiece MailPieceScan MailPieceOutcome
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
         EmailDelivery EmailProviderState ProviderMailing ProviderPiece ProviderPieceEvent

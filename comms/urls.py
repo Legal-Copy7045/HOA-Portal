@@ -180,6 +180,12 @@ urlpatterns = [
         name="event_slot_action",
     ),
     path("calendar/<int:pk>/rsvps.csv", rsvp_views.event_rsvp_export, name="event_rsvp_export"),
+    path(
+        "calendar/<int:pk>/head-count.pdf",
+        rsvp_views.event_headcount_pdf,
+        name="event_headcount_pdf",
+    ),
+    path("calendar/<int:pk>/bring-list.pdf", bring_views.event_bring_pdf, name="event_bring_pdf"),
     # Bring lists on Social events (0.72.0)
     path("calendar/<int:pk>/bring/", bring_views.event_bring_add, name="event_bring_add"),
     path("calendar/<int:pk>/wants/", bring_views.event_want_add, name="event_want_add"),

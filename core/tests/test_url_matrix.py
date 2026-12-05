@@ -711,6 +711,10 @@ PROTECTED = {
     "event_slot_add": ("POST", "event"),
     "event_slot_action": ("POST", "event_slot"),
     "event_rsvp_export": ("GET", "event"),
+    # The head count per household and "Who's bringing what" (0.77.0): a
+    # board-only event is 404 for owner A; neither is an owner's to print.
+    "event_headcount_pdf": ("GET", "event"),
+    "event_bring_pdf": ("GET", "event"),
     # Add to calendar (D49): the .ics file is scoped like its page.
     "event_ics": ("GET", "event"),
     # Bring lists (0.72.0): a board-only event is 404; owner B's line on a
