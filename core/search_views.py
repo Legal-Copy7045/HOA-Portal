@@ -1,10 +1,14 @@
-"""The search page (core.search). The query is never logged or audited."""
+"""The search page (core.search). The query is never logged or audited.
+
+Site use (0.78.0) keeps only the search's cleaned words, whether anything was
+found and which type of result is opened (analytics.services.note_search)."""
 
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
+from analytics import services as site_use
 from core import search
 
 
@@ -15,6 +19,8 @@ def search_page(request):
     q = search.clean_query(request.GET.get("q"))
     problem = search.query_problem(q) if q else None
     groups = search.search(request.user, q, request) if q and not problem else []
+    if q and not problem:
+        site_use.note_search(request, q, groups)
     response = render(
         request,
         "core/search.html",
