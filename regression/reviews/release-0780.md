@@ -10,7 +10,7 @@ Every moved committee setup page and action enforces `committee.manage` in the v
 
 - R-1 (low, fixed): the word cleaner dropped only decimal digits, so numerals such as Chinese numerals, Roman-numeral characters and fractions passed. Now any `isnumeric()` character or a full-width at sign drops the word; tested.
 - R-2 (low, fixed): the 3-search threshold counted searches, not people, so one person repeating a name 3 times on one day could list it. A word is now listed only after 3 or more searches on at least 2 different days; tested.
-- R-3 (info, owner): a surname searched 3 or more times (on 2 or more days) is shown to the board (board only, 90 days, no role or device). Put to the owner.
+- R-3 (info, owner accepted 2026-12-05: "It's acceptable- only the board can see it"): a surname searched 3 or more times (on 2 or more days) is shown to the board (board only, 90 days, no role or device).
 - R-4 (info): the session holds up to 200 result paths, replaced on each search; it cannot grow without limit or reach another user; a forged Referer only miscounts the person's own searches.
 - R-5 (info): the CSV export carries counts masked with `shown()` and never words; shares and splits use the small-number hiding.
 - R-6 (info): no raw query stored, logged or audited; a failed write never breaks search; nothing recorded when Site use recording is off, for HTMX or previews; the migration is additive.
