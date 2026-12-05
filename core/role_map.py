@@ -233,6 +233,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "committee.view": "Open a committee's space",
             "committee.view_all": "Open every committee's space",
             "committee.manage": "Create committees and appoint members",
+            "committee.mine": "Open the committees you sit on",
             "committee.sender_propose": "Propose a sender name for your committee's emails",
             "committee.spending_view": "See a committee's budget line and spending",
             "committee.reply": "Answer replies to your committee's emails",
@@ -451,7 +452,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
     (
         "Settings and features",
         {
-            "community.manage_rules": "Change governing rules and community setup",
+            "community.manage_rules": "Change governing rules and run the Setup guide",
             "features.manage": "Switch optional features on and off",
             "branding.manage": "Change the sign-in page picture",
             "clarity.manage": "Switch Microsoft Clarity on or off",

@@ -27,6 +27,18 @@ MANAGE_VOTING = "Manage votes and surveys"
 # The phone tab bar's short form of VOTING (D-MENUS).
 VOTING_TAB = "Votes"
 SURVEYS = "Surveys"
+# 0.78.0 (owner 2026-12-05): the board's side of a page owners also read is
+# "Manage …" in the menu and on the page (shared pages, ?manage=1).
+MANAGE_PAGES = {
+    "announcements": ("Announcements", "Manage announcements", "announcement.publish"),
+    "calendar": ("Calendar", "Manage calendar", "meeting.manage"),
+    "documents": ("Documents", "Manage documents", "document.manage"),
+    "resolutions": (
+        "Resolutions and policies",
+        "Manage resolutions and policies",
+        "resolution.record",
+    ),
+}
 
 # What makes the Settings hub the association's settings rather than the site's.
 _ASSOCIATION_SETTINGS = ("community.manage_rules", "lot.view_all")
@@ -85,3 +97,20 @@ def apply(nav: dict, groups: frozenset[str]) -> None:
                 item["label"] = settings_label(groups)
             elif name == "voting":
                 item["label"] = voting_label(groups)
+
+
+def page_label(name: str, request) -> str:
+    """A shared page's heading: "Manage …" on the board's side (?manage=1 and
+    the page's manage permission), else the owners' name; menu label =
+    heading either way."""
+    plain, manage, permission = MANAGE_PAGES[name]
+    user = getattr(request, "user", None)
+    if (
+        request is not None
+        and request.GET.get("manage") == "1"
+        and user is not None
+        and user.is_authenticated
+        and policy.can(user, permission)
+    ):
+        return manage
+    return plain

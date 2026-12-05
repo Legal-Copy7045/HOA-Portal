@@ -16,7 +16,7 @@
 
   <section class="card" id="invite-many" data-testid="rollout-cap">
     <h2>Invite many</h2>
-    <p>Today: <strong>{{ sent_today }}</strong> of <strong>{{ cap }}</strong> invitation emails sent; <strong>{{ remaining }}</strong> left. The limit protects the association's email reputation; change it in Community setup, People and access.</p>
+    <p>Today: <strong>{{ sent_today }}</strong> of <strong>{{ cap }}</strong> invitation emails sent; <strong>{{ remaining }}</strong> left. The limit protects the association's email reputation; change it in the Setup guide, People and access.</p>
     <div class="form-actions">
       {% for n in next_sizes %}<a class="btn{% if not forloop.first %} secondary{% endif %}" href="{% url 'rollout_send' %}?next={{ n }}"{% if not sendable %} aria-disabled="true"{% endif %}>Preview the next {{ n }} not yet invited</a>{% endfor %}
       <form method="post" action="{% url 'invitations' %}" data-confirm="Send an invitation to every owner with an email who hasn't been invited (or whose invitation expired)?">{% csrf_token %}<input type="hidden" name="action" value="invite_all"><button type="submit" class="secondary"{% if not invite_all_count %} disabled{% endif %}>Invite everyone not yet invited ({{ invite_all_count }})</button></form>
@@ -79,5 +79,5 @@
   <details class="panel"><summary>What owners agree to (wording version {{ notice_version }})</summary><div class="panel-body small">{{ notice_wording|linebreaks }}</div></details>
   <h2>Every invitation</h2>
   {% include "accounts/board/_invitation_table.html" %}
-  {% if not letters_on and ov.counts.no_email|add:ov.counts.bounced %}<p class="small muted">Owners with no email or a bouncing one can get a printed letter with a sign-up code once the board switches on Printed invitation letters (Community setup, Features). Until then, the Sign-ups page's letters ask them for an email address.</p>{% endif %}
+  {% if not letters_on and ov.counts.no_email|add:ov.counts.bounced %}<p class="small muted">Owners with no email or a bouncing one can get a printed letter with a sign-up code once the board switches on Printed invitation letters (Setup guide, Features). Until then, the Sign-ups page's letters ask them for an email address.</p>{% endif %}
 {% endblock %}

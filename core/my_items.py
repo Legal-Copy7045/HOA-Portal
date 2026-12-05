@@ -155,7 +155,7 @@ AREA_NAV = {
     "Paper mail": "paper_mail",
     "Signatures": "signatures",
     "Review moderation": "vendor_review_moderation",
-    "Committees": "committees",
+    "Committees": "committees_manage",
     "Incidents": "sysadmin_activity",
     # Not in the sidebar: counted only in My items' own total.
     "Keys and connections": "",
@@ -1220,7 +1220,7 @@ def items_for(user) -> list[Item]:
                     "Setup",
                     # A short title, the counts under it, one plain verb
                     # (b068, WP-BOARD-007).
-                    "Finish community setup",
+                    "Finish the Setup guide",
                     "; ".join(parts).capitalize() + ".",
                     reverse("settings_hub") + "#setup",
                     "warning",
@@ -1648,7 +1648,7 @@ def _committee_sender_items(user) -> list[Item]:
             "Committees",
             f"Sender name proposed for {p.committee.name}: {p.name}",
             "Accept or decline",
-            f"{reverse('committee_detail', args=[p.committee_id])}#committee-settings",
+            f"{reverse('committee_manage', args=[p.committee_id])}#committee-settings",
             "warning",
         )
         for p in rows

@@ -104,6 +104,10 @@ FEATURES: list[Feature] = [
             "social_event_edit",
             "social_event_cancel",
             "social_event_announce",
+            # 0.78.0: the board's committee setup pages and My committees.
+            "committees_manage",
+            "committee_manage",
+            "my_committees",
         },
     ),
     _f(

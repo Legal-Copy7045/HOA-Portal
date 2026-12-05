@@ -32,30 +32,85 @@ def _flash(request, fn, ok):
     return result
 
 
+def _create_committee(request):
+    """New committee (the board's Committees page): its setup page next."""
+    policy.require(request.user, "committee.manage")
+    committee = _flash(
+        request,
+        lambda: services.create_committee(
+            name=request.POST.get("name", ""),
+            purpose=request.POST.get("purpose", ""),
+            citation=request.POST.get("citation", ""),
+            actor=request.user,
+            request=request,
+        ),
+        "Committee created. Appoint its members next.",
+    )
+    if committee:
+        return redirect("committee_manage", pk=committee.pk)
+    return redirect("committees_manage")
+
+
 @login_required
 def committee_list(request):
+    """The old Committees address (0.78.0): the board's bookmark lands on its
+    Committees setup page, a member's on My committees; the manager and
+    auditor keep the read-only list of every committee."""
     policy.require(request.user, "committee.view")
     if request.method == "POST":
-        policy.require(request.user, "committee.manage")
-        committee = _flash(
-            request,
-            lambda: services.create_committee(
-                name=request.POST.get("name", ""),
-                purpose=request.POST.get("purpose", ""),
-                citation=request.POST.get("citation", ""),
-                actor=request.user,
-                request=request,
-            ),
-            "Committee created. Appoint its members next.",
-        )
-        if committee:
-            return redirect("committee_detail", pk=committee.pk)
-        return redirect("committees")
+        return _create_committee(request)
+    if policy.can(request.user, "committee.manage"):
+        return redirect("committees_manage")
+    if not policy.can(request.user, "committee.view_all"):
+        return redirect("my_committees")
     rows = [(c, services.committee_members(c)) for c in services.committees_for(request.user)]
+    return render(request, "governance/committees.html", {"rows": rows})
+
+
+@login_required
+def my_committees(request):
+    """My committees (0.78.0, owner 2026-12-05): the workspaces of the
+    committees this person sits on now. Nobody else's; no setup controls."""
+    policy.require(request.user, "committee.mine")
+    ids = policy.roles_for(request.user).committee_ids
+    committees = Committee.objects.filter(pk__in=ids, active=True).order_by("name")
+    rows = [(c, services.committee_members(c)) for c in committees]
+    return render(request, "governance/my_committees.html", {"rows": rows})
+
+
+@login_required
+def committees_manage(request):
+    """Committees, the board's setup side (0.78.0): every committee, New
+    committee, and each one's setup page. committee.manage (board only)."""
+    policy.require(request.user, "committee.manage")
+    if request.method == "POST":
+        return _create_committee(request)
+    rows = [(c, services.committee_members(c)) for c in services.committees_for(request.user)]
+    return render(request, "governance/committees_manage.html", {"rows": rows})
+
+
+@login_required
+def committee_manage(request, pk):
+    """One committee's setup (0.78.0): settings (type, sender name, budget
+    line), the decision on a proposed sender name, members (appoint, end)
+    and retire or reactivate. The same services and permissions as before;
+    only the page moved off the shared workspace."""
+    policy.require(request.user, "committee.manage")
+    committee = _committee(request, pk)
+    from governance.social_views import committee_page_extra
+
     return render(
         request,
-        "governance/committees.html",
-        {"rows": rows, "can_manage": policy.can(request.user, "committee.manage")},
+        "governance/committee_manage.html",
+        {
+            **committee_page_extra(request, committee, setup=True),
+            "committee": committee,
+            "members": services.committee_members(committee),
+            "people": Person.objects.for_user(request.user)
+            .filter(merged_into__isnull=True)
+            .order_by("display_name"),
+            "roles": CommitteeRole.choices,
+        },
     )
 
 
@@ -107,13 +162,9 @@ def render_committee(request, committee, *, survey_form=None):
             if can_survey
             else None,
             "can_work": services.can_work_in_committee(request.user, committee),
+            # The board's way to the setup page (0.78.0); no setup controls here.
             "can_manage": can_manage,
-            "people": Person.objects.for_user(request.user)
-            .filter(merged_into__isnull=True)
-            .order_by("display_name")
-            if can_manage
-            else [],
-            "roles": CommitteeRole.choices,
+            "is_member": committee.pk in policy.roles_for(request.user).committee_ids,
         },
     )
 
@@ -143,11 +194,13 @@ def committee_action(request, pk, action):
             ),
             "Member appointed.",
         )
+        return redirect("committee_manage", pk=committee.pk)
     elif action == "retire" or action == "reactivate":
         policy.require(user, "committee.manage")
         services.set_committee_active(
             committee, active=action == "reactivate", actor=user, request=request
         )
+        return redirect("committee_manage", pk=committee.pk)
     elif action == "topic":
         topic = _flash(
             request,
@@ -195,7 +248,7 @@ def committee_member_end(request, pk):
     membership = get_object_or_404(CommitteeMembership.objects.for_user(request.user), pk=pk)
     services.end_committee_membership(membership, actor=request.user, request=request)
     messages.success(request, "Membership ended.")
-    return redirect("committee_detail", pk=membership.committee_id)
+    return redirect("committee_manage", pk=membership.committee_id)
 
 
 @login_required

@@ -4,7 +4,7 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 
 ## Health
 
-**Where:** Board Mode → Admin → **System status** (sysadmins).
+**Where:** Board Mode → Server → **System status** (sysadmins).
 
 - Health checks run every 10 minutes; a failure or recovery emails the sysadmins and goes on the **Incident timeline** (D74). The meaning and fix of each check: [sysadmin-setup.md §9.1](sysadmin-setup.md#91-what-each-check-means-and-how-to-fix-it).
 - **Provider tests** (D107): each configured provider (mail, delivery reports, bounce mailbox, Stripe, bank feed, file store, malware scanner, Gemini, USPS, off-site bucket) is tested hourly; **Test providers now**; history on the Provider tests page (kept 90 days). An optional daily canary email goes to `PROVIDER_CANARY_EMAIL` if set on the server.
@@ -16,7 +16,7 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 
 ## Incidents (D108)
 
-**Where:** **Incidents** (linked from System status, Sysadmin activity and My items). Board members and sysadmins manage; the auditor reads.
+**Where:** **Incidents** (linked from System status, the Sysadmin activity log and My items). Board members and sysadmins manage; the auditor reads.
 
 1. **Declare** it: a short title, kind, severity (1 critical to 4 low) and what was noticed. Operations words only: no names, addresses, account numbers or keys. The board and sysadmins are emailed.
 2. Add timeline entries: lead and board contact, containment steps with times, severity changes, notices sent.

@@ -68,7 +68,7 @@ HUBS = {
     "settings_hub": [
         # The setup wizard (D51): board members who may change rules.
         (
-            "Community setup",
+            "Setup guide",
             "setup_home",
             "list",
             "community.manage_rules",
@@ -87,7 +87,7 @@ HUBS = {
             "arc_project_types",
             "pencil",
             "arc.configure",
-            "Kinds of home improvement project and what each must include.",
+            "Types of home improvement project and what each must include.",
         ),
         (
             "ARC approval wording",
@@ -172,7 +172,7 @@ HUBS = {
             "records_retention",
             "clock",
             "records_retention.manage",
-            "How long each kind of document is kept, disposal by two board members, legal holds.",
+            "How long each type of document is kept, disposal by two board members, legal holds.",
         ),
         (
             "Export configuration",
@@ -218,6 +218,19 @@ TILE_GROUPS = {
 # (WT-002, D88). The sysadmin's plain Settings hub keeps Branding.
 COVERED_BY_SETUP = frozenset(
     {"setup_home", "feature_settings", "retention", "branding_settings", "community_settings"}
+)
+# 0.78.0 (owner 2026-12-05, admin menu proposal section 4): the board's
+# Settings page groups its pages under these headings instead of one flat
+# list; the Setup guide is the Setup group's card. Every page of the hub
+# but the guide is in exactly one group (core/tests/test_admin_menu_078.py).
+SETTINGS_GROUPS = (
+    ("Setup", ("community_settings",)),
+    ("Home requests (ARC)", ("arc_project_types", "arc_approval_wording", "arc_neighbors")),
+    ("Letters and mail", ("letters_settings", "paper_mail_settings")),
+    ("Places and bookings", ("reservation_settings",)),
+    ("Records and privacy", ("records_retention", "retention", "site_use", "clarity_settings")),
+    ("Look and features", ("branding_settings", "feature_settings")),
+    ("Board rules and backup", ("board_permissions", "config_export", "demo_data")),
 )
 
 # Hub pages that exist only on some deployments: listed only while the check
@@ -325,13 +338,16 @@ SUBPAGES = {
     "tasks": ["compliance"],
     # Committee workspaces open from Board and committees (WT-008).
     "community_info": ["committees"],
+    # 0.78.0: a committee's setup page opens from the board's Committees.
+    "committees_manage": ["committee_manage"],
     "paper_mail": ["paper_mail_settings", "print_mail_choice", "postgrid_bill"],
     # The incident timeline opens from System status (D74).
     # A sysadmin re-sends and revokes invitations from System status (0.69.0:
     # no menu entry of its own, it was empty most of the time).
     "system_status": ["ops_timeline", "system_restart", "invitations"],
-    # The board reads server task history on Sysadmin activity (WT-007);
-    # sysadmins, who cannot open that page, keep Server tasks in the menu.
+    # The board reads server task history on the Sysadmin activity log
+    # (WT-007); sysadmins, who cannot open that page, keep Server tasks in the
+    # menu. 0.78.0: the log is on the Association overview.
     "sysadmin_activity": ["server_tasks", "incidents", "incident_detail"],
     # Keys and connections' own pages (a sysadmin's menu entry since 0.56.0).
     "keys_connections": ["keys_service", "keys_change", "keys_bank_connections"],
@@ -485,6 +501,27 @@ SECTION_HUBS = {
                 "Everything that happened across the association, newest first.",
                 False,
             ),
+            # 0.78.0 (owner 2026-12-05, admin menu proposal): the oversight
+            # trail of what sysadmins did sits beside What happened (it left
+            # the old Admin heading); same permission, board and auditor.
+            (
+                "Sysadmin activity log",
+                "sysadmin_activity",
+                "terminal",
+                "audit.view_sysadmin_activity",
+                "What anyone holding the sysadmin role did, and server task history.",
+                False,
+            ),
+            # 0.78.0: setting committees up (new, settings, members, retire) is
+            # board work; running one stays on the members' workspace.
+            (
+                "Committees",
+                "committees_manage",
+                "layers",
+                "committee.manage",
+                "Create committees, change their settings, appoint members and retire them.",
+                True,
+            ),
             (
                 "People",
                 "people",
@@ -554,7 +591,7 @@ SECTION_HUBS = {
                 False,
             ),
             (
-                "Announcements",
+                "Manage announcements",
                 "announcements?manage=1",
                 "megaphone",
                 "announcement.publish",
@@ -562,7 +599,7 @@ SECTION_HUBS = {
                 True,
             ),
             (
-                "Calendar",
+                "Manage calendar",
                 "calendar?manage=1",
                 "calendar",
                 "meeting.manage",
@@ -570,7 +607,7 @@ SECTION_HUBS = {
                 True,
             ),
             (
-                "Documents",
+                "Manage documents",
                 "documents?manage=1",
                 "folder",
                 "document.manage",
@@ -578,7 +615,7 @@ SECTION_HUBS = {
                 True,
             ),
             (
-                "Resolutions and policies",
+                "Manage resolutions and policies",
                 "resolutions?manage=1",
                 "file",
                 "resolution.record",
@@ -670,6 +707,9 @@ def hub_only_pages(hub: str) -> list[str]:
     return [row[1] for row in SECTION_HUBS[hub][2] if not row[5]]
 
 
+SETTINGS_SECTION = "Settings"
+SERVER_SECTION = "Server"
+
 SECTIONS = [
     (
         "",
@@ -720,6 +760,9 @@ SECTIONS = [
             ("Community projects", "community_projects", "grid", "capital_project.view_summary"),
             # Named "About the community" from 2026-11-30 (owner's menu regroup).
             ("About the community", "community_info", "info", HUB),
+            # 0.78.0 (owner 2026-12-05): the workspaces of the committees one
+            # sits on now; only for current committee members.
+            ("My committees", "my_committees", "leaf", "committee.mine"),
             ("Common area bookings", "reservations", "bookmark", "reservation.view"),
             # Residents' reviews of businesses they hired (D140, optional feature).
             ("Vendor reviews", "vendor_reviews", "star", "vendor_review.view"),
@@ -750,6 +793,8 @@ SECTIONS = [
             ("Invitations", "rollout", "send", "invite.send"),
             ("People", "people", "users", "person.manage"),
             ("Records requests", "records_requests", "archive", "records_request.manage"),
+            # 0.78.0 (owner 2026-12-05): committee setup on the board's side.
+            ("Committees", "committees_manage", "layers", "committee.manage"),
         ],
     ),
     (
@@ -767,12 +812,17 @@ SECTIONS = [
             # surveys (kept as separate kinds inside it); the overview's
             # Surveys tile is the same list filtered to surveys.
             ("Manage votes and surveys", "voting_manage", "vote", "vote.manage"),
-            ("Announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
-            ("Calendar", "calendar?manage=1", "calendar", "meeting.manage"),
-            ("Documents", "documents?manage=1", "folder", "document.manage"),
+            ("Manage announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
+            ("Manage calendar", "calendar?manage=1", "calendar", "meeting.manage"),
+            ("Manage documents", "documents?manage=1", "folder", "document.manage"),
             # Owner 2026-12-02: passed resolutions from Board Mode too (the
             # Community entry is its twin, dropped where both are drawn).
-            ("Resolutions and policies", "resolutions?manage=1", "file", "resolution.record"),
+            (
+                "Manage resolutions and policies",
+                "resolutions?manage=1",
+                "file",
+                "resolution.record",
+            ),
         ],
     ),
     (
@@ -802,23 +852,29 @@ SECTIONS = [
         ],
     ),
     (
-        "Admin",
+        # 0.78.0 (owner 2026-12-05): the sysadmin's heading is "Server" (it was
+        # "Admin"); Site settings joins it (place_settings).
+        "Server",
         [
             ("System status", "system_status", "activity", "system.view_status"),
             # Backups, restore drills and other host tasks (D36): right under
             # System status for whoever runs them (sysadmins), also when they
-            # sit on the board and see Sysadmin activity (owner's report,
-            # 0.48.0: "server tasks page is really hard to find").
+            # sit on the board (owner's report, 0.48.0: "server tasks page is
+            # really hard to find").
             ("Server tasks", "server_tasks", "server", "system.run_task"),
-            # A sysadmin's daily jobs (0.55.0 walkthrough WT-012): before, both
-            # opened only from System status's tiles. system.manage_keys and
-            # system.run_task are sysadmins' own; the board keeps Incidents
-            # under Sysadmin activity (SUBPAGES) and never sees Keys.
+            # A sysadmin's daily jobs (0.55.0 walkthrough WT-012). system.manage_keys
+            # and system.run_task are sysadmins' own; the board keeps Incidents
+            # under the Sysadmin activity log (SUBPAGES) and never sees Keys.
             ("Keys and connections", "keys_connections", "key", "system.manage_keys"),
             ("Incidents", "incidents", "alert", "system.run_task"),
-            # For a board member who is not a sysadmin it holds the task
-            # history (SUBPAGES), so Server tasks is not a second entry (WT-007).
-            ("Sysadmin activity", "sysadmin_activity", "terminal", "audit.view_sysadmin_activity"),
+        ],
+    ),
+    (
+        # 0.78.0 (owner 2026-12-05): "Settings" replaced the board's "Admin"
+        # heading: one entry, drawn as the heading's own link (place_settings).
+        # The manager and auditor read Settings > Community settings.
+        SETTINGS_SECTION,
+        [
             ("Settings", "settings_hub", "sliders", HUB),
         ],
     ),
@@ -967,7 +1023,16 @@ OWNER_GROUPS = (
     ("Votes and meetings", ("voting", "calendar", "meetings", "announcements")),
     ("Documents", ("documents", "resolutions", "owner_budget")),
     # D-MENUS (owner 2026-12-02): "More" is named "Community".
-    ("Community", ("community_info", "community_projects", "reservations", "vendor_reviews")),
+    (
+        "Community",
+        (
+            "community_info",
+            "my_committees",
+            "community_projects",
+            "reservations",
+            "vendor_reviews",
+        ),
+    ),
 )
 OWNER_MORE = "Community"  # the catch-all group, collapsed by default
 OWNER_GROUP_TITLES = frozenset(t for t, _names in OWNER_GROUPS)
@@ -988,7 +1053,14 @@ PERSONAL_SECTIONS = {"My home", "Community"}
 # colour (D64): a page inside them is a board page (the "Board" badge and
 # strip, base.html). Owners never see these sections, so their pages never
 # carry the cue.
-WORK_SECTIONS = ("Association", "Publish and decide", "Property and vendors", "Finance", "Admin")
+WORK_SECTIONS = (
+    "Association",
+    "Publish and decide",
+    "Property and vendors",
+    "Finance",
+    SERVER_SECTION,
+    SETTINGS_SECTION,
+)
 
 
 # Roles that make someone association staff (management company, auditor,
@@ -1067,6 +1139,10 @@ def shortcuts(request, names: list[str], groups: frozenset[str]) -> list[dict]:
     }
     for hub in HUBS.values():
         known.update({name: (label, icon, perm) for label, name, icon, perm, _d in hub})
+    # Pages only on a section overview (the Sysadmin activity log, 0.78.0).
+    for _section, _text, rows in SECTION_HUBS.values():
+        for label, name, icon, perm, _d, _in_menu in rows:
+            known.setdefault(name, (label, icon, perm))
     out = []
     for name in names:
         label, icon, permission = known[name]
@@ -1549,11 +1625,26 @@ def _build_side(request, groups, counts, side: str, staff: bool):
     seen: set[str] = set()
     sections = []
     best = ("", None, None)
-    for title, items in SECTIONS:
-        if side == HOME_MODE and title in WORK_SECTIONS:
-            continue
-        if side == BOARD_MODE and title not in WORK_SECTIONS and title != "":
-            continue
+    drawn = [
+        (title, items)
+        for title, items in SECTIONS
+        if not (side == HOME_MODE and title in WORK_SECTIONS)
+        and not (side == BOARD_MODE and title not in WORK_SECTIONS and title != "")
+    ]
+    # Pages that are entries of their own further down this menu (Server tasks
+    # and Incidents for a sysadmin on the board, below the Association
+    # overview that holds the Sysadmin activity log, 0.78.0): never claimed
+    # as another entry's subpage, so they keep their own entry.
+    own = {
+        name
+        for _title, items in drawn
+        for _label, name, _icon, permission in items
+        if permission not in (HUB, SECTION_HUB)
+        and allowed(groups, permission)
+        and features.url_name_enabled(name.partition("?")[0], request)
+        and not (name in SHOWN_WHILE_OFF and features.enabled(SHOWN_WHILE_OFF[name], request))
+    }
+    for title, items in drawn:
         visible = []
         for label, name, icon, permission in items:
             if name in seen:
@@ -1563,14 +1654,18 @@ def _build_side(request, groups, counts, side: str, staff: bool):
                 continue
             seen.add(name)
             item, children = found
+
             # A subpage that already has its own entry (Server tasks above
             # Sysadmin activity for a sysadmin on the board) is counted once.
+            def elsewhere(c, name=name):
+                return (c["name"] in seen or c["name"] in own) and c["name"] != name
+
             for c in children:
-                if c["name"] in seen and c["name"] != name and "label" not in c:
+                if elsewhere(c) and "label" not in c:
                     item["count"] -= counts.get(c["name"], 0)
                     item["section_count"] -= counts.get(c["name"], 0)
                     item["keys"].pop(c["name"], None)
-            children = [c for c in children if c["name"] not in seen or "label" in c]
+            children = [c for c in children if not elsewhere(c) or "label" in c]
             seen.update(c["name"] for c in children)
             for candidate in [item["url"]] + [c["url"] for c in children]:
                 base = candidate.partition("?")[0]
@@ -1603,7 +1698,41 @@ def _build_side(request, groups, counts, side: str, staff: bool):
                     "work": title in WORK_SECTIONS,
                 }
             )
+    place_settings(sections, groups)
     return sections, best
+
+
+def place_settings(sections: list[dict], groups: frozenset[str]) -> None:
+    """The Settings section (0.78.0, owner 2026-12-05: no more "Admin >
+    Settings > Settings"). The board's Settings hub is the section heading's
+    own link, with no rows under it. Someone whose Settings is one page (the
+    manager and auditor: Community settings) reads Settings > Community
+    settings. Someone whose hub holds only site pieces (a sysadmin: Site
+    settings) finds it as the last entry under Server."""
+    from core import nav_labels
+
+    section = next((s for s in sections if s["title"] == SETTINGS_SECTION), None)
+    if section is None or not section["items"]:
+        return
+    item = section["items"][0]
+    if item["url"] == _url("settings_hub") and (
+        nav_labels.settings_label(groups) == nav_labels.SETTINGS
+    ):
+        section["hub"] = item
+        section["items"] = []
+        section["plain_head"] = True  # the heading is the page, not an overview
+        return
+    if nav_labels.settings_label(groups) == nav_labels.SETTINGS:
+        return  # Settings > Community settings
+    server = next((s for s in sections if s["title"] == SERVER_SECTION), None)
+    if server is None:
+        section["title"] = item["label"]
+        section["key"] = item["label"].lower().replace(" ", "-")
+        return
+    server["items"].append(item)
+    server["count"] = section_total(server["items"])
+    server["open_wide"] = server["open_wide"] or section["open_wide"]
+    sections.remove(section)
 
 
 def build(request) -> dict:
@@ -1675,7 +1804,7 @@ def build(request) -> dict:
         side_staff = staff
     work = [s for s in sections if s["work"]]
     if staff and len(work) == 1:
-        # One work section (a sysadmin's Admin): nothing to choose between.
+        # One work section (a sysadmin's Server): nothing to choose between.
         work[0]["open"] = True
     _fold_single_history(sections)
     _fold_single_home(sections, roles.groups)

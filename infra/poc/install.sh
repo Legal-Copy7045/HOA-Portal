@@ -746,7 +746,7 @@ main() {
   fi
   cat <<TEXT
 
-Everything else is done in the browser, not here: Settings -> Community setup
+Everything else is done in the browser, not here: Settings -> Setup guide
 walks through email (SMTP2Go), payments, the governing rules and the rest, and
 System status installs updates and runs backups and drills.
 

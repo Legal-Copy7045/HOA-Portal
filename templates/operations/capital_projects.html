@@ -13,5 +13,5 @@
   </table></div></div>
   {% if can_manage %}<details class="panel"{% if form.errors %} open{% endif %}><summary>Add a project</summary><div class="panel-body">
     <form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Add project</button></div></form>
-    <p class="small muted">A project is planned until the board approves it with a resolution (two board members at or above the amount set in Community setup).</p></div></details>{% endif %}
+    <p class="small muted">A project is planned until the board approves it with a resolution (two board members at or above the amount set in the Setup guide).</p></div></details>{% endif %}
 {% endblock %}

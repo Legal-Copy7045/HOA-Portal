@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Sysadmin activity · {{ SHORT_NAME }}{% endblock %}
+{% block title %}Sysadmin activity log · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>Sysadmin activity</h1><p class="subtitle">Everything done by anyone holding the sysadmin role, every change to who holds it, and every break-glass command run on the server. Most recent first.</p></div>
+  <div class="crumbs">{% hub_crumb "association_hub" %}Sysadmin activity log</div>
+  <div class="page-head"><div><h1>Sysadmin activity log</h1><p class="subtitle">Everything done by anyone holding the sysadmin role, every change to who holds it, and every break-glass command run on the server. Most recent first.</p></div>
     <div class="actions"><a class="btn secondary" href="{% url 'incidents' %}">{% icon "alert" %} Incidents</a><a class="btn secondary" href="{{ export_url }}">{% icon "download" %} Export CSV</a></div></div>
   {% if server_backups %}{# The board's view of server tasks (WT-007): read-only; sysadmins start them. #}
   <section class="card" id="server-tasks" aria-labelledby="server-tasks-h">

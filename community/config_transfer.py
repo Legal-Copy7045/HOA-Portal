@@ -242,7 +242,7 @@ def blank_problems(*, books: bool = True) -> list[str]:
     problems = []
     with system_access("config import: is this install blank"):
         if SetupStepRecord.objects.exclude(action=SetupStepRecord.Action.STARTED).exists():
-            problems.append("Community setup has already been worked on here.")
+            problems.append("The Setup guide has already been worked on here.")
         if Lot.objects.exists() or Ownership.objects.exists():
             problems.append("Homes or owners have been added.")
         staff = set(BoardSeat.objects.values_list("person_id", flat=True)) | set(
@@ -1008,7 +1008,7 @@ def import_file(*, actor, raw: bytes, passphrase: str, request=None) -> ImportRe
                     if result.keys
                     else ", without service keys"
                 )
-                + ". Each setup step is now reviewed in Community setup. Nothing to do if you "
+                + ". Each setup step is now reviewed in the Setup guide. Nothing to do if you "
                 "expected this; if not, tell the other board members.",
             )
     except _NotBlank as exc:

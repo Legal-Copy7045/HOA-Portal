@@ -1221,6 +1221,15 @@ AUDITOR_PAGES = (
         "book",
         "Every entry in the books, by account.",
     ),
+    # 0.78.0: the log left the sidebar for the Association overview; the
+    # auditor keeps a one-click way to it here.
+    (
+        "sysadmin_activity",
+        "audit.view_sysadmin_activity",
+        "Sysadmin activity log",
+        "terminal",
+        "What anyone holding the sysadmin role did.",
+    ),
 )
 
 

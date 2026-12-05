@@ -69,7 +69,7 @@ Replace `v0.44.0` below with the newest release on GitHub (Releases; always a
 
    Open the link, choose a password, add a passkey or an authenticator app
    and save the recovery codes. Everything else (email, payments, rules) is
-   set up in the browser: Settings -> Community setup, with every third-party
+   set up in the browser: Settings -> Setup guide, with every third-party
    key on System status -> Keys and connections. The wizard ends with "Save
    your recovery kit" (Admin -> Server tasks -> Recovery kit): it holds the
    backup key and `CREDENTIALS_KEK`, encrypted with your passphrase, for the

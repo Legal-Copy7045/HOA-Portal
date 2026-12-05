@@ -1,4 +1,4 @@
-"""Community setup wizard pages (decision D51).
+"""Setup guide (the community setup wizard) pages, decision D51.
 
 One page per step (``community.setup.STEPS``), each saving through the same
 service as the page that normally owns the setting, with the same checks,
@@ -815,7 +815,7 @@ def setup_front() -> dict:
 
 @login_required
 def setup_home(request):
-    """Community setup is the front of Settings (WT-004): the old address
+    """The Setup guide is the front of Settings (WT-004): the old address
     (My items, bookmarks, the steps' Back) opens it there."""
     _require(request)
     return redirect("settings_hub")
@@ -1530,7 +1530,7 @@ def _review(request, s, run, states):
         run = setup.finish_run(actor=request.user, request=request)
         messages.success(
             request,
-            f"Community setup finished (run {run}). Run it again at any time from Settings.",
+            f"The Setup guide is finished (run {run}). Run it again at any time from Settings.",
         )
         return redirect(reverse("settings_hub") + "#setup")
     sections = _review_rows(request)
