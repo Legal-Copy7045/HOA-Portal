@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: What to bring (fictional data)</title>
+<style>
+  :root { --green:#1f5c45; --green-soft:#e8f2ec; --ink:#1d2520; --muted:#66706a; --line:#e3e6e2; --bg:#f5f4f0; --warn:#a15c00; --warn-soft:#fff4e0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  .wrap { max-width:1180px; margin:0 auto; padding:28px 20px 60px; }
+  .note { background:#fff8d6; border:1px solid #eadb8a; border-radius:10px; padding:10px 14px; font-size:14px; margin-bottom:22px; }
+  h2.section { font-size:13px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:34px 0 10px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:22px 26px; box-shadow:0 1px 2px rgba(0,0,0,.03); }
+  .head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .head h3 { margin:0; font-size:22px; }
+  .head .right { display:flex; gap:14px; align-items:center; color:var(--muted); font-size:14px; }
+  .btn { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--green); background:var(--green); color:#fff; border-radius:8px; padding:7px 14px; font:600 14px system-ui; cursor:pointer; white-space:nowrap; }
+  .btn.secondary { background:#fff; color:var(--green); }
+  .btn.small { padding:5px 11px; font-size:13px; }
+  .chip { display:inline-block; border-radius:999px; padding:2px 10px; font-size:12px; font-weight:600; }
+  .chip.ok { background:var(--green-soft); color:var(--green); }
+  .chip.need { background:var(--warn-soft); color:var(--warn); }
+  .chip.board { background:#5b3fa6; color:#fff; letter-spacing:.04em; }
+  table.bring { width:100%; border-collapse:collapse; margin-top:18px; }
+  table.bring th { text-align:left; font-size:13px; color:var(--muted); font-weight:600; padding:8px 10px; border-bottom:2px solid var(--line); }
+  table.bring td { padding:9px 10px; vertical-align:middle; }
+  table.bring td.num, table.bring th.num { text-align:right; width:110px; font-variant-numeric:tabular-nums; }
+  tbody.item { border-top:1px solid var(--line); }
+  tbody.item tr:first-child td { padding-top:14px; }
+  tbody.item tr:last-child td { padding-bottom:14px; }
+  .itemname { font-weight:700; font-size:17px; }
+  .you { color:var(--muted); font-size:13px; }
+  .remaining td { color:var(--warn); }
+  .remaining .lbl { font-size:13px; text-transform:lowercase; }
+  .signup { display:flex; align-items:center; gap:8px; }
+  select { font:inherit; padding:4px 8px; border:1px solid #cfd5d0; border-radius:7px; background:#fff; }
+  a.link { color:var(--green); font-size:14px; }
+  .meta { color:var(--muted); font-size:14px; margin-top:4px; }
+  .grid2 { display:grid; grid-template-columns: 390px 1fr; gap:28px; align-items:start; }
+  .phone { width:390px; border:10px solid #1f2522; border-radius:38px; background:var(--bg); padding:18px 12px; }
+  .phone .card { padding:16px; border-radius:12px; }
+  .p-item { border-top:1px solid var(--line); padding:12px 0; }
+  .p-item:first-of-type { border-top:0; }
+  .p-row { display:flex; justify-content:space-between; gap:10px; padding:3px 0; font-size:15px; }
+  .p-row .q { font-weight:700; font-variant-numeric:tabular-nums; min-width:28px; }
+  .p-row.rem { color:var(--warn); align-items:center; margin-top:4px; }
+  .paper { background:#fff; border:1px solid #d6d6d6; box-shadow:0 6px 20px rgba(0,0,0,.08); padding:44px 52px; font-family: Georgia, "Times New Roman", serif; color:#111; }
+  .paper h4 { margin:0; font-size:15px; font-family:system-ui; color:#444; font-weight:600; }
+  .paper h5 { margin:6px 0 2px; font-size:22px; }
+  .paper .when { font-size:14px; color:#333; }
+  .paper .title { display:flex; justify-content:space-between; align-items:baseline; margin-top:22px; border-bottom:2px solid #111; padding-bottom:4px; }
+  .paper .title b { letter-spacing:.06em; }
+  .paper table { width:100%; border-collapse:collapse; font-size:14px; margin-top:6px; }
+  .paper th { text-align:left; font-weight:700; border-bottom:1px solid #111; padding:6px 4px; }
+  .paper td { padding:6px 4px; border-bottom:1px solid #ddd; }
+  .paper td.n, .paper th.n { text-align:right; }
+  .paper .foot { margin-top:14px; font-size:13px; color:#333; }
+  .paper .box { display:inline-block; width:12px; height:12px; border:1px solid #111; margin-right:6px; vertical-align:-1px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns:1fr; } .phone { margin:0 auto; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="note"><b>Mockup only</b>, fictional names and event. Shows the board/committee view; homeowners see the same table without the Print button, and (pending your decision) either everyone's names or "A neighbor" for others.</div>
+
+  <h2 class="section">Desktop: event page, "What to bring"</h2>
+  <div class="card">
+    <div class="head">
+      <h3>What to bring</h3>
+      <div class="right">Sign up until the event starts <button class="btn secondary small">🖨 Print list</button></div>
+    </div>
+    <div class="meta">4 items · 2 still need people</div>
+    <table class="bring">
+      <thead><tr><th>Item</th><th class="num">Requested</th><th class="num">Quantity</th><th>Person</th><th></th></tr></thead>
+      <tbody class="item">
+        <tr><td class="itemname">Beer cases</td><td class="num">10</td><td class="num">5</td><td>David Johnson</td><td></td></tr>
+        <tr><td></td><td></td><td class="num">3</td><td>Paul Smith</td><td></td></tr>
+        <tr class="remaining"><td></td><td class="num lbl">remaining</td><td class="num"><b>2</b></td>
+          <td colspan="2"><div class="signup"><button class="btn small">I'll bring</button> <select><option>1</option><option selected>2</option></select></div></td></tr>
+      </tbody>
+      <tbody class="item">
+        <tr><td class="itemname">Tents</td><td class="num">4</td><td class="num">3</td><td>Test User <span class="you">(you)</span></td><td><a class="link" href="#">Change</a></td></tr>
+        <tr class="remaining"><td></td><td class="num lbl">remaining</td><td class="num"><b>1</b></td>
+          <td colspan="2"><div class="signup"><button class="btn small">I'll bring</button> <select><option>1</option></select></div></td></tr>
+      </tbody>
+      <tbody class="item">
+        <tr><td class="itemname">Folding chairs</td><td class="num">10</td><td class="num">–</td><td style="color:var(--muted)">Nobody yet</td><td></td></tr>
+        <tr class="remaining"><td></td><td class="num lbl">remaining</td><td class="num"><b>10</b></td>
+          <td colspan="2"><div class="signup"><button class="btn small">I'll bring</button> <select><option>1</option><option>2</option><option>…</option><option>10</option></select></div></td></tr>
+      </tbody>
+      <tbody class="item">
+        <tr><td class="itemname">Ice (bags)</td><td class="num">6</td><td class="num">6</td><td>Maria Lopez</td><td><span class="chip ok">✓ Covered</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 class="section">Phone (390 px) and the printed list</h2>
+  <div class="grid2">
+    <div class="phone">
+      <div class="card">
+        <div class="head"><h3 style="font-size:19px">What to bring</h3></div>
+        <div class="meta">Sign up until the event starts</div>
+        <div style="margin-top:8px"><button class="btn secondary small">🖨 Print list</button></div>
+
+        <div class="p-item">
+          <div class="itemname">Beer cases <span class="meta">· 10 requested</span></div>
+          <div class="p-row"><span>David Johnson</span><span class="q">5</span></div>
+          <div class="p-row"><span>Paul Smith</span><span class="q">3</span></div>
+          <div class="p-row rem"><span><b>2</b> remaining</span><span class="signup"><select><option>2</option></select><button class="btn small">I'll bring</button></span></div>
+        </div>
+        <div class="p-item">
+          <div class="itemname">Tents <span class="meta">· 4 requested</span></div>
+          <div class="p-row"><span>Tents ×3 · you <a class="link" href="#">Change</a></span><span class="q">3</span></div>
+          <div class="p-row rem"><span><b>1</b> remaining</span><span class="signup"><select><option>1</option></select><button class="btn small">I'll bring</button></span></div>
+        </div>
+        <div class="p-item">
+          <div class="itemname">Folding chairs <span class="meta">· 10 requested</span></div>
+          <div class="p-row rem"><span><b>10</b> remaining</span><span class="signup"><select><option>1</option></select><button class="btn small">I'll bring</button></span></div>
+        </div>
+        <div class="p-item">
+          <div class="itemname">Ice (bags) <span class="meta">· 6 requested</span></div>
+          <div class="p-row"><span>Maria Lopez</span><span class="q">6</span></div>
+          <div class="p-row"><span class="chip ok">✓ Covered</span><span></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="paper">
+      <h4>Oak Creek Farms Social Committee</h4>
+      <h5>Fall Block Party</h5>
+      <div class="when">Saturday, October 10, 2026 · 2:00 PM · Clubhouse lawn</div>
+      <div class="title"><b>WHO'S BRINGING WHAT</b><span style="font-size:12px">Printed December 5, 2026</span></div>
+      <table>
+        <thead><tr><th>Item</th><th class="n">Requested</th><th class="n">Bringing</th><th>Who</th><th class="n">Still needed</th><th>Arrived</th></tr></thead>
+        <tbody>
+          <tr><td><b>Beer cases</b></td><td class="n">10</td><td class="n">5</td><td>David Johnson</td><td class="n"></td><td><span class="box"></span></td></tr>
+          <tr><td></td><td></td><td class="n">3</td><td>Paul Smith</td><td class="n">2</td><td><span class="box"></span></td></tr>
+          <tr><td><b>Tents</b></td><td class="n">4</td><td class="n">3</td><td>Test User</td><td class="n">1</td><td><span class="box"></span></td></tr>
+          <tr><td><b>Folding chairs</b></td><td class="n">10</td><td class="n">–</td><td>–</td><td class="n">10</td><td></td></tr>
+          <tr><td><b>Ice (bags)</b></td><td class="n">6</td><td class="n">6</td><td>Maria Lopez</td><td class="n">–</td><td><span class="box"></span></td></tr>
+        </tbody>
+      </table>
+      <div class="foot">4 items · 2 still need people · 4 people signed up</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
