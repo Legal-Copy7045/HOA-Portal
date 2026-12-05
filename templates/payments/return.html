@@ -28,6 +28,7 @@
     {% endif %}
     {# Save this bank (owner, 2026-12-05: the payer is told whether it was saved). #}
     {% if save_status == "saved" %}<p class="alert success" role="status" data-testid="save-bank-status">{% icon "check" %}<span>Saved for future payments: <strong>{{ saved_label }}</strong>. We emailed you. You can remove it any time from My account.</span></p>
+    {% elif save_status == "was_saved" %}<p class="alert info" role="status" data-testid="save-bank-status">{% icon "info" %}<span>This bank account (<strong>{{ saved_label }}</strong>) was saved for future payments and is no longer saved.</span></p>
     {% elif save_status == "pending" %}<p class="alert info" role="status" data-testid="save-bank-status">{% icon "info" %}<span>This bank account will be saved for future payments once this payment clears, in a few business days. We will email you when it is saved.</span></p>
     {% elif save_status == "not_saved" %}<p class="alert warning" role="status" data-testid="save-bank-status">{% icon "alert" %}<span>This bank account was not saved. You can check Save this bank on your next bank payment.</span></p>{% endif %}
     <p><a href="{% url 'my_account' %}">Back to My account</a></p>

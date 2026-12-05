@@ -160,3 +160,53 @@ def test_no_save_message_without_the_tick_or_on_another_persons_page(client, w):
     saved = _save(client, w, charges=[w["c2"]])
     client.force_login(w["owner_b"])
     assert client.get(reverse("pay_return", args=[saved.pk])).status_code == 404
+
+
+# --- 0.76.1 review fixes (R-1..R-3) -----------------------------------------------------
+
+
+def test_under_a_recovery_lock_the_save_box_is_not_offered(client, w, monkeypatch):  # noqa: F811
+    """R-1: with the box pre-ticked, a recently recovered payer would be
+    refused on a bank payment; the box is not offered and the lock is said."""
+    import datetime
+
+    from django.utils import timezone
+
+    from accounts import recovery
+
+    until = timezone.now() + datetime.timedelta(hours=24)
+    monkeypatch.setattr(recovery, "locked_until", lambda user: until)
+    page = _page(client, w["owner"], w["lot"])
+    assert 'name="save_bank"' not in page
+    assert 'data-testid="save-bank-locked"' in page
+    assert "sign-in was recently recovered" in page
+    # Paying by bank still works (nothing to save).
+    checkout = _start(client, w, save=False)
+    assert checkout.save_bank is False
+
+
+def test_a_second_save_of_the_same_bank_says_saved(client, w):  # noqa: F811
+    """R-2: two "save" payments on their way at once with the same bank; the
+    first keeps it, the second finds it already saved (``_keep`` returns the
+    existing row) and must not say "not saved"."""
+    from payments.models import CheckoutState, PendingCheckout
+
+    second = _start(client, w, charges=[w["c2"]])  # started first, still open
+    _save(client, w, charges=[w["c1"]])  # the other one clears and keeps the bank
+    with system_access("t"):
+        PendingCheckout.objects.filter(pk=second.pk).update(state=CheckoutState.PAID)
+        second.refresh_from_db()
+    assert saved_bank.save_status(second) == ("saved", "CHASE ••6789")
+    # Another person's paid checkout never borrows this account's saved bank.
+    with system_access("t"):
+        PendingCheckout.objects.filter(pk=second.pk).update(user=w["owner_b"])
+        second.refresh_from_db()
+    assert saved_bank.save_status(second)[0] == "not_saved"
+
+
+def test_after_remove_an_old_status_page_says_it_was_saved(client, w):  # noqa: F811
+    """R-3: the old payment's page no longer says the bank is saved."""
+    checkout = _save(client, w)
+    client.post(reverse("saved_bank_remove", args=[w["lot"].pk]))
+    text = _status(_status_page(client, checkout))
+    assert "is no longer saved" in text and "CHASE ••6789" in text

@@ -23,3 +23,6 @@
 - feature: "The payer is told whether 'Save this bank' worked (owner 2026-12-05): Payment status says 'Saved for future payments: <bank>', or that it will be saved once the payment clears, or that it was not saved; an email goes to the payer when it is saved (saying when it replaces an earlier one), also after a Remove; nothing shows without the tick or to another person"
   since: "0.76.1"
   match: ["^unit:payments/tests/test_pay_cards_stack_0761.py::test_(the_status_page_and|after_remove|a_processing_payment_says|no_save_message)"]
+- feature: "0.76.1 review fixes: under a D58 recovery lock the save box is not offered and the lock is said; a second save of the same bank reads as saved; an old status page says a removed bank 'is no longer saved'; save emails skip inactive users and never break the processing check"
+  since: "0.76.1"
+  match: ["^unit:payments/tests/test_pay_cards_stack_0761.py::test_(under_a_recovery_lock|a_second_save_of_the_same_bank|after_remove_an_old_status_page)"]

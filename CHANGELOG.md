@@ -13,6 +13,7 @@ Payment cards stacked; Save this bank ticked by default, and the payer is told w
 - The ways to pay on Make a Payment now sit one above another on every screen, never in two columns, with the Cheapest one at the top; the others keep their usual order (owner, 2026-12-05).
 - "Save this bank for future payments" starts ticked on the Bank account card (owner, 2026-12-05). Payers can untick it; Stripe still asks them to agree to the standing debit authorization before anything is saved.
 - Saving a bank now tells you so (owner, 2026-12-05: removing a bank and saving another showed nothing). Payment status says "Saved for future payments: <bank>", or, while a bank payment is still clearing, that the bank will be saved once it clears; you also get an email when it is saved. A bank is only kept once its first payment clears, which is why it can take a few days.
+- Security review and bug review fixes (`regression/reviews/pay-cards-0761.md`): while a sign-in recovery lock lasts the save box is not offered (it would have refused the payment); a second payment saving the same bank says saved; an old payment's page says a removed bank is no longer saved; the email skips inactive accounts and can never stop the bank-payment check.
 
 ## 0.76.0 — 2026-12-04
 
