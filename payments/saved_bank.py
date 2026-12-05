@@ -310,7 +310,63 @@ def _keep(checkout: PendingCheckout, details: dict) -> SavedBankEvent | None:
 
         user = checkout.user
         transaction.on_commit(lambda: notify_contact_change(user, "payment"))
+        # Owner, 2026-12-05: the payer is told the bank is saved (it is kept
+        # only once its first payment clears, days after Stripe's page).
+        replaced = before is not None
+        transaction.on_commit(lambda: email_saved(event, replaced=replaced))
     return event
+
+
+def save_status(checkout: PendingCheckout) -> tuple[str, str]:
+    """What the Payment status page says about "Save this bank" (owner,
+    2026-12-05), with the saved bank's label: "" (not asked), "saved",
+    "pending" (kept once the payment clears) or "not_saved". The caller has
+    already checked the checkout is the signed-in payer's own."""
+    if not checkout.save_bank:
+        return "", ""
+    with system_access("payment status: saved bank of the payer's own checkout"):
+        event = SavedBankEvent.objects.filter(checkout=checkout, kind=SavedBankKind.SAVED).first()
+    if event is not None:
+        return "saved", label(event)
+    if checkout.state in (CheckoutState.OPEN, CheckoutState.PROCESSING):
+        return "pending", ""
+    return "not_saved", ""
+
+
+def email_saved(event: SavedBankEvent, *, replaced: bool) -> None:
+    """An account email to the person who saved the bank, sent like the
+    receipt (no notices consent; no personal data logged)."""
+    from django.conf import settings
+    from django.urls import reverse
+
+    from comms.notify import send_now
+    from core.site_name import short_name
+
+    user = event.user
+    if user is None or not user.email:
+        return
+    body = [
+        f"Your bank account {label(event)} is saved for future one-time payments "
+        f"for {event.lot.label}.",
+    ]
+    if replaced:
+        body.append("It replaces the bank account saved before, which can no longer be used.")
+    body += [
+        "",
+        "Only you can pay from it. Each payment still asks you to confirm.",
+        "",
+        "What to do: nothing. To remove it, open My account and choose Remove next to the "
+        "saved bank.",
+        "",
+        settings.PORTAL_BASE_URL + reverse("my_account"),
+        "",
+        f"-- \n{settings.SITE_NAME}",
+    ]
+    send_now(
+        [user.email],
+        subject=f"[{short_name()}] Bank account saved for future payments"[:200],
+        body="\n".join(body),
+    )
 
 
 # --- Ending: Remove, a newer save, a sale, a failed debit ---------------------------------

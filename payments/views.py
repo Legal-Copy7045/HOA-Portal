@@ -249,10 +249,19 @@ def pay_return(request, pk):
         flow.check(checkout)
         checkout.refresh_from_db()
     payment = StripePayment.objects.for_user(request.user).filter(checkout=checkout).first()
+    from payments import saved_bank
+
+    save, saved_label = saved_bank.save_status(checkout)
     return render(
         request,
         "payments/return.html",
-        {"checkout": checkout, "payment": payment, "test_mode": not checkout.livemode},
+        {
+            "checkout": checkout,
+            "payment": payment,
+            "test_mode": not checkout.livemode,
+            "save_status": save,
+            "saved_label": saved_label,
+        },
     )
 
 

@@ -6,6 +6,14 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.76.1 — 2026-12-05
+
+Payment cards stacked; Save this bank ticked by default, and the payer is told when it is saved.
+
+- The ways to pay on Make a Payment now sit one above another on every screen, never in two columns, with the Cheapest one at the top; the others keep their usual order (owner, 2026-12-05).
+- "Save this bank for future payments" starts ticked on the Bank account card (owner, 2026-12-05). Payers can untick it; Stripe still asks them to agree to the standing debit authorization before anything is saved.
+- Saving a bank now tells you so (owner, 2026-12-05: removing a bank and saving another showed nothing). Payment status says "Saved for future payments: <bank>", or, while a bank payment is still clearing, that the bank will be saved once it clears; you also get an email when it is saved. A bank is only kept once its first payment clears, which is why it can take a few days.
+
 ## 0.76.0 — 2026-12-04
 
 Pay from a saved bank, the HOA's processing costs with a Cheapest badge, and Hostinger email checks.
