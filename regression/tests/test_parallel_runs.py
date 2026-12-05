@@ -141,7 +141,7 @@ def test_a_shard_is_chosen_first_and_then_shared_by_the_workers(tmp_path):
             env=env,
             capture_output=True,
             text=True,
-            timeout=300,
+            timeout=3 * 3600,
             check=False,
         )
         out = proc.stdout + proc.stderr

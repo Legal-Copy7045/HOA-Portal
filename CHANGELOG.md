@@ -6,6 +6,29 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.76.0 — 2026-12-04
+
+Pay from a saved bank, the HOA's processing costs with a Cheapest badge, and Hostinger email checks.
+
+### Added
+- Pay from a saved bank account (D-SAVED-BANK). On a one-time bank payment, ticking "Save this bank for future payments" keeps the bank, once that payment is paid and Stripe's bank authorization checks out. Later payments offer "Pay $X from <bank> ••1234": a confirm step, then the debit, with no Stripe page and no new bank verification. Only the bank name and last four digits are kept. Remove it any time on My account. Only the person who saved it can pay from it.
+- If a debit from the saved bank fails or is returned, the bank is removed at once, you are emailed, and nothing is retried. A sale of the home removes it, and the buyer never sees it.
+- One-time payment: under each Pay button, "HOA costs: $X" shows what that way of paying costs the association to process. It is set per method in Community settings and on the setup wizard's payments step (percent plus fixed fee, optional cap; defaults: cards 2.9% + $0.30, bank 0.8% up to $5.00). It is shown only when "Show HOA costs to payers" is on, which is off by default (D-B076-COSTS).
+- A "Cheapest" badge marks the single cheapest way to pay (lowest total, then lowest HOA cost), whether or not the costs are shown. A saved bank's card shows its HOA cost as a bank payment and takes the badge on a tie with a new bank payment.
+
+### Changed
+- Credit card surcharge: never more than the association's cost of accepting the card for that payment (it was a flat 3%, which on payments over about $2,300 could exceed the cost). Payments up to about $2,300 are unchanged; for example, $5,000.00 now carries $149.64 instead of $150.00. If the board lowers the credit card cost, the surcharge follows, and a cost of 0 means no surcharge.
+- Checks: no time limit under 3 hours on any automated check or test run (owner).
+
+### Fixed
+- Inbox emails from Hostinger showed "Not checked" even when Hostinger had checked them. Its servers sign their check under hostinger.io, which is now trusted. The daily connection test no longer briefly forgets what it learned about the mail provider.
+
+### Unchanged
+- Bank and debit card payments stay free, and the HOA costs shown are never added to a charge.
+
+### For the sysadmin
+- Action needed (before saved banks are used): the Stripe restricted key needs Mandates: Read for saved banks. Customers, PaymentMethods and PaymentIntents need Write, as for automatic payments.
+
 ## 0.75.0 — 2026-12-04
 
 Committee events with a sign-up sheet, type chips on the calendar, and a clearer ARC process: township permit rules, the approval wording owners acknowledge, and reminders.

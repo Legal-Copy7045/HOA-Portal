@@ -7,7 +7,10 @@
   match: ["^unit:comms/tests/test_inbox_auth.py::test_the_reason_in_plain_words", "^unit:comms/tests/test_inbox_ui.py::test_the_email_page_says_why_it_was_not_checked"]
 - feature: "Association inbox health says whether the connection test's email came back checked by the mail provider"
   since: "0.71.0"
-  match: ["^unit:comms/tests/test_inbox_auth.py::test_the_health_check_says_whether"]
+  match: ["^unit:comms/tests/test_inbox_auth.py::test_the_health_check_says_whether", "^unit:comms/tests/test_inbox_auth.py::test_the_daily_test_keeps_the_evidence"]
 - feature: "Inbox: a checked reply with its reply code lands on its thread end to end through the reader (Hostinger shape, no authserv-id set)"
   since: "0.71.0"
   match: ["^unit:comms/tests/test_inbox_auth.py::test_a_checked_coded_reply_through_hostinger"]
+- feature: "Hostinger's real inbound shape (owner 2026-12-04, every email Not checked): its servers stamp Authentication-Results as <region>-smtpin<n>.hostinger.io at the top; the imap.hostinger.com default also trusts names under hostinger.io only (never look-alikes, never for another provider); a failing verdict or a sender's lower header never counts; the daily connection test keeps the last result until its own email returns, and a check of the connection (when it is saved) clears it so evidence never carries over to another provider (review IA-1)"
+  since: "0.76.0"
+  match: ["^unit:comms/tests/test_inbox_auth.py::test_hostinger_(real_shape|io_)", "^unit:comms/tests/test_inbox_auth.py::test_the_health_check_says_whether", "^unit:comms/tests/test_inbox_auth.py::test_the_daily_test_keeps_the_evidence"]

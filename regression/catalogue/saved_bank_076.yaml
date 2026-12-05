@@ -1,0 +1,14 @@
+# Pay from a saved bank account (owner 2026-12-04, D-SAVED-BANK).
+# `match` runs over "<stage>:<check>".
+- feature: "My account → Make a payment → one-time payment by bank: 'Save this bank for future payments' (unticked by default; bank only) makes that Stripe session the account's customer's with setup_future_usage, and the bank is kept only once the payment is paid and the PaymentMethod (customer, type us_bank_account, mode) and its mandate (multi-use, active, same PaymentMethod, mode) read back from Stripe match; a 'Saved bank: <bank> ••1234' line with Remove (any payer of that account, D58 lock; audited by id; detached at Stripe); 'Pay $X from <bank> ••1234' for the person who saved it only, the same amount as Pay online, a confirm step with the debit authorization, an off-session PaymentIntent with the saved method and mandate and an idempotency key bound to the checkout, verified and recorded as Pay online, processing until settled, resent with the same key when Stripe did not answer; a failed or returned debit makes it unusable at once, tells the payer and is never retried; a sale ends and detaches it and the buyer is never offered it; owners of another home never see, use or remove it; append-only SavedBankEvent; audit ids and codes only"
+  since: "0.76.0"
+  docs: docs/claude/finance.md
+  match:
+    - "^unit:payments/tests/test_saved_bank\\.py::test_"
+    - "^unit:core/tests/test_url_matrix\\.py::.*\\[(pay_saved_bank|saved_bank_remove)\\]"
+    - "^manual:saved bank "
+- feature: "Saved bank, 0.76.0 security review fixes (regression/reviews/saved-bank.md): a second debit for the same charges or amount is refused while one is on its way and the confirm button stops a second press (SB-1); saving waits out the D58 lock and never replaces a bank already saved (SB-2); an unanswered debit is never resent after Remove, an unusable mark or a sale (SB-3); a bank not kept is detached from the customer (SB-4); Stripe refusals that are not the bank keep the bank and tell the board, and the debit's description is fixed for the checkout (SB-5)"
+  since: "0.76.0"
+  docs: docs/claude/finance.md
+  match:
+    - "^unit:payments/tests/test_saved_bank_review\\.py::test_"

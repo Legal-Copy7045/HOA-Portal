@@ -253,6 +253,8 @@ REFUSED_URL_NAMES = frozenset(
         "account_setup_done",
         # Real services: Stripe, the bank feed, texts.
         "pay_checkout",
+        "pay_saved_bank",
+        "saved_bank_remove",
         "autopay_start",
         "autopay_cancel",
         "autopay_schedule",

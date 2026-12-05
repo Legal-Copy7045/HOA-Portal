@@ -463,7 +463,10 @@ def _test_arrived(parsed, state, now) -> None:
         missing.discard("+" if plus else local)
         if plus:
             state.test_arrived_at = now
-    if parsed.recipients and not state.test_auth:
+    if parsed.recipients:
+        # The latest test email's result replaces the last one (it is kept
+        # while a new test is on its way, so mail read meanwhile is judged as
+        # before: owner 2026-12-04, every email showed Not checked).
         state.test_auth = "checked" if parsed.auth.checked else "not_checked"
         state.test_auth_detail = parsed.auth.detail[:120]
     state.test_missing = " ".join(sorted(missing))
@@ -474,9 +477,15 @@ def _test_arrived(parsed, state, now) -> None:
     InboxTopicAddress.objects.filter(active=True).update(last_seen_at=now)
 
 
-def send_connection_test(actor=None, *, now=None) -> dict:
+def send_connection_test(actor=None, *, now=None, keep_evidence: bool = False) -> dict:
     """Send one email to a fresh ``board+<code>@`` and one to each active
-    topic address; the next reads record which came back."""
+    topic address; the next reads record which came back.
+
+    ``keep_evidence`` (the daily test only): the last test's result is kept
+    until this test's own email comes back, so ``provider_stamps`` does not
+    lapse meanwhile. Any other test (a check of the connection, which runs
+    when it is saved) clears it, so evidence about one mail provider never
+    carries over to another (security review IA-1)."""
     from django.core.mail import EmailMessage
 
     from comms.models import InboxPollState, InboxTopicAddress
@@ -496,8 +505,9 @@ def send_connection_test(actor=None, *, now=None) -> dict:
         state.test_token = token
         state.test_sent_at = now
         state.test_arrived_at = None
-        state.test_auth = ""
-        state.test_auth_detail = ""
+        if not keep_evidence:
+            state.test_auth = ""
+            state.test_auth_detail = ""
         state.test_missing = " ".join(sorted(targets))
         state.save()
     from comms import testmail
@@ -636,7 +646,7 @@ def daily(now=None) -> dict:
             if alerted:
                 state.last_board_alert_at = now
                 state.save(update_fields=["last_board_alert_at"])
-    sent = send_connection_test(now=now)
+    sent = send_connection_test(now=now, keep_evidence=True)
     return {"state": "ok", "alerted": alerted, "sent": sent["sent"]}
 
 

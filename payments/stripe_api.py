@@ -201,7 +201,8 @@ def post(path: str, params: dict, *, idempotency_key: str, what: str = "post") -
 
 # --- The calls the portal makes ------------------------------------------------------------
 # Writes: Checkout Sessions (payment and setup mode), Customers, off-session
-# PaymentIntents (automatic payments) and detaching a PaymentMethod. Never a
+# PaymentIntents (automatic payments and saved banks, D-SAVED-BANK) and
+# detaching a PaymentMethod. Never a
 # refund: the restricted key has no refund rights.
 
 
@@ -285,6 +286,18 @@ def create_payment_intent(params: dict, *, idempotency_key: str) -> dict:
 
 def list_payment_intents(params: dict) -> dict:
     return get("/v1/payment_intents", params, what="payment_intents_list")
+
+
+def retrieve_payment_method(pm_id: str) -> dict:
+    """A saved bank's PaymentMethod (D-SAVED-BANK): read back to check its
+    customer, type and mode before it is kept (PaymentMethods right)."""
+    return get(f"/v1/payment_methods/{check_id(pm_id)}", what="payment_method_get")
+
+
+def retrieve_mandate(mandate_id: str) -> dict:
+    """The ACH debit authorization behind a saved bank (D-SAVED-BANK): it
+    must be multi-use and active before the bank is kept (Mandates right)."""
+    return get(f"/v1/mandates/{check_id(mandate_id)}", what="mandate_get")
 
 
 def detach_payment_method(pm_id: str) -> dict:

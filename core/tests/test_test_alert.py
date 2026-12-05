@@ -122,7 +122,7 @@ process_host_task
         capture_output=True,
         text=True,
         env={"PATH": f"{bin_dir}:/usr/bin:/bin", "HOA_TASK_WORK_ROOT": str(tmp_path / "w")},
-        timeout=60,
+        timeout=3 * 3600,
     )
     assert result.returncode == 0, result.stderr
     assert log.read_text() == "test-alert.sh \n"

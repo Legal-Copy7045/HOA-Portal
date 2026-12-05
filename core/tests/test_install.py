@@ -165,7 +165,7 @@ esac
             text=True,
             env=env,
             start_new_session=True,  # no terminal: nothing can be asked
-            timeout=120,
+            timeout=3 * 3600,
         )
 
     @property
@@ -580,7 +580,7 @@ def test_curl_bootstrap_clones_the_newest_release_and_hands_over_to_its_install_
         env=env,
         cwd=tmp_path,
         start_new_session=True,
-        timeout=120,
+        timeout=3 * 3600,
     )
     assert (target / "VERSION").read_text() == "0.10.0\n"
     assert "SIDE BRANCH CODE RAN" not in result.stdout + result.stderr

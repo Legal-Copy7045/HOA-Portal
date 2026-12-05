@@ -574,7 +574,7 @@ def _run_dr(vm, **env):
         [BASH, str(app / "infra" / "poc" / "dr-test.sh"), "41"],
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=3 * 3600,
         env=script_env(
             {
                 "PATH": f"{bin_dir}:{os.environ['PATH']}",

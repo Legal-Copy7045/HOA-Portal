@@ -50,8 +50,8 @@ def test_githubs_runner_least_permissions_and_a_timeout():
     assert job["runs-on"] == "ubuntu-latest"
     assert "self-hosted" not in WORKFLOW.read_text() and "LOCAL_RUNNER" not in WORKFLOW.read_text()
     assert job["permissions"] == {"contents": "read", "issues": "write"}
-    # Long enough for the 25-minute wait, never GitHub's 6 hours.
-    assert watcher.ALERT_MINUTES + 5 <= job["timeout-minutes"] <= 60
+    # Long enough for the 25-minute wait; owner 2026-12-04: never under 3 hours.
+    assert max(watcher.ALERT_MINUTES + 5, 180) <= job["timeout-minutes"] <= 360
 
 
 def test_actions_are_pinned_by_commit_like_ci():

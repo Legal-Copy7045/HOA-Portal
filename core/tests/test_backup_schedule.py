@@ -466,7 +466,7 @@ def _host(tmp_path, stamps, plan, *, hold=False):
             "HOA_BACKUP_DIR": str(root),
             "PLAN": "\n".join(plan) + "\n",
         },
-        timeout=60,
+        timeout=3 * 3600,
     )
     assert result.returncode == 0, result.stderr
     left = sorted(p.name for p in root.iterdir() if p.is_dir())

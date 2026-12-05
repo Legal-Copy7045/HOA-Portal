@@ -178,12 +178,12 @@ def test_no_qr_code_without_stripe_keys_or_a_site_address(st, online, settings):
 
 def test_the_fee_line_reads_the_configured_surcharge(st, online):
     caption = "\n".join(_qr(letters.statement_paragraphs(st["lot"])[0]).caption)
-    assert "Bank transfer or debit card: no fee. Credit card: 3% surcharge." in caption
+    assert "Bank transfer or debit card: no fee. Credit card: surcharge up to 3%," in caption
     community.set_rule(
         key="payments.credit_card_surcharge_bp", value="250", citation="Res.", actor=SYSTEM
     )
     caption = "\n".join(_qr(letters.statement_paragraphs(st["lot"])[0]).caption)
-    assert "Credit card: 2.5% surcharge." in caption
+    assert "Credit card: surcharge up to 2.5%," in caption
     community.set_rule(
         key="payments.credit_card_surcharge_bp", value="0", citation="Res.", actor=SYSTEM
     )

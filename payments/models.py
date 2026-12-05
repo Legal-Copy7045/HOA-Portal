@@ -64,6 +64,20 @@ class PendingCheckout(ScopedModel):
     last_checked_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     expires_at = models.DateTimeField()
+    # Saved bank (D-SAVED-BANK). ``save_bank``: the payer ticked "Save this
+    # bank for future payments" before going to Stripe, so the session was
+    # made for the account's Stripe Customer (``customer_id``) with
+    # setup_future_usage. ``saved_bank``: this payment is a debit from that
+    # saved bank, started in the portal (no Stripe page).
+    save_bank = models.BooleanField(default=False)
+    customer_id = models.CharField(max_length=255, blank=True)
+    saved_bank = models.ForeignKey(
+        "payments.SavedBankEvent",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
 
     class Meta:
         ordering = ["-created_at"]
@@ -679,3 +693,49 @@ class AutopayReviewDecision(ScopedAppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Review #{self.review_id} {self.outcome}"
+
+
+class SavedBankKind(models.TextChoices):
+    SAVED = "saved", "Saved"
+    REMOVED = "removed", "Removed"
+    UNUSABLE = "unusable", "Debit failed"
+
+
+class SavedBankEvent(ScopedAppendOnlyModel):
+    """A bank account saved for one-time payments on an account
+    (D-SAVED-BANK), append-only. The account's saved bank is its latest row
+    when that row is "saved"; "removed" (by a payer, a sale or a newer save)
+    and "unusable" (a debit failed or was returned) end it. Only Stripe ids
+    and the display details Stripe returns (bank name, last four digits),
+    never an account or routing number, exactly as automatic payments."""
+
+    scope_lot_path = "lot"
+
+    lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
+    account = models.ForeignKey("community.Account", on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=10, choices=SavedBankKind.choices)
+    # Saved: the payment it was saved on. Unusable: the debit that failed.
+    checkout = models.ForeignKey(
+        PendingCheckout, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    person = models.ForeignKey(
+        "community.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    customer_id = models.CharField(max_length=255, blank=True)
+    payment_method_id = models.CharField(max_length=255, blank=True)
+    bank_name = models.CharField(max_length=80, blank=True)
+    last4 = models.CharField(max_length=4, blank=True)
+    mandate_id = models.CharField(max_length=255, blank=True)
+    livemode = models.BooleanField(default=False)
+    # Why it ended: "owner", "ownership_ended", "replaced", a Stripe code...
+    code = models.CharField(max_length=60, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        return f"Saved bank {self.kind}"

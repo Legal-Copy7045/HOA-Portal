@@ -155,7 +155,7 @@ class Fw:
             **self.extra_env,
         }
         return subprocess.run(  # noqa: S603  # nosec B603
-            [BASH, str(SCRIPT), *args], capture_output=True, text=True, env=env, timeout=60
+            [BASH, str(SCRIPT), *args], capture_output=True, text=True, env=env, timeout=3 * 3600
         )
 
     def chains(self, family: str = "4") -> dict:

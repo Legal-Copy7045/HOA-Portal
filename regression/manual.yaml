@@ -1379,3 +1379,22 @@
   check: "Each board member gets [Board] The Inbox today with counts, ages, who handles what and the oldest emails by number with full links (no subject, sender or text). Turn it off on the Inbox page stops it for that login only. On the test box it reaches testers only."
   steps: "Local demo with mail waiting; run the daily Inbox email job by hand (or wait for 7:20); read it in Mailpit and open a link; turn it off for one board login and run again; repeat on the POC test box."
   last: "not done yet (0.74.0)"
+- key: saved bank first payment then pay from it on portal-dev
+  check: "In Stripe test mode on portal-dev, a one-time bank payment with Save ticked, then a second payment, offers the saved bank with no new verification: the first payment shows Stripe's page with the standing debit authorization and the Financial Connections test bank; once it shows Paid, My account shows 'Saved bank: <bank> ••<last4>'; the second payment's 'Pay $X from <bank> ••<last4>' shows the confirm step with the authorization, goes to Payment status without opening any Stripe page and without a new bank verification, processes, then shows Paid and a receipt; the Stripe test dashboard shows one customer for the account with the PaymentMethod and a multi-use mandate, and the restricted key's Mandates Read right is enough (D-SAVED-BANK)."
+  steps: "POC with fictional data and test keys only; a test owner login; pay one charge by bank with Save ticked (Stripe's test bank); wait for Paid; pay another charge from the saved bank; check the Stripe test dashboard."
+  last: "not done yet"
+- key: saved bank failed debit in Stripe test mode
+  check: "A saved test bank whose next debit fails (Stripe's insufficient-funds test account, saved first) shows Failed, emails the payer that the saved bank can no longer be used, shows the warning on My account, offers no 'Pay from' button, is detached from the customer in the Stripe test dashboard and is never retried (D-SAVED-BANK)."
+  steps: "POC test mode; save Stripe's failing test bank account on a paid first payment (the success-then-failure test number), then pay from it; wait for the 15-minute poll."
+  last: "not done yet"
+- key: saved bank remove and sale detach in the Stripe dashboard
+  check: "Remove on My account and a recorded sale of the home each detach the saved bank from the account's Stripe test customer (the dashboard shows it gone); after the sale the buyer's login sees no saved bank and no 'Pay from' button, and the seller cannot pay for the home (D-SAVED-BANK)."
+  steps: "POC test mode; save a bank, Remove it; save again, record a sale to a fictional buyer with a login; check the dashboard and both logins."
+  last: "not done yet"
+- key: saved bank line and confirm step on desktop and phone
+  check: "The Saved bank line with Remove, the Save this bank tick on the bank choice, the 'Pay $X from <bank>' choice and the confirm page read clearly and need no sideways scrolling at 390 px; Remove asks to confirm first (D-SAVED-BANK)."
+  steps: "POC with fictional data; a test owner with a saved bank on a desktop window and a phone-size window."
+- key: HOA costs and Cheapest badge on the payment cards desktop and phone
+  check: "With Show HOA costs to payers on, an owner's One-time payment cards (Bank account, Debit card, Credit card) each show 'HOA costs: $X' in small text directly under the Pay button, lined up across the three cards on a desktop and under each button when the cards stack on a phone (390 px) with no sideways scrolling; exactly one card shows the Cheapest badge beside its name, readable in light and dark themes and not by color alone; a screen reader on the Pay button of that card says it is the cheapest way to pay; with the setting off the costs are gone and the badge stays (0.76.0)."
+  steps: "Demo site with fictional data; board login turns the setting on in Community settings (Online payments); owner login, My account, Make a one-time payment, Continue; desktop window and a phone-size window; then turn it off and reload."
+  last: "not done yet"

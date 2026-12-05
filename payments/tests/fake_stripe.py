@@ -59,6 +59,7 @@ class FakeStripe:
         self.customers: dict[str, dict] = {}
         self.payment_methods: dict[str, dict] = {}
         self.setup_intents: dict[str, dict] = {}
+        self.mandates: dict[str, dict] = {}
         self.outcomes: dict[str, list[str]] = {}
         self.idempotent: dict[tuple[str, str], tuple[int, dict]] = {}
         self.drop_responses = 0  # answer the next N POSTs with 500 after doing them
@@ -146,6 +147,12 @@ class FakeStripe:
                 return 404, {"error": {"code": "resource_missing"}}
             pm["customer"] = None
             return 200, pm
+        if method == "GET" and parts[:2] == ["v1", "payment_methods"] and len(parts) == 3:
+            pm = self.payment_methods.get(parts[2])
+            return (200, pm) if pm else (404, {"error": {"code": "resource_missing"}})
+        if method == "GET" and parts[:2] == ["v1", "mandates"] and len(parts) == 3:
+            m = self.mandates.get(parts[2])
+            return (200, m) if m else (404, {"error": {"code": "resource_missing"}})
         if method == "GET" and parts[:2] == ["v1", "payment_intents"]:
             pi = self.intents.get(parts[2])
             return (200, self._pi(pi)) if pi else (404, {"error": {"code": "resource_missing"}})
@@ -195,16 +202,56 @@ class FakeStripe:
 
     # --- what a payer does on Stripe's page -----------------------------------------------
 
-    def pay(self, session_id, *, funding="credit", bank=False, status="succeeded", fee=None):
+    def pay(
+        self,
+        session_id,
+        *,
+        funding="credit",
+        bank=False,
+        status="succeeded",
+        fee=None,
+        bank_name="STRIPE TEST BANK",
+        last4="6789",
+    ):
         s = self.sessions[session_id]
         pi_id, ch_id, bt_id = self._id("pi"), self._id("py" if bank else "ch"), self._id("txn")
         amount = s["amount_total"]
         fee = fee if fee is not None else (amount * 29 // 1000 + 30)
         details = (
-            {"type": "us_bank_account", "us_bank_account": {"last4": "6789"}}
+            {"type": "us_bank_account", "us_bank_account": {"last4": last4}}
             if bank
             else {"type": "card", "card": {"funding": funding, "brand": "visa", "last4": "4242"}}
         )
+        # A bank payment with setup_future_usage on a customer's session (the
+        # payer ticked "Save this bank", D-SAVED-BANK): Stripe attaches the
+        # PaymentMethod to the customer and makes a multi-use mandate.
+        saved = {}
+        sfu = (s["_body"].get("payment_intent_data") or {}).get("setup_future_usage")
+        if bank and s.get("customer") and sfu == "off_session":
+            pm_id, mandate_id = self._id("pm"), self._id("mandate")
+            self.payment_methods[pm_id] = {
+                "id": pm_id,
+                "object": "payment_method",
+                "type": "us_bank_account",
+                "customer": s["customer"],
+                "livemode": self.livemode,
+                "allow_redisplay": "limited",
+                "us_bank_account": {
+                    "bank_name": bank_name,
+                    "last4": last4,
+                    "account_type": "checking",
+                },
+            }
+            self.mandates[mandate_id] = {
+                "id": mandate_id,
+                "object": "mandate",
+                "type": "multi_use",
+                "status": "active",
+                "payment_method": pm_id,
+                "livemode": self.livemode,
+            }
+            details["us_bank_account"]["mandate"] = mandate_id
+            saved = {"customer": s["customer"], "payment_method": pm_id}
         succeeded = status == "succeeded"
         self.charges[ch_id] = {
             "id": ch_id,
@@ -228,6 +275,7 @@ class FakeStripe:
             "status": status,
             "metadata": s["_pi_metadata"],
             "latest_charge": ch_id,
+            **saved,
         }
         s.update(
             status="complete",

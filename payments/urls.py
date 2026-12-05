@@ -7,6 +7,18 @@ urlpatterns = [
     path("my-account/<int:lot_id>/pay/", views.pay_online, name="pay_online"),
     path("my-account/<int:lot_id>/pay/checkout/", views.pay_checkout, name="pay_checkout"),
     path("my-account/payments/<int:pk>/return/", views.pay_return, name="pay_return"),
+    # Saved bank (D-SAVED-BANK): pay from it (confirm step, then the debit)
+    # and remove it. POST only.
+    path(
+        "my-account/<int:lot_id>/pay/saved-bank/",
+        views.pay_saved_bank,
+        name="pay_saved_bank",
+    ),
+    path(
+        "my-account/<int:lot_id>/saved-bank/remove/",
+        views.saved_bank_remove,
+        name="saved_bank_remove",
+    ),
     path("my-account/payments/<int:pk>/receipt.pdf", views.payment_receipt, name="payment_receipt"),
     path("finance/online-payments/", views.online_payments, name="online_payments"),
     path(
