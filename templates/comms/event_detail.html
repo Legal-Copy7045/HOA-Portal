@@ -97,7 +97,8 @@
       {% if social.can_print %}<a class="btn secondary small" href="{% url 'event_bring_pdf' e.pk %}" target="_blank" rel="noopener" data-testid="bring-print">{% icon "printer" %} Print list</a>{% endif %}</span></div>
     {% if social.wants %}<p class="small muted" data-testid="bring-summary">{{ social.wants|length }} item{{ social.wants|length|pluralize }} · {{ social.still_needed }} still need{{ social.still_needed|pluralize:"s," }} people</p>
     {# The sign-up sheet (owner 2026-12-05): Item | Requested | Quantity | Person; each sign-up its own row, then what remains with "I'll bring". Stacked rows on a phone. #}
-    <table class="bring" data-testid="want-list">
+    {# data-wide: stacks on phones with its own layout (table.bring in site.css), as the approved mockup #}
+    <table class="bring" data-wide data-testid="want-list">
       <thead><tr><th>Item</th><th class="num">Requested</th><th class="num">Quantity</th><th>Person</th><th><span class="sr-only">Actions</span></th></tr></thead>
       {% for w in social.wants %}<tbody class="item" data-testid="want-row">
         {% for r in w.lines %}<tr class="signer" data-testid="bring-signer">

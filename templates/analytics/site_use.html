@@ -23,13 +23,13 @@
     </section>
     <section class="card" data-testid="site-use-entries"><h2>{% icon "arrow-right" %} First pages of a visit</h2>
       <p class="small muted">Signed-in visits that started on a page (from a bookmark, an email link or a typed address), and how many left without opening another page.</p>
-      {% if entries %}<div class="table-wrap"><table><thead><tr><th scope="col">Page</th><th scope="col">Visits started</th><th scope="col">Left at once</th></tr></thead>
+      {% if entries %}{# data-wide: a short table of counts that scrolls inside its card on a phone #}<div class="table-wrap"><table data-wide><thead><tr><th scope="col">Page</th><th scope="col">Visits started</th><th scope="col">Left at once</th></tr></thead>
       <tbody>{% for e in entries %}<tr><th scope="row"><code>{{ e.name }}</code></th><td>{{ e.n }}</td><td>{{ e.quick }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="muted">Nothing counted in these dates.</p>{% endif %}
     </section>
   </div>
 
   <section class="card" data-testid="site-use-top"><h2>{% icon "list" %} Top pages</h2>
-    {% if top_pages %}<div class="table-wrap"><table data-wide><thead><tr><th scope="col">Page</th><th scope="col">Opened</th>{% for r in roles_seen %}<th scope="col">{{ r }}</th>{% endfor %}</tr></thead>
+    {% if top_pages %}{# data-wide: a short table of counts that scrolls inside its card on a phone #}<div class="table-wrap"><table data-wide><thead><tr><th scope="col">Page</th><th scope="col">Opened</th>{% for r in roles_seen %}<th scope="col">{{ r }}</th>{% endfor %}</tr></thead>
     <tbody>{% for p in top_pages %}<tr><th scope="row"><a href="?{{ query }}&amp;page={{ p.name|urlencode }}#next"><code>{{ p.name }}</code></a></th><td>{{ p.n }}</td>{% for c in p.roles %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% else %}<p class="muted">Nothing counted in these dates.</p>{% endif %}
   </section>
 
@@ -44,7 +44,7 @@
 
   <section class="card" data-testid="site-use-dead-ends"><h2>{% icon "alert" %} Dead ends</h2>
     <p class="small muted">Pages opened at least 3 times from which the fewest people went on to another page of the portal.</p>
-    {% if dead_ends %}<div class="table-wrap"><table><thead><tr><th scope="col">Page</th><th scope="col">Opened</th><th scope="col">Went on</th><th scope="col">Share</th></tr></thead>
+    {% if dead_ends %}{# data-wide: a short table of counts that scrolls inside its card on a phone #}<div class="table-wrap"><table data-wide><thead><tr><th scope="col">Page</th><th scope="col">Opened</th><th scope="col">Went on</th><th scope="col">Share</th></tr></thead>
     <tbody>{% for d in dead_ends %}<tr><th scope="row"><code>{{ d.name }}</code></th><td>{{ d.n }}</td><td>{{ d.onward }}</td><td>{{ d.share }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="muted">Nothing counted in these dates.</p>{% endif %}
   </section>
 
