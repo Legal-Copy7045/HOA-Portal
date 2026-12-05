@@ -78,7 +78,7 @@ _PAYMENT_RE = re.compile(
     r"\b("
     r"wire (?:transfer|the (?:funds|payment|money))|wire instructions"
     r"|bank (?:details|information|info|account (?:details|information|number|has changed))"
-    r"|(?:new|updated|different|change(?:d)? (?:of|to|in|our|my)?\s*)\s*bank(?:ing)? "
+    r"|(?:new|updated|different|change(?:d)? (?:(?:of|to|in|our|my) )?)\s{0,3}bank(?:ing)? "
     r"(?:account|details|information)"
     r"|routing (?:number|no\.?)|account number|\biban\b|swift code|sort code"
     r"|gift ?cards?|itunes card|google play card"
@@ -483,7 +483,7 @@ def check(
     check_links(links, result)
 
     # Wording (subject and text).
-    words = f"{subject or ''}\n{(text or '')[:MAX_SCAN_CHARS]}"
+    words = f"{(subject or '')[:500]}\n{(text or '')[:MAX_SCAN_CHARS]}"
     if _PAYMENT_RE.search(words):
         result.add(
             PAYMENT,

@@ -95,6 +95,13 @@ EXCLUDED_NAMES = frozenset(
 )
 # ... and by a word in the URL name, wherever the page lives.
 EXCLUDED_WORDS = (
+    # 0.77.0 review R-2: pages whose address or query names people.
+    "search",
+    "people",
+    "person",
+    "directory",
+    "contact",
+    "resume",
     "vote",
     "voting",
     "ballot",
@@ -157,6 +164,10 @@ def page_excluded(request) -> bool:
     """True on every page Clarity must never load on (fails closed)."""
     match = getattr(request, "resolver_match", None)
     if match is None or not match.url_name:
+        return True
+    # Clarity records the page address; strict masking hides text, not the
+    # URL. A query string can carry a search for a name (R-2).
+    if getattr(request, "META", {}).get("QUERY_STRING"):
         return True
     name = match.url_name.lower()
     if name in EXCLUDED_NAMES or any(word in name for word in EXCLUDED_WORDS):

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-17956
+# highest issued: UNIT-17966
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -14018,3 +14018,13 @@ UNIT-17953: "community/tests/test_clarity.py::test_switching_off_is_audited_with
 UNIT-17954: "community/tests/test_clarity.py::test_saving_nothing_new_records_nothing"
 UNIT-17955: "community/tests/test_clarity.py::test_help_page_says_so_only_while_on"
 UNIT-17956: "community/tests/test_clarity.py::test_the_setup_wizard_has_the_step"
+UNIT-17957: "comms/tests/test_events_077.py::test_a_new_household_never_inherits_the_last_ones_counts_or_name"
+UNIT-17958: "comms/tests/test_events_077.py::test_a_former_owners_answer_is_their_own_line_on_the_head_count"
+UNIT-17959: "community/tests/test_clarity.py::test_clarity_never_loads_on_an_address_with_a_query_string"
+UNIT-17960: "community/tests/test_clarity.py::test_clarity_never_loads_on_pages_that_name_people[search]"
+UNIT-17961: "community/tests/test_clarity.py::test_clarity_never_loads_on_pages_that_name_people[people]"
+UNIT-17962: "community/tests/test_clarity.py::test_clarity_never_loads_on_pages_that_name_people[person_detail]"
+UNIT-17963: "community/tests/test_clarity.py::test_clarity_never_loads_on_pages_that_name_people[directory]"
+UNIT-17964: "community/tests/test_clarity.py::test_clarity_never_loads_on_pages_that_name_people[fresh_resume]"
+UNIT-17965: "analytics/tests/test_site_use.py::test_a_part_is_hidden_when_it_or_the_rest_is_small"
+UNIT-17966: "analytics/tests/test_site_use.py::test_one_small_role_hides_the_next_smallest_too"

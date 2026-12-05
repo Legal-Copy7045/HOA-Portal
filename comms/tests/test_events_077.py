@@ -709,3 +709,49 @@ def test_the_event_form_has_no_items_box_or_guests(client, party):
         client.get(reverse("social_event_new", args=[party["event"].hosted_by_id])).content.decode()
     )
     assert "add a sign-up sheet of items to bring" in page
+
+
+# --- 0.77.0 security review R-1: a sale or a new tenancy starts fresh -------------------------
+
+
+def test_a_new_household_never_inherits_the_last_ones_counts_or_name(h):
+    e = h["event"]
+    rsvp.save_household(
+        e,
+        household=_key(h["lot_a"]),
+        answers={h["pat"].person.pk: "going"},
+        adults=2,
+        kids=1,
+        actor=h["pat"],
+    )
+    # The home changes hands: the counts were saved before today's household began.
+    with system_access("t"):
+        Account.objects.filter(lot=h["lot_a"], closed_on__isnull=True).update(
+            opened_on=timezone.localdate()
+        )
+        EventRsvpHousehold.objects.filter(event=e, lot_id=h["lot_a"].pk, tenant=False).update(
+            updated_at=timezone.now() - datetime.timedelta(days=2)
+        )
+    (home,) = [x for x in rsvp.households_for(h["jamie"], e) if not x.tenant]
+    assert home.extras is None
+    assert rsvp.initial_extras(home)["kids"] == 0
+    totals = rsvp.tally(e)
+    assert totals["kids"] == 0 and totals["adults"] <= 1
+
+
+def test_a_former_owners_answer_is_their_own_line_on_the_head_count(h):
+    e = h["event"]
+    rsvp.save_household(
+        e,
+        household=_key(h["lot_a"]),
+        answers={h["jamie"].person.pk: "going"},
+        actor=h["jamie"],
+    )
+    ownership = (
+        h["jamie"].person.ownerships.model.objects.unscoped("t").get(person=h["jamie"].person)
+    )
+    community.end_ownership(ownership, end_date=days_ago(1), actor=SYSTEM)
+    parts = rsvp.tally(e)["households"]
+    home = [p for p in parts if p["lot_id"] == h["lot_a"].pk and not p["tenant"]]
+    assert all("Jamie Fictional" not in p["names"] for p in home)
+    assert any(p["lot_id"] is None and "Jamie Fictional" in p["names"] for p in parts)

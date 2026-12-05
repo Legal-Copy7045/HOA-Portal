@@ -33,6 +33,35 @@ def shown(n: int) -> str:
     return FEWER if 0 < n < SMALL else str(n)
 
 
+HIDDEN = "\u2013"  # an en dash, shown so a masked number cannot be worked out from the rest (R-4)
+
+
+def _masked(n: int) -> bool:
+    return 0 < n < SMALL
+
+
+def shown_split(total: int, part: int) -> str:
+    """One part of a total shown next to it: hidden when it or the rest is
+    a small number, so neither can be worked out by subtraction."""
+    rest = total - part
+    if _masked(part) or _masked(rest):
+        return FEWER if _masked(part) and not _masked(rest) else HIDDEN
+    return str(part)
+
+
+def shown_parts(total: int, parts: list[int]) -> list[str]:
+    """Several parts of a shown total (e.g. by role): when exactly one part
+    is masked, the next smallest is hidden too, so the masked one cannot be
+    worked out as the total less the others."""
+    out = [shown(v) if v else "" for v in parts]
+    masked = [i for i, v in enumerate(parts) if _masked(v)]
+    if len(masked) == 1 and total >= SMALL:
+        others = sorted((v, i) for i, v in enumerate(parts) if v and i not in masked)
+        if others:
+            out[others[0][1]] = HIDDEN
+    return out
+
+
 @dataclass(frozen=True)
 class Filters:
     start: datetime.date
@@ -102,9 +131,7 @@ def report(*, actor, filters: Filters, from_page: str = "") -> dict:
         {
             "name": name,
             "n": shown(n),
-            "roles": [
-                shown(by_role[name].get(r, 0)) if by_role[name].get(r) else "" for r in roles_seen
-            ],
+            "roles": shown_parts(n, [by_role[name].get(r, 0) for r in roles_seen]),
         }
         for name, n in top
     ]
@@ -128,7 +155,7 @@ def report(*, actor, filters: Filters, from_page: str = "") -> dict:
         {
             "name": name,
             "n": shown(n),
-            "quick": shown(max(n - continued.get(name, 0), 0)),
+            "quick": shown_split(n, max(n - continued.get(name, 0), 0)),
         }
         for name, n in sorted(entries.items(), key=lambda kv: (-kv[1], kv[0]))[:TOP]
     ]
@@ -153,7 +180,12 @@ def report(*, actor, filters: Filters, from_page: str = "") -> dict:
         dead.append((onward / n, -n, name, n, onward))
     dead.sort()
     dead_ends = [
-        {"name": name, "n": shown(n), "onward": shown(onward), "share": f"{round(100 * ratio)}%"}
+        {
+            "name": name,
+            "n": shown(n),
+            "onward": shown_split(n, onward),
+            "share": HIDDEN if _masked(onward) or _masked(n - onward) else f"{round(100 * ratio)}%",
+        }
         for ratio, _neg, name, n, onward in dead[:15]
     ]
 

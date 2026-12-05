@@ -381,6 +381,38 @@ def _household_person_ids(lot_id: int, tenant: bool) -> list[int]:
         return sorted(set(owners) | set(authorized))
 
 
+def _household_since(lot_id: int, tenant: bool):
+    """The day the household as it is today began: the open account's
+    opening (accounts are per ownership period) for the owners' side, the
+    earliest current tenant's start for the tenants' side. None when there
+    is no current household. A household's saved counts and answers from
+    before that day belong to the people who lived there before (0.77.0
+    review R-1: a sale or a new tenancy starts fresh)."""
+    from community.models import Account, AccountContact, ContactKind
+
+    with system_access("rsvp household start"):
+        account = (
+            Account.objects.filter(lot_id=lot_id, closed_on__isnull=True)
+            .order_by("-opened_on")
+            .first()
+        )
+        if account is None:
+            return None
+        if not tenant:
+            return account.opened_on
+        starts = (
+            AccountContact.objects.active()
+            .filter(account=account, kind=ContactKind.TENANT)
+            .values_list("start_date", flat=True)
+        )
+        return min(starts, default=None)
+
+
+def _current(stamp, since) -> bool:
+    """A household row saved on or after the household began."""
+    return since is not None and stamp is not None and timezone.localdate(stamp) >= since
+
+
 def _lot_label(lot_id: int, tenant: bool) -> str:
     from community.models import Lot
 
@@ -438,6 +470,8 @@ def households_for(user, event: Event) -> list[Household]:
             extras = EventRsvpHousehold.objects.filter(
                 event=event, lot_id=lot_id, tenant=tenant
             ).first()
+        if extras is not None and not _current(extras.updated_at, _household_since(lot_id, tenant)):
+            extras = None  # the people who lived here before: start fresh (R-1)
         members = [
             Member(
                 person_id=p.pk,
@@ -665,19 +699,36 @@ def tally(event: Event) -> dict:
     with system_access("rsvp tally"):
         rows = list(EventRsvp.objects.filter(event=event).select_related("person").order_by("id"))
         extras = {(x.lot_id, x.tenant): x for x in EventRsvpHousehold.objects.filter(event=event)}
+    # R-1: answers and counts saved for a home by people who no longer live
+    # there are their own (answers) or dropped (counts), never the new
+    # household's.
+    current: dict = {}
+
+    def _now(lot_id, tenant):
+        if (lot_id, tenant) not in current:
+            current[(lot_id, tenant)] = (
+                set(_household_person_ids(lot_id, tenant)),
+                _household_since(lot_id, tenant),
+            )
+        return current[(lot_id, tenant)]
+
+    extras = {k: x for k, x in extras.items() if _current(x.updated_at, _now(*k)[1])}
     groups: dict = {}
     for r in rows:
+        in_household = (
+            r.household_lot_id and r.person_id in _now(r.household_lot_id, r.household_tenant)[0]
+        )
         key = (
             household_key(r.household_lot_id, r.household_tenant)
-            if r.household_lot_id
+            if in_household
             else f"p{r.person_id}"
         )
         group = groups.setdefault(
             key,
             {
                 "key": key,
-                "lot_id": r.household_lot_id,
-                "tenant": r.household_tenant,
+                "lot_id": r.household_lot_id if in_household else None,
+                "tenant": r.household_tenant if in_household else False,
                 "rows": [],
             },
         )

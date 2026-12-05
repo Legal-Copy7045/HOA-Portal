@@ -340,3 +340,22 @@ def test_the_daily_job_prunes():
 
     _seed(day=timezone.localdate() - datetime.timedelta(days=500))
     assert prune_site_use(timestamp=0) == 1
+
+
+# --- 0.77.0 security review R-4: small numbers cannot be worked out ------------------------
+
+
+def test_a_part_is_hidden_when_it_or_the_rest_is_small():
+    from analytics.services import FEWER, HIDDEN, shown_split
+
+    assert shown_split(10, 1) == FEWER  # the part itself is small
+    assert shown_split(10, 9) == HIDDEN  # the rest (1) would be worked out
+    assert shown_split(10, 5) == "5"
+
+
+def test_one_small_role_hides_the_next_smallest_too():
+    from analytics.services import FEWER, HIDDEN, shown_parts
+
+    assert shown_parts(20, [1, 5, 14]) == [FEWER, HIDDEN, "14"]
+    assert shown_parts(20, [1, 2, 17]) == [FEWER, FEWER, "17"]
+    assert shown_parts(20, [0, 6, 14]) == ["", "6", "14"]

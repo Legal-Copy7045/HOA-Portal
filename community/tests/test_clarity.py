@@ -294,3 +294,28 @@ def test_the_setup_wizard_has_the_step(client, board):
     assert "Microsoft Clarity" in page
     assert reverse("clarity_settings") in page
     assert reverse("site_use") in page
+
+
+# --- 0.77.0 security review R-2: no page address that names people ------------------------
+
+
+def test_clarity_never_loads_on_an_address_with_a_query_string():
+    from types import SimpleNamespace
+
+    from community import clarity
+
+    match = SimpleNamespace(url_name="help", func=SimpleNamespace(__module__="core.views"))
+    plain = SimpleNamespace(resolver_match=match, META={"QUERY_STRING": ""})
+    searched = SimpleNamespace(resolver_match=match, META={"QUERY_STRING": "q=Pat"})
+    assert clarity.page_excluded(plain) is False
+    assert clarity.page_excluded(searched) is True
+
+
+@pytest.mark.parametrize("name", ["search", "people", "person_detail", "directory", "fresh_resume"])
+def test_clarity_never_loads_on_pages_that_name_people(name):
+    from types import SimpleNamespace
+
+    from community import clarity
+
+    match = SimpleNamespace(url_name=name, func=SimpleNamespace(__module__="core.views"))
+    assert clarity.page_excluded(SimpleNamespace(resolver_match=match, META={})) is True

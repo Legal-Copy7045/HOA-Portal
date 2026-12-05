@@ -29,6 +29,7 @@ Saved bank first on My account, household RSVPs and a "What to bring" table with
 - New Site use page for the board (Settings, Site use): which pages people open, where they go next, first pages and quick exits, dead ends, phone versus computer, pages not found or refused and forms sent back, with dates, role and device filters and a CSV download. Counts only, never who; any number under 3 reads "fewer than 3"; kept 13 months.
 - The Help page explains how the portal counts its use.
 - The Community setup wizard has a new optional step, Site use and Microsoft Clarity.
+- Security review fixes (`regression/reviews/release-0770.md`): a home's new owners or tenants start with a fresh RSVP (never the last household's counts or name); Clarity never runs on a search or on pages that name people; a hostile email cannot slow the phishing check; Site use hides any number that could be worked out from the others.
 
 ## 0.76.1 — 2026-12-05
 
