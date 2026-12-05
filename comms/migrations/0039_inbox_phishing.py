@@ -9,7 +9,7 @@ from core.append_only import append_only_trigger_operations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("comms", "0037_bring_wants"),
+        ("comms", "0038_rsvp_households"),
     ]
 
     operations = [

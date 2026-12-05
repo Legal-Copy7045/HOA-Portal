@@ -6,6 +6,30 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.77.0 — 2026-12-05
+
+Saved bank first on My account, household RSVPs and a "What to bring" table with printouts, phishing warnings and type-ahead filing in the inbox, and Site use with optional Microsoft Clarity.
+
+- My account: when you have a saved bank, the one-time payment shows only "Pay from <your bank>"; "Choose other payment methods" shows a new bank account, debit card or credit card. "Remove saved bank" is now in that card, and the separate "Saved bank … (saved by you)" line is gone.
+- My account: automatic payments now read "Autopay: Monthly" or "Autopay: Yearly" (green) or "Autopay: Off" (red) instead of "On".
+- Dashboard: the balance card says "Pay now" only when something is due or your next payment isn't covered by your credit; otherwise it says "My account".
+- RSVP for your household: answer Going, Maybe or Not going for yourself and the other adults in your home who have a portal login, on one line each, and add how many others are coming (adults and teens, kids 5–12, under 5; numbers only). Either adult can change both answers; the other gets an email, and the page shows who changed it last. Tenants' households work the same way.
+- Event totals now count people ("Going: 7 people (4 adults and teens, 2 kids 5–12, 1 under 5)"), and an event's limit counts everyone coming.
+- The committee running an event and the board see a head count per household and can print it.
+- "What to bring" is now a sign-up table: each item with how many are requested, who is bringing how many, and what is still needed, with "I'll bring" for the rest; it fixes the board view where the item's text was squeezed to one letter per line.
+- "Print list" gives the committee and the board a "Who's bringing what" sheet in the community's style, with an Arrived tick box for the day.
+- The sign-up sheet is now its own step on the event's page ("Add a sign-up sheet", then "Add item"); the event form no longer has an "Items to bring" box or a guests box.
+- The large "Spending goes to the board" banner is gone from the event and committee pages (a committee still cannot approve spending).
+- A committee's settings panel, and every other form in a side card, is one tidy column with shorter help.
+- Inbox: File under now finds items as you type (home, person, title or number), on the Inbox list's "File the selected…" and on an email's "Add to an item"; the Find buttons still work without JavaScript.
+- Inbox: emails that look like phishing show "Possible phishing" with the reasons in plain words (a look-alike of the association's or a known contact's domain, a board member's or the association's name from an outside address, a link that shows one site but goes to another, payment or bank-change wording, urgent wording, a failed or missing sender check). It is a warning only: nothing is deleted or blocked.
+- Inbox: the mail server sender check now uses the Public Suffix List to decide which names belong to the provider.
+- Inbox: saving an emailed address onto another owner is refused when that address already belongs to you or your household.
+- Microsoft Clarity can be switched on by a board member or the sysadmin under Settings, Microsoft Clarity: enter the Clarity project ID and tick the box. It is off until then; all text and typing are masked, and it never runs before sign-in or on sign-in, payment, voting, document, inbox, Keys and connections or system pages. The board is emailed at each change, and the Help page says so while it is on.
+- New Site use page for the board (Settings, Site use): which pages people open, where they go next, first pages and quick exits, dead ends, phone versus computer, pages not found or refused and forms sent back, with dates, role and device filters and a CSV download. Counts only, never who; any number under 3 reads "fewer than 3"; kept 13 months.
+- The Help page explains how the portal counts its use.
+- The Community setup wizard has a new optional step, Site use and Microsoft Clarity.
+
 ## 0.76.1 — 2026-12-05
 
 Payment cards stacked; Save this bank ticked by default, and the payer is told when it is saved.
