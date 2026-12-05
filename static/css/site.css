@@ -131,6 +131,10 @@ details.nav-group:not(.panel) { margin: .9rem 0 0; }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* Ways to pay: one card per row, never side by side, the Cheapest first (owner, 2026-12-05). */
 .pay-methods { display: flex; flex-direction: column; gap: .6rem; margin: .6rem 0; }
+/* A saved bank shown alone; the other ways behind "Choose other payment methods" (owner, 2026-12-05). Tap targets 44px on a phone. */
+.pay-other-methods > summary { padding: .7rem 0; cursor: pointer; font-weight: 600; color: var(--green-700); }
+.pay-other-methods > .pay-methods { margin-top: 0; }
+.pay-method button.link, .saved-bank button.link { min-height: 44px; }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; box-shadow: var(--shadow); text-decoration: none; color: inherit; display: block; }
@@ -2355,3 +2359,88 @@ label.tap-choice input { flex: none; }
 .want-signup { gap: .5rem; margin-top: .4rem; }
 .want-signup input.qty { width: 5rem; min-width: 0; }
 .type-chip.type-board-only { background: var(--type-board-only-bg); color: var(--type-board-only-ink); }
+
+/* ---------- Events, 0.77.0 (owner 2026-12-05) ----------
+   Side cards (.split > aside): a form is one column, every field full
+   width, so a choice shows whole and help text wraps across the card
+   (the committee's "Change settings" squeezed into two narrow columns). */
+.split > aside .form-grid, .plain-aside .form-grid { grid-template-columns: minmax(0, 1fr); }
+.split > aside .form-grid select, .split > aside .form-grid input:not([type=checkbox]):not([type=radio]),
+.plain-aside .form-grid select { width: 100%; max-width: 100%; min-width: 0; }
+.split > aside .help { overflow-wrap: anywhere; }
+/* A side card's details list: the label above its value, full width. */
+.split > aside .kv { grid-template-columns: minmax(0, 1fr); gap: .1rem 0; }
+.split > aside .kv dd { margin-bottom: .55rem; }
+table.bring .want-change > summary { font-size: .85rem; min-height: 32px; }
+
+/* RSVP: each person on one line with three choices beside the name;
+   the counts of people not in the portal with - / + steppers. */
+.rsvp-totals { margin: 0 0 .75rem; }
+.rsvp-sub { font-size: 1rem; margin: .75rem 0 .25rem; }
+.rsvp-person { border: 0; border-top: 1px solid var(--line-2); margin: 0; padding: .55rem 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; }
+.rsvp-person > .who { float: left; padding: 0; font-weight: 600; margin: 0; }
+.rsvp-person > .who small { font-weight: 400; }
+.seg { display: inline-flex; flex-wrap: nowrap; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; background: var(--surface); }
+.seg-opt { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; padding: 0 1rem; cursor: pointer; border-left: 1px solid var(--line); white-space: nowrap; margin: 0; font-weight: 500; }
+.seg-opt:first-child { border-left: 0; }
+.seg-opt:has(input:checked) { background: var(--green-100); color: var(--green-900); font-weight: 700; }
+.seg-opt:has(input:focus-visible) { outline: 3px solid var(--green-700); outline-offset: -3px; }
+.rsvp-counts { border: 0; border-top: 1px solid var(--line-2); margin: .5rem 0 0; padding: .6rem 0 0; min-width: 0; }
+.rsvp-counts > legend { font-weight: 600; padding: .6rem 0 0; float: left; width: 100%; margin-bottom: .4rem; }
+.rsvp-counts .counts { clear: both; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+.rsvp-counts .count label { display: block; font-weight: 500; margin-bottom: .25rem; }
+.stepper { display: inline-flex; align-items: center; gap: .3rem; }
+.stepper input[type=number] { width: 4.5rem; min-width: 0; text-align: center; }
+.stepper button { min-width: 44px; min-height: 44px; font-size: 1.2rem; line-height: 1; padding: 0; }
+.rsvp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: 1rem; }
+.headcount tfoot th { border-top: 2px solid var(--line); background: transparent; color: var(--ink); text-transform: none; font-size: .95rem; letter-spacing: 0; }
+@media (max-width: 640px) {
+  .rsvp-person { flex-direction: column; align-items: stretch; }
+  .seg { display: flex; }
+  .seg-opt { flex: 1 1 0; justify-content: center; padding: 0 .5rem; }
+  .rsvp-counts .counts { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+  .rsvp-counts .count { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .rsvp-counts .count label { margin: 0; }
+  .rsvp-actions button[type=submit] { width: 100%; }
+}
+
+/* "What to bring" (item 10/11): a table, Item | Requested | Quantity |
+   Person; each sign-up its own row, then the orange "remaining" row. The
+   item's text keeps its width and wraps; Change sits at the end of the row. */
+.bring-head-right { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; }
+table.bring { width: 100%; margin: .5rem 0 1rem; }
+table.bring th, table.bring td { vertical-align: middle; padding: .45rem .6rem; border-bottom: 0; }
+table.bring tbody.item { border-top: 1px solid var(--line); }
+table.bring tbody tr:hover { background: transparent; }
+table.bring .itemcell { min-width: 8rem; overflow-wrap: anywhere; }
+table.bring .itemname { font-weight: 700; }
+table.bring td.num, table.bring th.num { width: 6.5rem; }
+table.bring tr.remaining td { color: var(--warning); }
+table.bring tr.remaining .lbl { font-size: .85rem; }
+table.bring tr.item-edit td { padding-top: 0; }
+table.bring .acts { text-align: right; white-space: nowrap; }
+.want-signup { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0; }
+.want-signup select { width: auto; min-width: 4.5rem; }
+details.bring-change { display: inline-block; text-align: left; }
+details.bring-change > summary { cursor: pointer; color: var(--green-700); text-decoration: underline; list-style: none; display: inline-flex; align-items: center; min-height: 44px; }
+details.bring-change > summary::-webkit-details-marker { display: none; }
+details.bring-change[open] > .change-body { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; padding: .4rem 0; white-space: normal; }
+details.bring-change .change-body form { margin: 0; }
+.inline-fields input.qty { width: 5rem; min-width: 0; }
+@media (max-width: 820px) {
+  table.bring, table.bring tbody { display: block; width: 100%; }
+  table.bring thead { display: none; }
+  table.bring tbody.item { padding: .55rem 0; }
+  table.bring tr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .2rem .6rem; }
+  table.bring td { display: block; padding: .15rem 0; }
+  table.bring td:empty, table.bring td.requested, table.bring tr.remaining .lbl { display: none; }
+  table.bring .itemcell { flex: 1 1 100%; min-width: 0; }
+  table.bring tr.signer .itemcell:empty { display: none; }
+  table.bring td.who { order: 1; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  table.bring td.qty { order: 2; width: auto; font-weight: 700; }
+  table.bring td.acts { order: 3; flex: 1 1 100%; text-align: left; white-space: normal; }
+  table.bring td.acts:empty { display: none; }
+  table.bring tr.remaining td.left { order: 0; width: auto; text-align: left; }
+  table.bring tr.remaining td[colspan] { order: 1; }
+  details.bring-change { display: block; }
+}

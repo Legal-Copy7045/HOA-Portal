@@ -31,6 +31,8 @@ NOTICES = {
     "(or undoing a merge). A different board member approves or declines it from My items.",
     "person_merged": "Two records of the same person were merged (or a merge was undone) in "
     "the portal. Open People to see it; a merge can be undone from the merged record.",
+    "clarity_changed": "The Microsoft Clarity setting was changed in the portal (switched on "
+    "or off, or a new project ID). Open Microsoft Clarity under Settings to see it.",
     "mfa_reset_code_locked": "A sign-in reset code was locked after too many wrong entries. "
     "Someone other than the owner may have been trying it. Contact the owner directly; "
     "start a new reset once you are sure who you are speaking to.",
@@ -95,6 +97,7 @@ NEXT = {
         "if you did not propose it, approve or decline it from My items.",
     ),
     "person_merged": ("people", "nothing, if you expected it."),
+    "clarity_changed": ("clarity_settings", "nothing, if you expected it."),
     "mfa_reset_code_locked": (
         "approvals",
         "contact the owner directly before starting a new reset.",
@@ -130,6 +133,7 @@ SUBJECTS = {
     "owner_name_changed": "An owner's name was changed",
     "person_merge_proposed": "Merge of two people records waiting for approval",
     "person_merged": "Two people records merged",
+    "clarity_changed": "Microsoft Clarity setting changed",
 }
 
 

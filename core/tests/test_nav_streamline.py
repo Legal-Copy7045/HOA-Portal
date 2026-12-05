@@ -247,7 +247,7 @@ MENUS = {
             "Server tasks",
             "Keys and connections",
             "Incidents",
-            "Branding",
+            "Site settings",  # Branding and Microsoft Clarity (0.77.0)
         ],
     },
 }
@@ -357,7 +357,9 @@ def test_tenant_voting_goes_straight_to_surveys(client, board):
     assert "<h1>Votes and surveys</h1>" in page.content.decode()
 
 
-def test_sysadmin_settings_goes_straight_to_branding(client):
+def test_sysadmin_settings_opens_site_settings_with_branding_and_clarity(client):
+    """Since 0.77.0 the sysadmin's settings hold Branding and Microsoft
+    Clarity, so the entry is the hub, "Site settings"."""
     sysadmin = make_member(roles=[Role.SYSADMIN])
     sections = menu(client, sysadmin)
     assert sections["Admin"] == [
@@ -365,11 +367,12 @@ def test_sysadmin_settings_goes_straight_to_branding(client):
         "Server tasks",
         "Keys and connections",
         "Incidents",
-        "Branding",
+        "Site settings",
     ]
-    item = entry(client, sysadmin, "Branding")
-    assert item["url"] == reverse("branding_settings")
-    assert entry(client, sysadmin, "Branding", reverse("branding_settings"))["current"]
+    item = entry(client, sysadmin, "Site settings")
+    assert item["url"] == reverse("settings_hub")
+    html = client.get(reverse("settings_hub")).content.decode()
+    assert reverse("branding_settings") in html and reverse("clarity_settings") in html
 
 
 def test_a_hub_with_one_page_uses_that_pages_name(client, board):

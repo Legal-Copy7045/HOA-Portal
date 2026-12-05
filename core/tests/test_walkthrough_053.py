@@ -161,11 +161,12 @@ def test_sysadmin_settings_is_site_settings(client, settings):
     assert f'<a href="{reverse("settings_hub")}">Site settings</a> /' in branding
 
 
-def test_sysadmin_without_demo_data_goes_straight_to_branding(client, settings):
+def test_sysadmin_without_demo_data_still_has_site_settings(client, settings):
+    """Branding and Microsoft Clarity (0.77.0): the hub stays."""
     settings.SEED_DEMO_ALLOWED = False
     sysadmin = make_member(roles=[Role.SYSADMIN])
     labels = _labels(client, sysadmin)
-    assert "Branding" in labels and "Site settings" not in labels
+    assert "Site settings" in labels
 
 
 def test_setup_means_only_the_wizard():

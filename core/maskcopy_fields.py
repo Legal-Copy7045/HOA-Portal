@@ -301,7 +301,10 @@ FIELDS: dict[str, dict[str, str]] = {
         "resale_reserve_designations": TEXT,
         "resale_judgments": TEXT,
         "resale_insurance_company": K,
+        "clarity_project_id": K,
     },
+    # Site use counts: URL and form names from the code, never personal data.
+    "analytics.DailyCount": {"kind": K, "name": K, "to_name": K, "role": K, "device": K},
     "community.GoverningRule": {"key": K, "value": K, "citation": K, "notes": TEXT},
     "community.CommonArea": {"name": K, "kind": K, "notes": TEXT},
     "community.ContactProfile": {
@@ -364,6 +367,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "comms.DigestItem": {"subject": TEXT, "link": K},
     "comms.UrgentNotice": {"message": TEXT, "link_path": K},
     "comms.EventRsvp": {"answer": K},
+    # A household's counts of people not in the portal (0.77.0): numbers only.
+    "comms.EventRsvpHousehold": {},
     "comms.VolunteerSlot": {"title": K},
     "comms.VolunteerSignup": {},
     # Bring lists (0.72.0): what someone brings and their note are their words.
@@ -459,6 +464,8 @@ FIELDS: dict[str, dict[str, str]] = {
     # expense categories; a typed description is masked.
     "comms.InboxTag": {"name": K, "name_key": K, "description": TEXT},
     "comms.InboxActionTag": {},
+    # 0.77.0: the phishing check's reasons name domains: placeholder text on the test box.
+    "comms.InboxPhishingCheck": {"codes": K, "reasons": TEXT},
     "comms.InboxAction": {"kind": K, "state": K, "subject_kind": K, "note": TEXT},
     # Inbox speed (0.74.0): the board's own words.
     "comms.InboxFilingRule": {"name": TEXT, "match": K, "value": TEXT, "item_kind": K},

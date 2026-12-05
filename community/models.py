@@ -577,6 +577,10 @@ class CommunityProfile(models.Model):
         validators=[MinValueValidator(6), MaxValueValidator(84)],
         help_text="Months to keep the full original of each inbound email (6 to 84).",
     )
+    # Microsoft Clarity (owner 2026-12-05, Monday list item 15; community/clarity.py):
+    # off by default; the project ID is not a secret (it is in the page's script tag).
+    clarity_enabled = models.BooleanField(default=False)
+    clarity_project_id = models.CharField(max_length=16, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
     history = HistoricalRecords()
 

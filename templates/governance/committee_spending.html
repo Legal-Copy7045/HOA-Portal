@@ -5,7 +5,6 @@
   <div class="crumbs"><a href="{% url 'committee_detail' committee.pk %}">{{ committee.name }}</a> / Spending</div>
   <div class="page-head"><div><h1>Spending</h1>
     <p class="subtitle">The {{ committee.name }} committee's budget line, fiscal year {{ s.fiscal_year }}. A view only.</p></div></div>
-  <div class="alert info" role="note" data-testid="committee-spending-note">{% icon "info" %}<span><strong>Spending goes to the board.</strong> {{ spending_note }}</span></div>
   <section class="card" data-testid="committee-spending">
     {% if not s.category %}<p class="muted">The board has not linked a budget line to this committee yet.</p>
     {% else %}

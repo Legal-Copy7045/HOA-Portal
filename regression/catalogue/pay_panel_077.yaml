@@ -1,0 +1,14 @@
+# My account payment panel and the dashboard button (owner 2026-12-05, Monday list items 7 and 8;
+# docs/claude/finance.md). `match` runs over "<stage>:<check>".
+- feature: "One-time payment with a saved bank this payer may use: the saved-bank card is shown alone and 'Choose other payment methods' (a disclosure, no scripts needed) reveals the new bank account, debit card and credit card cards, Cheapest first; without a usable saved bank every card shows as before"
+  since: "0.77.0"
+  match: ["^unit:payments/tests/test_pay_panel_077.py::test_(a_usable_saved_bank_is_shown_alone|without_a_saved_bank_every_card|hub_splits_the_saved_card)", "^unit:payments/tests/test_pay_cards_stack_0761.py::", "^unit:payments/tests/test_saved_bank_costs.py::"]
+- feature: "No separate 'Saved bank: ... (saved by you ...)' line: Remove saved bank sits in the saved-bank card (and on the amount step before the cards), still confirmed first; another payer of the home keeps a short line with Remove and no pay-from card; another owner never sees it; a view-only contact sees no panel"
+  since: "0.77.0"
+  match: ["^unit:payments/tests/test_pay_panel_077.py::test_(the_saved_by_you_line_is_gone|remove_from_the_card|the_amount_step_names|another_payer_keeps|another_owner_never_sees|a_view_only_contact_sees)", "^unit:payments/tests/test_saved_bank.py::test_(owner_b_never_sees|another_payer_sees_it|remove_detaches)"]
+- feature: "Automatic payments read 'Autopay: Monthly' or 'Autopay: Yearly' (green) or 'Autopay: Off' (red), in words, on My account's line and in the panel ('Autopay: Paused' and 'Autopay: Being set up' stay amber); the same line for every contact of the home, never another home's"
+  since: "0.77.0"
+  match: ["^unit:payments/tests/test_pay_panel_077.py::test_(autopay_off_reads|autopay_monthly_and_yearly|the_autopay_line_is_the_same)", "^unit:payments/tests/test_make_payment.py::test_line_"]
+- feature: "Homeowner dashboard balance card: 'Pay now' when something is due or the next payment is not covered by the account's credit; 'My account' when the credit covers it or nothing is upcoming; only one's own homes"
+  since: "0.77.0"
+  match: ["^unit:payments/tests/test_pay_panel_077.py::test_(dashboard_|owner_balances_buttons)", "^unit:core/tests/test_dashboard_plain.py::test_owner_who_owes"]

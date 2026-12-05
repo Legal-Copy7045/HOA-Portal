@@ -199,7 +199,8 @@ _RESET = {
     """,
     "comms": """
         Announcement AnnouncementRead AnnouncementDismissal Event ThreadMessage FaqEntry
-        DigestItem BoardDigestItem SmsVerification UrgentNotice EventRsvp VolunteerSlot
+        DigestItem BoardDigestItem SmsVerification UrgentNotice EventRsvp EventRsvpHousehold
+        VolunteerSlot
         VolunteerSignup Mailing MailingEvent MailPiece MailPieceScan MailPieceOutcome
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
         EmailDelivery EmailProviderState ProviderMailing ProviderPiece ProviderPieceEvent
@@ -208,7 +209,7 @@ _RESET = {
         InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant
         ThreadParticipantEnd
         ThreadOutsideCode ThreadOutsideCodeRevoke ThreadDelivery ThreadAnonymity
-        ThreadMessageDiscard InboxDigestChoice
+        ThreadMessageDiscard InboxDigestChoice InboxPhishingCheck
     """,
     "operations": """
         BoardTask Vendor WorkOrder Contract Invoice InvoiceApproval
@@ -249,6 +250,8 @@ _RESET = {
         ApprovalAcknowledgement ApprovalReminder ApprovalReminderStop
     """,
     "compliance": "Violation OwnerResponse",
+    # Site use counts (owner 2026-12-05): usage, not configuration.
+    "analytics": "DailyCount",
     "ledger": """
         LedgerEntry EntryMoveNotice Budget BudgetLine CollectionCase ResaleRequest
         DepositBatch DepositItem BankReconciliation ReconciledItem

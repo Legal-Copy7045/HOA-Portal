@@ -2705,3 +2705,17 @@ The approved wording (`{association}` is the association's legal name from the c
 - *Only the One-time payment cards*: the auto-pay set-up chooses bank or card with radio buttons, not these cards, and My account's short "pay options" summary has no Pay buttons, so neither shows costs or the badge. Summarized to the owner 2026-12-04, no objection.
 - *Not control thresholds* (0.76.0 integration, `core/rule_guard.py` `NOT_CONTROLS`): no approval limit or check depends on the nine cost rules, so one board member changes them at once at every security level, like the surcharge rule; the credit card ones can lower or remove the surcharge (a credit cost of 0) but never raise it above the resolved rate. Owner-approved 2026-12-04, verbatim: "Yes, one member is fine (Recommended)".
 - *The saved bank* (D-SAVED-BANK, 0.76.0 integration): when the payer may pay from a saved bank, its card shows its HOA cost as a bank payment and joins the Cheapest choice, winning a tie with a new bank payment; still exactly one badge. Owner-approved 2026-12-04, verbatim: "Saved bank (Recommended)".
+
+## D-PHISHING. The Inbox warns of possible phishing; the Public Suffix List for domains (owner, 2026-12-05)
+
+**Owner's decisions.** The phishing check on the Association inbox was proposed and the owner answered "Agreed" (Monday 2026-12-07 list, item 3); the optional `publicsuffixlist` dependency for the sender check, also used by the phishing check: "yes" (0.71.1 item 2, answered 2026-12-05); refuse saving an emailed address already known for the actor's own household onto another owner: "yes" (0.71.1 item 1).
+
+**What it does** (`comms/inbox_phishing.py`, docs/claude/inbox.md "0.77.0"). "Possible phishing" with plain reasons on the Inbox list and the email page: look-alike domains (against the association's own and known contacts' domains), a board member's or the association's name from an outside address, link words naming another site, payment and bank-change wording, urgent wording, a failed or missing sender check. A warning only: it never deletes, blocks, holds or files, and no rule or permission depends on it. The result is kept append-only, as it was when the email arrived; logs carry ids and reason codes only.
+
+**Choices made in building it (conservative where the owner's words left room).**
+- *Urgent wording counts only with another reason*, so a homeowner's "Urgent: water leak" is not called phishing; payment and bank-change wording counts on its own.
+- *A missing sender check is a reason*, as the owner listed "failed or missing authentication"; on a provider that stamps its verdict (Hostinger, confirmed 0.76.0) such mail is unusual.
+- *Emails read before 0.77.0* are checked the first time a page shows them, from the stored original while it is kept (else without their links).
+- *No HTMX library* is loaded by the project, so the File under type-ahead follows the existing home picker and vendor suggest: a small script asks the server for a piece of the page; the plain Find buttons work without it.
+
+**The dependency.** `publicsuffixlist` (pinned with hashes in `requirements/base.txt`) carries the Public Suffix List inside the package; nothing is fetched at run time. Its data is as fresh as the pinned release, refreshed by the monthly Dependabot update. The sender check now refuses any public suffix, private ones included (`github.io`), as a trusted base, and trusts a real short domain's own names (`abc.de`), replacing the 0.71.0 shape rule.

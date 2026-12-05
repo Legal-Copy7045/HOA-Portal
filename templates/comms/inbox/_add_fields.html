@@ -1,0 +1,4 @@
+{# The fields under an "Add to an item" picker on the email page (0.77.0: shared by the sender's items and the items found). Expects: email, people; optional suffix (keeps ids unique). #}
+{% if people|length > 1 %}<div class="field"><label for="add-person{{ suffix }}">Written by</label><select id="add-person{{ suffix }}" name="person">{% for p in people %}<option value="{{ p.pk }}">{{ p.display_name }}</option>{% endfor %}</select></div>{% endif %}
+{% if email.auth == "not_checked" %}<div class="field"><label><input type="checkbox" name="confirmed" value="1"> The mail server could not confirm the sender: add it anyway (shown as "Sender not confirmed by the mail server")</label></div>{% endif %}
+<div class="form-actions"><button type="submit">Add to the item</button></div>

@@ -1090,7 +1090,9 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
     an amount (owner, 2026-12-02: never "paid up"): "$0.00: nothing due.",
     "$40.00 credit" or "You owe $X. It was due <date>.", then "Your next
     payment is $185.00 on January 1.". Pay now only for someone who may pay
-    online (never a view-only contact) and only while online payments are on.
+    online (never a view-only contact) and only while online payments are on;
+    with nothing owed, Pay now only while the next payment is not covered by
+    the account's credit, else "My account" (owner, 2026-12-05).
     ``homes`` are ``your_homes`` (scoped)."""
     from core.money import format_cents
     from core.my_items import payer_lot_ids
@@ -1141,7 +1143,10 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
                 if balance < 0
                 else f"{format_cents(0)}: nothing due."
             )
-            tone, url = "success", h.get("pay_ahead")
+            # Owner, 2026-12-05: "Pay now" only when something is upcoming that
+            # the account's credit does not cover; otherwise "My account".
+            covered = nxt is None or getattr(nxt, "covered_by_credit", False)
+            tone, url = "success", "" if covered else h.get("pay_ahead")
             step = False
         if nxt is not None:
             line += (" " if line else "") + (
@@ -1169,7 +1174,7 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
                 "pay_label": "Pay now",
                 # No second route to My account beside the step's button.
                 "account_url": "" if step else reverse("my_account"),
-                "account_label": "See the account" if lot.pk in looks else "See my account",
+                "account_label": "See the account" if lot.pk in looks else "My account",
                 "requests": requests,
                 "requests_url": reverse("requests") + "?mine=1" if requests else "",
             }

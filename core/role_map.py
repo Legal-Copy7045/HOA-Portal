@@ -454,6 +454,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "community.manage_rules": "Change governing rules and community setup",
             "features.manage": "Switch optional features on and off",
             "branding.manage": "Change the sign-in page picture",
+            "clarity.manage": "Switch Microsoft Clarity on or off",
+            "analytics.view": "See Site use (page counts, never who)",
             "help.edit": "Add the board's own words to help pages",
             "demo.switch": "View the demo as a test persona (demo mode only)",
             "rolemap.view": "See the full role map",

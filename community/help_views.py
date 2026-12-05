@@ -12,7 +12,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 
-from community import checklist
+from community import checklist, clarity
 from community import help as helpdocs
 from community.terms import term_text
 from core import features, policy
@@ -50,6 +50,7 @@ def help_index(request):
             "topics": _topic_cards(request),
             "faq_on": features.enabled("faq", request),
             "checklist": checklist.for_user(request.user, request),
+            "clarity_on": bool(clarity.active_project_id()),
             **_ask_context(request),
         },
     )

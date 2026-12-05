@@ -5,8 +5,9 @@
     {% for b in mp.buttons %}<a class="btn{% if b.option != mp.option %} secondary{% endif %}" href="{{ b.url }}" data-testid="option-{{ b.option }}" aria-controls="{{ mp.anchor }}-open" aria-expanded="{% if b.option == mp.option %}true{% else %}false{% endif %}"{% if b.option == mp.option %} aria-current="true"{% endif %}>{% icon "wallet" %} {{ b.label }}</a>{% endfor %}
   </nav>
   {% with sb=mp.saved_bank %}{% if sb.saved %}
-  <div class="saved-bank" data-testid="saved-bank"><p>Saved bank: <strong>{{ sb.label }}</strong>{% if sb.mine %} (saved by you for one-time payments){% else %} (saved by another payer of this home; only they can pay from it){% endif %}.</p>
-    <form method="post" action="{% url 'saved_bank_remove' mp.lot.pk %}" data-confirm="Remove the saved bank account? Nothing more can be taken from it through the portal, and it is removed at Stripe.">{% csrf_token %}<button type="submit" class="secondary" data-testid="saved-bank-remove">Remove</button></form></div>
+  {# Remove (D-SAVED-BANK: any payer of the account). One form; its button sits in the saved-bank card, the One-time amount step or the line below (owner, 2026-12-05: "That box should have a link to remove the saved bank account"). #}
+  <form method="post" action="{% url 'saved_bank_remove' mp.lot.pk %}" id="{{ mp.anchor }}-remove-bank" class="inline" data-confirm="Remove the saved bank account? Nothing more can be taken from it through the portal, and it is removed at Stripe.">{% csrf_token %}</form>
+  {% if not sb.usable %}<div class="saved-bank" data-testid="saved-bank"><p>Saved bank: <strong>{{ sb.label }}</strong>{% if sb.mine %} (saved by you; it can't be used for this home now){% else %} (saved by another payer of this home; only they can pay from it){% endif %}. <button type="submit" form="{{ mp.anchor }}-remove-bank" class="link" data-testid="saved-bank-remove">Remove</button></p></div>{% endif %}
   {% elif sb.failed %}<p class="alert warning" role="note" data-testid="saved-bank-failed">{% icon "alert" %}<span>A payment from your saved bank ({{ sb.failed.label }}) didn't go through on {{ sb.failed.on|date:"M j" }}, so it can no longer be used. Pay another way; you can save a bank account again on your next bank payment.</span></p>{% endif %}{% endwith %}
   <div id="{{ mp.anchor }}-open" data-testid="make-payment-open">
   {% if mp.option == "pay" %}
@@ -15,6 +16,7 @@
     {% if mp.error %}<div class="alert danger" role="alert">{% icon "alert" %}<div>{{ mp.error }}</div></div>{% endif %}
     {% for b in mp.processing %}<p class="alert warning bank-processing-note" role="note" data-testid="pay-processing-note">{% icon "alert" %}<span>A bank payment of <strong>{{ b.amount_cents|cents }}</strong> for this home is already on its way (started {{ b.started|date:"M j" }}). The amount due does not include it yet, so check before paying again: you don't need to pay it twice.</span></p>{% endfor %}
     {% if mp.monthly_cents %}<p data-testid="dues-line">{% term "Terms" %} are {{ mp.monthly_cents|cents }} a month, or {{ mp.yearly_cents|cents }} a year.</p>{% endif %}
+    {% if not mp.quote and mp.saved_bank.usable %}<p class="small saved-bank" data-testid="saved-bank">Saved bank: <strong>{{ mp.saved_bank.label }}</strong>{% if mp.limit_cents > 0 %}, offered on the next step{% endif %}. <button type="submit" form="{{ mp.anchor }}-remove-bank" class="link" data-testid="saved-bank-remove">Remove saved bank</button></p>{% endif %}
     {% if not mp.quote and mp.limit_cents <= 0 %}<p data-testid="nothing-due">{% if mp.credit_cents > 0 %}{{ mp.full_credit_words }}{% elif mp.processing_cents > 0 %}{{ mp.on_its_way_words }}{% else %}Nothing is due on this account.{% endif %}</p>
     {% elif not mp.quote %}
     <form method="post" action="{% url 'pay_online' mp.lot.pk %}#{{ mp.anchor }}">{% csrf_token %}
@@ -38,33 +40,22 @@
     {% elif not mp.quote.charge_ids %}<p class="small">Any open charges are paid first, oldest first; the rest is a credit on your account for future {% term "terms" %}.</p>{% endif %}
     <p class="small" data-testid="surcharge-disclosure">{{ mp.disclosure }}</p>
     <div class="pay-methods" data-testid="pay-methods">{# One above another, the Cheapest at the top (owner, 2026-12-05). #}
-    {% for o in mp.pay_cards %}{% if o.method == "saved_bank" %}
+    {% if mp.saved_card %}{% with sb=mp.saved_card %}{# A saved bank this payer may use is shown alone; the other ways sit behind "Choose other payment methods" (owner, 2026-12-05), no scripts needed. #}
       <form method="post" action="{% url 'pay_saved_bank' mp.lot.pk %}" class="stat pay-method" data-testid="pay-saved-bank">{% csrf_token %}
         {% for cid in mp.quote.charge_ids %}<input type="hidden" name="charge" value="{{ cid }}">{% endfor %}
         {% if not mp.quote.charge_ids %}<input type="hidden" name="amount" value="{{ mp.amount }}">{% endif %}
-        {% with sb=o %}
         <div class="label">Saved bank{% if sb.cheapest %} <span class="status tone-success" data-testid="cheapest">Cheapest</span>{% endif %}</div>
         <div class="small">{{ mp.saved_bank.label }}, no fee</div>
         <div class="value">{{ sb.total_cents|cents }}</div>
         <button type="submit"{% if sb.cheapest %} aria-describedby="{{ mp.anchor }}-cheapest"{% endif %}>Pay {{ sb.total_cents|cents }} from {{ mp.saved_bank.label }}</button>
         {% if sb.cheapest %}<span class="sr-only" id="{{ mp.anchor }}-cheapest">Cheapest way to pay</span>{% endif %}
         {% if mp.show_costs %}<div class="small muted" data-testid="hoa-cost">HOA costs: {{ sb.hoa_cost_cents|cents }}</div>{% endif %}
-        {% endwith %}
-      </form>
-    {% else %}
-      <form method="post" action="{% url 'pay_checkout' mp.lot.pk %}" class="stat pay-method">{% csrf_token %}
-        {% for cid in mp.quote.charge_ids %}<input type="hidden" name="charge" value="{{ cid }}">{% endfor %}
-        {% if not mp.quote.charge_ids %}<input type="hidden" name="amount" value="{{ mp.amount }}">{% endif %}
-        <input type="hidden" name="method" value="{{ o.method }}">
-        <div class="label">{{ o.label }}{% if o.cheapest %} <span class="status tone-success" data-testid="cheapest">Cheapest</span>{% endif %}</div>
-        <div class="small">{{ mp.quote.base_cents|cents }}{% if o.fee_cents %} + {{ o.fee_cents|cents }} surcharge{% else %}, no fee{% endif %}</div>
-        <div class="value">{{ o.total_cents|cents }}</div>
-        {% if o.method == "bank" and mp.saved_bank.save_locked %}<div class="small muted" data-testid="save-bank-locked">Saving a bank: {{ mp.saved_bank.save_locked }}</div>{% endif %}{% if o.method == "bank" and mp.saved_bank.can_save %}<div class="small"><input type="checkbox" name="save_bank" value="1" id="{{ mp.anchor }}-save-bank" data-testid="save-bank" checked>{# Ticked by default (owner, 2026-12-05); the payer can untick it and still agrees on Stripe's page. #} <label for="{{ mp.anchor }}-save-bank">Save this bank for future payments</label><br><span class="muted">Stripe asks you to agree to a standing debit authorization. Later payments are then taken from this bank here, without Stripe's page; you can remove it any time.</span></div>{% endif %}
-        <button type="submit"{% if o.cheapest %} aria-describedby="{{ mp.anchor }}-cheapest"{% endif %}>Pay {{ o.total_cents|cents }}</button>
-        {% if o.cheapest %}<span class="sr-only" id="{{ mp.anchor }}-cheapest">Cheapest way to pay</span>{% endif %}
-        {% if mp.show_costs %}<div class="small muted" data-testid="hoa-cost">HOA costs: {{ o.hoa_cost_cents|cents }}</div>{% endif %}
-      </form>
-    {% endif %}{% endfor %}
+        <div class="small"><button type="submit" form="{{ mp.anchor }}-remove-bank" class="link" data-testid="saved-bank-remove">Remove saved bank</button></div>
+      </form>{% endwith %}
+      {% if mp.other_cards %}<details class="pay-other-methods" data-testid="pay-other-methods"><summary>Choose other payment methods</summary>
+      <div class="pay-methods">{% for o in mp.other_cards %}{% include "payments/_pay_card.html" %}{% endfor %}</div>
+      </details>{% endif %}
+    {% else %}{% for o in mp.pay_cards %}{% include "payments/_pay_card.html" %}{% endfor %}{% endif %}
     </div>
     <p class="small muted">You pay on Stripe's secure page; the portal never sees your card or bank details. Bank payments take a few business days to clear. If a debit card is charged a surcharge by mistake, the board refunds it.</p>
     {% if not mp.paying_all %}<p><a href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}#{{ mp.anchor }}" data-pay-swap>Change what to pay</a></p>{% endif %}
@@ -76,8 +67,8 @@
     <h4 id="{{ mp.anchor }}-auto">{% if mp.option == "annual" %}Annual auto-pay{% else %}Monthly auto-pay{% endif %}</h4>
     {% if mp.autopay_here %}
     <div data-testid="autopay-status">
-      {% if info.status == "on" %}<p><span class="status tone-success">On</span> Paying {{ info.schedule_text }} from your {{ info.label }}{% if info.since %}, since {{ info.since|date:"M j, Y" }}{% endif %}.</p>
-      {% else %}<p><span class="status tone-warning">Paused</span> A payment from your {{ info.label }} didn't go through, so nothing is charged automatically until you set up a payment method again below.</p>
+      {% if info.status == "on" %}<p><span class="status tone-success" data-testid="autopay-chip">{% if info.schedule == "annual" %}Autopay: Yearly{% else %}Autopay: Monthly{% endif %}</span> Paying {{ info.schedule_text }} from your {{ info.label }}{% if info.since %}, since {{ info.since|date:"M j, Y" }}{% endif %}.</p>
+      {% else %}<p><span class="status tone-warning" data-testid="autopay-chip">Autopay: Paused</span> A payment from your {{ info.label }} didn't go through, so nothing is charged automatically until you set up a payment method again below.</p>
       <p><a class="btn" href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}&amp;all=1#{{ mp.anchor }}" data-pay-swap>{% icon "wallet" %} Pay now</a></p>{% endif %}
       {% if info.review %}<p data-testid="autopay-review"><span class="status tone-warning">Waiting</span> {{ info.review_text }} Nothing is charged until a board member approves it; you are emailed if it is declined or not decided within 14 days.</p>
       {% elif info.description %}<p>{{ info.description }}</p>{% endif %}
@@ -98,7 +89,7 @@
     </details>
     <form method="post" action="{% url 'autopay_cancel' mp.lot.pk %}" data-confirm="Turn off automatic payments? Nothing more is charged automatically, and the saved payment method is removed at Stripe. You can pay by hand or set it up again any time.">{% csrf_token %}<div class="form-actions"><button type="submit" class="secondary">Turn off automatic payments</button></div></form>
     {% elif mp.autopay_other %}
-    <p data-testid="autopay-switch"><span class="status tone-success">On</span> Automatic payments are on, paying {{ info.schedule_text }} from your {{ info.label }}. Switch to {% if mp.option == "annual" %}once a year{% else %}monthly{% endif %} instead; it takes effect from the next charge, and a payment already made stands.</p>
+    <p data-testid="autopay-switch"><span class="status tone-success" data-testid="autopay-chip">{% if info.schedule == "annual" %}Autopay: Yearly{% else %}Autopay: Monthly{% endif %}</span> Automatic payments are on, paying {{ info.schedule_text }} from your {{ info.label }}. Switch to {% if mp.option == "annual" %}once a year{% else %}monthly{% endif %} instead; it takes effect from the next charge, and a payment already made stands.</p>
     <form method="post" action="{% url 'autopay_schedule' mp.lot.pk %}">{% csrf_token %}
       <input type="hidden" name="schedule" value="{{ mp.option }}">
       <p class="small">{{ mp.authorization }}</p>

@@ -17,6 +17,7 @@ from .base import *  # noqa: F403
 DEBUG = False
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]  # tests only
 EMAIL_TRANSPORT_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+SITE_USE_RECORDING = False  # analytics/tests switch it on
 PASSWORD_BREACH_CHECK = False  # tests that need it mock the HTTP call
 MFA_WEBAUTHN_ALLOW_INSECURE_ORIGIN = True
 EMAIL_REDIRECT_ALL_TO = ""

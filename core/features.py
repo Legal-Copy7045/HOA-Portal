@@ -539,6 +539,7 @@ FEATURES: list[Feature] = [
             "inbox_purge",
             "inbox_purge_decide",
             "inbox_bulk",
+            "inbox_find_items",
             "inbox_tag_create",
             "inbox_tag_toggle",
             "inbox_retag",

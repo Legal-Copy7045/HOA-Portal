@@ -436,6 +436,10 @@ NO_SPECIFIC_LAW: dict[str, str] = {
     "review": "Each step's law notes apply to the decisions listed here.",
     "anomalies": "No specific law sets how the board checks its own books; the Act requires "
     "records detailed enough for resale certificates (68 Pa.C.S. § 5316).",
+    "site_use": "No specific planned community law covers counting how the portal is used. "
+    "Microsoft Clarity sends page use to Microsoft under Microsoft's terms; general privacy "
+    "and consumer protection laws still apply, which is why the Help page says so while it "
+    "is on. Ask the association's counsel if in doubt.",
     "monitoring": "No specific law sets how early the server's disk warning comes; it is an "
     "operations choice.",
     "committees": "No specific law sets how a committee runs community events or names its "

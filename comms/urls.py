@@ -91,6 +91,8 @@ urlpatterns = [
     # ARC reviewers (the ARC tab). Feature "inbox".
     path("board/inbox/", inbox_views.inbox, name="inbox"),
     path("board/inbox/file-under/", inbox_views.inbox_bulk, name="inbox_bulk"),
+    # 0.77.0: the File under type-ahead (a piece of the page; the plain Find still works).
+    path("board/inbox/find-items/", inbox_views.inbox_find_items, name="inbox_find_items"),
     path("board/inbox/tags/", inbox_views.inbox_tag_create, name="inbox_tag_create"),
     path("board/inbox/tags/<int:pk>/", inbox_views.inbox_tag_toggle, name="inbox_tag_toggle"),
     path("board/inbox/<int:pk>/retag/", inbox_views.inbox_retag, name="inbox_retag"),
@@ -180,6 +182,12 @@ urlpatterns = [
         name="event_slot_action",
     ),
     path("calendar/<int:pk>/rsvps.csv", rsvp_views.event_rsvp_export, name="event_rsvp_export"),
+    path(
+        "calendar/<int:pk>/head-count.pdf",
+        rsvp_views.event_headcount_pdf,
+        name="event_headcount_pdf",
+    ),
+    path("calendar/<int:pk>/bring-list.pdf", bring_views.event_bring_pdf, name="event_bring_pdf"),
     # Bring lists on Social events (0.72.0)
     path("calendar/<int:pk>/bring/", bring_views.event_bring_add, name="event_bring_add"),
     path("calendar/<int:pk>/wants/", bring_views.event_want_add, name="event_want_add"),

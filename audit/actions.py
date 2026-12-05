@@ -1147,6 +1147,12 @@ _SPECS = [
         "has_raster",
     ),
     _spec("branding.logo_removed", "Logo removed (the default is used)"),
+    # Microsoft Clarity (owner 2026-12-05): the setting's name and, for the
+    # switch, its new state; never the project ID.
+    _spec("community.clarity_changed", "Microsoft Clarity setting changed", "setting", "enabled"),
+    # Site use (built-in analytics, owner 2026-12-05): counts only.
+    _spec("analytics.exported", "Site use counts exported as CSV", "days"),
+    _spec("analytics.pruned", "Old site use counts deleted", "rows", "keep_months"),
     _spec("preview.owner_stopped", "Preview as owner ended", "lot_id", "person_id"),
     _spec(
         "announcement.published",
@@ -1687,6 +1693,19 @@ _SPECS = [
     _spec("event.slot_removed", "Volunteer slot removed from a calendar event", "event_id"),
     _spec("event.reminders_sent", "Event reminder emails sent", "recipients"),
     _spec("event.rsvp_answered", "RSVP answered for a calendar event", "answer", "guests"),
+    _spec(
+        "event.rsvp_household_saved",
+        "Household RSVP saved for a calendar event",
+        "going",
+        "maybe",
+        "not_going",
+        "adults",
+        "kids",
+        "under5",
+        "for_others",
+    ),
+    _spec("event.headcount_printed", "Event head count printed (PDF)", "households"),
+    _spec("event.bring_printed", "Event bring list printed (PDF)", "items", "lines"),
     _spec("event.volunteer_signed_up", "Signed up for a volunteer slot", "event_id"),
     _spec("event.volunteer_left", "Left a volunteer slot", "event_id"),
     # --- Reserve plan (reserves) ---

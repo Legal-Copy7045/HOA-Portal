@@ -13,7 +13,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from comms import social
 from comms.models import Event
@@ -244,3 +244,27 @@ def event_want_signup(request, pk):
     else:
         messages.success(request, "You are on the bring list. Thank you!")
     return redirect(back)
+
+
+@login_required
+@require_GET
+def event_bring_pdf(request, pk):
+    """ "Who's bringing what", printed (owner 2026-12-05, 0.77.0): for the
+    committee running the event and the board. Out of scope is 404."""
+    from audit.services import record_event
+    from comms import event_pdf
+
+    event = _event(request, pk)
+    if event.hosted_by_id is None or not social.can_manage_event(request.user, event):
+        raise Http404
+    wants = social.wants_for(event, request.user)
+    others = [r for r in social.bring_list(event, request.user) if r.line.want_id is None]
+    data = event_pdf.bring_pdf(event, wants, others)
+    record_event(
+        "event.bring_printed",
+        actor=request.user,
+        request=request,
+        target=event,
+        metadata={"items": len(wants), "lines": sum(len(w.lines) for w in wants) + len(others)},
+    )
+    return event_pdf.response(data, f"event-{event.pk}-who-is-bringing-what.pdf")

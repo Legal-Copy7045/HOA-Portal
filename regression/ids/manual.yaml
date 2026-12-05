@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-531
+# highest issued: MAN-572
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -357,3 +357,19 @@ MAN-502: "saved bank failed debit in Stripe test mode"
 MAN-503: "saved bank remove and sale detach in the Stripe dashboard"
 MAN-504: "saved bank line and confirm step on desktop and phone"
 MAN-531: "HOA costs and Cheapest badge on the payment cards desktop and phone"
+MAN-532: "saved bank card alone with Choose other payment methods desktop and phone"
+MAN-533: "autopay chips Monthly Yearly Off on My account"
+MAN-534: "dashboard Pay now or My account by credit"
+MAN-540: "household rsvp form on desktop and phone"
+MAN-541: "household rsvp email to the other adult"
+MAN-542: "printed head count"
+MAN-543: "what to bring table on desktop and phone"
+MAN-544: "printed who is bringing what"
+MAN-545: "committee settings side card on desktop and phone"
+MAN-560: "inbox file under type-ahead desktop and phone"
+MAN-561: "inbox possible phishing on a real look-alike email"
+MAN-562: "inbox sender check still passes after the public suffix list"
+MAN-563: "inbox own household address refused onto another owner"
+MAN-570: "clarity switched on records in the Clarity dashboard"
+MAN-571: "clarity masking and excluded pages in the Clarity dashboard"
+MAN-572: "site use page on desktop and phone"

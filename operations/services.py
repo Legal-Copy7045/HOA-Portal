@@ -1798,6 +1798,18 @@ def add_starter_items(*, actor) -> int:
     return added
 
 
+def vendor_email_addresses(limit: int = 2000) -> list[str]:
+    """Vendors' email addresses, lower case (read only; the inbox's phishing
+    check compares a sender's domain with known contacts' domains, 0.77.0)."""
+    from operations.models import Vendor
+
+    return [
+        v.strip().lower()
+        for v in Vendor.objects.exclude(email="").values_list("email", flat=True)[:limit]
+        if v
+    ]
+
+
 def vendor_uses_email(value: str, *, domain: bool = False) -> bool:
     """Whether a vendor's email is ``value`` (or, with ``domain``, ends with
     ``value``, e.g. "@example.org"). The association inbox never blocks a

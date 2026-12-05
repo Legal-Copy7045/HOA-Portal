@@ -403,8 +403,22 @@ class EventRsvp(ScopedModel):
     event = models.ForeignKey(Event, on_delete=models.PROTECT, related_name="+")
     person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
     answer = models.CharField(max_length=10, choices=RsvpAnswer.choices)
+    # Guests (before 0.77.0); the household's counts replace them: the first
+    # save of the household's RSVP moves them into "Adults and teens".
     guests = models.PositiveSmallIntegerField(default=0)
     updated_at = models.DateTimeField(default=timezone.now)
+    # The household this answer was given with (0.77.0, owner 2026-12-05): the
+    # home, and whether it is the tenants' household of that home. Empty for
+    # answers given before 0.77.0 (each the person's own row).
+    household_lot = models.ForeignKey(
+        "community.Lot", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    household_tenant = models.BooleanField(default=False)
+    # Who last changed this answer: the person, or another adult of the
+    # household with a login ("Last changed by").
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     history = HistoricalRecords()
 
     objects = ScopedQuerySet.as_manager()
@@ -422,6 +436,64 @@ class EventRsvp(ScopedModel):
 
     def __str__(self) -> str:
         return f"rsvp #{self.pk}"
+
+
+RSVP_EXTRA_MAX = 20
+
+
+class EventRsvpHousehold(ScopedModel):
+    """The people coming with a household who are not in the portal (owner
+    2026-12-05, 0.77.0): numbers only, never names or ages. One row per
+    event and household (the home, owners' or tenants' side). Counted with
+    the household's answer. Changed only through comms.rsvp."""
+
+    event = models.ForeignKey(Event, on_delete=models.PROTECT, related_name="+")
+    lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")
+    tenant = models.BooleanField(default=False)
+    adults = models.PositiveSmallIntegerField(default=0)  # adults and teens
+    kids = models.PositiveSmallIntegerField(default=0)  # 5 to 12
+    under5 = models.PositiveSmallIntegerField(default=0)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(default=timezone.now)
+    history = HistoricalRecords()
+
+    objects = ScopedQuerySet.as_manager()
+    scope_lot_path = "lot"
+
+    class Meta:
+        ordering = ["event", "lot", "tenant"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["event", "lot", "tenant"], name="event_rsvp_household_once"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(adults__lte=RSVP_EXTRA_MAX)
+                & models.Q(kids__lte=RSVP_EXTRA_MAX)
+                & models.Q(under5__lte=RSVP_EXTRA_MAX),
+                name="event_rsvp_household_counts_limited",
+            ),
+        ]
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        """The owners' side of a home its account's people see (from when
+        their time on it began); the tenants' side only that home's tenants."""
+        condition = models.Q(pk__in=[])
+        for lot_id, since in roles.lot_since.items():
+            condition |= models.Q(lot_id=lot_id, tenant=False, created_at__date__gte=since)
+        if roles.tenant_lot_ids:
+            condition |= models.Q(lot_id__in=roles.tenant_lot_ids, tenant=True)
+        return queryset.filter(condition)
+
+    def __str__(self) -> str:
+        return f"rsvp household #{self.pk}"
+
+    @property
+    def people(self) -> int:
+        return self.adults + self.kids + self.under5
 
 
 class VolunteerSlot(models.Model):
@@ -1759,6 +1831,36 @@ class InboundAttachmentScan(ScopedAppendOnlyModel):
     @classmethod
     def scope_for_owner(cls, queryset, roles):
         return _inbox_scope(queryset, roles, "attachment__email__")
+
+
+class InboxPhishingCheck(ScopedAppendOnlyModel):
+    """The phishing check of one inbound email (0.77.0, comms.inbox_phishing):
+    a warning only, kept as it was when the email arrived. ``codes``: the
+    reason codes (comma-separated); ``reasons``: the plain words shown, one a
+    line; ``links_read``: whether the email's HTML links were checked (false
+    for an email read before 0.77.0 whose original was no longer kept)."""
+
+    email = models.OneToOneField(
+        InboundEmail, on_delete=models.PROTECT, related_name="phishing_check"
+    )
+    codes = models.CharField(max_length=200, blank=True)
+    reasons = models.TextField(blank=True)
+    links_read = models.BooleanField(default=True)
+    checked_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-checked_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"inbox phishing check #{self.pk}"
+
+    @property
+    def reason_list(self) -> list[str]:
+        return [line for line in (self.reasons or "").split("\n") if line.strip()]
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return _inbox_scope(queryset, roles, "email__")
 
 
 class InboxActionKind(models.TextChoices):
