@@ -188,7 +188,7 @@ def test_registrable_domains_come_from_the_public_suffix_list():
     assert domains.label("mail.oakcreekfarms.org") == "oakcreekfarms"
     assert domains.is_public_suffix("com") and not domains.is_public_suffix("example.com")
     # Hostile input is "no domain", never an error.
-    for bad in ("", "a" * 300, "x..y", "-bad-.com", "sp ace.com", "‮.com"):
+    for bad in ("", "a" * 300, "x..y", "-bad-.com", "sp ace.com", "\u202e.com"):
         assert domains.registrable(bad) == ""
 
 
