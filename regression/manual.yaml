@@ -1462,3 +1462,27 @@
   check: "Site use reads clearly at 390 px and on a desktop, tables scroll inside their card, the filters and the Where people go next choice work, small numbers read 'fewer than 3', and the CSV opens in a spreadsheet with the same masking (MAN-572)."
   steps: "Demo site after a few people have clicked around; board login; Settings, Site use; change dates, role and device; choose a page under Where people go next; download the CSV."
   last: "not done yet"
+- key: admin menu board and sysadmin on a real phone
+  check: "On a real phone (about 390 px), the board's drawer shows Association (with Committees), Publish and decide (Manage … names), Property and vendors, Finance and SETTINGS as one link with no chevron; the sysadmin's shows SERVER with System status, Server tasks, Keys and connections, Incidents and Site settings; nothing reads Admin (MAN-580)."
+  steps: "Sign in as a board member, open Menu, scroll to the end; tap Settings. Sign in as the sysadmin, open Menu."
+  last: "not done yet"
+- key: admin menu a sysadmin on the board
+  check: "A sysadmin who is also on the board sees Server (with Server tasks and Incidents as entries) and Settings, and Association > Sysadmin activity log on the Association overview (MAN-581)."
+  steps: "First officer login; Board Mode; open Server tasks from the menu, then the Association overview."
+  last: "not done yet"
+- key: board settings page grouped under headings
+  check: "The board's Settings page reads Setup (Setup guide card, Community settings), Home requests (ARC), Letters and mail, Places and bookings, Records and privacy, Look and features, Board rules and backup, on desktop and phone (MAN-582)."
+  steps: "Board login; Settings; check each heading's tiles open their pages."
+  last: "not done yet"
+- key: committee setup moved to the board side
+  check: "Association > Committees creates a committee, changes its type and sender name, decides a proposed sender name, appoints and ends members and retires it; the committee's workspace shows none of these to a member who is not on the board (MAN-583)."
+  steps: "Board login: Association > Committees > New committee; Settings and members. Then a committee member's login: My committees > the committee."
+  last: "not done yet"
+- key: my committees for a committee member
+  check: "A homeowner on one committee sees My committees in the Community menu listing only that committee; after the board ends the membership the entry is gone (MAN-584)."
+  steps: "Member login; Menu > Community > My committees; board ends the membership; reload."
+  last: "not done yet"
+- key: search insight on site use
+  check: "On a test box with fictional data, run several searches as an owner (phone) and a board member (desktop), some finding nothing, open a few results; next day Site use shows the Search section with searches per day by role and device, the no-results and opened shares, results opened by type, and only words used in 3 or more searches on 2 or more days; a search with an email address, phone number or house number shows none of those in the word lists; it reads clearly at 390 px (MAN-590)."
+  steps: "Test box; owner and board logins; search e.g. 'pool' and 'zzqx' three times each over two days, 'pat@example.com 610-555-0142 12 Maple'; open a result; board, Settings, Site use, Search section on desktop and at 390 px."
+  last: "not done yet"

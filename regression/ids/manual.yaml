@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-572
+# highest issued: MAN-590
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -373,3 +373,9 @@ MAN-563: "inbox own household address refused onto another owner"
 MAN-570: "clarity switched on records in the Clarity dashboard"
 MAN-571: "clarity masking and excluded pages in the Clarity dashboard"
 MAN-572: "site use page on desktop and phone"
+MAN-580: "admin menu board and sysadmin on a real phone"
+MAN-581: "admin menu a sysadmin on the board"
+MAN-582: "board settings page grouped under headings"
+MAN-583: "committee setup moved to the board side"
+MAN-584: "my committees for a committee member"
+MAN-590: "search insight on site use"
