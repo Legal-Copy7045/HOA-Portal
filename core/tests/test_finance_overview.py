@@ -327,7 +327,8 @@ def test_hub_tiles_show_their_own_counts_and_sum_to_the_bubble(client, board, mo
     features.set_feature("records_retention", True, actor=board)
     client.force_login(board)
     response = client.get(reverse("settings_hub"))
-    tiles = {link["name"]: link["count"] for link in response.context["links"]}
+    # 0.78.0: the board's Settings groups its tiles under headings.
+    tiles = {link["name"]: link["count"] for g in response.context["groups"] for link in g["links"]}
     assert tiles.get("records_retention") == 2
     entry = _entries(response)["settings_hub"]
     assert entry["count"] == sum(tiles.values()) + response.context["setup_count"]
