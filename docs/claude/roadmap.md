@@ -38,6 +38,10 @@ Start here when picking up the project in a new conversation: what is queued, th
 | next | Owner 2026-12-04: Admin section review and possible overhaul ("I keep clicking on the wrong section"): walkthrough of the Admin menu on desktop and phone, propose a clearer grouping and names to the owner before changing anything (merging or removing pages needs the owner). Also owner 2026-12-04: setting up a committee (New committee, Change settings, Appoint a member) belongs on the Board side; but running a committee (its workspace: events, discussions, tasks, surveys, documents, proposing a sender name) stays on the homeowner side, because a committee may have no board member on it | |
 | later | Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe | |
 
+## 0.77.0 in progress (owner 2026-12-05: "Start now")
+
+Builders started 2026-12-05 15:25 UTC, one per part: pay panel and dashboard (items 7, 8; `claude/b077-pay-panel`, session_017GZi7uBiMnbpEnixGrv7ky, MAN-532..539); events (items 9-14; `claude/b077-events`, session_017GZi7r7wKwvpDW1xyRwE3g, MAN-540..559); inbox (items 2, 3, 5a, 5b; `claude/b077-inbox`, session_017GZi7sZZhjiiDzcK7GNtuy, MAN-560..569); analytics and Clarity (items 15, 16; `claude/b077-analytics`, session_017GZi7rAvAFdhubbMarxyHj, MAN-570..579); Admin menu proposal (item 4, no product change; `claude/b077-admin-review`, session_017GZi7sxJS5BSdKD8XNrhXR). Then integration, one security review, 0.77.0. Next release: item 17 (kind -> type) and item 1 (documentation and manuals), which touch every area, after 0.77.0 merges.
+
 ## Monday 2026-12-07 list (owner 2026-12-05: "add all those to a list ... we'll tackle them after a credit refresh on Monday, after 10am EST")
 
 Start no work on these before Monday 10:00 ET (owner is preserving credits).
