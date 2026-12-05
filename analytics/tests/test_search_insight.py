@@ -278,14 +278,16 @@ def test_a_word_is_shown_only_when_3_or_more_searches_used_it(client, board):
     _word("pool", 2)
     _word("pool", 1, day=yesterday)  # 3 over the dates shown
     _word("fence", 2)
-    _word("gazebo", 4, found=False)
+    _word("gazebo", 3, found=False)
+    _word("gazebo", 1, found=False, day=yesterday)
+    _word("hedge", 5)  # 5 searches, all on one day: not listed (R-2)
     _word("quilt", 2, found=False)
     client.force_login(board)
     section = _section(client.get(reverse("site_use")).content.decode())
     words = section.split('data-testid="site-use-search-words"', 1)[1].split("</ul>", 1)[0]
     empty = section.split('data-testid="site-use-search-empty-words"', 1)[1].split("</ul>", 1)[0]
     assert "pool" in words and "gazebo" in words
-    assert "fence" not in section and "quilt" not in section
+    assert "fence" not in section and "quilt" not in section and "hedge" not in section
     assert "gazebo" in empty and "pool" not in empty
 
 
@@ -325,7 +327,8 @@ def test_no_results_and_opened_shares(board):
 def test_the_page_shows_the_search_section(client, board):
     _seed(count=6)
     _seed(kind="search_empty", count=3)
-    _word("pool", 5)
+    _word("pool", 4)
+    _word("pool", 1, day=timezone.localdate() - datetime.timedelta(days=1))
     client.force_login(board)
     section = _section(client.get(reverse("site_use")).content.decode())
     assert "Searches per day" in section
@@ -411,3 +414,18 @@ def test_clarity_never_loads_on_the_search_page_with_a_query(client, owner):
     request = response.wsgi_request
     assert request.META["QUERY_STRING"]
     assert clarity.page_excluded(request) is True
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "\u4e94\u4e94\u4e94\u4e00\u4e8c\u4e00\u4e8c",  # a phone number in Chinese numerals
+        "\u3007\u3007\u3007",
+        "\u216b\u2163",  # Roman-numeral characters
+        "half\u00bd",
+        "pat\uff20example",  # full-width at sign
+    ],
+    ids=["chinese-numerals", "ideographic-zero", "roman-numerals", "fraction", "full-width-at"],
+)
+def test_numerals_that_are_not_decimal_digits_are_dropped_too(query):
+    assert services.search_words(query) == []

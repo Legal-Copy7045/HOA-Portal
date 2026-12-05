@@ -14,7 +14,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from dateutil.relativedelta import relativedelta
-from django.db.models import Sum
+from django.db.models import Count, Sum
 from django.utils import timezone
 
 from analytics.models import DailyCount, SearchWord
@@ -223,6 +223,7 @@ WORD_MIN = 2
 WORD_MAX = 30
 WORDS_PER_SEARCH = 8
 TOP_WORDS = 50
+WORD_MIN_DAYS = 2
 MAX_PATHS = 200
 _EDGE = "\"'`.,;:!?()[]{}<>/\\|*+=~^%$#&_\u2018\u2019\u201c\u201d"
 _WORD = re.compile(r"[^\W\d_]+(?:['\-][^\W\d_]+)*")
@@ -235,7 +236,9 @@ def search_words(query: str) -> list[str]:
     plainly a word (web addresses, codes) is dropped. Each word once."""
     out: list[str] = []
     for token in (query or "").casefold().split():
-        if "@" in token or any(ch.isdigit() for ch in token):
+        # isnumeric, not isdigit: also numerals that are not decimal digits
+        # (Chinese numerals, Roman-numeral characters, fractions) (0.78.0 R-1).
+        if "@" in token or "\uff20" in token or any(ch.isnumeric() for ch in token):
             continue
         word = token.strip(_EDGE)
         if not (WORD_MIN <= len(word) <= WORD_MAX) or not _WORD.fullmatch(word):
@@ -320,7 +323,13 @@ def search_report(f: Filters) -> dict:
     words_qs = SearchWord.objects.filter(day__gte=max(f.start, oldest), day__lte=f.end)
 
     def listed(qs):
-        rows = qs.values("word").annotate(n=Sum("count")).filter(n__gte=SMALL)
+        # 3 or more searches on at least 2 different days, so one person
+        # repeating a search on one day never lists it (0.78.0 R-2).
+        rows = (
+            qs.values("word")
+            .annotate(n=Sum("count"), on_days=Count("day", distinct=True))
+            .filter(n__gte=SMALL, on_days__gte=WORD_MIN_DAYS)
+        )
         return [
             {"word": r["word"], "n": str(r["n"])} for r in rows.order_by("-n", "word")[:TOP_WORDS]
         ]

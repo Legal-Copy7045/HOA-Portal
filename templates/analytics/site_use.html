@@ -49,7 +49,7 @@
   </section>
 
   <section class="card" id="search" data-testid="site-use-search"><h2>{% icon "search" %} Search</h2>
-    <p class="small muted">How the search box is used: searches {{ search.total }}. Never who searched. Words are kept lower-cased, with numbers, email addresses and phone numbers dropped before they are kept, and a word is listed only when 3 or more searches used it.</p>
+    <p class="small muted">How the search box is used: searches {{ search.total }}. Never who searched. Words are kept lower-cased, with numbers, email addresses and phone numbers dropped before they are kept, and a word is listed only when 3 or more searches on at least 2 different days used it.</p>
     {% if search.any %}
       <ul class="list" data-testid="site-use-search-shares">
         <li><div class="grow">Searches that found nothing</div><strong>{{ search.empty }}</strong> <span class="muted">{{ search.empty_share }}</span></li>
@@ -62,9 +62,9 @@
       {% if search.types %}<ul class="list" data-testid="site-use-search-types">{% for t in search.types %}<li><div class="grow">{{ t.label }}</div><strong>{{ t.n }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">No results opened in these dates.</p>{% endif %}
       <div class="grid grid-2">
         <div data-testid="site-use-search-words"><h3>Words searched</h3>
-          {% if search.words %}<ul class="list">{% for w in search.words %}<li><div class="grow">{{ w.word }}</div><strong>{{ w.n }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">No word was used in 3 or more searches.</p>{% endif %}</div>
+          {% if search.words %}<ul class="list">{% for w in search.words %}<li><div class="grow">{{ w.word }}</div><strong>{{ w.n }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">No word was used in 3 or more searches on 2 or more days.</p>{% endif %}</div>
         <div data-testid="site-use-search-empty-words"><h3>Words in searches that found nothing</h3>
-          {% if search.empty_words %}<ul class="list">{% for w in search.empty_words %}<li><div class="grow">{{ w.word }}</div><strong>{{ w.n }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">No word was used in 3 or more searches.</p>{% endif %}</div>
+          {% if search.empty_words %}<ul class="list">{% for w in search.empty_words %}<li><div class="grow">{{ w.word }}</div><strong>{{ w.n }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">No word was used in 3 or more searches on 2 or more days.</p>{% endif %}</div>
       </div>
       <p class="small muted">Words are not kept by role or device, so the Role and Device choices above do not narrow them{% if search.words_cut %}, and only the last {{ search.word_keep_days }} days of these dates still have words{% endif %}.</p>
     {% else %}<p class="muted">No searches counted in these dates.</p>{% endif %}
