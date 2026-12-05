@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: household RSVP (fictional data)</title>
+<style>
+  :root { --green:#1f5c45; --green-soft:#e8f2ec; --ink:#1d2520; --muted:#66706a; --line:#e3e6e2; --bg:#f5f4f0; --amber:#a15c00; --amber-soft:#fff4e0; --red:#a12a2a; --red-soft:#fbeaea; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  .wrap { max-width:1180px; margin:0 auto; padding:28px 20px 60px; }
+  .note { background:#fff8d6; border:1px solid #eadb8a; border-radius:10px; padding:10px 14px; font-size:14px; margin-bottom:22px; }
+  h2.section { font-size:13px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:34px 0 10px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:22px 26px; }
+  .head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .head h3 { margin:0; font-size:22px; }
+  .muted { color:var(--muted); font-size:14px; }
+  .totals { margin:10px 0 18px; font-size:17px; }
+  .totals b { color:var(--green); }
+  .seg { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .seg label { display:flex; align-items:center; justify-content:center; gap:8px; border:1px solid var(--line); border-radius:10px; padding:11px; font-weight:600; cursor:pointer; }
+  .seg label.on-go { border-color:var(--green); background:var(--green-soft); color:var(--green); }
+  .seg label.on-maybe { border-color:var(--amber); background:var(--amber-soft); color:var(--amber); }
+  .seg label.on-no { border-color:var(--red); background:var(--red-soft); color:var(--red); }
+  .seg.small label { padding:7px 6px; font-size:14px; }
+  h4 { margin:22px 0 8px; font-size:15px; }
+  .person { display:grid; grid-template-columns: 1fr 360px; align-items:center; gap:14px; padding:10px 0; border-top:1px solid var(--line); }
+  .person:first-of-type { border-top:0; }
+  .person .who { font-weight:600; }
+  .person .who small { display:block; font-weight:400; color:var(--muted); font-size:13px; }
+  .counts { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  .count { border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .count .lbl { font-weight:600; }
+  .count .hint { color:var(--muted); font-size:13px; }
+  .stepper { display:flex; align-items:center; gap:8px; margin-top:8px; }
+  .stepper button { width:36px; height:36px; border-radius:8px; border:1px solid #cfd5d0; background:#fff; font-size:20px; line-height:1; color:var(--green); }
+  .stepper input { width:56px; height:36px; text-align:center; font:600 17px system-ui; border:1px solid #cfd5d0; border-radius:8px; }
+  .actions { display:flex; gap:12px; align-items:center; margin-top:22px; flex-wrap:wrap; }
+  .btn { border:1px solid var(--green); background:var(--green); color:#fff; border-radius:8px; padding:10px 18px; font:600 15px system-ui; }
+  .btn.secondary { background:#fff; color:var(--green); }
+  .btn.small { padding:6px 12px; font-size:13px; }
+  .chip { display:inline-block; border-radius:999px; padding:2px 10px; font-size:12px; font-weight:600; }
+  .chip.go { background:var(--green-soft); color:var(--green); }
+  .chip.maybe { background:var(--amber-soft); color:var(--amber); }
+  .chip.no { background:var(--red-soft); color:var(--red); }
+  .flash { background:var(--green-soft); border:1px solid #bfdccb; border-radius:10px; padding:10px 14px; margin-bottom:16px; font-size:15px; }
+  .grid2 { display:grid; grid-template-columns: 390px 1fr; gap:28px; align-items:start; }
+  .phone { width:390px; border:10px solid #1f2522; border-radius:38px; background:var(--bg); padding:18px 12px; }
+  .phone .card { padding:16px; border-radius:12px; }
+  .phone .person { grid-template-columns:1fr; gap:6px; }
+  .phone .counts { grid-template-columns:1fr; gap:8px; }
+  .phone .count { display:flex; justify-content:space-between; align-items:center; padding:10px 12px; }
+  .phone .count .stepper { margin-top:0; }
+  table.sum { width:100%; border-collapse:collapse; margin-top:10px; font-size:15px; }
+  table.sum th { text-align:left; color:var(--muted); font-size:13px; padding:8px; border-bottom:2px solid var(--line); }
+  table.sum td { padding:9px 8px; border-bottom:1px solid var(--line); }
+  table.sum td.n, table.sum th.n { text-align:right; font-variant-numeric:tabular-nums; }
+  table.sum tfoot td { font-weight:700; border-bottom:0; border-top:2px solid var(--line); }
+  @media (max-width: 900px) { .grid2 { grid-template-columns:1fr; } .phone { margin:0 auto; } .person { grid-template-columns:1fr; } .counts { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="note"><b>Mockup only</b>, fictional household: Test User and Jamie User have portal logins; their two children don't. Either adult can change both answers. Tenants work the same way.</div>
+
+  <h2 class="section">Desktop: event page, RSVP</h2>
+  <div class="card">
+    <div class="head"><h3>RSVP</h3><span class="muted">Answers close Fri Dec 18, 7:00 PM</span></div>
+    <div class="totals"><b>Going: 23 people</b> <span class="muted">(14 adults and teens, 6 kids 5–12, 3 under 5)</span> · Maybe 4 · Not going 6</div>
+
+    <div class="flash">✓ Your household is going: 4 people (2 adults, 1 teen, 1 kid 5–12). <a href="#" style="color:var(--green)">Cancel our RSVP</a></div>
+
+    <h4>Your household</h4>
+    <div class="person">
+      <div class="who">Test User <small>you</small></div>
+      <div class="seg small"><label class="on-go">● Going</label><label>○ Maybe</label><label>○ Not going</label></div>
+    </div>
+    <div class="person">
+      <div class="who">Jamie User <small>has a portal login · can change this too</small></div>
+      <div class="seg small"><label class="on-go">● Going</label><label>○ Maybe</label><label>○ Not going</label></div>
+    </div>
+
+    <h4>Also coming with your household <span class="muted" style="font-weight:400">(not in the portal; numbers only, no names)</span></h4>
+    <div class="counts">
+      <div class="count"><div class="lbl">Adults and teens</div><div class="hint">13 and up, eats like an adult</div>
+        <div class="stepper"><button>−</button><input value="1"><button>+</button></div></div>
+      <div class="count"><div class="lbl">Kids 5–12</div><div class="hint">kid-size portions</div>
+        <div class="stepper"><button>−</button><input value="1"><button>+</button></div></div>
+      <div class="count"><div class="lbl">Under 5</div><div class="hint">little ones</div>
+        <div class="stepper"><button>−</button><input value="0"><button>+</button></div></div>
+    </div>
+
+    <div class="actions">
+      <button class="btn">Save our RSVP</button>
+      <span class="muted">Last changed by Jamie User, Dec 5, 9:14 PM. We email the other adult when one of you changes their answer.</span>
+    </div>
+  </div>
+
+  <h2 class="section">Phone (390 px) and the committee's head count</h2>
+  <div class="grid2">
+    <div class="phone">
+      <div class="card">
+        <div class="head"><h3 style="font-size:19px">RSVP</h3></div>
+        <div class="muted">Answers close Fri Dec 18, 7:00 PM</div>
+        <div class="totals" style="font-size:15px"><b>Going: 23 people</b> · Maybe 4 · Not going 6</div>
+
+        <h4 style="margin-top:10px">Your household</h4>
+        <div class="person"><div class="who">Test User <small>you</small></div>
+          <div class="seg small"><label class="on-go">Going</label><label>Maybe</label><label>Not going</label></div></div>
+        <div class="person"><div class="who">Jamie User</div>
+          <div class="seg small"><label class="on-go">Going</label><label>Maybe</label><label>Not going</label></div></div>
+
+        <h4>Also coming</h4>
+        <div class="counts">
+          <div class="count"><div><div class="lbl">Adults and teens</div><div class="hint">13 and up</div></div><div class="stepper"><button>−</button><input value="1"><button>+</button></div></div>
+          <div class="count"><div><div class="lbl">Kids 5–12</div></div><div class="stepper"><button>−</button><input value="1"><button>+</button></div></div>
+          <div class="count"><div><div class="lbl">Under 5</div></div><div class="stepper"><button>−</button><input value="0"><button>+</button></div></div>
+        </div>
+        <div class="actions" style="margin-top:16px"><button class="btn" style="width:100%">Save our RSVP</button></div>
+        <div style="text-align:center;margin-top:10px"><a href="#" style="color:var(--green);font-size:14px">Cancel our RSVP</a></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="head"><h3 style="font-size:19px">Head count <span class="chip" style="background:#5b3fa6;color:#fff">COMMITTEE</span></h3><button class="btn secondary small">🖨 Print</button></div>
+      <div class="muted">For food and seating. Homeowners see only the totals line above.</div>
+      <table class="sum">
+        <thead><tr><th>Household</th><th>Answer</th><th class="n">Adults &amp; teens</th><th class="n">Kids 5–12</th><th class="n">Under 5</th><th class="n">People</th></tr></thead>
+        <tbody>
+          <tr><td>1 Alpha Way</td><td><span class="chip go">Going</span></td><td class="n">3</td><td class="n">1</td><td class="n">0</td><td class="n">4</td></tr>
+          <tr><td>4 Birch Lane</td><td><span class="chip go">Going</span></td><td class="n">2</td><td class="n">2</td><td class="n">1</td><td class="n">5</td></tr>
+          <tr><td>9 Cedar Court</td><td><span class="chip maybe">Maybe</span></td><td class="n">2</td><td class="n">0</td><td class="n">0</td><td class="n">2</td></tr>
+          <tr><td>12 Dogwood Drive <span class="muted">(1 of 2 going)</span></td><td><span class="chip go">Going</span></td><td class="n">1</td><td class="n">0</td><td class="n">0</td><td class="n">1</td></tr>
+          <tr><td>15 Elm Street</td><td><span class="chip no">Not going</span></td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td></tr>
+          <tr><td colspan="6" class="muted">… 9 more households</td></tr>
+        </tbody>
+        <tfoot><tr><td>Going</td><td></td><td class="n">14</td><td class="n">6</td><td class="n">3</td><td class="n">23</td></tr></tfoot>
+      </table>
+    </div>
+  </div>
+</div>
+</body>
+</html>
