@@ -1,0 +1,19 @@
+# Association inbox (0.77.0, owner 2026-12-05, Monday list items 2, 3 and 5(a)(b); docs/claude/inbox.md "0.77.0").
+- feature: "File under type-ahead: the Inbox list's File the selected… and the email page's Add to an item show matching items (home, person, title or number) as one types, after a short pause, with the same scoped lookup as the Find button; the Find button still works without a script; the list keeps the Inbox address (0.74.0 fix)"
+  since: "0.77.0"
+  match: ["^unit:comms/tests/test_inbox_077.py::test_(bulk_type_ahead_shows|bulk_type_ahead_by_person|bulk_type_ahead_limits|email_type_ahead_finds|email_type_ahead_none|pages_carry_the_type_ahead|the_file_under_address_still|the_script_runs_no_markup)"]
+- feature: "File under type-ahead access: board and manager on the list (inbox.file_many), inbox.act on the email page with the email through scoping (out of scope 404); owners, the auditor and ARC reviewers refused where they may not act; 404 with the inbox feature off"
+  since: "0.77.0"
+  match: ["^unit:comms/tests/test_inbox_077.py::test_(bulk_type_ahead_is_refused|email_type_ahead_is_refused|email_type_ahead_auditor|email_type_ahead_out_of_scope|type_ahead_is_404)", "^unit:core/tests/test_url_matrix.py::"]
+- feature: "Phishing check (a warning only, never deletes, blocks or files): Possible phishing with plain reasons on the Inbox list and the email page for look-alike domains (the association's own and known contacts' domains), a board member's or the association's name from an outside address, the association's own domain not confirmed, link words naming another site or a bare internet address, payment or bank-change wording, urgent wording with another reason, and a failed or missing sender check"
+  since: "0.77.0"
+  match: ["^unit:comms/tests/test_inbox_077.py::test_(look_alike|the_real_domain|an_ordinary_checked|look_alike_sender|a_board_members_name|the_associations_name|the_associations_own_domain|links_whose_words|payment_and_bank|urgent_wording|failed_or_missing|hostile_input|board_names_from)"]
+- feature: "Phishing check kept when the email is read (append-only, scoped like the inbox; emails read before 0.77.0 checked the first time a page shows them); one failing check never stops the read; logs carry ids and reason codes only; owners never see it, the auditor reads it"
+  since: "0.77.0"
+  match: ["^unit:comms/tests/test_inbox_077.py::test_(the_reader_keeps_the_check|one_failing_check|parse_reads_links|list_and_email_page_show|an_ordinary_email_shows|owners_never_see|auditor_reads_the_warning|not_checked_email_reason)"]
+- feature: "Registrable domains and public suffixes from the Public Suffix List (publicsuffixlist, shipped in the package): the sender check never trusts a public suffix (co.uk, github.io, *.kawasaki.jp) as a base and trusts a real short domain's own names; hostile names are no domain"
+  since: "0.77.0"
+  match: ["^unit:comms/tests/test_inbox_077.py::test_registrable_domains", "^unit:comms/tests/test_inbox_auth.py::test_(public_suffixes_come_from|a_host_under_a_multi_label|a_registrable_domain_under)"]
+- feature: "Saving an emailed address: refused when the address is already known for the actor's own household (the actor or anyone sharing their home), onto any other owner, with a plain message and an audited refusal; the earlier proposal path the same; another board member or the manager may save it"
+  since: "0.77.0"
+  match: ["^unit:comms/tests/test_inbox_save_address.py::test_(the_actors_own_address|a_household_members_address|an_address_of_another_household)"]

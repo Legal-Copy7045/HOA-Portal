@@ -209,7 +209,7 @@ _RESET = {
         InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant
         ThreadParticipantEnd
         ThreadOutsideCode ThreadOutsideCodeRevoke ThreadDelivery ThreadAnonymity
-        ThreadMessageDiscard InboxDigestChoice
+        ThreadMessageDiscard InboxDigestChoice InboxPhishingCheck
     """,
     "operations": """
         BoardTask Vendor WorkOrder Contract Invoice InvoiceApproval

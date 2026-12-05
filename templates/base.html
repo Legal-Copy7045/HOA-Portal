@@ -90,7 +90,7 @@
   </main>
 {% endif %}
   <script src="{% static 'js/app.js' %}"></script>
-  {% if user.is_authenticated %}<script src="{% static 'js/home-picker.js' %}"></script><script src="{% static 'js/vendor-suggest.js' %}"></script><script src="{% static 'js/upload-progress.js' %}"></script>{% endif %}
+  {% if user.is_authenticated %}<script src="{% static 'js/home-picker.js' %}"></script><script src="{% static 'js/vendor-suggest.js' %}"></script><script src="{% static 'js/item-find.js' %}"></script><script src="{% static 'js/upload-progress.js' %}"></script>{% endif %}
   {# allauth puts page scripts here (passkey sign-in form and script, recovery codes). #}
   {% block extra_body %}{% endblock %}
 </body>

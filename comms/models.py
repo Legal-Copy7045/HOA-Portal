@@ -1833,6 +1833,36 @@ class InboundAttachmentScan(ScopedAppendOnlyModel):
         return _inbox_scope(queryset, roles, "attachment__email__")
 
 
+class InboxPhishingCheck(ScopedAppendOnlyModel):
+    """The phishing check of one inbound email (0.77.0, comms.inbox_phishing):
+    a warning only, kept as it was when the email arrived. ``codes``: the
+    reason codes (comma-separated); ``reasons``: the plain words shown, one a
+    line; ``links_read``: whether the email's HTML links were checked (false
+    for an email read before 0.77.0 whose original was no longer kept)."""
+
+    email = models.OneToOneField(
+        InboundEmail, on_delete=models.PROTECT, related_name="phishing_check"
+    )
+    codes = models.CharField(max_length=200, blank=True)
+    reasons = models.TextField(blank=True)
+    links_read = models.BooleanField(default=True)
+    checked_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-checked_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"inbox phishing check #{self.pk}"
+
+    @property
+    def reason_list(self) -> list[str]:
+        return [line for line in (self.reasons or "").split("\n") if line.strip()]
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return _inbox_scope(queryset, roles, "email__")
+
+
 class InboxActionKind(models.TextChoices):
     ADD_TO_ITEM = "add_to_item", "Added to an item"
     CONFIRM_ADD = "confirm_add", "Confirmed and added to the thread"

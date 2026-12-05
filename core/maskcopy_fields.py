@@ -461,6 +461,8 @@ FIELDS: dict[str, dict[str, str]] = {
     # expense categories; a typed description is masked.
     "comms.InboxTag": {"name": K, "name_key": K, "description": TEXT},
     "comms.InboxActionTag": {},
+    # 0.77.0: the phishing check's reasons name domains: placeholder text on the test box.
+    "comms.InboxPhishingCheck": {"codes": K, "reasons": TEXT},
     "comms.InboxAction": {"kind": K, "state": K, "subject_kind": K, "note": TEXT},
     # Inbox speed (0.74.0): the board's own words.
     "comms.InboxFilingRule": {"name": TEXT, "match": K, "value": TEXT, "item_kind": K},
