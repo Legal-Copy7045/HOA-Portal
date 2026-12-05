@@ -6,6 +6,10 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.77.1 — 2026-12-05
+
+- What to bring: "I'll bring something else" now asks how many, and the line reads "Tents ×3 · Test User" on one line, like the sign-up list. You can change how many with Change, and the printed "Who's bringing what" shows the number.
+
 ## 0.77.0 — 2026-12-05
 
 Saved bank first on My account, household RSVPs and a "What to bring" table with printouts, phishing warnings and type-ahead filing in the inbox, and Site use with optional Microsoft Clarity.

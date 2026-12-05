@@ -1,0 +1,5 @@
+# What to bring, 0.77.1 (owner 2026-12-05): "I'll bring something else" takes how many and shows
+# the item, a times sign and the number on one line, like the sign-up sheet.
+- feature: "I'll bring something else asks How many (1 to 999, 1 when left out); the line reads the item and a times sign with the number on one line for everyone who sees the event; one shows no number; out of range is refused by the page and the service; Change edits how many on one's own line only (another person's line is 404); the printed Who's bringing what shows the number"
+  since: "0.77.1"
+  match: ["^unit:comms/tests/test_bring_other_qty_0771.py::", "^manual:what to bring table on desktop and phone"]
