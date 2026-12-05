@@ -1,6 +1,6 @@
 # Hand-back: analytics (site analytics and Microsoft Clarity), 0.77.0
 
-Branch: `claude/b077-analytics` (last commit: see `git log -1` on the branch; filled in below at push time).
+Branch: `claude/b077-analytics` (code commit 848c921; this file is in the commit after it).
 
 ## What was built
 
