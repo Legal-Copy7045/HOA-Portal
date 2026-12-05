@@ -13,10 +13,9 @@
       {{ form }}
       <div class="form-actions field wide"><button type="submit">{% if event %}Save changes{% else %}Add to the calendar{% endif %}</button>{% if event %} <a class="btn secondary" href="{% url 'event_detail' event.pk %}">Back</a>{% elif plain %} <a class="btn secondary" href="{% url 'committee_detail' committee.pk %}">Back</a>{% endif %}</div>
     </form>
-    {% if not event and not plain %}<p class="small muted">Next, on the event's page: volunteer slots and more items to bring. Then announce it.</p>{% endif %}
+    {% if not event and not plain %}<p class="small muted" data-testid="event-form-next">Next, on the event's page: add a sign-up sheet of items to bring, and volunteer slots. Then announce it.</p>{% endif %}
     {% if plain %}<p class="small muted">RSVPs, volunteer slots and a bring list are for community events: they need the board to set this committee's kind to Social (on this committee's page, under Committee settings).</p>{% endif %}
   </section>
-  {% if not plain %}<div class="alert info" role="note" data-testid="committee-spending-note">{% icon "info" %}<span><strong>Spending goes to the board.</strong> {{ spending_note }}</span></div>{% endif %}
   {% if event and not event.cancelled and not plain %}
   <section class="card"><h2>Cancel the event</h2>
     <p class="small">Everyone who said they are going is told by email.</p>

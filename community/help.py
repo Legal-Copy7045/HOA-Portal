@@ -746,16 +746,21 @@ def _events(request=None) -> list[Section]:
                 "their events and announce them without waiting for the board.",
             ],
             [
-                "RSVP on the event's page: Going, Maybe or Not going, with guests if the "
-                "event allows them. A full event says so.",
+                "RSVP on the event's page for your household: Going, Maybe or Not going for "
+                "you and for anyone else in your home with a portal login, and how many others "
+                "are coming (adults and teens, kids 5-12, under 5; numbers only, no names). "
+                "Either adult can change both answers; the other gets an email. A full event "
+                "says so.",
                 "If an event is canceled, everyone who said Going gets an email.",
             ],
         ),
         Section(
             "The bring list",
             [
-                'Each social event has a bring list. Choose "I\'ll bring something" and say '
-                "what (for example beer or folding chairs) and how much.",
+                "Each social event can have a sign-up sheet: the items the committee asked for, "
+                "how many, and who is bringing them. Choose how many and I'll bring; everyone "
+                'who can see the event sees the names. Choose "I\'ll bring something else" for '
+                "anything not on the sheet.",
             ],
             [
                 "You can change or remove your own line until the event starts.",
@@ -780,8 +785,10 @@ def _events(request=None) -> list[Section]:
             [],
             [
                 "Your committee page has Community events: New community event adds one to "
-                "everyone's calendar. On the event's page set the RSVP limit, guests and when "
-                "answers close, add volunteer slots, then Announce it.",
+                "everyone's calendar. On the event's page add a sign-up sheet of items to bring "
+                "(Add a sign-up sheet, then Add item), set the RSVP limit and when answers "
+                "close, add volunteer slots, then Announce it. Print list and the head count's "
+                "Print give you paper copies for the day.",
                 "Book a common area for the event on Common area bookings and choose the "
                 "committee: it does not count against your home's monthly limit.",
                 "The committee cannot approve spending. Any contract, purchase or fee the "

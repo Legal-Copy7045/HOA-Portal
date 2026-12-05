@@ -8,43 +8,25 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
+from audit.services import record_event
 from comms import event_types, rsvp
 from comms.models import Event, RsvpAnswer, VolunteerSlot
 from core import policy
 from core.lists import csv_response
 
 
-class RsvpForm(forms.Form):
-    answer = forms.ChoiceField(
-        label="Your answer", choices=RsvpAnswer.choices, widget=forms.RadioSelect
-    )
-    guests = forms.IntegerField(
-        label="Guests coming with you",
-        min_value=0,
-        max_value=rsvp.MAX_GUESTS_LIMIT,
-        initial=0,
-        required=False,
-    )
-
-
 class RsvpSettingsForm(forms.Form):
     enabled = forms.BooleanField(label="Take RSVPs for this event", required=False)
     cap = forms.IntegerField(
-        label="Headcount limit (guests included)",
+        label="Headcount limit (everyone coming)",
         min_value=1,
         max_value=10_000,
         required=False,
-        help_text="Leave empty for no limit.",
-    )
-    max_guests = forms.IntegerField(
-        label="Guests each person may bring",
-        min_value=0,
-        max_value=rsvp.MAX_GUESTS_LIMIT,
-        initial=0,
-        required=False,
+        help_text="Leave empty for no limit. Kids count too.",
     )
     deadline = forms.DateTimeField(
         label="Answers close",
@@ -80,7 +62,6 @@ def _settings_initial(event: Event) -> dict:
     return {
         "enabled": event.rsvp_enabled,
         "cap": event.rsvp_cap,
-        "max_guests": event.rsvp_max_guests,
         "deadline": timezone.localtime(deadline).strftime("%Y-%m-%dT%H:%M") if deadline else None,
         "remind": event.rsvp_remind,
     }
@@ -90,10 +71,10 @@ def _render(
     request,
     event,
     *,
-    rsvp_form=None,
     settings_form=None,
     slot_form=None,
     bring_form=None,
+    rsvp_post=None,
     status=200,
 ):
     user = request.user
@@ -101,10 +82,8 @@ def _render(
     can_answer = policy.can(user, "event.rsvp")
     can_manage = rsvp.can_manage(user, event)
     names_ok = rsvp.can_see_names(user, event)
-    if rsvp_form is None:
-        initial = {"answer": mine.answer, "guests": mine.guests} if mine else {}
-        rsvp_form = RsvpForm(initial=initial)
     meeting = _meeting_for(event, user)
+    household = _household_context(request, event, can_answer, rsvp_post)
     context = {
         "e": event,
         "mine": mine,
@@ -113,10 +92,12 @@ def _render(
         "is_open": not event.cancelled and timezone.now() < event.answers_close_at,
         "can_answer": can_answer,
         "can_manage": can_manage,
-        "rsvp_form": rsvp_form,
         "settings_form": settings_form or RsvpSettingsForm(initial=_settings_initial(event)),
         "slot_form": slot_form or SlotForm(),
         "names": rsvp.answers_with_names(event, user) if names_ok and event.rsvp_enabled else None,
+        "head": rsvp.head_count(event, user) if names_ok and event.rsvp_enabled else None,
+        "household": household,
+        "answer_choices": RsvpAnswer.choices,
         "names_ok": names_ok,
         "meeting": meeting,
         "type": event_types.for_event(event, meeting),
@@ -125,6 +106,52 @@ def _render(
     }
     context.update(_social_context(request, event, bring_form=bring_form))
     return render(request, "comms/event_detail.html", context, status=status)
+
+
+def _household_context(request, event, can_answer: bool, posted=None) -> dict | None:
+    """The viewer's household on the RSVP form (0.77.0): its people with
+    logins (each answer on one line), its counts of people not in the
+    portal, and who changed it last. ``posted``: the form as sent, shown
+    again with the refusal."""
+    if not (can_answer and event.rsvp_enabled):
+        return None
+    homes = rsvp.households_for(request.user, event)
+    if not homes:
+        return None
+    wanted = (posted or {}).get("household") or request.GET.get("household")
+    home = next((h for h in homes if h.key == wanted), homes[0])
+    extras = rsvp.initial_extras(home)
+    answers = {m.person_id: m.answer for m in home.answering}
+    if posted is not None:
+        for field_name, _label in rsvp.EXTRA_FIELDS:
+            extras[field_name] = posted.get(field_name, extras[field_name])
+        for member in home.answering:
+            answers[member.person_id] = posted.get(_answer_field(member), "")
+    people = [
+        {
+            "member": m,
+            "field": _answer_field(m),
+            "value": answers.get(m.person_id) or "",
+        }
+        for m in home.answering
+    ]
+    return {
+        "home": home,
+        "homes": homes,
+        "people": people,
+        "extras": [(f, label, extras[f]) for f, label in rsvp.EXTRA_FIELDS],
+        "extra_max": rsvp.RSVP_EXTRA_MAX,
+        "last": rsvp.last_changed(home),
+        "answered": any(m.row for m in home.answering),
+        # "Cancel our RSVP" while anyone is still going or may come.
+        "cancellable": any(m.row and m.row.answer != "not_going" for m in home.answering),
+        "together": len(home.answering) > 1,
+        "error": (posted or {}).get("_error"),
+    }
+
+
+def _answer_field(member) -> str:
+    return "answer" if member.is_me else f"answer_{member.person_id}"
 
 
 def _committee_change(user, event) -> bool:
@@ -158,12 +185,19 @@ def _social_context(request, event, *, bring_form=None) -> dict:
         owners=social.owners_to_name(event, user) if for_others else [],
         can_self=policy.can(user, "event.bring"),
     )
+    wants = social.wants_for(event, user)
+    bring = social.bring_list(event, user)
     return {
         "social": {
             "committee": event.hosted_by,
             "runs": runs,
-            "bring": social.bring_list(event, user),
-            "wants": social.wants_for(event, user),
+            "bring": bring,
+            # Lines for no wanted item ("I'll bring something else"): the
+            # wanted items' sign-ups are rows of the sheet itself.
+            "others": [r for r in bring if r.line.want_id is None],
+            "wants": wants,
+            "still_needed": sum(1 for w in wants if w.left),
+            "can_print": runs,
             "want_form": WantForm() if runs else None,
             "bring_open": is_open,
             "can_bring": can_bring,
@@ -207,26 +241,78 @@ def event_detail(request, pk):
 @login_required
 @require_POST
 def event_rsvp(request, pk):
+    """Save the household's RSVP (0.77.0): the viewer's own answer
+    ("answer"), the answers of the others in their household with a login
+    ("answer_<person>"), and the counts of people not in the portal. Anyone
+    outside the viewer's household, or a home that is not theirs, is 404."""
     policy.require(request.user, "event.rsvp")
     event = _event(request, pk)
-    form = RsvpForm(request.POST)
-    if form.is_valid():
-        try:
-            rsvp.answer(
+    post = request.POST
+    homes = rsvp.households_for(request.user, event)
+    key = post.get("household") or (homes[0].key if homes else "")
+    try:
+        if not homes:
+            # Nobody with event.rsvp lacks a home today; kept as the old
+            # single-person path should a role change mid-request.
+            rsvp.answer(event, answer=post.get("answer", ""), actor=request.user, request=request)
+        elif post.get("cancel"):
+            rsvp.cancel_household(event, household=key, actor=request.user, request=request)
+            messages.success(request, "Your RSVP is canceled: Not going.")
+            return redirect(reverse("event_detail", args=[event.pk]) + "#rsvp")
+        else:
+            answers = {}
+            home = next((h for h in homes if h.key == key), None)
+            if home is None:
+                raise PermissionDenied("household")
+            me = policy.roles_for(request.user).person_id
+            if post.get("answer"):
+                answers[me] = post["answer"]
+            for name, value in post.items():
+                if name.startswith("answer_"):
+                    pid = name.removeprefix("answer_")
+                    if not pid.isdigit() or len(pid) > 12:
+                        raise PermissionDenied("household_member")
+                    answers[int(pid)] = value
+            rsvp.save_household(
                 event,
-                answer=form.cleaned_data["answer"],
-                guests=form.cleaned_data.get("guests") or 0,
+                household=key,
+                answers=answers,
+                adults=post.get("adults", 0),
+                kids=post.get("kids", 0),
+                under5=post.get("under5", 0),
                 actor=request.user,
                 request=request,
             )
-        except rsvp.RsvpError as exc:
-            form.add_error(None, str(exc))
-        except PermissionDenied as exc:
-            raise Http404 from exc
-        else:
-            messages.success(request, "Thanks, your answer is saved.")
-            return redirect("event_detail", pk=event.pk)
-    return _render(request, event, rsvp_form=form)
+    except rsvp.RsvpError as exc:
+        posted = dict(post.items())
+        posted["_error"] = str(exc)
+        return _render(request, event, rsvp_post=posted)
+    except PermissionDenied as exc:
+        raise Http404 from exc
+    messages.success(request, "Thanks, your RSVP is saved.")
+    return redirect(reverse("event_detail", args=[event.pk]) + "#rsvp")
+
+
+@login_required
+@require_GET
+def event_headcount_pdf(request, pk):
+    """The head count per household, printed (0.77.0): the committee
+    running the event and the board. Out of scope is 404."""
+    from comms import event_pdf
+
+    event = _event(request, pk)
+    if not event.rsvp_enabled or not rsvp.can_see_names(request.user, event):
+        raise Http404
+    rows = rsvp.head_count(event, request.user)
+    data = event_pdf.head_count_pdf(event, rows, rsvp.tally(event))
+    record_event(
+        "event.headcount_printed",
+        actor=request.user,
+        request=request,
+        target=event,
+        metadata={"households": len(rows)},
+    )
+    return event_pdf.response(data, f"event-{event.pk}-head-count.pdf")
 
 
 @login_required
@@ -242,7 +328,9 @@ def event_rsvp_settings(request, pk):
                 event,
                 enabled=data["enabled"],
                 cap=data["cap"],
-                max_guests=data["max_guests"] or 0,
+                # Guests per person (before 0.77.0) stay as they were; the
+                # household's counts replace them on the page.
+                max_guests=event.rsvp_max_guests,
                 deadline=data["deadline"],
                 remind=data["remind"],
                 actor=request.user,

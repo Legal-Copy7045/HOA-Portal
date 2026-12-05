@@ -18,7 +18,6 @@
           {% if social_runs and not e.cancelled %}<a class="btn secondary small" href="{% url 'social_event_edit' e.pk %}" data-testid="event-change">Change</a>{% endif %}</li>{% endfor %}</ul>
         {% else %}<p class="muted small">No community events scheduled.</p>{% endif %}
         {% if social_runs %}<p class="small muted">Your committee runs its own events: it adds them to the calendar, takes RSVPs, keeps a sign-up sheet of items to bring, and announces them, without waiting for the board.</p>{% endif %}
-        <div class="alert info" role="note" data-testid="committee-spending-note">{% icon "info" %}<span><strong>Spending goes to the board.</strong> {{ spending_note }}</span></div>
       </section>
       {% endif %}
       <section class="card"><h2>Discussions</h2>

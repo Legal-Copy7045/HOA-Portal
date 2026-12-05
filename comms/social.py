@@ -467,6 +467,34 @@ def add_bring_item(
             person_id = own
         _check_open(event)
         with system_access("bring list limits"):
+            if want is not None:
+                want = _open_want(event, want.pk, quantity)
+                item = want.item
+                # Signing up for more of an item one already brings adds to
+                # that line (one row per person on the sheet, 0.77.0).
+                same = BringItem.objects.filter(
+                    event=event, want=want, person_id=person_id, removed=False
+                ).first()
+                if same is not None:
+                    same.quantity += quantity
+                    if note and not same.note:
+                        same.note = note
+                    same.updated_at = timezone.now()
+                    if for_other:
+                        same.changed_by = actor
+                    same.save(update_fields=["quantity", "note", "updated_at", "changed_by"])
+                    record_event(
+                        "event.bring_changed",
+                        actor=actor,
+                        request=request,
+                        target=event,
+                        metadata={
+                            "line_id": same.pk,
+                            "fields": "quantity",
+                            "by_committee": for_other,
+                        },
+                    )
+                    return same
             lines = BringItem.objects.filter(event=event, removed=False)
             if lines.count() >= BRING_LINES_PER_EVENT:
                 raise SocialError(f"{BRING_LINES_PER_EVENT} lines is the most for one event.")
@@ -474,9 +502,6 @@ def add_bring_item(
                 raise SocialError(
                     f"{BRING_LINES_PER_PERSON} lines is the most for one person on this list."
                 )
-            if want is not None:
-                want = _open_want(event, want.pk, quantity)
-                item = want.item
             line = BringItem.objects.create(
                 event=event,
                 person_id=person_id,
@@ -716,35 +741,44 @@ class WantRow:
     want: BringWant
     claimed: int
     left: int
-    lines: list  # (who, quantity, mine)
+    lines: list  # BringRow, oldest first
     mine: BringItem | None
+
+    @property
+    def covered(self) -> bool:
+        return self.left == 0
+
+    @property
+    def choices(self) -> range:
+        """How many one may sign up for: 1 up to what is still needed."""
+        return range(1, self.left + 1)
 
 
 def wants_for(event: Event, user) -> list[WantRow]:
     """What the committee asked for, how much is taken and by whom (names
-    and homes are public within the community, D96), for someone who can
-    see the event."""
+    and homes are public within the community, D96; owner 2026-12-05: every
+    homeowner who can see the event sees the signers' names), for someone
+    who can see the event."""
     own = _own_person_id(user)
     rows = []
     with system_access("bring list: wants"):
         wants = list(BringWant.objects.filter(event=event, removed=False).order_by("id"))
         lines = list(
             BringItem.objects.filter(event=event, removed=False, want__isnull=False)
-            .select_related("person")
+            .select_related("person", "added_by", "changed_by")
             .order_by("created_at", "id")
         )
+    shown = _bring_rows(lines, user, event)
     for want in wants:
-        mine_lines = [ln for ln in lines if ln.want_id == want.pk]
-        claimed = sum(ln.quantity for ln in mine_lines)
+        mine_lines = [r for r in shown if r.line.want_id == want.pk]
+        claimed = sum(r.line.quantity for r in mine_lines)
         rows.append(
             WantRow(
                 want=want,
                 claimed=claimed,
                 left=max(0, want.needed - claimed),
-                lines=[
-                    (ln.person.display_name, ln.quantity, ln.person_id == own) for ln in mine_lines
-                ],
-                mine=next((ln for ln in mine_lines if ln.person_id == own), None),
+                lines=mine_lines,
+                mine=next((r.line for r in mine_lines if r.line.person_id == own), None),
             )
         )
     return rows
@@ -764,15 +798,20 @@ def bring_list(event: Event, user) -> list[BringRow]:
     """The event's bring list for someone who can see the event (the caller
     fetched it through ``Event.objects.for_user``): who brings what, and
     "added by" when a committee member wrote the line for them."""
-    from core.people import display_name
-
-    own = _own_person_id(user)
     with system_access("bring list"):
         lines = list(
             BringItem.objects.filter(event=event, removed=False)
             .select_related("person", "added_by", "changed_by")
             .order_by("created_at", "id")
         )
+    return _bring_rows(lines, user, event)
+
+
+def _bring_rows(lines: list, user, event: Event) -> list[BringRow]:
+    from core.people import display_name
+
+    own = _own_person_id(user)
+    with system_access("bring list"):
         people_users = {}
         for line in lines:
             people_users.setdefault(line.person_id, line.person.user_id)

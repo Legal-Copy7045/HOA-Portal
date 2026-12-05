@@ -364,6 +364,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "comms.DigestItem": {"subject": TEXT, "link": K},
     "comms.UrgentNotice": {"message": TEXT, "link_path": K},
     "comms.EventRsvp": {"answer": K},
+    # A household's counts of people not in the portal (0.77.0): numbers only.
+    "comms.EventRsvpHousehold": {},
     "comms.VolunteerSlot": {"title": K},
     "comms.VolunteerSignup": {},
     # Bring lists (0.72.0): what someone brings and their note are their words.
