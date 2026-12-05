@@ -384,6 +384,10 @@ def _one(raw: bytes, uid: int, cfg: Config, *, large: bool, now, topics, state) 
     )
     if not new:
         return {"count": "duplicates", "move": True, "topics": topics}
+    # 0.77.0: the phishing check (a warning only; never raises, never stops the read).
+    from comms import inbox_phishing
+
+    inbox_phishing.record(email, parsed)
     if email.thread_message_id:
         key = "landed"
     elif email.state == "filed":

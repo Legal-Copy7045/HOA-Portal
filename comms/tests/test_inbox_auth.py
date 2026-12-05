@@ -348,6 +348,23 @@ def test_a_registrable_domain_under_a_public_suffix_trusts_only_itself():
     assert not inbox_parse.trusted_authserv("com", "example.com")
 
 
+def test_public_suffixes_come_from_the_public_suffix_list():
+    """0.77.0 (owner 2026-12-05): the Public Suffix List decides, not a shape rule."""
+    # A real short domain is a base like any other now ...
+    assert inbox_parse.trusted_authserv("mx2.abc.de", "mx1.abc.de")
+    assert not inbox_parse.trusted_authserv("mx.attacker.de", "mx1.abc.de")
+    # ... while a longer public suffix, and a private one such as a hosting
+    # platform's, is never trusted as a base.
+    # (``*.kawasaki.jp``: every name directly under it is a public suffix.)
+    assert inbox_parse.trusted_authserv("mx.foo.kawasaki.jp", "mx.foo.kawasaki.jp")
+    assert not inbox_parse.trusted_authserv("mx2.foo.kawasaki.jp", "mx.foo.kawasaki.jp")
+    assert not inbox_parse.trusted_authserv("attacker.github.io", "mail.github.io")
+    assert inbox_parse._looks_public_suffix("co.uk")
+    assert inbox_parse._looks_public_suffix("github.io")
+    assert not inbox_parse._looks_public_suffix("example.co.uk")
+    assert inbox_parse._looks_public_suffix("not a domain")
+
+
 # --- Hostinger (the owner's provider) ---------------------------------------------------------
 
 HOSTINGER = inbox_parse.authserv_for("imap.hostinger.com")

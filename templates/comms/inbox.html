@@ -29,6 +29,7 @@
       <div class="grow"><a class="title" href="{% url 'inbox_email' e.pk %}">{{ e.subject|default:"(no subject)" }}</a>{% if it.count > 1 %} <span class="badge" data-testid="inbox-conversation-{{ e.pk }}">{{ it.count }} emails</span>{% endif %}
         <div class="small">{{ e.sender_name|default:"" }} &lt;{{ e.sender_address }}&gt;{% if it.bulk %} · <span class="status tone-neutral" data-testid="inbox-bulk">{{ bulk_label }}</span>{% endif %}{% if it.people %} · {% for p in it.people %}{{ p.display_name }}{% if not forloop.last %} or {% endif %}{% endfor %}{% endif %}</div>
         <div class="small muted">{{ it.first_line }}</div>
+        {% if it.phishing %}<div class="small phishing-line" data-testid="phishing-{{ e.pk }}"><span class="status tone-danger">Possible phishing</span> {% for r in it.phishing %}{{ r }}{% if not forloop.last %} {% endif %}{% endfor %}</div>{% endif %}
         {% if it.tags %}<div class="tags-line" data-testid="row-tags-{{ e.pk }}">{% for t in it.tags %}<a class="tag-badge{% if not t.active %} is-archived{% endif %}" href="{% url 'inbox' %}?tab=filed&amp;tag={{ t.pk }}">{{ t.name }}</a>{% endfor %}</div>{% endif %}
         {% if it.age or it.holder or it.snoozed_until %}<div class="tags-line">{% if it.age %}<span class="status tone-{{ it.age.tone }}" data-testid="age-{{ e.pk }}">{{ it.age.text }}</span>{% endif %}{% if it.snoozed_until %}<span class="status tone-neutral" data-testid="snoozed-{{ e.pk }}">Snoozed until {{ it.snoozed_until|date:"M j" }}</span>{% endif %}{% if it.holder %}<span class="status tone-info" data-testid="holder-{{ e.pk }}">{% if it.holder == "You" %}You're handling this{% else %}{{ it.holder }} is handling this{% endif %}</span>{% endif %}</div>{% endif %}</div>
       <div class="small muted">{{ e.received_at|short_date }}{% if it.files %} · {% icon "file" %}{{ it.files }}{% endif %}</div>
@@ -46,12 +47,9 @@
     {% if tab != "filed" %}<div class="form-actions"><button type="submit" name="step" value="file_tags" form="inbox-bulk" data-testid="bulk-file-tags">File the selected with these tags</button></div>{% endif %}
     <h3>File under an item</h3>
     <p class="small">Check emails above (they can be from different people), find the item, then file them; the tags above are optional here. On an owner request, ARC request, notice or work order each email goes on the thread as an internal note, or as the sender's own message when the mail server confirmed it is theirs; on anything else it is listed under the item's Related emails for the board side. Nothing is approved or changed by an email.</p>
-    <div class="field"><label for="bulk-find">Find the item: home, person, title or number</label><input type="search" id="bulk-find" name="find" value="{{ find }}" maxlength="100" form="inbox-bulk"></div>
+    <div class="field"><label for="bulk-find">Find the item: home, person, title or number</label><input type="search" id="bulk-find" name="find" value="{{ find }}" maxlength="100" form="inbox-bulk" autocomplete="off" aria-describedby="bulk-find-help" aria-controls="bulk-found" data-item-find data-find-url="{% url 'inbox_find_items' %}?for=bulk" data-find-target="bulk-found" data-testid="bulk-find-input"><p class="small muted" id="bulk-find-help">Matching items show as you type.</p></div>
     <div class="form-actions"><button type="submit" name="step" value="find" class="secondary" form="inbox-bulk" formnovalidate data-testid="bulk-find">Find items</button></div>
-    {% if find_results %}{% include "comms/_item_picker.html" with choices=find_results form="inbox-bulk" %}
-      <p class="small muted" data-testid="bulk-not-checked">Emails the mail server could not check are filed as your internal note, never as the sender's own words; to post one as the owner, open it and confirm it there.</p>
-      <div class="form-actions"><button type="submit" name="step" value="file" form="inbox-bulk" data-testid="bulk-file">File the selected under this item</button></div>
-    {% elif find %}<p class="small muted" data-testid="bulk-none">No item you can file under matches that.</p>{% endif %}
+    <div id="bulk-found" aria-live="polite" data-testid="bulk-found">{% include "comms/inbox/_bulk_found.html" %}</div>
   </div></details>
   {% endif %}
 {% endblock %}

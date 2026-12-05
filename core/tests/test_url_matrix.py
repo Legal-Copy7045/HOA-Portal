@@ -989,6 +989,10 @@ PROTECTED = {
     # (inbox.file_many); owners, the auditor and ARC reviewers get 403
     # (comms/tests/test_inbox_filing_073.py).
     "inbox_bulk": ("POST", None),
+    # 0.77.0: the File under type-ahead: board and manager (inbox.file_many) on the
+    # list; inbox.act and the email through scoping on the email page; owners never
+    # (comms/tests/test_inbox_077.py).
+    "inbox_find_items": ("GET", None),
     # Inbox tags (0.73.0): board only (inbox.configure) to create or archive;
     # changing an email's tags is inbox.act (comms/tests/test_inbox_tags_073.py).
     "inbox_tag_create": ("POST", None),

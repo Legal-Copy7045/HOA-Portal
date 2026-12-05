@@ -21,7 +21,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from comms import inbox as inbox_svc
-from comms import inbox_filing, inbox_speed, inbox_tags, inbox_ui
+from comms import inbox_filing, inbox_phishing, inbox_speed, inbox_tags, inbox_ui
 from comms.inbox_ui import InboxUIError
 from comms.models import InboxAction, InboxActionKind, InboxBlockedSender, InboxTopicAddress
 from core import fresh_mfa, policy
@@ -87,6 +87,8 @@ def _list_context(request, params, *, selected=(), find="", results=None) -> dic
         entries = [(e, None) for e in page]
     all_ids = [i for e, g in entries for i in (g.ids if g else [e.pk])]
     tags_of = inbox_tags.current_tags([e for e, _ in entries])
+    # 0.77.0: the phishing check (a warning only), for the row's email.
+    phishing = inbox_phishing.warnings_for([e for e, _ in entries])
     see_claims = inbox_speed.may_see_claims(user)
     claims = inbox_speed.claims_for(all_ids) if see_claims else {}
     days = inbox_speed.response_days()
@@ -104,6 +106,7 @@ def _list_context(request, params, *, selected=(), find="", results=None) -> dic
                 "bulk": inbox_ui.filed_automatically(e),
                 "selected": any(i in selected for i in ids),
                 "tags": tags_of.get(e.pk, []),
+                "phishing": phishing.get(e.pk, []),
                 "count": len(ids),
                 "value": ",".join(str(i) for i in ids),
                 "ids": ids,
@@ -321,6 +324,63 @@ def _list_query(params, *, with_page: bool = True) -> str:
     return ("?" + urlencode(keep)) if keep else ""
 
 
+def _email_picker(email, user, find: str, *, people=None, known=None) -> dict:
+    """The email page's "Add to an item" picker: the sender's people's items
+    and their homes' (``choices``), and the items a search finds (``found``,
+    without those already listed; review F5: a known sender may write about
+    someone else's). The type-ahead (0.77.0) renders ``found`` alone."""
+    people = inbox_ui.people_of(email) if people is None else people
+    known = inbox_svc.people_for_address(email.sender_address) if known is None else known
+    pick_people = list({p.pk: p for p in [*people, *known]}.values())
+    choices = inbox_filing.items_for_people(pick_people, user) if pick_people else []
+    seen = {c.value for c in choices}
+    found = [
+        c
+        for c in inbox_filing.search(find, user, kinds=inbox_filing.THREAD_KINDS)
+        if c.value not in seen
+    ]
+    return {
+        "mode": "person" if pick_people else "search",
+        "person_count": len(choices),
+        "choices": choices,
+        "found": found,
+        "people": people,
+    }
+
+
+@login_required
+def inbox_find_items(request):
+    """The File under type-ahead (0.77.0, owner 2026-12-05): the items that
+    match what is typed so far, as a piece of the page (``static/js/
+    item-find.js`` asks with a short delay and puts it in place). The same
+    scoped lookup as the plain Find button, which keeps working without a
+    script. ``for=bulk``: the Inbox list's "File the selected…" (``inbox.
+    file_many``); ``for=email&email=<id>``: the email page's "Add to an item"
+    (``inbox.act``, the email through scoping: out of scope is 404)."""
+    user = request.user
+    find = " ".join((request.GET.get("q") or "").split())[: inbox_filing.SEARCH_MAX]
+    if request.GET.get("for") == "email":
+        policy.require(user, "inbox.view")
+        try:
+            pk = int(request.GET.get("email") or 0)
+        except ValueError:
+            raise Http404 from None
+        email = inbox_ui.email_for(user, pk)
+        policy.require(user, "inbox.act")
+        picker = _email_picker(email, user, find)
+        return render(
+            request,
+            "comms/inbox/_add_found.html",
+            {"email": email, "picker": picker, "find": find, "people": picker["people"]},
+        )
+    policy.require(user, "inbox.file_many")
+    return render(
+        request,
+        "comms/inbox/_bulk_found.html",
+        {"find": find, "find_results": inbox_filing.search(find, user) if find else None},
+    )
+
+
 @login_required
 def inbox_email(request, pk):
     policy.require(request.user, "inbox.view")
@@ -341,23 +401,7 @@ def inbox_email(request, pk):
     link_to = "correct" if len(known) == 1 else ("shared" if known else "anyone")
     find = request.GET.get("find", "") if may_act else ""
     current_tags = inbox_tags.current_tags([email]).get(email.pk, [])
-    picker = None
-    if may_act:
-        # The person's and their homes' items, and always a search for another
-        # item (review F5: a known sender may write about someone else's).
-        pick_people = list({p.pk: p for p in [*people, *known]}.values())
-        choices = inbox_filing.items_for_people(pick_people, user) if pick_people else []
-        seen = {c.value for c in choices}
-        found = [
-            c
-            for c in inbox_filing.search(find, user, kinds=inbox_filing.THREAD_KINDS)
-            if c.value not in seen
-        ]
-        picker = {
-            "mode": "person" if pick_people else "search",
-            "person_count": len(choices),
-            "choices": choices + found,
-        }
+    picker = _email_picker(email, user, find, people=people, known=known) if may_act else None
     # 0.74.0: filing rules, the one-click item, who is handling it, snooze,
     # the person's own reminders and the rest of the conversation.
     state = current_state(email)
@@ -422,6 +466,8 @@ def inbox_email(request, pk):
             else [p for p in known if may_act],
             "pending": [p for p in inbox_ui.pending_addresses(user) if p["email_id"] == email.pk],
             "paper_application": _paper_application(email),
+            "phishing": inbox_phishing.warnings_for([email]).get(email.pk, []),
+            "phishing_note": inbox_phishing.WARNING_ONLY,
         },
     )
 
