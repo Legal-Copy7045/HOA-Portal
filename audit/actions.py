@@ -1147,6 +1147,12 @@ _SPECS = [
         "has_raster",
     ),
     _spec("branding.logo_removed", "Logo removed (the default is used)"),
+    # Microsoft Clarity (owner 2026-12-05): the setting's name and, for the
+    # switch, its new state; never the project ID.
+    _spec("community.clarity_changed", "Microsoft Clarity setting changed", "setting", "enabled"),
+    # Site use (built-in analytics, owner 2026-12-05): counts only.
+    _spec("analytics.exported", "Site use counts exported as CSV", "days"),
+    _spec("analytics.pruned", "Old site use counts deleted", "rows", "keep_months"),
     _spec("preview.owner_stopped", "Preview as owner ended", "lot_id", "person_id"),
     _spec(
         "announcement.published",

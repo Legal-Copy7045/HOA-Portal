@@ -12,7 +12,7 @@
   <meta name="theme-color" content="#1f5a43">{% endif %}
   {% block extra_head %}{% endblock %}
 </head>
-<body{% if user.is_authenticated %} data-sw="{% url 'pwa_service_worker' %}"{% endif %}{% if nav.mode %} data-ui-mode="{{ nav.mode }}"{% endif %}>
+{% clarity_project as clarity_id %}<body{% if clarity_id %} data-clarity-mask="True"{% endif %}{% if user.is_authenticated %} data-sw="{% url 'pwa_service_worker' %}"{% endif %}{% if nav.mode %} data-ui-mode="{{ nav.mode }}"{% endif %}>
   <a class="skip-link" href="#main">Skip to content</a>
   {% if test_environment_banner %}<div class="test-env-banner" role="status" data-testid="test-env-banner"><strong>{{ test_environment_banner }}</strong> <span>Masked copy of production: every person here is fictional, email goes to the test inbox and nothing is charged.</span></div>{% endif %}
 {% if user.is_authenticated and nav %}
@@ -91,6 +91,7 @@
 {% endif %}
   <script src="{% static 'js/app.js' %}"></script>
   {% if user.is_authenticated %}<script src="{% static 'js/home-picker.js' %}"></script><script src="{% static 'js/vendor-suggest.js' %}"></script><script src="{% static 'js/item-find.js' %}"></script><script src="{% static 'js/upload-progress.js' %}"></script>{% endif %}
+  {% if clarity_id %}<script src="{% static 'js/clarity.js' %}" data-clarity-id="{{ clarity_id }}"></script>{% endif %}
   {# allauth puts page scripts here (passkey sign-in form and script, recovery codes). #}
   {% block extra_body %}{% endblock %}
 </body>

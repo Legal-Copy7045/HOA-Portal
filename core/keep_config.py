@@ -250,6 +250,8 @@ _RESET = {
         ApprovalAcknowledgement ApprovalReminder ApprovalReminderStop
     """,
     "compliance": "Violation OwnerResponse",
+    # Site use counts (owner 2026-12-05): usage, not configuration.
+    "analytics": "DailyCount",
     "ledger": """
         LedgerEntry EntryMoveNotice Budget BudgetLine CollectionCase ResaleRequest
         DepositBatch DepositItem BankReconciliation ReconciledItem

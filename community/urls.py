@@ -4,6 +4,7 @@ from django.views.generic import RedirectView
 from community import (
     account_views,
     branding_views,
+    clarity_views,
     config_views,
     help_views,
     home_picker_views,
@@ -118,6 +119,7 @@ urlpatterns = [
     path("settings/export-configuration/", config_views.config_export, name="config_export"),
     path("board/community-setup/<slug:step>/", setup_views.setup_step, name="setup_step"),
     path("board/branding/", branding_views.branding_settings, name="branding_settings"),
+    path("board/clarity/", clarity_views.clarity_settings, name="clarity_settings"),
     path("branding/logo/", branding_views.branding_logo, name="branding_logo"),
     path("branding/icon-<int:size>.png", branding_views.branding_icon, name="branding_icon"),
     path(

@@ -139,6 +139,20 @@ HUBS = {
             "Switch optional parts of the portal on or off.",
         ),
         (
+            "Site use",
+            "site_use",
+            "chart",
+            "analytics.view",
+            "Which pages people open and where they go next: counts only, never who.",
+        ),
+        (
+            "Microsoft Clarity",
+            "clarity_settings",
+            "eye",
+            "clarity.manage",
+            "Optional recordings and heatmaps of page use, with all text masked.",
+        ),
+        (
             "Contact retention",
             "retention",
             "clock",

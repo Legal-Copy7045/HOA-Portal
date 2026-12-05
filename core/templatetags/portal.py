@@ -859,3 +859,17 @@ def inbox_claims_words(context):
     from core.my_items import inbox_claims_words as words
 
     return words(context.get("request"))
+
+
+@register.simple_tag(takes_context=True)
+def clarity_project(context) -> str:
+    """Microsoft Clarity's project ID for this page, or "" (community.clarity:
+    off, signed out or an excluded page). Marks the request so the
+    Content-Security-Policy is widened to Clarity's hosts on this page only."""
+    from community import clarity
+
+    request = context.get("request")
+    project = clarity.project_for(request)
+    if project:
+        setattr(request, clarity.LOADED_FLAG, True)
+    return project

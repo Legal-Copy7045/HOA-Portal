@@ -545,6 +545,25 @@ STEPS: list[Step] = [
         ),
         optional=True,
     ),
+    # Site use and Microsoft Clarity (owner 2026-12-05, Monday list items 15-16).
+    Step(
+        "site_use",
+        "Site use and Microsoft Clarity",
+        "Optional, later. The portal counts by itself which pages people open and where "
+        "they go next, by role and by phone or computer: daily totals only, never who, "
+        "kept 13 months. The board reads them on Site use (a number under 3 reads "
+        '"fewer than 3"). Microsoft Clarity adds recordings and heatmaps of how pages are '
+        "used: off until a board member or the sysadmin enters the Clarity project ID and "
+        "switches it on (no second person; the board is emailed). Everything on the page "
+        "and everything typed is masked, and Clarity never loads before sign-in or on "
+        "sign-in, payment, voting, document, inbox, Keys and connections or system pages. "
+        "While it is on, the Help page tells everyone.",
+        links=(
+            ("Site use", "site_use", "analytics.view"),
+            ("Microsoft Clarity", "clarity_settings", "clarity.manage"),
+        ),
+        optional=True,
+    ),
     Step(
         "monitoring",
         "Server warnings (optional, for the sysadmin)",
@@ -606,6 +625,7 @@ SKIP_NOTES: dict[str, str] = {
     "privacy": "Former residents' contact details are kept for the default time.",
     "committees": "Committees stay general; their emails go out under the association's name.",
     "inbox": "Board mail stays in the outside mailbox; replies by email are not added to requests.",
+    "site_use": "Site use is still counted; Microsoft Clarity stays off.",
     "monitoring": "The sysadmin keeps the default server warnings.",
 }
 
