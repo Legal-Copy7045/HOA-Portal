@@ -70,6 +70,7 @@ ORDER = [
     "privacy",
     "committees",
     "inbox",
+    "site_use",
     "monitoring",
     "review",
 ]

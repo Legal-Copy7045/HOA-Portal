@@ -374,6 +374,10 @@ PROTECTED = {
     "owner_preview_start": ("POST", None),
     "person_preview_start": ("POST", "person"),
     "branding_settings": ("GET", None),
+    # Microsoft Clarity (board or sysadmin) and Site use (board): owner 2026-12-05.
+    "clarity_settings": ("GET", None),
+    "site_use": ("GET", None),
+    "site_use_export": ("GET", None),
     "feature_settings": ("GET", None),
     "approvals": ("GET", None),
     "people": ("GET", None),

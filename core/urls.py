@@ -211,6 +211,7 @@ urlpatterns = [
     path("", include("governance.urls")),
     path("", include("arc.urls")),
     path("", include("compliance.urls")),
+    path("", include("analytics.urls")),
     path("", include("ledger.urls")),
     path("", include("payments.urls")),
     path("", include("reports.urls")),

@@ -301,7 +301,10 @@ FIELDS: dict[str, dict[str, str]] = {
         "resale_reserve_designations": TEXT,
         "resale_judgments": TEXT,
         "resale_insurance_company": K,
+        "clarity_project_id": K,
     },
+    # Site use counts: URL and form names from the code, never personal data.
+    "analytics.DailyCount": {"kind": K, "name": K, "to_name": K, "role": K, "device": K},
     "community.GoverningRule": {"key": K, "value": K, "citation": K, "notes": TEXT},
     "community.CommonArea": {"name": K, "kind": K, "notes": TEXT},
     "community.ContactProfile": {

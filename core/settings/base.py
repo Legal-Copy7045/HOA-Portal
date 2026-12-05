@@ -152,6 +152,7 @@ INSTALLED_APPS = [
     "governance",
     "arc",
     "compliance",
+    "analytics",
     "ledger",
     "payments",
     "reports",
@@ -194,6 +195,9 @@ MIDDLEWARE = [
     "core.preview.OwnerPreviewMiddleware",
     "core.sysadmin_audit.SysadminRequestAuditMiddleware",
     "simple_history.middleware.HistoryRequestMiddleware",
+    # Site use counts and the Clarity page policy (owner 2026-12-05): after
+    # the CSP middleware, so it can widen one page's policy before the header.
+    "analytics.middleware.SiteUseMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     # Must be last: turns an axes lockout into the lockout page.
     "axes.middleware.AxesMiddleware",
@@ -624,6 +628,11 @@ CONTENT_SECURITY_POLICY = {
         "manifest-src": ["'self'"],
     },
 }
+
+# Site use counts (analytics.recorder, owner 2026-12-05): always on in the
+# portal; off in the test settings so other tests' query counts stay exact
+# (the site use tests switch it on).
+SITE_USE_RECORDING = True
 
 # --- Audit (decision D7) ------------------------------------------------------
 # Key for hashing identifiers we must not store in clear (unknown login emails).

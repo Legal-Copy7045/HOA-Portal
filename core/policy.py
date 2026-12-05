@@ -58,6 +58,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "demo.switch": frozenset({BOARD, SYSADMIN}),
     # Sign-in page picture (no owner data): board, or a sysadmin for operations.
     "branding.manage": frozenset({BOARD, SYSADMIN}),
+    # Microsoft Clarity on the site (owner 2026-12-05: "it doesn't need all the
+    # sign-offs"): one board member or the sysadmin, like Branding.
+    "clarity.manage": frozenset({BOARD, SYSADMIN}),
+    # Site use (built-in analytics, owner 2026-12-05): counts only, board only.
+    "analytics.view": frozenset({BOARD}),
     "audit.view_sysadmin_activity": frozenset({BOARD, AUDITOR}),
     "system.view_status": frozenset({SYSADMIN}),
     # Community register and definition

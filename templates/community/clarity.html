@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Microsoft Clarity · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Microsoft Clarity</nav>
+  <div class="page-head"><div><h1>Microsoft Clarity</h1><p class="subtitle">Recordings and heatmaps of how people use the portal's pages, from Microsoft Clarity. Off until you switch it on.</p></div></div>
+  <section class="card" data-testid="clarity-card">
+    <h2>{% icon "info" %} What switching it on means</h2>
+    <ul class="list">
+      <li>Microsoft's script runs on the portal's pages and sends what people click, tap and scroll to Microsoft. Microsoft's privacy statement applies to what it receives.</li>
+      <li>All text and everything typed is masked before it leaves the browser (Clarity's strictest masking), whatever the Clarity dashboard is set to.</li>
+      <li>It is never loaded before sign-in, or on sign-in and account pages, payments, ballots, votes, elections and surveys, documents and files, the Association inbox and paper mail, Keys and connections, or the system pages.</li>
+      <li>Owners' Help page says Clarity is on while it is on.</li>
+      <li>Any board member or the sysadmin can change this; each change is recorded in the audit log and the board is emailed.</li>
+    </ul>
+    <p class="small muted">The portal's own Site use page counts pages and paths without any outside service; Clarity adds the "why" (recordings and heatmaps).</p>
+  </section>
+  <section class="card">
+    <h2>{% icon "sliders" %} Setting</h2>
+    <p data-testid="clarity-state">{% if enabled %}Clarity is <strong>on</strong>.{% else %}Clarity is <strong>off</strong>.{% endif %}</p>
+    <form method="post">{% csrf_token %}
+      <label for="clarity-id">Clarity project ID</label>
+      <input id="clarity-id" name="project_id" value="{{ project_id }}" maxlength="12" autocomplete="off" spellcheck="false">
+      <p class="help">In Clarity: Settings, Overview, Project ID (8 to 12 letters and numbers). It is not a secret: it appears in each page's script tag.</p>
+      <label class="choice" for="clarity-on"><input id="clarity-on" type="checkbox" name="enabled"{% if enabled %} checked{% endif %}> Load Microsoft Clarity on the portal's pages</label>
+      <div class="form-actions"><button type="submit">Save</button></div>
+    </form>
+  </section>
+{% endblock %}
