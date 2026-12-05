@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import datetime
 import io
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -16,12 +17,13 @@ from dateutil.relativedelta import relativedelta
 from django.db.models import Sum
 from django.utils import timezone
 
-from analytics.models import DailyCount
-from analytics.recorder import DEVICES, ROLE_LABELS, ROLES, SIGNED_OUT
+from analytics.models import DailyCount, SearchWord
+from analytics.recorder import DEVICES, ROLE_LABELS, ROLES, SEARCH_NOTE, SIGNED_OUT
 from core import policy
 
 PERMISSION = "analytics.view"
 KEEP_MONTHS = 13
+WORD_KEEP_DAYS = 90
 SMALL = 3
 FEWER = "fewer than 3"
 DEFAULT_DAYS = 30
@@ -194,6 +196,7 @@ def report(*, actor, filters: Filters, from_page: str = "") -> dict:
         for kind in ("not_found", "refused", "form_error")
     }
     return {
+        "search": search_report(f),
         "total_views": shown(total_views),
         "top_pages": top_pages,
         "roles_seen": [ROLE_LABELS[r] for r in roles_seen],
@@ -204,6 +207,139 @@ def report(*, actor, filters: Filters, from_page: str = "") -> dict:
         "next_steps": next_steps if from_page in pages else [],
         "dead_ends": dead_ends,
         "problems": problems,
+    }
+
+
+# --- Search (0.78.0, owner 2026-12-05) -----------------------------------------------------
+#
+# "I would like to understand what is being searched for and how people are
+# using the search feature." The search page hands its query to
+# ``note_search``; only the cleaned words and whether anything was found are
+# kept on the request, and analytics.recorder writes them with the page's
+# other counts once the response has been sent. Nothing is recorded while
+# Site use recording is off.
+
+WORD_MIN = 2
+WORD_MAX = 30
+WORDS_PER_SEARCH = 8
+TOP_WORDS = 50
+MAX_PATHS = 200
+_EDGE = "\"'`.,;:!?()[]{}<>/\\|*+=~^%$#&_\u2018\u2019\u201c\u201d"
+_WORD = re.compile(r"[^\W\d_]+(?:['\-][^\W\d_]+)*")
+
+
+def search_words(query: str) -> list[str]:
+    """The words of a search that may be kept: lower-cased and trimmed;
+    anything with a digit (numbers, house and account numbers, phone-like
+    text), anything with an @ (email addresses) and anything that is not
+    plainly a word (web addresses, codes) is dropped. Each word once."""
+    out: list[str] = []
+    for token in (query or "").casefold().split():
+        if "@" in token or any(ch.isdigit() for ch in token):
+            continue
+        word = token.strip(_EDGE)
+        if not (WORD_MIN <= len(word) <= WORD_MAX) or not _WORD.fullmatch(word):
+            continue
+        if word not in out:
+            out.append(word)
+        if len(out) >= WORDS_PER_SEARCH:
+            break
+    return out
+
+
+@dataclass(frozen=True)
+class SearchNote:
+    words: tuple[str, ...]
+    found: bool
+    # Result path -> search area key, so that opening a result can be
+    # counted by its type (kept in the person's own session until their
+    # next search; never stored with the counts).
+    paths: dict
+
+
+def note_search(request, query: str, groups) -> None:
+    """Called by the search page after a search has run (never raises)."""
+    from urllib.parse import urlsplit
+
+    try:
+        paths = {}
+        for group in groups or ():
+            for result in group.results:
+                path = urlsplit(result.url).path
+                if path and path not in paths and len(paths) < MAX_PATHS:
+                    paths[path] = group.area.key[:100]
+        setattr(
+            request,
+            SEARCH_NOTE,
+            SearchNote(words=tuple(search_words(query)), found=bool(paths), paths=paths),
+        )
+    except Exception:  # the search page never fails over its counts
+        return
+
+
+def _share(part: int, total: int) -> str:
+    if not total or _masked(part) or _masked(total - part):
+        return HIDDEN
+    return f"{round(100 * part / total)}%"
+
+
+def search_report(f: Filters) -> dict:
+    """The Search section of Site use (``report`` checks the permission)."""
+    from core import search as portal_search
+
+    per_day = _totals(_rows(f, "search"), "day", "role", "device")
+    total = sum(n for *_x, n in per_day)
+    days: dict = defaultdict(lambda: defaultdict(int))
+    for day, role, device, n in per_day:
+        days[day][role] += n
+        days[day]["@" + device] += n
+    roles_seen = [r for r in ROLES if any(r in d for d in days.values())]
+    day_rows = []
+    for day in sorted(days, reverse=True):
+        d = days[day]
+        n = sum(d.get(r, 0) for r in ROLES)
+        day_rows.append(
+            {
+                "day": day,
+                "n": shown(n),
+                "roles": shown_parts(n, [d.get(r, 0) for r in roles_seen]),
+                "devices": shown_parts(n, [d.get("@" + x, 0) for x in DEVICES]),
+            }
+        )
+    empty = sum(n for _, n in _totals(_rows(f, "search_empty"), "name"))
+    opened = sum(n for _, n in _totals(_rows(f, "search_opened"), "name"))
+    labels = {key: area.label for key, area in portal_search.load_providers().items()}
+    types = [
+        {"label": labels.get(key, key), "n": shown(n)}
+        for key, n in _totals(_rows(f, "search_result"), "name")
+    ]
+
+    # Words: kept 90 days, never by role or device; listed only when 3 or
+    # more searches used them.
+    oldest = timezone.localdate() - datetime.timedelta(days=WORD_KEEP_DAYS)
+    words_qs = SearchWord.objects.filter(day__gte=max(f.start, oldest), day__lte=f.end)
+
+    def listed(qs):
+        rows = qs.values("word").annotate(n=Sum("count")).filter(n__gte=SMALL)
+        return [
+            {"word": r["word"], "n": str(r["n"])} for r in rows.order_by("-n", "word")[:TOP_WORDS]
+        ]
+
+    return {
+        "total": shown(total),
+        "any": total > 0,
+        "days": day_rows,
+        "roles_seen": [ROLE_LABELS[r] for r in roles_seen],
+        "device_labels": ["Phone", "Computer or tablet"],
+        "empty": shown_split(total, empty),
+        "empty_share": _share(empty, total),
+        "opened": shown_split(total, opened),
+        "opened_share": _share(opened, total),
+        "types": types,
+        "words": listed(words_qs),
+        "empty_words": listed(words_qs.filter(found=False)),
+        "word_keep_days": WORD_KEEP_DAYS,
+        "words_cut": f.start < oldest,
     }
 
 
@@ -227,13 +363,18 @@ def export_csv(*, actor, filters: Filters, request=None) -> str:
 
 
 def prune(*, today: datetime.date | None = None) -> int:
-    """Delete daily counts older than the keeping period (13 months). These
-    are counts, not financial, legal or audit records."""
+    """Delete daily counts older than the keeping period (13 months) and
+    search words older than 90 days. These are counts, not financial, legal
+    or audit records."""
     from audit.services import record_event
 
     today = today or timezone.localdate()
     cutoff = today - relativedelta(months=KEEP_MONTHS)
     deleted, _ = DailyCount.objects.filter(day__lt=cutoff).delete()
+    words, _ = SearchWord.objects.filter(
+        day__lt=today - datetime.timedelta(days=WORD_KEEP_DAYS)
+    ).delete()
+    deleted += words
     if deleted:
         from audit.models import Channel
 

@@ -11,7 +11,14 @@ What one page request adds, as daily totals only (``analytics.models``):
 * ``not_found`` and ``refused``: 404 and 403 answers, by URL name;
 * ``form_error``: a form sent back with an error (a Django form that did not
   validate, by its class name, or an error message after a POST, by the
-  page's URL name).
+  page's URL name);
+* ``search``, ``search_empty``: a search run on the search page, and one that
+  found nothing; its cleaned words go to ``SearchWord`` (no role, device or
+  person with them; analytics.services.search_words);
+* ``search_opened``, ``search_result``: a result opened from the search page
+  (the first one per search, and each one by its area). The result paths of
+  the last search are held in the person's own session until their next
+  search, then replaced.
 
 Never an id, a query string, a user id, an IP address or a per-person trail.
 Counted by role group and device class (phone or desktop, from the user
@@ -79,6 +86,12 @@ ROLE_LABELS = {
 }
 # The session key holding the first page's URL name until the next page.
 ENTRY_KEY = "_site_use_entry"
+# The session key holding the last search's result paths (path -> area key)
+# and whether a result has been opened from it yet.
+SEARCH_KEY = "_site_use_search"
+# The request attribute the search page leaves (analytics.services.note_search).
+SEARCH_NOTE = "_site_use_search_note"
+SEARCH_PAGE = "search"
 MAX_NAME = 100
 SKIP_PREFIXES = ("/static/", "/media/", "/healthz")
 
@@ -221,7 +234,12 @@ def events_for(request, response, form_errors: set) -> Counter:
             events[("refused", name or UNKNOWN, "")] += 1
         elif status == 200 and name and _is_html(response):
             events[("view", name, "")] += 1
+            note = getattr(request, SEARCH_NOTE, None)
+            if name == SEARCH_PAGE and note is not None:
+                _search_events(request, note, events, signed_in)
             ref = referer_name(request)
+            if ref == SEARCH_PAGE and name != SEARCH_PAGE and signed_in:
+                _opened_events(request, events)
             if ref == "":
                 events[("entry", name, "")] += 1
                 if signed_in:
@@ -241,6 +259,30 @@ def events_for(request, response, form_errors: set) -> Counter:
         if not form_errors and name and _queued_errors(request):
             events[("form_error", name, "")] += 1
     return events
+
+
+def _search_events(request, note, events: Counter, signed_in: bool) -> None:
+    events[("search", SEARCH_PAGE, "")] += 1
+    if not note.found:
+        events[("search_empty", SEARCH_PAGE, "")] += 1
+    if signed_in:
+        if note.found:
+            request.session[SEARCH_KEY] = {"paths": dict(note.paths), "open": True}
+        else:
+            request.session.pop(SEARCH_KEY, None)
+
+
+def _opened_events(request, events: Counter) -> None:
+    state = request.session.get(SEARCH_KEY)
+    if not isinstance(state, dict):
+        return
+    area = (state.get("paths") or {}).get(request.path)
+    if not area:
+        return  # left the search page some other way (a menu, a link)
+    events[("search_result", str(area)[:MAX_NAME], "")] += 1
+    if state.get("open"):
+        events[("search_opened", SEARCH_PAGE, "")] += 1
+        request.session[SEARCH_KEY] = {**state, "open": False}
 
 
 # --- Writing --------------------------------------------------------------------------------
@@ -268,6 +310,23 @@ def write(day, role: str, device: str, events: Counter) -> None:
         logger.warning("site use counts dropped", extra={"error_type": type(exc).__name__})
 
 
+WORD_UPSERT = (
+    "INSERT INTO analytics_searchword (day, word, found, count) VALUES (%s, %s, %s, 1) "
+    "ON CONFLICT (day, word, found) DO UPDATE SET count = analytics_searchword.count + 1"
+)
+
+
+def write_words(day, words, found: bool) -> None:
+    """Add one search's words (never raises)."""
+    if not words:
+        return
+    try:
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.executemany(WORD_UPSERT, [(day, w, bool(found)) for w in sorted(set(words))])
+    except Exception as exc:  # the words are dropped, never the page
+        logger.warning("search words dropped", extra={"error_type": type(exc).__name__})
+
+
 def observe(request, response, form_errors: set) -> None:
     """Work out this request's counts and write them once the response has
     been sent (never raises, never delays the page)."""
@@ -282,12 +341,17 @@ def observe(request, response, form_errors: set) -> None:
         day = timezone.localdate()
         role = role_of(getattr(request, "user", None))
         device = device_of(request.headers.get("User-Agent", ""))
+        note = getattr(request, SEARCH_NOTE, None)
+        searched = ("search", SEARCH_PAGE, "") in events and note is not None
+        words = tuple(note.words) if searched else ()
+        found = bool(note.found) if searched else False
     except Exception as exc:
         logger.warning("site use counts dropped", extra={"error_type": type(exc).__name__})
         return
 
     def closer():
         write(day, role, device, events)
+        write_words(day, words, found)
 
     closers = getattr(response, "_resource_closers", None)
     if isinstance(closers, list):

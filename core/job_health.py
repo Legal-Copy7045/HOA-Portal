@@ -62,7 +62,7 @@ WORDS = {
     "arc_deemed_approvals": "Architectural review deadlines",
     "compliance_reminders": "Recurring deadline reminders",
     "contact_retention": "Clearing contact details of people who left",
-    "prune_site_use": "Deleting site use counts older than 13 months",
+    "prune_site_use": "Deleting old site use counts and search words",
     "flush_secret_choices": "Recording secret ballots",  # nosec B105 (a task name)
     "sweep_secret_choices": "Recording secret ballots (hourly sweep)",  # nosec B105
     "close_due_votes": "Closing votes at their deadline",

@@ -143,7 +143,8 @@ HUBS = {
             "site_use",
             "chart",
             "analytics.view",
-            "Which pages people open and where they go next: counts only, never who.",
+            "Which pages people open, where they go next and what they search for: counts only, "
+            "never who.",
         ),
         (
             "Microsoft Clarity",
