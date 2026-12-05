@@ -1,6 +1,6 @@
 # Hand-back: search insight on Site use (part search_insight)
 
-Branch: `claude/b078-search` (last commit: see `git log -1` on the branch).
+Branch: `claude/b078-search` (last commit: the one adding this file).
 
 ## What was built (roadmap "Search insight on Site use", owner 2026-12-05)
 
@@ -49,7 +49,50 @@ Branch: `claude/b078-search` (last commit: see `git log -1` on the branch).
 
 ## regression/ids/unit.yaml (new lines, unnumbered)
 
-IDS_PLACEHOLDER
+40 node ids, all in `analytics/tests/test_search_insight.py`:
+
+```
+"analytics/tests/test_search_insight.py::test_words_are_lower_cased_trimmed_and_stripped_of_numbers_emails_and_phones[case-and-spaces]"
+"analytics/tests/test_search_insight.py::test_words_are_lower_cased_trimmed_and_stripped_of_numbers_emails_and_phones[each-word-once]"
+"analytics/tests/test_search_insight.py::test_words_are_lower_cased_trimmed_and_stripped_of_numbers_emails_and_phones[house-number]"
+"analytics/tests/test_search_insight.py::test_words_are_lower_cased_trimmed_and_stripped_of_numbers_emails_and_phones[lot-number]"
+"analytics/tests/test_search_insight.py::test_words_are_lower_cased_trimmed_and_stripped_of_numbers_emails_and_phones[email]"
+"analytics/tests/test_search_insight.py::test_words_are_lower_cased_trimmed_and_stripped_of_numbers_emails_and_phones[phones]"
+"analytics/tests/test_search_insight.py::test_words_are_lower_cased_trimmed_and_stripped_of_numbers_emails_and_phones[phone-word]"
+"analytics/tests/test_search_insight.py::test_words_are_lower_cased_trimmed_and_stripped_of_numbers_emails_and_phones[account-number]"
+"analytics/tests/test_search_insight.py::test_words_are_lower_cased_trimmed_and_stripped_of_numbers_emails_and_phones[web-address]"
+"analytics/tests/test_search_insight.py::test_words_are_lower_cased_trimmed_and_stripped_of_numbers_emails_and_phones[punctuation]"
+"analytics/tests/test_search_insight.py::test_words_are_lower_cased_trimmed_and_stripped_of_numbers_emails_and_phones[apostrophe-and-hyphen]"
+"analytics/tests/test_search_insight.py::test_words_are_lower_cased_trimmed_and_stripped_of_numbers_emails_and_phones[too-short]"
+"analytics/tests/test_search_insight.py::test_words_are_lower_cased_trimmed_and_stripped_of_numbers_emails_and_phones[too-long]"
+"analytics/tests/test_search_insight.py::test_words_are_lower_cased_trimmed_and_stripped_of_numbers_emails_and_phones[at-most-8]"
+"analytics/tests/test_search_insight.py::test_a_search_records_its_cleaned_words_and_counts_by_role_and_device"
+"analytics/tests/test_search_insight.py::test_no_person_account_or_lot_is_stored_with_a_word_or_count"
+"analytics/tests/test_search_insight.py::test_a_search_with_no_results_is_counted_and_its_words_kept_apart"
+"analytics/tests/test_search_insight.py::test_a_too_short_or_empty_search_is_not_counted"
+"analytics/tests/test_search_insight.py::test_words_are_written_with_one_upsert_per_day"
+"analytics/tests/test_search_insight.py::test_opening_a_result_counts_once_per_search_and_by_type"
+"analytics/tests/test_search_insight.py::test_a_board_member_opening_a_home_counts_as_a_home"
+"analytics/tests/test_search_insight.py::test_opening_without_a_search_counts_nothing"
+"analytics/tests/test_search_insight.py::test_nothing_is_recorded_when_site_use_is_off"
+"analytics/tests/test_search_insight.py::test_the_board_previewing_as_an_owner_is_not_counted"
+"analytics/tests/test_search_insight.py::test_a_failed_word_write_never_breaks_the_search"
+"analytics/tests/test_search_insight.py::test_logs_and_audit_carry_no_search_text"
+"analytics/tests/test_search_insight.py::test_a_word_is_shown_only_when_3_or_more_searches_used_it"
+"analytics/tests/test_search_insight.py::test_small_numbers_are_hidden_in_the_search_section"
+"analytics/tests/test_search_insight.py::test_no_results_and_opened_shares"
+"analytics/tests/test_search_insight.py::test_the_page_shows_the_search_section"
+"analytics/tests/test_search_insight.py::test_the_csv_export_includes_search_counts_but_no_words"
+"analytics/tests/test_search_insight.py::test_only_the_board_sees_the_search_section[owner]"
+"analytics/tests/test_search_insight.py::test_only_the_board_sees_the_search_section[manager]"
+"analytics/tests/test_search_insight.py::test_only_the_board_sees_the_search_section[auditor]"
+"analytics/tests/test_search_insight.py::test_only_the_board_sees_the_search_section[sysadmin]"
+"analytics/tests/test_search_insight.py::test_only_the_board_sees_the_search_section[arc]"
+"analytics/tests/test_search_insight.py::test_words_are_deleted_after_90_days_and_counts_kept_13_months"
+"analytics/tests/test_search_insight.py::test_the_daily_job_deletes_old_words"
+"analytics/tests/test_search_insight.py::test_words_older_than_90_days_are_not_shown_even_if_not_yet_deleted"
+"analytics/tests/test_search_insight.py::test_clarity_never_loads_on_the_search_page_with_a_query"
+```
 
 ## regression/manual.yaml
 
@@ -67,7 +110,10 @@ IDS_PLACEHOLDER
 
 ## Tests run
 
-TESTS_PLACEHOLDER
+- `pytest analytics` (all of Site use plus the 40 new tests): 76 passed.
+- Every test that mentions a page, template, wording or list I changed (analytics, Clarity, all setup wizard tests, core search, URL matrix, US English, menus/navigation, health, walkthroughs 05x, monitoring, addresses, regression simulation): 2661 passed, 0 failed.
+- `python3 regression/run.py --stage ci`: 14 passed, 0 failed.
+- `ruff check analytics core community/setup.py` and `ruff format --check`: clean. `ruff check .` reports one E501 that is already on main (`community/tests/test_config_transfer.py:32`), not touched here.
 
 ## Left undone / notes for the integrator
 
