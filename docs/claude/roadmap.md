@@ -58,6 +58,7 @@ Start no work on these before Monday 10:00 ET (owner is preserving credits).
 11. "What to bring" sheet redesign (owner 2026-12-05):
    a. A sign-up reads on one line, "Tents ×3", not "Tents" with "3" on the next line.
    b. The sheet is a table: Item | Total requested | Quantity | Person. Each sign-up is a row under its item (quantity and who); then a "remaining N" row with an "I'll bring this" button that signs up for up to the remaining amount. Owner's example: Beer cases, 10 requested: 5 David Johnson; 3 Paul Smith; remaining 2 [I'll bring this]. Phone: the same as stacked rows, no sideways scrolling.
+   d. A "Print" button for the committee (and board): a clean printable "Who's bringing what" list (event name, date and place; each item, requested, who brings how many, remaining), print stylesheet or PDF, no menus.
    c. Ask the owner before building: may every homeowner who can see the event see the other signers' names (today an owner sees only their own, "Test User (you)")? Options: names to everyone who can see the event; or names to the board and committee only, owners see "a neighbour" plus their own.
 12. Later, unscheduled: dark theme; Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe.
 
