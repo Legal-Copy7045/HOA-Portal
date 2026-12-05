@@ -48,7 +48,11 @@ Start no work on these before Monday 10:00 ET (owner is preserving credits).
 4. Admin section review: walkthrough and a proposed grouping for the owner before any change (queue row "next").
 5. 0.71.1 questions for the owner: household address refusal; optional publicsuffixlist; MAN-375; 0.71.0 changelog wording; MAN "highest issued" 384 vs 328.
 6. Owner's manual checks in test mode: MAN-501 (pay from saved bank), MAN-531 (HOA costs and Cheapest badge, now stacked cards), remove-then-save confirmation on 0.76.1.
-7. Later, unscheduled: dark theme; Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe.
+7. My account payment panel (owner 2026-12-05, desktop and phone):
+   a. When a bank is saved, the one-time payment shows only the saved-bank card first; a "Choose other payment methods" control expands or reveals the others (new bank account, debit card, credit card).
+   b. Drop the separate line "Saved bank: <bank> ••1234 (saved by you for one-time payments)": the button already names the bank. The saved-bank card itself carries the "Remove saved bank" link.
+   c. Auto-pay status reads "Autopay: Monthly", "Autopay: Yearly" (green) or "Autopay: Off" (red) instead of "On" for both. The rest of the page stays as it is.
+8. Later, unscheduled: dark theme; Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe.
 
 ## Owner decisions not yet built
 
