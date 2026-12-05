@@ -38,6 +38,18 @@ Start here when picking up the project in a new conversation: what is queued, th
 | next | Owner 2026-12-04: Admin section review and possible overhaul ("I keep clicking on the wrong section"): walkthrough of the Admin menu on desktop and phone, propose a clearer grouping and names to the owner before changing anything (merging or removing pages needs the owner). Also owner 2026-12-04: setting up a committee (New committee, Change settings, Appoint a member) belongs on the Board side; but running a committee (its workspace: events, discussions, tasks, surveys, documents, proposing a sender name) stays on the homeowner side, because a committee may have no board member on it | |
 | later | Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe | |
 
+## Monday 2026-12-07 list (owner 2026-12-05: "add all those to a list ... we'll tackle them after a credit refresh on Monday, after 10am EST")
+
+Start no work on these before Monday 10:00 ET (owner is preserving credits).
+
+1. Full documentation update, including the manuals (owner, board, manager, sysadmin help and `docs/`), brought in line with everything through 0.76.1; this file's "Owner decisions not yet built" section is stale (guided meeting, presenter view, send PDFs, Stripe "Explain and close" have shipped) and gets tidied.
+2. File under type-ahead (queue row "next").
+3. Phishing check in the inbox (approved; queue row "next").
+4. Admin section review: walkthrough and a proposed grouping for the owner before any change (queue row "next").
+5. 0.71.1 questions for the owner: household address refusal; optional publicsuffixlist; MAN-375; 0.71.0 changelog wording; MAN "highest issued" 384 vs 328.
+6. Owner's manual checks in test mode: MAN-501 (pay from saved bank), MAN-531 (HOA costs and Cheapest badge, now stacked cards), remove-then-save confirmation on 0.76.1.
+7. Later, unscheduled: dark theme; Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe.
+
 ## Owner decisions not yet built
 
 ### Owner 2026-12-04: association inbox first connection (0.71.0 part H)
