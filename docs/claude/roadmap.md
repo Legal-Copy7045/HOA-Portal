@@ -52,7 +52,8 @@ Start no work on these before Monday 10:00 ET (owner is preserving credits).
    a. When a bank is saved, the one-time payment shows only the saved-bank card first; a "Choose other payment methods" control expands or reveals the others (new bank account, debit card, credit card).
    b. Drop the separate line "Saved bank: <bank> ••1234 (saved by you for one-time payments)": the button already names the bank. The saved-bank card itself carries the "Remove saved bank" link.
    c. Auto-pay status reads "Autopay: Monthly", "Autopay: Yearly" (green) or "Autopay: Off" (red) instead of "On" for both. The rest of the page stays as it is.
-8. Later, unscheduled: dark theme; Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe.
+8. Dashboard button (owner 2026-12-05): "Pay now" when something is due or upcoming; when the account's credit already covers it, the button says "My account" instead.
+9. Later, unscheduled: dark theme; Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe.
 
 ## Owner decisions not yet built
 
