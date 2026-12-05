@@ -55,7 +55,11 @@ Start no work on these before Monday 10:00 ET (owner is preserving credits).
 8. Dashboard button (owner 2026-12-05): "Pay now" when something is due or upcoming; when the account's credit already covers it, the button says "My account" instead.
 9. Committee "Change settings" panel layout (owner 2026-12-05, screenshot of the board's committee page in a narrow side card): the form squeezes into two narrow columns, so "Kind of committee" is cut off ("Social (runs…"), the sender-name box is clipped, and its long help text runs down a skinny column. Make it one column in narrow cards (full-width fields, select shows the whole choice), shorten the help text (e.g. "Shown as the sender name; the address stays the association's. Not 'Board' or 'Manager', not the association's own name. Empty = the association."), and check every other side-card form for the same squeeze, desktop and phone.
 10. Event "What to bring" sign-up sheet broken layout, board view only (owner 2026-12-05, desktop screenshot; the homeowner view is fine): the item's text ("Chairs ×10, 0 of 10 taken, 10 still needed") is squeezed to one letter per line down the left edge while the "Change" expander takes the whole row. Fix the row layout (text keeps its width and wraps normally; Change sits below or to the right), desktop and phone, and add a layout test plus a MAN check.
-11. Later, unscheduled: dark theme; Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe.
+11. "What to bring" sheet redesign (owner 2026-12-05):
+   a. A sign-up reads on one line, "Tents ×3", not "Tents" with "3" on the next line.
+   b. The sheet is a table: Item | Total requested | Quantity | Person. Each sign-up is a row under its item (quantity and who); then a "remaining N" row with an "I'll bring this" button that signs up for up to the remaining amount. Owner's example: Beer cases, 10 requested: 5 David Johnson; 3 Paul Smith; remaining 2 [I'll bring this]. Phone: the same as stacked rows, no sideways scrolling.
+   c. Ask the owner before building: may every homeowner who can see the event see the other signers' names (today an owner sees only their own, "Test User (you)")? Options: names to everyone who can see the event; or names to the board and committee only, owners see "a neighbour" plus their own.
+12. Later, unscheduled: dark theme; Python 3.15; simulation packs; serialized-rollback fix; BUG-002; 1.0.0 production with live Stripe.
 
 ## Owner decisions not yet built
 
