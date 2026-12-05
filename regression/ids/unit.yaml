@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-17033
+# highest issued: UNIT-17045
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -13095,3 +13095,15 @@ UNIT-9996: "core/tests/test_mode_switch_sweep.py::test_the_switch_lands_in_the_r
 UNIT-9997: "core/tests/test_mode_switch_sweep.py::test_the_switch_lands_in_the_requested_mode_on_someone_elses_matters[pay_return]"
 UNIT-9998: "core/tests/test_mode_switch_sweep.py::test_the_switch_lands_in_the_requested_mode_on_someone_elses_matters[pay_start]"
 UNIT-9999: "core/tests/test_mode_switch_sweep.py::test_the_switch_lands_in_the_requested_mode_on_someone_elses_matters[payables_aging]"
+UNIT-17034: "payments/tests/test_pay_cards_stack_0761.py::test_the_cheapest_card_is_first_and_the_cards_are_one_column"
+UNIT-17035: "payments/tests/test_pay_cards_stack_0761.py::test_a_cheapest_saved_bank_moves_to_the_top"
+UNIT-17036: "payments/tests/test_pay_cards_stack_0761.py::test_whichever_card_is_cheapest_goes_first_the_rest_keep_their_order"
+UNIT-17037: "payments/tests/test_pay_cards_stack_0761.py::test_the_stack_is_one_card_per_row_on_every_screen"
+UNIT-17038: "payments/tests/test_pay_cards_stack_0761.py::test_save_this_bank_is_ticked_by_default"
+UNIT-17039: "payments/tests/test_pay_cards_stack_0761.py::test_the_status_page_and_an_email_say_the_bank_is_saved"
+UNIT-17040: "payments/tests/test_pay_cards_stack_0761.py::test_after_remove_a_newly_saved_bank_is_announced_again"
+UNIT-17041: "payments/tests/test_pay_cards_stack_0761.py::test_a_processing_payment_says_the_bank_is_saved_once_it_clears"
+UNIT-17042: "payments/tests/test_pay_cards_stack_0761.py::test_no_save_message_without_the_tick_or_on_another_persons_page"
+UNIT-17043: "payments/tests/test_pay_cards_stack_0761.py::test_under_a_recovery_lock_the_save_box_is_not_offered"
+UNIT-17044: "payments/tests/test_pay_cards_stack_0761.py::test_a_second_save_of_the_same_bank_says_saved"
+UNIT-17045: "payments/tests/test_pay_cards_stack_0761.py::test_after_remove_an_old_status_page_says_it_was_saved"

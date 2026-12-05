@@ -138,12 +138,18 @@ def for_payer(user, lot) -> dict | None:
     account = autopay._current_account(lot.pk)
     if account is None:
         return None
+    from accounts.recovery import lock_message, locked_until
+
     event = latest(account.pk)
     out = {"saved": None, "label": "", "usable": False, "mine": False, "failed": None}
+    # D58: while a recovery lock lasts the (pre-ticked) "save" box is not
+    # offered, so a bank payment never fails on it (0.76.1 review R-1).
+    until = locked_until(user)
+    out["save_locked"] = lock_message(until) if until is not None else ""
     if event is None:
-        out["can_save"] = True
+        out["can_save"] = until is None
         return out
-    out["can_save"] = event.kind != SavedBankKind.SAVED
+    out["can_save"] = event.kind != SavedBankKind.SAVED and until is None
     if event.kind == SavedBankKind.SAVED:
         out.update(
             saved=event,
@@ -309,8 +315,76 @@ def _keep(checkout: PendingCheckout, details: dict) -> SavedBankEvent | None:
         from accounts.services import notify_contact_change
 
         user = checkout.user
-        transaction.on_commit(lambda: notify_contact_change(user, "payment"))
+        transaction.on_commit(lambda: notify_contact_change(user, "payment"), robust=True)
+        # Owner, 2026-12-05: the payer is told the bank is saved (it is kept
+        # only once its first payment clears, days after Stripe's page).
+        replaced = before is not None
+        transaction.on_commit(lambda: email_saved(event, replaced=replaced), robust=True)
     return event
+
+
+def save_status(checkout: PendingCheckout) -> tuple[str, str]:
+    """What the Payment status page says about "Save this bank" (owner,
+    2026-12-05), with the saved bank's label: "" (not asked), "saved",
+    "was_saved" (removed since), "pending" (kept once the payment clears)
+    or "not_saved". The caller has
+    already checked the checkout is the signed-in payer's own."""
+    if not checkout.save_bank:
+        return "", ""
+    with system_access("payment status: saved bank of the payer's own checkout"):
+        event = SavedBankEvent.objects.filter(checkout=checkout, kind=SavedBankKind.SAVED).first()
+        now = current(checkout.account_id) if checkout.account_id else None
+    if event is not None:
+        # Removed or unusable since: it was saved, it is no longer (review R-3).
+        return ("saved" if now is not None and now.pk == event.pk else "was_saved"), label(event)
+    if checkout.state in (CheckoutState.OPEN, CheckoutState.PROCESSING):
+        return "pending", ""
+    if (
+        checkout.state == CheckoutState.PAID
+        and now is not None
+        and now.user_id == checkout.user_id
+        and now.created_at >= checkout.created_at
+    ):
+        # Two "save" payments on their way at once with the same bank: the
+        # first kept it, the second found it already saved (review R-2).
+        return "saved", label(now)
+    return "not_saved", ""
+
+
+def email_saved(event: SavedBankEvent, *, replaced: bool) -> None:
+    """An account email to the person who saved the bank, sent like the
+    receipt (no notices consent; no personal data logged)."""
+    from django.conf import settings
+    from django.urls import reverse
+
+    from comms.notify import send_now
+    from core.site_name import short_name
+
+    user = event.user
+    if user is None or not user.is_active or not user.email:
+        return
+    body = [
+        f"Your bank account {label(event)} is saved for future one-time payments "
+        f"for {event.lot.label}.",
+    ]
+    if replaced:
+        body.append("It replaces the bank account saved before, which can no longer be used.")
+    body += [
+        "",
+        "Only you can pay from it. Each payment still asks you to confirm.",
+        "",
+        "What to do: nothing. To remove it, open My account and choose Remove next to the "
+        "saved bank.",
+        "",
+        settings.PORTAL_BASE_URL + reverse("my_account"),
+        "",
+        f"-- \n{settings.SITE_NAME}",
+    ]
+    send_now(
+        [user.email],
+        subject=f"[{short_name()}] Bank account saved for future payments"[:200],
+        body="\n".join(body),
+    )
 
 
 # --- Ending: Remove, a newer save, a sale, a failed debit ---------------------------------

@@ -117,6 +117,7 @@ def test_the_quote_keeps_its_own_options():
     assert hub._pay_options(None, {"usable": True}) == {
         "pay_options": [],
         "saved_bank_option": None,
+        "pay_cards": [],
     }
     out = hub._pay_options(quote, {"usable": False})
     assert out["saved_bank_option"] is None and out["pay_options"][0]["cheapest"] is True

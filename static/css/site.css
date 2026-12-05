@@ -129,6 +129,8 @@ details.nav-group:not(.panel) { margin: .9rem 0 0; }
 .grid { display: grid; gap: 1rem; margin-bottom: 1rem; }
 .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Ways to pay: one card per row, never side by side, the Cheapest first (owner, 2026-12-05). */
+.pay-methods { display: flex; flex-direction: column; gap: .6rem; margin: .6rem 0; }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; box-shadow: var(--shadow); text-decoration: none; color: inherit; display: block; }
