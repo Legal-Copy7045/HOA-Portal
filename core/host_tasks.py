@@ -35,6 +35,12 @@ State = HostTask.State
 # How long the agent may take to notice a request (it runs every minute).
 AGENT_STALE = datetime.timedelta(minutes=5)
 
+# Show the last update log (0.80.0): how long its text is kept, and the most
+# the page shows (the agent sends at most 200 lines of 300 characters).
+UPDATE_LOG_KEEP_DAYS = 7
+UPDATE_LOG_KEEP = datetime.timedelta(days=UPDATE_LOG_KEEP_DAYS)
+UPDATE_LOG_MAX_CHARS = 200 * 301
+
 # Reseeding (D53): the word typed to confirm, and what the person is told.
 RESEED_WORD = "RESEED"
 # A reseed keeps the configuration and resets the data (D-RESEED, core/keep_config.py).
@@ -202,9 +208,51 @@ TASKS = [
         "every 10 minutes.",
         "Send a test alert to the sysadmins now?",
     ),
+    TaskSpec(
+        Kind.UPDATE_LOG,
+        "Show the last update log",
+        "Shows what the server wrote while it ran the latest update, for example why an "
+        "install stopped. Read-only: nothing on the server changes. Email addresses and "
+        "anything that looks like a key or password are hidden before it leaves the "
+        f"server, and the text is cleared after {UPDATE_LOG_KEEP_DAYS} days.",
+        "Fetch the last update log from the server now?",
+        own_page="server_update_log",
+    ),
 ]
 
 TEST_ALERT_COOLDOWN = datetime.timedelta(minutes=10)
+
+
+def last_update_log() -> HostTask | None:
+    return HostTask.objects.filter(kind=Kind.UPDATE_LOG).select_related("requested_by").first()
+
+
+def update_log_text(task: HostTask | None, now=None) -> str:
+    """The log text to show: cleaned again here (the agent cleaned it on the
+    server), and nothing once it has expired."""
+    if task is None or task.state != State.SUCCEEDED or update_log_expired(task, now):
+        return ""
+    from core.log_clean import clean_text
+
+    # The server's own rules again (core/log_clean.py, the same block as
+    # update_log.py), not only the control-character strip (0.80.0 R-3).
+    return clean_text(clean(task.output_tail, UPDATE_LOG_MAX_CHARS), UPDATE_LOG_MAX_CHARS)
+
+
+def update_log_expired(task: HostTask, now=None) -> bool:
+    finished = task.finished_at or task.requested_at
+    return finished < (now or timezone.now()) - UPDATE_LOG_KEEP
+
+
+def expire_update_logs(now=None) -> int:
+    """Clear the text of update logs fetched more than UPDATE_LOG_KEEP ago
+    (the row, its state and summary stay as the history). Hourly."""
+    cutoff = (now or timezone.now()) - UPDATE_LOG_KEEP
+    return (
+        HostTask.objects.filter(kind=Kind.UPDATE_LOG, finished_at__lt=cutoff)
+        .exclude(output_tail="")
+        .update(output_tail="")
+    )
 
 
 def _guarded_specs() -> list[TaskSpec]:

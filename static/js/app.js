@@ -148,6 +148,20 @@
     var el = e.target.closest && e.target.closest("[data-print]");
     if (el) { e.preventDefault(); window.print(); }
   });
+  // <button data-copy="id"> copies that element's text (the update log, 0.80.0)
+  // and says so on the button for two seconds.
+  document.addEventListener("click", function (e) {
+    var el = e.target.closest && e.target.closest("[data-copy]");
+    if (!el) return;
+    e.preventDefault();
+    var source = document.getElementById(el.getAttribute("data-copy"));
+    if (!source || !navigator.clipboard) return;
+    var label = el.textContent;
+    navigator.clipboard.writeText(source.textContent).then(function () {
+      el.textContent = "Copied";
+      setTimeout(function () { el.textContent = label; }, 2000);
+    }).catch(function () {});
+  });
   // Installable app: the service worker caches static files only (signed-in pages).
   var sw = document.body.getAttribute("data-sw");
   if (sw && "serviceWorker" in navigator) {

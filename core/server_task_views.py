@@ -150,7 +150,7 @@ TASK_GROUPS = (
             "repair_health_timer",
         ),
     ),
-    ("Checks and tests", ("health_check", "test_alert")),
+    ("Checks and tests", ("health_check", "test_alert", "update_log")),
     ("Demo data and the test box", ("reseed_demo", "send_test_copy", "refresh_test_copy")),
 )
 
@@ -333,6 +333,11 @@ class HistoryRow:
             self.label = f"{self.label} ({backup_points.label(task.backup)})"
         self.summary = host_tasks.clean(task.summary, 500)
         self.tail = host_tasks.clean(task.output_tail, 8400)
+        # Show the last update log (0.80.0): the text is on its own page.
+        self.own_page = ""
+        if task.kind == HostTask.Kind.UPDATE_LOG:
+            self.tail = ""
+            self.own_page = "server_update_log"
 
 
 def _dr_overview():
@@ -442,6 +447,50 @@ def _update_summary(now=None):
         "nightly": f"{settings.UPDATE_NIGHTLY_HOUR % 12 or 12}:00 "
         f"{'am' if settings.UPDATE_NIGHTLY_HOUR < 12 else 'pm'}",
     }
+
+
+@login_required
+def server_update_log(request):
+    """Server tasks -> Show the last update log (0.80.0): the latest update
+    run from the server's update log, as the agent fetched and cleaned it.
+    Who reads it follows Server tasks' history (board and sysadmins,
+    ``system.view_tasks``); asking the server for it is a server task
+    (sysadmins, ``system.run_task``), audited by its kind like every task,
+    never with the log's text. The text is cleared after
+    ``host_tasks.UPDATE_LOG_KEEP``."""
+    policy.require(request.user, "system.view_tasks")
+    if request.method == "POST":
+        policy.require(request.user, "system.run_task")
+        try:
+            host_tasks.request_task(request.user, HostTask.Kind.UPDATE_LOG, request=request)
+        except host_tasks.HostTaskRefused as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(
+                request,
+                "Asked the server for the update log. It answers within a minute; "
+                "refresh this page to see it.",
+            )
+        return redirect("server_update_log")
+    status = host_tasks.current()
+    last = host_tasks.last_update_log()
+    expired = bool(
+        last and last.state == HostTask.State.SUCCEEDED and host_tasks.update_log_expired(last)
+    )
+    return render(
+        request,
+        "core/server_update_log.html",
+        {
+            "can_run": policy.can(request.user, "system.run_task"),
+            "current": HistoryRow(status) if status else None,
+            "last": HistoryRow(last) if last else None,
+            "log": host_tasks.update_log_text(last),
+            "expired": expired,
+            "keep_days": host_tasks.UPDATE_LOG_KEEP_DAYS,
+            "agent_warning": not host_tasks.agent_ok()
+            and not (status and status.state == HostTask.State.RUNNING),
+        },
+    )
 
 
 @login_required

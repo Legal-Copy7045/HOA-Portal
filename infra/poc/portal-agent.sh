@@ -335,9 +335,13 @@ SQL
   # Every path below sets RESULT; failed until the update says otherwise
   # (0.60.1: the 0.60.0 success branch lost its RESULT line, and set -u
   # stopped the agent before it recorded the result).
-  RESULT=failed; MESSAGE="See $LOG on the VM"
+  RESULT=failed; MESSAGE="$(update_reason_message 1 "" "" "")"
   UPDATE_RC=0
+  # Where this run's lines start in the log: its "REASON: <word>" line (0.80.0).
+  LOG_START="$(stat -c %s "$LOG" 2>/dev/null || echo 0)"
   bash "$APP_DIR/infra/poc/update-portal.sh" "${UPDATE_ARGS[@]}" >>"$LOG" 2>&1 || UPDATE_RC=$?
+  UPDATE_REASON="$(tail -c +$(( ${LOG_START//[^0-9]/} + 1 )) "$LOG" 2>/dev/null \
+    | grep -aoE '^REASON: [a-z-]{1,40}$' | tail -1 | cut -d' ' -f2 || true)"
   # Owner 2026-12-02: the version people know, with the commit beside it.
   SHORT="$(g rev-parse --short HEAD)"
   if TAG="$(g describe --tags --exact-match HEAD 2>/dev/null)"; then WANT_LABEL="$TAG ($SHORT)"
@@ -345,16 +349,17 @@ SQL
   # Task #91: succeeded only when the running web container reports the
   # version the checkout is at (update-portal.sh waits for it and exits 3
   # when it never came; checked again here, so no path records success on
-  # the checkout's word alone).
-  if [ "$UPDATE_RC" -eq 0 ] && running_is_current HEAD; then
+  # the checkout's word alone; a few seconds' grace for a web container
+  # that is still answering its first request).
+  if [ "$UPDATE_RC" -eq 0 ] && wait_running_current HEAD "${UPDATE_CONFIRM_SECONDS:-30}"; then
     RESULT=succeeded
     MESSAGE="Running $WANT_LABEL"
-  elif [ "$UPDATE_RC" -eq 0 ] || [ "$UPDATE_RC" -eq 3 ]; then
-    RESULT=failed
-    MESSAGE="Not installed: after the update the portal is still running $(running_label), not $WANT_LABEL. Install it again; if this repeats, whoever manages the server should look at the update log."
-    echo "=== $(date -u +%FT%TZ) update did not take effect: still running $(running_label)" >>"$LOG"
   else
-    RESULT=failed; MESSAGE="See $LOG on the VM"
+    # 0.80.0: the reason update-portal.sh gave, in plain words (lib.sh
+    # update_reason_message), instead of one message for every outcome.
+    RESULT=failed
+    MESSAGE="$(update_reason_message "$UPDATE_RC" "${UPDATE_REASON:-}" "$(running_label)" "$WANT_LABEL")"
+    echo "=== $(date -u +%FT%TZ) update not installed (exit $UPDATE_RC, ${UPDATE_REASON:-no reason given}): running $(running_label)" >>"$LOG"
   fi
   # The database may still be starting after the update.
   for _ in 1 2 3 4 5 6; do "${COMPOSE[@]}" exec -T postgres pg_isready -q 2>/dev/null && break; sleep 5; done
@@ -365,7 +370,7 @@ UPDATE core_updatestatus SET state = :'result', state_changed_at = now(), messag
 SQL
   # The incident timeline (D74). Tolerant of a database without the table.
   if [ "$RESULT" = succeeded ]; then TL_STATE=info; TL_TEXT="Update installed: $MESSAGE"
-  else TL_STATE=problem; TL_TEXT="Update failed: see /var/log/hoa-portal-update.log on the server"; fi
+  else TL_STATE=problem; TL_TEXT="Update failed. $MESSAGE"; fi
   psql_run -v state="$TL_STATE" -v text="${TL_TEXT:0:300}" >/dev/null 2>&1 <<'SQL' || true
 INSERT INTO core_opsevent (at, kind, key, state, message, count)
 VALUES (now(), 'updates', 'update', :'state', :'text', 0);

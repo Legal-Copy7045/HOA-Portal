@@ -353,7 +353,13 @@ SUBPAGES = {
     # Keys and connections' own pages (a sysadmin's menu entry since 0.56.0).
     "keys_connections": ["keys_service", "keys_change", "keys_bank_connections"],
     # Restore from a backup opens from Server tasks (D98).
-    "server_tasks": ["backup_restore", "backup_schedule", "backup_now", "testers"],
+    "server_tasks": [
+        "backup_restore",
+        "backup_schedule",
+        "backup_now",
+        "testers",
+        "server_update_log",
+    ],
     # Board Mode's voting tools (D116): the lists and detail pages of each kind.
     "voting_manage": ["votes", "elections", "surveys", "consents"],
     # Help pages (D73): the topics, Getting started and Welcome mark Help;
