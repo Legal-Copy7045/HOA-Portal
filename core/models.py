@@ -267,6 +267,9 @@ class HostTask(models.Model):
         # board member approved it); the test box loads the newest one.
         SEND_TEST_COPY = "send_test_copy", "Send a masked copy to test"
         REFRESH_TEST_COPY = "refresh_test_copy", "Refresh from production copy"
+        # 0.80.0: read-only, the latest update run from the agent's update log,
+        # cleaned on the server (infra/poc/update_log.py) before it is stored.
+        UPDATE_LOG = "update_log", "Show the last update log"
 
     class State(models.TextChoices):
         # D136: waiting for a second board member's approval, then (a

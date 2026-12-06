@@ -55,8 +55,10 @@ details.card > summary:focus-visible, details.panel > summary:focus-visible { ou
 
 /* ---------- App shell ---------- */
 .shell { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); min-height: 100vh; }
+/* 0.80.0 (owner 2026-12-06, iPad): Safari's toolbar shrinks as the page scrolls, so a 100vh menu left a gap below it; the menu follows the visible height (dvh) and the menu column is green to the bottom of the page whatever happens. */
+@media screen and (min-width: 821px) { .shell { background: linear-gradient(to right, var(--green-900) var(--sidebar), transparent var(--sidebar)); } }
 /* WD-008: the desktop menu is its own scroll area, drawn above the page, so a long menu (an auditor's ~40 entries) is never painted over by page content such as the dashboard's Coming up timeline. */
-.sidebar { background: var(--green-900); color: #dbe9e1; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; overflow-y: auto; overscroll-behavior: contain; z-index: 25; isolation: isolate; }
+.sidebar { background: var(--green-900); color: #dbe9e1; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; z-index: 25; isolation: isolate; }
 .brand { display: flex; align-items: center; gap: .6rem; padding: 1.1rem 1.1rem .9rem; color: #fff; text-decoration: none; font-weight: 700; letter-spacing: .01em; }
 .brand:hover { color: #fff; }
 .site-logo, .site-logo-img { vertical-align: middle; }
@@ -93,6 +95,8 @@ details.nav-group:not(.panel) { margin: .9rem 0 0; }
 .nav details.nav-group > summary.nav-toggle { width: 44px; min-width: 44px; margin-left: auto; padding: 0; justify-content: center; }
 .nav details.nav-group > summary.nav-toggle::after { margin: 0; }
 .nav details.nav-group > summary.nav-toggle[hidden] { display: none; }
+/* 0.80.0 (owner 2026-12-06): a section without an overview page (Server) puts its chevron where the other sections' chevrons are, the middle of a 44 px button at the right. */
+.nav details.nav-group > summary:not(.nav-toggle) { padding-right: 17px; }
 .nav a:hover { background: rgba(255, 255, 255, .07); color: #fff; }
 .nav a[aria-current="page"] { background: rgba(255, 255, 255, .13); color: #fff; font-weight: 600; }
 .nav .badge-count { margin-left: auto; background: #f2c14e; color: #3a2a00; font-size: .72rem; font-weight: 700; padding: 0 .4rem; border-radius: 99px; line-height: 1.5; }
