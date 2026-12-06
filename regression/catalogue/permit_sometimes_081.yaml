@@ -1,0 +1,13 @@
+# 0.81.0: a fourth township permit rule, "Sometimes needed" (owner 2026-12-06): advice only.
+- feature: "The board can set a kind's township permit rule to 'Sometimes needed: check with the township for your project' (after Always needed; plain help on ARC request types says it is advice only; audited; arc.configure only; the setup wizard's ARC step names it); a size or unit given with it is dropped"
+  since: "0.81.0"
+  match: ["^unit:arc/tests/test_permit_sometimes.py::test_(the_choice_follows|the_board_sets_the_rule|only_arc_configure_sets|the_setup_wizard_names)", "^manual:permit sometimes needed wording"]
+- feature: "A 'sometimes needed' kind gives a 'check' finding that is never a requirement: not in required, needed, maybe, likely or flagged; the one-line summary reads 'Check with the township: <kinds>' only when nothing is needed or may be; the rule sentence tells the owner to check, with the board's note"
+  since: "0.81.0"
+  match: ["^unit:arc/tests/test_permit_sometimes.py::test_(assess_gives_a_check|the_summary_keeps_check_out|short_shows_the_check|the_rule_sentence_tells)"]
+- feature: "A 'sometimes needed' kind never holds up an approval: the committee gives full approval (and a deemed approval is full) with no permit on file; a needed kind beside it still requires its permit (D172, D119 unchanged); the Required filter leaves it out"
+  since: "0.81.0"
+  match: ["^unit:arc/tests/test_permit_sometimes.py::test_(decide_gives_full_approval|a_needed_kind_beside_it|deemed_approval_is_full_for|the_required_filter_leaves)"]
+- feature: "The owner reads 'Check with the township for your specific project' with the board's note on the request form and request page (no upload section); the committee and board read 'Permit sometimes needed (owner told to check)' on the request, the list badge and the CSV export; another owner gets 404"
+  since: "0.81.0"
+  match: ["^unit:arc/tests/test_permit_sometimes.py::test_(the_owner_reads_check|the_request_form_help_says|the_committee_and_board_see|another_owner_cannot_see)"]

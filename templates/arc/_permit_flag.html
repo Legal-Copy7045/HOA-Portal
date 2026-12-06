@@ -1,8 +1,13 @@
-{# The township permit requirement (arc/permits.py, D172). Expects: permit (a Summary), optional reviewer (true on the reviewers' view), optional on_form. The board's per-kind rule is the source: a size rule with no size given counts as required until the size is given. #}
+{# The township permit requirement (arc/permits.py, D172), then the advice-only kinds ("sometimes needed", 0.81.0: never a requirement). Expects: permit (a Summary), optional reviewer (true on the reviewers' view), optional on_form. The board's per-kind rule is the source: a size rule with no size given counts as required until the size is given. #}
 {% if permit.required %}<div class="notice permit-flag" data-testid="arc-permit-flag" role="note">
   {% if reviewer %}<p><strong>The board requires a township permit for {{ permit.required_names|join:", " }} before full approval.</strong> Until the permit is on file the committee can approve pending the permit, send the request back or deny it.</p>
   {% else %}<p><strong>{{ permit.requirement_text }}</strong></p>{% endif %}
   {% if permit.maybe %}<p class="small">{% if reviewer %}The size of {{ permit.maybe_text }} was not given: a permit counts as required until it is.{% else %}Give the size of: {{ permit.maybe_text }}. A permit counts as required until the size is given.{% endif %}</p>{% endif %}
   {% for kind, note in permit.notes %}<p class="small"><strong>{{ kind }}:</strong> {{ note }}</p>{% endfor %}
   {% if on_form %}<p class="small muted">You can upload the permit on the request page after you save the request.</p>{% endif %}
+</div>{% endif %}
+{% if permit.check %}<div class="notice permit-advice" data-testid="arc-permit-advice" role="note">
+  {% if reviewer %}<p><strong>Permit sometimes needed (owner told to check):</strong> {{ permit.check_text }}. Advice only: it does not hold up the approval.</p>
+  {% else %}<p><strong>{{ permit.advice_text }}</strong></p>{% endif %}
+  {% for kind, note in permit.check_notes %}<p class="small"><strong>{{ kind }}:</strong> {{ note }}</p>{% endfor %}
 </div>{% endif %}
