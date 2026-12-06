@@ -19,7 +19,7 @@ Clearer menus (Settings, Server, Committees, My committees, Setup guide) and a S
 - The board's menu reads Manage announcements, Manage calendar, Manage documents and Manage resolutions and policies, so they are not confused with the owners' pages of the same name.
 - Site use has a Search section for the board: how many searches are made each day by role and on phones or computers, how many find nothing, how often a result is opened and which type (home, person, document, request and so on), and the words people search for.
 - Search words are kept lower-cased with numbers, email addresses and phone numbers removed before anything is saved, are shown only when 3 or more searches used the same word, never record who searched, and are deleted after 90 days; search counts are kept 13 months like the rest of Site use.
-- Search words are listed only when 3 or more searches on at least 2 different days used them, and words containing any kind of numeral are dropped (release review).
+- Search words are listed only when 3 or more searches on at least 2 different days used them, and words containing any kind of numeral are dropped (release review). Search words are never copied to the test system.
 
 ## 0.77.1 — 2026-12-05
 
