@@ -244,7 +244,7 @@ def test_a_fresh_install_runs_every_step_in_order_and_keeps_secrets_off_screen_a
         box.argv.read_text()
     )
     assert "setup-offsite-backups.sh" in result.stdout
-    assert "Community setup" in result.stdout
+    assert "Setup guide" in result.stdout
     assert "complete" in (box.state / "install-state").read_text().split()
 
 

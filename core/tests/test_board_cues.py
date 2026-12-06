@@ -92,7 +92,7 @@ def test_work_sections_sit_under_one_board_heading(client, board):
         "Publish and decide",
         "Property and vendors",
         "Finance",
-        "Admin",
+        "Settings",
     ]
     # Board Mode draws no personal sections but the lead (D116).
     assert [s["title"] for s in nav["personal_sections"]] == [""]
@@ -100,7 +100,13 @@ def test_work_sections_sit_under_one_board_heading(client, board):
     heading = '<div class="nav-work-heading" id="nav-work-h">Board</div>'
     assert heading in html
     work = html.split(heading)[1]
-    for title in ("Association", "Publish and decide", "Property and vendors", "Finance", "Admin"):
+    for title in (
+        "Association",
+        "Publish and decide",
+        "Property and vendors",
+        "Finance",
+        "Settings",
+    ):
         assert f"<span>{title}</span>" in work
     assert "<span>My home</span>" not in html.split('id="sidebar"')[1].split("</aside>")[0]
     client.force_login(make_member(roles=[Role.AUDITOR]))
@@ -379,7 +385,9 @@ def test_board_reads_server_tasks_on_sysadmin_activity(client, board):
     assert 'id="server-tasks"' in html
     assert "Run the health checks" in html.split('id="server-tasks"')[1].split("</section>")[0]
     response = client.get(reverse("server_tasks"))
-    assert [i["label"] for _s, i in _entries(response) if i["current"]] == ["Sysadmin activity"]
+    # 0.78.0: the Sysadmin activity log is an Association overview page.
+    current = [i["label"] for _s, i in _entries(response) if i["current"]]
+    assert current == ["Association overview"]
     page = response.content.decode()
     assert "D35" not in page and "D36" not in page and ".sh" not in page
     client.force_login(make_member(roles=[Role.AUDITOR]))
@@ -391,10 +399,10 @@ def test_committees_once_on_community_info(client, board):
     html = client.get(reverse("community_info")).content.decode()
     assert f'href="{reverse("committees")}"' not in html
     page = client.get(reverse("board_and_committees")).content.decode()
-    assert f'href="{reverse("committees")}#new-committee"' in page
-    client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
-    response = client.get(reverse("committees"))
-    assert [i["label"] for _s, i in _entries(response) if i["current"]] == ["About the community"]
+    # 0.78.0: New committee is on the board's Committees (setup) page.
+    assert f'href="{reverse("committees_manage")}#new-committee"' in page
+    response = client.get(reverse("committees_manage"))
+    assert [i["label"] for _s, i in _entries(response) if i["current"]] == ["Committees"]
     client.force_login(make_member(lots=[LotFactory()]))
     page = client.get(reverse("board_and_committees")).content.decode()
     assert "New committee" not in page

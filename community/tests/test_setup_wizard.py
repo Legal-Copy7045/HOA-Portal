@@ -459,7 +459,7 @@ def test_finish_marks_the_run_finished(client, board):
 def _setup_items(user):
     from core.my_items import items_for
 
-    return [i for i in items_for(user) if i.title.startswith("Finish community setup")]
+    return [i for i in items_for(user) if i.title.startswith("Finish the Setup guide")]
 
 
 def test_my_items_until_setup_is_finished(client, board):
@@ -467,7 +467,7 @@ def test_my_items_until_setup_is_finished(client, board):
     assert len(items) == 1
     # One banner with the rules still missing a citation in it (WT-004).
     before = len(setup.part_keys(setup.BEFORE))
-    assert items[0].title == "Finish community setup"
+    assert items[0].title == "Finish the Setup guide"
     # One count per part, the same words as Settings and the wizard (0.69.0).
     assert items[0].detail.startswith(f"Before opening: 0 of {before} steps done")
     assert items[0].action_label == "Continue setup"

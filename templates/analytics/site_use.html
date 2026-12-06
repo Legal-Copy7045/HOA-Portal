@@ -3,7 +3,7 @@
 {% block title %}Site use · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Site use</nav>
-  <div class="page-head"><div><h1>Site use</h1><p class="subtitle">Which pages people open and where they go next, counted by page, role and phone or computer. Daily totals only: never who, never an address or a search, kept {{ keep_months }} months. Any number under 3 reads "{{ fewer }}".</p></div></div>
+  <div class="page-head"><div><h1>Site use</h1><p class="subtitle">Which pages people open and where they go next, counted by page, role and phone or computer. Daily totals only: never who or an address, kept {{ keep_months }} months; search words are kept {{ search.word_keep_days }} days, without who searched. Any number under 3 reads "{{ fewer }}".</p></div></div>
 
   <section class="card" data-testid="site-use-filters">
     <form method="get" class="inline-form">
@@ -46,6 +46,28 @@
     <p class="small muted">Pages opened at least 3 times from which the fewest people went on to another page of the portal.</p>
     {% if dead_ends %}{# data-wide: a short table of counts that scrolls inside its card on a phone #}<div class="table-wrap"><table data-wide><thead><tr><th scope="col">Page</th><th scope="col">Opened</th><th scope="col">Went on</th><th scope="col">Share</th></tr></thead>
     <tbody>{% for d in dead_ends %}<tr><th scope="row"><code>{{ d.name }}</code></th><td>{{ d.n }}</td><td>{{ d.onward }}</td><td>{{ d.share }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="muted">Nothing counted in these dates.</p>{% endif %}
+  </section>
+
+  <section class="card" id="search" data-testid="site-use-search"><h2>{% icon "search" %} Search</h2>
+    <p class="small muted">How the search box is used: searches {{ search.total }}. Never who searched. Words are kept lower-cased, with numbers, email addresses and phone numbers dropped before they are kept, and a word is listed only when 3 or more searches on at least 2 different days used it.</p>
+    {% if search.any %}
+      <ul class="list" data-testid="site-use-search-shares">
+        <li><div class="grow">Searches that found nothing</div><strong>{{ search.empty }}</strong> <span class="muted">{{ search.empty_share }}</span></li>
+        <li><div class="grow">Searches where a result was opened</div><strong>{{ search.opened }}</strong> <span class="muted">{{ search.opened_share }}</span></li>
+      </ul>
+      <h3>Searches per day</h3>
+      {# data-wide: a short table of counts that scrolls inside its card on a phone #}<div class="table-wrap"><table data-wide data-testid="site-use-search-days"><thead><tr><th scope="col">Day</th><th scope="col">Searches</th>{% for r in search.roles_seen %}<th scope="col">{{ r }}</th>{% endfor %}{% for d in search.device_labels %}<th scope="col">{{ d }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for d in search.days %}<tr><th scope="row">{{ d.day|date:"M j" }}</th><td>{{ d.n }}</td>{% for c in d.roles %}<td>{{ c }}</td>{% endfor %}{% for c in d.devices %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+      <h3>Results opened, by type</h3>
+      {% if search.types %}<ul class="list" data-testid="site-use-search-types">{% for t in search.types %}<li><div class="grow">{{ t.label }}</div><strong>{{ t.n }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">No results opened in these dates.</p>{% endif %}
+      <div class="grid grid-2">
+        <div data-testid="site-use-search-words"><h3>Words searched</h3>
+          {% if search.words %}<ul class="list">{% for w in search.words %}<li><div class="grow">{{ w.word }}</div><strong>{{ w.n }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">No word was used in 3 or more searches on 2 or more days.</p>{% endif %}</div>
+        <div data-testid="site-use-search-empty-words"><h3>Words in searches that found nothing</h3>
+          {% if search.empty_words %}<ul class="list">{% for w in search.empty_words %}<li><div class="grow">{{ w.word }}</div><strong>{{ w.n }}</strong></li>{% endfor %}</ul>{% else %}<p class="muted">No word was used in 3 or more searches on 2 or more days.</p>{% endif %}</div>
+      </div>
+      <p class="small muted">Words are not kept by role or device, so the Role and Device choices above do not narrow them{% if search.words_cut %}, and only the last {{ search.word_keep_days }} days of these dates still have words{% endif %}.</p>
+    {% else %}<p class="muted">No searches counted in these dates.</p>{% endif %}
   </section>
 
   <div class="grid grid-2">

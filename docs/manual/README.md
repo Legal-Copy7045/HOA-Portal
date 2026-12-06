@@ -21,7 +21,7 @@ This manual matches release 0.53.0. All names, addresses and emails in it are fi
 
 Each feature section says what it is for, who can use it, where it is, how to set it up, how to use it, and the rules it enforces. Decision numbers in brackets (for example D65) refer to `docs/decisions.md`, where the reasoning is recorded.
 
-Menu paths are written **Section → Page → Part**, for example **Admin → System status → Keys and connections → Off-site backups: read-only key**.
+Menu paths are written **Section → Page → Part**, for example **Server → System status → Keys and connections → Off-site backups: read-only key**.
 
 ## Who is who
 

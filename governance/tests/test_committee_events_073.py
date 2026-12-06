@@ -156,7 +156,7 @@ def test_the_old_bare_event_becomes_editable_on_a_general_committee(client, w):
         client.get(reverse("committee_detail", args=[w["general"].pk])).content.decode()
     )
     assert reverse("committee_event_edit", args=[e.pk]) in page
-    assert "set this committee's kind to Social" in page  # plain words, no commands
+    assert "set this committee's type to Social" in page  # plain words, no commands
     edit = client.get(reverse("committee_event_edit", args=[e.pk]))
     assert edit.status_code == 200
     ends = _stamp(_later() + datetime.timedelta(hours=4))

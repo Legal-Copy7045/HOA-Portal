@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Announcements · {{ SHORT_NAME }}{% endblock %}
+{% block title %}{% page_label "announcements" %} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>Announcements</h1><p class="subtitle">News from the board. Unread items are marked.</p></div></div>
+  <div class="page-head"><div><h1>{% page_label "announcements" %}</h1><p class="subtitle">News from the board. Unread items are marked.</p></div></div>
   <section class="card">
     {% if items %}<ul class="list">{% for a, read in items %}<li>
       <div class="todo-icon {% if a.urgent %}tone-danger{% endif %}">{% icon "megaphone" %}</div>

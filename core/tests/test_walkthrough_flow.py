@@ -352,7 +352,7 @@ def test_staff_menu_opens_work_with_waiting_items(rf, w):
     assert owner["My home"]["open"] and owner["Votes and meetings"]["open"]
     assert not owner["Community"]["open"]
     sysadmin = sections(w["sysadmin"])
-    assert sysadmin["Admin"]["open"]  # their only work section
+    assert sysadmin["Server"]["open"]  # their only work section (0.78.0: was Admin)
     assert work
 
 

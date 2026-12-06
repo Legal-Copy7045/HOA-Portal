@@ -17,6 +17,12 @@ class Kind(models.TextChoices):
     NOT_FOUND = "not_found", "Page not found"
     REFUSED = "refused", "Page refused"
     FORM_ERROR = "form_error", "Form sent back with an error"
+    # Search (0.78.0, owner 2026-12-05): name is "search" or, for an opened
+    # result, the search area's key (core.search AREAS, e.g. "lots").
+    SEARCH = "search", "Search run"
+    SEARCH_EMPTY = "search_empty", "Search with no results"
+    SEARCH_OPENED = "search_opened", "Search with a result opened"
+    SEARCH_RESULT = "search_result", "Result opened, by type"
 
 
 class DailyCount(models.Model):
@@ -41,3 +47,30 @@ class DailyCount(models.Model):
 
     def __str__(self) -> str:
         return f"{self.day} {self.kind} {self.name}"
+
+
+class SearchWord(models.Model):
+    """One word searched for, per day (0.78.0, owner 2026-12-05).
+
+    Only words: lower-cased, trimmed, with numbers, email addresses and
+    phone-like text dropped before anything is stored
+    (``analytics.services.search_words``). Never a person, account, lot,
+    role or device with a word. Kept 90 days (``analytics.services.prune``);
+    shown only when 3 or more searches used it."""
+
+    day = models.DateField()
+    word = models.CharField(max_length=30)
+    # False: the search found nothing.
+    found = models.BooleanField()
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["day", "word", "found"], name="analytics_searchword_unique"
+            )
+        ]
+        indexes = [models.Index(fields=["day"], name="analytics_searchword_day")]
+
+    def __str__(self) -> str:
+        return f"{self.day} {self.word}"

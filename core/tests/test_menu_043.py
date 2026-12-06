@@ -60,7 +60,9 @@ def test_menu_lengths(client, board):
     links (33 before D-MENUS; 35 before D145; 36 before D144)."""
     users = role_users(board)
     assert len(_labels(menu(client, users["owner"]))) == 14
-    assert len(_labels(menu(client, board))) == 33
+    # 0.78.0: 32 (Sysadmin activity moved to the Association overview and
+    # Settings became its heading's own link; Committees joined Association).
+    assert len(_labels(menu(client, board))) == 32
 
 
 def test_owner_violations_entry_is_named_violation_notices(client, board):

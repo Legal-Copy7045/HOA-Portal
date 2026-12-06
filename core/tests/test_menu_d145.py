@@ -72,7 +72,8 @@ def test_the_board_sidebar_groups(client, board):
         "Publish and decide": "publish_hub",
         "Property and vendors": "property_hub",
         "Finance": "finance_overview",
-        "Admin": None,
+        # 0.78.0: Settings is its heading's own link (was Admin).
+        "Settings": "settings_hub",
     }
     assert got == {
         "Association": [
@@ -84,14 +85,16 @@ def test_the_board_sidebar_groups(client, board):
             "Invitations",
             "People",
             "Records requests",
+            "Committees",
         ],
+        # 0.78.0: the board's side of a shared page reads "Manage …".
         "Publish and decide": [
             "Board agenda",
             "Manage votes and surveys",
-            "Announcements",
-            "Calendar",
-            "Documents",
-            "Resolutions and policies",
+            "Manage announcements",
+            "Manage calendar",
+            "Manage documents",
+            "Manage resolutions and policies",
         ],
         "Property and vendors": [
             "Work orders",
@@ -105,12 +108,12 @@ def test_the_board_sidebar_groups(client, board):
             "Accounting",
             "Reports",
         ],
-        "Admin": ["Sysadmin activity", "Settings"],
+        "Settings": [],
     }
     labels = [i["label"] for s in nav["sections"] for i in s["items"]]
-    # D-MENUS: the one "Manage" name is the board's Manage votes and surveys.
-    assert [label for label in labels if label.startswith("Manage ")] == [
-        "Manage votes and surveys"
+    # 0.78.0: every "Manage" name is the board's Publish and decide side.
+    assert [label for label in labels if label.startswith("Manage ")] == got["Publish and decide"][
+        1:
     ]
 
 
@@ -222,7 +225,7 @@ def test_the_manager_follows_the_groups_without_decide_entries(client):
         "Publish and decide",
         "Property and vendors",
         "Finance",
-        "Admin",
+        "Settings",
     ]
     labels = {i["label"] for s in nav["sections"] for i in s["items"]}
     assert "Manage votes and surveys" not in labels

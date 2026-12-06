@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Start from an exported configuration · Community setup · {{ SHORT_NAME }}{% endblock %}
+{% block title %}Start from an exported configuration · Setup guide · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / Start from an exported configuration</div>
   <div class="page-head"><div><h1>Start from an exported configuration</h1>
     <p class="subtitle">Instead of starting setup from scratch, bring in the settings exported from another portal. Then go through each setup step and check it. Only a new, empty portal can take a configuration.</p></div></div>
   {% if problems %}
-    <div class="alert warning" role="alert" data-testid="config-not-blank">{% icon "alert" %}<div><strong>This portal is not new and empty, so a configuration can't be imported.</strong><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul><p>Use Community setup to change settings one step at a time.</p></div></div>
+    <div class="alert warning" role="alert" data-testid="config-not-blank">{% icon "alert" %}<div><strong>This portal is not new and empty, so a configuration can't be imported.</strong><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul><p>Use the Setup guide to change settings one step at a time.</p></div></div>
     {% if error %}<div class="alert danger" role="alert" data-testid="config-import-error">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
   {% else %}
   {% if books_problems %}

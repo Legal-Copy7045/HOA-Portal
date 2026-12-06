@@ -1,4 +1,4 @@
-"""Governing documents read into the Community setup wizard (D103).
+"""Governing documents read into the Setup guide (the setup wizard, D103).
 
 The board lists the association's Declaration, Bylaws, Rules and Regulations
 and amendments (uploaded through the document library's own upload path, or
@@ -245,7 +245,7 @@ def upload(kind: str, file, *, title: str = "", board_only: bool = False, actor,
                 documents.add_version(
                     current,
                     file=file,
-                    note="Uploaded in Community setup",
+                    note="Uploaded in the Setup guide",
                     actor=actor,
                     request=request,
                 )

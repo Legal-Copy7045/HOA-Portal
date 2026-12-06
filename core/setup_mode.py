@@ -250,7 +250,7 @@ def check_complete(*, actor=None, request=None):
         _audit("setup_mode.ended", actor, request, how="complete")
         _tell_board(
             "Initial setup mode has ended",
-            "Every step of the community setup is complete, so initial setup mode switched "
+            "Every step of the Setup guide is complete, so initial setup mode switched "
             "off by itself. From now on actions that need two people need two board members "
             "again, waiting periods apply, and live payment keys can be entered.",
         )

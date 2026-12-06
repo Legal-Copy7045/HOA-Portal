@@ -286,7 +286,7 @@ def test_counts_match_rows_in_a_fresh_setup_mode_community(client, settings):
 def test_setup_warnings_are_rows_in_their_own_group(client, monkeypatch):
     board = make_member(board=True)
     items = [
-        Item("Setup", "Finish community setup: 3 steps left", "Settings", "/board/setup/"),
+        Item("Setup", "Finish the Setup guide: 3 steps left", "Settings", "/board/setup/"),
         Item("Board agenda", "Consider a surplus distribution", "x", "/board/agenda/1/"),
         Item("Vendors", "Renew a contract", "x", "/board/vendors/1/"),
     ]

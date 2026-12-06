@@ -50,30 +50,27 @@ def _hub(request, name, template="core/hub.html", **extra):
     )
 
 
-# Community settings is a tile on the board's Settings (WD-001): every rule
-# on one page with its citation, beside the editors; Setup is only the wizard.
-SETTINGS_TILES = frozenset({"community_settings"})
-
-
 @login_required
 def settings_hub(request):
-    """Settings. For the board the front is Community setup (WT-004): where
-    the run stands and every step, then "Change one thing" links to the
-    editors the steps do not contain. Features is the setup step itself and
-    Contact retention is linked from the Privacy step (WT-038), so neither is
-    a tile here. Other roles get the plain hub."""
+    """Settings. For the board (0.78.0, owner 2026-12-05) its pages grouped
+    under seven headings (navigation.SETTINGS_GROUPS), the Setup guide's card
+    (where the run stands and every step, WT-004) first under Setup. Other
+    roles get the plain hub."""
     if not policy.can(request.user, "community.manage_rules"):
         return _hub(request, "settings_hub")
     from community.setup_views import setup_front
 
     every = navigation.hub_links(request, "settings_hub")
-    covered = navigation.COVERED_BY_SETUP - SETTINGS_TILES
-    links = [link for link in every if link["name"] not in covered]
-    # "Finish community setup" and the items of pages the steps cover (rules
-    # missing a value, two-person coverage) wait on the setup card, so the
-    # page's numbers add up to the menu bubble (D89).
+    by_name = {link["name"]: link for link in every}
+    groups = []
+    for title, names in navigation.SETTINGS_GROUPS:
+        links = [by_name[n] for n in names if n in by_name]
+        if links or title == navigation.SETTINGS_GROUPS[0][0]:
+            groups.append({"title": title, "key": title.lower().split(" ")[0], "links": links})
+    # "Finish the Setup guide" and the hub's own items wait on the guide's
+    # card, so the page's numbers add up to the menu bubble (D89).
     setup_count = navigation.waiting_counts(request).get("settings_hub", 0) + sum(
-        link["count"] for link in every if link["name"] in covered
+        link["count"] for link in every if link["name"] == "setup_home"
     )
     heading, _subtitle = PAGES["settings_hub"]
     front = setup_front()
@@ -84,7 +81,7 @@ def settings_hub(request):
             **front,
             "import_offered": _import_offered(request, front),
             "heading": heading,
-            "links": links,
+            "groups": groups,
             "setup_count": setup_count,
             "settings_front": True,
         },

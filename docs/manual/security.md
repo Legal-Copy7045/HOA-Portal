@@ -72,7 +72,7 @@ A matter is your own when you are its requester, applicant or subject; an owner,
 
 Every sign-in, second-factor change, role change, document view and download, ARC action, export, key change and sysadmin action is recorded as an append-only audit event: who, what, which object, when and from where. IP addresses are kept in a separate table and purged after `AUDIT_IP_RETENTION_DAYS` (365); failed sign-ins for unknown addresses store a keyed hash, never the address. Logs and the audit log carry no personal data beyond ids.
 
-- **Sysadmin activity** (Board Mode → Admin → **Sysadmin activity**; board and auditor): every action by a sysadmin, and the server task history.
+- **Sysadmin activity log** (Board Mode → Association → **Sysadmin activity log**; board and auditor): every action by a sysadmin, and the server task history.
 - **Access history** (a document's page; board and auditor): who viewed or downloaded it.
 - **History** links on a home, account, ARC request, notice, owner request, vendor, invoice and election page: the unified timeline of that subject (D110); owners see their own without audit or internal notes.
 

@@ -150,7 +150,7 @@ def test_setup_step_headings_and_titles_differ_from_the_work_pages(client):
     assert re.search(r"<title>(Board · )?Setup: Vendors ·", html)  # D116 prefix in Board Mode
     # 0.69.0: the step counts within its part ("Optional, later: step N of M").
     assert re.search(
-        r"Community setup</a> / (Before opening|Optional, later): step \d+ of \d+</div>", html
+        r"Setup guide</a> / (Before opening|Optional, later): step \d+ of \d+</div>", html
     )
 
 

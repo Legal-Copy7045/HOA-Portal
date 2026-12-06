@@ -6,6 +6,21 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.78.0 — 2026-12-05
+
+Clearer menus (Settings, Server, Committees, My committees, Setup guide) and a Search section on Site use.
+
+- The board's "Admin" menu heading is now "Settings": one link straight to the Settings page, which groups its pages under seven headings (Setup; Home requests (ARC); Letters and mail; Places and bookings; Records and privacy; Look and features; Board rules and backup). The manager and auditor find Community settings under Settings.
+- The sysadmin's "Admin" menu heading is now "Server" (System status, Server tasks, Keys and connections, Incidents, Site settings).
+- Sysadmin activity is now the "Sysadmin activity log", on the Association overview beside What happened.
+- New Association > Committees for the board: create committees, change their settings, decide proposed sender names, appoint and end members, retire them. A committee's own page keeps its work (discussions, events, tasks, surveys, documents) without the board's setup buttons.
+- New "My committees" in the Community menu for people on a committee, opening each committee's page.
+- The Community setup wizard is now called the "Setup guide".
+- The board's menu reads Manage announcements, Manage calendar, Manage documents and Manage resolutions and policies, so they are not confused with the owners' pages of the same name.
+- Site use has a Search section for the board: how many searches are made each day by role and on phones or computers, how many find nothing, how often a result is opened and which type (home, person, document, request and so on), and the words people search for.
+- Search words are kept lower-cased with numbers, email addresses and phone numbers removed before anything is saved, are shown only when 3 or more searches used the same word, never record who searched, and are deleted after 90 days; search counts are kept 13 months like the rest of Site use.
+- Search words are listed only when 3 or more searches on at least 2 different days used them, and words containing any kind of numeral are dropped (release review). Search words are never copied to the test system.
+
 ## 0.77.1 — 2026-12-05
 
 - What to bring: "I'll bring something else" now asks how many, and the line reads "Tents ×3 · Test User" on one line, like the sign-up list. You can change how many with Change, and the printed "Who's bringing what" shows the number.

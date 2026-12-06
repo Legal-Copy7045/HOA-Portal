@@ -2371,10 +2371,10 @@ _SPECS = [
     ),
     _spec("system.demo_files_cleaned", "Files of the replaced demo data removed", "count"),
     # Community setup wizard (D51): step key and run number only.
-    _spec("setup.run_started", "Community setup started", "run"),
-    _spec("setup.step_completed", "Community setup step completed", "step", "run"),
-    _spec("setup.step_skipped", "Community setup step skipped", "step", "run"),
-    _spec("setup.run_finished", "Community setup finished", "run"),
+    _spec("setup.run_started", "Setup guide started", "run"),
+    _spec("setup.step_completed", "Setup guide step completed", "step", "run"),
+    _spec("setup.step_skipped", "Setup guide step skipped", "step", "run"),
+    _spec("setup.run_finished", "Setup guide finished", "run"),
     # Governing documents read into the setup wizard (D103): kinds, ids,
     # counts and rule keys only; never document text or quotes.
     _spec("setup.governing_document_added", "Governing document listed for setup", "kind"),

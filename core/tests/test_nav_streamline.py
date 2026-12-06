@@ -204,11 +204,13 @@ MENUS = {
         # My reimbursements opens from the Finance overview (D95).
         **_owner_menu(MY_HOME),
         # WD-007: one Requests entry; Records requests is its second tab.
-        "Association": ASSOCIATION,
+        # 0.78.0: Committees (setup) joins Association; the Sysadmin
+        # activity log is on the Association overview, beside What happened.
+        "Association": [*ASSOCIATION, "Committees"],
         "Property and vendors": MAINTENANCE,
         "Finance": FINANCE,
-        # Server tasks history is on Sysadmin activity for the board (WT-007).
-        "Admin": ["Sysadmin activity", "Settings"],
+        # 0.78.0: Settings is the heading's own link, no rows (was Admin).
+        "Settings": [],
     },
     "manager": {
         "": ["Dashboard", "My items", "Help"],
@@ -219,8 +221,8 @@ MENUS = {
         "Property and vendors": MAINTENANCE,
         "Finance": FINANCE,
         # Paper mail settings opens from Paper mail, so Settings has one page
-        # and the menu links straight to it (WT-009).
-        "Admin": ["Community settings"],
+        # and the menu links straight to it (WT-009). 0.78.0: under Settings.
+        "Settings": ["Community settings"],
     },
     "arc_reviewer": {
         "": ["Dashboard", "My items", "Help"],
@@ -237,12 +239,14 @@ MENUS = {
         ],
         "Property and vendors": MAINTENANCE,
         "Finance": FINANCE,
-        "Admin": ["Sysadmin activity", "Community settings"],
+        # 0.78.0: the Sysadmin activity log is on the Association overview.
+        "Settings": ["Community settings"],
     },
     # WD-010: Help for the sysadmin too.
     "sysadmin": {
         "": ["Dashboard", "Help"],
-        "Admin": [
+        # 0.78.0: "Server" (was Admin), Site settings last.
+        "Server": [
             "System status",
             "Server tasks",
             "Keys and connections",
@@ -275,7 +279,7 @@ def test_sections_are_renamed(client, board):
         "Association",
         "Property and vendors",
         "Finance",
-        "Admin",
+        "Settings",
     ]
     assert "Homeowner" not in sections and "Board" not in sections
 
@@ -291,10 +295,10 @@ def test_sidebar_for_every_role(client, board):
 
 def test_board_menu_has_every_section_and_no_retired_entries(client, board):
     sections = menu(client, board)
-    assert sections["Association"] == ASSOCIATION
+    assert sections["Association"] == [*ASSOCIATION, "Committees"]
     assert sections["Property and vendors"] == MAINTENANCE
     assert sections["Finance"] == FINANCE
-    assert sections["Admin"] == ["Sysadmin activity", "Settings"]
+    assert sections["Settings"] == []  # 0.78.0: the heading is the link
     everything = [label for labels in sections.values() for label in labels]
     for gone in (
         "Board overview",
@@ -362,7 +366,7 @@ def test_sysadmin_settings_opens_site_settings_with_branding_and_clarity(client)
     Clarity, so the entry is the hub, "Site settings"."""
     sysadmin = make_member(roles=[Role.SYSADMIN])
     sections = menu(client, sysadmin)
-    assert sections["Admin"] == [
+    assert sections["Server"] == [
         "System status",
         "Server tasks",
         "Keys and connections",
@@ -450,7 +454,7 @@ def test_past_term_seat_and_missing_rules_alerts_top_my_items(client, board):
         name = Person.objects.get(user=other).display_name
     assert f"{name}&#x27;s board term has ended" in page
     # One setup banner holds the rules missing a citation (WT-004).
-    assert "Finish community setup" in page and "2 rules missing a value or citation" in page
+    assert "Finish the Setup guide" in page and "2 rules missing a value or citation" in page
     # 0.60.0 (approved dashboard, counts equal rows): setup warnings are rows of
     # their own Setup group, the first group on the page.
     setup = page.split('id="area-board-setup"')[1].split("</ul>")[0]

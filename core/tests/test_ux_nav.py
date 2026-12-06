@@ -15,7 +15,7 @@ from django.utils import timezone
 from community.models import Person, Role
 from community.tests.factories import LotFactory, make_member
 from compliance import services as compliance
-from core import features, my_items
+from core import features, my_items, navigation
 from core.dates import short_date
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -82,8 +82,10 @@ def test_owner_menu_merges_voting_and_community_info(client, w):
 def test_rarely_used_setup_pages_move_to_settings(client, w):
     features.set_feature("reservations", True, actor=w["board"])
     client.force_login(w["board"])
-    found = labels(client.get(reverse("home")))
-    assert "Settings" in found
+    response = client.get(reverse("home"))
+    found = labels(response)
+    # 0.78.0: Settings is the heading's own link (navigation.entries).
+    assert "Settings" in [i["label"] for s in nav(response) for i in navigation.entries(s)]
     for label in (
         "ARC request types",
         "Home neighbors",
@@ -104,12 +106,13 @@ def test_rarely_used_setup_pages_move_to_settings(client, w):
         "reservation_settings",
     ):
         assert f'href="{reverse(name)}"' in page
-    # WT-004/WT-038: Community setup is the front; Features is its step and
-    # Contact retention opens from the Privacy step, so neither is a tile.
+    # 0.78.0 (owner-approved proposal): the Setup guide's steps stay on its
+    # card, and Features, Contact retention and Branding are tiles under
+    # their headings (Look and features; Records and privacy).
     assert f'href="{reverse("setup_step", args=["features"])}"' in page
     assert f'href="{reverse("setup_step", args=["privacy"])}"' in page
-    for name in ("feature_settings", "retention", "setup_home"):
-        assert f'href="{reverse(name)}"' not in page, name
+    for name in ("feature_settings", "retention", "branding_settings"):
+        assert f'href="{reverse(name)}"' in page, name
     # Moved out (streamlining 2026-11-26): the compliance calendar is a tab of
     # Board tasks; the access review is a panel on People.
     assert f'href="{reverse("compliance")}"' not in page
@@ -133,10 +136,11 @@ def test_settings_hub_is_refused_to_owners_and_trimmed_by_role(client, w):
 def test_hub_entry_is_current_on_its_pages_and_its_group_opens(client, w):
     client.force_login(w["board"])
     response = client.get(reverse("community_settings"))
-    admin = section(response, "Admin")
-    assert admin["open"] and [i["label"] for i in admin["items"] if i["current"]] == ["Settings"]
+    # 0.78.0: the Settings section's heading is the hub's own link.
+    admin = section(response, "Settings")
+    assert admin["open"] and admin["hub"]["current"] and admin["hub"]["label"] == "Settings"
     response = client.get(reverse("home"))
-    admin = section(response, "Admin")
+    admin = section(response, "Settings")
     # Collapsed unless the page is inside (staff, D100).
     work = [s for s in nav(response) if s["work"]]
     assert not [s for s in work if s["open"]]

@@ -47,7 +47,7 @@ def notify_board(kind: str) -> int:
     body = (
         f"{NOTICES[kind]}\n\nWhat to do: {todo}\n\n"
         f"{settings.PORTAL_BASE_URL}{reverse(page)}\n\n"
-        "If you did not expect this, check the sysadmin activity page and talk to the other "
+        "If you did not expect this, check the Sysadmin activity log and talk to the other "
         f"board members.\n\n-- \n{settings.SITE_NAME}"
     )
     from comms.notify import mail_board

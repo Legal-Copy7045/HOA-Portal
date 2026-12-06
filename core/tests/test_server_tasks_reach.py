@@ -23,18 +23,18 @@ pytestmark = pytest.mark.django_db
 
 def test_a_sysadmin_on_the_board_has_server_tasks_under_system_status(client):
     both = make_member(board=True, roles=[Role.SYSADMIN], lots=[LotFactory()])
-    admin = menu(client, both)["Admin"]
+    admin = menu(client, both)["Server"]  # 0.78.0: was "Admin"
     assert admin.index("Server tasks") == admin.index("System status") + 1
-    assert "Sysadmin activity" in admin
     item = entry(client, both, "Server tasks", reverse("server_tasks"))
     assert item["current"] and item["url"] == reverse("server_tasks")
-    # Sysadmin activity no longer also claims the page.
-    assert not entry(client, both, "Sysadmin activity", reverse("server_tasks"))["current"]
+    # The Association overview (which holds the Sysadmin activity log since
+    # 0.78.0) does not also claim the page.
+    assert not entry(client, both, "Association overview", reverse("server_tasks"))["current"]
 
 
 def test_a_sysadmin_alone_keeps_the_short_admin_menu(client):
     sysadmin = make_member(roles=[Role.SYSADMIN])
-    assert menu(client, sysadmin)["Admin"] == [
+    assert menu(client, sysadmin)["Server"] == [
         "System status",
         "Server tasks",
         # 0.55.0 walkthrough WT-012: a sysadmin's daily jobs in the menu.
@@ -47,10 +47,12 @@ def test_a_sysadmin_alone_keeps_the_short_admin_menu(client):
 
 def test_a_board_member_who_is_not_a_sysadmin_has_no_entry(client):
     board = make_member(board=True, lots=[LotFactory()])
-    admin = menu(client, board)["Admin"]
-    assert "Server tasks" not in admin and "Sysadmin activity" in admin
-    # The history still opens from Sysadmin activity (WT-007).
-    assert entry(client, board, "Sysadmin activity", reverse("server_tasks"))["current"]
+    sections = menu(client, board)
+    assert "Server" not in sections
+    assert not any("Server tasks" in labels for labels in sections.values())
+    # The history still opens from the Sysadmin activity log (WT-007), an
+    # Association overview page since 0.78.0.
+    assert entry(client, board, "Association overview", reverse("server_tasks"))["current"]
 
 
 @pytest.mark.parametrize(

@@ -2,7 +2,7 @@
 
 This guide takes you from an empty server to a live portal, in order. Do the parts in the order they are written. Each part says where to go in the portal, what to type or choose, and why.
 
-Menu paths are written like this: **Admin → System status → Keys and connections → Email through SMTP2Go**. "Board Mode" and "Homeowner Mode" are explained in [README.md](README.md#homeowner-mode-and-board-mode).
+Menu paths are written like this: **Server → System status → Keys and connections → Email through SMTP2Go**. "Board Mode" and "Homeowner Mode" are explained in [README.md](README.md#homeowner-mode-and-board-mode).
 
 All examples use the fictional demo community (homes such as "100 Makebelieve Creek Drive" or "12 Fictional Meadow Lane", addresses such as `portalexample.org`). Never paste a real key, password or token into a chat, an email, a ticket or this repository. Keys go only into the portal's **Keys and connections** page or, as a fallback, the guided server scripts.
 
@@ -14,7 +14,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 4. [Initial setup mode and the security level](#4-initial-setup-mode-and-the-security-level)
 5. [Keys and connections, service by service](#5-keys-and-connections-service-by-service)
 6. [Load the homes and owners, invite a second board member](#6-load-the-homes-and-owners-and-invite-a-second-board-member)
-7. [The Community setup wizard, step by step](#7-the-community-setup-wizard-step-by-step)
+7. [The Setup guide, step by step](#7-the-setup-guide-step-by-step)
 8. [Server tasks: backups, the recovery kit, the disaster recovery test, updates](#8-server-tasks)
 9. [System status and the health checks](#9-system-status-and-the-health-checks)
 10. [Turning initial setup mode off](#10-turning-initial-setup-mode-off)
@@ -28,7 +28,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 4. Read what initial setup mode allows and choose the security level ([4](#4-initial-setup-mode-and-the-security-level)).
 5. On **Keys and connections**: email first and a test email, then Stripe test keys, the SimpleFIN bank feed, Gemini (key and AI model), off-site backups and their read-only key, the document seal certificate, and any other service you use ([5](#5-keys-and-connections-service-by-service)).
 6. Import the homes and owners, invite a second board member and a second sysadmin ([6](#6-load-the-homes-and-owners-and-invite-a-second-board-member)).
-7. Work through the **Community setup** wizard's 30 steps, Branding included ([7](#7-the-community-setup-wizard-step-by-step)), then invite everyone (Homes and owners → Sign-ups).
+7. Work through the **Setup guide**'s 30 steps, Branding included ([7](#7-the-setup-guide-step-by-step)), then invite everyone (Homes and owners → Sign-ups).
 8. On **Server tasks**: the backup schedule, **Back up now**, **Check the off-site lock**, a **Restore drill**, the **Disaster recovery test**, and download the **Recovery kit** ([8](#8-server-tasks)).
 9. Check **System status** is green ([9](#9-system-status-and-the-health-checks)).
 10. Let initial setup mode end (every work step of the wizard completed) or end it early ([10](#10-turning-initial-setup-mode-off)).
@@ -44,7 +44,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 | Part | Role needed | Why |
 |---|---|---|
 | Keys and connections, Server tasks, System status | **Sysadmin** | Operations only. A sysadmin sees no owner data because of the role (D9). |
-| The Community setup wizard, Features, Homes and owners, People, invitations | **Board member** | Rules, people and money are board decisions. A sysadmin who is not on the board cannot open the wizard. |
+| The Setup guide, Features, Homes and owners, People, invitations | **Board member** | Rules, people and money are board decisions. A sysadmin who is not on the board cannot open the wizard. |
 | Approving a key change, a server secret, a second approval | **A different board member** | Two-person rules (D93, D111, D136). While initial setup mode is on, one board member may do it alone (D112). |
 
 **Accounts the association should own** (never a volunteer's personal account; at least two board members can sign in to each, with two-step sign-in):
@@ -141,13 +141,13 @@ While it is on:
 - **Restore from a recovery kit** works only while setup mode is on: it is meant for a new server (section 8.4).
 - Never waived: own-matter refusals (nobody advances their own home's matter), self-grants, the rule that the manager never decides, the owner recovery wait, restore from a backup, and the owners' vote on a special assessment.
 
-It **ends by itself** when every work step of the Community setup wizard is **completed** (a skipped step does not count), for good, and the board is told. A board member can end it early. See section 10.
+It **ends by itself** when every work step of the Setup guide is **completed** (a skipped step does not count), for good, and the board is told. A board member can end it early. See section 10.
 
-**Where to see it:** Admin → System status → the "Security level and setup mode" card → **Details**. The page is titled "Initial setup mode: on" (or "off") and keeps a history of every start and end.
+**Where to see it:** Server → System status → the "Security level and setup mode" card → **Details**. The page is titled "Initial setup mode: on" (or "off") and keeps a history of every start and end.
 
 ### 4.2 The security level (D111)
 
-**Where:** Admin → Settings → Community setup → **Security level** step, or the Security level page linked from System status. Board members change it; the manager, auditor and sysadmins can read it.
+**Where:** Settings → Setup guide → **Security level** step, or the Security level page linked from System status. Board members change it; the manager, auditor and sysadmins can read it.
 
 Three presets of the two-person rules: **High**, **Medium** (the default) and **Low**.
 
@@ -178,7 +178,7 @@ The money amounts are governing rules: the preset applies until the board record
 
 ## 5. Keys and connections, service by service
 
-**Where:** Board Mode → Admin → **System status → Keys and connections** (System status also has a Keys and connections button in its header). Sysadmins only (`system.manage_keys`).
+**Where:** Board Mode → Server → **System status → Keys and connections** (System status also has a Keys and connections button in its header). Sysadmins only (`system.manage_keys`).
 
 **A good order** while initial setup mode is on (changes then take effect at once): email (5.2) and a test email; Stripe **test** keys (5.3); the SimpleFIN bank feed, demo bridge only in setup mode (5.4); off-site backups and their read-only key (5.5); Gemini, key and AI model (5.6), before the wizard's Governing documents step; the vendor document key (5.7) if you will onboard vendors; the document seal certificate (5.11); then anything else you use. Live Stripe keys and **Allow live payments** (5.14) come last, after setup mode has ended.
 
@@ -235,7 +235,7 @@ Do this first: invitations, sign-in links and every notice go by email. Until an
 
 **Choosing the method.** Only the chosen method sends, so both can be set up. Each page says "Sending email" or "Not used for sending". On the other service's page, **Use this for sending** (check "I am changing how the association's email is sent") tests the saved settings first and is saved like a key change. The keys of the method in use can be removed only once the other method is chosen.
 
-**Test email.** Admin → System status → **Send me a test email**, or Admin → Server tasks → **Send a test email** (to your own address). Check the message headers show `spf=pass`, `dkim=pass`, `dmarc=pass`. The wizard's Server and email step records the result.
+**Test email.** Server → System status → **Send me a test email**, or Server → Server tasks → **Send a test email** (to your own address). Check the message headers show `spf=pass`, `dkim=pass`, `dmarc=pass`. The wizard's Server and email step records the result.
 
 **Bounce mailbox (IMAP)**: only for plain SMTP (with SMTP2Go, bounces come from its reports). A dedicated mailbox such as `bouncesexample.org`: **IMAP server**, **Port** (993), **User name**, **Password or app password**, **Folder** (INBOX). The test signs in over TLS and reads nothing. Then a board member switches on **Bounced email** (Features).
 
@@ -423,7 +423,7 @@ Real register files never go into the repository.
 
 **Where:** Board Mode → Association → **Homes and owners** → **Sign-ups** view. Use **Invite everyone not yet invited**, then **Remind those who haven't signed up** a few days later. Do this once email works (section 5.2) and the wizard is done, so owners arrive at a finished portal. Invitations go only to the email on the person's record; owners with no email get a printable letter. An invitation grants nothing by itself: it only links a login to an existing person.
 
-For a go-live, use the **Roll-out** (Invitations, board only): send invitations in batches of 10 or 20 after previewing the email, under the daily limit set in Community setup → People and access (*Most invitation emails sent in one day*, default 40), and remind those who haven't signed up with one click after *invitations.reminder_days* (default 7). Owners with no email or a bouncing one get a printed letter with a one-time sign-up code and a QR code once the board switches on **Printed invitation letters** (Community setup → Features or People and access); record the letters as mailed after posting them. My items and a Monday board email say how many owners haven't signed up after *invitations.board_nudge_days* (default 14). A sysadmin who is not on the board keeps the plain Invitations page (re-send and cancel) and never sees the roll-out (D9). Before a batch, check that outgoing email works (section 5.2): a failed relay leaves invitations queued, not lost.
+For a go-live, use the **Roll-out** (Invitations, board only): send invitations in batches of 10 or 20 after previewing the email, under the daily limit set in the Setup guide → People and access (*Most invitation emails sent in one day*, default 40), and remind those who haven't signed up with one click after *invitations.reminder_days* (default 7). Owners with no email or a bouncing one get a printed letter with a one-time sign-up code and a QR code once the board switches on **Printed invitation letters** (Setup guide → Features or People and access); record the letters as mailed after posting them. My items and a Monday board email say how many owners haven't signed up after *invitations.board_nudge_days* (default 14). A sysadmin who is not on the board keeps the plain Invitations page (re-send and cancel) and never sees the roll-out (D9). Before a batch, check that outgoing email works (section 5.2): a failed relay leaves invitations queued, not lost.
 
 ### 6.3 A second board member, a second sysadmin
 
@@ -433,9 +433,9 @@ For a go-live, use the **Roll-out** (Invitations, board only): send invitations 
 
 ---
 
-## 7. The Community setup wizard, step by step
+## 7. The Setup guide, step by step
 
-**Where:** Board Mode → Admin → **Settings** → **Community setup**. Board members only (`community.manage_rules`); the manager and a sysadmin who is not on the board cannot open it.
+**Where:** Board Mode → **Settings** → **Setup guide**. Board members only (`community.manage_rules`); the manager and a sysadmin who is not on the board cannot open it.
 
 **How it works.**
 
@@ -444,7 +444,7 @@ For a go-live, use the **Roll-out** (Invitations, board only): send invitations 
 - Every value can carry a **citation** (for example "Declaration Art. VI, §6.3"). Some values refuse to save without one (for example "majority" for decisions without a meeting needs the Bylaws section).
 - Saving goes through the same services as Community settings, Letters and certificates and Features, so every change is checked and audited. Progress is append-only.
 - On/off settings are always a drop-down (for example On / Off, or "Keep everything forever (no disposal)" / "Follow the retention schedule"), never typed, both here and on **Community settings** (Settings → Community settings), where the board can change any one rule later with its citation.
-- **Finish community setup** stays on the board's My items until the Review step is finished. **Run setup again** starts a new run at any time; values already set are kept.
+- **Finish the Setup guide** stays on the board's My items until the Review step is finished. **Run setup again** starts a new run at any time; values already set are kept.
 - **Initial setup mode ends when every step except Review is completed** (not skipped).
 - The wizard never has a field for a key. Steps that depend on a service key show it as "Configured" (on Keys and connections, or on the server) or "Not configured: a sysadmin enters it on System status, Keys and connections". The card's note "a board member approves each change" is true only for some services; the approval rule of each is in section 5.1.
 
@@ -645,7 +645,7 @@ Every decision on one page. Anything still at its default or missing a citation 
 
 ## 8. Server tasks
 
-**Where:** Board Mode → Admin → **Server tasks** (right under System status; also a button on System status). Sysadmins start tasks; the board reads the history on Sysadmin activity.
+**Where:** Board Mode → Server → **Server tasks** (right under System status; also a button on System status). Sysadmins start tasks; the board reads the history on the Sysadmin activity log.
 
 The portal only records the request; the server's agent (every minute) runs the fixed command for it. **One task runs at a time.** When a task finishes, the requester and the sysadmins are emailed the result. If the page says "Tasks will not run right now", the agent has not reported for five minutes: see section 9.3 (Repair).
 
@@ -730,7 +730,7 @@ Each from its own page; sysadmin, fresh check, a typed word and **a board member
 
 ### 8.8 Updates and release notes (D25, D38, D141)
 
-**Where:** Admin → System status → **Check now**, then **Install now** or **Install tonight at 4:00** (the hour is `UPDATE_NIGHTLY_HOUR`, community time). Only release tags are offered (never unreleased code, D90).
+**Where:** Server → System status → **Check now**, then **Install now** or **Install tonight at 4:00** (the hour is `UPDATE_NIGHTLY_HOUR`, community time). Only release tags are offered (never unreleased code, D90).
 
 Both buttons first open **Review the release notes**: the installed and the new version and the changelog of every release between, newest first, with any "Action needed:" lines in a box at the top. Read them, check **I've read the release notes for these versions**, then **Install now** or **Install at ... tonight**. The portal restarts at the end (a few seconds down; migrations run by themselves). **Cancel tonight's update** is on System status. You and the sysadmins are emailed the result. If the notes are "not available yet", read them on the GitHub Releases page (linked).
 
@@ -762,7 +762,7 @@ Every such email's subject starts **[TEST]**, and a red banner at the top lists 
 
 ## 9. System status and the health checks
 
-**Where:** Board Mode → Admin → **System status**. Sysadmins only. System health only: no owner data (D9).
+**Where:** Board Mode → Server → **System status**. Sysadmins only. System health only: no owner data (D9).
 
 It shows the version and "What's new", updates, health checks, server errors (24 hours), server resources, storage and database growth, malware scanning and files waiting for a scan, email (provider, last send, last read of delivery reports, bounces in 7 days: counts only), host security (services, kernel live patching, restart needed), backups, the disaster recovery test, the recovery kit, provider tests, background jobs, the security level and setup mode, open key changes, incidents and the incident timeline.
 
@@ -801,7 +801,7 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 
 ### 9.2 Incidents
 
-Anything that is more than a failing check fixed within the hour is an incident: declare it on **Incidents** (linked from System status, Sysadmin activity and My items) and follow [docs/incident-response.md](../incident-response.md). See [operations.md](operations.md#incidents-d108).
+Anything that is more than a failing check fixed within the hour is an incident: declare it on **Incidents** (linked from System status, the Sysadmin activity log and My items) and follow [docs/incident-response.md](../incident-response.md). See [operations.md](operations.md#incidents-d108).
 
 ### 9.3 Repair
 

@@ -688,7 +688,8 @@ def test_side_card_forms_are_one_column_and_the_sheet_rows_keep_their_text():
 def test_committee_settings_help_is_short(client, party):
     client.force_login(party["board"])
     page = html.unescape(
-        client.get(reverse("committee_detail", args=[party["event"].hosted_by_id])).content.decode()
+        # 0.78.0: the settings form is on the board's committee setup page.
+        client.get(reverse("committee_manage", args=[party["event"].hosted_by_id])).content.decode()
     )
     assert "Shown as the sender name; the address stays the association's." in page
     assert "Empty = the association." in page

@@ -311,6 +311,10 @@ PROTECTED = {
     "arc_project_types": ("GET", None),
     "arc_approval_wording": ("GET", None),
     "committees": ("GET", None),
+    # 0.78.0: My committees (current members only) and the board's setup pages.
+    "my_committees": ("GET", None),
+    "committees_manage": ("GET", None),
+    "committee_manage": ("GET", "committee_b"),
     "committee_detail": ("GET", "committee_b"),
     "committee_action": ("POST", "committee_b"),
     "committee_survey_create": ("POST", "committee_b"),

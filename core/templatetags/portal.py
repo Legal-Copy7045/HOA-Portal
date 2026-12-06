@@ -330,6 +330,15 @@ def is_danger(action: str) -> bool:
 
 
 @register.simple_tag(takes_context=True)
+def page_label(context, name):
+    """A shared page's heading, "Manage …" on the board's side (0.78.0,
+    core.nav_labels.page_label)."""
+    from core import nav_labels
+
+    return nav_labels.page_label(name, context.get("request"))
+
+
+@register.simple_tag(takes_context=True)
 def feature_on(context, url_name: str) -> bool:
     """{% feature_on "elections" as on %}: is this page's feature switched on?"""
     from core import features

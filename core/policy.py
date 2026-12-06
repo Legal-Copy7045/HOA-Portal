@@ -184,6 +184,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "committee.view": frozenset({BOARD, MANAGER, AUDITOR, COMMITTEE_MEMBER}),
     "committee.view_all": frozenset({BOARD, MANAGER, AUDITOR}),
     "committee.manage": frozenset({BOARD}),
+    # 0.78.0: the My committees menu entry and page (current members only;
+    # the board, manager and auditor read every committee from elsewhere).
+    "committee.mine": frozenset({COMMITTEE_MEMBER}),
     # Social committee (owner 2026-12-04, 0.72.0). Each is checked per
     # committee in governance.committee_settings / comms.social: only the
     # active members of that (social) committee, never another committee's

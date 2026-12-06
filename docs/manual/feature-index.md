@@ -133,11 +133,11 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Finance insights (year selector, operating working, imported lines) | Finance overview → Finance insights | Finance insights | board, manager, auditor | [finance](finance.md#finance-insights-d130) |
 | President's letter | Finance overview → Year end and tax → President's letter | core | board | [board](board.md#presidents-letter-d128) |
 | Resale certificates | Finance overview → Resale certificates | Resale certificates | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
-| System status | BM → Admin → System status | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#9-system-status-and-the-health-checks) |
+| System status | BM → Server → System status | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#9-system-status-and-the-health-checks) |
 | Keys and connections (email, Stripe, SimpleFIN, Gemini key and AI model, off-site backups and read-only key, seal certificate, and the rest) | System status → Keys and connections | core | sysadmins; board approves where the rule says | [sysadmin-setup](sysadmin-setup.md#5-keys-and-connections-service-by-service) |
 | Allow live payments | System status → Keys and connections → Allow live payments | core | one sysadmin (production, never in setup mode) | [sysadmin-setup](sysadmin-setup.md#514-allow-live-payments) |
 | Updates and release notes | System status → Check now → Install now / Install tonight | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#88-updates-and-release-notes-d25-d38-d141) |
-| Server tasks | BM → Admin → Server tasks | core | sysadmins (board reads history; a second board member approves some) | [sysadmin-setup](sysadmin-setup.md#8-server-tasks) |
+| Server tasks | BM → Server → Server tasks | core | sysadmins (board reads history; a second board member approves some) | [sysadmin-setup](sysadmin-setup.md#8-server-tasks) |
 | Back up now, Backup schedule, Restore drill, Check the off-site lock | Server tasks | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#81-backups) |
 | Restore from a backup | Server tasks → Restore from a backup… | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#82-restore-from-a-backup-d98) |
 | Disaster recovery test | Server tasks → Disaster recovery test… | core (quarterly run: wizard Server warnings) | sysadmins; board told | [sysadmin-setup](sysadmin-setup.md#83-disaster-recovery-test-d137) |
@@ -145,11 +145,11 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | File store move | Server tasks → File store | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#85-file-store) |
 | Server secrets (Django key, database passwords, key-encryption key, tunnel token) | Server tasks | core | sysadmins; a second board member approves | [sysadmin-setup](sysadmin-setup.md#86-the-servers-own-secrets-d136) |
 | Repair | System status → Repair | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#93-repair) |
-| Incidents, incident timeline | System status; Sysadmin activity | core | board, sysadmins (auditor reads) | [operations](operations.md#incidents-d108) |
-| Sysadmin activity | BM → Admin → Sysadmin activity | core | board, auditor | [security](security.md#the-audit-log) |
-| Invitations | BM → Admin → Invitations | core | sysadmins re-send, revoke | [security](security.md#signing-in) |
-| Community setup wizard | BM → Admin → Settings → Community setup | core | board | [sysadmin-setup](sysadmin-setup.md#7-the-community-setup-wizard-step-by-step) |
-| Community settings (on/off settings as drop-downs) | Settings → Community settings | core | board (manager, auditor read) | [sysadmin-setup](sysadmin-setup.md#7-the-community-setup-wizard-step-by-step) |
+| Incidents, incident timeline | System status; Sysadmin activity log | core | board, sysadmins (auditor reads) | [operations](operations.md#incidents-d108) |
+| Sysadmin activity log | BM → Association → Sysadmin activity log | core | board, auditor | [security](security.md#the-audit-log) |
+| Invitations | BM → Server → System status → Invitations | core | sysadmins re-send, revoke | [security](security.md#signing-in) |
+| Setup guide | BM → Settings → Setup guide | core | board | [sysadmin-setup](sysadmin-setup.md#7-the-setup-guide-step-by-step) |
+| Community settings (on/off settings as drop-downs) | Settings → Community settings | core | board (manager, auditor read) | [sysadmin-setup](sysadmin-setup.md#7-the-setup-guide-step-by-step) |
 | Security level, initial setup mode (End initial setup mode) | System status → Security level and setup mode; wizard Security level step | core | board (others read); re-entry: a sysadmin on a test portal | [sysadmin-setup](sysadmin-setup.md#4-initial-setup-mode-and-the-security-level) |
 | ARC request types, Home neighbors | Settings | core | board | [arc](arc.md#setting-it-up) |
 | Letters and certificates | Settings | core | board | [finance](finance.md#other-finance-features) |

@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Resolutions and policies · {{ SHORT_NAME }}{% endblock %}
+{% block title %}{% page_label "resolutions" %} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>Resolutions and policies</h1><p class="subtitle">Adopted records are permanent. A change is recorded as a new resolution that supersedes the old one.</p></div>
+  <div class="page-head"><div><h1>{% page_label "resolutions" %}</h1><p class="subtitle">Adopted records are permanent. A change is recorded as a new resolution that supersedes the old one.</p></div>
     {% if can_record %}<div class="actions">
       {% if not form.errors and open_panel != "record" %}<a class="btn secondary" href="?new=record#record" data-opens="record">{% icon "plus" %} Record a resolution</a>{% endif %}
       {% if consents_on %}<a class="btn secondary" href="{% url 'board_agenda' %}" data-testid="consent-on-agenda">{% icon "pencil" %} Adopt by written consent (board agenda)</a>{% endif %}

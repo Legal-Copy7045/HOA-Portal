@@ -2,18 +2,12 @@
 {% load portal %}
 {% block title %}Settings · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  {# The board's Settings: the editors its steps do not contain and Community settings (every rule, WD-001 of 0.53.0) as tiles first (WD-019), then Community setup with the next step and every step folded (WT-004). #}
-  <div class="page-head"><div><h1>Settings</h1><p class="subtitle">Change one thing on its own page, or read every rule with its citation in Community settings. Community setup walks the board through every decision the portal needs, one step at a time: the community's details and documents, the server and email, people and security, the optional features, then the money (the monthly {% term "term" %}, late fees, collections, payments, notices, the books and vendors) and the community's reviews, meetings and records. Each step shows today's values, so it can be run again at any time, and any step opens on its own.</p></div></div>
+  {# The board's Settings (0.78.0, owner 2026-12-05): its pages under seven headings (navigation.SETTINGS_GROUPS); under Setup the Setup guide's card (where the run stands, the next step and every step folded, WT-004, WD-019) and Community settings. #}
+  <div class="page-head"><div><h1>Settings</h1><p class="subtitle">Change one thing on its own page, grouped by what it affects. The Setup guide walks the board through every decision the portal needs, one step at a time; Community settings lists every rule with its citation.</p></div></div>
 
-  {% if links %}
-  <section aria-labelledby="change-one-h"><h2 id="change-one-h">Change one thing</h2>
-    <ul class="tiles">
-      {% for link in links %}<li><a class="tile" href="{{ link.url }}">{% icon link.icon %}<div><strong>{{ link.label }}{% if link.count %} <span class="badge-count" data-testid="tile-count">{{ link.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</strong><span>{{ link.text }}</span></div></a></li>{% endfor %}
-    </ul>
-  </section>
-  {% endif %}
-
-  <section class="card setup-card" id="setup" aria-labelledby="setup-h"><h2 id="setup-h">Community setup{% if setup_count %} <span class="badge-count" data-testid="tile-count">{{ setup_count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</h2>
+  {% for group in groups %}<section class="settings-group" aria-labelledby="sg-{{ group.key }}" data-testid="settings-group"><h2 id="sg-{{ group.key }}">{{ group.title }}</h2>
+  {% if forloop.first %}
+  <section class="card setup-card" id="setup" aria-labelledby="setup-h"><h3 id="setup-h">Setup guide{% if setup_count %} <span class="badge-count" data-testid="tile-count">{{ setup_count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</h3>
     {% if not run %}
       <p>Setup has not been run yet. It has two parts: <strong>Before opening</strong> ({{ progress.before.total }} steps: what the portal needs to send letters, take payments and sign people in) and <strong>Optional, later</strong> ({{ progress.later.total }} steps that can wait), then a review of every decision.</p>
       <form method="post" action="{% url 'setup_start' %}">{% csrf_token %}<div class="form-actions"><button type="submit">Start from scratch</button>{% if import_offered %}<a class="btn secondary" href="{% url 'setup_import' %}" data-testid="setup-import">Start from an exported configuration</a>{% endif %}</div></form>
@@ -36,5 +30,10 @@
     <p class="small"><a href="{% url 'setup_step' 'review' %}">Review of every decision</a> (the last step)</p>
     </details>
   </section>
+  {% endif %}
+  {% if group.links %}<ul class="tiles">
+    {% for link in group.links %}<li><a class="tile" href="{{ link.url }}">{% icon link.icon %}<div><strong>{{ link.label }}{% if link.count %} <span class="badge-count" data-testid="tile-count">{{ link.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</strong><span>{{ link.text }}</span></div></a></li>{% endfor %}
+  </ul>{% endif %}
+  </section>{% endfor %}
 
 {% endblock %}

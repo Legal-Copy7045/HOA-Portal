@@ -60,7 +60,7 @@ def _social(request, pk) -> Committee:
 
 
 class CommitteeSettingsForm(forms.Form):
-    kind = forms.ChoiceField(label="Kind of committee", choices=CommitteeKind.choices)
+    kind = forms.ChoiceField(label="Committee type", choices=CommitteeKind.choices)
     sender_name = forms.CharField(
         label="Sender name on its emails",
         max_length=SENDER_NAME_MAX,
@@ -93,7 +93,7 @@ def committee_settings_save(request, pk):
     form = CommitteeSettingsForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Check the committee's settings and try again.")
-        return redirect("committee_detail", pk=committee.pk)
+        return redirect("committee_manage", pk=committee.pk)
     from operations.models import ExpenseCategory
 
     category_id = form.cleaned_data.get("budget_category")
@@ -114,7 +114,7 @@ def committee_settings_save(request, pk):
         messages.error(request, str(exc))
     else:
         messages.success(request, "Committee settings saved.")
-    return redirect("committee_detail", pk=committee.pk)
+    return redirect("committee_manage", pk=committee.pk)
 
 
 @login_required
@@ -153,7 +153,7 @@ def committee_sender_decide(request, pk, decision):
         messages.success(
             request, "Sender name accepted." if decision == "accept" else "Proposal declined."
         )
-    return redirect("committee_detail", pk=proposal.committee_id)
+    return redirect("committee_manage", pk=proposal.committee_id)
 
 
 # --- Spending (a view only) ------------------------------------------------------------------
@@ -529,10 +529,13 @@ def social_event_announce(request, pk):
     )
 
 
-def committee_page_extra(request, committee) -> dict:
-    """What the committee page adds for 0.72.0 (governance.committee_views)."""
+def committee_page_extra(request, committee, *, setup: bool = False) -> dict:
+    """What the committee page adds for 0.72.0 (governance.committee_views).
+    The board's settings form and its decision on a proposed sender name are
+    on the setup page only (``setup``, 0.78.0); the workspace shows the
+    settings read-only and the members' proposal."""
     user = request.user
-    can_manage = policy.can(user, "committee.manage")
+    can_manage = setup and policy.can(user, "committee.manage")
     proposal = cs.waiting_proposal(committee)
     return {
         "social_runs": social.runs(user, committee),
