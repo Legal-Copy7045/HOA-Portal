@@ -135,6 +135,9 @@ DROPPED: frozenset[str] = frozenset(
         "core.ChainWatermark",
         "core.ChainAnchor",
         "core.ChainVerification",
+        # 0.78.0: search words (a searched name may be a person's): never
+        # copied to the test box.
+        "analytics.SearchWord",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -168,6 +171,7 @@ DROP_ORDER: tuple[str, ...] = (
     "core.ChainWatermark",
     "core.ChainAnchor",
     "core.ChainVerification",
+    "analytics.SearchWord",
 )
 
 K = KEEP
