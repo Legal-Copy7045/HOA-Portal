@@ -40,20 +40,43 @@ def remember[T](key: str, compute: Callable[[], T]) -> T:
     return store[key]
 
 
+# Facts about the page itself (not cached data), kept for the whole request
+# even when a write drops the cache: ``pin`` / ``pinned`` (0.79.0 review R-2).
+_PINNED = "\x00pinned"
+
+
+def pin(key: str, value) -> None:
+    """Keep ``value`` for the rest of this request (nothing outside one)."""
+    store = _store.get()
+    if store is not None:
+        store.setdefault(_PINNED, {})[key] = value
+
+
+def pinned(key: str, default=None):
+    store = _store.get()
+    if store is None:
+        return default
+    return store.get(_PINNED, {}).get(key, default)
+
+
 def forget(prefix: str = "") -> None:
     """Drop what this request remembered (every key starting with ``prefix``)."""
     store = _store.get()
     if not store:
         return
-    for key in [k for k in store if k.startswith(prefix)]:
+    for key in [k for k in store if k.startswith(prefix) and k != _PINNED]:
         del store[key]
 
 
 def forget_all(*args, **kwargs) -> None:
-    """Drop everything this request remembered (a signal receiver)."""
+    """Drop everything this request remembered (a signal receiver); pinned
+    page facts stay."""
     store = _store.get()
     if store:
+        kept = store.get(_PINNED)
         store.clear()
+        if kept:
+            store[_PINNED] = kept
 
 
 def active() -> bool:

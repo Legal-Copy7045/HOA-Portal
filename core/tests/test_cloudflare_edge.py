@@ -563,3 +563,19 @@ def test_the_static_bypass_is_not_drift_for_the_email_list_check(emails_file):
     # The drift check reads the whole-site and /ops/ apps only: the bypass is not drift.
     assert run(fake, "--check", emails_file=emails_file) == 0
     assert run(fake, "--static-bypass", "dev.example.org", "--check", emails_file=emails_file) == 0
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--dev-host", "p", "--static-bypass", "p"],
+        ["--alias-host", "a", "--dev-host", "a", "--static-bypass", "a"],
+        ["--dev-host", "p", "--healthz-bypass", "p"],
+        ["--dev-host", "p"],
+    ],
+    ids=["static-on-portal", "static-on-alias", "healthz-on-portal", "portal-as-dev"],
+)
+def test_the_portal_host_and_its_aliases_are_never_a_dev_host_or_a_bypass(extra):
+    """0.79.0 review R-4: refused by host name, not only by --production."""
+    with pytest.raises(SystemExit):
+        cf_apply.parse(["--zone", "z", "--portal-host", "p", *extra])

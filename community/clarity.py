@@ -186,7 +186,7 @@ def mark_unmask(request) -> None:
     request and in this request's own cache (forms render without the
     request, core.request_cache). Nothing outlives the request."""
     setattr(request, UNMASK_FLAG, True)
-    request_cache.remember(UNMASK_FLAG, lambda: True)
+    request_cache.pin(UNMASK_FLAG, True)
 
 
 def unmask_on(request=None) -> bool:
@@ -194,7 +194,9 @@ def unmask_on(request=None) -> bool:
     (fails closed: anything unsure is masked)."""
     if request is not None:
         return bool(getattr(request, UNMASK_FLAG, False))
-    return request_cache.active() and request_cache.remember(UNMASK_FLAG, lambda: False) is True
+    # Read only: never stores a False that a later mark_unmask could not
+    # replace, and a write in the request does not drop it (0.79.0 R-2).
+    return request_cache.pinned(UNMASK_FLAG, False) is True
 
 
 def active_project_id() -> str:

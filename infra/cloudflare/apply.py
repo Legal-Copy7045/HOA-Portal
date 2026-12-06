@@ -1106,6 +1106,10 @@ def parse(argv):
         p.error("--static-bypass is for a dev or test host, never the production zone")
     if [h for h in args.static_bypass if h not in args.dev_host]:
         p.error("--static-bypass takes a host also given as --dev-host")
+    production_hosts = {args.portal_host, *args.alias_host}
+    if production_hosts & {*args.static_bypass, *args.healthz_bypass, *args.dev_host}:
+        # 0.79.0 review R-4: never the production host by another flag.
+        p.error("the portal host and its aliases are never a dev host or a bypass")
     args.countries = [c.strip().upper() for c in args.country_allow.split(",") if c.strip()]
     args.emails = read_emails(args.access_emails_file)
     return args

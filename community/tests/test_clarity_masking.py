@@ -392,7 +392,7 @@ class _Form(forms.Form):
 def _render_form(unmask: bool) -> str:
     with _cache_scope():
         if unmask:
-            request_cache.remember(clarity.UNMASK_FLAG, lambda: True)
+            request_cache.pin(clarity.UNMASK_FLAG, True)
         return Template("{{ form }}").render(Context({"form": _Form()}))
 
 
@@ -449,3 +449,39 @@ def test_the_setup_guide_step_names_the_masking_choice(client):
     page = html.unescape(client.get(reverse("setup_step", args=["site_use"])).content.decode())
     assert "Show the portal's own wording" in page
     assert reverse("clarity_settings") in page
+
+
+# --- 0.79.0 review fixes ------------------------------------------------------------------
+
+
+class _BoundLabelForm(forms.Form):
+    note = forms.CharField(label="Your note")
+
+
+def test_a_label_set_on_the_bound_field_stays_masked():
+    """R-1: a view that sets the shown label on the bound field (not the
+    field) to record text gets no unmask."""
+    with _cache_scope():
+        request_cache.pin(clarity.UNMASK_FLAG, True)
+        form = _BoundLabelForm()
+        form["note"].label = f"Note for {ADDRESS}"
+        body = Template("{{ form }}").render(Context({"form": form}))
+    _assert_safe('<body data-clarity-mask="True">' + body + "</body>", ADDRESS)
+    with _cache_scope():
+        request_cache.pin(clarity.UNMASK_FLAG, True)
+        body = Template("{{ form }}").render(Context({"form": _BoundLabelForm()}))
+    assert "data-clarity-unmask" in body  # the class's own label is still shown
+
+
+def test_a_write_during_the_page_keeps_the_wording_flag_and_reading_never_stores_false():
+    """R-2: reading the flag before it is set stores nothing, and a model
+    save (which drops the request cache) keeps it."""
+    with _cache_scope():
+        assert clarity.unmask_on() is False
+        request_cache.pin(clarity.UNMASK_FLAG, True)
+        assert clarity.unmask_on() is True
+        request_cache.forget_all()
+        request_cache.forget("")
+        assert clarity.unmask_on() is True
+    with _cache_scope():
+        assert clarity.unmask_on() is False  # never carried into the next request

@@ -918,7 +918,17 @@ def _declared(bound_field, attr: str) -> bool:
     base = getattr(type(form), "base_fields", {}) if form is not None else {}
     if name not in base:
         return False
-    return getattr(bound_field.field, attr, None) == getattr(base[name], attr, None)
+    declared = getattr(base[name], attr, None)
+    if getattr(bound_field.field, attr, None) != declared:
+        return False
+    # What the template shows is the bound field's own copy: a view may set
+    # it directly (0.79.0 review R-1), so it must match too.
+    if attr == "label":
+        from django.forms.utils import pretty_name
+
+        expected = declared if declared is not None else pretty_name(name)
+        return bound_field.label == expected
+    return getattr(bound_field, attr, None) == declared
 
 
 @register.simple_tag(takes_context=True)
