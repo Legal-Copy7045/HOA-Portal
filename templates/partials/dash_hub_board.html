@@ -29,7 +29,7 @@
 </section>
 <div class="plain-aside">
   <section class="card hub-card" id="waiting" aria-labelledby="waiting-h" data-testid="waiting-on-others">
-    <h2 id="waiting-h">Waiting on someone else</h2>
+    <h2 id="waiting-h"{% clarity_unmask %}>Waiting on someone else</h2>
     {% if dash.waiting %}<ul class="plain-rows">{% for x in dash.waiting %}<li data-testid="waiting-row"><span><strong>{{ x.role }}</strong> {% if x.url %}<a href="{{ x.url }}">{{ x.text }}</a>{% else %}{{ x.text }}{% endif %}</span>{% if x.detail %}<span class="detail">{{ x.detail }}</span>{% endif %}</li>{% endfor %}</ul>
     {% else %}<p class="muted" data-testid="waiting-empty">Nothing the board follows is waiting on anyone else.</p>{% endif %}
   </section>
@@ -45,9 +45,9 @@
 {% endwith %}
 {% if dash.health %}{# WD-BOARD-009 (0.68.0): conditions, not tasks; never counted as things that need you. #}
 <section class="card hub-card" id="coverage" aria-labelledby="health-h" data-testid="association-health">
-  <h2 id="health-h">Association health</h2>
+  <h2 id="health-h"{% clarity_unmask %}>Association health</h2>
   <p>{% with n=dash.health.thin|length %}{{ n }} action{{ n|pluralize }} can be taken by only one person who signs in with a second step. If that person is away, {{ n|pluralize:"it,they" }} wait{{ n|pluralize:"s," }}.{% endwith %} Invite another board member so at least two people can act.</p>
-  <details class="coverage"><summary class="small">Show which</summary><ul class="small">{% for action, n in dash.health.thin.items %}<li>{{ action|humanize_action }} <span class="muted">({{ n }})</span></li>{% endfor %}</ul></details>
+  <details class="coverage"><summary class="small"{% clarity_unmask %}>Show which</summary><ul class="small">{% for action, n in dash.health.thin.items %}<li>{{ action|humanize_action }} <span class="muted">({{ n }})</span></li>{% endfor %}</ul></details>
   {% if dash.health.can_invite %}<a class="btn secondary" href="{% url 'people' %}" data-testid="health-invite">{% icon "plus" %} Invite a board member</a>{% else %}<p class="small muted">Ask the board to invite another board member.</p>{% endif %}
 </section>
 {% endif %}
@@ -73,7 +73,7 @@
 {% endwith %}{% endif %}
 <div class="hub-grid">
   <section class="card hub-card" id="this-week" aria-labelledby="this-week-h" data-testid="this-week">
-    <h2 id="this-week-h">This week</h2>
+    <h2 id="this-week-h"{% clarity_unmask %}>This week</h2>
     {% if dash.ahead.rows %}
       <ul class="hub-rows hub-dates">{% for r in dash.ahead.rows %}<li data-testid="week-row"><span class="date-chip">{{ r.chip }}</span><span class="grow"><a href="{{ r.url }}">{{ r.name }}</a>{% if r.detail %}<span class="detail">{{ r.detail }}</span>{% endif %}</span></li>{% endfor %}</ul>
     {% else %}

@@ -1,0 +1,14 @@
+# 0.79.0: Microsoft Clarity masking choices and portal-dev's styling files past
+# Cloudflare Access (owner 2026-12-05). `match` runs over "<stage>:<check>".
+- feature: "Microsoft Clarity masking choice: Strict (default, all text and everything typed masked) or Show the portal's own wording; one board member or the sysadmin (clarity.manage) changes it, audited by setting name, the board emailed naming the masking setting; owner, manager, auditor and ARC refused; only the two choices accepted (no Relaxed, Balanced or show-everything); an unknown stored value reads as Strict; the settings page tells the owner to leave Clarity's dashboard on Strict"
+  since: "0.79.0"
+  docs: docs/claude/security.md
+  match: ["^unit:community/tests/test_clarity_masking\\.py::test_(strict_is_the_default|a_board_member_chooses|the_board_email_names|the_sysadmin_may_choose|others_may_not_change|only_the_two_choices|an_unknown_stored_value|saving_without_a_masking|the_settings_page_offers)", "^manual:clarity masking (strict|wording) replay"]
+- feature: "Microsoft Clarity wording mode: data-clarity-unmask only on allow-listed fixed wording (menu labels, Board/Owner switch, phone tabs, fixed headings and buttons, form labels and help text the form class declares); never on an input, select or textarea, a page title, a breadcrumb or any record value (names, addresses, amounts) on the menu, board and homeowner dashboards, an event page and a committee page; Strict renders no unmask anywhere; HTMX partials never carry it; excluded pages still load no Clarity; a change shows on the next page load; the Help page and Setup guide describe the choice"
+  since: "0.79.0"
+  docs: docs/claude/security.md
+  match: ["^unit:community/tests/test_clarity_masking\\.py::test_(strict_renders|switched_off_renders|homeowner_dashboard|board_dashboard|the_board_switch_words|an_event_page|a_committee_page|page_titles|a_setting_change|an_htmx_partial|excluded_pages|form_labels|the_unmask_tag|the_help_page|the_setup_guide)", "^unit:community/tests/test_clarity\\.py::"]
+- feature: "Cloudflare edge: --static-bypass <dev host> makes a separate Access application for <host>/static with one bypass policy (everyone) so Microsoft Clarity can fetch styling files; only for a host also given as --dev-host that already has a whole-site Access application (refused otherwise), never with --production; CHANGE/OK in the dry run, idempotent, an app that is not one bypass put back, outside the drift check's email-list rule"
+  since: "0.79.0"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_cloudflare_edge\\.py::test_(a_dev_hosts_static|the_static_bypass|a_static_app|no_static_bypass)", "^manual:portal-dev styling files past access for clarity"]

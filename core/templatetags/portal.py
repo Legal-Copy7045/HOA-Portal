@@ -881,4 +881,56 @@ def clarity_project(context) -> str:
     project = clarity.project_for(request)
     if project:
         setattr(request, clarity.LOADED_FLAG, True)
+        try:
+            if clarity.masking() == clarity.WORDING:
+                clarity.mark_unmask(request)
+        except Exception:  # fails closed: Strict
+            setattr(request, clarity.UNMASK_FLAG, False)
     return project
+
+
+@register.simple_tag(takes_context=True)
+def clarity_unmask(context) -> str:
+    """' data-clarity-unmask="True"' on an element that holds only the
+    portal's fixed wording, when this page shows it (community.clarity,
+    "Show the portal's own wording"); "" otherwise (Strict, Clarity off, an
+    excluded page or an HTMX partial). Never put it on an element that holds
+    an input, a page title, a breadcrumb or anything from a record."""
+    from community import clarity
+
+    if clarity.unmask_on(context.get("request")):
+        return _unmask_attr()
+    return ""
+
+
+def _unmask_attr():
+    from django.utils.html import format_html
+
+    return format_html(' {}="{}"', "data-clarity-unmask", "True")
+
+
+def _declared(bound_field, attr: str) -> bool:
+    """True when the field's label or help text is the one its form class
+    declares (fixed wording); False when the form set it at run time (a lot,
+    an amount, a survey question) or the field was added at run time."""
+    form = getattr(bound_field, "form", None)
+    name = getattr(bound_field, "name", None)
+    base = getattr(type(form), "base_fields", {}) if form is not None else {}
+    if name not in base:
+        return False
+    return getattr(bound_field.field, attr, None) == getattr(base[name], attr, None)
+
+
+@register.simple_tag(takes_context=True)
+def clarity_field(context, bound_field, part: str = "label") -> str:
+    # Forms render without the request (TemplatesSetting renderer); the
+    # request's own cache says whether this page shows the wording.
+    """The unmask attribute for a form field's label ("label") or help text
+    ("help_text"), only when that wording is the form class's own."""
+    from community import clarity
+
+    if not clarity.unmask_on(context.get("request")):
+        return ""
+    if part not in ("label", "help_text") or not _declared(bound_field, part):
+        return ""
+    return _unmask_attr()
