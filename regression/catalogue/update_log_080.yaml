@@ -1,0 +1,17 @@
+# 0.80.0: Show the last update log, and an update that does not install says why.
+# `match` runs over "<stage>:<check>".
+- feature: "Server tasks -> Show the last update log: a sysadmin asks the server for the latest update run, the board and sysadmins read it in a box with a Copy button, others get 403 or 404, the audit names only the task, the text is cleared after 7 days, and the history links to the page instead of repeating the text"
+  since: "0.80.0"
+  match: ["^unit:core/tests/test_update_log_task.py::test_(a_sysadmin_fetches|finishing_is_audited|the_board_reads|others_cannot|anonymous_is_sent|the_page_shows|the_text_expires|other_tasks_output|the_expiry_job|history_links|the_plain_start_button)", "^unit:core/tests/test_url_matrix.py::.*server_update_log"]
+- feature: "The update log is cleaned on the server before it leaves it: only the latest update run, at most 200 lines of 300 printable characters, email addresses, URLs with credentials, long hex or base64 runs and the values after key, token, password or secret hidden; the agent runs a fixed read-only command and stores the whole cleaned run"
+  since: "0.80.0"
+  match: ["^unit:core/tests/test_update_log_task.py::test_(only_the_latest_run|without_a_run_marker|at_most_200_lines|secrets_and_personal_data|only_printable_ascii|a_missing_or_empty_log|the_cleaner_takes|the_case_entry_is_a_fixed|the_agent_stores_the_cleaned_log)"]
+- feature: "After a failed install System status links to Show the last update log"
+  since: "0.80.0"
+  match: ["^unit:core/tests/test_update_log_task.py::test_(system_status_offers_the_log|no_link_when_the_last_update_succeeded)"]
+- feature: "An update never skips its rebuild by mistake: the only-documentation-changed check reads the whole file list (no race with a long list, a failing git means rebuild), and a checkout newer than the release that the portal is not running is rebuilt"
+  since: "0.80.0"
+  match: ["^unit:core/tests/test_update_reasons.py::test_(a_long_code_change|documentation_only_still|a_failing_git|no_pipe_into_grep_q|a_checkout_newer_than_the_release|force_rebuilds|a_diverged_checkout)", "^unit:core/tests/test_update_running_version.py::"]
+- feature: "Every way an update stops prints one reason with its own exit code, and System status says that reason in plain words (no script, path or command), with the running and wanted versions when the old one still runs; an earlier run's reason is never read as this one's"
+  since: "0.80.0"
+  match: ["^unit:core/tests/test_update_reasons.py::test_(each_early_stop|every_finished_path|stop_prints|each_outcome_reads|still_running_messages|the_agent_reads_this_runs_reason|an_old_reason_in_the_log|the_owners_four_second_case|a_verified_install|no_message_or_timeline)", "^unit:core/tests/test_update_agent_result.py::"]

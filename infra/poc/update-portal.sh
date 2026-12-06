@@ -16,6 +16,13 @@
 # start-portal.sh (the VM builds its own image, then restarts, migrates and
 # checks storage and the tunnel) and prints the record counts. Data volumes
 # are never touched.
+#
+# Each outcome ends with one "REASON: <word>" line and its own exit code, which
+# the update agent turns into plain words on System status (0.80.0):
+#   0 installed / already-current / docs-only   3 not-running-new
+#   4 newer-than-release   5 github-unreachable   6 local-edits
+#   7 diverged             8 no-release           9 checkout-broken
+#   2 a bad option; anything else: a step failed (see the messages above it).
 set -euo pipefail
 trap 'echo "ERROR: update-portal.sh stopped at line $LINENO (exit $?)." >&2' ERR
 
@@ -27,7 +34,7 @@ while [ $# -gt 0 ]; do
     --ref)
       [ $# -ge 2 ] || { echo "--ref needs a branch name." >&2; exit 2; }
       REF="$2"; shift ;;
-    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
   shift
@@ -43,7 +50,10 @@ APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
 # shellcheck source=infra/poc/lib.sh
 source "$APP_DIR/infra/poc/lib.sh"
 cd "$APP_DIR"
-[ -d .git ] || { echo "$APP_DIR is not a git checkout." >&2; exit 1; }
+# stop <exit code> <reason> <message>: the message, the agent's reason line, the code.
+stop() { echo "$3" >&2; echo "REASON: $2"; exit "$1"; }
+[ -d .git ] || stop 9 checkout-broken "$APP_DIR is not a git checkout."
+
 
 # First, even when there is nothing to install (D91): plain `docker compose`
 # here uses both compose files, and cloudflared is on the edge network only
@@ -59,13 +69,12 @@ as_owner() { if [ "$REPO_OWNER" = "root" ]; then "$@"; else sudo -u "$REPO_OWNER
 g() { as_owner git -C "$APP_DIR" "$@"; }
 
 BRANCH="$(g rev-parse --abbrev-ref HEAD)"
-[ "$BRANCH" != "HEAD" ] || { echo "The checkout is not on a branch (detached HEAD)." >&2; exit 1; }
+[ "$BRANCH" != "HEAD" ] || stop 9 checkout-broken "The checkout is not on a branch (detached HEAD)."
 
 if [ -n "$(g status --porcelain --untracked-files=no)" ]; then
   echo "There are local edits in $APP_DIR; refusing to pull over them:" >&2
   g status --short --untracked-files=no >&2
-  echo "Commit or discard them (git stash / git checkout -- <file>), then run again." >&2
-  exit 1
+  stop 6 local-edits "Commit or discard them (git stash / git checkout -- <file>), then run again."
 fi
 
 # Releases are tags on main; --ref follows the named branch instead.
@@ -74,15 +83,14 @@ OLD="$(g rev-parse --short HEAD)"
 echo "==> Fetching $WANT and the release tags (now at $OLD on $BRANCH)"
 for attempt in 1 2 3 4; do
   if g fetch --quiet --tags origin "$WANT"; then break; fi
-  [ "$attempt" -lt 4 ] || { echo "Could not reach GitHub after 4 tries." >&2; exit 1; }
+  [ "$attempt" -lt 4 ] || stop 5 github-unreachable "Could not reach GitHub after 4 tries."
   sleep $((attempt * 2))
 done
 
 if [ -z "$REF" ]; then
   TAG="$(g tag --merged "origin/main" --list 'v*' | pick_release_tag)" || {
     echo "No release tag (v<MAJOR>.<MINOR>.<PATCH>) on main yet; nothing to install." >&2
-    echo "Deploy main's tip on purpose with --ref main." >&2
-    exit 1
+    stop 8 no-release "Deploy main's tip on purpose with --ref main."
   }
   TARGET="$TAG"
   LABEL="release $TAG"
@@ -101,24 +109,33 @@ if [ "$BRANCH" != "$WANT" ]; then
   BRANCH="$WANT"
 fi
 
+AHEAD=0
 if [ -z "$REF" ] && [ "$(g rev-parse HEAD)" != "$(g rev-parse "$TARGET^{commit}")" ] \
    && g merge-base --is-ancestor "$TARGET" HEAD; then
   # main's tip was deployed on purpose (--ref main) after the newest release.
-  echo "The checkout ($OLD) is newer than $LABEL (deployed on purpose with --ref); leaving it." >&2
-  echo "It moves on with the next release, or run again with --ref main." >&2
-  exit 0
+  # Left as it is only when the portal really runs it: an earlier --ref
+  # deploy that stopped before its rebuild left web on an older version, and
+  # this used to exit 0 without rebuilding (0.80.0); that deploy is finished now.
+  if [ "$FORCE" -eq 0 ] && running_is_current HEAD; then
+    echo "The checkout ($OLD) is newer than $LABEL (deployed on purpose with --ref); leaving it." >&2
+    stop 4 newer-than-release "It moves on with the next release, or run again with --ref main."
+  fi
+  echo "The checkout ($OLD) is newer than $LABEL (deployed on purpose with --ref), but the portal is running $(running_label): finishing that deploy. Rebuilding and restarting at $OLD."
+  AHEAD=1
 fi
 
-if ! g merge-base --is-ancestor HEAD "$TARGET"; then
+if [ "$AHEAD" -eq 0 ] && ! g merge-base --is-ancestor HEAD "$TARGET"; then
   echo "The server's copy has commits that $LABEL doesn't; not overwriting them." >&2
-  echo "Ask for help before going further (git log $TARGET..HEAD shows them)." >&2
-  exit 1
+  stop 7 diverged "Ask for help before going further (git log $TARGET..HEAD shows them)."
 fi
 
-g merge --ff-only --quiet "$TARGET"
+[ "$AHEAD" -eq 1 ] || g merge --ff-only --quiet "$TARGET"
 NEW="$(g rev-parse --short HEAD)"
+[ "$AHEAD" -eq 0 ] || LABEL="commit $NEW (newer than $LABEL)"
 
-if [ "$OLD" = "$NEW" ]; then
+if [ "$AHEAD" -eq 1 ]; then
+  :  # rebuilt below
+elif [ "$OLD" = "$NEW" ]; then
   echo "Already at $LABEL ($NEW)."
   if [ "$FORCE" -eq 0 ]; then
     # Task #91: the checkout alone is not enough. An update that stopped after
@@ -126,6 +143,7 @@ if [ "$OLD" = "$NEW" ]; then
     # "nothing to do" only when the running portal is this version too.
     if running_is_current HEAD; then
       echo "Nothing to do. Use --force to rebuild and restart anyway."
+      echo "REASON: already-current"
       exit 0
     fi
     echo "But the portal is running $(running_label), not $NEW: an earlier update did not finish. Rebuilding and restarting."
@@ -134,11 +152,11 @@ else
   echo "==> Updated $OLD -> $NEW ($LABEL):"
   g log --oneline --no-decorate "$OLD..$NEW" | sed 's/^/    /'
   # Only documentation or the regression suite changed since what is running
-  # (lib.sh DOCS_ONLY_RE): nothing to restart.
-  if [ "$FORCE" -eq 0 ] && ! g diff --name-only "$OLD" "$NEW" | grep -qvE "$DOCS_ONLY_RE" \
-     && running_is_current "$NEW"; then
+  # (lib.sh DOCS_ONLY_RE, read whole: docs_only_between): nothing to restart.
+  if [ "$FORCE" -eq 0 ] && docs_only_between "$OLD" "$NEW" && running_is_current "$NEW"; then
     echo "Only documentation changed; the running portal is unaffected."
     echo "Done: the portal code is at $NEW ($LABEL)."
+    echo "REASON: docs-only"
     exit 0
   fi
 fi
@@ -154,6 +172,7 @@ echo "==> Checking that the portal now runs $NEW"
 if ! wait_running_current HEAD "${UPDATE_VERIFY_SECONDS:-180}"; then
   echo "ERROR: the portal is still running $(running_label), not $NEW ($LABEL)." >&2
   echo "The update did not take effect; run this again, or see the messages above." >&2
+  echo "REASON: not-running-new"
   exit 3
 fi
 
@@ -162,3 +181,4 @@ echo "Record counts (no personal data):"
 "${COMPOSE[@]}" exec -T web python manage.py data_status 2>&1 | grep -v '"level"' || true
 echo
 echo "Done: the portal is running $NEW, $LABEL (update took $(( $(date +%s) - START ))s)."
+echo "REASON: installed"

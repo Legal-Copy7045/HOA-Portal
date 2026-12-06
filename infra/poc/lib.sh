@@ -360,7 +360,23 @@ running_is_current() {
   want="$(g rev-parse --verify --quiet "$1^{commit}" 2>/dev/null)" || return 1
   [ "$full" = "$want" ] && return 0
   g merge-base --is-ancestor "$full" "$want" 2>/dev/null || return 1
-  ! g diff --name-only "$full" "$want" | grep -qvE "$DOCS_ONLY_RE"
+  docs_only_between "$full" "$want"
+}
+
+# docs_only_between <from> <to>: succeeds when every file that differs
+# between the two commits is documentation or the regression suite
+# (DOCS_ONLY_RE). 0.80.0 (the owner's 4-second "Not installed"): this was
+# `! git diff --name-only | grep -qvE`, and under `set -o pipefail` grep -q
+# stopping at the first code file let git die of SIGPIPE while it still wrote
+# a long list; the failed pipeline, inverted by `!`, read as "documentation
+# only", so the update skipped its rebuild. A git that fails also read as
+# "documentation only". Now the list is read whole first and a failing git
+# means "not documentation only" (rebuild).
+docs_only_between() {
+  local names
+  names="$(g diff --name-only "$1" "$2" 2>/dev/null)" || return 1
+  [ -n "$names" ] || return 0
+  ! grep -qvE "$DOCS_ONLY_RE" <<<"$names"
 }
 
 # running_label: the running version as people know it, "v0.63.0 (abc1234)"
@@ -374,6 +390,38 @@ running_label() {
   else
     echo "commit ${running:0:12}"
   fi
+}
+
+# update_reason_message <exit code> <reason> <running label> <wanted label>:
+# the plain words System status shows for an update that did not install
+# (0.80.0). update-portal.sh ends each outcome with one "REASON: <word>"
+# line and a distinct exit code; a reason counts only with its own code, so
+# a command that happens to fail with the same number reads as the general
+# message. No script, path or command is named (D117): "the last update log"
+# is Server tasks -> Show the last update log.
+update_reason_message() {
+  local rc="$1" reason="$2" running="$3" want="$4"
+  local see="Server tasks -> Show the last update log has the details."
+  case "$rc:$reason" in
+    0:already-current|0:docs-only|0:installed|0:)
+      echo "Not installed: after the update the portal is still running $running, not $want. The update found nothing to rebuild, which should not happen. Install it again; if this repeats, whoever manages the server should look at the update log. $see" ;;
+    3:not-running-new|3:)
+      echo "Not installed: after the update the portal is still running $running, not $want. The new version was built and started but did not answer in time. Install it again; if this repeats, whoever manages the server should look at the update log. $see" ;;
+    4:newer-than-release)
+      echo "Not installed: the server already runs $running, a test version newer than this release that was put there on purpose. It moves on with the next release." ;;
+    5:github-unreachable)
+      echo "Not installed: the server could not reach GitHub to fetch the release. Check the server's internet connection, then install it again." ;;
+    6:local-edits)
+      echo "Not installed: the portal's code on the server has local changes, and an update never overwrites them. Whoever manages the server should look at them. $see" ;;
+    7:diverged)
+      echo "Not installed: the portal's code on the server has changes this release does not have, and an update never overwrites them. Whoever manages the server should look at them. $see" ;;
+    8:no-release)
+      echo "Not installed: there is no release to install yet." ;;
+    9:checkout-broken)
+      echo "Not installed: the portal's code on the server is not on a branch, so the update cannot tell what to install. Whoever manages the server should look at it. $see" ;;
+    *)
+      echo "Not installed: the update stopped before it finished. $see" ;;
+  esac
 }
 
 # wait_running_current <revision> <seconds>: poll every UPDATE_POLL_SECONDS

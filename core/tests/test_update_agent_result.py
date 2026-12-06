@@ -38,6 +38,7 @@ def _run_block(
     (app / "VERSION").write_text("0.60.1\n")
     stubs = f"""
 set -euo pipefail
+source infra/poc/lib.sh
 APP_DIR={app}
 LOG={tmp_path}/update.log
 BRANCH=main
@@ -54,7 +55,12 @@ g() {{
 """
     script = stubs + _update_block() + 'printf "%s\\n%s\\n" "$RESULT" "$MESSAGE"\n'
     done = subprocess.run(  # noqa: S603  # nosec B603
-        [BASH, "-c", script], capture_output=True, text=True, timeout=3 * 3600, check=False
+        [BASH, "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=3 * 3600,
+        check=False,
+        env={"PATH": "/usr/bin:/bin", "UPDATE_CONFIRM_SECONDS": "0", "UPDATE_POLL_SECONDS": "0"},
     )
     assert done.returncode == 0, done.stderr
     result, message = done.stdout.strip().splitlines()
@@ -74,7 +80,9 @@ def test_a_successful_update_records_succeeded_with_the_version(tmp_path, tagged
 def test_a_failed_update_records_failed(tmp_path):
     out = _run_block(tmp_path, update_ok=False, tagged=True)
     assert out["result"] == "failed"
-    assert out["message"].startswith("See ")
+    # 0.80.0: plain words and where to look, never the log's path (D117).
+    assert out["message"].startswith("Not installed: the update stopped before it finished.")
+    assert "/var/log" not in out["message"] and "Show the last update log" in out["message"]
 
 
 @pytest.mark.parametrize("rc", [0, 3])
@@ -94,12 +102,13 @@ def test_an_update_whose_portal_still_runs_the_old_version_records_failed(tmp_pa
 def test_update_installed_is_written_only_on_verified_success():
     text = AGENT.read_text()
     block = _update_block()
-    assert "running_is_current HEAD" in block
-    assert block.index('[ "$UPDATE_RC" -eq 0 ] && running_is_current HEAD') < block.index(
+    assert "wait_running_current HEAD" in block
+    assert block.index('[ "$UPDATE_RC" -eq 0 ] && wait_running_current HEAD') < block.index(
         "RESULT=succeeded"
     )
     timeline = text[text.index("# The incident timeline (D74)") :]
     assert 'if [ "$RESULT" = succeeded ]; then TL_STATE=info; TL_TEXT="Update installed' in timeline
+    assert "/var/log" not in timeline.split("\n  # The requester", 1)[0]
 
 
 def test_result_is_set_before_the_update_runs():

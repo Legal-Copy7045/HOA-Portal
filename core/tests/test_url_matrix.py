@@ -452,6 +452,8 @@ PROTECTED = {
     "backup_restore": ("POST", None),
     # D118: Backup schedule and retention (the board reads, sysadmins change it).
     "backup_schedule": ("GET", None),
+    # 0.80.0: Show the last update log (the board reads, sysadmins fetch it).
+    "server_update_log": ("POST", None),
     # D132: the test box page (board and sysadmins; steps need a fresh second
     # factor) and paused jobs run by hand (sysadmins, test box only).
     "test_copy": ("POST", None),
