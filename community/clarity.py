@@ -10,9 +10,17 @@ records how pages are used and sends it to Microsoft.
   (``clarity.manage``), with no second person, no fresh check and no notice
   period; every change is audited by setting name and the board is emailed,
   as for other setting changes.
-* Strict masking costs nothing, so it is kept: every page that loads Clarity
-  carries ``data-clarity-mask="True"`` on ``<body>`` (all text and every
-  input masked, Clarity's strictest mode, whatever the Clarity dashboard says).
+* Masking: every page that loads Clarity carries ``data-clarity-mask="True"``
+  on ``<body>`` in every mode. "Strict" (the default) stops there: all text and
+  every input masked. "Show the portal's own wording" (0.79.0, owner
+  2026-12-05: "dial down the security level for clarity, or at least give me
+  options to set") adds ``data-clarity-unmask="True"`` only on allow-listed
+  elements that hold fixed template wording (menus, the Board/Owner switch,
+  form labels and help text the form class declares, fixed headings and
+  buttons), through the ``{% clarity_unmask %}`` tag and the
+  ``clarity_label`` / ``clarity_help`` filters. Never on a container that also
+  holds record data, never on an input, select or textarea, never on a page
+  title or breadcrumb. There is no "show everything" choice.
 * Never loaded for a signed-out visitor (so never on a sign-in step or any
   anonymous page), nor on the excluded pages below: sign-in, account and
   security pages, payments and Stripe, ballots, votes, elections, proxies and
@@ -50,6 +58,17 @@ CSP_UPDATE = {
 
 # The request flag base.html sets when it drew the script tag.
 LOADED_FLAG = "_clarity_loaded"
+# ... and when this page shows the portal's own wording (the "wording" mode).
+UNMASK_FLAG = "_clarity_unmask"
+
+# Masking choices (CommunityProfile.clarity_masking).
+STRICT = "strict"
+WORDING = "wording"
+MASKING_CHOICES = (
+    (STRICT, "Strict: all text and everything typed masked"),
+    (WORDING, "Show the portal's own wording: menus, labels and headings shown; records masked"),
+)
+UNMASK_ATTR = ' data-clarity-unmask="True"'
 
 # Never loaded on these pages. By the view's module (whole areas) ...
 EXCLUDED_MODULES = (
@@ -154,6 +173,30 @@ def current() -> tuple[bool, str]:
     return bool(profile.clarity_enabled), profile.clarity_project_id or ""
 
 
+def masking() -> str:
+    """The masking choice; anything unknown reads as Strict (fails closed)."""
+    from core.site_name import community_profile
+
+    value = getattr(community_profile(), "clarity_masking", STRICT)
+    return value if value in (STRICT, WORDING) else STRICT
+
+
+def mark_unmask(request) -> None:
+    """base.html drew Clarity on this page in the wording mode: note it on the
+    request and in this request's own cache (forms render without the
+    request, core.request_cache). Nothing outlives the request."""
+    setattr(request, UNMASK_FLAG, True)
+    request_cache.remember(UNMASK_FLAG, lambda: True)
+
+
+def unmask_on(request=None) -> bool:
+    """True when this page loaded Clarity and shows the portal's wording
+    (fails closed: anything unsure is masked)."""
+    if request is not None:
+        return bool(getattr(request, UNMASK_FLAG, False))
+    return request_cache.active() and request_cache.remember(UNMASK_FLAG, lambda: False) is True
+
+
 def active_project_id() -> str:
     """The project ID when Clarity is on and the ID is valid; "" otherwise."""
     on, project = current()
@@ -207,7 +250,9 @@ def clean_project_id(value: str) -> str:
     return value
 
 
-def save(*, enabled: bool, project_id: str, actor, request=None) -> list[str]:
+def save(
+    *, enabled: bool, project_id: str, actor, request=None, masking: str | None = None
+) -> list[str]:
     """Save the switch and the project ID; returns the settings changed.
     One board member or the sysadmin (no second person, no fresh check, no
     notice period: owner 2026-12-05). Audited by setting name; the board is
@@ -219,6 +264,8 @@ def save(*, enabled: bool, project_id: str, actor, request=None) -> list[str]:
     project_id = clean_project_id(project_id)
     if enabled and not project_id:
         raise ClarityError("Enter the Clarity project ID before switching Clarity on.")
+    if masking is not None and masking not in (STRICT, WORDING):
+        raise ClarityError("Choose one of the masking options.")
     changed: list[str] = []
     with transaction.atomic():
         profile = CommunityProfile.objects.select_for_update().get(pk=CommunityProfile.get().pk)
@@ -228,6 +275,9 @@ def save(*, enabled: bool, project_id: str, actor, request=None) -> list[str]:
         if bool(enabled) != bool(profile.clarity_enabled):
             profile.clarity_enabled = bool(enabled)
             changed.append("clarity_enabled")
+        if masking is not None and masking != (profile.clarity_masking or STRICT):
+            profile.clarity_masking = masking
+            changed.append("clarity_masking")
         if not changed:
             return []
         profile.save(update_fields=[*changed, "updated_at"])
@@ -242,10 +292,19 @@ def save(*, enabled: bool, project_id: str, actor, request=None) -> list[str]:
                     **(
                         {"enabled": profile.clarity_enabled} if setting == "clarity_enabled" else {}
                     ),
+                    **(
+                        {"masking": profile.clarity_masking} if setting == "clarity_masking" else {}
+                    ),
                 },
             )
         from community.tasks import notify_board
 
-        transaction.on_commit(lambda: notify_board.defer(kind="clarity_changed"))
+        kinds = []
+        if set(changed) - {"clarity_masking"}:
+            kinds.append("clarity_changed")
+        if "clarity_masking" in changed:
+            kinds.append("clarity_masking_changed")
+        for kind in kinds:
+            transaction.on_commit(lambda kind=kind: notify_board.defer(kind=kind))
     request_cache.forget("community.profile")
     return changed

@@ -51,6 +51,7 @@ def help_index(request):
             "faq_on": features.enabled("faq", request),
             "checklist": checklist.for_user(request.user, request),
             "clarity_on": bool(clarity.active_project_id()),
+            "clarity_wording": clarity.masking() == clarity.WORDING,
             **_ask_context(request),
         },
     )

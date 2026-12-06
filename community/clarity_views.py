@@ -18,6 +18,7 @@ def clarity_settings(request):
                 project_id=request.POST.get("project_id", ""),
                 actor=request.user,
                 request=request,
+                masking=request.POST.get("masking") or None,
             )
         except clarity.ClarityError as exc:
             messages.error(request, str(exc))
@@ -31,5 +32,10 @@ def clarity_settings(request):
     return render(
         request,
         "community/clarity.html",
-        {"enabled": on, "project_id": project_id},
+        {
+            "enabled": on,
+            "project_id": project_id,
+            "masking": clarity.masking(),
+            "masking_choices": clarity.MASKING_CHOICES,
+        },
     )

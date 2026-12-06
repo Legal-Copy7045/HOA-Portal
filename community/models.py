@@ -581,6 +581,13 @@ class CommunityProfile(models.Model):
     # off by default; the project ID is not a secret (it is in the page's script tag).
     clarity_enabled = models.BooleanField(default=False)
     clarity_project_id = models.CharField(max_length=16, blank=True)
+    # 0.79.0 (owner 2026-12-05): "strict" masks everything; "wording" shows the
+    # portal's fixed wording (allow-listed elements only, community/clarity.py).
+    clarity_masking = models.CharField(
+        max_length=16,
+        choices=[("strict", "Strict"), ("wording", "Show the portal's own wording")],
+        default="strict",
+    )
     updated_at = models.DateTimeField(auto_now=True)
     history = HistoricalRecords()
 

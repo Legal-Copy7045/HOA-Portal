@@ -556,8 +556,10 @@ STEPS: list[Step] = [
         'board reads them on Site use (a number under 3 reads "fewer than 3"). '
         "Microsoft Clarity adds recordings and heatmaps of how pages are "
         "used: off until a board member or the sysadmin enters the Clarity project ID and "
-        "switches it on (no second person; the board is emailed). Everything on the page "
-        "and everything typed is masked, and Clarity never loads before sign-in or on "
+        "switches it on (no second person; the board is emailed). Masking: Strict (everything "
+        "on the page and everything typed masked) or Show the portal's own wording (menus, "
+        "labels and headings shown; names, addresses, amounts and everything typed stay "
+        "masked). Clarity never loads before sign-in or on "
         "sign-in, payment, voting, document, inbox, Keys and connections or system pages. "
         "While it is on, the Help page tells everyone.",
         links=(

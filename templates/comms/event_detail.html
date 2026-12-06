@@ -24,7 +24,7 @@
 
   {% if e.rsvp_enabled %}
   <section class="card" id="rsvp">
-    <div class="card-head"><h2>RSVP</h2>
+    <div class="card-head"><h2{% clarity_unmask %}>RSVP</h2>
       <span class="small muted">{% if is_open %}Answers close {{ e.answers_close_at|date:"D M j, g:i A" }}{% else %}Answers closed{% endif %}</span></div>
     {# People, not answers (0.77.0): everyone going plus those coming with each household who are not in the portal. #}
     <p class="rsvp-totals" data-testid="rsvp-totals"><strong>Going: {{ counts.going }} {{ counts.going|pluralize:"person,people" }}</strong>{% if counts.going %} <span class="muted">({{ counts.adults }} {{ counts.adults|pluralize:"adult or teen,adults and teens" }}, {{ counts.kids }} kid{{ counts.kids|pluralize }} 5–12, {{ counts.under5 }} under 5)</span>{% endif %} · Maybe {{ counts.maybe }} · Not going {{ counts.not_going }}{% if e.rsvp_cap %} · {{ counts.places_left }} of {{ e.rsvp_cap }} place{{ e.rsvp_cap|pluralize }} left{% endif %}</p>
@@ -36,7 +36,7 @@
         <input type="hidden" name="household" value="{{ household.home.key }}">
         {% if household.error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ household.error }}</span></div>{% endif %}
         {% if household.homes|length > 1 %}<p class="small" data-testid="rsvp-homes">Answering for: {% for h in household.homes %}{% if h.key == household.home.key %}<strong>{{ h.label }}</strong>{% else %}<a href="?household={{ h.key }}#rsvp">{{ h.label }}</a>{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-        <h3 class="rsvp-sub">Your household</h3>
+        <h3 class="rsvp-sub"{% clarity_unmask %}>Your household</h3>
         {% for p in household.people %}
         <fieldset class="rsvp-person" data-testid="rsvp-person">
           <legend class="who">{{ p.member.name }} <small class="muted">{% if p.member.is_me %}you{% else %}has a portal login · can change this too{% endif %}</small></legend>
@@ -67,7 +67,7 @@
         <tfoot><tr><th>Going</th><th></th><th class="num">{{ counts.adults }}</th><th class="num">{{ counts.kids }}</th><th class="num">{{ counts.under5 }}</th><th class="num">{{ counts.going }}</th></tr></tfoot>
       </table></div>
       {% else %}<p class="small muted">No answers yet.</p>{% endif %}
-      {% if names %}<details class="panel"><summary>Who answered</summary><div class="panel-body"><ul class="list">{% for r in names %}<li><div class="grow"><div class="title">{{ r.person.display_name }}</div><div class="small muted">{{ r.updated_at|short_date }}</div></div>{% status r.answer r.get_answer_display %}{% if r.guests %} <span class="small">+{{ r.guests }} guest{{ r.guests|pluralize }}</span>{% endif %}</li>{% endfor %}</ul></div></details>{% endif %}
+      {% if names %}<details class="panel"><summary{% clarity_unmask %}>Who answered</summary><div class="panel-body"><ul class="list">{% for r in names %}<li><div class="grow"><div class="title">{{ r.person.display_name }}</div><div class="small muted">{{ r.updated_at|short_date }}</div></div>{% status r.answer r.get_answer_display %}{% if r.guests %} <span class="small">+{{ r.guests }} guest{{ r.guests|pluralize }}</span>{% endif %}</li>{% endfor %}</ul></div></details>{% endif %}
       <p class="small"><a href="{% url 'event_rsvp_export' e.pk %}">Download RSVPs and volunteers (CSV)</a></p>
       </div>
     {% endif %}
@@ -76,24 +76,24 @@
 
   {% if slots %}
   <section class="card" id="volunteers">
-    <h2>Volunteers</h2>
+    <h2{% clarity_unmask %}>Volunteers</h2>
     <ul class="list">{% for s in slots %}<li>
       <div class="grow"><div class="title">{{ s.slot.title }}</div>
         <div class="small muted">{{ s.filled }} of {{ s.slot.capacity }} filled{% if s.mine %} · You signed up{% endif %}</div>
         {% if s.names %}<div class="small">{{ s.names|join:", " }}</div>{% endif %}</div>
       {% if can_answer and is_open %}
-        {% if s.mine %}<form method="post" action="{% url 'event_slot_action' s.slot.pk 'leave' %}" class="inline" data-confirm="Leave this slot? Someone else can then take your place.">{% csrf_token %}<button type="submit" class="secondary small">Leave</button></form>
-        {% elif not s.full %}<form method="post" action="{% url 'event_slot_action' s.slot.pk 'join' %}" class="inline">{% csrf_token %}<button type="submit" class="small">Sign up</button></form>
+        {% if s.mine %}<form method="post" action="{% url 'event_slot_action' s.slot.pk 'leave' %}" class="inline" data-confirm="Leave this slot? Someone else can then take your place.">{% csrf_token %}<button type="submit" class="secondary small"{% clarity_unmask %}>Leave</button></form>
+        {% elif not s.full %}<form method="post" action="{% url 'event_slot_action' s.slot.pk 'join' %}" class="inline">{% csrf_token %}<button type="submit" class="small"{% clarity_unmask %}>Sign up</button></form>
         {% else %}<span class="status tone-neutral">Full</span>{% endif %}
       {% elif s.full %}<span class="status tone-neutral">Full</span>{% endif %}
-      {% if can_manage %}<form method="post" action="{% url 'event_slot_action' s.slot.pk 'remove' %}" class="inline" data-confirm="Remove this slot? It disappears from the event page; the sign-ups stay on record.">{% csrf_token %}<button type="submit" class="danger small">Remove</button></form>{% endif %}
+      {% if can_manage %}<form method="post" action="{% url 'event_slot_action' s.slot.pk 'remove' %}" class="inline" data-confirm="Remove this slot? It disappears from the event page; the sign-ups stay on record.">{% csrf_token %}<button type="submit" class="danger small"{% clarity_unmask %}>Remove</button></form>{% endif %}
     </li>{% endfor %}</ul>
   </section>
   {% endif %}
 
   {% if social %}
   <section class="card bring-list" id="bring" data-testid="bring-list">
-    <div class="card-head"><h2>What to bring</h2><span class="bring-head-right"><span class="small muted">{% if social.bring_open %}Sign up until the event starts{% else %}Closed{% endif %}</span>
+    <div class="card-head"><h2{% clarity_unmask %}>What to bring</h2><span class="bring-head-right"><span class="small muted">{% if social.bring_open %}Sign up until the event starts{% else %}Closed{% endif %}</span>
       {% if social.can_print %}<a class="btn secondary small" href="{% url 'event_bring_pdf' e.pk %}" target="_blank" rel="noopener" data-testid="bring-print">{% icon "printer" %} Print list</a>{% endif %}</span></div>
     {% if social.wants %}<p class="small muted" data-testid="bring-summary">{{ social.wants|length }} item{{ social.wants|length|pluralize }} · {{ social.still_needed }} still need{{ social.still_needed|pluralize:"s," }} people</p>
     {# The sign-up sheet (owner 2026-12-05): Item | Requested | Quantity | Person; each sign-up its own row, then what remains with "I'll bring". Stacked rows on a phone. #}
@@ -106,13 +106,13 @@
           <td class="num requested">{% if forloop.first %}{{ w.want.needed }}{% endif %}</td>
           <td class="num qty">{{ r.line.quantity }}</td>
           <td class="who">{{ r.who }}{% if r.mine %} <span class="small muted">(you)</span>{% endif %}{% if r.added_by %}<div class="small muted" data-testid="bring-added-by">Added by {{ r.added_by }}</div>{% endif %}{% if r.changed_by %}<div class="small muted" data-testid="bring-changed-by">Changed by {{ r.changed_by }}</div>{% endif %}{% if r.line.note %}<div class="small">{{ r.line.note }}</div>{% endif %}</td>
-          <td class="acts">{% if r.can_change %}<details class="bring-change"><summary>Change</summary><div class="change-body">
+          <td class="acts">{% if r.can_change %}<details class="bring-change"><summary{% clarity_unmask %}>Change</summary><div class="change-body">
             <form method="post" action="{% url 'event_bring_action' r.line.pk 'change' %}" class="inline-fields">{% csrf_token %}<input type="hidden" name="item" value="{{ r.line.item }}">
               <label for="bq-{{ r.line.pk }}">How many</label><input id="bq-{{ r.line.pk }}" type="number" name="quantity" value="{{ r.line.quantity }}" min="1" max="{{ r.line.quantity|add:w.left }}" class="qty" inputmode="numeric">
               <label for="bo-{{ r.line.pk }}">How many</label><input id="bo-{{ r.line.pk }}" type="number" name="quantity" value="{{ r.line.quantity }}" min="1" max="999" class="qty" inputmode="numeric">
           <label for="bn-{{ r.line.pk }}">Note</label><input id="bn-{{ r.line.pk }}" type="text" name="note" value="{{ r.line.note }}" maxlength="200">
-              <button type="submit" class="small">Save</button></form>
-            <form method="post" action="{% url 'event_bring_action' r.line.pk 'remove' %}" data-confirm="Take this off the bring list?">{% csrf_token %}<button type="submit" class="danger small">Remove</button></form>
+              <button type="submit" class="small"{% clarity_unmask %}>Save</button></form>
+            <form method="post" action="{% url 'event_bring_action' r.line.pk 'remove' %}" data-confirm="Take this off the bring list?">{% csrf_token %}<button type="submit" class="danger small"{% clarity_unmask %}>Remove</button></form>
           </div></details>{% endif %}</td>
         </tr>{% empty %}<tr class="signer">
           <td class="itemcell"><span class="itemname">{{ w.want.item }}</span> <span class="phone-only muted small">· {{ w.want.needed }} requested</span></td>
@@ -121,17 +121,17 @@
         {% if w.left > 0 %}<tr class="remaining" data-testid="want-count">
           <td class="itemcell"></td><td class="num lbl">remaining</td><td class="num left"><strong>{{ w.left }}</strong><span class="phone-only"> remaining</span></td>
           <td colspan="2">{% if social.can_bring %}<form method="post" action="{% url 'event_want_signup' w.want.pk %}" class="want-signup">{% csrf_token %}
-            <button type="submit" class="small" data-testid="want-signup">I'll bring</button>
+            <button type="submit" class="small" data-testid="want-signup"{% clarity_unmask %}>I'll bring</button>
             <label class="sr-only" for="wq-{{ w.want.pk }}">How many of {{ w.want.item }}</label><select id="wq-{{ w.want.pk }}" name="quantity">{% for n in w.choices %}<option value="{{ n }}"{% if forloop.last %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
             {% if social.for_others %}<label class="sr-only" for="wp-{{ w.want.pk }}">For</label><select id="wp-{{ w.want.pk }}" name="person"{% if not social.can_self %} required{% endif %}>{% if social.can_self %}<option value="">Me</option>{% else %}<option value="">Choose who</option>{% endif %}{% for p in social.bring_form.person.field.choices %}{% if p.0 %}<option value="{{ p.0 }}">{{ p.1 }}</option>{% endif %}{% endfor %}</select>{% endif %}
           </form>{% endif %}</td>
         </tr>{% else %}<tr class="covered"><td class="itemcell"></td><td class="num lbl"></td><td class="num left"></td><td colspan="2"><span class="status tone-success" data-testid="want-covered">Covered</span></td></tr>{% endif %}
-        {% if social.runs and social.bring_open %}<tr class="item-edit"><td colspan="5"><details class="bring-change want-change"><summary>Change this item</summary><div class="change-body">
+        {% if social.runs and social.bring_open %}<tr class="item-edit"><td colspan="5"><details class="bring-change want-change"><summary{% clarity_unmask %}>Change this item</summary><div class="change-body">
           <form method="post" action="{% url 'event_want_action' w.want.pk 'change' %}" class="inline-fields">{% csrf_token %}
             <label for="wi-{{ w.want.pk }}">Item</label><input id="wi-{{ w.want.pk }}" type="text" name="item" value="{{ w.want.item }}" maxlength="80" required>
             <label for="wn-{{ w.want.pk }}">Requested</label><input id="wn-{{ w.want.pk }}" type="number" name="needed" value="{{ w.want.needed }}" min="1" max="999" class="qty" required>
-            <button type="submit" class="small">Save</button></form>
-          <form method="post" action="{% url 'event_want_action' w.want.pk 'remove' %}" data-confirm="Take this item off the list? People who signed up keep their lines.">{% csrf_token %}<button type="submit" class="danger small">Remove</button></form>
+            <button type="submit" class="small"{% clarity_unmask %}>Save</button></form>
+          <form method="post" action="{% url 'event_want_action' w.want.pk 'remove' %}" data-confirm="Take this item off the list? People who signed up keep their lines.">{% csrf_token %}<button type="submit" class="danger small"{% clarity_unmask %}>Remove</button></form>
         </div></details></td></tr>{% endif %}
       </tbody>{% endfor %}
     </table>
@@ -141,20 +141,20 @@
       <form method="post" action="{% url 'event_want_add' e.pk %}" class="inline-fields" data-testid="want-form">{% csrf_token %}
         <label for="wa-item">Item</label><input id="wa-item" type="text" name="item" maxlength="80" required>
         <label for="wa-needed">How many</label><input id="wa-needed" type="number" name="needed" value="1" min="1" max="999" class="qty" inputmode="numeric" required>
-        <button type="submit">Add item</button></form>
+        <button type="submit"{% clarity_unmask %}>Add item</button></form>
     </div></details>{% elif not social.wants %}<p class="small muted">Nothing is on the list yet.</p>{% endif %}
 
-    {% if social.others %}<h3>Also bringing</h3>
+    {% if social.others %}<h3{% clarity_unmask %}>Also bringing</h3>
     <ul class="list">{% for r in social.others %}<li class="bring-row" data-testid="bring-row">
       <div class="grow"><div class="title"><span class="nowrap" data-testid="bring-other-item">{{ r.line.item }}{% if r.line.quantity > 1 %} &times;{{ r.line.quantity }}{% endif %}</span> · {{ r.who }}{% if r.mine %} <span class="small muted">(you)</span>{% endif %}</div>
         {% if r.line.note %}<div class="small">{{ r.line.note }}</div>{% endif %}
         {% if r.added_by %}<div class="small muted" data-testid="bring-added-by">Added by {{ r.added_by }}</div>{% endif %}{% if r.changed_by %}<div class="small muted" data-testid="bring-changed-by">Changed by {{ r.changed_by }}</div>{% endif %}</div>
-      {% if r.can_change %}<details class="bring-change"><summary>Change</summary><div class="change-body">
+      {% if r.can_change %}<details class="bring-change"><summary{% clarity_unmask %}>Change</summary><div class="change-body">
         <form method="post" action="{% url 'event_bring_action' r.line.pk 'change' %}" class="inline-fields">{% csrf_token %}
           <label for="bi-{{ r.line.pk }}">What</label><input id="bi-{{ r.line.pk }}" type="text" name="item" value="{{ r.line.item }}" maxlength="80" required>
           <label for="bn-{{ r.line.pk }}">Note</label><input id="bn-{{ r.line.pk }}" type="text" name="note" value="{{ r.line.note }}" maxlength="200">
-          <button type="submit" class="small">Save</button></form>
-        <form method="post" action="{% url 'event_bring_action' r.line.pk 'remove' %}" data-confirm="Take this off the bring list?">{% csrf_token %}<button type="submit" class="danger small">Remove</button></form>
+          <button type="submit" class="small"{% clarity_unmask %}>Save</button></form>
+        <form method="post" action="{% url 'event_bring_action' r.line.pk 'remove' %}" data-confirm="Take this off the bring list?">{% csrf_token %}<button type="submit" class="danger small"{% clarity_unmask %}>Remove</button></form>
       </div></details>{% endif %}
     </li>{% endfor %}</ul>{% endif %}
     {% if social.bring_form %}<details class="panel"{% if social.bring_form.errors %} open{% endif %}><summary>I'll bring something else{% if social.for_others %} (or add someone else's){% endif %}</summary><div class="panel-body">
@@ -162,7 +162,7 @@
         {% include "partials/form_errors.html" with form=social.bring_form %}
         {% if social.bring_form.non_field_errors %}<div class="alert danger field wide" role="alert">{% icon "alert" %}<span>{{ social.bring_form.non_field_errors|join:" " }}</span></div>{% endif %}
         {{ social.bring_form }}
-        <div class="form-actions field wide"><button type="submit">Add to the list</button></div></form>
+        <div class="form-actions field wide"><button type="submit"{% clarity_unmask %}>Add to the list</button></div></form>
     </div></details>{% endif %}
   </section>
   {% endif %}
@@ -173,13 +173,13 @@
       <form method="post" action="{% url 'event_rsvp_settings' e.pk %}" class="form-grid">{% csrf_token %}
         {% include "partials/form_errors.html" with form=settings_form %}
         {{ settings_form }}
-        <div class="form-actions field wide"><button type="submit">Save RSVP settings</button></div></form>
+        <div class="form-actions field wide"><button type="submit"{% clarity_unmask %}>Save RSVP settings</button></div></form>
     </div></details>
     <details class="panel board-panel" id="add-slot"{% if slot_form.errors %} open{% endif %}><summary>{% if user|can:"event.rsvp_manage" %}{% include "partials/board_cue.html" %} {% endif %}Add a volunteer slot</summary><div class="panel-body">
       <form method="post" action="{% url 'event_slot_add' e.pk %}" class="form-grid">{% csrf_token %}
         {% include "partials/form_errors.html" with form=slot_form %}
         {{ slot_form }}
-        <div class="form-actions field wide"><button type="submit">Add slot</button></div></form>
+        <div class="form-actions field wide"><button type="submit"{% clarity_unmask %}>Add slot</button></div></form>
     </div></details>
   {% endif %}
   {% related_emails "event" e %}
