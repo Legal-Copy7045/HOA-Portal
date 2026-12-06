@@ -6,6 +6,14 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.79.0 — 2026-12-06
+
+A Masking choice for Microsoft Clarity, and readable Clarity recordings of the test portal.
+
+- Microsoft Clarity has a Masking choice: Strict (everything masked, as before) or Show the portal's own wording, which lets recordings show the menus, headings, buttons and form labels while names, addresses, amounts and everything typed stay masked. A board member or the sysadmin changes it; the board is emailed.
+- The test portal's styling files can be let past Cloudflare Access (a sysadmin edge option), so Clarity recordings of the test portal show the real page layout. Pages, sign-in and records stay behind Access.
+- Release review: a form label changed on the page itself stays masked; the wording choice holds for the whole page; the edge tool refuses the live portal's address as a test host or exception.
+
 ## 0.78.0 — 2026-12-05
 
 Clearer menus (Settings, Server, Committees, My committees, Setup guide) and a Search section on Site use.

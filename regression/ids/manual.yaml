@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-590
+# highest issued: MAN-602
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -379,3 +379,6 @@ MAN-582: "board settings page grouped under headings"
 MAN-583: "committee setup moved to the board side"
 MAN-584: "my committees for a committee member"
 MAN-590: "search insight on site use"
+MAN-600: "clarity masking strict replay"
+MAN-601: "clarity masking wording replay"
+MAN-602: "portal-dev styling files past access for clarity"

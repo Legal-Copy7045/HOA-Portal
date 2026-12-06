@@ -1486,3 +1486,15 @@
   check: "On a test box with fictional data, run several searches as an owner (phone) and a board member (desktop), some finding nothing, open a few results; next day Site use shows the Search section with searches per day by role and device, the no-results and opened shares, results opened by type, and only words used in 3 or more searches on 2 or more days; a search with an email address, phone number or house number shows none of those in the word lists; it reads clearly at 390 px (MAN-590)."
   steps: "Test box; owner and board logins; search e.g. 'pool' and 'zzqx' three times each over two days, 'pat@example.com 610-555-0142 12 Maple'; open a result; board, Settings, Site use, Search section on desktop and at 390 px."
   last: "not done yet"
+- key: clarity masking strict replay
+  check: "With Clarity on and Masking set to Strict, a replay of a portal-dev page in Clarity shows every word as masked blocks and nothing typed (MAN-600)."
+  steps: "Board login; Settings > Microsoft Clarity: Strict, Save; open the dashboard and an event page; in Clarity, open the new recording (allow up to an hour)."
+  last: "not done yet"
+- key: clarity masking wording replay
+  check: "With Masking set to Show the portal's own wording, a replay shows the menus, section headings, buttons and form labels, while names, addresses, amounts, event titles, page titles and everything typed stay masked, on desktop and phone (MAN-601)."
+  steps: "Board login; Settings > Microsoft Clarity: Show the portal's own wording, Save; Clarity dashboard Settings > Masking left on Strict; open the board dashboard, an event page, a committee page and the homeowner dashboard (phone too); check the recordings."
+  last: "not done yet"
+- key: portal-dev styling files past access for clarity
+  check: "After the coordinator runs the Cloudflare plan with --static-bypass portal-dev..., a Clarity replay of portal-dev is drawn with the portal's styling, a private window can fetch /static/css/site.css without Access, and any page (for example /) still asks for Access first (MAN-602)."
+  steps: "Run the plan as a dry run (CHANGE line), then with --apply (second run OK); private window: /static/css/site.css loads, / shows the Access login; open a new Clarity recording."
+  last: "not done yet"
