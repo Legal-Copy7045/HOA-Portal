@@ -1,6 +1,6 @@
 # Hand-back: clarity_mask (0.79.0)
 
-Branch `claude/b079-clarity-mask`, based on `origin/claude/integ-078`. The last commit is the one that adds this file; the work itself is in 1767d1c.
+Branch `claude/b079-clarity-mask`, based on `origin/claude/integ-078`. The work is in 1767d1c, then a merge of the newer `origin/claude/integ-078` (8736bc5); the last commit updates this file.
 
 ## What was built
 
@@ -104,7 +104,7 @@ Branch `claude/b079-clarity-mask`, based on `origin/claude/integ-078`. The last 
 - `core/tests/test_cloudflare_edge.py`: 34 passed (6 new).
 - `python3 regression/run.py --stage ci`: 14 pass, 0 fail.
 - `ruff format --check .`: clean. `ruff check .`: one E501 in `community/tests/test_config_transfer.py:32`, which was already on the base branch and is not part of this work.
-- Full suite (`pytest -n 4`): see the result below.
+- Full suite (`pytest -n 4`, 34 min): 13,825 passed, 6 skipped, 17 failed. All 17 were the masked-copy and keep-config checks on `analytics.SearchWord` (`core/tests/test_maskcopy.py`, `core/tests/test_keep_config.py`, `accounts/tests/test_phone_signin.py`). They were caused by the base branch and fixed by its later commit 8736bc5. After merging it, those three files and the new masking tests pass (139 passed). `makemigrations --check` reports no changes.
 
 ## Left undone
 - No `{% clarity_unmask %}` marks on pages other than the four named.
