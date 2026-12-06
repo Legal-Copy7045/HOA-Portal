@@ -50,3 +50,10 @@ Added `regression/catalogue/permit_sometimes_081.yaml` (four features, since 0.8
 - I chose the info tone for the list badge so it reads as advice, not a warning. Change it if the walkthrough prefers neutral.
 - The owner-side advice block uses the same `notice` box as the requirement. A lighter style might read better; that is a visual call for the manual check.
 - The CSV column now has a third value. Anyone who parses that export should know.
+- `arc/tests/test_township_permits.py::test_saving_a_rule_validates_and_is_audited` used `"sometimes"` as its example of an invalid rule code. Since that is now a valid code, the test uses `"maybe"` instead. What the test checks has not changed.
+
+## Results
+
+- `ruff check . && ruff format --check .`: clean.
+- `python3 regression/run.py --stage ci`: 14 passed, 0 failed.
+- `pytest arc/ community/tests/test_setup_wizard_guard.py core/tests/test_url_matrix.py core/tests/test_us_english.py` (-n 3): 1724 passed and 1 failed, the old test above. I fixed that test; both permit test files then passed again (31 passed).
