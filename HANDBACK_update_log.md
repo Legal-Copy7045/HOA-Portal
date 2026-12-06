@@ -119,3 +119,12 @@ The documentation-only shortcut misfiring through the SIGPIPE race (path 1). Con
 - Changed: when an install does not happen, System status now says why in plain words (for example the server could not reach GitHub, or the server's copy has local changes) instead of one general message.
 
 ## Tests run and results
+- `python3 regression/run.py --stage ci`: pass 14, fail 0.
+- `ruff check .`: one error, E501 in `community/tests/test_config_transfer.py:32`, already on main and not in this part; `ruff format --check .`: clean. `bash -n` on every changed shell script: clean (shellcheck not installed here).
+- New and changed tests (`test_update_log_task.py`, `test_update_reasons.py`, `test_update_agent_result.py`, `test_update_running_version.py`, `test_host_tasks_agent.py`): all pass.
+- Every test file mentioning server tasks, the host tasks agent, the update agent, portal-agent.sh, update-portal.sh, host-tasks.sh, lib.sh, job_health, navigation, HostTask, server_tasks, system_status or app.js (108 files), plus `test_url_matrix.py`, `test_us_english.py` and `test_setup_wizard_guard.py`, 4 workers: **6073 passed, 6 skipped, 0 failed** (28.5 minutes).
+
+## Left undone
+- Nothing was run against the real server; MAN-610..612 need a person on portal-dev.
+- Other `| grep -q` under `pipefail` in `restart-portal.sh`, `egress-firewall.sh`, `harden-host.sh`, `server-secrets.sh`: a misfire there only causes an extra recreate, re-apply or retry, so they were left as they are.
+- Migration `0036_update_log_task` may need renumbering if another part also adds a core migration.
