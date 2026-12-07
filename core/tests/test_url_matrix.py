@@ -964,7 +964,7 @@ PROTECTED = {
     # records and approves. Owners get 403 (ledger/tests/test_investments.py).
     "investments": ("POST", None),
     "investment_detail": ("POST", None),
-    # The President's letter (D128): board pages only; owners read the
+    # The Annual Board Letter (D128): board pages only; owners read the
     # published letter in Documents and on their dashboard.
     "presidents_letters": ("GET", None),
     "presidents_letter": ("GET", None),

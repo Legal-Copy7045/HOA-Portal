@@ -46,7 +46,7 @@ HOUSE_STYLE = {
     "documents/esign.py": "certificate of completion (signing footer of its own)",
     "governance/agenda.py": "agenda and minutes",
     "governance/packets.py": "meeting packets",
-    "governance/presidents_letter.py": "president's letter",
+    "governance/presidents_letter.py": "Annual Board Letter",
     "ledger/books/audit_export.py": "audit export summary",
     "ledger/books/package.py": "treasurer handover",
     "ledger/books/statements.py": "financial statements",

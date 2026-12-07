@@ -93,9 +93,9 @@ Owners ask to inspect association records (My requests → Ask for records). **W
 - **FAQ** (board and manager edit) and **Help texts** (board, append-only) for owners.
 - **Owner directory**: opt-in, owners, board and manager.
 
-## President's letter (D128)
+## Annual Board Letter (D128)
 
-**Where:** Finance → Finance overview → Year end and tax → **President's letter**. Board only.
+**Where:** Finance → Finance overview → Year end and tax → **Annual Board Letter**. Board only.
 
 1. **Facts sheet**: built without AI from aggregates only (never a name, address, email, account number or executive-session matter). The board edits and approves it.
 2. **Draft**: Gemini writes from the approved sheet and a style brief (without a key, a template draft). Every number must be in the sheet; an unverified number is marked and blocks sending.
@@ -109,12 +109,12 @@ Owners ask to inspect association records (My requests → Ask for records). **W
 
 Formal notices to owners are written once and approved once; then they go out by each owner's own choice: by email to owners who chose email notices, by letter to everyone else, **with exactly the same words** (the notice page shows the email and the letter side by side).
 
-1. **Draft**: from the notice's own page: a meeting's notice step (**Draft the notice**), the budget page (**Draft the proposed budget notice**, **Draft the adopted budget and monthly charge notice**), a special assessment (**Draft the owner notice**), or Announcements with **Also mail this to paper homes** checked. The manager or a board member drafts. Nothing is sent yet.
+1. **Draft**: from the notice's own page: a meeting's notice step (**Draft the notice**), the budget page (**Draft the proposed budget notice**, **Draft the adopted budget and monthly charge notice**), a special assessment (**Draft the owner notice**), or Announcements with **Also mail this to paper homes** checked. The manager or a board member drafts. Nothing is sent yet. A mailed announcement reaches each home by its chosen method: homes that chose email get the full text by email with a link to the announcement (no attachment), the others a letter; the announcement's page has **Download as PDF**.
 2. **Approve**: a board member **other than the one who drafted it** opens it from My items ("Approve …") and presses **Approve**. Two board members at the High security level. Nobody approves a notice about their own home (an assessment charged to only some homes). In initial setup mode one board member may approve alone after confirming with a passkey or authenticator app (recorded as approved alone). The manager drafts and prints but never approves. **Withdraw approval** (with a reason) takes back approvals before it goes out; **Cancel the notice** (with a reason) drops it, and it can be drafted again.
 3. **It goes out** the moment it is approved: the emails from the background worker (progress on the notice page), and the paper letters queued as one mailing on Paper mail. **How each home gets it** shows each owner: emailed, email bounced (the same notice is then queued on paper for that home by itself), letter queued, or mailed.
 4. **Mail the letters**: print and mail them, or send them through the print-and-mail service, then **Mark as mailed**. Not marked mailed 3 days after it went out: the board is emailed a reminder on day 3, then every 3 days, at most 3 times; **Mail the paper letters for …** stays on My items (overdue) until they are marked mailed or not sent. A meeting notice also warns the day before mailing would miss the notice rule.
 
-**Monthly statements** to homes that get paper statements, and to former owners who still owe and chose paper, are queued the same way by the monthly statement run, without an approval (routine, from the books), once a month.
+**Monthly statements** to homes that get paper statements and owe a balance (every paper home if **Mail statements to every paper home** is on in the Setup guide's notices step), and to former owners who still owe and chose paper, are queued the same way by the monthly statement run, without an approval (routine, from the books), once a month. Sending them through the print-and-mail service is your click each month; the same reminders apply until they are marked mailed.
 
 Every paper letter that could have come by email carries, on its first page, a box inviting the owner to choose email notices (it saves the association postage and printing; the cost per letter shows when a print-and-mail service is chosen). It only invites: nothing changes until the owner chooses email themselves.
 
@@ -123,7 +123,7 @@ Every paper letter that could have come by email carries, on its first page, a b
 **Where:** Board Mode → Association → **Paper mail** (board and manager). Recipients are owners on the deed who have not agreed to email notices, one letter per home, at their mailing address.
 
 1. **Once: alignment.** Settings → **Paper mail settings** (board): single- or double-window #10 envelopes; print the test letter at actual size (100%, no "fit to page"), fold, check the window, adjust; the same for the test envelope and Avery 5160 labels.
-2. **A mailing**: an approved owner notice queues its own letters (see Owner notices below; the monthly paper statements too), or Paper mail → **New mailing** (blank, meeting, budget, or a Letters and certificates wording). Preview, then Prepare mailing; print letters, envelopes or labels.
+2. **A mailing**: an approved owner notice queues its own letters (see Owner notices below; the monthly paper statements too), or Paper mail → **New mailing** (a blank letter, or a Letters and certificates wording; a meeting or budget notice only for one sent before 0.83.0 whose paper is still to prepare). Preview, then Prepare mailing; print letters, envelopes or labels.
 3. **Mark as mailed** with the date (or "Not sending this"). Until then it stays on My items.
 4. **Tracking barcode** (optional): the USPS Mailer ID on Paper mail settings and "Print the tracking barcode". With **USPS tracking** on (needs the USPS login, [sysadmin-setup.md](sysadmin-setup.md#58-usps-tracking)), statuses show per letter: Mailed, Processed, Sorted for delivery on <date>, Delivered, No scans after 5 days (My items: check the address, then **Address checked**), Gave up after 30 days.
 

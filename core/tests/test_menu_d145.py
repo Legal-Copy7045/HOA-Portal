@@ -32,7 +32,7 @@ OLD_WORK_ENTRIES = [
     ("Manage calendar", "calendar?manage=1", "meeting.manage"),
     ("Manage documents", "documents?manage=1", "document.manage"),
     ("Review moderation", "vendor_review_moderation", "vendor_review.queue"),
-    ("President's letter", "presidents_letters", "letter.manage"),
+    ("Annual Board Letter", "presidents_letters", "letter.manage"),
     ("Work orders", "work_orders", "finance.view"),
     ("Vendors", "vendors", "finance.view"),
     ("Contracts", "contracts", "finance.view"),

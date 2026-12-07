@@ -15,7 +15,7 @@
 - feature: "PDF bank statements read by Gemini on the worker: 'Waiting for Gemini…' on the review page, one read per import, a failed read sets the upload aside with the reason"
   since: "next"
   match: ["^unit:ledger/tests/test_statement_import.py::test_(pdf_read_is_queued|a_failed_pdf_read)"]
-- feature: "President's letter: the AI draft is written on the worker with its status; refused notes are refused before anything is queued"
+- feature: "Annual Board Letter: the AI draft is written on the worker with its status; refused notes are refused before anything is queued"
   since: "next"
   match: ["^unit:governance/tests/test_presidents_letter.py::test_(the_ai_draft_is_written_on_the_worker|a_refused_ai_draft)"]
 - feature: "Year-end package built on the worker with its steps; a restart part way asks for a new press; board and auditor only"

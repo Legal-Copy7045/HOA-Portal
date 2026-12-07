@@ -1,4 +1,4 @@
-"""Drafting and checking the President's letter (D128).
+"""Drafting and checking the Annual Board Letter (D128).
 
 * ``brief``: the style brief sent to Gemini with the facts sheet (tone,
   length, the four headings, "every number from the sheet", the board
@@ -40,7 +40,7 @@ def brief(*, tone: str, length_words: int, notes: str) -> str:
     low, high = max(length_words - 100, 300), length_words + 100
     text = (
         "You help the volunteer board president of a homeowners association write the "
-        "annual President's Letter to every homeowner, about the year that just ended and "
+        "Annual Board Letter to every homeowner, about the year that just ended and "
         "the year ahead.\n"
         f"Style: {TONES.get(tone, TONES['warm'])}; plain English a neighbor would use; "
         f"about {length_words} words ({low} to {high}).\n"

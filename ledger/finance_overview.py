@@ -8,7 +8,7 @@ bank-account tiles, ``ledger.bank_position``), What owners owe us, What we
 owe and How the year is going (the adopted budget so far, ``owner_finance.
 budget_vs_actual_ytd``, with the working of the result). The other cards
 follow under Keeping the books and Plans, year end and tax. Every card of
-0.53.0 is still on the page (the President's letter moved to Board tools).
+0.53.0 is still on the page (the Annual Board Letter moved to Board tools).
 
 The counts are the same My items counts that make up the menu bubbles
 (core.my_items.nav_counts), so the overview's bubble always equals the sum

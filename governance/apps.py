@@ -6,7 +6,7 @@ class GovernanceConfig(AppConfig):
     verbose_name = "Governance"
 
     def ready(self) -> None:
-        # Registers the President's letter audit actions (D128).
+        # Registers the Annual Board Letter audit actions (D128).
         from governance import presidents_letter  # noqa: F401
 
         # The meeting notice is an owner communication (owner 2026-12-07).

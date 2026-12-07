@@ -1343,7 +1343,7 @@ class FrozenVoteDocument(AppendOnlyModel):
 # --- Board agenda and decisions (D124): governance/models_agenda.py -------------------------
 from governance.models_agenda import *  # noqa: E402, F403
 
-# The President's letter (D128) lives in its own module; imported here so
+# The Annual Board Letter (D128) lives in its own module; imported here so
 # Django registers its models with the governance app.
 from governance.models_letter import (  # noqa: E402, F401
     PresidentsLetter,

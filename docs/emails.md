@@ -23,7 +23,7 @@ Status: **changed** = rewritten in 0.60.0 (this inventory's branch); **specific*
 | Vote reminder | `window._remind` | owners whose home has not voted | `[OCF] Vote by <deadline>: <title>` | deadline, personal single-use link | `governance/window.py:_remind` | other 0.60 branch |
 | Voting extended | `window` extension | every voter | `[OCF] Voting extended: <title>` | new and old deadline, why, link | `governance/window.py:_notify_extension` | other 0.60 branch |
 | Survey opened | `surveys.open_survey` | the survey's audience (honours the digest) | `[OCF] New survey: <title>` | who asks, open dates, not a vote, documents, link | `governance/surveys.py:_announce` | specific |
-| President's letter | letter published | owners taking email notices (official notice) | `[OCF] <letter title>` | the whole letter (text and HTML), Documents link | `governance/presidents_letter.py:send_emails` | specific |
+| Annual Board Letter | letter published | owners taking email notices (official notice) | `[OCF] <letter title>` | the whole letter (text and HTML), Documents link | `governance/presidents_letter.py:send_emails` | specific |
 | Resolution adopted | resolutions | owners | (daily summary) | | (none in 0.59.0) | other 0.60 branch (daily summary replaces resolution emails) |
 
 ## Requests, ARC, notices, committees (threads)

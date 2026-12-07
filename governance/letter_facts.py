@@ -1,4 +1,4 @@
-"""The President's letter facts sheet (D128): figures, not people.
+"""The Annual Board Letter facts sheet (D128): figures, not people.
 
 Computed without any AI from the books and records of one fiscal year (the
 year in review) and the year after it (the look ahead). Every value is an

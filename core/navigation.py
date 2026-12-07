@@ -319,7 +319,7 @@ SUBPAGES = {
     ],
     # D124: a meeting's board agenda opens from the Board agenda.
     "board_agenda": ["agenda_item", "meeting_agenda"],
-    # The President's letter (D128): a year's letter and its sign-off page.
+    # The Annual Board Letter (D128): a year's letter and its sign-off page.
     "presidents_letters": ["presidents_letter", "presidents_letter_sign"],
     # D134: Decisions waiting for you opens from My items, the dashboard and
     # the board agenda; My items counts the same list.
@@ -629,9 +629,9 @@ SECTION_HUBS = {
                 "Resolutions the board has passed and the policies in force.",
                 True,
             ),
-            # The President's letter (D128): once a year, so not in the menu.
+            # The Annual Board Letter (D128): once a year, so not in the menu.
             (
-                "President's letter",
+                "Annual Board Letter",
                 "presidents_letters",
                 "feather",
                 "letter.manage",

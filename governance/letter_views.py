@@ -1,4 +1,4 @@
-"""The President's letter pages (D128): board only (``letter.manage``).
+"""The Annual Board Letter pages (D128): board only (``letter.manage``).
 
 Owners read the published letter in Documents ("Annual letters") and on
 their dashboard; they never open these pages.

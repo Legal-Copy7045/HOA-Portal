@@ -129,7 +129,7 @@ MY_ITEMS_PERMISSIONS = (
 AREA_NAV = {
     "Resolutions and policies": "resolutions",
     "Board agenda": "board_agenda",
-    "President's letter": "presidents_letters",
+    "Annual Board Letter": "presidents_letters",
     "Invoices": "invoices",
     # Decisions waiting for you (D134) is not in the sidebar: My items' total.
     "Second approvals": "approvals",
@@ -167,7 +167,7 @@ AREA_NAV = {
 AREA_ICONS = {
     "Resolutions and policies": "pencil",
     "Board agenda": "list",
-    "President's letter": "feather",
+    "Annual Board Letter": "feather",
     "My home": "home",
     "Owner requests": "mail",
     "Second approvals": "check-circle",
@@ -209,7 +209,7 @@ AREAS = [
     "Second approvals",
     "Board agenda",
     "Resolutions and policies",
-    "President's letter",
+    "Annual Board Letter",
     "Invoices",
     "Homes and owners",
     "Common area bookings",
@@ -1599,7 +1599,7 @@ def items_for(user) -> list[Item]:
         from documents import esign
 
         out.extend(esign.my_items(user))
-    # The President's letter (D128): write it after the year-end close,
+    # The Annual Board Letter (D128): write it after the year-end close,
     # approve one another board member sent, sign the approved one.
     if can(user, "letter.manage"):
         from governance import presidents_letter

@@ -144,9 +144,16 @@ email at once. The demo seed and the simulation scenarios pass approvers.
 
 The publish form has **Also mail this to paper homes** (shown to those who may draft).
 - **Ticked:** an owner communication (`comms.services.draft_mailed_announcement`). Nothing is
-  published until a board member other than the writer approves it. Then
-  `publish_announcement` runs as usual (the dashboard and the members' link email) and the same
-  title and text are queued as paper letters.
+  published until a board member other than the writer approves it. Then it is published on the
+  portal (`Announcement.communication` links it, migration comms 0041) and each home gets it by
+  its chosen method (owner answer to Q2, 2026-12-07):
+  - homes that chose email: the full text, identical to the letter, by the layer's email, with a
+    link to the announcement's page (`Source.email_link`); no attachment; the usual link email
+    is not sent for it;
+  - the other homes: the paper letter.
+  - The announcement's page has **Download as PDF** (`announcement_pdf`): the letter's subject,
+    text and signature, with no recipient's name or address, for whoever may read the
+    announcement (404 otherwise, and for announcements that were not mailed).
 - **Unticked:** a quick publish exactly as before.
 - Urgent texts are refused with a mailed announcement; send them with a quick one.
 
@@ -166,7 +173,14 @@ with the same reminders.
   `FormerOwnerNotice` once per account and month.
 - `Mailing.created_by` became nullable: None means made by the portal (this run and the bounce
   copies).
-- See open question 3 on sending these through the print-and-mail service.
+- **Who gets one** (owner answer to Q3, 2026-12-07): by default only paper homes with a balance
+  owed (`ledger.services.homes_owing`), former owners who still owe included. The Notices setting
+  **Mail statements to every paper home** (`statements.paper_every_home`, off by default, in the
+  Setup guide's notices step, audited as every setting) mails every paper home. It replaces
+  `statements.paper_only_due_or_activity`, now in `community.rules.RETIRED`: a board that had set
+  that to "every home" goes back to the default and sets the new one.
+- Sending a batch through the print-and-mail service stays a board member's click each month, with
+  the same reminders and My item; the portal never spends by itself.
 
 ### 5. The email invitation box, first page, on every paper letter
 
@@ -204,9 +218,19 @@ letter prints every paragraph, numbered as one letter.
 - I found no fixed form without room. A printed statement already longer than one page puts its
   activity table a little lower.
 
-### 6. The President's letter
+### 6. The Annual Board Letter (was the President's letter)
 
-The President's letter **was not moved onto the layer**. Its approval is bound to the text's hash
+Renamed (owner answer to Q5, 2026-12-07) in every page title, menu, My items group, hub tile,
+email, help text, AI drafting brief, audit label, role description, doc and manual. URL names,
+paths (`/board/presidents-letter/`), the model and the module keep their names, so no redirect
+is needed. `governance/tests/test_presidents_letter.py` checks that no template, manual, emails
+inventory or app code still says "President's letter". Left as history: CHANGELOG.md,
+docs/decisions.md (D128) and the generated walkthrough IDs in `regression/ids/walkthrough.yaml`
+(WALK-11585, 11614, 11724, 11753 name the old hub tile; the next walkthrough records the new
+title). The catalogue still matches the manual check by its key `president's letter drafted
+with live gemini on the poc` (regression/manual.yaml was not edited).
+
+It **was not moved onto the layer**. Its approval is bound to the text's hash
 and to its signer, it files a PDF, and it sends an HTML email. Moving its delivery would mean
 rewriting those steps and their tests, which is not clean in this release. It keeps its own
 approval and delivery. Its mailed copy goes through Paper mail's `_letter_pages`, so it gets the
@@ -312,6 +336,16 @@ mail detail and announcements.
   - `test_an_announcement_also_mailed_waits_for_approval_then_goes_both_ways`
   - `test_an_unticked_announcement_publishes_at_once_as_before`
   - `test_paper_statements_go_out_with_the_statement_run_once_a_month`
+  - `test_a_mailed_announcements_email_is_the_letters_full_text_with_a_link`
+  - `test_a_mailed_announcement_offers_its_letter_as_a_pdf`
+  - `test_the_announcement_pdf_names_no_owner`
+  - `test_paper_mail_offers_a_hand_made_notice_only_for_one_sent_before_0_83`
+  - `test_a_budget_notice_sent_before_0_83_is_offered_until_its_paper_is_prepared`
+- `comms/tests/test_paper_statements.py`:
+  - `test_batch_only_homes_with_a_balance_owed`
+  - `test_by_default_only_homes_with_a_balance_owed_get_paper`
+  - `test_the_old_due_or_activity_rule_is_retired`
+- `governance/tests/test_presidents_letter.py::test_the_letter_is_called_the_annual_board_letter_everywhere_people_read`
 - `governance/tests/test_notice_background.py`:
   - `test_drafting_sends_nothing[board|manager]`
   - `test_approval_queues_one_run_and_one_set_of_emails`
@@ -339,6 +373,8 @@ mail detail and announcements.
 - `operations/tests/test_compliance.py::test_the_manager_drafts_budget_notices_but_only_the_board_approves`
 
 **Removed or renamed test node IDs** (retire their IDs; never renumber):
+- `comms/tests/test_paper_statements.py::test_batch_only_homes_with_due_or_activity` (UNIT-8289;
+  now `test_batch_only_homes_with_a_balance_owed`)
 - `governance/tests/test_notice_background.py`:
   - `test_the_press_queues_the_notice_and_sends_nothing_inline`
   - `test_a_double_press_makes_one_run_and_one_set_of_emails`
@@ -389,6 +425,12 @@ Catalogue entries were updated for the changed features in `background_work.yaml
    listed under setup mode's "approved alone".
 7. **Statements.** After a month's charge posts, the paper statement batch appears by itself on
    Paper mail ("Mail the paper letters for the paper statements …"). A rerun adds nothing.
+   Only homes owing are in it until **Mail statements to every paper home** is turned on.
+8. **A mailed announcement.** An owner who chose email gets the full text and a working link, with
+   no attachment; on a phone and a laptop, **Download as PDF** on its page opens a letter with the
+   letterhead, the text and the signature, and no owner's name or address.
+9. **Annual Board Letter.** On a laptop and a phone, the hub tile, the page headings, My items and
+   the owner's email all say "Annual Board Letter".
 
 ## Persona scenarios (for the persona suite, now 0.84.0)
 
@@ -435,19 +477,16 @@ Catalogue entries were updated for the changed features in `background_work.yaml
    fresh check on approvals, except when one board member completes one alone in setup mode.
    "A board member other than the writer approves" holds at every security level (setup mode
    excepted, D112). Replacing the unreleased comms 0040 was confirmed. Built that way.
-2. **Announcements by mail, email side.** Approved, the announcement is published as usual: the
-   members' email carries a link, not the full text, and it also goes to members who chose paper.
-   The paper homes get the full text by letter. Should a mailed announcement's email carry the
-   full text, and go only to owners who chose email?
-3. **Statements "mailed automatically".** The run prepares and queues the batch (reminders
-   included), but does not send it through the print-and-mail service by itself. The service
-   send records a person and may spend the DocuPost balance. Should a chosen service send the
-   monthly batch on its own, as the portal?
-4. **Meeting and budget legacy paths.** Paper mail → New mailing still offers "Prepare meeting
-   notice" and "Prepare budget notice" by hand, for notices sent before 0.83.0. Remove them once
-   no old notice is waiting?
-5. **The President's letter** is left on its own approval and delivery (section 6). Moving it is
-   a separate piece of work if wanted.
-6. **The simulation** was not run here. Its scenarios now pass approver lists (`approve_with`
-   skips the drafter). Bruce's full run will show whether any scenario relied on the manager
-   sending a meeting notice.
+2. **Announcements by mail, email side:** answered ("yes, but with a link, and the ability to
+   download a PDF version (don't email it)"). Built: section 3.
+3. **Paper statements:** answered ("only for people with a balance by default, all by option";
+   the service send stays a board click). Built: section 4.
+4. **Hand-made meeting and budget notices:** answered ("OK"). Paper mail offers them only for a
+   notice sent before 0.83.0 whose paper is still to prepare (`papermail.legacy_meetings`,
+   `legacy_budget_notices`); the new-mailing page refuses the others; tested.
+5. **The President's letter:** answered ("Change it to 'Annual Board Letter' - but yes"; stays
+   separate for now). Renamed: section 6.
+6. **The simulation:** Bruce reports on it.
+7. **Mail hold (claude/b083-mail-hold):** every send here goes through Django's mail
+   (`send_mail` and `comms.notify`) and Paper mail's existing service send, so a hold at the
+   transport layer covers them. Nothing new sends around them.

@@ -655,7 +655,7 @@ PREFER_EMAIL_KINDS = {
     "arc_decision": "ARC decision letters (also emailed as an official notice)",
     "meeting": "Paper mail meeting notices (official notices, email with consent, D44)",
     "budget": "Paper mail budget notices (official notices, email with consent, D44)",
-    "letter": "Paper mail letters from the board (president's letter, the previous owners' "
+    "letter": "Paper mail letters from the board (Annual Board Letter, the previous owners' "
     "notice after a sale, resolution notices), unless sent certified",
     "voting": "Paper mail voting notices",
     "resolution": "Paper mail resolution notices",

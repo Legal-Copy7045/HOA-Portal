@@ -1,4 +1,4 @@
-{% load portal %}{# Homeowner Mode's guided hub (owner decision 2026-12-01; the approved dashboard 2026-12-02; owner 2026-12-03, mockup approved): the balance card (balance, Pay now, next payment, open requests; scoped), For you to do (the person's own My items, the most urgent on top with one button, the next ones as lighter rows), the five task buttons, the president's letter, Coming up (date chips: their meetings, events and votes closing), Latest news. No More fold: the Your home card and Quick actions repeated the balance card and the task buttons. #}
+{% load portal %}{# Homeowner Mode's guided hub (owner decision 2026-12-01; the approved dashboard 2026-12-02; owner 2026-12-03, mockup approved): the balance card (balance, Pay now, next payment, open requests; scoped), For you to do (the person's own My items, the most urgent on top with one button, the next ones as lighter rows), the five task buttons, the Annual Board Letter, Coming up (date chips: their meetings, events and votes closing), Latest news. No More fold: the Your home card and Quick actions repeated the balance card and the task buttons. #}
 {% with h=dash.home s=dash.home.steps %}
 {# Plain-language home (owner, 2026-12-02, mockups approved): the balance first in plain words with Pay now (only for someone who may pay online), then For you to do only when something waits (owner 2026-12-03), five large task buttons (each only where the role may open its page and its feature is on), then Coming up and Latest news. No phone or contact line (owner review, 2026-12-02). #}
 <div class="owner-home" data-testid="owner-home">
@@ -24,7 +24,7 @@
   <h2 id="owner-tasks-h"{% clarity_unmask %}>What would you like to do?</h2>
   <nav aria-label="Main tasks"><ul class="owner-task-grid">{% for t in h.tasks %}<li{% if t.wide %} class="wide"{% endif %}><a class="owner-task" href="{{ t.url }}" data-testid="owner-task-{{ t.key }}"><span class="owner-task-icon">{% icon t.icon %}</span><span class="grow owner-task-text"><strong>{{ t.title }}</strong><span class="sub hide-narrow">{{ t.sub }}</span><span class="sub show-narrow">{{ t.sub_short }}</span></span><span class="owner-task-go show-narrow">{% icon "arrow-right" %}</span></a></li>{% endfor %}</ul></nav>
 </section>{% endif %}
-{# The president's letter sits above Coming up (owner 2026-12-03: no More fold on the homeowner home). #}
+{# The Annual Board Letter sits above Coming up (owner 2026-12-03: no More fold on the homeowner home). #}
 {% if h.letter %}<section class="card hub-card" id="presidents-letter" data-testid="dash-letter">
   <div class="card-head"><h2>{{ h.letter.title }}</h2><a href="{{ h.letter.url }}" class="small">Read the letter</a></div>
   <p class="small muted">{{ h.letter.signature }} · {{ h.letter.signed_on|short_date }}</p>

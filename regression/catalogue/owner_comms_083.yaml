@@ -18,14 +18,14 @@
   since: "0.83.0"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_owner_comms_083.py::test_(reminders_on_day_3|a_missed_run|the_my_item_turns_overdue|no_reminder_once|reminders_stop_after|reminder_emails_and_audit|a_meeting_notice_warns)"]
-- feature: "Announcements: 'Also mail this to paper homes' makes an owner notice (approved by another board member, then published as usual and mailed to the paper homes with the same text); unticked, a quick publish as before (0.83.0)"
+- feature: "Announcements: 'Also mail this to paper homes' makes an owner notice (approved by another board member, then published and sent to each home by its chosen method with the same text: the full text by email with a link to its page and no attachment, or a letter; the page offers Download as PDF to whoever may read it, 404 otherwise); unticked, a quick publish as before (0.83.0)"
   since: "0.83.0"
   docs: docs/claude/comms.md
-  match: ["^unit:comms/tests/test_owner_comms_083.py::test_(an_announcement_also_mailed|an_unticked_announcement)"]
-- feature: "Monthly statements on paper go out from the statement run as a routine owner communication (no approval): the period's batch for the paper homes and former owners who still owe and chose paper, once a month, queued on Paper mail with the reminders (0.83.0)"
+  match: ["^unit:comms/tests/test_owner_comms_083.py::test_(an_announcement_also_mailed|an_unticked_announcement|a_mailed_announcement|the_announcement_pdf)"]
+- feature: "Monthly statements on paper go out from the statement run as a routine owner communication (no approval): the period's batch for the paper homes with a balance owed (every paper home with the Notices setting 'Mail statements to every paper home') and former owners who still owe and chose paper, once a month, queued on Paper mail with the reminders; the print-and-mail service send stays a board click (0.83.0)"
   since: "0.83.0"
   docs: docs/claude/finance.md
-  match: ["^unit:comms/tests/test_owner_comms_083.py::test_paper_statements_go_out"]
+  match: ["^unit:comms/tests/test_owner_comms_083.py::test_paper_statements_go_out", "^unit:comms/tests/test_paper_statements.py::test_(by_default_only_homes_with_a_balance|batch_only_homes_with_a_balance|quiet_home_is_left_out|the_old_due_or_activity_rule)"]
 - feature: "Every paper letter that could have come by email carries, on its first page, a prominent box inviting the owner to choose email notices to save the association money (the cost per letter when a print-and-mail service is chosen; how to switch, the short address and QR code; the invitation code route for owners without a sign-in); it only invites and never says email is required; the letter's own text is kept in full (0.83.0)"
   since: "0.83.0"
   docs: docs/claude/comms.md
@@ -34,3 +34,11 @@
   since: "0.83.0"
   docs: docs/claude/governance.md
   match: ["^unit:comms/tests/test_owner_comms_083.py::test_a_meeting_notice_already_sent_the_old_way"]
+- feature: "Paper mail offers a hand-made meeting or budget notice only for one sent before 0.83.0 whose paper is still to prepare; once none waits, the options are gone, and the new-mailing page refuses a meeting or budget on the new notices (0.83.0)"
+  since: "0.83.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_owner_comms_083.py::test_(paper_mail_offers_a_hand_made_notice|a_budget_notice_sent_before_0_83)"]
+- feature: "The President's letter is called the Annual Board Letter in every page, email, help text and manual (URL names and the model unchanged) (0.83.0)"
+  since: "0.83.0"
+  docs: docs/manual/board.md
+  match: ["^unit:governance/tests/test_presidents_letter.py::test_the_letter_is_called_the_annual_board_letter"]

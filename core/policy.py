@@ -593,7 +593,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "meeting.check_in": frozenset({BOARD}),
     "agenda.request_topic": frozenset({OWNER, AUTHORIZED}),
     "meetings.archive": COMMUNITY,
-    # --- The President's letter (D128) ---
+    # --- The Annual Board Letter (D128) ---
     # The board writes it (facts sheet, draft, signer), a board member other
     # than the one who sent it approves it, and the signer (the president,
     # else the board's chosen signer) signs and publishes it with a fresh

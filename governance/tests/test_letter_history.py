@@ -1,4 +1,4 @@
-"""The President's letter facts sheet and imported history (owner report
+"""The Annual Board Letter facts sheet and imported history (owner report
 2026-12-04): a year wholly in the imported history takes its money facts
 from it, a year that straddles the books' start joins history (to the day
 before the books start) and the books (from then on) with nothing counted

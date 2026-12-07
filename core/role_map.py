@@ -204,9 +204,9 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "thread.discard": "Discard an outside or added person's message as spam or phishing",
             "thread.anonymous": "Turn Anonymous mode on or off on a thread (owners see "
             '"Another Homeowner")',
-            "letter.manage": "Prepare the President's letter (facts, draft, signer)",
-            "letter.approve": "Approve another board member's President's letter",
-            "letter.sign": "Sign and publish the President's letter (the signer)",
+            "letter.manage": "Prepare the Annual Board Letter (facts, draft, signer)",
+            "letter.approve": "Approve another board member's Annual Board Letter",
+            "letter.sign": "Sign and publish the Annual Board Letter (the signer)",
             "faq.manage": "Edit the frequently asked questions",
             "calendar.manage": "Add and cancel calendar events",
             "event.rsvp_manage": "Set up event RSVPs and volunteer slots",
@@ -931,7 +931,7 @@ def extra_rules(thresholds: dict[str, str] | None = None) -> dict:
 # matter, never a permission.
 OFFICE_JOBS = {
     "president": (
-        "Signs the President's letter (the board may choose another signer).",
+        "Signs the Annual Board Letter (the board may choose another signer).",
         "Shown with the office on the bank signers register and the duties view.",
     ),
     "vice_president": ("Shown with the office on the bank signers register and the duties view.",),
