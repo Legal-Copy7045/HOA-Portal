@@ -58,6 +58,12 @@ PERSONAS: tuple[Spec, ...] = (
     Spec("mixed_sole", "Co-owner recorded as sole (mixed record)", "owner"),
     Spec("mixed_joint", "Co-owner recorded as joint (mixed record)", "owner"),
     Spec("two_lots", "Owner of two homes", "owner"),
+    Spec(
+        "sole_no_login",
+        "Co-owner recorded as sole, no login (a board member joined as joint today)",
+        "owner",
+        login=False,
+    ),
     Spec("paper_owner", "Owner on paper mail only (has a login)", "owner"),
     Spec("paper_no_login", "Owner on paper mail, no login", "owner", login=False),
     Spec("autopay_owner", "Owner on automatic payments", "owner"),
@@ -90,6 +96,7 @@ OWNERS = (
     "mixed_sole",
     "mixed_joint",
     "two_lots",
+    "sole_no_login",
     "paper_owner",
     "autopay_owner",
     "credit_owner",
@@ -97,6 +104,11 @@ OWNERS = (
     "buyer",
 )
 LOGINS = tuple(s.key for s in PERSONAS if s.login)
+OWNER_LOGINS = tuple(k for k in OWNERS if BY_KEY[k].login)
+# Official notices (D44, D55): every owner with a login chose email except the
+# paper owner; owners without a login never answered, so they get paper.
+PAPER_OWNERS = ("paper_owner", *(k for k in OWNERS if not BY_KEY[k].login))
+EMAIL_OWNERS = tuple(k for k in OWNERS if k not in PAPER_OWNERS)
 
 
 @dataclass
@@ -175,6 +187,8 @@ def _build() -> World:
         key="dues.monthly_cents", value=str(MONTHLY_CENTS), citation="Decl. 8.1", actor=SYSTEM
     )
     services.set_rule(key="dues.due_day", value="1", citation="Decl. 8.2", actor=SYSTEM)
+    services.set_rule(key="vote.quorum_percent", value="20", citation="Bylaws 2.6", actor=SYSTEM)
+    services.set_rule(key="vote.pass_percent", value="51", citation="Decl. 14", actor=SYSTEM)
 
     lot_names = (
         "president",
@@ -196,6 +210,7 @@ def _build() -> World:
         "credit_owner",
         "arrears_owner",
         "sold",
+        "demo_join",
     )
     lots = {}
     for number, name in enumerate(lot_names, start=101):
@@ -291,10 +306,12 @@ def _build() -> World:
     from governance.models import CommitteeKind, CommitteeRole
 
     landscaping = governance.create_committee(
-        name="Landscaping committee (persona)", purpose="Entrance beds", actor=SYSTEM
+        name="Landscaping committee (persona)",
+        purpose="Entrance beds",
+        actor=personas["president"].user,
     )
     social = governance.create_committee(
-        name="Social committee (persona)", purpose="Events", actor=SYSTEM
+        name="Social committee (persona)", purpose="Events", actor=personas["president"].user
     )
     with system_access("persona world: committee kind"):
         type(social).objects.filter(pk=social.pk).update(kind=CommitteeKind.SOCIAL)
@@ -307,7 +324,7 @@ def _build() -> World:
         person(key)
         own(key, key)
         governance.appoint_committee_member(
-            committee, person=personas[key].person, role=role, actor=SYSTEM
+            committee, person=personas[key].person, role=role, actor=personas["president"].user
         )
 
     # Owners.
@@ -327,6 +344,12 @@ def _build() -> World:
     person("two_lots")
     own("two_lots", "two_lots_1")
     own("two_lots", "two_lots_2")
+    # The owner's case of 2026-12-07 (the demo's "make me owner"): a long-time
+    # owner recorded as sole, without a login, and a board member added to
+    # the deed as joint owner today.
+    person("sole_no_login", login=False)
+    own("sole_no_login", "demo_join", start=700)
+    own("director", "demo_join", OwnershipType.JOINT, start=0)
     person("paper_owner")
     own("paper_owner", "paper_owner")
     person("paper_no_login", login=False)
@@ -341,6 +364,8 @@ def _build() -> World:
     # A sale: the former owner sold to the buyer 30 days ago.
     person("former_owner")
     own("former_owner", "sold", start=900)
+    # Their notice choice, made while they owned the home (read-only after the sale).
+    services.record_notice_choice(user=personas["former_owner"].user, consent=True)
     person("buyer")
     services.transfer_lot(
         lots["sold"],
@@ -383,7 +408,7 @@ def _build() -> World:
     # Notice consent (D44): everyone with a login says "by email" except the
     # paper owner, who chose post; people without a login never answered.
     for key, p in personas.items():
-        if p.user is None or key == "unenrolled":
+        if p.user is None or key in ("unenrolled", "former_owner"):
             continue
         services.record_notice_choice(user=p.user, consent=key != "paper_owner")
 
@@ -440,7 +465,9 @@ def _money(personas, lots) -> None:
         description="Late fee (persona)",
         actor=SYSTEM,
     )
-    ledger.open_case(lot=lots["arrears_owner"], notes="Persona arrears", actor=SYSTEM)
+    ledger.open_case(
+        lot=lots["arrears_owner"], notes="Persona arrears", actor=personas["treasurer"].user
+    )
 
 
 def _autopay(p: Persona, account) -> None:

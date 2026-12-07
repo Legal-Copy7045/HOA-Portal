@@ -1,12 +1,16 @@
 """FOUND-BUG group (B083): household RSVP (0.77.0) for every household shape.
 
 The owner found (2026-12-07) that a home whose co-owners are recorded one as
-sole and one as joint left a co-owner out of the household's RSVP. A
-household is the owners on the deed with the account's authorized contacts
-(owners' side), or the home's tenants (tenants' side); anyone in it with a
-login answers for the others with a login (comms/rsvp.py). The expected
-households below come from the persona world, not from the code under test.
-These stay failing until fixed (HANDBACK_persona_suite.md).
+sole and one as joint left a co-owner out of the household's RSVP: on the
+demo, a long-time owner recorded as sole (a demo person, no login) and a
+board member added as joint owner the same day. A household is the owners on
+the deed with the account's authorized contacts (owners' side), or the
+home's tenants (tenants' side). The owner's rule of 2026-12-07: everyone in
+the household is listed and may be answered for by the others, whatever
+their ownership type and whether or not they have a login (on main, v0.80.0,
+only people with a login can be answered for). The expected households below
+come from the persona world, not from the code under test. These stay
+failing until fixed (HANDBACK_persona_suite.md).
 """
 
 import datetime
@@ -24,6 +28,7 @@ HOUSEHOLDS = {
     "sole_owner": {"sole_owner"},
     "two_lots_1": {"two_lots", "household_no_login"},
     "two_lots_2": {"two_lots"},
+    "demo_join": {"director", "sole_no_login"},
 }
 ANSWERING = [
     ("joint_a", "joint"),
@@ -34,6 +39,7 @@ ANSWERING = [
     ("sole_owner", "sole_owner"),
     ("two_lots", "two_lots_1"),
     ("two_lots", "two_lots_2"),
+    ("director", "demo_join"),
 ]
 
 
@@ -73,8 +79,10 @@ def test_each_household_lists_everyone_on_its_deed_and_its_authorized_contacts(
     missing = sorted(k for k in HOUSEHOLDS[lot_name] if world[k].person.pk not in got)
     assert got == want, f"{who} at {lot_name}: missing {missing}, extra {sorted(got - want)}"
     answerable = {m.person_id for m in household.answering}
-    want_answer = {world[k].person.pk for k in HOUSEHOLDS[lot_name] if world[k].user is not None}
-    assert answerable == want_answer, f"{who} at {lot_name}: may answer for {answerable}"
+    # Everyone in the household may be answered for, with or without a login
+    # (owner 2026-12-07).
+    cannot = sorted(k for k in HOUSEHOLDS[lot_name] if world[k].person.pk not in answerable)
+    assert cannot == [], f"{who} at {lot_name} cannot answer for {cannot}"
 
 
 @pytest.mark.scenario("household.rsvp")
@@ -107,12 +115,45 @@ def test_a_mixed_sole_and_joint_record_answers_for_both_co_owners_from_the_page(
         },
     )
     assert response.status_code == 302, response.status_code
-    rows = {
-        r.person_id: r.answer
-        for r in EventRsvp.objects.filter(event=event, person_id__in=[me, them])
-    }
+    from core.scoping import system_access
+
+    with system_access("persona rsvp rows"):
+        rows = {
+            r.person_id: r.answer
+            for r in EventRsvp.objects.filter(event=event, person_id__in=[me, them])
+        }
     assert rows == {me: "going", them: "going"}, rows
     assert effects.emailed(other), f"{other} was not told their answer was changed"
+
+
+@pytest.mark.scenario("household.rsvp")
+@pytest.mark.parametrize("who", ["director"])
+def test_the_board_member_who_joined_answers_for_the_sole_owner_without_a_login(
+    world, as_, event, who
+):
+    """The owner's exact case, through the event page."""
+    from comms.models import EventRsvp
+    from core.scoping import system_access
+
+    them = world["sole_no_login"].person.pk
+    client = as_(who)
+    page = client.get(reverse("event_detail", args=[event.pk])).content.decode()
+    assert world["sole_no_login"].person.display_name in page, "the co-owner is not listed"
+    response = client.post(
+        reverse("event_rsvp", args=[event.pk]),
+        {
+            "household": f"{world.lots['demo_join'].pk}-o",
+            "answer": "going",
+            f"answer_{them}": "going",
+            "adults": "0",
+            "kids": "0",
+            "under5": "0",
+        },
+    )
+    assert response.status_code == 302, response.status_code
+    with system_access("persona rsvp rows"):
+        saved = EventRsvp.objects.filter(event=event, person_id=them).first()
+    assert saved is not None and saved.answer == "going", "the co-owner's answer was not saved"
 
 
 @pytest.mark.scenario("household.rsvp")

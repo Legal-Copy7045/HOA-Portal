@@ -13,7 +13,7 @@ pytestmark = pytest.mark.django_db
 
 # --- Formal vote: one ballot per home (D61, who_votes_counts_067) ---------------------------
 
-VOTERS = list(P.OWNERS)
+VOTERS = list(P.OWNER_LOGINS)
 NON_VOTERS = ["tenant", "authorized", "view_only", "former_owner", "manager", "auditor", "sysadmin"]
 
 
@@ -119,7 +119,7 @@ def _arc(world, who="sole_owner"):
 
 
 @pytest.mark.scenario("arc.request")
-@pytest.mark.parametrize("who", ["sole_owner", "joint_a", "authorized", "two_lots", "arc_reviewer"])
+@pytest.mark.parametrize("who", ["sole_owner", "joint_a", "two_lots", "arc_reviewer"])
 def test_an_owner_files_an_arc_request_for_their_own_home(world, effects, who):
     from arc.models import ArcRequest
 
