@@ -36,6 +36,7 @@ pytestmark = pytest.mark.django_db
 ORDER = [
     # Your community
     "community",
+    "homes",
     "documents",
     "branding",
     "features",
