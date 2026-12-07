@@ -1,0 +1,36 @@
+# Owner communications (0.83.0, owner decisions 2026-12-07): one notice, one board
+# approval, email and paper as delivery channels of one record; announcements by mail;
+# monthly paper statements; the email invitation box on every paper letter's first page.
+# `match` runs over "<stage>:<check>".
+- feature: "Owner notices are written once (subject, body, facts, notice date) and nothing goes out while a draft waits; one live draft per source; the special assessment, meeting and budget notices are drafted from their own pages by the manager or a board member (0.83.0)"
+  since: "0.83.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_owner_comms_083.py::test_a_drafted_notice_sends_nothing", "^unit:governance/tests/test_notice_background.py::test_drafting_sends_nothing", "^unit:ledger/tests/test_sa_notice_background.py::test_the_press_drafts", "^unit:ledger/tests/test_budget_notice_background.py::test_the_press_drafts"]
+- feature: "Only a board member other than the writer approves an owner notice: the manager drafts and prints but gets 403 on approving; owners get 403/404 on every notice page and reach no rows; two board members at the High security level; initial setup mode lets one board member with a fresh second factor complete it alone (recorded); nobody approves a notice about their own home; withdraw and cancel are new append-only records (0.83.0)"
+  since: "0.83.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_owner_comms_083.py::test_(the_manager_drafts_and_prints|owners_reach_nothing|the_writer_cannot_approve|high_security_needs_two|setup_mode_one_board_member|nobody_approves_a_notice_about|a_community_wide_notice|withdraw_and_cancel|a_sent_notice_cannot)", "^unit:governance/tests/test_notice_background.py::test_others_neither", "^unit:ledger/tests/test_sa_notice_background.py::test_others_neither", "^unit:ledger/tests/test_budget_notice_background.py::test_others_neither", "^unit:operations/tests/test_compliance.py::test_the_manager_drafts_budget_notices", "^unit:core/tests/test_url_matrix.py::"]
+- feature: "On approval one record goes out both ways: emails on the worker to owners who chose email, and the paper letters queued as one mailing for everyone else, with identical subject, body, dates and amounts (compared); each home's delivery (emailed, bounced, letter queued, mailed) on the notice's page; a bounced email queues the same notice on paper for that home once (0.83.0)"
+  since: "0.83.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_owner_comms_083.py::test_(approval_sends_email_and_queues_paper|the_email_and_the_letter_carry_identical|a_bounced_email_gets_the_same_notice|the_manager_drafts_the_meeting_notice|budget_notices_are_drafted)", "^unit:comms/tests/test_bounces.py::test_an_owner_notice_that_bounces", "^unit:governance/tests/test_notice_background.py::test_(approval_queues|the_worker_reports|a_restart_resumes)", "^unit:ledger/tests/test_sa_notice_background.py::test_a_failure_part_way"]
+- feature: "Paper letters not marked mailed 3 days after a notice went out: the board is emailed on day 3, then every 3 days, at most 3 times (one a run); the My item stays, overdue, until mailed or marked not sent; nothing once mailed, cancelled or with the print-and-mail service; a meeting notice also warns the day before mailing would miss meeting.owner_notice_days; no personal data in the emails or audit (0.83.0)"
+  since: "0.83.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_owner_comms_083.py::test_(reminders_on_day_3|a_missed_run|the_my_item_turns_overdue|no_reminder_once|reminders_stop_after|reminder_emails_and_audit|a_meeting_notice_warns)"]
+- feature: "Announcements: 'Also mail this to paper homes' makes an owner notice (approved by another board member, then published as usual and mailed to the paper homes with the same text); unticked, a quick publish as before (0.83.0)"
+  since: "0.83.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_owner_comms_083.py::test_(an_announcement_also_mailed|an_unticked_announcement)"]
+- feature: "Monthly statements on paper go out from the statement run as a routine owner communication (no approval): the period's batch for the paper homes and former owners who still owe and chose paper, once a month, queued on Paper mail with the reminders (0.83.0)"
+  since: "0.83.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:comms/tests/test_owner_comms_083.py::test_paper_statements_go_out"]
+- feature: "Every paper letter that could have come by email carries, on its first page, a prominent box inviting the owner to choose email notices to save the association money (the cost per letter when a print-and-mail service is chosen; how to switch, the short address and QR code; the invitation code route for owners without a sign-in); it only invites and never says email is required; the letter's own text is kept in full (0.83.0)"
+  since: "0.83.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:core/tests/test_prefer_email_box.py::"]
+- feature: "A meeting notice sent before 0.83.0 keeps its history on the meeting page; no second notice is offered (0.83.0)"
+  since: "0.83.0"
+  docs: docs/claude/governance.md
+  match: ["^unit:comms/tests/test_owner_comms_083.py::test_a_meeting_notice_already_sent_the_old_way"]
