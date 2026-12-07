@@ -60,6 +60,30 @@ core/tests/test_url_matrix.py (parametrized by the new name): test_board_and_com
 
 "Our community on a phone and a desktop: sign in as an owner and as a tenant. On the home, the task buttons read two to a row with no half-empty row, and Our community follows Update my phone and email. Open it: each card reads clearly in one column on the phone; RSVP and What to bring jump to the event's sections; Book opens Common area bookings; no neighbor's name appears outside the committee member lists."
 
+## Docs and help (coordinator addition 2026-12-07)
+
+- `docs/manual/owners.md`: the menu table has Our community; the dashboard section describes the task buttons and the even grid; a new section, "Our community", covers every card and who sees it; the community pages table has a row.
+- `docs/manual/feature-index.md`: a row for Our community.
+- In-portal help (`community/help.py`, "Community events and the social committee" topic): one line saying Our community lists the coming events with RSVP and What to bring links.
+
+## Persona scenarios for the 0.83.0 suite
+
+Features on unless stated. Each is "role: steps -> expected".
+
+1. **Owner (one home, balance shown)**: sign in, home -> the buttons read ARC | Board decisions, Phone and email | Our community, Get help (wide); click Our community -> all seven cards; Neighbors reads "N neighbors share..." with no names; the Owner directory link opens the directory.
+2. **Owner, phone (390 px)**: same steps -> cards in one column, no horizontal scroll; the button shows the short sub "What's going on".
+3. **Tenant**: home -> no ARC or balance button; Our community spans its row and Get help spans the next; open the page -> Coming up, Have your say (surveys only, no formal votes), Committees, Places to book with Book, Community projects, Latest announcements; **no Neighbors card**; typing /community/directory/ is refused.
+4. **View-only contact**: open Our community -> cards shown; Places to book lists areas but no Book; RSVP and What to bring are absent (no event.rsvp or event.bring); no Message the committee.
+5. **Authorized contact**: same cards as the owner, including Book, RSVP and What to bring.
+6. **Committee member (owner)**: their committee's name links to its space; another committee's name is plain text.
+7. **Social committee exists**: as an owner, Message the committee posts and opens their own conversation with it; as the auditor, no such button.
+8. **Board member in Homeowner Mode**: the Community menu leads with Our community; the page shows the same cards as an owner, each committee linked (committee.view_all); a board-only event is not listed in Coming up unless they can see it on the Calendar.
+9. **Manager / auditor (no home)**: open Our community from the Community menu -> cards for their permissions (no Book, no Neighbors for the auditor; the manager sees Neighbors).
+10. **Former owner**: no button; /community/our-community/ is refused (403); not in the menu.
+11. **Anonymous**: /community/our-community/ goes to sign-in.
+12. **Feature switches**: turn off Committees, Owner directory, Common area reservations, Capital projects and Announcements in Settings -> Features -> those five cards disappear; turn off Votes, Elections and Surveys -> Have your say disappears; Calendar off -> Coming up disappears.
+13. **Privacy**: owner A opens the page while owner B shares their details in the directory and has a board-only event and a draft vote -> B's name, B's address, any email address, the board-only event and the draft vote never appear.
+
 ## Uncertain (for the coordinator or owner)
 
 - **Page permission**: I added `community.overview` (COMMUNITY) rather than reusing `board_committees.view`, so the page can change audience on its own later. Former owners and a sysadmin-only login get neither the page nor the button.

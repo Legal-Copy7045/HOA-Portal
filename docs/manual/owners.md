@@ -20,13 +20,15 @@ Owners, authorized contacts and view-only contacts see the menu grouped by what 
 | My home | My home, My account, My requests (with ARC requests and violations), My history |
 | Vote and meetings | Votes and surveys, Calendar, Meetings, Announcements |
 | Documents | Documents, Resolutions and policies, Budget and money |
-| Community (collapsed) | About the community, Community projects, Common area bookings, Vendor reviews |
+| Community (collapsed) | Our community, About the community, Community projects, Common area bookings, Vendor reviews |
 
 You see only the entries that apply to you and that the board has switched on. Tenants keep two plain sections, My home and Community. Former owners see My history. On a phone, the top bar shows the menu button, the community's logo and short name (both lead to the dashboard) and, for board members, the mode chip.
 
 ## The dashboard
 
 **What you owe** (amount, due date, **Pay**), **What needs you** (your to-dos) and **What's happening** (the next meeting, open votes, the latest announcement), each only when it has something. New owners, contacts and tenants also see **Getting started** for the first 90 days (D73).
+
+**What would you like to do?** Large buttons, two to a row, each only where your role may open its page and the board has switched it on: start a home change request (ARC), read board decisions, update your phone and email, **Our community**, and **Get help** across the bottom. When your balance shows at the top, there is no separate balance button. When the buttons don't fill the last row, the last one stretches across it, so no row is left half empty.
 
 ## My home
 
@@ -83,9 +85,23 @@ These are under Vote and meetings, Documents and Community in the owners' menu (
 | Resolutions and policies | The board's resolutions; **Board meetings**: published agendas and minutes. |
 | Budget and money | Pick the year; the budget with what was actually spent so far on each line, the reserves (balance, plan, percent funded), the annual accounting, and **Where our money stands**: the association's money in charts and plain words (totals only). |
 | Community projects | Capital projects the board shares. |
+| Our community | One page of what is going on (0.81.0). See [Our community](#our-community) below. |
 | About the community | FAQ, **Board and committees** (names and offices), **Owner directory** (opt-in). |
 | Common area bookings | Book common areas (when switched on); other homes show only as "Booked". |
 | Vendor reviews | See below. |
+
+## Our community
+
+**Where:** the **Our community** button on your home page (after Update my phone and email), or Community → **Our community**. Owners, authorized and view-only contacts, tenants, and board members and staff (in Homeowner Mode) open it.
+
+Each card shows only when you may open the page it links to and the board has that feature switched on:
+
+- **Coming up**: events and meetings in the next three weeks that you can see, with **RSVP** and **What to bring** links where an event has them; **Calendar** for the rest.
+- **Have your say**: votes, elections and surveys open now that you can see, with when they close. Tenants see surveys only, since formal votes are for owners.
+- **Committees**: each active committee's purpose and members' names (as on Board and committees). A **link** into a committee's own page appears for its members and the board. A social committee has **Message the committee**.
+- **Neighbors**: how many neighbors share their contact details in the owner directory, and a link to it. No names are shown here; they stay on the directory, where each owner chooses to be listed. Tenants don't see this card (the directory is for owners).
+- **Places to book**: the common areas you can book, with **Book** for those who may book.
+- **Community projects** and **Latest announcements**: the newest three each, with **See all**.
 
 ## Vendor reviews (D140)
 
