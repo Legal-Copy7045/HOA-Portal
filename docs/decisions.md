@@ -2723,3 +2723,13 @@ The approved wording (`{association}` is the association's legal name from the c
 - *No HTMX library* is loaded by the project, so the File under type-ahead follows the existing home picker and vendor suggest: a small script asks the server for a piece of the page; the plain Find buttons work without it.
 
 **The dependency.** `publicsuffixlist` (pinned with hashes in `requirements/base.txt`) carries the Public Suffix List inside the package; nothing is fetched at run time. Its data is as fresh as the pinned release, refreshed by the monthly Dependabot update. The sender check now refuses any public suffix, private ones included (`github.io`), as a trusted base, and trusts a real short domain's own names (`abc.de`), replacing the 0.71.0 shape rule.
+
+## Addendum (owner, 2026-12-07, b083): the Setup guide in seven plain sections
+
+The 0.69.0 two-part setup ("Before opening" / "Optional, later", owner 2026-12-03; `grep "Before opening"` finds it only in CHANGELOG 0.69.0 and the code, not in an earlier decision here) is replaced. Owner request, approved in the words "yes, build it that way".
+
+1. **Seven sections, Review last:** Your community; People and sign-in; Email and notices; Money: charges and payments; Money: books and planning; Running the community; Server extras (for the sysadmin). `setup.SECTIONS` is the one list; a step key is in exactly one section (checked at import and by test).
+2. **"Optional, later" is gone.** The six `BEFORE_OPENING` steps keep their meaning (setup mode D112, opening checks, Review, dashboard nudges, My items) and show a "Needed before opening" tag. Every other step still keeps working on its defaults and keeps its skip note.
+3. **Progress line** (counts from the data): "Needed before opening: N of 6 done · All steps: M of 35 done", then "Ready to open · All steps: M of 35 done" once the six are done.
+4. **Numbering:** continuous across the sections (Step N of 35), so the bar and "All steps" agree and the section name is just a heading.
+5. **Nothing is lost by moving a step:** progress is append-only and by step key (`SetupStepRecord`), so a step that changed place keeps its done or skipped state.

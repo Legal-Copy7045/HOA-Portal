@@ -1211,7 +1211,7 @@ def items_for(user) -> list[Item]:
         if setup.needs_finishing():
             # One count, the same words as Settings and the wizard (0.69.0).
             prog = setup.progress(setup.current_run())
-            left = prog[setup.BEFORE]["left"] + prog[setup.LATER]["left"]
+            left = prog["all"]["left"]
             parts = [prog["text"].rstrip(".") if left else "review and finish"]
             if rules_text:
                 parts.append(rules_text)
@@ -1221,7 +1221,7 @@ def items_for(user) -> list[Item]:
                     # A short title, the counts under it, one plain verb
                     # (b068, WP-BOARD-007).
                     "Finish the Setup guide",
-                    "; ".join(parts).capitalize() + ".",
+                    (lambda t: t[:1].upper() + t[1:])("; ".join(parts)) + ".",
                     reverse("settings_hub") + "#setup",
                     "warning",
                     nav="settings_hub",
