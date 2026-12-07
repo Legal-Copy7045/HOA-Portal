@@ -7,6 +7,11 @@ finding. A kind whose rule says a permit is needed (a size rule with the size
 not given counts as needed until it is given) is a requirement: the committee
 may give full approval only with the permit on file (arc.services.decide),
 and approves pending the permit until then (D119).
+
+"Sometimes needed" (0.81.0, owner 2026-12-06) is advice only: the owner is
+told to check with the township for their project, and the committee sees
+that the owner was told. It is never a requirement and never blocks a full
+approval ("we're not the township police").
 """
 
 from __future__ import annotations
@@ -16,12 +21,14 @@ from decimal import Decimal, InvalidOperation
 
 NONE = "none"
 ALWAYS = "always"
+SOMETIMES = "sometimes"
 ABOVE_SIZE = "above_size"
 
 RULE_CHOICES = [
     ("", "Not set yet (no hint is shown)"),
     (NONE, "Not needed"),
     (ALWAYS, "Always needed"),
+    (SOMETIMES, "Sometimes needed: check with the township for your project"),
     (ABOVE_SIZE, "Needed above a size"),
 ]
 RULES = {code for code, _label in RULE_CHOICES if code}
@@ -40,8 +47,7 @@ MAX_SIZE = Decimal("999999")
 
 CENT = Decimal("0.01")
 
-
-CENT = Decimal("0.01")
+CHECK_SENTENCE = "Check with the township for your specific project."
 
 
 def parse_size(value, *, exact: bool = False) -> Decimal | None:
@@ -72,7 +78,7 @@ def show_number(value) -> str:
 @dataclass(frozen=True)
 class Finding:
     name: str
-    status: str  # "needed", "maybe" (size not given), "not_needed"
+    status: str  # "needed", "maybe" (size not given), "check" (advice only), "not_needed"
     phrase: str  # "Fence" or "Shed (over 144 sq ft)"
     note: str = ""
     citation: str = ""
@@ -82,6 +88,8 @@ class Finding:
 class Summary:
     needed: list[Finding] = field(default_factory=list)
     maybe: list[Finding] = field(default_factory=list)
+    # Advice only (SOMETIMES): never required, never blocks a full approval.
+    check: list[Finding] = field(default_factory=list)
     not_needed: list[Finding] = field(default_factory=list)
 
     @property
@@ -101,9 +109,32 @@ class Summary:
         return "; ".join(f.phrase for f in self.maybe)
 
     @property
+    def check_text(self) -> str:
+        return "; ".join(f.phrase for f in self.check)
+
+    @property
+    def check_names(self) -> list[str]:
+        return [f.name for f in self.check]
+
+    @property
+    def advice_text(self) -> str:
+        """What the owner reads for the "sometimes needed" kinds (advice only)."""
+        if not self.check:
+            return ""
+        return (
+            f"A township permit is sometimes needed for {join_names(self.check_names)}. "
+            f"{CHECK_SENTENCE}"
+        )
+
+    @property
     def notes(self) -> list[tuple[str, str]]:
         """(kind, board's note) for the kinds that raise the hint."""
         return [(f.name, f.note) for f in (*self.needed, *self.maybe) if f.note]
+
+    @property
+    def check_notes(self) -> list[tuple[str, str]]:
+        """(kind, board's note) for the advice-only kinds."""
+        return [(f.name, f.note) for f in self.check if f.note]
 
     @property
     def required(self) -> list[Finding]:
@@ -121,11 +152,14 @@ class Summary:
 
     @property
     def short(self) -> str:
-        """One line for lists and mail: "Permit likely: Fence; Shed (over 144 sq ft)"."""
+        """One line for lists and mail: "Permit likely: Fence; Shed (over 144 sq ft)".
+        The advice-only kinds show only when nothing is needed or may be."""
         if self.needed:
             return f"Permit likely: {self.likely_text}"
         if self.maybe:
             return f"Permit may be needed: {self.maybe_text}"
+        if self.check:
+            return f"Check with the township: {self.check_text}"
         return ""
 
 
@@ -156,6 +190,8 @@ def rule_sentence(rule) -> str:
         text = "A township permit is not needed."
     elif rule.permit_rule == ALWAYS:
         text = "A township permit is needed."
+    elif rule.permit_rule == SOMETIMES:
+        text = f"A township permit is sometimes needed. {CHECK_SENTENCE}"
     elif rule.permit_rule == ABOVE_SIZE and rule.permit_threshold:
         text = f"A township permit is needed above {threshold_text(rule)}."
     else:
@@ -172,6 +208,8 @@ def assess(rule, size) -> Finding | None:
         return Finding(rule.name, "not_needed", rule.name, note, cite)
     if kind == ALWAYS:
         return Finding(rule.name, "needed", rule.name, note, cite)
+    if kind == SOMETIMES:
+        return Finding(rule.name, "check", rule.name, note, cite)
     if kind == ABOVE_SIZE and rule.permit_threshold:
         limit = threshold_text(rule)
         parsed = parse_size(size)
@@ -196,6 +234,9 @@ def summarize(type_names, sizes, rules_by_name) -> Summary:
         if found is None:
             continue
         getattr(
-            summary, {"needed": "needed", "maybe": "maybe"}.get(found.status, "not_needed")
+            summary,
+            {"needed": "needed", "maybe": "maybe", "check": "check"}.get(
+                found.status, "not_needed"
+            ),
         ).append(found)
     return summary
