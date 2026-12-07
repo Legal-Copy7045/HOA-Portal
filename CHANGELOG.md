@@ -19,6 +19,7 @@ Special assessments reach paper homes and show in My account; household RSVPs in
 - New: an optional "Encourage stronger sign-in" feature (off until the board turns it on). Homeowners who sign in with text-message codes are invited to add a passkey or authenticator app; nothing is blocked and codes stay as a backup.
 - New: Server → Error reports for the sysadmin: recent problems and failed background jobs, grouped, with an export to send for faster fixes. It keeps no names, addresses or other personal details, and entries older than 7 days are removed every day.
 - Changed: the Cloudflare set-up tool no longer tries to turn on Bot Fight Mode for the live site (owner decision: it would need a Cloudflare script that the portal's security settings block); it reports the setting instead. The set-up guide adds a go-live step to remove the pre-launch redirect to the Facebook group.
+- Tests: the update-log task test now starts its helper the same way as the other server-agent tests, so it also passes on the owner's PC (it had only ever run on GitHub's machines).
 - Release review: error reports keep only event names, never a log message's wording; an ask to bring something is emailed only to people who can see the event, and can't be answered by someone who sold the home; the household RSVP no longer says a login is suspended; the stronger sign-in counts include people who also removed phone codes; a special assessment notice interrupted part way still reaches everyone, once.
 
 ## 0.81.1 — 2026-12-07
