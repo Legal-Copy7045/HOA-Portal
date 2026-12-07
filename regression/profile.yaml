@@ -13,7 +13,7 @@ roles: [owner, authorized contact, view-only contact, tenant, former owner, boar
         ARC reviewer, auditor, sysadmin]
 
 # The stages are this project's own code in regression/run.py (not profile commands); `commands` below only say what
-# each runs. Plain `run.py` runs ci, unit, page (three lanes side by side) and manual; live only with --stage live.
+# each runs. Plain `run.py` runs ci, unit, scenarios, page (lanes side by side) and manual; live only with --stage live.
 stages:
   ci:
     prefix: CI
@@ -35,6 +35,15 @@ stages:
       # its own database (test_<REGRESSION_DATABASE_URL name>_reg_gw<N>, default
       # postgres://hoa_owner:hoa_owner@localhost:5432/hoa).
       - {key: pytest, run: "pytest -q -p no:cacheprovider -n <workers> --junitxml out/unit.xml <test files>", junit: true}
+  scenarios:
+    prefix: SCN
+    runner: regression/run.py (stage_scenarios)
+    # The persona suite (B083, regression/scenarios/): every function walked as every persona it
+    # concerns, outcomes and side effects asserted, on its own database (<REGRESSION_DATABASE_URL>_scn),
+    # beside the unit stage; then the role x function coverage (out/scenarios-coverage.md, .json).
+    commands:
+      - {key: pytest, run: "pytest -q -p no:cacheprovider -n <workers> --junitxml out/scenarios.xml regression/scenarios", junit: true}
+      - {key: matrix, run: "python -m regression.scenarios.matrix --check"}
   page:
     prefix: PAGE
     runner: regression/run.py (stage_page)
