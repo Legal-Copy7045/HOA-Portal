@@ -18,7 +18,7 @@ from django.utils import timezone
 
 from community import services as community
 from community.models import Person, Role
-from community.tests.factories import LotFactory, days_ago, make_member
+from community.tests.factories import LONG_AGO, LotFactory, days_ago, make_member
 from core.models import FeatureSetting
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -65,9 +65,9 @@ def w():
         "board": board,
         "manager": make_member(roles=[Role.MANAGER]),
         "lot": lot,
-        "owner": make_member(lots=[lot]),
+        "owner": make_member(since=LONG_AGO, lots=[lot]),
         "other": other,
-        "owner_b": make_member(lots=[other]),
+        "owner_b": make_member(since=LONG_AGO, lots=[other]),
     }
 
 

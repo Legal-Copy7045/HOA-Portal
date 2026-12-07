@@ -9,7 +9,7 @@ import pytest
 from django.db import connection
 
 from community import services as community
-from community.tests.factories import LotFactory, make_member
+from community.tests.factories import LotFactory, make_member, owned_lot
 from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import allocation, services
@@ -107,7 +107,7 @@ def test_simultaneous_payments_for_one_lot_never_over_apply(app_role_connection)
 @CONCURRENT
 def test_payments_recorded_while_the_monthly_dues_post(app_role_connection):
     board = _setup()
-    lots = [LotFactory() for _ in range(8)]
+    lots = [owned_lot() for _ in range(8)]  # D173: homes with owners are charged
 
     def dues():
         services.post_monthly_assessments(year=2026, month=4, actor=SYSTEM)

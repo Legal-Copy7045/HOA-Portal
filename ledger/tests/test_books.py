@@ -18,7 +18,7 @@ from django.urls import reverse
 
 from audit.models import AuditEvent
 from community.models import CommunityProfile, Role
-from community.tests.factories import LotFactory, make_member
+from community.tests.factories import LONG_AGO, LotFactory, make_member, owned_lot
 from core.policy import SYSTEM
 from core.tests.pdftext import paragraph_text
 from ledger import services as ledger
@@ -88,8 +88,9 @@ def w(settings):
     manager = make_member(roles=[Role.MANAGER])
     auditor = make_member(roles=[Role.AUDITOR])
     lot = LotFactory(street_address="1 Alpha Way")
-    lot_b = LotFactory(street_address="2 Bravo Way")
-    owner = make_member(lots=[lot])
+    # D173: a home with an owner (a home with none is not charged dues).
+    lot_b = owned_lot(street_address="2 Bravo Way")
+    owner = make_member(since=LONG_AGO, lots=[lot])
     setup = AccountingSetup.get()
     setup.opening_cash_on = START
     setup.opening_cash_cents = 100000
@@ -378,7 +379,7 @@ def test_late_fees_posted_or_waived(w, settings):
 def test_own_home_late_fee_cannot_be_waived_by_its_owner(w):
     from community.tests.factories import PersonFactory  # noqa: F401
 
-    owner_board = make_member(board=True, lots=[w["lot_b"]])
+    owner_board = make_member(board=True, since=LONG_AGO, lots=[w["lot_b"]])
     with pytest.raises(BooksError):
         close.record_note(
             period=OCT,
@@ -833,7 +834,7 @@ def test_audit_metadata_has_no_bank_text_or_names(w):
 def test_demo_books_seed():
     from ledger.demo_books import seed
 
-    make_member(board=True, lots=[LotFactory(street_address="5 Demo Lane")])
+    make_member(board=True, since=LONG_AGO, lots=[LotFactory(street_address="5 Demo Lane")])
     result = seed(today=datetime.date(2026, 11, 20))
     assert result["accounts"] == 2 and result["closed_months"] >= 12
     assert PeriodClose.objects.filter(kind="year", period="FY2025").exists()

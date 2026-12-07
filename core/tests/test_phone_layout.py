@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from community import services as community
 from community.models import Account, Person
-from community.tests.factories import owned_lot, LotFactory, make_member
+from community.tests.factories import LONG_AGO, LotFactory, make_member, owned_lot
 from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import services as ledger
@@ -32,10 +32,10 @@ XHR = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
 @pytest.fixture
 def w():
     lot_a, lot_b = LotFactory(), LotFactory()
-    owner = make_member(lots=[lot_a])
-    owner_b = make_member(lots=[lot_b])
+    owner = make_member(since=LONG_AGO, lots=[lot_a])
+    owner_b = make_member(since=LONG_AGO, lots=[lot_b])
     data = {
-        "board": make_member(board=True, lots=[LotFactory()]),
+        "board": make_member(board=True, since=LONG_AGO, lots=[LotFactory()]),
         "board2": make_member(board=True),
         "owner": owner,
         "owner_b": owner_b,

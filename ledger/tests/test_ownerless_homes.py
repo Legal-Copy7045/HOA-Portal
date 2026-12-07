@@ -140,7 +140,10 @@ def test_posted_and_missed_checks_count_only_homes_with_an_owner(w):
     with time_machine.travel(datetime.datetime(2026, 10, 2, 12, tzinfo=datetime.UTC)):
         services.post_monthly_assessments(year=2026, month=10, actor=SYSTEM)
         status = services.auto_post_status()
-        months = {m["value"]: m for m in services.assessment_months(back=0, ahead=0)}
+        months = {
+            m["value"]: m
+            for m in services.assessment_months(datetime.date(2026, 10, 2), back=0, ahead=0)
+        }
     assert status["complete"] and not status["missed"]
     assert months["2026-10"]["posted"] and not months["2026-10"]["partly"]
 

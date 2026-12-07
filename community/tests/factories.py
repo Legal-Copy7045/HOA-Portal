@@ -46,8 +46,19 @@ def enroll_totp(user) -> str:
     return secret
 
 
+# D173: an owner from long before the dates a test charges (a home with no
+# owner on a month's first day is not charged).
+LONG_AGO = datetime.date(2015, 1, 1)
+
+
 def make_member(
-    *, board: bool = False, lots=(), roles=(), email: str | None = None, mfa: bool = True
+    *,
+    board: bool = False,
+    lots=(),
+    roles=(),
+    email: str | None = None,
+    mfa: bool = True,
+    since: datetime.date | None = None,
 ):
     """A User with a linked Person, set up through the services as SYSTEM.
 
@@ -67,7 +78,9 @@ def make_member(
             person=person, seat_type=SeatType.OWNER_ELECTED, term_start=days_ago(200), actor=SYSTEM
         )
     for lot in lots:
-        services.record_ownership(person=person, lot=lot, start_date=days_ago(300), actor=SYSTEM)
+        services.record_ownership(
+            person=person, lot=lot, start_date=since or days_ago(300), actor=SYSTEM
+        )
     for role in roles:
         if role == Role.SYSADMIN:
             with system_access("test setup"):
@@ -97,7 +110,7 @@ def owned_lot(*, since: datetime.date | None = None, **kwargs):
     services.record_ownership(
         person=person,
         lot=lot,
-        start_date=since or datetime.date(2015, 1, 1),
+        start_date=since or LONG_AGO,
         actor=SYSTEM,
     )
     return lot
