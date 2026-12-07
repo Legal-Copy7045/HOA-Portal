@@ -439,6 +439,25 @@ def prorated_cents(amount_cents: int, start: datetime.date) -> tuple[int, int, i
     return cents, days, in_month
 
 
+def charges_began() -> datetime.date | None:
+    """The first day of the first month the portal posted the monthly charge
+    for (the earliest assessment period on record), or None before any.
+    Owners whose deed predates it were billed by the previous manager: they
+    are never "first owners" (no proration, no note; coordinator 2026-12-07)."""
+    with system_access("charges began"):
+        period = (
+            LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT)
+            .exclude(period="")
+            .order_by("period")
+            .values_list("period", flat=True)
+            .first()
+        )
+    if not period:
+        return None
+    year, month = (int(x) for x in period.split("-")[:2])
+    return datetime.date(year, month, 1)
+
+
 def first_owner_start(lot_id: int, year: int, month: int) -> datetime.date | None:
     """The day a home's first owner started inside this month (after the
     1st), when the home had no current owner the day before: a new build or
@@ -449,6 +468,9 @@ def first_owner_start(lot_id: int, year: int, month: int) -> datetime.date | Non
 
     first = datetime.date(year, month, 1)
     nxt = (first + datetime.timedelta(days=32)).replace(day=1)
+    began = charges_began()
+    if began is None:
+        return None  # before the portal's first monthly charge: nothing prorated
     with system_access("first owner"):
         starts = sorted(
             Ownership.objects.filter(lot_id=lot_id, start_date__gt=first, start_date__lt=nxt)
@@ -456,6 +478,8 @@ def first_owner_start(lot_id: int, year: int, month: int) -> datetime.date | Non
             .distinct()
         )
         for start in starts:
+            if start < began:
+                return None  # an existing owner from before the portal's charges
             before = start - datetime.timedelta(days=1)
             if not Ownership.objects.active(before).filter(lot_id=lot_id).exists():
                 return start
@@ -549,6 +573,12 @@ def uncharged_since_owner(lot, today: datetime.date | None = None) -> dict | Non
         if ownership is None:
             return None
         since = ownership.start_date
+    began = charges_began()
+    if began is None or since < began:
+        # Setup, or an owner from before the portal's charges began (go-live:
+        # the previous manager billed them): an ordinary existing owner.
+        return None
+    with system_access("charges since the owner"):
         first = since.replace(day=1)
         periods = {
             _period(d.year, d.month)

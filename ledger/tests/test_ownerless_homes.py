@@ -99,9 +99,9 @@ def test_no_back_charge_when_an_owner_with_an_old_deed_date_arrives(w):
 def test_the_home_page_tells_the_board_about_earlier_months(client, w):
     for month in (8, 9, 10):
         services.post_monthly_assessments(year=2026, month=month, actor=SYSTEM)
-    _owner(w["empty"], D(2026, 7, 1))
+    _owner(w["empty"], D(2026, 8, 1))
     note = services.uncharged_since_owner(w["empty"], today=D(2026, 11, 2))
-    assert note == {"since": D(2026, 7, 1), "months": 3}
+    assert note == {"since": D(2026, 8, 1), "months": 3, "prorated_cents": None}
     assert services.uncharged_since_owner(w["owned"], today=D(2026, 11, 2)) is None
     client.force_login(w["board"])
     page = client.get(reverse("lot_detail", args=[w["empty"].pk]))
@@ -241,6 +241,7 @@ def test_half_cents_round_up():
 
 
 def test_a_first_owner_is_charged_by_day_for_the_first_month(w):
+    services.post_monthly_assessments(year=2026, month=8, actor=SYSTEM)  # charges began
     _owner(w["empty"], D(2026, 9, 20))
     for month in (9, 10):
         services.post_monthly_assessments(year=2026, month=month, actor=SYSTEM)
@@ -284,6 +285,7 @@ def test_a_co_owner_added_is_never_prorated(w):
 
 
 def test_the_setting_switches_proration_off(w):
+    services.post_monthly_assessments(year=2026, month=8, actor=SYSTEM)
     _rule("dues.prorate_first_month", "false")
     _owner(w["empty"], D(2026, 9, 20))
     services.post_monthly_assessments(year=2026, month=9, actor=SYSTEM)
@@ -329,3 +331,48 @@ def test_the_setting_is_on_the_charge_step_and_the_board_is_told(
     with system_access("t"):
         event = AuditEvent.objects.filter(action="community.rule_changed").latest("id")
     assert event.metadata["key"] == "dues.prorate_first_month"
+
+
+def test_nothing_is_prorated_before_the_portals_charges_began(w):
+    """Setup: no monthly charge posted yet, so no first owner and no note."""
+    _owner(w["empty"], D(2026, 9, 20))
+    assert services.charges_began() is None
+    assert services.first_owner_start(w["empty"].pk, 2026, 9) is None
+    assert services.uncharged_since_owner(w["empty"], today=D(2026, 11, 2)) is None
+    services.post_monthly_assessments(year=2026, month=9, actor=SYSTEM)
+    assert _charges(w["empty"]) == []  # no owner on September 1st: whole months from October
+    services.post_monthly_assessments(year=2026, month=10, actor=SYSTEM)
+    assert [(c.period, c.amount_cents) for c in _charges(w["empty"])] == [("2026-10", 7500)]
+
+
+@pytest.mark.parametrize("charges_first", [False, True])
+def test_go_live_address_only_then_owners_with_old_deeds_are_ordinary_owners(charges_first):
+    """Coordinator 2026-12-07: the board loads the homes address-only, then
+    the owners with deed dates years back (the previous manager billed them):
+    no note, no proration, a normal whole first charge."""
+    from community import register_import as ri
+
+    _rule("dues.monthly_cents", "7500")
+    header = "lot,street_address,owner_name,owner_email,owner_since,ownership_type"
+    homes = f"{header}\n1,100 Fictional Lane,,,,\n2,102 Fictional Lane,,,,\n"
+    ri.write(ri.check(ri.read_csv(homes.encode())), actor=SYSTEM)
+    if charges_first:
+        # The portal's charges began before the owners were loaded (homes
+        # without owners are not charged, so a home with an owner is needed).
+        LotFactory(number=9)
+        _owner(LotFactory(number=10), D(2020, 1, 1))
+        services.post_monthly_assessments(year=2026, month=10, actor=SYSTEM)
+    owners = (
+        f"{header}\n1,100 Fictional Lane,Pat Example,,2015-06-14,\n"
+        "2,102 Fictional Lane,Sam Example,,2019-03-02,\n"
+    )
+    ri.write(ri.check(ri.read_csv(owners.encode())), actor=SYSTEM)
+    services.post_monthly_assessments(year=2026, month=11, actor=SYSTEM)
+    with system_access("t"):
+        from community.models import Lot
+
+        for number in (1, 2):
+            lot = Lot.objects.get(number=number)
+            assert [(c.period, c.amount_cents) for c in _charges(lot)] == [("2026-11", 7500)]
+            assert all("Prorated" not in c.description for c in _charges(lot))
+            assert services.uncharged_since_owner(lot, today=D(2026, 11, 2)) is None
