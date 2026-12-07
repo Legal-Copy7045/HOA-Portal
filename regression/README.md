@@ -399,7 +399,9 @@ make sure system activities such as mailings being queued up happen too").
   treasurer, secretary, a board member with no office, manager, auditor, sysadmin, ARC
   reviewer, committee chair and member, a member of another committee, sole owner (email
   notices), two joint owners, a mixed sole/joint record on one home, an owner of two
-  homes, an owner on paper mail (with and without a login), on automatic payments, in
+  homes, a co-owner recorded as sole without a login (beside a board member who joined as
+  joint owner), a homeowner who signs in with text-message codes (D164; the Verify provider
+  faked), an owner on paper mail (with and without a login), on automatic payments, in
   credit, in arrears with a collection case, a buyer and the former owner who sold, a
   tenant, authorized and view-only contacts, a household member without a login, an
   invited login with no second factor, a vendor and nobody signed in. Every login has a
@@ -419,7 +421,8 @@ make sure system activities such as mailings being queued up happen too").
   not covered.
 - **Found bugs**: a scenario that exposes a product bug stays failing in a file named
   `test_found_bugs_*.py` (marker `found_bug`), listed in the builder's handback, until the
-  product is fixed. Never skipped, never expected-to-fail.
+  product is fixed. Never skipped, never expected-to-fail. A feature written ahead of its merge
+  can carry the marker `pending_feature` the same way until it lands.
 - **Stage** `scenarios` (`SCN-`, in a plain `run.py`, not in `run.py check`): one pytest
   over the workers on `<REGRESSION_DATABASE_URL>_scn`, then the matrix (check
   `scenarios: every function in the matrix has a scenario`). Check names are

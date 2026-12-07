@@ -1,8 +1,5 @@
-"""PENDING-FEATURE group (B083, coordinator 2026-12-07): scenarios for 0.81.0
-and 0.82.0, written against the documented behavior before those branches
-merged. Page and service names of pages not yet on main are best guesses
-(marked GUESS); the coordinator reconciles them when merging. Until then
-these fail; they are never skipped (HANDBACK_persona_suite.md lists them).
+"""Scenarios for 0.81.0 and 0.82.0 (written ahead of their merge, B083;
+reconciled with claude/integ-082, which this branch now includes).
 
 0.81.0: the ARC permit rule "Sometimes needed" is advice only and never
 blocks an approval; the "Our community" page and its home button show cards
@@ -23,14 +20,14 @@ from django.utils import timezone
 
 from regression.scenarios import personas as P
 
-pytestmark = [pytest.mark.django_db, pytest.mark.pending_feature("0.81.0/0.82.0")]
+pytestmark = pytest.mark.django_db
 
 
 def _url(name, *args):
     try:
         return reverse(name, args=args)
     except NoReverseMatch:
-        pytest.fail(f"page {name!r} is not on this branch yet (0.81.0/0.82.0, GUESS of its name)")
+        pytest.fail(f"page {name!r} is missing (0.81.0/0.82.0)")
 
 
 # --- 0.81.0 ARC permit rule "Sometimes needed" ------------------------------------------------
@@ -63,7 +60,7 @@ def test_a_sometimes_needed_permit_is_advice_and_never_blocks_approval(world, wh
 @pytest.mark.scenario("community.our_community")
 @pytest.mark.parametrize("who", [k for k in P.LOGINS if k not in ("unenrolled", "former_owner")])
 def test_our_community_shows_cards_by_role_and_no_directory_names(world, as_, who):
-    response = as_(who).get(_url("our_community"))  # GUESS
+    response = as_(who).get(_url("our_community"))
     if who == "sysadmin":
         assert response.status_code in (403, 404)
         return
@@ -217,20 +214,51 @@ def test_only_the_events_committee_assigns_bring_items(world, who):
 
 @pytest.mark.scenario("people.signin_methods")
 @pytest.mark.parametrize("who", P.BOARD)
-def test_people_shows_each_logins_sign_in_methods_and_the_csv_has_them(world, as_, who):
+def test_people_shows_sign_in_methods_and_the_csv_lists_every_login_once(world, as_, effects, who):
+    """mfa_debug handback scenarios 1-2: the column names the method types, never a
+    phone number; the CSV has one row per login, none for people without one."""
+    import csv
+    import io
+
     client = as_(who)
-    text = client.get(reverse("people")).content.decode()
-    assert "Sign-in" in text or "sign-in" in text
-    assert "Authenticator" in text or "authenticator" in text
-    csv = client.get(reverse("people"), {"format": "csv"})
-    assert csv.status_code == 200
-    assert b"sign-in" in csv.content.lower()
+    page = client.get(reverse("people")).content.decode()
+    assert "Sign-in methods" in page
+    assert reverse("people_signin_methods") in page
+    assert P.PHONE_NUMBER not in page and "555-0199" not in page
+    effects.mark()
+    response = client.get(reverse("people_signin_methods"))
+    assert response.status_code == 200
+    assert 'filename="sign-in-methods-' in response["Content-Disposition"]
+    rows = list(csv.DictReader(io.StringIO(response.content.decode())))
+    names = [r["Name"] for r in rows]
+    for key in ("sole_owner", "phone_only", "manager", "sysadmin"):
+        assert names.count(world[key].person.display_name) == 1, key
+    for key in ("paper_no_login", "household_no_login", "sole_no_login"):
+        assert world[key].person.display_name not in names, key
+    phone_row = next(r for r in rows if r["Name"] == world["phone_only"].person.display_name)
+    assert "Text message" in phone_row["Sign-in methods"]
+    assert P.PHONE_NUMBER not in response.content.decode()
+    exported = effects.audit("people.signin_methods_exported")
+    assert len(exported) == 1 and set(exported[0].metadata) == {"rows"}
 
 
 @pytest.mark.scenario("people.signin_methods")
-@pytest.mark.parametrize("who", ["manager", "sysadmin", "sole_owner"])
-def test_people_is_the_boards(world, as_, who):
-    assert as_(who).get(reverse("people")).status_code in (403, 404)
+@pytest.mark.parametrize("who", ["sole_owner", "phone_only", "manager", "sysadmin", "auditor"])
+def test_the_sign_in_methods_csv_is_the_boards_only(world, as_, effects, who):
+    """Scenarios 3-5: homeowners, the manager and the sysadmin get 403, nothing audited."""
+    assert as_(who).get(reverse("people_signin_methods")).status_code == 403
+    assert not effects.audit("people.signin_methods_exported")
+
+
+@pytest.mark.scenario("people.signin_methods", persona="anonymous")
+def test_signed_out_the_csv_and_error_reports_send_you_to_sign_in(world, as_):
+    """Scenario 6."""
+    client = as_("anonymous")
+    for url in (reverse("people_signin_methods"), reverse("error_reports")):
+        response = client.get(url)
+        assert response.status_code == 302 and "login" in response["Location"], url
+    response = client.post(reverse("error_reports_export"), {"format": "json"})
+    assert response.status_code == 302 and "login" in response["Location"]
 
 
 # --- 0.82.0 sysadmin Error reports -----------------------------------------------------------
@@ -238,13 +266,85 @@ def test_people_is_the_boards(world, as_, who):
 
 @pytest.mark.scenario("sysadmin.error_reports")
 @pytest.mark.parametrize("who", ["sysadmin"])
-def test_the_sysadmin_reads_and_exports_error_reports(world, as_, who):
+def test_the_sysadmin_reads_and_exports_error_reports(world, as_, effects, who):
+    """Scenarios 7 and 9: the page, then JSON and text downloads with no personal
+    data, one audit event each."""
     client = as_(who)
-    assert client.get(_url("error_reports")).status_code == 200  # GUESS
-    assert client.get(_url("error_reports"), {"format": "csv"}).status_code == 200
+    assert client.get(reverse("error_reports")).status_code == 200
+    for kind, ext in (("json", ".json"), ("text", ".txt")):
+        effects.mark()
+        response = client.post(reverse("error_reports_export"), {"format": kind})
+        assert response.status_code == 200, kind
+        assert ext in response["Content-Disposition"], kind
+        body = response.content.decode()
+        if kind == "json":
+            assert '"error_report"' in body and '"window_days": 7' in body
+        else:
+            assert body.startswith("Error report") and "the last 7 days" in body
+        for private in (world["sole_owner"].email, P.PHONE_NUMBER, "@persona.example.com"):
+            assert private not in body, (kind, private)
+        events = effects.audit("system.error_report_exported")
+        assert len(events) == 1 and events[0].metadata.get("kind") == kind
 
 
 @pytest.mark.scenario("sysadmin.error_reports")
-@pytest.mark.parametrize("who", ["president", "manager", "auditor", "sole_owner"])
-def test_error_reports_are_the_sysadmins_only(world, as_, who):
-    assert as_(who).get(_url("error_reports")).status_code in (403, 404)
+@pytest.mark.parametrize("who", ["president", "manager", "auditor", "sole_owner", "phone_only"])
+def test_error_reports_are_the_sysadmins_only(world, as_, effects, who):
+    """Scenario 10: 403 for the page and the export, nothing exported or audited."""
+    client = as_(who)
+    assert client.get(reverse("error_reports")).status_code == 403
+    response = client.post(reverse("error_reports_export"), {"format": "json"})
+    assert response.status_code == 403
+    assert not effects.audit("system.error_report_exported")
+
+
+def _asked(world, item="Cornbread"):
+    from comms import social
+
+    ev = social.create_event(
+        world.committees["social"],
+        title="Chili cook-off (persona)",
+        starts_at=timezone.now() + datetime.timedelta(days=8),
+        location="Clubhouse",
+        actor=world.user("other_committee"),
+    )
+    return social.assign_bring_item(
+        ev,
+        person_id=world["joint_a"].person.pk,
+        lot_id=world.lots["joint"].pk,
+        item=item,
+        actor=world.user("other_committee"),
+    )
+
+
+@pytest.mark.scenario("events.bring_assign")
+@pytest.mark.parametrize("who", ["joint_a", "joint_b", "authorized"])
+def test_anyone_in_the_asked_home_accepts(world, who):
+    """The household (owners and authorized contacts) answers for the home."""
+    from comms import social
+
+    line = social.answer_assignment(_asked(world), accept=True, actor=world.user(who))
+    assert line.assignment == "accepted"
+
+
+@pytest.mark.scenario("events.bring_assign")
+@pytest.mark.parametrize("who", ["joint_b"])
+def test_a_decline_takes_the_line_off_and_tells_the_committee(world, effects, who):
+    from comms import social
+
+    line = _asked(world)
+    effects.mark()
+    line = social.answer_assignment(line, accept=False, actor=world.user(who))
+    assert line.assignment == "declined" and line.removed
+    assert effects.audit("event.bring_assignment_declined")
+    assert effects.emailed("other_committee"), "the committee was not told"
+    assert not effects.emailed("sole_owner")
+
+
+@pytest.mark.scenario("events.bring_assign")
+@pytest.mark.parametrize("who", ["sole_owner", "view_only", "tenant", "other_committee"])
+def test_nobody_outside_the_home_answers_for_it(world, who):
+    from comms import social
+
+    with pytest.raises(Exception):  # noqa: B017 - PermissionDenied (or read-only refusal)
+        social.answer_assignment(_asked(world), accept=True, actor=world.user(who))
