@@ -77,4 +77,6 @@ Owner decision 2026-12-07: a "Home Neighbors" upload for 0.84.0. Decision entry 
 
 ## RESULTS
 
-(filled in below after the runs)
+- `python3 regression/run.py --stage ci`: pass 14, fail 0.
+- `pytest -n 4 arc/tests/ community/tests/ core/tests/test_url_matrix.py core/tests/test_query_budget.py`: 3934 passed, 2 failed. Both failures (`community/tests/test_setup_wizard_order.py::test_the_monthly_charge_step_is_the_charge_only`, `community/tests/test_pa_law.py::test_every_setting_has_guidance_and_every_group_a_note`) are about `dues.prorate_first_month`, the D175 setting already on the base branch; this branch does not touch `community/rules.py` or those steps. Both need fixing on b083 before 0.83.0 (put the setting on its step and give it guidance).
+- `core/tests/test_maskcopy.py test_keep_config.py test_record_chain.py test_monitoring_d74.py audit/tests` and the `rescan_files` tests: 118 passed.
