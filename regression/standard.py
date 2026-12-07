@@ -39,7 +39,7 @@ try:
 except ImportError:  # pragma: no cover
     sys.exit("PyYAML is needed: pip install pyyaml")
 
-KIT_VERSION = "1.4.0"
+KIT_VERSION = "1.5.5"
 HERE = Path(__file__).resolve().parent          # regression/
 ROOT = HERE.parent
 OUT = HERE / "out"
@@ -331,9 +331,14 @@ def last_commit(path: Path, header: str) -> str:
 def add_row(path: Path, header: str, title: str, row: list[str]) -> None:
     text = path.read_text(encoding="utf-8") if path.is_file() else f"# {title}\n"
     line = "| " + " | ".join(row) + " |"
-    if any(r[1] == row[1] and r[0][:10] == row[0][:10] for r in runs_rows(path, header)):
+    same = [r for r in runs_rows(path, header) if r[1] == row[1] and r[0][:10] == row[0][:10]]
+    is_full = lambda cells: any("full check" in c for c in cells)  # noqa: E731
+    if same and (is_full(same[0]) or not is_full(row)):
         print(f"{path.name} already has a row for {row[1]} today; not adding another")
         return
+    if same:  # a full check replaces the plain row for the same commit and day, so full-check-due sees it
+        old = "| " + " | ".join(same[0]) + " |"
+        text = text.replace(old + "\n", "", 1)
     if header in text:
         lines = text.splitlines()
         i = lines.index(header) + 2
@@ -671,14 +676,14 @@ def cmd_manual(args) -> None:
     print(f"{args.key}: {args.result} for {version()}")
 
 
-FULL_CHECK_MAX_DAYS = 7
+FULL_CHECK_MAX_DAYS = 14  # the owner reviews this on 1 March 2027
 FULL_CHECK_MAX_RELEASES = 5
 
 
 def full_check_due(maintenance: bool = False) -> list[str]:
     """Reasons a full check (regression + walkthrough) is required before this release (STANDARD.md 3.7); [] if none.
 
-    1. the newest full check is more than 7 days old; 2. 5 or more releases since it; 3. the release touches a
+    1. the newest full check is more than 14 days old; 2. 5 or more releases since it; 3. the release touches a
     material path (profile.yaml `material_paths`); 4. a major release. A dependency-only maintenance release
     (maintenance=True) is exempt from 1 and 2."""
     reasons = []
@@ -705,7 +710,16 @@ def full_check_due(maintenance: bool = False) -> list[str]:
             else:
                 reasons.append("the last full check's commit isn't in this clone (fetch more history to count releases)")
     tag = git("describe", "--tags", "--abbrev=0", "--match", "v*")
-    changed = git("diff", "--name-only", f"{tag}..HEAD").splitlines() if tag else git("ls-files").splitlines()
+    # Material changes not yet covered by a full check: since the newest full check when it is newer than the last
+    # release, else since the last release. A full check recorded for this very VERSION covers this release,
+    # including the fixes made after it on the same version.
+    covered = bool(last) and last[2] == version()
+    base = tag
+    if known and (not tag or subprocess.run(["git", "merge-base", "--is-ancestor", tag, sha], cwd=ROOT,
+                                            capture_output=True).returncode == 0):
+        base = sha
+    changed = [] if covered else (git("diff", "--name-only", f"{base}..HEAD").splitlines() if base
+                                  else git("ls-files").splitlines())
     pats = [re.compile(x) for x in profile().get("material_paths", []) or []]
     hit = sorted({f for f in changed for x in pats if x.search(f)})
     if hit:

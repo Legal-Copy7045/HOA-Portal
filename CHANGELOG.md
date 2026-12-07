@@ -6,6 +6,14 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.80.1 — 2026-12-07
+
+Maintenance: the project standard 1.6.2.
+
+- The project's build checks follow version 1.6.2 of the owner's project standard (was 1.5.3): the shared checks it borrows are pinned to that version, and its shared regression tooling is updated.
+- A full check before a release is now due when the newest one is more than 14 days old (was 7), as the standard now says; the other rules are unchanged.
+- Nothing in the portal itself changes.
+
 ## 0.80.0 — 2026-12-06
 
 Show the last update log from Server tasks, and installs that say why they stopped.

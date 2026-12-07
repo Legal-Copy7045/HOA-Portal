@@ -121,13 +121,13 @@ jobs:
   privacy:
     needs: changes
     if: github.event_name != 'push'
-    uses: Legal-Copy7045/project-standards/.github/workflows/privacy.yml@5fca57a96adefe408cd1ed0f72d1f23abf76f21b  # v1.5.3
+    uses: Legal-Copy7045/project-standards/.github/workflows/privacy.yml@d2ada1f4745f195b30e8f7fd909f38f654f0a255  # v1.6.2
 
   # The private terms (PRIVACY_DENYLIST, environment "privacy", main only): on push to main only.
   privacy-denylist:
     needs: changes
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'main')
-    uses: Legal-Copy7045/project-standards/.github/workflows/privacy.yml@5fca57a96adefe408cd1ed0f72d1f23abf76f21b  # v1.5.3
+    uses: Legal-Copy7045/project-standards/.github/workflows/privacy.yml@d2ada1f4745f195b30e8f7fd909f38f654f0a255  # v1.6.2
     with: {denylist: true}
     secrets: inherit
 
@@ -135,7 +135,7 @@ jobs:
   secrets:
     needs: changes
     if: github.event_name != 'push'
-    uses: Legal-Copy7045/project-standards/.github/workflows/gitleaks.yml@5fca57a96adefe408cd1ed0f72d1f23abf76f21b  # v1.5.3
+    uses: Legal-Copy7045/project-standards/.github/workflows/gitleaks.yml@d2ada1f4745f195b30e8f7fd909f38f654f0a255  # v1.6.2
     with: {full-history: "${{ needs.changes.outputs.full == 'true' }}"}
 
   # The suite (D160): on the owner's PC one job, every core (--shard 0/1 -n auto); on GitHub's
@@ -411,7 +411,7 @@ jobs:
     if: needs.changes.outputs.release == 'true'
     permissions:
       contents: write
-    uses: Legal-Copy7045/project-standards/.github/workflows/release.yml@5fca57a96adefe408cd1ed0f72d1f23abf76f21b  # v1.5.3
+    uses: Legal-Copy7045/project-standards/.github/workflows/release.yml@d2ada1f4745f195b30e8f7fd909f38f654f0a255  # v1.6.2
     with:
       title: "Oak Creek Farms HOA portal"
 

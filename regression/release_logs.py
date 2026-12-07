@@ -9,7 +9,7 @@ Audit says "full check" and whose commit also has a WALKTHROUGHS.md row.
 A release (VERSION without its v<VERSION> tag) needs a new full check when any
 of these is true, otherwise not:
 
-1. Weekly: the newest full check is more than ``max_age_days`` (7) older than
+1. Weekly: the newest full check is more than ``max_age_days`` (14) older than
    the release date (the CHANGELOG.md section date of VERSION, else today).
 2. Every N releases: ``every_releases`` or more releases (CHANGELOG.md
    sections, patches included, the one being released counted) since the
@@ -71,7 +71,7 @@ Version = tuple[int, int, int]
 
 @dataclass
 class Settings:
-    max_age_days: int = 7
+    max_age_days: int = 14
     every_releases: int = 5
     material_paths: tuple[str, ...] = ()
     not_material: tuple[str, ...] = ()
@@ -192,7 +192,7 @@ def load_settings(profile_yaml: str) -> Settings:
         if value:
             block[key] = int(value) if value.isdigit() else value.strip("'\"")
     return Settings(
-        max_age_days=int(block.get("max_age_days", 7)),  # type: ignore[arg-type]
+        max_age_days=int(block.get("max_age_days", 14)),  # type: ignore[arg-type]
         every_releases=int(block.get("every_releases", 5)),  # type: ignore[arg-type]
         material_paths=tuple(block.get("material_paths", ()) or ()),  # type: ignore[arg-type]
         not_material=tuple(block.get("not_material", ()) or ()),  # type: ignore[arg-type]
