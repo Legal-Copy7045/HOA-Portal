@@ -6,6 +6,7 @@ here is fictional."""
 from __future__ import annotations
 
 import csv
+import datetime
 import io
 import time
 
@@ -306,3 +307,34 @@ def test_instruction_sheet_explains_joint_owners_and_homes_without_owners():
     assert "Lane or Ln" in text
     required = {c: r for c, r, _t in ri.INSTRUCTIONS}
     assert required["owner_name"] == "Required with an owner"
+
+
+def test_no_letter_for_a_home_with_no_address_and_no_mailing_address(board):
+    from comms import papermail
+    from community import services as community
+    from core.policy import SYSTEM
+
+    lot = LotFactory(number=43, street_address="")
+    with system_access("t"):
+        person = Person.objects.create(display_name="Pat Example")
+    community.record_ownership(
+        person=person, lot=lot, start_date=datetime.date(2026, 1, 5), actor=SYSTEM
+    )
+    groups = papermail.who_gets_paper(everyone=True, lot_id=lot.pk)
+    assert groups and not groups[0]["address"].strip()
+    with pytest.raises(papermail.PaperMailError, match=r"Lot 43 \(no address yet\)"):
+        papermail.create_mailing(
+            actor=board,
+            defaults={},
+            subject="Hello",
+            body="A letter.",
+            everyone=True,
+            lot_id=lot.pk,
+        )
+    # With a mailing address of their own, the letter goes there.
+    community.record_imported_contact(
+        person,
+        mailing={"street": "PO Box 5", "city": "Exampleton", "state": "PA", "zip": "19000"},
+        actor=SYSTEM,
+    )
+    papermail.refuse_unaddressed(papermail.who_gets_paper(everyone=True, lot_id=lot.pk))
