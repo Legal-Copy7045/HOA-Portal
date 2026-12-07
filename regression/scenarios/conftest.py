@@ -20,6 +20,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -41,6 +42,11 @@ def pytest_configure(config):
         "markers",
         "found_bug(note): a scenario that fails on a product bug the persona suite found "
         "(HANDBACK_persona_suite.md); it stays failing until the product is fixed",
+    )
+    config.addinivalue_line(
+        "markers",
+        "pending_feature(version): a scenario written against a documented feature whose "
+        "branch is not merged yet; reconciled when it merges",
     )
 
 
@@ -92,11 +98,34 @@ class Effects:
     """What a step did beyond its page: counted from ``mark()``."""
 
     def __init__(self, world):
+        from django.db import connection
+
         self.world = world
+        # Work a step leaves for after its transaction commits (emails sent with
+        # transaction.on_commit, the worker's runs): the scenario's outer
+        # transaction never commits, so it is run here, as the commit would.
+        self._commit_index = len(connection.run_on_commit)
         self.mark()
+
+    def flush(self) -> None:
+        """Run the after-commit callbacks registered since the last flush, the
+        way Django's captureOnCommitCallbacks(execute=True) does."""
+        from django.db import connection
+
+        while len(connection.run_on_commit) > self._commit_index:
+            callbacks = connection.run_on_commit[self._commit_index :]
+            self._commit_index = len(connection.run_on_commit)
+            for _sids, func, robust in callbacks:
+                if robust:
+                    with contextlib.suppress(Exception):  # robust callbacks may fail
+                        func()
+                else:
+                    func()
 
     def mark(self) -> None:
         from django.core import mail
+
+        self.flush()
 
         from audit.models import AuditEvent
         from comms.models import Mailing
@@ -114,6 +143,8 @@ class Effects:
     def emails(self):
         from django.core import mail
 
+        self.flush()
+
         return mail.outbox[self._mail :]
 
     def emailed(self, key_or_address: str) -> list:
@@ -130,6 +161,8 @@ class Effects:
         from comms.models import Mailing
         from core.scoping import system_access
 
+        self.flush()
+
         with system_access("persona effects"):
             return list(Mailing.objects.filter(id__gt=self._mailing or 0).order_by("id"))
 
@@ -145,6 +178,8 @@ class Effects:
         from audit.models import AuditEvent
         from core.scoping import system_access
 
+        self.flush()
+
         with system_access("persona effects"):
             qs = AuditEvent.objects.filter(id__gt=self._audit or 0)
             if action:
@@ -155,6 +190,8 @@ class Effects:
     def runs(self, kind: str | None = None):
         from core.models import BackgroundRun
         from core.scoping import system_access
+
+        self.flush()
 
         with system_access("persona effects"):
             qs = BackgroundRun.objects.filter(id__gt=self._run or 0)
@@ -179,12 +216,12 @@ def _scenario_of(item) -> dict | None:
     persona = marker.kwargs.get("persona") or (marker.args[1] if len(marker.args) > 1 else None)
     params = getattr(getattr(item, "callspec", None), "params", {})
     persona = params.get("who", persona)
-    found = item.get_closest_marker("found_bug")
     return {
         "function": function,
         "persona": persona or "*",
         "test": item.nodeid,
-        "found_bug": bool(found),
+        "found_bug": item.get_closest_marker("found_bug") is not None,
+        "pending": item.get_closest_marker("pending_feature") is not None,
     }
 
 

@@ -17,8 +17,8 @@ from regression.scenarios import personas as P
 
 pytestmark = pytest.mark.django_db
 
-EMAIL_OWNERS = [k for k in P.OWNERS if k != "paper_owner"]
-PAPER_OWNERS = ["paper_owner", "paper_no_login"]
+EMAIL_OWNERS = list(P.EMAIL_OWNERS)
+PAPER_OWNERS = list(P.PAPER_OWNERS)
 NOT_ON_A_DEED = ["tenant", "authorized", "view_only", "household_no_login", "former_owner"]
 
 
@@ -156,7 +156,7 @@ def test_a_members_announcement_emails_everyone_who_can_read_it(
 
 @pytest.mark.scenario("notice.announcement")
 @pytest.mark.parametrize("who", [k for k in P.LOGINS if k != "unenrolled"])
-def test_a_board_announcement_reaches_the_board_only(
+def test_a_board_announcement_reaches_the_board_side_only(
     world, effects, django_capture_on_commit_callbacks, who
 ):
     from unittest import mock
@@ -178,8 +178,13 @@ def test_a_board_announcement_reaches_the_board_only(
             audience="board",
             actor=world.user("director"),
         )
+    from core import policy
+
     got = [m for m in effects.emailed(who) if "counsel" in m.subject]
-    assert bool(got) == (who in P.BOARD), f"{who}: {len(got)}"
+    # The board audience is the board side: the board, the manager and the auditor.
+    staff = who in (*P.BOARD, "manager", "auditor")
+    assert staff == policy.can(world.user(who), "document.view_board"), who
+    assert bool(got) == staff, f"{who}: {len(got)}"
 
 
 # --- Events ----------------------------------------------------------------------------------
@@ -187,7 +192,7 @@ def test_a_board_announcement_reaches_the_board_only(
 
 @pytest.mark.scenario("events.visibility")
 @pytest.mark.parametrize("who", [k for k in P.LOGINS if k != "unenrolled"])
-def test_board_events_stay_with_the_board_and_member_events_reach_residents(world, as_, who):
+def test_board_events_stay_on_the_board_side_and_member_events_reach_residents(world, as_, who):
     from comms import services as comms
     from core import policy
 
@@ -205,7 +210,7 @@ def test_board_events_stay_with_the_board_and_member_events_reach_residents(worl
     client = as_(who)
     board_status = client.get(reverse("event_detail", args=[board_event.pk])).status_code
     picnic_status = client.get(reverse("event_detail", args=[picnic.pk])).status_code
-    if who in P.BOARD:
+    if who in (*P.BOARD, "manager", "auditor"):  # the board side (document.view_board)
         assert board_status == 200
     else:
         assert board_status in (403, 404), f"{who} opened the board event: {board_status}"
@@ -296,7 +301,7 @@ def test_a_board_member_never_approves_a_change_to_their_own_account(world):
 
 # --- Anonymous and the vendor form -----------------------------------------------------------
 
-PROTECTED = ["dashboard", "my_account", "my_lot", "lot_list", "system_status", "my_items"]
+PROTECTED = ["my_account", "my_lot", "lot_list", "system_status", "my_items"]
 
 
 @pytest.mark.scenario("auth.anonymous_refused", persona="anonymous")
@@ -332,13 +337,13 @@ def test_a_password_alone_never_signs_a_persona_in(world, client_factory, who):
     client = client_factory()
     client.post(reverse("account_login"), {"login": world[who].email, "password": P.PASSWORD})
     assert client.session.get("_auth_user_id") is None
-    assert client.get(reverse("dashboard")).status_code == 302
+    assert client.get(reverse("my_items")).status_code == 302
 
 
 @pytest.mark.scenario("auth.unenrolled_only_enrolls", persona="unenrolled")
 def test_a_login_without_a_second_factor_can_only_enroll(world, as_):
     client = as_("unenrolled")
-    for name in ("dashboard", "my_account", "lot_list"):
+    for name in ("my_items", "my_account", "lot_list"):
         response = client.get(reverse(name))
         assert response.status_code in (302, 403, 404), name
         if response.status_code == 302:

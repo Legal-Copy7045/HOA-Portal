@@ -163,7 +163,7 @@ def test_the_auditor_reads_and_never_acts(world):
 
 
 @pytest.mark.scenario("access.permission_rules")
-@pytest.mark.parametrize("who", [k for k in P.OWNERS if k not in P.BOARD])
+@pytest.mark.parametrize("who", [k for k in P.OWNER_LOGINS if k not in P.BOARD])
 def test_every_owner_holds_the_owner_actions_and_no_board_action(world, who):
     allowed = _allowed(world.user(who))
     assert [a for a in OWNER_CAN if a not in allowed] == []
@@ -191,6 +191,8 @@ def test_nobody_off_the_board_holds_a_board_only_action(world, who):
 def test_committee_roles_add_only_their_committee_powers_to_an_owners(world, who):
     """D114: a committee membership is a homeowner-side role; the ARC role adds ARC review."""
     extra = _allowed(world.user(who)) - _allowed(world.user("sole_owner"))
+    # A committee member signs the committee's documents (esign.sign); the ARC
+    # reviewer works ARC mail in the association inbox (inbox_auth_071).
     allowed_prefixes = (
         "committee.",
         "social.",
@@ -198,9 +200,10 @@ def test_committee_roles_add_only_their_committee_powers_to_an_owners(world, who
         "event.",
         "reimbursement.",
         "thread.",
+        "esign.sign",
     )
     if who == "arc_reviewer":
-        allowed_prefixes += ("arc.", "document.", "violation.view")
+        allowed_prefixes += ("arc.", "document.", "violation.view", "inbox.")
     assert sorted(a for a in extra if not a.startswith(allowed_prefixes)) == []
 
 
@@ -236,7 +239,7 @@ def test_another_homes_page_is_404_unless_the_board_or_staff_reads_every_home(wo
 
 @pytest.mark.scenario("access.home_pages")
 @pytest.mark.parametrize(
-    "who", [*P.OWNERS, "authorized", "view_only", "tenant", "former_owner", "sysadmin"]
+    "who", [*P.OWNER_LOGINS, "authorized", "view_only", "tenant", "former_owner", "sysadmin"]
 )
 def test_my_account_shows_only_the_personas_own_homes(world, as_, who):
     response = as_(who).get(reverse("my_account"))

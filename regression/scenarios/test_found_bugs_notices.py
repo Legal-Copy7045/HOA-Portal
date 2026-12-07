@@ -21,10 +21,8 @@ from regression.scenarios import personas as P
 
 pytestmark = [pytest.mark.django_db, pytest.mark.found_bug("paper notices")]
 
-EMAIL_OWNERS = [
-    k for k in P.OWNERS if k not in ("paper_owner",)
-]  # every owner with a login said "by email"
-PAPER_OWNERS = ["paper_owner", "paper_no_login"]
+EMAIL_OWNERS = list(P.EMAIL_OWNERS)
+PAPER_OWNERS = list(P.PAPER_OWNERS)
 NEVER = ["tenant", "authorized", "view_only", "household_no_login", "former_owner", "manager"]
 
 

@@ -25,7 +25,15 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from regression.scenarios.personas import KEYS, LOGINS, PERSONAS
+from regression.scenarios.personas import (
+    EMAIL_OWNERS,
+    KEYS,
+    LOGINS,
+    OWNER_LOGINS,
+    OWNERS,
+    PAPER_OWNERS,
+    PERSONAS,
+)
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / "out"
@@ -45,6 +53,12 @@ class Function:
 
 
 F = Function
+_BOARD = ("president", "treasurer", "secretary", "director")
+_OWNERS = tuple(OWNERS)
+_EMAIL_OWNERS = EMAIL_OWNERS
+_PAPER = PAPER_OWNERS
+_NOT_DEED = ("tenant", "authorized", "view_only", "household_no_login", "former_owner")
+_WITH_MFA = tuple(k for k in LOGINS if k != "unenrolled")
 FUNCTIONS: tuple[Function, ...] = (
     # Sign-in and access
     F(
@@ -52,14 +66,14 @@ FUNCTIONS: tuple[Function, ...] = (
         "Sign-in",
         "Password then authenticator code signs in",
         ("accounts.yaml",),
-        SIGNED_IN,
+        _WITH_MFA,
     ),
     F(
         "auth.password_only_refused",
         "Sign-in",
         "A password alone never signs in",
         ("accounts.yaml",),
-        SIGNED_IN,
+        _WITH_MFA,
     ),
     F(
         "auth.unenrolled_only_enrolls",
@@ -72,26 +86,36 @@ FUNCTIONS: tuple[Function, ...] = (
         "auth.anonymous_refused",
         "Sign-in",
         "Nothing but sign-in and the vendor form is open anonymously",
-        ("hardening.yaml",),
-        ("anonymous", "vendor"),
+        ("accounts.yaml", "hardening.yaml"),
+        ("anonymous",),
     ),
     F(
         "access.permission_rules",
         "Access",
         "Permission map rules per role (manager never decides, sysadmin no owner data, former owner read-only...)",
         ("people_homes_roles.yaml", "role_map.yaml"),
+        tuple(k for k in LOGINS if k not in ("authorized",)),
     ),
     F(
         "access.home_pages",
         "Access",
-        "My home, My account: own homes only, others 404",
+        "Another home's page 404; My account shows own homes only",
         ("homeowner_ux.yaml", "owner_pages_054.yaml"),
+        _WITH_MFA,
     ),
     F(
         "access.board_pages",
         "Access",
-        "Board and staff pages refused to everyone else",
+        "Homes list and System status refused to everyone else",
         ("board_pages_067.yaml",),
+        _WITH_MFA,
+    ),
+    F(
+        "sysadmin.no_owner_data",
+        "Staff",
+        "Sysadmin: no owner data page opens",
+        ("people_homes_roles.yaml",),
+        ("sysadmin",),
     ),
     # Household and people
     F(
@@ -99,114 +123,270 @@ FUNCTIONS: tuple[Function, ...] = (
         "Events",
         "Household RSVP: every co-owner and authorized contact answers together",
         ("events_077.yaml",),
+        (
+            "joint_a",
+            "joint_b",
+            "authorized",
+            "mixed_sole",
+            "mixed_joint",
+            "sole_owner",
+            "two_lots",
+            "director",
+            "tenant",
+            "view_only",
+            "former_owner",
+        ),
     ),
     F(
         "events.visibility",
         "Events",
-        "Community events by audience; board events hidden",
+        "Member events reach residents; board events stay with the board",
         ("events.yaml",),
+        _WITH_MFA,
     ),
     F(
         "account_change.request",
         "People",
         "Owner asks to add a contact; another board member decides",
         ("people_homes_roles.yaml",),
+        (
+            "sole_owner",
+            "joint_a",
+            "mixed_sole",
+            "two_lots",
+            "authorized",
+            "view_only",
+            "tenant",
+            "former_owner",
+            "sysadmin",
+            "manager",
+            "president",
+        ),
     ),
     # Notices and mail
-    F(
-        "notice.special_assessment",
-        "Notices",
-        "Special assessment levied: emails to email owners, paper mailing for the rest",
-        ("finance_gaps.yaml", "paper_mail.yaml"),
-    ),
-    F(
-        "notice.announcement",
-        "Notices",
-        "Announcement reaches owners as the audience says",
-        ("streamline_community.yaml",),
-    ),
-    F(
-        "notice.meeting",
-        "Notices",
-        "Meeting notice: email owners, paper mailing for the rest",
-        ("calendar_meetings.yaml", "paper_mail.yaml"),
-    ),
     F(
         "notice.recipients",
         "Notices",
         "Who gets official notices: consent, paper, no login, contacts never",
         ("paper_mail.yaml",),
+        (*_EMAIL_OWNERS, *_PAPER, *_NOT_DEED, "manager", "auditor", "sysadmin"),
+    ),
+    F(
+        "notice.special_assessment",
+        "Notices",
+        "Special assessment notice: emails to email owners, paper letters for the rest",
+        ("finance_gaps.yaml", "paper_mail.yaml"),
+        (*_EMAIL_OWNERS, *_PAPER, *_NOT_DEED, "manager"),
+    ),
+    F(
+        "notice.meeting",
+        "Notices",
+        "Meeting notice: emailed by the worker, then Prepare paper notices",
+        ("calendar_meetings.yaml", "paper_mail.yaml"),
+        (
+            *_EMAIL_OWNERS,
+            *_PAPER,
+            *_NOT_DEED,
+            "manager",
+            "sole_owner",
+            "committee_chair",
+            "sysadmin",
+        ),
+    ),
+    F(
+        "notice.announcement",
+        "Notices",
+        "Announcements reach everyone who can read the audience",
+        ("streamline_community.yaml",),
+        _WITH_MFA,
     ),
     # Money
     F(
         "ledger.balances",
         "Finance",
-        "Balances: credit, arrears, two homes, the sold home's history",
+        "Balances: credit, arrears, two homes, the sold home",
         ("payments.yaml", "statements.yaml"),
+        (*_OWNERS, "former_owner"),
     ),
     F(
         "ledger.charge_reversal",
         "Finance",
         "Charge reversal: manager proposes, a board member approves, never own home",
         ("charge_reversals_054.yaml",),
+        (
+            *_BOARD,
+            "manager",
+            "auditor",
+            "sole_owner",
+            "arc_reviewer",
+            "sysadmin",
+            "tenant",
+            "committee_chair",
+        ),
     ),
     F(
         "special_assessment.levy",
         "Finance",
-        "Levy a special assessment: board only, charges on every home, audit",
+        "Levy a special assessment: board only, every home charged, audit",
         ("finance_gaps.yaml",),
+        _WITH_MFA,
     ),
     F(
         "collections.case",
         "Finance",
         "Collection case on the home in arrears: board steps, never own home",
         ("collections_055.yaml",),
+        (*_BOARD, "manager", "auditor", "arrears_owner", "sole_owner", "tenant", "sysadmin"),
     ),
     F(
         "autopay.state",
         "Finance",
-        "Automatic payments: the owner's own home only",
+        "Automatic payments: on for its owner only; others' page refused",
         ("payments.yaml",),
+        (*_OWNERS, "tenant", "view_only", "former_owner", "manager", "sysadmin"),
     ),
     # Governance
     F(
         "vote.ballots",
         "Governance",
-        "Formal vote: one ballot per home, tenants and former owners none",
+        "Formal vote: one ballot per home, co-owners told, non-owners none",
         ("governance.yaml", "who_votes_counts_067.yaml"),
+        (
+            *OWNER_LOGINS,
+            "tenant",
+            "authorized",
+            "view_only",
+            "former_owner",
+            "manager",
+            "auditor",
+            "sysadmin",
+        ),
     ),
     F(
         "arc.request",
         "ARC",
-        "ARC request: owner applies, reviewers notified, applicant recused, manager never decides",
+        "ARC request: owners apply, others 404, reviewers open it, applicant recused, manager never decides",
         ("arc_approval_ack.yaml",),
+        (
+            "sole_owner",
+            "joint_a",
+            "authorized",
+            "two_lots",
+            "arc_reviewer",
+            "tenant",
+            "view_only",
+            "former_owner",
+            "manager",
+            "sysadmin",
+            "committee_member",
+            *_BOARD,
+        ),
     ),
     F(
         "owner_request.submit",
         "Requests",
-        "Owner request: filed by owners and tenants, board told, others 404",
+        "Owner request: owners, contacts and tenants file; board told; others 404",
         ("homeowner_ux.yaml",),
+        (
+            "sole_owner",
+            "joint_a",
+            "joint_b",
+            "authorized",
+            "tenant",
+            "two_lots",
+            "paper_owner",
+            "view_only",
+            "former_owner",
+            "sysadmin",
+            "manager",
+            "auditor",
+            "committee_chair",
+        ),
     ),
     F(
         "committee.space",
         "Committees",
         "Committee space and surveys: own committee only",
         ("social_committee_072.yaml", "surveys.yaml"),
+        (
+            "committee_chair",
+            "committee_member",
+            "other_committee",
+            "sole_owner",
+            "tenant",
+            "former_owner",
+            "sysadmin",
+            *_BOARD,
+        ),
     ),
-    # Staff roles
-    F(
-        "sysadmin.no_owner_data",
-        "Staff",
-        "Sysadmin: operations pages, no owner data",
-        ("people_homes_roles.yaml",),
-        ("sysadmin",),
-    ),
+    # Vendors
     F(
         "vendor.onboarding_form",
         "Vendors",
-        "Vendor onboarding form open without a login, only with its link",
+        "Vendor form shows nothing without its link; review pages need the board",
         ("vendor_onboarding.yaml",),
         ("vendor", "anonymous"),
+    ),
+    # 0.81.0 / 0.82.0 (pending branches, test_pending_081_082.py)
+    F(
+        "arc.permit_advice",
+        "ARC",
+        "0.81.0: a Sometimes-needed permit is advice, never blocks approval",
+        ("arc_township_permits_073.yaml",),
+        ("arc_reviewer", "president"),
+    ),
+    F(
+        "community.our_community",
+        "Community",
+        "0.81.0: Our community cards by role, no directory names",
+        ("community.yaml",),
+        tuple(k for k in LOGINS if k != "unenrolled"),
+    ),
+    F(
+        "special_assessment.my_account",
+        "Finance",
+        "0.82.0: a levy shows in My account with the autopay state",
+        ("money_pay_067.yaml",),
+        (
+            "sole_owner",
+            "joint_a",
+            "two_lots",
+            "autopay_owner",
+            "credit_owner",
+            "arrears_owner",
+            "authorized",
+            "view_only",
+            "tenant",
+            "former_owner",
+        ),
+    ),
+    F(
+        "events.calendar_card",
+        "Events",
+        "0.82.0: no Cancel button on the calendar card",
+        ("committee_events_073.yaml",),
+        ("sole_owner", "joint_a", "tenant"),
+    ),
+    F(
+        "events.bring_assign",
+        "Events",
+        "0.82.0: committees assign bring items to a home, the home told",
+        ("bring_other_qty_0771.yaml",),
+        ("other_committee", "committee_member", "sole_owner", "tenant"),
+    ),
+    F(
+        "people.signin_methods",
+        "People",
+        "0.82.0: People shows sign-in methods, also in the CSV",
+        ("login_suspension_065.yaml",),
+        (*_BOARD, "manager", "sysadmin", "sole_owner"),
+    ),
+    F(
+        "sysadmin.error_reports",
+        "Staff",
+        "0.82.0: Error reports for the sysadmin, 7-day purge, export",
+        ("alerts.yaml",),
+        ("sysadmin", "president", "manager", "auditor", "sole_owner"),
     ),
 )
 BY_KEY = {f.key: f for f in FUNCTIONS}
