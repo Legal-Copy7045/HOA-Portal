@@ -7,3 +7,7 @@
   since: "0.83.0"
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_register_emails\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[person_email", "^manual:fill in missing emails by uploading the register again"]
+- feature: "Register conflicts with a choice and the current register (D54 second addendum, owner 2026-12-07): per lot and field, the portal's and the file's values, default Keep the portal's; Use the file's only for the home's address, a not-signed-up owner's email, a phone, the mailing address and an allowed ownership type, through each field's own service (fresh check for contact details); owners never changed by import (link to a transfer); a signed-up owner's email never; own home no choice; per-field count audit; done page lists kept and changed; Download the current register (CSV and Excel, template format, board only, formula-safe, never stored, count audit); an unedited export changes nothing"
+  since: "0.83.0"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_register_export\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[register_export", "^manual:download the current register, edit it and upload it again"]

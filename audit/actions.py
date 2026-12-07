@@ -701,10 +701,29 @@ _SPECS = [
         "rows",
         # D169: how many collection stages were carried over.
         "stages",
-        # D54 addendum (owner 2026-12-07): missing emails filled in, conflicts.
+        # D54 addendum (owner 2026-12-07): missing emails filled in, conflicts
+        # found, and conflicts where the board chose the file's value.
         "emails",
-        "email_conflicts",
+        "conflicts",
+        "changed",
     ),
+    _spec(
+        "register.changes_applied",
+        "Register import: conflicts kept or changed to the file's value (counts per field)",
+        "street_address",
+        "email",
+        "phone",
+        "mailing",
+        "ownership_type",
+        "kept",
+    ),
+    _spec(
+        "register.exported",
+        "Current register downloaded in the import template's format (count only)",
+        "rows",
+        "kind",
+    ),
+    _spec("lot.address_changed", "A home's street address corrected", "lot_id"),
     _spec(
         "register.emails_filled",
         "Missing owner emails filled in from the register (count only)",

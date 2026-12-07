@@ -84,10 +84,12 @@ def _check(client, record):
     return client.get(reverse("register_import_detail", args=[record.pk]))
 
 
-def _import(client, record, follow=True):
+def _import(client, record, follow=True, choices=None):
     expect = _check(client, record).context["fingerprint"]
     return client.post(
-        reverse("register_import_run", args=[record.pk]), {"expect": expect}, follow=follow
+        reverse("register_import_run", args=[record.pk]),
+        {"expect": expect, **(choices or {})},
+        follow=follow,
     )
 
 
@@ -127,7 +129,7 @@ def test_a_reupload_fills_in_a_missing_email(client, board):
     _no_personal_data(event)
     _no_personal_data(imported)
     record.refresh_from_db()
-    assert record.counts["emails"] == 1 and record.counts["conflicts"] == []
+    assert record.counts["emails"] == 1 and record.counts["conflict_list"] == []
     done = _check(client, record)
     assert done.templates[0].name == "community/register_import_done.html"
     assert b"Missing emails added" in done.content
@@ -233,14 +235,16 @@ def test_a_home_sold_since_is_a_conflict_and_changes_nothing(client, board):
     assert page.context["result"].emails == []
     assert b"1 conflict to look at" in page.content
     assert b"record the sale as a transfer on the home" in page.content
+    assert reverse("lot_detail", args=[lot.pk]).encode() in page.content
     assert b"Already has owners: a conflict to look at" in page.content
     _import(client, record)
     assert _email(buyer) == "" and _email(seller) == ""
     done = _check(client, record)
-    assert b"1 conflict to look at" in done.content
+    assert b"1 conflict:" in done.content
     assert b"record the sale as a transfer" in done.content
+    assert b"Kept the portal" in done.content
     record.refresh_from_db()
-    assert record.counts["conflicts"] == [[1, ri.CONFLICT_OWNERS]]
+    assert record.counts["conflict_list"] == [[1, "Owners", ri.CONFLICT_OWNERS, "kept"]]
     assert "@" not in json.dumps(record.counts)
 
 
@@ -261,8 +265,8 @@ def test_a_different_email_already_on_record_is_kept(client, board):
     record = _upload(client, _csv(PAT.format("pat.new@example.com")))
     page = _check(client, record)
     assert _conflicts(page) == [(1, ri.CONFLICT_RECORDED)]
-    assert b"the recorded one is kept (change it on the person" in page.content
-    assert page.context["nothing_to_do"]
+    assert page.context["result"].conflicts[0].choice
+    _import(client, record)
     assert _email(pat) == "pat.old@example.com"
 
 
@@ -275,7 +279,8 @@ def test_an_owner_who_has_signed_up_keeps_their_email(client, board):
     record = _upload(client, _csv(PAT.format("pat.i@example.com")))
     page = _check(client, record)
     assert _conflicts(page) == [(1, ri.CONFLICT_SIGNED_UP)]
-    assert b"this owner has signed up; their email is theirs to change" in page.content
+    assert b"This owner has signed up; their email is theirs to change" in page.content
+    assert not page.context["result"].conflicts[0].choice
     with system_access("t"):
         assert Person.objects.get(pk=person.pk).email != "pat.i@example.com"
 

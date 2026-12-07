@@ -684,8 +684,11 @@ def add_contact_method(
     phone_type: str = "",
     actor,
     request: HttpRequest | None = None,
+    untyped: bool = False,
 ) -> ContactMethod:
     """The person themselves (or the board) adds another email or a phone.
+    ``untyped``: a phone with no Cell/Home/Work (the register import's "Use
+    the file's": the register has no type column, D54 addendum).
 
     Mailing addresses are no longer list entries (D44): each person has one
     postal address, set with ``set_mailing_address``. Adding a phone never
@@ -710,7 +713,9 @@ def add_contact_method(
         _refuse_stale_email_change(request, person.user_id)
     else:
         value = _valid_phone(value)
-        if phone_type not in PhoneType.values and not (actor is SYSTEM and not phone_type):
+        if phone_type not in PhoneType.values and not (
+            (actor is SYSTEM or untyped) and not phone_type
+        ):
             raise CommunityError("Choose Cell, Home or Work.")
         notices = False
     with transaction.atomic(), system_access("add contact method"):
@@ -1174,6 +1179,9 @@ def parse_postal_lines(text: str) -> dict | None:
     }
 
 
+MAILING_VIAS = ("person_page", "transfer", "register_import")
+
+
 def record_mailing_address(
     person: Person,
     *,
@@ -1266,7 +1274,7 @@ def record_mailing_address(
             target=person,
             metadata={
                 "person_id": person.pk,
-                "via": via if via in ("person_page", "transfer") else "person_page",
+                "via": via if via in MAILING_VIAS else "person_page",
                 "mailing": "home" if to_home else "other",
                 "replaced": bool(previous.strip()) and previous.strip() != now.strip(),
             },
@@ -2957,6 +2965,34 @@ def own_change_refusal(change, actor) -> str:
         # Own matters (D65): a change to one's own home's account.
         return conflicts.note_for(change, actor)
     return ""
+
+
+def set_lot_address(
+    lot: Lot, street_address: str, *, actor, request: HttpRequest | None = None
+) -> Lot:
+    """Correct a home's street address (D54 addendum, owner 2026-12-07: the
+    register import's "Use the file's"). Board only (``ownership.manage``),
+    never one's own home (D65). The earlier address stays in the home's
+    change history. Audit: the lot id only."""
+    _authorize(actor, "ownership.manage")
+    _refuse_own_account(actor, lot, "lot_address", request)
+    street_address = " ".join((street_address or "").split())[:200]
+    if not street_address:
+        raise CommunityError("A street address is required.")
+    with transaction.atomic(), system_access("set lot address"):
+        lot = Lot.objects.select_for_update().get(pk=lot.pk)
+        if lot.street_address == street_address:
+            return lot
+        lot.street_address = street_address
+        lot.save(update_fields=["street_address"])
+        _audit(
+            "lot.address_changed",
+            actor=actor,
+            request=request,
+            target=lot,
+            metadata={"lot_id": lot.pk},
+        )
+    return lot
 
 
 def set_ownership_type(

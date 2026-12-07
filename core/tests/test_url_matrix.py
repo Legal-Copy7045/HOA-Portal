@@ -551,6 +551,8 @@ PROTECTED = {
     # Import homes and owners (D54): board only.
     "register_import": ("GET", None),
     "register_template": ("GET", None),
+    # D54 addendum (owner 2026-12-07): the current register, board only.
+    "register_export": ("GET", None),
     "register_import_detail": ("GET", None),
     "register_import_run": ("POST", None),
     "register_import_rescan": ("POST", None),
@@ -2001,7 +2003,7 @@ def _url(name, key, targets):
         kwargs["file_id"] = targets["claim_b_file"]
     elif name == "vendor_check_action":
         kwargs["action"] = "void"
-    elif name in ("register_template", "historic_template"):
+    elif name in ("register_template", "historic_template", "register_export"):
         kwargs["fmt"] = "xlsx"
     elif name == "presidents_letter_action":
         kwargs = {"pk": 1, "action": "draft"}

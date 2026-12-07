@@ -421,6 +421,8 @@ Do this before the wizard's People step, and invite a second board member as ear
    - the owner has signed up (their email is theirs to change);
    - the email belongs to someone else in the portal, or the file gives it to two different owners.
    Your own home's emails are left for another board member, like its owners. For a single person, the person's page has an **Email on record** box instead.
+   **Conflicts** are listed per home and field with the portal's value beside the file's. Each starts at **Keep the portal's (recommended: it is the up-to-date record)**. Where it is safe you may choose **Use the file's**: the home's street address, the email of someone who has not signed up, a phone (added to their phones), the mailing address for post, and an ownership type the deed rules allow (sole for one owner, joint for two or more, trust or entity). An email, phone or mailing address asks you to confirm it's you with your passkey or app first. Owners who differ are never changed by an import: record the sale as a transfer on the home's page (the link is beside it). A signed-up owner's email always stays theirs. The done page lists what was kept and what was changed.
+   **Download the current register** (on the same page, Excel or CSV) gives every home with its current owners in the template's format, to edit and upload again; uploading it unedited shows "Nothing to change". It holds owners' names, emails and phones: keep it private and delete your copy afterwards.
 7. Delete the uploaded file on the import's page when done (it is removed automatically after `REGISTER_IMPORT_FILE_DAYS`, 30 by default).
 
 Real register files never go into the repository.

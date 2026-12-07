@@ -12,6 +12,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_GET, require_POST
 
@@ -173,7 +174,8 @@ def register_import_detail(request, pk):
                 nothing_to_do=result.ok
                 and not result.fill
                 and not result.new_lots
-                and not result.emails,
+                and not result.emails
+                and not result.choices,
             )
     return render(request, "community/register_import_check.html", context)
 
@@ -189,9 +191,26 @@ def _keep_days() -> int:
 def register_import_run(request, pk):
     """Step 3: write it, as the board member pressing the button."""
     record = _record(request, pk)
+    choices = {k: v for k, v in request.POST.items() if k.startswith("choice-")}
+    if any(v == "file" for v in choices.values()):
+        # "Use the file's" for an email, phone or mailing address asks a
+        # fresh passkey or app check first (the 0.59.0 contact-change rule);
+        # the form is kept and finished after the check.
+        from core import fresh_mfa
+
+        try:
+            result = ri.check(ri.load(record), actor=request.user)
+        except ri.RegisterError:
+            result = None
+        if result and ri.needs_fresh(result, choices) and not fresh_mfa.is_fresh(request):
+            return fresh_mfa.ask(request, reverse("register_import_detail", args=[record.pk]))
     try:
         counts = ri.run_import(
-            record, expect=request.POST.get("expect", ""), actor=request.user, request=request
+            record,
+            expect=request.POST.get("expect", ""),
+            actor=request.user,
+            request=request,
+            choices=choices,
         )
     except (ri.UploadError, ri.RegisterError) as exc:
         messages.error(request, str(exc))
@@ -201,6 +220,8 @@ def register_import_run(request, pk):
         text = f"Imported {counts['lots_created']} new home(s) and {counts['owners']} owner(s)."
         if counts.get("emails"):
             text += f" Added {counts['emails']} missing email(s)."
+        if counts.get("changed"):
+            text += f" Changed {counts['changed']} detail(s) to the file's."
         messages.success(request, text)
     return redirect("register_import_detail", pk=record.pk)
 
@@ -259,6 +280,39 @@ def _private(response):
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
     response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+
+
+@login_required
+@require_GET
+def register_export(request, fmt):
+    """The current register in the template's format (D54 addendum, owner
+    2026-12-07), to edit and upload again. Board only (``ownership.manage``,
+    like the roster's export of people's details: no fresh check). Made in
+    memory and sent, never stored on the server; formula-safe; audited
+    ``register.exported`` with the row count only."""
+    from django.utils import timezone
+
+    from audit.services import record_event
+
+    policy.require(request.user, PERMISSION)
+    if fmt not in ("csv", "xlsx"):
+        raise Http404
+    rows = ri.export_rows(actor=request.user)
+    if fmt == "xlsx":
+        body, content_type = ri.export_xlsx(rows), ri.XLSX_TYPE
+    else:
+        body, content_type = ri.export_csv(rows), "text/csv; charset=utf-8"
+    record_event(
+        "register.exported",
+        actor=request.user,
+        request=request,
+        metadata={"rows": len(rows), "kind": fmt},
+    )
+    response = HttpResponse(body, content_type=content_type)
+    stamp = timezone.localdate().isoformat()
+    response["Content-Disposition"] = f'attachment; filename="register-{stamp}.{fmt}"'
+    _private(response)
+    return response
 
 
 @login_required

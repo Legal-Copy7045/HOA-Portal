@@ -378,7 +378,7 @@ def test_reimporting_the_same_file_changes_nothing(client, board):
     _upload(client, _csv_file(GOOD))
     page = _check_page(client)
     assert page.context["nothing_to_do"]
-    assert b"Nothing to import" in page.content
+    assert b"Nothing to change" in page.content
     with system_access("t"):
         after = (Lot.objects.count(), Person.objects.count(), Ownership.objects.count())
     assert before == after
@@ -759,7 +759,8 @@ def test_audit_metadata_is_counts_only(client, board):
         "rows",
         "stages",  # D169: collection stages carried over (a count)
         "emails",  # D54 addendum: missing emails filled in (a count)
-        "email_conflicts",  # D54 addendum: conflicts to look at (a count)
+        "conflicts",  # D54 addendum: conflicts to look at (a count)
+        "changed",  # D54 addendum: conflicts changed to the file's value (a count)
     }
     assert all(isinstance(v, int) for v in imported.metadata.values())
     assert imported.actor == board

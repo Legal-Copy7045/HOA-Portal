@@ -216,6 +216,11 @@ urlpatterns = [
     # Import homes and owners (D54): board only.
     path("lots/import/", register_views.register_import, name="register_import"),
     re_path(
+        r"^lots/import/current\.(?P<fmt>csv|xlsx)$",
+        register_views.register_export,
+        name="register_export",
+    ),
+    re_path(
         r"^lots/import/template\.(?P<fmt>csv|xlsx)$",
         register_views.register_template,
         name="register_template",
