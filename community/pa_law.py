@@ -215,6 +215,13 @@ GUIDES: dict[str, Guide] = {
         "Not covered by the Act; a bookkeeping choice.",
         "Yes: Board resolution 2027-01, monthly assessments posted automatically.",
     ),
+    "dues.prorate_first_month": Guide(
+        DECLARATION,
+        "Not set by the Act; assessments follow the Declaration's allocation (§ 5207). "
+        "Charging a new home's first owner from the day they took title is a board choice "
+        "to confirm against the Declaration's assessment article (D175).",
+        "Yes: Board resolution 2027-02, a new home's first month charged by day.",
+    ),
     "late_fee.cents": Guide(
         DECLARATION,
         f"The association may charge for late payment of assessments ({ACT} § 5302(a)(11)), "

@@ -458,12 +458,16 @@ def ledger_home(request):
         if not year:
             messages.error(request, "Choose the month to charge.")
             return redirect("ledger_home")
+        from community import owned_homes
+
+        without = owned_homes.uncounted_homes(datetime.date(year, month, 1))
         _flash(
             request,
             lambda: services.post_monthly_assessments(
                 year=year, month=month, actor=request.user, request=request
             ),
-            term_text("Monthly {term} posted (homes already charged for that month were skipped)."),
+            term_text("Monthly {term} posted (homes already charged for that month were skipped).")
+            + (f" {owned_homes.no_charge_words(without)}." if without else ""),
         )
         return redirect("ledger_home")
     bal = services.balances()

@@ -81,6 +81,37 @@ class Problem:
         return f"{where}: {self.message}"
 
 
+@dataclass(frozen=True)
+class Conflict:
+    """A difference between the file and the portal for a home already on
+    record (D54 addendum, owner 2026-12-07). ``message`` names no person,
+    email or address (it goes to the done page's record); ``portal`` and
+    ``file`` are the values, shown to the board on the check page only.
+    ``choice``: "Use the file's" may be chosen (default: keep the portal's).
+    ``own``: it would be offered, but it is the importer's own home."""
+
+    lot: int
+    field: str
+    message: str
+    lot_id: int | None = None
+    portal: str = ""
+    file: str = ""
+    person_id: int | None = None
+    person_name: str = ""
+    ownership_id: int | None = None
+    value: object = None
+    choice: bool = False
+    own: bool = False
+
+    @property
+    def key(self) -> str:
+        return f"{self.lot}-{self.field}-{self.person_id or 0}"
+
+    @property
+    def label(self) -> str:
+        return FIELD_LABELS.get(self.field, self.field)
+
+
 @dataclass
 class Sheet:
     header: list[str]
@@ -108,6 +139,18 @@ class Check:
     # Homes of the importer the file gives a stage: left for another board
     # member (D65), the rest of the file is imported (BUG-002).
     own_stages: list[int] = field(default_factory=list)
+    # D54 addendum (owner 2026-12-07): emails the file fills in for current
+    # owners who have none ({"lot", "person_id", "email"}), the conflicts to
+    # look at (each changes nothing; per lot, naming no person, email or
+    # address) and the importer's own homes whose emails are left for
+    # another board member (D65).
+    emails: list = field(default_factory=list)
+    # Owner 2026-12-07: homes in the file with no owner yet (new or kept),
+    # and addresses filled in for homes recorded without one (number -> address).
+    empty_homes: list[int] = field(default_factory=list)
+    addresses: dict = field(default_factory=dict)
+    conflicts: list[Conflict] = field(default_factory=list)
+    own_emails: list[int] = field(default_factory=list)
 
     @property
     def owners(self) -> int:
@@ -128,7 +171,18 @@ class Check:
             "people_matched": self.people_matched,
             "stages": len(self.stages),
             "stages_left": len(self.own_stages),
+            "emails": len(self.emails),
+            "homes_without_owners": len(self.empty_homes),
+            "addresses": len(self.addresses),
+            "conflicts": len(self.conflicts),
+            "choices": len(self.choices),
+            "emails_left": len(self.own_emails),
         }
+
+    @property
+    def choices(self) -> list[Conflict]:
+        """Conflicts where the board may choose the file's value."""
+        return [c for c in self.conflicts if c.choice]
 
     def fingerprint(self) -> str:
         """What the board confirmed, so a register that changed between the
@@ -136,11 +190,23 @@ class Check:
         c = self.counts()
         return (
             f"{c['lots_created']}-{c['lots_filled']}-{c['owners']}-{c['people_created']}"
-            f"-{c['stages']}"
+            f"-{c['stages']}-{c['emails']}-{c['conflicts']}-{c['choices']}"
+            f"-{c['homes_without_owners']}-{c['addresses']}"
         )
 
 
 # --- Reading -----------------------------------------------------------------------------
+
+
+def _unquote(value: str) -> str:
+    """Undo the export's formula guard (``core.lists.safe_cell``): a quote
+    before =, +, - or @ is ours, so an unedited export reads back as it was
+    (a phone like +44 ... included)."""
+    from core.lists import FORMULA_START
+
+    if len(value) > 1 and value[0] == "'" and value[1] in FORMULA_START:
+        return value[1:]
+    return value
 
 
 def _header(raw) -> list[str]:
@@ -177,7 +243,7 @@ def read_csv(data: bytes) -> Sheet:
             if not any((v or "").strip() for v in raw):
                 continue
             row = {
-                header[i]: (v or "").strip()[:MAX_CELL]
+                header[i]: _unquote((v or "").strip())[:MAX_CELL]
                 for i, v in enumerate(raw)
                 if i < len(header) and header[i]
             }
@@ -226,7 +292,7 @@ def _cell(value, column: str) -> str:
         value = int(value)
     if isinstance(value, int) and column == "mailing_zip" and 0 < value < 100000:
         return f"{value:05d}"  # Excel drops a ZIP code's leading zero
-    return str(value).strip()[:MAX_CELL]
+    return _unquote(str(value).strip())[:MAX_CELL]
 
 
 def read_xlsx(data: bytes) -> Sheet:
@@ -298,6 +364,34 @@ def _valid_phone(value: str) -> bool:
     return phones.is_valid(value)
 
 
+# Common USPS street suffixes (Publication 28), so "Lane" and "Ln." are the
+# same street when rows of one home are compared (owner 2026-12-07).
+SUFFIXES = {
+    "lane": "ln",
+    "street": "st",
+    "road": "rd",
+    "drive": "dr",
+    "court": "ct",
+    "circle": "cir",
+    "avenue": "ave",
+    "av": "ave",
+    "place": "pl",
+    "boulevard": "blvd",
+    "terrace": "ter",
+    "trail": "trl",
+}
+
+
+def address_key(address: str) -> str:
+    """An address compared ignoring case, spacing, punctuation and common
+    suffix abbreviations ("100 Oak Lane." = "100 oak ln")."""
+    words = re.sub(r"[^a-z0-9 ]+", " ", (address or "").lower()).split()
+    return " ".join(SUFFIXES.get(w, w) for w in words)
+
+
+OWNER_COLUMNS = ("owner_name", "owner_email", "owner_since", "ownership_type", *CONTACT_COLUMNS)
+
+
 def _is_example(row: dict) -> bool:
     return any(
         _clean(row.get(col, "")).lower().startswith(EXAMPLE) for col in ("lot", "owner_name")
@@ -310,7 +404,9 @@ def validate(sheet: Sheet) -> tuple[dict, list[Problem]]:
     from community.services import US_STATES
 
     problems: list[Problem] = []
-    lots: dict[int, dict] = defaultdict(lambda: {"address": None, "owners": [], "rows": []})
+    lots: dict[int, dict] = defaultdict(
+        lambda: {"address": None, "owners": [], "rows": [], "empty_row": None, "notes": []}
+    )
     seen: dict[tuple, int] = {}
     for row in sheet.rows:
         i = row["_row"]
@@ -335,16 +431,31 @@ def validate(sheet: Sheet) -> tuple[dict, list[Problem]]:
         name = _clean(row.get("owner_name", ""))[:150]
         email = row.get("owner_email", "").strip()
         kind = _clean(row.get("ownership_type") or "").lower()
-        key = (number, address.lower(), name.lower(), email.lower())
+        before = lots[number]["address"]
+        if address and before and address_key(before) != address_key(address):
+            problem(
+                f"lot {number} has two different addresses: {before} and {address}",
+                "street_address",
+            )
+        elif address and not before:
+            lots[number]["address"] = address  # the first row's spelling is kept
+        if not any(_clean(row.get(c, "")) for c in OWNER_COLUMNS):
+            # A home with no owner yet (owner 2026-12-07), its address blank
+            # while it is still being built.
+            if any(_clean(row.get(c, "")) for c in STAGE_COLUMNS):
+                problem("a collection stage needs the home's owner", "collection_stage")
+            if lots[number]["empty_row"] is None:
+                lots[number]["empty_row"] = i
+            continue
+        # The same owner twice on one home: skipped with a note (owner
+        # 2026-12-07), never a blocking problem.
+        key = (number, name.lower(), email.lower())
         if key in seen:
-            problem(f"repeats row {seen[key]}; delete one of them", "owner_name")
+            lots[number]["notes"].append(f"row {i} repeats row {seen[key]}; it was skipped")
             continue
         seen[key] = i
         if not address:
             problem("street_address is empty", "street_address")
-        elif lots[number]["address"] not in (None, address):
-            problem(f"lot {number} has two different addresses", "street_address")
-        lots[number]["address"] = lots[number]["address"] or address
         if not name:
             problem("owner_name is empty", "owner_name")
         if email:
@@ -415,9 +526,30 @@ def validate(sheet: Sheet) -> tuple[dict, list[Problem]]:
             }
         )
     for number, lot in lots.items():
-        emails = [o["email"].lower() for o in lot["owners"] if o["email"]]
-        if len(emails) != len(set(emails)):
-            problems.append(Problem("the same email is listed twice", lot=number))
+        if lot["empty_row"] is not None and lot["owners"]:
+            problems.append(
+                Problem(
+                    f"row {lot['empty_row']} lists the home with no owner, but other rows "
+                    "list its owners: keep either the row without an owner or the owner rows",
+                    lot=number,
+                )
+            )
+        lot["address"] = lot["address"] or ""
+        # One email shared by a couple (owner 2026-12-07): it goes to the
+        # first owner listed; the others are imported without one.
+        first: dict[str, str] = {}
+        for owner in lot["owners"]:
+            email = owner["email"].lower()
+            if not email:
+                continue
+            if email in first:
+                lot["notes"].append(
+                    f"{first[email]} and {owner['name']} share one email; it was given to "
+                    f"{first[email]}. {owner['name']} can add their own later"
+                )
+                owner["email"] = ""
+            else:
+                first[email] = owner["name"]
     return dict(lots), problems
 
 
@@ -477,8 +609,12 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         problems=problems,
         unknown_columns=sheet.unknown_columns,
     )
+    for number, lot in sorted(lots.items()):
+        for note in lot["notes"]:  # shared emails, repeated rows (board-only screen)
+            result.notes.append(Problem(note, lot=number))
     if problems:
         return result
+    from community import services
     from core import conflicts
 
     me = _person_of(actor)
@@ -489,11 +625,34 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         for pk, email in Person.objects.filter(email__isnull=False).values_list("pk", "email"):
             if email and email.lower() in emails:
                 known.setdefault(email.lower(), pk)
-        owned = set(
+        recorded: dict[int, dict[int, dict]] = defaultdict(dict)
+        for number, ownership_id, kind, pk, name, legal, email, user_id in (
             Ownership.objects.active()
             .filter(lot__number__in=list(lots))
-            .values_list("lot__number", flat=True)
-        )
+            .order_by("lot__number", "id")
+            .values_list(
+                "lot__number",
+                "pk",
+                "ownership_type",
+                "person_id",
+                "person__display_name",
+                "person__legal_name",
+                "person__email",
+                "person__user_id",
+            )
+        ):
+            recorded[number][pk] = {
+                "pk": pk,
+                "name": name,
+                "names": {services.name_key(name), services.name_key(legal)} - {""},
+                "email": (email or "").strip().lower(),
+                "user_id": user_id,
+                "ownership_id": ownership_id,
+                "type": kind,
+            }
+        owned = set(recorded)
+    _compare(result, lots, existing, recorded, actor=actor, me=me, known=known)
+    filled = {f["email"] for f in result.emails}
     planned_new: set[str] = set()
     for number, lot in sorted(lots.items()):
         if lot.get("stage"):
@@ -501,13 +660,19 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         current = existing.get(number)
         if current is None:
             result.new_lots.append(number)
-        elif current.street_address.strip() and _clean(current.street_address) != lot["address"]:
-            result.notes.append(
-                Problem(
-                    "the address on record differs from the file; the recorded one is kept",
-                    lot=number,
-                )
-            )
+        elif lot["address"] and not current.has_address:
+            # A home recorded while still being built gets its address
+            # (owner 2026-12-07); a blank in the file never wipes one.
+            if conflicts.own_matter(actor, current):
+                result.notes.append(Problem(OWN_ADDRESS, lot=number))
+            else:
+                result.addresses[number] = lot["address"]
+        # A home with no owner yet (owner 2026-12-07): created or kept as it
+        # is. A home with owners on record is a conflict (_compare); its
+        # owners are never changed by an import.
+        if not lot["owners"] and not (current is not None and number in owned):
+            result.empty_homes.append(number)
+            continue
         lists_me = me is not None and any(
             known.get(o["email"].lower()) == me for o in lot["owners"] if o["email"]
         )
@@ -534,7 +699,7 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         result.fill[number] = lot["owners"]
         for owner in lot["owners"]:
             email = owner["email"].lower()
-            if email and email in known:
+            if email and (email in known or email in filled):
                 result.people_matched += 1
             elif email and email in planned_new:
                 result.people_matched += 1  # the same new person on another lot
@@ -545,10 +710,350 @@ def check(sheet: Sheet, *, actor=None) -> Check:
     return result
 
 
+CONFLICT_OWNERS = (
+    "the owners in the file differ from the current owners on record: if the home was "
+    "sold, record the sale as a transfer on the home's page"
+)
+CONFLICT_ADDRESS = "the home's address on record differs from the file"
+CONFLICT_RECORDED = "a different email is on record"
+CONFLICT_SIGNED_UP = "this owner has signed up; their email is theirs to change"
+CONFLICT_SOMEONE_ELSE = "the email belongs to someone else in the portal; it is not added"
+CONFLICT_TWO_PEOPLE = "the file gives the same email to two different owners; it is not added"
+CONFLICT_PHONE = "the phone in the file is not on record"
+CONFLICT_MAILING = "a different mailing address for post is on record"
+CONFLICT_TYPE = "a different ownership type is on record"
+CONFLICT_TYPE_DEED = (
+    "a different ownership type is on record; this change needs an owner request with the "
+    "recorded deed, or a transfer"
+)
+OWN_EMAILS = "is your home: its emails are left for another board member"
+OWN_ADDRESS = "is your home: its address is left for another board member"
+FIELD_LABELS = {
+    "owners": "Owners",
+    "street_address": "Home's address",
+    "email": "Email",
+    "phone": "Phone",
+    "mailing": "Mailing address",
+    "ownership_type": "Ownership type",
+}
+# "Use the file's" for these asks a fresh passkey or app check (the 0.59.0
+# contact-change rule, through the field's own service).
+FRESH_FIELDS = frozenset({"email", "phone", "mailing"})
+
+
+def _email_holders(emails: set[str]) -> dict[str, set]:
+    """Who in the portal holds each address (any case): person ids (email on
+    record or a contact method) and "login" for a login's address. A few
+    queries for the whole file."""
+    from allauth.account.models import EmailAddress
+
+    from accounts.models import User
+    from community.models import ContactMethod, ContactMethodKind
+
+    holders: dict[str, set] = defaultdict(set)
+    if not emails:
+        return holders
+    with system_access("register import: emails in the portal"):
+        for pk, email in Person.objects.exclude(email="").values_list("pk", "email"):
+            if email.strip().lower() in emails:
+                holders[email.strip().lower()].add(pk)
+        for pk, value in ContactMethod.objects.filter(kind=ContactMethodKind.EMAIL).values_list(
+            "person_id", "value"
+        ):
+            if value.strip().lower() in emails:
+                holders[value.strip().lower()].add(pk)
+        for email in User.objects.values_list("email", flat=True):
+            if (email or "").lower() in emails:
+                holders[email.lower()].add("login")
+        for email in EmailAddress.objects.values_list("email", flat=True):
+            if (email or "").lower() in emails:
+                holders[email.lower()].add("login")
+    return holders
+
+
+def _profiles(person_ids) -> tuple[dict, dict]:
+    """The phones (E.164 forms and the first one as shown) and the mailing
+    address for post of each person, a few queries for the whole file."""
+    from community.models import ContactMethod, ContactMethodKind, ContactProfile
+    from core import phones as phone_rules
+
+    phones: dict[int, dict] = defaultdict(lambda: {"tels": set(), "first": ""})
+    mailing: dict[int, dict] = {}
+    with system_access("register import: contact details on record"):
+        for pk, value in (
+            ContactMethod.objects.filter(person_id__in=person_ids, kind=ContactMethodKind.PHONE)
+            .order_by("id")
+            .values_list("person_id", "value")
+        ):
+            entry = phones[pk]
+            entry["tels"].add(phone_rules.tel(value) or value)
+            entry["first"] = entry["first"] or phone_rules.display(value)
+        for profile in ContactProfile.objects.filter(person_id__in=person_ids):
+            if profile.mail_to_home is False and profile.mail_street:
+                mailing[profile.person_id] = {
+                    "street": _clean(f"{profile.mail_street} {profile.mail_unit}"),
+                    "city": profile.mail_city,
+                    "state": profile.mail_state,
+                    "zip": profile.mail_zip,
+                }
+    return phones, mailing
+
+
+def mailing_line(mailing: dict | None) -> str:
+    if not mailing:
+        return ""
+    return f"{mailing['street']}, {mailing['city']}, {mailing['state']} {mailing['zip']}"
+
+
+def _same_mailing(a: dict | None, b: dict | None) -> bool:
+    def norm(m):
+        return tuple(_clean(m[k]).lower() for k in ("street", "city", "state", "zip"))
+
+    return bool(a) and bool(b) and norm(a) == norm(b)
+
+
+def _type_allowed(kind: str, owners: int) -> bool:
+    """The ownership types a board correction may set (the deed rules, D41):
+    sole for a home with one owner, joint for two or more, a trust or an
+    entity for any. Anything else is an owner request or a transfer."""
+    if kind == OwnershipType.SOLE:
+        return owners == 1
+    if kind == OwnershipType.JOINT:
+        return owners >= 2
+    return kind in (OwnershipType.TRUST, OwnershipType.ENTITY)
+
+
+def _compare(result: Check, lots, existing, recorded, *, actor, me, known) -> None:
+    """Homes already on record (D54 addendum, owner 2026-12-07).
+
+    A missing email is filled in only for a current owner whose name matches
+    the file's (``services.name_key``), who has no email and no login, when
+    nobody else in the portal has the address and the file gives it to
+    nobody else. Every other difference is a conflict, per lot and field,
+    with the portal's and the file's values for the board to see and a
+    choice that starts at "Keep the portal's"; "Use the file's" is offered
+    only where it is safe and goes through the field's own service (applied
+    by ``run_import``). Different owners are never changed by an import: a
+    sale is a transfer on the home's page (D41)."""
+    from community import services
+    from core import conflicts
+    from core import phones as phone_rules
+
+    key = services.name_key
+    given: dict[str, set] = defaultdict(set)  # email -> the names the file gives it to
+    for lot in lots.values():
+        for o in lot["owners"]:
+            if o["email"]:
+                given[o["email"].lower()].add(key(o["name"]))
+    own_cache: dict[int, bool] = {}
+
+    def own(number: int) -> bool:
+        if number not in own_cache:
+            lists_me = me is not None and any(
+                known.get(o["email"].lower()) == me for o in lots[number]["owners"] if o["email"]
+            )
+            own_cache[number] = lists_me or conflicts.own_matter(actor, existing.get(number))
+        return own_cache[number]
+
+    def add(number, field_, message, *, portal="", file="", person=None, value=None, choice=False):
+        lot = existing[number]
+        mine = own(number)
+        result.conflicts.append(
+            Conflict(
+                lot=number,
+                lot_id=lot.pk,
+                field=field_,
+                message=message,
+                portal=portal,
+                file=file,
+                person_id=person["pk"] if person else None,
+                person_name=person["name"] if person else "",
+                ownership_id=person["ownership_id"] if person else None,
+                value=value,
+                choice=choice and not mine,
+                own=mine and choice,
+            )
+        )
+
+    # The home's address, for every home already on record.
+    for number in sorted(lots):
+        current = existing.get(number)
+        if current is None or not current.has_address or not lots[number]["address"]:
+            continue  # nothing to compare; a blank in the file never wipes one
+        if address_key(current.street_address) != address_key(lots[number]["address"]):
+            add(
+                number,
+                "street_address",
+                CONFLICT_ADDRESS,
+                portal=_clean(current.street_address),
+                file=lots[number]["address"],
+                value=lots[number]["address"],
+                choice=True,
+            )
+    candidates: list[tuple[int, dict, str]] = []
+    matched_rows: list[tuple[int, dict, dict]] = []
+    for number in sorted(recorded):
+        lot = lots[number]
+        people = recorded[number]
+        by_name: dict[str, dict] = {}
+        for person in people.values():
+            for name in person["names"]:
+                by_name.setdefault(name, person)
+        names = {key(o["name"]) for o in lot["owners"]}
+        matched = {by_name[n]["pk"] for n in names if n in by_name}
+        if any(n not in by_name for n in names) or matched != set(people):
+            add(
+                number,
+                "owners",
+                CONFLICT_OWNERS,
+                portal="; ".join(sorted(p["name"] for p in people.values())),
+                file="; ".join(o["name"] for o in lot["owners"]),
+            )
+            continue
+        for o in lot["owners"]:
+            person = by_name[key(o["name"])]
+            matched_rows.append((number, person, o))
+            if o["email"]:
+                candidates.append((number, person, o["email"].lower()))
+    holders = _email_holders({email for _n, _p, email in candidates})
+    planned: dict[str, int] = {}
+    for number, person, email in candidates:
+        if person["email"] == email:
+            continue  # already on record
+        shared = len(given[email]) > 1 or planned.get(email, person["pk"]) != person["pk"]
+        elsewhere = bool(holders.get(email, set()) - {person["pk"]})
+        if person["user_id"]:
+            add(
+                number,
+                "email",
+                CONFLICT_SIGNED_UP,
+                portal=person["email"],
+                file=email,
+                person=person,
+            )
+            continue
+        if person["email"]:
+            if shared or elsewhere:
+                message = CONFLICT_TWO_PEOPLE if shared else CONFLICT_SOMEONE_ELSE
+                add(number, "email", message, portal=person["email"], file=email, person=person)
+            else:
+                add(
+                    number,
+                    "email",
+                    CONFLICT_RECORDED,
+                    portal=person["email"],
+                    file=email,
+                    person=person,
+                    value=email,
+                    choice=True,
+                )
+            continue
+        if shared:
+            add(number, "email", CONFLICT_TWO_PEOPLE, file=email, person=person)
+            continue
+        if elsewhere:
+            add(number, "email", CONFLICT_SOMEONE_ELSE, file=email, person=person)
+            continue
+        if own(number):
+            if number not in result.own_emails:
+                result.own_emails.append(number)
+                result.notes.append(Problem(OWN_EMAILS, lot=number))
+            continue
+        if planned.get(email) == person["pk"]:
+            continue  # the same owner on another home in the file
+        planned[email] = person["pk"]
+        result.emails.append({"lot": number, "person_id": person["pk"], "email": email})
+    phones, mailing = _profiles({p["pk"] for _n, p, _o in matched_rows})
+    for number, person, o in matched_rows:
+        if o.get("phone"):
+            tel = phone_rules.tel(o["phone"])
+            on_file = phones.get(person["pk"])
+            if tel and not (on_file and tel in on_file["tels"]):
+                add(
+                    number,
+                    "phone",
+                    CONFLICT_PHONE,
+                    portal=on_file["first"] if on_file else "",
+                    file=phone_rules.display(tel),
+                    person=person,
+                    value=tel,
+                    choice=True,
+                )
+        if o.get("mailing") and not _same_mailing(o["mailing"], mailing.get(person["pk"])):
+            add(
+                number,
+                "mailing",
+                CONFLICT_MAILING,
+                portal=mailing_line(mailing.get(person["pk"])),
+                file=mailing_line(o["mailing"]),
+                person=person,
+                value=o["mailing"],
+                choice=True,
+            )
+        if o["kind"] and o["kind"] != person["type"]:
+            allowed = _type_allowed(o["kind"], len(recorded[number]))
+            add(
+                number,
+                "ownership_type",
+                CONFLICT_TYPE if allowed else CONFLICT_TYPE_DEED,
+                portal=OwnershipType(person["type"]).label,
+                file=OwnershipType(o["kind"]).label,
+                person=person,
+                value=o["kind"],
+                choice=allowed,
+            )
+
+
 # --- Writing -----------------------------------------------------------------------------
 
 
-def write(result: Check, *, actor, request=None) -> dict:
+def chosen(result: Check, choices: dict | None) -> list[Conflict]:
+    """The conflicts where the board chose the file's value (``choices``:
+    the posted form, ``choice-<key>`` = "file"); every other one is kept."""
+    choices = choices or {}
+    return [c for c in result.choices if choices.get(f"choice-{c.key}") == "file"]
+
+
+def needs_fresh(result: Check, choices: dict | None) -> bool:
+    return any(c.field in FRESH_FIELDS for c in chosen(result, choices))
+
+
+def _apply(conflict: Conflict, *, actor, request) -> None:
+    """One "Use the file's", through the same service as the field's own
+    page, so its rules, audit and notices apply (D54 addendum)."""
+    from community import services
+
+    with system_access("register import: apply a choice"):
+        lot = Lot.objects.get(pk=conflict.lot_id)
+        person = Person.objects.filter(pk=conflict.person_id).first()
+        ownership = Ownership.objects.filter(pk=conflict.ownership_id).first()
+    if conflict.field == "street_address":
+        services.set_lot_address(lot, conflict.value, actor=actor, request=request)
+    elif conflict.field == "email":
+        services.set_email_by_board(person, conflict.value, actor=actor, request=request)
+    elif conflict.field == "phone":
+        services.add_contact_method(
+            person, kind="phone", value=conflict.value, untyped=True, actor=actor, request=request
+        )
+    elif conflict.field == "mailing":
+        m = conflict.value
+        services.record_mailing_address(
+            person,
+            street=m["street"],
+            city=m["city"],
+            state=m["state"],
+            zip_code=m["zip"],
+            actor=actor,
+            request=request,
+            via="register_import",
+        )
+    elif conflict.field == "ownership_type":
+        services.set_ownership_type(ownership, conflict.value, actor=actor, request=request)
+    else:  # owners: never by import (a transfer, D41)
+        raise RegisterError("Owners are never changed by an import.")
+
+
+def write(result: Check, *, actor, request=None, choices: dict | None = None) -> dict:
     """Write a checked register in one transaction through the community
     services, as ``actor`` (``core.policy.SYSTEM`` from the command, the
     board member in the portal). Returns the counts written."""
@@ -556,9 +1061,41 @@ def write(result: Check, *, actor, request=None) -> dict:
 
     if result.problems:
         raise RegisterError("The register has problems; nothing was written.")
-    created_people = matched_people = created_lots = 0
+    created_people = matched_people = created_lots = filled = 0
     left: list[int] = []
     with transaction.atomic():
+        # Owner 2026-12-07: homes with no owner yet, and the address of a
+        # home recorded while still being built.
+        for number in result.empty_homes:
+            with system_access("register import: lot"):
+                exists = Lot.objects.filter(number=number).exists()
+            if not exists:
+                services.record_lot(
+                    number=number,
+                    street_address=result.lots[number]["address"],
+                    actor=actor,
+                    request=request,
+                    allow_blank=True,
+                )
+                created_lots += 1
+        for number, address in sorted(result.addresses.items()):
+            with system_access("register import: lot"):
+                lot = Lot.objects.get(number=number)
+            services.set_lot_address(lot, address, actor=actor, request=request)
+        # D54 addendum: missing emails first, so an owner of another home in
+        # the file with the same name and email is matched to them.
+        for fill in result.emails:
+            filled += services.fill_email_from_register(fill["person_id"], fill["email"])
+        if filled:
+            from audit.services import record_event
+            from core.policy import SYSTEM
+
+            record_event(
+                "register.emails_filled",
+                actor=None if actor is SYSTEM else actor,
+                request=request,
+                metadata={"emails": filled},
+            )
         for number, owners in result.fill.items():
             with system_access("register import: lot"):
                 lot = Lot.objects.filter(number=number).first()
@@ -617,6 +1154,28 @@ def write(result: Check, *, actor, request=None) -> dict:
                     request=request,
                 )
                 created_lots += 1
+        # D54 addendum: the conflicts where the board chose the file's value.
+        applied = chosen(result, choices)
+        for conflict in applied:
+            try:
+                _apply(conflict, actor=actor, request=request)
+            except (ValueError, PermissionError) as exc:  # CommunityError and refusals
+                raise RegisterError(
+                    f"lot {conflict.lot}, {conflict.label.lower()}: {exc} Nothing was imported."
+                ) from exc
+        if result.conflicts:
+            from audit.services import record_event
+            from core.policy import SYSTEM
+
+            per_field = {f: 0 for f in FIELD_LABELS if f != "owners"}
+            for conflict in applied:
+                per_field[conflict.field] += 1
+            record_event(
+                "register.changes_applied",
+                actor=None if actor is SYSTEM else actor,
+                request=request,
+                metadata={**per_field, "kept": len(result.conflicts) - len(applied)},
+            )
         # D169: the collection stage carried over, through the ledger's
         # service (board only; nothing recorded twice on a re-import).
         if result.stages:
@@ -660,23 +1219,37 @@ def write(result: Check, *, actor, request=None) -> dict:
             )
     counts = result.counts()
     counts.update(
-        lots_created=created_lots, people_created=created_people, people_matched=matched_people
+        lots_created=created_lots,
+        people_created=created_people,
+        people_matched=matched_people,
+        emails=filled,
+        # Lot numbers, field names, fixed wording and the outcome only (no
+        # values): shown again on the done page.
+        conflict_list=[
+            [c.lot, c.label, c.message, "changed" if c in applied else "kept"]
+            for c in result.conflicts
+        ],
+        changed=len(applied),
     )
     return counts
 
 
 def refuse_own_stages(result: Check, *, actor, request=None) -> None:
-    """Audit the importer's own homes whose stage the import leaves for
-    another board member (D65: an own-matter refusal is always audited).
+    """Audit the importer's own homes whose stage or emails the import leaves
+    for another board member (D65: an own-matter refusal is always audited).
     Called before the import's transaction, so a later rollback keeps it."""
     from core import conflicts
 
-    if not result.own_stages:
-        return
-    with system_access("register import: lot"):
-        lots = list(Lot.objects.filter(number__in=result.own_stages).order_by("number"))
-    for lot in lots:
-        conflicts.audit_refusal(actor, lot, area="collection", action="carry_over", request=request)
+    for numbers, area, action in (
+        (result.own_stages, "collection", "carry_over"),
+        (result.own_emails, "register", "fill_email"),
+    ):
+        if not numbers:
+            continue
+        with system_access("register import: lot"):
+            lots = list(Lot.objects.filter(number__in=numbers).order_by("number"))
+        for lot in lots:
+            conflicts.audit_refusal(actor, lot, area=area, action=action, request=request)
 
 
 # --- Uploaded files (the portal) -------------------------------------------------------
@@ -792,7 +1365,9 @@ def load(record: RegisterImport) -> Sheet:
     return read(data, record.kind)
 
 
-def run_import(record: RegisterImport, *, expect: str, actor, request=None) -> dict:
+def run_import(
+    record: RegisterImport, *, expect: str, actor, request=None, choices: dict | None = None
+) -> dict:
     """Import a stored, checked register as the board member ``actor``."""
     from audit.services import record_event
     from core.policy import require
@@ -816,7 +1391,7 @@ def run_import(record: RegisterImport, *, expect: str, actor, request=None) -> d
             raise UploadError(
                 "The register changed since it was checked. Check the new figures and import again."
             )
-        counts = write(result, actor=actor, request=request)
+        counts = write(result, actor=actor, request=request, choices=choices)
         locked.imported_at = timezone.now()
         locked.imported_by = actor
         locked.counts = counts
@@ -835,6 +1410,9 @@ def run_import(record: RegisterImport, *, expect: str, actor, request=None) -> d
                 "people_matched": counts["people_matched"],
                 "rows": counts["rows"],
                 "stages": counts["stages"],
+                "emails": counts["emails"],
+                "conflicts": counts["conflicts"],
+                "changed": counts["changed"],
             },
         )
     return counts
@@ -882,6 +1460,64 @@ def purge_old_files(now=None) -> int:
     return count
 
 
+# --- The current register, in the template's format (D54 addendum) --------------------
+
+
+def export_rows(*, actor) -> list[list[str]]:
+    """Every home with its current owners, one row per owner (joint owners
+    on repeated rows), in the template's columns and order: name (the legal
+    name when recorded), email, the ownership's start and type, the first
+    phone and the mailing address for post. The collection columns stay
+    empty; former owners are left out. A home with no owner yet is one row
+    with the owner columns empty (owner 2026-12-07). Board only
+    (``ownership.manage``). Uploading it unedited changes nothing."""
+    from core import phones as phone_rules
+    from core.policy import require
+
+    require(actor, "ownership.manage")
+    with system_access("register export"):
+        ownerships = list(
+            Ownership.objects.active().select_related("lot", "person").order_by("lot__number", "id")
+        )
+        owned = {o.lot_id for o in ownerships}
+        empty = list(Lot.objects.exclude(pk__in=owned).order_by("number"))
+    phones, mailing = _profiles({o.person_id for o in ownerships})
+    rows = []
+    for lot in empty:  # one row with the owner columns empty (owner 2026-12-07)
+        rows.append([str(lot.number), _clean(lot.street_address)] + [""] * (len(ALL_COLUMNS) - 2))
+    for o in ownerships:
+        person = o.person
+        m = mailing.get(person.pk) or {}
+        rows.append(
+            [
+                str(o.lot.number),
+                _clean(o.lot.street_address),
+                _clean(person.legal_name or person.display_name),
+                (person.email or "").strip(),
+                o.start_date.isoformat(),
+                o.ownership_type,
+                phone_rules.display(phones[person.pk]["first"]) if person.pk in phones else "",
+                m.get("street", ""),
+                m.get("city", ""),
+                m.get("state", ""),
+                m.get("zip", ""),
+                "",
+                "",
+                "",
+            ]
+        )
+    rows.sort(key=lambda r: int(r[0]))
+    return rows
+
+
+def export_csv(rows) -> bytes:
+    return _csv_bytes(rows)
+
+
+def export_xlsx(rows) -> bytes:
+    return _xlsx_bytes(rows)
+
+
 # --- Templates ---------------------------------------------------------------------------
 
 EXAMPLE_ROWS = [
@@ -924,23 +1560,28 @@ INSTRUCTIONS = [
     (
         "street_address",
         "Required",
-        "The home's street address, e.g. 100 Example Lane. People know homes by this.",
+        "The home's street address, e.g. 100 Example Lane. People know homes by this. "
+        "Only a home with no owner yet that is still being built may leave it blank; it "
+        "shows as Lot N (no address yet) until a later upload adds it.",
     ),
     (
         "owner_name",
-        "Required",
+        "Required with an owner",
         "The owner's name as on the deed. One row per owner: repeat the lot and address "
-        "on a second row for joint owners. A trust or company is one owner.",
+        "on a second row for joint owners (a husband and wife are two rows). A trust or "
+        "company is one owner. For a home with no owner yet, leave every owner column "
+        "blank (one row for the home).",
     ),
     (
         "owner_email",
         "Optional",
         "Their email, used for the invitation to sign in. Someone already in the portal "
-        "with this email is matched, not added twice.",
+        "with this email is matched, not added twice. Joint owners who share one email: "
+        "it goes to the first of them listed, and the others can add their own later.",
     ),
     (
         "owner_since",
-        "Required",
+        "Required with an owner",
         "The deed date, YYYY-MM-DD (e.g. 2019-06-14). An Excel date cell works too.",
     ),
     (
@@ -982,25 +1623,47 @@ INSTRUCTION_NOTES = [
     "Delete the two EXAMPLE rows before importing: rows whose lot or owner name starts "
     "with EXAMPLE are refused.",
     "Keep the header row (row 1) exactly as it is. Other columns are ignored.",
-    "Homes that already have current owners in the portal are left alone; a change of "
-    "owner is a transfer on the home's page.",
-    "Importing the same file twice is safe: nothing is added twice.",
+    "Joint owners: one row each, with the same lot and address. Small differences in "
+    "the address (Lane or Ln, capitals, a full stop) are fine; the first row's spelling "
+    "is kept. The same owner listed twice is skipped.",
+    "Homes that already have current owners in the portal keep them; a change of owner "
+    "is a transfer on the home's page. Uploading the register again fills in a missing "
+    "email for a current owner whose name matches, who has no email and has not signed "
+    "up yet, when nobody else in the portal has that email. Anything else that differs "
+    "is listed as a conflict to look at: the portal's record is kept unless you choose the "
+    "file's (never for owners: a sale is a transfer on the home's page).",
+    "To correct what the portal holds, download the current register on the import page, "
+    "edit it and upload it again; uploading it unedited changes nothing.",
+    "Importing the same file twice is safe: nothing is added twice. To add emails, add "
+    "them to your copy of the file and upload it again.",
     "This file will hold owners' names and emails. Keep it private and delete your copy "
     "after the import.",
 ]
 
 
-def template_csv() -> bytes:
+def _csv_bytes(rows) -> bytes:
+    from core.lists import safe_cell
+
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\r\n")
     writer.writerow(ALL_COLUMNS)
-    writer.writerows(EXAMPLE_ROWS)
-    return ("﻿" + out.getvalue()).encode("utf-8")
+    writer.writerows([safe_cell(c) for c in row] for row in rows)
+    return ("\ufeff" + out.getvalue()).encode("utf-8")
+
+
+def template_csv() -> bytes:
+    return _csv_bytes(EXAMPLE_ROWS)
 
 
 def template_xlsx() -> bytes:
+    return _xlsx_bytes(EXAMPLE_ROWS, examples=True)
+
+
+def _xlsx_bytes(rows, *, examples: bool = False) -> bytes:
     import openpyxl
     from openpyxl.styles import Alignment, Font, PatternFill
+
+    from core.lists import safe_cell
 
     workbook = openpyxl.Workbook()
     sheet = workbook.active
@@ -1010,14 +1673,16 @@ def template_xlsx() -> bytes:
     for cell in sheet[1]:
         cell.font = bold
     grey = PatternFill("solid", fgColor="EEEEEE")
-    for values in EXAMPLE_ROWS:
-        row = list(values)
+    for values in rows:
+        # Text is formula-safe (a leading = never becomes a formula).
+        row = [safe_cell(v) for v in values]
         row[0] = int(row[0])
-        row[4] = datetime.date.fromisoformat(row[4])
+        row[4] = datetime.date.fromisoformat(row[4]) if row[4] else None
         sheet.append(row)
-    for row in sheet.iter_rows(min_row=2, max_row=1 + len(EXAMPLE_ROWS)):
+    for row in sheet.iter_rows(min_row=2, max_row=1 + len(rows)):
         for cell in row:
-            cell.fill = grey
+            if examples:
+                cell.fill = grey
         row[4].number_format = "yyyy-mm-dd"
         for cell in (row[6], row[10]):  # phone and ZIP stay text
             cell.number_format = "@"

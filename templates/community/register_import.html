@@ -13,6 +13,7 @@
     <p>Fill in one row per owner (repeat the home on a second row for joint owners). The two EXAMPLE rows show the format: delete them before you upload.</p>
     <p class="actions"><a class="btn secondary" href="{% url 'register_template' 'xlsx' %}">{% icon "download" %} Excel template (.xlsx)</a>
       <a class="btn secondary" href="{% url 'register_template' 'csv' %}">{% icon "download" %} CSV template</a></p>
+    {% if homes %}<p class="small" data-testid="register-export">Or start from what the portal holds now: <a href="{% url 'register_export' 'xlsx' %}">{% icon "download" %} Download the current register (.xlsx)</a> · <a href="{% url 'register_export' 'csv' %}">CSV</a>. Every home with its current owners, in the template's format, to edit and upload again. It holds owners' names, emails and phones: keep it private and delete your copy afterwards.</p>{% endif %}
     <details><summary>What goes in each column</summary>
       <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Column</th><th>Required?</th><th>What to enter</th></tr></thead>
         <tbody>{% for name, required, text in columns %}<tr><td class="cell-title"><code>{{ name }}</code></td><td data-label="Required?">{{ required }}</td><td data-label="What to enter">{{ text }}</td></tr>{% endfor %}</tbody></table></div>
@@ -28,7 +29,7 @@
       <p class="help" id="register-file-help">CSV (UTF-8) or Excel .xlsx, up to {{ max_mb }} MB. Workbooks with macros (.xlsm) are not accepted. The file is checked for malware and kept privately for the board; delete it after the import (it is deleted automatically after {{ keep_days }} days).</p>
       <div class="form-actions"><button type="submit">Upload and check</button></div>
     </form>
-    <p class="small muted">Nothing is written until you press Import on the next page. Homes that already have owners in the portal are left alone.</p>
+    <p class="small muted">Nothing is written until you press Import on the next page. Homes that already have owners in the portal keep them; uploading the register again fills in a missing email for an owner who has not signed up, and lists anything that differs to look at.</p>
   </section>
 
   <section class="card"><h2>{% icon "clock" %} Earlier uploads</h2>

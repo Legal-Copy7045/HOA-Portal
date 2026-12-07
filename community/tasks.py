@@ -42,6 +42,8 @@ NOTICES = {
     "mail_hold_on": "The pre-launch mail hold was switched back on in the portal: only the "
     "board and the sysadmins get email, texts and push until a board member opens mail "
     "again. Open Pre-launch mail hold under Settings to see it.",
+    "prorate_changed": 'The setting "Prorate a new home\'s first month" was changed in the '
+    "portal. Open Community settings to see it.",
     "mfa_reset_code_locked": "A sign-in reset code was locked after too many wrong entries. "
     "Someone other than the owner may have been trying it. Contact the owner directly; "
     "start a new reset once you are sure who you are speaking to.",
@@ -113,6 +115,7 @@ NEXT = {
         "nothing, if you expected it; if not, switch the hold back on and talk to the board.",
     ),
     "mail_hold_on": ("mail_hold", "nothing, if you expected it."),
+    "prorate_changed": ("community_settings", "nothing, if you expected it."),
     "mfa_reset_code_locked": (
         "approvals",
         "contact the owner directly before starting a new reset.",
@@ -138,6 +141,7 @@ URGENT_KINDS = frozenset(
 
 # The subject of each notice, after "[Board] " (D64). As vague as the text.
 SUBJECTS = {
+    "prorate_changed": "Monthly charge setting changed",
     "sysadmin_nominated": "Sysadmin nomination waiting for approval",
     "sysadmin_granted": "Sysadmin nomination approved",
     "sysadmin_revoked": "Sysadmin role ended",

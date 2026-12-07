@@ -206,7 +206,7 @@ _SPECS = [
     # setup_again: a new setup link for a login that never enrolled (D59).
     _spec("invite.created", "Invitation created", "person_id", "setup_again", "channel"),
     _spec("invite.resent", "Invitation re-sent", "person_id", "reminder"),
-    _spec("invite.revoked", "Invitation revoked", "person_id"),
+    _spec("invite.revoked", "Invitation revoked", "person_id", "reason"),
     _spec("invite.sent", "Invitation email sent", "person_id", "send_count", "reminder"),
     _spec(
         "invite.accepted",
@@ -364,6 +364,13 @@ _SPECS = [
     ),
     _spec("invite.email_code_sent", "Sign-up email check code sent", "person_id"),
     _spec("invite.rollout_nudge", "Roll-out reminder to the board", "count", "days"),
+    _spec(
+        "person.email_set_by_board",
+        "Email on record set by a board member before sign-up (never the address)",
+        "person_id",
+        "replaced",
+        "invitations_cancelled",
+    ),
     _spec(
         "person.email_set_at_signup",
         "Email set by the owner while signing up from a printed letter",
@@ -694,6 +701,33 @@ _SPECS = [
         "rows",
         # D169: how many collection stages were carried over.
         "stages",
+        # D54 addendum (owner 2026-12-07): missing emails filled in, conflicts
+        # found, and conflicts where the board chose the file's value.
+        "emails",
+        "conflicts",
+        "changed",
+    ),
+    _spec(
+        "register.changes_applied",
+        "Register import: conflicts kept or changed to the file's value (counts per field)",
+        "street_address",
+        "email",
+        "phone",
+        "mailing",
+        "ownership_type",
+        "kept",
+    ),
+    _spec(
+        "register.exported",
+        "Current register downloaded in the import template's format (count only)",
+        "rows",
+        "kind",
+    ),
+    _spec("lot.address_changed", "A home's street address corrected", "lot_id"),
+    _spec(
+        "register.emails_filled",
+        "Missing owner emails filled in from the register (count only)",
+        "emails",
     ),
     # Register import in the portal (D54). Counts and scan results only.
     _spec("lot.recorded", "Home added to the register", "lot_id"),
@@ -1539,7 +1573,15 @@ _SPECS = [
     _spec("invoice.approval_given", "Invoice approval given", "have", "need", "warnings"),
     _spec("invoice.payment_recorded", "Invoice payment recorded", "amount_cents", "method"),
     _spec(
-        "ledger.assessments_posted", "Monthly assessments posted", "period", "lots", "amount_cents"
+        "ledger.assessments_posted",
+        "Monthly assessments posted",
+        "period",
+        "lots",
+        "amount_cents",
+        # D175: homes left uncharged because they had no owner (a count), and
+        # first owners charged by day for their first month (a count).
+        "without_owner",
+        "prorated",
     ),
     _spec("ledger.payment_recorded", "Owner payment recorded", "lot_id", "amount_cents"),
     _spec("ledger.charge_posted", "Charge posted", "lot_id", "kind", "amount_cents"),

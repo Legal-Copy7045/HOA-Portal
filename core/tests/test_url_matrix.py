@@ -516,6 +516,9 @@ PROTECTED = {
     "person_email_bounce_clear": ("POST", "person"),
     # Owner 2026-12-02: the board records a person's mailing address for post.
     "person_mailing_address": ("POST", "person"),
+    # D54 addendum (owner 2026-12-07): the board sets the email on record
+    # of someone who has not signed up.
+    "person_email": ("POST", "person"),
     # Add as tester (D163 addendum): board, test systems only (404 elsewhere).
     "person_add_tester": ("POST", "person"),
     "bounce_paper_done": ("POST", "lot"),
@@ -551,6 +554,8 @@ PROTECTED = {
     # Import homes and owners (D54): board only.
     "register_import": ("GET", None),
     "register_template": ("GET", None),
+    # D54 addendum (owner 2026-12-07): the current register, board only.
+    "register_export": ("GET", None),
     "register_import_detail": ("GET", None),
     "register_import_run": ("POST", None),
     "register_import_rescan": ("POST", None),
@@ -2022,7 +2027,7 @@ def _url(name, key, targets):
         kwargs["file_id"] = targets["claim_b_file"]
     elif name == "vendor_check_action":
         kwargs["action"] = "void"
-    elif name in ("register_template", "historic_template"):
+    elif name in ("register_template", "historic_template", "register_export"):
         kwargs["fmt"] = "xlsx"
     elif name == "presidents_letter_action":
         kwargs = {"pk": 1, "action": "draft"}

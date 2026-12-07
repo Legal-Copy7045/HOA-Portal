@@ -197,6 +197,16 @@ REGISTRY: dict[str, RuleSpec] = {
             "Board decision. Otherwise the board posts each month with a button.",
         ),
         RuleSpec(
+            "dues.prorate_first_month",
+            "Prorate a new home's first month",
+            BOOL,
+            "true",
+            "Dues",
+            "D175 (owner 2026-12-07): when a home gets its first owner, the {term} for the "
+            "month the ownership starts is charged by day (e.g. 11 of 30 days). Sales between "
+            "owners are whole months; the title company prorates at closing.",
+        ),
+        RuleSpec(
             "late_fee.cents",
             "Late fee per late month",
             CENTS,

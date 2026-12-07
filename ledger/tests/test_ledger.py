@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from community import services as community
 from community.models import Ownership, Person, Role
-from community.tests.factories import LotFactory, make_member
+from community.tests.factories import LONG_AGO, LotFactory, make_member
 from core.append_only import AppendOnlyError
 from core.policy import SYSTEM
 from core.scoping import UnscopedQueryError, system_access
@@ -29,7 +29,7 @@ def w():
     return {
         "board": board,
         "lot": lot,
-        "owner": make_member(lots=[lot]),
+        "owner": make_member(since=LONG_AGO, lots=[lot]),
         "manager": make_member(roles=[Role.MANAGER]),
     }
 
@@ -169,7 +169,7 @@ def test_owners_cannot_post_and_ledger_is_scoped(w):
         services.post_credit(lot=w["lot"], amount_cents=100, description="x", actor=w["owner"])
     with pytest.raises(UnscopedQueryError):
         LedgerEntry.objects.count()
-    other = make_member(lots=[LotFactory()])
+    other = make_member(since=LONG_AGO, lots=[LotFactory()])
     services.post_monthly_assessments(year=2026, month=1, actor=w["manager"])
     assert not LedgerEntry.objects.for_user(other).filter(lot=w["lot"]).exists()
 

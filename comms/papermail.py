@@ -392,6 +392,20 @@ def preview(
     return {"groups": groups, "counts": counts(groups), "first": first}
 
 
+def refuse_unaddressed(groups) -> None:
+    """Owner 2026-12-07: never print or mail a letter with no address: a home
+    still being built has no street address yet, and if its owner has no
+    mailing address of their own there is nowhere to send it."""
+    missing = [g["lot"].label for g in groups if not (g.get("address") or "").strip()]
+    if missing:
+        raise PaperMailError(
+            f"No address to mail to for {', '.join(missing[:5])}"
+            + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
+            + ": the home has no street address yet and its owner has no mailing address. "
+            "Add the owner's mailing address on their page (or the home's address) first."
+        )
+
+
 def preview_pdf(
     *, actor, defaults: dict, subject: str, body: str, everyone: bool, lot_id: int | None
 ) -> tuple[bytes, int]:
@@ -403,6 +417,7 @@ def preview_pdf(
     groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
     if not groups:
         raise PaperMailError("Nobody to write to: no owner here gets paper.")
+    refuse_unaddressed(groups)
     draft = _unsaved(defaults, subject, body, everyone, lot_id, groups)
     conf, profile = settings(), _profile()
     parts: list = []
@@ -504,6 +519,7 @@ def create_mailing(
         groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
     if not groups:
         raise PaperMailError("Nobody to write to: no owner here gets paper.")
+    refuse_unaddressed(groups)
     mailing = _unsaved(
         defaults, subject, body, everyone, lot_id, groups, enclosure, certified, document, receipt
     )

@@ -119,7 +119,7 @@ def test_lot_labels():
     two_lines = Lot(number=4, street_address="12  Elm Street\nNewtown, PA")
     assert two_lines.label == "12 Elm Street"
     blank = Lot(number=7, street_address="  ")
-    assert blank.label == "Home 7 (no address recorded)" and not blank.has_address
+    assert blank.label == "Lot 7 (no address yet)" and not blank.has_address
 
 
 def test_homes_sort_by_street_then_house_number():
@@ -219,7 +219,7 @@ def test_missing_address_is_a_setup_item_for_the_board(client):
     titles = [i.title for i in items_for(board)]
     assert "1 home has no address recorded" in titles
     client.force_login(board)
-    assert "Home 77 (no address recorded)" in client.get(reverse("my_items")).content.decode()
+    assert "Lot 77 (no address yet)" in client.get(reverse("my_items")).content.decode()
 
 
 def test_csv_exports_lead_with_the_address(client, world):
