@@ -73,6 +73,10 @@ class ErrorSignature(models.Model):
     count = models.PositiveIntegerField(default=0)
     first_seen = models.DateTimeField()
     last_seen = models.DateTimeField()
+    # Error reports (0.82.0, owner 2026-12-07): a short traceback, one
+    # "file:line in function" per line, innermost last; never source lines,
+    # variables or the message. Emptied after core.issue_log.RETENTION_DAYS.
+    frames = models.TextField(blank=True, default="")
 
     class Meta:
         constraints = [
@@ -82,6 +86,47 @@ class ErrorSignature(models.Model):
 
     def __str__(self) -> str:
         return f"{self.hour:%Y-%m-%d %H}:00 {self.exc_type} ({self.count})"
+
+
+class IssueRecord(models.Model):
+    """One kind of logged problem in one hour (Error reports, 0.82.0, owner
+    2026-12-07): a failed background job, a failed email or mail send, or
+    another warning or error the portal's own code logged. Like
+    ``ErrorSignature``: the event name, where it came from (logger or task
+    name), the exception class and a short traceback (file, line and function
+    only), a few safe codes, the release and a count. Never a message body,
+    request, query string, cookie, header, variable, email address, IP
+    address, phone number or name. Kept ``core.issue_log.RETENTION_DAYS``."""
+
+    class Kind(models.TextChoices):
+        JOB = "job", "Background job"
+        MAIL = "mail", "Email and mail"
+        ERROR = "error", "Logged error"
+        WARNING = "warning", "Warning"
+
+    hour = models.DateTimeField()
+    fingerprint = models.CharField(max_length=64)
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    level = models.CharField(max_length=10)
+    source = models.CharField(max_length=120, blank=True)
+    event = models.CharField(max_length=200)
+    exc_type = models.CharField(max_length=120, blank=True)
+    where = models.CharField(max_length=300, blank=True)
+    frames = models.TextField(blank=True)
+    details = models.CharField(max_length=300, blank=True)
+    release = models.CharField(max_length=40, blank=True)
+    count = models.PositiveIntegerField(default=0)
+    first_seen = models.DateTimeField()
+    last_seen = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["hour", "fingerprint"], name="issue_record_per_hour")
+        ]
+        indexes = [models.Index(fields=["last_seen"])]
+
+    def __str__(self) -> str:
+        return f"{self.hour:%Y-%m-%d %H}:00 {self.kind} {self.event} ({self.count})"
 
 
 class AlertState(models.Model):

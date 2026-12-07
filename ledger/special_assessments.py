@@ -25,8 +25,8 @@ project, on top of the monthly charge.
   on the levy): an installment still open after ``late_fee.grace_days``
   gets the ``late_fee.cents`` fee once.
 * **Notice** (``send_notice``): emailed at once (``comms.notify.send_now``,
-  never the weekly digest) to owners who agreed to electronic notice; the
-  others are counted for Paper mail.
+  never the weekly digest) to owners who agreed to electronic notice; for
+  the others a mailing is prepared on Paper mail with the notice (B082).
 * **Cancelling** (``cancel_future``): the board stops installments not yet
   posted, with a reason; posted charges are corrected only by a normal
   reversal on the home's account.
@@ -667,6 +667,7 @@ def deliver_notice(sa: SpecialAssessment, *, progress, skip: int = 0) -> int:
     from django.core.mail import send_mail
 
     from community.services import owner_notice_recipients
+    from core.email import NOTICE, mail_kind
 
     subject, body = notice_text(sa)
     emails = sorted({e for e in owner_notice_recipients()[0] if e})
@@ -675,37 +676,75 @@ def deliver_notice(sa: SpecialAssessment, *, progress, skip: int = 0) -> int:
         if index < skip:
             continue
         progress(index, total, f"Emailing address {index + 1} of {total}")
-        send_mail(subject, body, None, [email], fail_silently=True)
+        # An official notice: a hard bounce asks for a paper copy (D74).
+        with mail_kind(NOTICE):
+            send_mail(subject, body, None, [email], fail_silently=True)
     progress(total, total)
     return total
 
 
+def paper_text(sa: SpecialAssessment) -> tuple[str, str]:
+    """The notice as a letter (B082): the email's wording without the
+    email's signature line (the letter has its own), the subject without
+    the bracketed site name; a purpose too long for one letter is shortened
+    with a pointer to the portal."""
+    from comms.papermail import MAX_BODY
+
+    subject, body = notice_text(sa)
+    subject = subject.removeprefix(f"[{short_name()}] ")
+    body = body.rsplit("\n-- \n", 1)[0].rstrip()
+    if len(body) > MAX_BODY:
+        keep = max(len(sa.purpose) - (len(body) - MAX_BODY) - 80, 0)
+        short = sa.purpose[:keep].rstrip() + " ... (the full purpose is on the portal)"
+        body = body.replace(sa.purpose, short, 1)[:MAX_BODY]
+    return subject, body
+
+
 def send_notice(sa: SpecialAssessment, *, actor, request=None, on_worker: bool = False) -> dict:
     """Email the notice now to owners who agreed to electronic notice (a
-    legal notice: never the digest); count the homes needing paper.
+    legal notice: never the digest) and queue its paper copy on Paper mail
+    for everyone else (D55; B082: it was only counted before). Once per
+    assessment, the notice record and the mailing in one transaction.
     ``on_worker`` (``queue_notice``) records the notice and leaves the emails
     to ``deliver_notice``."""
     require(actor, "special_assessment.levy")
     from comms import notify
+    from comms import services as comms
+    from comms.papermail import PaperMailError
     from community.services import owner_notice_recipients
+    from core.locks import lock
 
-    if SpecialAssessmentNotice.objects.filter(assessment=sa).exists():
-        raise SpecialAssessmentError("The notice was already sent.")
     subject, body = notice_text(sa)
-    emails, paper = owner_notice_recipients()
-    if not on_worker:
-        notify.send_now(emails, subject=subject, body=body)
-    SpecialAssessmentNotice.objects.create(
-        assessment=sa, emailed=len(emails), paper=len(paper), sent_by=actor
-    )
-    record_event(
-        "special_assessment.notice_sent",
-        actor=actor,
-        request=request,
-        target=sa,
-        metadata={"assessment_id": sa.pk, "emailed": len(emails), "paper": len(paper)},
-    )
-    return {"emailed": len(emails), "paper": len(paper)}
+    with transaction.atomic():
+        # Append-only: an advisory lock, never a row lock (core.locks).
+        lock(SpecialAssessmentNotice, sa.pk)
+        if SpecialAssessmentNotice.objects.filter(assessment=sa).exists():
+            raise SpecialAssessmentError("The notice was already sent.")
+        emails, paper = owner_notice_recipients()
+        letter_subject, letter_body = paper_text(sa)
+        try:
+            mailing_id = comms.prepare_notice_mailing(
+                subject=letter_subject, body=letter_body, actor=actor, request=request
+            )
+        except PaperMailError as exc:
+            raise SpecialAssessmentError(f"The paper copy could not be prepared: {exc}") from exc
+        if not on_worker:
+            notify.send_now(emails, subject=subject, body=body)
+        SpecialAssessmentNotice.objects.create(
+            assessment=sa,
+            emailed=len(emails),
+            paper=len(paper),
+            mailing_id=mailing_id,
+            sent_by=actor,
+        )
+        record_event(
+            "special_assessment.notice_sent",
+            actor=actor,
+            request=request,
+            target=sa,
+            metadata={"assessment_id": sa.pk, "emailed": len(emails), "paper": len(paper)},
+        )
+    return {"emailed": len(emails), "paper": len(paper), "mailing_id": mailing_id}
 
 
 # --- Late fees ----------------------------------------------------------------------------
@@ -874,7 +913,8 @@ def board_items(user) -> list:
             Item(
                 "Finance overview",
                 f"Send the owner notice for the special assessment {sa.title}",
-                "Owners who agreed to email get it at once; the others need a paper copy.",
+                "Owners who agreed to email get it at once; a paper copy for the others is "
+                "prepared on Paper mail.",
                 reverse("special_assessment_detail", args=[sa.pk]),
                 "warning",
                 nav="special_assessments",

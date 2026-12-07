@@ -10,6 +10,7 @@ from core import browser_ops_views as ops_views
 from core.background_views import background_status
 from core.board_matrix_views import board_permissions_page
 from core.decisions_views import decisions_page
+from core.error_report_views import error_reports, error_reports_export
 from core.followups import set_follow_up
 from core.incident_views import incident_detail, incident_list
 from core.keys_views import keys_bank_connections, keys_change, keys_connections, keys_service
@@ -103,6 +104,9 @@ urlpatterns = [
     path("ops/tasks/test-box/", test_copy, name="test_copy"),
     path("ops/tasks/paused-jobs/", paused_job_run, name="paused_job_run"),
     path("ops/timeline/", ops_timeline, name="ops_timeline"),
+    # Error reports (0.82.0): the last week of problems and the support file.
+    path("ops/error-reports/", error_reports, name="error_reports"),
+    path("ops/error-reports/export/", error_reports_export, name="error_reports_export"),
     # Security level (D111) and initial setup mode (D112).
     path("settings/security/", security_level_page, name="security_level"),
     path(

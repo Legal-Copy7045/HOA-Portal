@@ -647,7 +647,7 @@ Every decision on one page. Anything still at its default or missing a citation 
 
 **Where:** Board Mode → Server → **Server tasks** (right under System status; also a button on System status). Sysadmins start tasks; the board reads the history on the Sysadmin activity log.
 
-The portal only records the request; the server's agent (every minute) runs the fixed command for it. **One task runs at a time.** When a task finishes, the requester and the sysadmins are emailed the result. If the page says "Tasks will not run right now", the agent has not reported for five minutes: see section 9.3 (Repair).
+The portal only records the request; the server's agent (every minute) runs the fixed command for it. **One task runs at a time.** When a task finishes, the requester and the sysadmins are emailed the result. If the page says "Tasks will not run right now", the agent has not reported for five minutes: see section 9.4 (Repair).
 
 Tasks with their own page (marked "…") ask for a **fresh passkey or authenticator check** and a **typed word**; some also need **a board member who did not ask** to approve (shown as "Waiting for a decision"). Without a second board member such a task is done alone only while no other board member has two-step sign-in, or in initial setup mode by a board member with a check at most 5 minutes old; it is recorded as approved alone. The board's notices of these tasks are urgent, so a digest never holds them.
 
@@ -803,7 +803,11 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 
 Anything that is more than a failing check fixed within the hour is an incident: declare it on **Incidents** (linked from System status, the Sysadmin activity log and My items) and follow [docs/incident-response.md](../incident-response.md). See [operations.md](operations.md#incidents-d108).
 
-### 9.3 Repair
+### 9.3 Error reports for the maintainer
+
+Server → **Error reports** lists the last 7 days of server errors, failed email and mail sends, failed background jobs and failed server tasks, grouped with counts. **Download (JSON)** or **Download as text** makes a file for the portal's maintainer: no personal data, only what failed and where in the code. Downloads are audited; entries older than 7 days are removed nightly. See [operations.md](operations.md#error-reports-0820).
+
+### 9.4 Repair
 
 When neither the update agent nor the health check timer has reported, System status shows **Open Repair**. If one of them still answers, **Repair the update agent** or **Repair the health check timer** fixes the other. If neither answers ("Neither channel answers"), whoever manages the server re-runs the portal's installer in repair mode at the server's console, as [docs/disaster-recovery.md](../disaster-recovery.md) step A4 describes. It repairs and changes nothing that is set up.
 
@@ -888,12 +892,15 @@ Checklist:
 4. If DNSSEC was turned on, add the DS record it prints at the domain's registrar.
 5. Run it in check mode now and then (or monthly): it reports any setting that has drifted.
 
+Bot Fight Mode stays off in production (owner, 2026-12-07): Cloudflare only allows it with its JavaScript detections, whose script the portal's security policy blocks on every page. The plan shows it as a note and never changes it.
+
 The portal lives on the domain itself, `oakcreekhoa.com`, and `www.oakcreekhoa.com` sends visitors there. Run the plan with the domain as the portal host and `www.oakcreekhoa.com` as an alias host. Deployment day, once the production server is installed and its tunnel is connected:
 
 1. Set the server's portal address to `https://oakcreekhoa.com` (allowed host and trusted origin the same).
 2. Run the plan in cutover mode with the production tunnel's name and a check address on a hostname that tunnel already serves (the portal's health page). Read what it will change: the two public hostnames it adds to the tunnel and the records it replaces. It refuses if the tunnel is not connected or the portal does not answer.
 3. Run it again with the apply option. It first saves a rollback file (keep it safe; it lists the old records), then makes the changes. From then on the domain and www show the portal, the old website stops being served, and email is not affected.
-4. If anything is wrong, run the plan with that rollback file and the apply option: it puts the old records and the tunnel's hostnames back. The test portal stays on `portal-dev.oakcreekhoa.com`.
+4. Delete the pre-launch redirect rule, "Pre-launch: visitors to the Facebook group (remove at go-live)" (Cloudflare → Rules → Redirect Rules). Until then it sends visitors to the Facebook group, except from the owner's own address.
+5. If anything is wrong, run the plan with that rollback file and the apply option: it puts the old records and the tunnel's hostnames back. The test portal stays on `portal-dev.oakcreekhoa.com`.
 
 **The test portal's styling files and Microsoft Clarity (0.79.0).** Clarity's servers draw a replay by fetching the page's styling files (CSS, JavaScript, fonts, icons under `/static/`). On `portal-dev.oakcreekhoa.com` those sit behind Cloudflare Access, so replays show only unstyled blocks. Run the plan with the dev host also given as a static bypass host: it adds a separate Access application for `portal-dev.oakcreekhoa.com/static` with one bypass rule (everyone), shown as CHANGE in the dry run and OK once made. The trade-off (owner approved 2026-12-05): anyone can download the test portal's styling files, which hold no data and are public on production anyway; every page, sign-in step and record stays behind Access. It is refused for a host with no whole-site Access application and is never offered for the production zone. To undo it, delete that one application in the Zero Trust dashboard (Access → Applications).
 

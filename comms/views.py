@@ -417,7 +417,8 @@ def event_cancel(request, pk):
         services.cancel_event(event, actor=request.user, request=request)
     except services.CommsError as exc:
         messages.error(request, str(exc))
-    return redirect("calendar")
+    # The button is on the event's own page (owner 2026-12-07): back to it.
+    return redirect("event_detail", pk=event.pk)
 
 
 @login_required

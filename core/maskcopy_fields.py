@@ -199,6 +199,21 @@ FIELDS: dict[str, dict[str, str]] = {
         "method": K,
         "where": K,
         "release": K,
+        "frames": K,
+    },
+    # Error reports (0.82.0): event names, codes and code locations, cleaned
+    # (core/log_clean.py) when stored; no personal data to mask.
+    "core.IssueRecord": {
+        "fingerprint": K,
+        "kind": K,
+        "level": K,
+        "source": K,
+        "event": K,
+        "exc_type": K,
+        "where": K,
+        "frames": K,
+        "details": K,
+        "release": K,
     },
     "core.AlertState": {"name": K},
     "core.FeatureSetting": {"key": K},
@@ -377,7 +392,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "comms.VolunteerSlot": {"title": K},
     "comms.VolunteerSignup": {},
     # Bring lists (0.72.0): what someone brings and their note are their words.
-    "comms.BringItem": {"item": TEXT, "note": TEXT},
+    "comms.BringItem": {"item": TEXT, "note": TEXT, "assignment": KEEP},
     # Items the committee wants brought (0.73.0): its own words.
     "comms.BringWant": {"item": TEXT},
     "comms.PaperMailSettings": {"window": K, "mailer_id": K, "barcode_id": K, "service_type": K},

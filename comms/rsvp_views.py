@@ -74,6 +74,7 @@ def _render(
     settings_form=None,
     slot_form=None,
     bring_form=None,
+    assign_form=None,
     rsvp_post=None,
     status=200,
 ):
@@ -103,9 +104,20 @@ def _render(
         "type": event_types.for_event(event, meeting),
         "cal": _calendar_menu(event, meeting),
         "committee_change": _committee_change(user, event),
+        # The board's "Cancel this event" is here, never on the calendar's
+        # card (owner 2026-12-07); a meeting is canceled from its own page.
+        "can_cancel": _can_cancel(user, event),
     }
-    context.update(_social_context(request, event, bring_form=bring_form))
+    context.update(_social_context(request, event, bring_form=bring_form, assign=assign_form))
     return render(request, "comms/event_detail.html", context, status=status)
+
+
+def _can_cancel(user, event) -> bool:
+    if event.cancelled or not policy.can(user, "calendar.manage"):
+        return False
+    from governance.services import meeting_event_ids
+
+    return event.pk not in meeting_event_ids()
 
 
 def _household_context(request, event, can_answer: bool, posted=None) -> dict | None:
@@ -146,6 +158,9 @@ def _household_context(request, event, can_answer: bool, posted=None) -> dict | 
         # "Cancel our RSVP" while anyone is still going or may come.
         "cancellable": any(m.row and m.row.answer != "not_going" for m in home.answering),
         "together": len(home.answering) > 1,
+        # Only people with a login of their own are emailed a change.
+        "emails_others": any(m.has_login and not m.is_me for m in home.answering),
+        "not_answering": home.not_answering,
         "error": (posted or {}).get("_error"),
     }
 
@@ -168,11 +183,11 @@ def _committee_change(user, event) -> bool:
     )
 
 
-def _social_context(request, event, *, bring_form=None) -> dict:
+def _social_context(request, event, *, bring_form=None, assign=None) -> dict:
     """A Social event a committee runs (0.72.0): the bring list, and the
     committee's own controls for its members."""
     from comms import social
-    from comms.bring_views import BringForm, WantForm
+    from comms.bring_views import BringForm, WantForm, assign_form
 
     if event.hosted_by_id is None:
         return {"social": None}
@@ -206,6 +221,10 @@ def _social_context(request, event, *, bring_form=None) -> dict:
             "bring_form": form if can_bring else None,
             "may_message": policy.roles_for(user).person_id is not None
             and policy.can(user, "event.bring"),
+            # Owner 2026-12-07: the committee asks a home to bring something.
+            "assign_form": assign if assign is not None else assign_form(event, user, wants=wants),
+            # What the committee asked the viewer's own home to bring.
+            "asked_of_us": [r for r in bring if r.ours and r.asked],
         }
     }
 

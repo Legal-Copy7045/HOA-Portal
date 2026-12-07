@@ -28,6 +28,14 @@
   </div>
   {% endwith %}
 
+  {% if stronger %}<section class="card tone-info" id="stronger-signin" role="status" data-testid="stronger-signin">
+    <div class="card-head"><h2>{% icon "shield" %} Make your sign-in safer</h2></div>
+    <p>You sign in with a code sent to your phone. {{ stronger.why }}</p>
+    <div class="inline-form">
+      <a class="btn" href="{% url 'mfa_index' %}#add-method">Add a passkey or authenticator app</a>
+      <form method="post" action="{% url 'mfa_reminder_dismiss' stronger.key %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="{% url 'home' %}"><button type="submit" class="secondary">Not now (hide for 30 days)</button></form>
+    </div>
+  </section>{% endif %}
   {% if dash.welcome %}<section class="card welcome">{% icon "home" %}<div class="prose">{{ dash.welcome|linebreaks }}</div></section>{% endif %}
   {% with o=dash.owner s=dash.staff %}
   {% if user|can:"history.view_own" and not o and not s %}

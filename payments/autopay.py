@@ -2066,6 +2066,31 @@ def schedule_chip(schedule: str | None) -> str:
     return "Autopay: Yearly" if schedule == ANNUAL else "Autopay: Monthly"
 
 
+@internal("autopay upcoming charges")
+def paying(lot_id: int) -> bool:
+    """Automatic payments are on (not paused or off) for the home's current
+    account, with the feature on."""
+    if not autopay_enabled():
+        return False
+    account = _current_account(lot_id)
+    return account is not None and state(account.pk).status == ON
+
+
+def mark_upcoming(lot_id: int, rows: list, *, on: bool | None = None) -> list:
+    """Mark ``ledger.services.upcoming_charges`` rows with whether automatic
+    payments will pay them (owner 2026-12-07, B082). Autopay charges only
+    the month's assessment (D46, D47): the monthly dues are paid by it,
+    special assessment and payment plan installments never are, so the owner
+    pays those. Nothing is marked (None) while autopay is not on. ``on``
+    passes ``paying(lot_id)`` when the caller has it already. Display only:
+    nothing here changes what is charged."""
+    if on is None:
+        on = paying(lot_id)
+    for row in rows:
+        row.autopay = (row.kind == "dues") if on else None
+    return rows
+
+
 @internal("autopay status line")
 def status_line(lot_id: int) -> dict | None:
     """The one line My account shows about automatic payments for a home's

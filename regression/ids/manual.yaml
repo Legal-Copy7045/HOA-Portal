@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-615
+# highest issued: MAN-626
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -388,3 +388,14 @@ MAN-612: "update log text expires"
 MAN-613: "menu fills the left side on an iPad"
 MAN-614: "permit sometimes needed wording"
 MAN-615: "our community on a phone and a desktop"
+MAN-616: "special assessment paper mailing and upcoming charges"
+MAN-617: "household rsvp with mixed ownership types"
+MAN-618: "ownership type warning on the board home"
+MAN-619: "calendar cards have no cancel button"
+MAN-620: "asked to bring something"
+MAN-621: "bring decline email to the committee"
+MAN-622: "sign-in methods column and csv"
+MAN-623: "error reports page and export"
+MAN-624: "failed background job in error reports"
+MAN-625: "error reports purge after eight days"
+MAN-626: "stronger sign-in note for a phone-code homeowner"

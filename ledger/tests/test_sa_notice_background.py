@@ -6,6 +6,7 @@ the emails without sending an address twice; only those who levy
 
 from __future__ import annotations
 
+import datetime
 from unittest import mock
 
 import pytest
@@ -98,3 +99,55 @@ def test_only_those_who_levy_send_or_watch(client, w):  # noqa: F811
     assert client.post(_url(sa)).status_code in (403, 404)
     assert client.get(reverse("background_status", args=[run.pk])).status_code == 404
     assert BackgroundRun.objects.count() == 1
+
+
+def test_a_worker_that_died_after_recording_the_notice_still_delivers_it(
+    client,
+    w,  # noqa: F811
+):
+    """0.82.0 review R-6: the notice was committed but the run never saved
+    "recorded" (the worker died in between). The resumed run takes the
+    paper count and mailing from the notice and emails everyone once."""
+    _consent(w)
+    sa = _levy(w)
+    client.force_login(w["board"])
+    with mock.patch("core.background._defer"):
+        client.post(_url(sa))
+    run = BackgroundRun.objects.get()
+    real_send = sa_service.send_notice
+
+    def send_then_die(*args, **kwargs):
+        real_send(*args, **kwargs)
+        raise RuntimeError("worker died")
+
+    with mock.patch.object(sa_service, "send_notice", side_effect=send_then_die):
+        assert background.execute(run.pk) == "failed"
+    run.refresh_from_db()
+    assert not run.params.get("recorded") and _sent() == []
+    notice = SpecialAssessmentNotice.objects.get()
+    with mock.patch("core.background._defer"):
+        client.post(_url(sa))
+    assert background.execute(run.pk) == "done"
+    assert len(_sent()) == len(w["owners"]) and len({m.to[0] for m in _sent()}) == len(_sent())
+    assert SpecialAssessmentNotice.objects.count() == 1
+    run.refresh_from_db()
+    assert run.params["recorded"] is True
+    assert run.params["mailing_id"] == notice.mailing_id and run.params["paper"] == notice.paper
+
+
+def test_a_notice_from_before_the_run_is_not_sent_again(w):  # noqa: F811
+    """The resume above is only for the run's own notice: one recorded
+    before the run was queued still refuses (no address emailed twice)."""
+    _consent(w)
+    sa = _levy(w)
+    with mock.patch("core.background._defer"):
+        run, _ = sa_service.queue_notice(sa, actor=w["board"])
+    sa_service.send_notice(sa, actor=w["board"])
+    sent = len(_sent())
+    BackgroundRun.objects.filter(pk=run.pk).update(
+        created_at=SpecialAssessmentNotice.objects.get().created_at + datetime.timedelta(seconds=1)
+    )
+    assert background.execute(run.pk) == "failed"
+    run.refresh_from_db()
+    assert "already sent" in run.error
+    assert len(_sent()) == sent

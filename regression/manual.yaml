@@ -1522,3 +1522,47 @@
   check: "As an owner and as a tenant, the home's task buttons read two to a row with no half-empty row and Our community follows Update my phone and email. The page's cards read clearly in one column on a phone; RSVP and What to bring jump to the event's sections; Book opens Common area bookings; no neighbor's name appears outside the committee member lists (MAN-615)."
   steps: "Owner login, then a tenant login, on a phone and a desktop: Dashboard > Our community; follow each card's links."
   last: "not done yet"
+- key: special assessment paper mailing and upcoming charges
+  check: "With one test owner on email notices and one on paper: levy a special assessment with two installments (one more than four months ahead) and send the owner notice. Paper mail lists one open mailing with a letter for the paper owner's home only, linked from the assessment; the letter prints correctly in a #10 window envelope; as an owner with autopay and a credit, My account's Upcoming charges show both installments \"not paid by autopay\", the dues \"paid by autopay\", and the credit drawn down in date order (MAN-616)."
+  steps: "Board login on portal-dev: Finance overview > Special assessments > New > Levy > Send the owner notice; then Paper mail; then an owner login: My account."
+  last: "not done yet"
+- key: household rsvp with mixed ownership types
+  check: "A home with a joint owner who has a login and a sole owner without one: the event\"s RSVP form lists both, the second marked as not in the portal; saving Going for both updates the totals; on a phone the form reads clearly (MAN-617)."
+  steps: "Owner login, desktop and phone: Calendar > an event > RSVP."
+  last: "not done yet"
+- key: ownership type warning on the board home
+  check: "For a home recorded with one sole and one joint owner, and for a home with a lone joint owner, the board home page\"s warning reads clearly and links to the home; a consistent home shows none (MAN-618)."
+  steps: "Board login: Dashboard; Homes and owners > the home."
+  last: "not done yet"
+- key: calendar cards have no cancel button
+  check: "As board and manager, on desktop and phone, no Calendar card has Cancel this event; on the event page Cancel this event asks to confirm and returns to the event, shown as cancelled (MAN-619)."
+  steps: "Board, then manager login: Calendar; open an event > Cancel this event."
+  last: "not done yet"
+- key: asked to bring something
+  check: "A committee member asks a home to bring an item: the owner\"s email (plain text and the digest line) reads well, My items shows it on the dashboard, and the Accept and Decline box works on a phone (MAN-620)."
+  steps: "Social committee member login: event > Ask a home to bring something; then that owner\"s login on a phone."
+  last: "not done yet"
+- key: bring decline email to the committee
+  check: "When a home declines an asked item, the committee members\" email reads clearly and the line leaves the sheet (MAN-621)."
+  steps: "Owner login: event > What to bring > Decline; read the committee member\"s email."
+  last: "not done yet"
+- key: sign-in methods column and csv
+  check: "As a board member, People shows a Sign-in methods column that stacks readably on a phone; the downloaded CSV opens in a spreadsheet with names, roles and methods readable and no phone number (MAN-622)."
+  steps: "Board login, desktop and phone: Association > People; Access review > Download sign-in methods (CSV)."
+  last: "not done yet"
+- key: error reports page and export
+  check: "On the POC VM as the sysadmin, Server > Error reports loads; after a test email fails (mail relay stopped or a wrong key on the test box), an Email and mail group appears; the JSON and text exports hold no address, IP or name (MAN-623)."
+  steps: "Sysadmin login on the POC VM: Server > Error reports > Export."
+  last: "not done yet"
+- key: failed background job in error reports
+  check: "On the POC VM, a background job failed on purpose appears under Failed background jobs, and with its exception class under the logged problems (MAN-624)."
+  steps: "Sysadmin login on the POC VM: fail a job on the test box; Server > Error reports."
+  last: "not done yet"
+- key: error reports purge after eight days
+  check: "Eight days after entries were recorded, older entries are gone and System status shows no failure of the daily purge (MAN-625)."
+  steps: "Sysadmin login on the POC VM: Server > Error reports; System status > Background jobs."
+  last: "not done yet"
+- key: stronger sign-in note for a phone-code homeowner
+  check: "With Encourage stronger sign-in on, a homeowner who signs in with phone codes only sees Make your sign-in safer on the dashboard and in My items, on desktop and phone; Not now hides the note for 30 days; adding a passkey or authenticator app clears both at once; board members never see it (MAN-626)."
+  steps: "Board login: Features > Encourage stronger sign-in on; then a phone-code homeowner's login on a phone and a desktop."
+  last: "not done yet"
