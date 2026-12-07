@@ -70,10 +70,10 @@ Owner decision 2026-12-07: a "Home Neighbors" upload for 0.84.0. Decision entry 
 
 "Import home neighbors from a phone and a laptop": as a board member, Settings → Home neighbors → Import home neighbors; download the Excel template and check the Instructions sheet opens in Excel; fill in a few homes with an `also_affected` cell like `10, 11` (confirm Excel keeps it as text, not 1011); upload; read the check page and the conflicts table on a phone (radios usable, nothing cut off); import; Download the current neighbors and upload it unedited: "Nothing to change".
 
-## Questions for the coordinator / owner
+## Owner answers (2026-12-07)
 
-1. **Own home.** Neither the Home neighbors page nor `set_neighbors` treats a board member's own home as their own matter, so the import doesn't either (a board member can set their own home's neighbors, which decides who acknowledges their future requests). Should both refuse that (D65 style: "Your home: another board member decides")?
-2. Recusal on open requests reads the recorded neighbors live (`arc.services.is_recused`), so after an import a new neighbor's owners are also recused from an open request (only adds; the locked acknowledgement list does not change). Recorded in D176; no change made.
+1. Own home: "it's a one time setup, I'm not too bothered about securing it further". No own-matter refusal on the page or in the import; recorded in D176 as an owner-accepted choice with the trade-off (the neighbors decide who acknowledges a home's ARC requests).
+2. Recusal reading neighbors live (only adds): fine as is; noted in D176.
 
 ## RESULTS
 
