@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load portal %}
+{# Our community (0.81.0, owner 2026-12-06): one page of what is going on. Each card only where the viewer may open its page and its feature is on (core/our_community.py). Neighbors is a count: no names here (owner decision; names stay on the directory with its opt-in). The dashboard's card classes, one column on a phone. #}
+{% block title %}Our community · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Our community</h1>
+    <p class="subtitle"{% clarity_unmask %}>Neighbors, committees and what's going on.</p></div></div>
+  {% if not oc.coming and not oc.say and not oc.committees and not oc.neighbors and not oc.places and not oc.projects and not oc.news %}<p class="muted" data-testid="oc-empty"{% clarity_unmask %}>Nothing to show here yet. The board turns on the community pages in Settings.</p>{% endif %}
+  <div class="hub-grid our-community" data-testid="our-community">
+  {% if oc.coming %}<section class="card hub-card" aria-labelledby="oc-coming-h" data-testid="oc-coming">
+    <h2 id="oc-coming-h"{% clarity_unmask %}>Coming up</h2>
+    {% if oc.coming.rows %}<ul class="hub-rows hub-dates">{% for r in oc.coming.rows %}<li data-testid="oc-coming-row"><span class="date-chip">{{ r.chip }}</span><span class="grow"><a href="{{ r.url }}">{{ r.title }}</a>{% if r.detail %}<span class="detail">{{ r.detail }}</span>{% endif %}{% if r.rsvp_url or r.bring_url %}<span class="detail">{% if r.rsvp_url %}<a href="{{ r.rsvp_url }}" data-testid="oc-rsvp">RSVP</a>{% endif %}{% if r.rsvp_url and r.bring_url %} · {% endif %}{% if r.bring_url %}<a href="{{ r.bring_url }}" data-testid="oc-bring">What to bring</a>{% endif %}</span>{% endif %}</span></li>{% endfor %}</ul>
+    {% else %}<p class="muted"{% clarity_unmask %}>Nothing is scheduled in the next few weeks.</p>{% endif %}
+    <a class="see-all-link" href="{{ oc.coming.all_url }}"{% clarity_unmask %}>Calendar {% icon "arrow-right" %}</a>
+  </section>{% endif %}
+  {% if oc.say %}<section class="card hub-card" aria-labelledby="oc-say-h" data-testid="oc-say">
+    <h2 id="oc-say-h"{% clarity_unmask %}>Have your say</h2>
+    {% if oc.say.rows %}<ul class="hub-rows">{% for r in oc.say.rows %}<li data-testid="oc-say-row"><span class="grow"><a href="{{ r.url }}">{{ r.title }}</a><span class="detail">{{ r.kind }}{% if r.when %} · {{ r.when }}{% endif %}</span></span></li>{% endfor %}</ul>
+    {% else %}<p class="muted"{% clarity_unmask %}>No votes or surveys are open right now.</p>{% endif %}
+    <a class="see-all-link" href="{{ oc.say.all_url }}"{% clarity_unmask %}>Votes and surveys {% icon "arrow-right" %}</a>
+  </section>{% endif %}
+  {% if oc.committees %}<section class="card hub-card" aria-labelledby="oc-committees-h" data-testid="oc-committees">
+    <h2 id="oc-committees-h"{% clarity_unmask %}>Committees</h2>
+    {% if oc.committees.rows %}<ul class="hub-rows">{% for c in oc.committees.rows %}<li data-testid="oc-committee"><div class="grow"><strong>{% if c.open_url %}<a href="{{ c.open_url }}">{{ c.name }}</a>{% else %}{{ c.name }}{% endif %}</strong>
+      {% if c.purpose %}<span class="detail">{{ c.purpose|truncatechars:160 }}</span>{% endif %}
+      {% if c.members %}<span class="detail" data-testid="oc-committee-members">{% for m in c.members %}{{ m.name }}{% if m.role != "Member" %} ({{ m.role|lower }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% else %}<span class="detail"{% clarity_unmask %}>No members appointed yet.</span>{% endif %}
+      {% if c.message_url %}<form method="post" action="{{ c.message_url }}" class="inline">{% csrf_token %}<button type="submit" class="secondary small" data-testid="oc-message-committee">{% icon "mail" %} Message the committee</button></form>{% endif %}
+    </div></li>{% endfor %}</ul>
+    {% else %}<p class="muted"{% clarity_unmask %}>No committees yet.</p>{% endif %}
+    <a class="see-all-link" href="{{ oc.committees.all_url }}"{% clarity_unmask %}>Board and committees {% icon "arrow-right" %}</a>
+  </section>{% endif %}
+  {% if oc.neighbors %}<section class="card hub-card" aria-labelledby="oc-neighbors-h" data-testid="oc-neighbors">
+    <h2 id="oc-neighbors-h"{% clarity_unmask %}>Neighbors</h2>
+    <p data-testid="oc-neighbors-count">{% if oc.neighbors.count %}{{ oc.neighbors.count }} neighbor{{ oc.neighbors.count|pluralize }} share{{ oc.neighbors.count|pluralize:"s," }} their contact details in the owner directory.{% else %}No one shares their contact details in the owner directory yet.{% endif %}</p>
+    <p class="small muted"{% clarity_unmask %}>You choose whether to be listed on your profile.</p>
+    <a class="see-all-link" href="{{ oc.neighbors.url }}"{% clarity_unmask %}>Owner directory {% icon "arrow-right" %}</a>
+  </section>{% endif %}
+  {% if oc.places %}<section class="card hub-card" aria-labelledby="oc-places-h" data-testid="oc-places">
+    <h2 id="oc-places-h"{% clarity_unmask %}>Places to book</h2>
+    {% if oc.places.rows %}<ul class="hub-rows">{% for p in oc.places.rows %}<li data-testid="oc-place"><span class="grow">{{ p.name }}</span>{% if oc.places.can_book %}<a class="btn secondary small" href="{{ oc.places.url }}" data-testid="oc-book">Book</a>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="muted"{% clarity_unmask %}>Nothing can be booked right now.</p>{% endif %}
+    <a class="see-all-link" href="{{ oc.places.url }}"{% clarity_unmask %}>Common area bookings {% icon "arrow-right" %}</a>
+  </section>{% endif %}
+  {% if oc.projects %}<section class="card hub-card" aria-labelledby="oc-projects-h" data-testid="oc-projects">
+    <h2 id="oc-projects-h"{% clarity_unmask %}>Community projects</h2>
+    {% if oc.projects.rows %}<ul class="hub-rows">{% for p in oc.projects.rows %}<li data-testid="oc-project"><span class="grow">{{ p.title }}</span><span class="small muted">{{ p.status }}</span></li>{% endfor %}</ul>
+    {% else %}<p class="muted"{% clarity_unmask %}>No projects are shared yet.</p>{% endif %}
+    <a class="see-all-link" href="{{ oc.projects.all_url }}"><span{% clarity_unmask %}>See all</span>{% if oc.projects.total %} {{ oc.projects.total }}{% endif %} {% icon "arrow-right" %}</a>
+  </section>{% endif %}
+  {% if oc.news %}<section class="card hub-card" aria-labelledby="oc-news-h" data-testid="oc-news">
+    <h2 id="oc-news-h"{% clarity_unmask %}>Latest announcements</h2>
+    {% if oc.news.rows %}<ul class="hub-rows">{% for a in oc.news.rows %}<li class="news-row{% if a.urgent %} urgent{% endif %}" data-testid="oc-news-row"><div class="grow"><a class="title" href="{% url 'announcement_detail' a.pk %}">{{ a.title }}</a>{% if a.urgent %} <span class="status tone-danger">Urgent</span>{% endif %}<div class="small muted">{{ a.published_at|short_date }}</div></div></li>{% endfor %}</ul>
+    {% else %}<p class="muted"{% clarity_unmask %}>No announcements yet.</p>{% endif %}
+    <a class="see-all-link" href="{{ oc.news.all_url }}"{% clarity_unmask %}>See all {% icon "arrow-right" %}</a>
+  </section>{% endif %}
+  </div>
+{% endblock %}

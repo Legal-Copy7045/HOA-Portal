@@ -85,7 +85,7 @@ walkthrough:
 # release (X.0.0). A path is material when it matches material_paths and none of not_material (layout and wording are
 # not: templates, static, CSS, docs, tests, regression). Globs: ** any directories, * within one name.
 full_check:
-  max_age_days: 7
+  max_age_days: 14   # standard 1.6.0; the owner reviews it on 1 March 2027
   every_releases: 0  # off (owner 2026-12-01): a full check weekly, not every N releases
   # Weekly maintenance (/weekly-maintenance): a weekly full check is expected whenever anything changed since the
   # newest full check (a maintenance release then needs one under the weekly rule).

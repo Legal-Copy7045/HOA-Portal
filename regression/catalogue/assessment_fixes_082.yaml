@@ -13,3 +13,6 @@
   since: "0.82.0"
   docs: docs/claude/finance.md
   match: ["^unit:payments/tests/test_assessment_autopay_082.py::"]
+- feature: "The special assessment's paper letter prints correctly and Upcoming charges read correctly on portal-dev (a person checks)"
+  since: "0.82.0"
+  match: ["^manual:special assessment paper mailing and upcoming charges$"]

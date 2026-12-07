@@ -8,6 +8,8 @@ You are invited by the board; there is no open sign-up. The invitation email lea
 
 After the first sign-in, owners on the deed choose once how to get **official notices**: by email or by mail (nothing is pre-selected; D44). You can change it later on My profile.
 
+**Signing in with a code by text?** If the board allows codes by phone and you use them, the board may also switch on **Encourage stronger sign-in**. You then see a short note on your dashboard, "Make your sign-in safer", and a My items entry, "Add a passkey or authenticator app". A passkey (your phone's or computer's fingerprint, face or PIN) or an authenticator app stays on your own device. A text code can be stolen if someone talks your phone company into moving your number. **Add a passkey or authenticator app** takes you to Sign-in and security. You can keep your text codes as a backup. **Not now** hides the note for 30 days. It never stops you signing in, and it goes away as soon as you add a passkey or app.
+
 **Can't sign in?** Use the link on the sign-in page. It asks what is wrong and leads you to the right step (forgotten password, lost phone, expired setup link, no access to email, locked out).
 
 ## The menu
@@ -20,13 +22,15 @@ Owners, authorized contacts and view-only contacts see the menu grouped by what 
 | My home | My home, My account, My requests (with ARC requests and violations), My history |
 | Vote and meetings | Votes and surveys, Calendar, Meetings, Announcements |
 | Documents | Documents, Resolutions and policies, Budget and money |
-| Community (collapsed) | About the community, Community projects, Common area bookings, Vendor reviews |
+| Community (collapsed) | Our community, About the community, Community projects, Common area bookings, Vendor reviews |
 
 You see only the entries that apply to you and that the board has switched on. Tenants keep two plain sections, My home and Community. Former owners see My history. On a phone, the top bar shows the menu button, the community's logo and short name (both lead to the dashboard) and, for board members, the mode chip.
 
 ## The dashboard
 
 **What you owe** (amount, due date, **Pay**), **What needs you** (your to-dos) and **What's happening** (the next meeting, open votes, the latest announcement), each only when it has something. New owners, contacts and tenants also see **Getting started** for the first 90 days (D73).
+
+**What would you like to do?** Large buttons, two to a row, each only where your role may open its page and the board has switched it on: start a home change request (ARC), read board decisions, update your phone and email, **Our community**, and **Get help** across the bottom. When your balance shows at the top, there is no separate balance button. When the buttons don't fill the last row, the last one stretches across it, so no row is left half empty.
 
 ## My home
 
@@ -78,15 +82,37 @@ These are under Vote and meetings, Documents and Community in the owners' menu (
 | Page | What it is |
 |---|---|
 | Announcements | Board news. |
-| Calendar | Events and meetings; **Add to calendar**; RSVPs and volunteer sign-ups on an event's page. |
+| Calendar | Events and meetings; **Add to calendar**; RSVPs and volunteer sign-ups on an event's page. The list's cards show RSVP, You're going, Cancel my RSVP and Add to calendar; open the event for everything else. |
 | Votes and surveys | Formal votes, elections (with proxies) and surveys. Voting links in emails are personal and single-use and open only for you, signed in. Owners see only whether their home has voted until voting closes (unless the board shows turnout). |
 | Documents | Governing documents, minutes, forms, annual letters. |
 | Resolutions and policies | The board's resolutions; **Board meetings**: published agendas and minutes. |
 | Budget and money | Pick the year; the budget with what was actually spent so far on each line, the reserves (balance, plan, percent funded), the annual accounting, and **Where our money stands**: the association's money in charts and plain words (totals only). |
 | Community projects | Capital projects the board shares. |
+| Our community | One page of what is going on (0.81.0). See [Our community](#our-community) below. |
 | About the community | FAQ, **Board and committees** (names and offices), **Owner directory** (opt-in). |
 | Common area bookings | Book common areas (when switched on); other homes show only as "Booked". |
 | Vendor reviews | See below. |
+
+## Our community
+
+**Where:** the **Our community** button on your home page (after Update my phone and email), or Community → **Our community**. Owners, authorized and view-only contacts, tenants, and board members and staff (in Homeowner Mode) open it.
+
+Each card shows only when you may open the page it links to and the board has that feature switched on:
+
+- **Coming up**: events and meetings in the next three weeks that you can see, with **RSVP** and **What to bring** links where an event has them; **Calendar** for the rest.
+- **Have your say**: votes, elections and surveys open now that you can see, with when they close. Tenants see surveys only, since formal votes are for owners.
+- **Committees**: each active committee's purpose and members' names (as on Board and committees). A **link** into a committee's own page appears for its members and the board. A social committee has **Message the committee**.
+- **Neighbors**: how many neighbors share their contact details in the owner directory, and a link to it. No names are shown here; they stay on the directory, where each owner chooses to be listed. Tenants don't see this card (the directory is for owners).
+- **Places to book**: the common areas you can book, with **Book** for those who may book.
+- **Community projects** and **Latest announcements**: the newest three each, with **See all**.
+
+## Events: RSVP for your household and what to bring
+
+**Where:** Vote and meetings → **Calendar** → an event.
+
+- **RSVP for your household**: one form for your home lists you and everyone else on your home's record: every current owner (sole, joint, trust or company: the type does not matter) and the account's authorized contacts, whether or not they use the portal. Choose Going, Maybe or Not going for each, and how many others are coming (numbers only). Anyone in the home can change the answers; someone with a portal login is emailed when theirs is changed. Someone who cannot be answered for here (for example someone not invited to a committee-only event) is named under "Also in your home" with "can't be answered for here". Tenants answer as their own household. Nobody answers for another home.
+- **What to bring** (social events): sign up for an item on the sheet or "I'll bring something else"; change or remove your own line until the event starts.
+- **Asked to bring something**: the committee running the event may ask your home to bring an item. The owner named gets an email (or, without a portal login, the others in the home), and it shows in **My items** and at the top of What to bring. Anyone in the home can **Accept**, change how many or the note (that accepts it), or **Decline** (it comes off the list and the committee is emailed). Other homes see the line like any other line, not that it was asked of you.
 
 ## Vendor reviews (D140)
 

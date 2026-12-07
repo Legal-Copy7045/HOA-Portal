@@ -258,7 +258,9 @@ OWN_READ_MARKS = {
 # Board and committees (streamlining, owner decision 2026-11-26): every
 # resident sees board members' names and offices and each committee's name
 # and members by design; topics, tasks, files and contact details never.
-NAMES_AND_OFFICES = {"board_and_committees"}
+# Our community (0.81.0, owner 2026-12-06) shows the same committee names and
+# members' names, a directory count (no names) and community-wide rows only.
+NAMES_AND_OFFICES = {"board_and_committees", "our_community"}
 
 # name -> (method, kwargs builder key). Every one must refuse owner A when
 # pointed at owner B's data, and send anonymous visitors to sign in.
@@ -452,6 +454,8 @@ PROTECTED = {
     "backup_restore": ("POST", None),
     # D118: Backup schedule and retention (the board reads, sysadmins change it).
     "backup_schedule": ("GET", None),
+    # 0.80.0: Show the last update log (the board reads, sysadmins fetch it).
+    "server_update_log": ("POST", None),
     # D132: the test box page (board and sysadmins; steps need a fresh second
     # factor) and paused jobs run by hand (sysadmins, test box only).
     "test_copy": ("POST", None),
@@ -479,6 +483,9 @@ PROTECTED = {
     # D74: the incident timeline (sysadmins); bounced email actions (board,
     # and board or manager for the paper copy).
     "ops_timeline": ("GET", None),
+    # Error reports (0.82.0, owner 2026-12-07): sysadmins only; owners 403.
+    "error_reports": ("GET", None),
+    "error_reports_export": ("POST", None),
     # D107: provider test history (sysadmins).
     "provider_checks": ("GET", None),
     # D108: incidents (board and sysadmins; auditor reads).
@@ -705,6 +712,8 @@ PROTECTED = {
     "reservation_area_save": ("POST", "area"),
     "access_review": ("GET", None),
     "access_review_record": ("POST", None),
+    # Sign-in methods CSV (owner 2026-12-07): the board only; owners 403.
+    "people_signin_methods": ("GET", None),
     "retention": ("GET", None),
     "retention_run": ("POST", None),
     # Meeting packets (M5): the build page is for builders; the board packet's
@@ -730,6 +739,9 @@ PROTECTED = {
     # Bring lists (0.72.0): a board-only event is 404; owner B's line on a
     # Social event owner A can see is not A's to change (404).
     "event_bring_add": ("POST", "event"),
+    # Asking a home to bring something (owner 2026-12-07): the committee
+    # running the event only; a board-only event is 404 for owner A.
+    "event_bring_assign": ("POST", "event"),
     "event_bring_action": ("POST", "bring_line_b"),
     "meeting_ics": ("GET", "executive_meeting"),
     # Reserve plan (reserves)
@@ -2168,11 +2180,13 @@ def test_owner_sees_own_lot_detail(client, world):
                 "keys_connections",
                 "system_repair",
                 "suspended_logins",
+                "error_reports",
             ],
             [
                 "lot_list",
                 "board_home",
                 "people",
+                "people_signin_methods",
                 "sysadmin_activity",
                 "my_lot",
                 "board_permissions",
@@ -2196,6 +2210,8 @@ def test_owner_sees_own_lot_detail(client, world):
                 "system_repair",
                 "dr_test",
                 "backup_now",
+                "error_reports",
+                "people_signin_methods",
                 "my_lot",
                 "board_permissions",
                 "suspended_logins",

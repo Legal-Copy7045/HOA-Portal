@@ -101,7 +101,8 @@ OWNER = {
     ],
     "Votes and meetings": ["Votes and surveys", "Calendar", "Announcements"],
     "Documents": ["Documents", "Resolutions and policies", "Budget and money"],
-    "Community": ["About the community"],
+    # 0.81.0 (owner 2026-12-06): Our community leads the group.
+    "Community": ["Our community", "About the community"],
 }
 
 
@@ -136,7 +137,8 @@ def test_optional_pages_go_under_more(client):
         features.set_feature(key, True, actor=board)
     owner = make_member(lots=[LotFactory()])
     more = menu(client, owner)["Community"]
-    assert more[0] in ("About the community", "Frequently asked questions")
+    assert more[0] == "Our community"
+    assert more[1] in ("About the community", "Frequently asked questions")
     for label in ("Common area bookings", "Vendor reviews"):
         assert label in more, more
 

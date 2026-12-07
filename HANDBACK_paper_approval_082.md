@@ -17,7 +17,8 @@ The scope grew on 2026-12-07, in the owner's words relayed by the coordinator:
 
 It ships as **0.83.0**, after 0.82.0. The first design (a hold on already-prepared letters,
 `comms/letter_approval.py`, its migration 0040) was never released: it is replaced, not stacked,
-and migration `comms/0040` is rewritten as `0040_owner_communications`.
+and its migration is replaced by `0041_owner_communications` (after 0.82.0's `0040_bring_assignments`;
+the branch now merges main at v0.82.0).
 
 ## What was built
 
@@ -145,7 +146,7 @@ email at once. The demo seed and the simulation scenarios pass approvers.
 The publish form has **Also mail this to paper homes** (shown to those who may draft).
 - **Ticked:** an owner communication (`comms.services.draft_mailed_announcement`). Nothing is
   published until a board member other than the writer approves it. Then it is published on the
-  portal (`Announcement.communication` links it, migration comms 0041) and each home gets it by
+  portal (`Announcement.communication` links it, migration comms 0042) and each home gets it by
   its chosen method (owner answer to Q2, 2026-12-07):
   - homes that chose email: the full text, identical to the letter, by the layer's email, with a
     link to the announcement's page (`Source.email_link`); no attachment; the usual link email
@@ -236,7 +237,7 @@ rewriting those steps and their tests, which is not clean in this release. It ke
 approval and delivery. Its mailed copy goes through Paper mail's `_letter_pages`, so it gets the
 first-page email box.
 
-### 7. One owner by email is enough (D173, owner 2026-12-07)
+### 7. One owner by email is enough (D174, owner 2026-12-07)
 
 "create a settings option to allow communication to go to just the homeowner with an email
 address." Built as the governing rule `notices.one_owner_by_email_is_enough` ("A notice emailed
@@ -250,7 +251,7 @@ to one owner of a home counts for every owner of that home"):
   email gets no letter for its other owners, even one at a different mailing address (said in
   the rule's help text). Each of them gets a delivery row (channel `none`, reason `one_owner`),
   and the page shows "Emailed to one owner (rule <citation>)". The rule and citation at release
-  are kept on `CommunicationRelease` (migration comms 0042).
+  are kept on `CommunicationRelease` (migration comms 0043).
 - **Paper statements** use who gets the statement email. An owner who asked for paper as well
   as the email keeps their own paper statement.
 - **Bounce:** the existing fallback queues the letter for every owner of the home, at their
@@ -260,14 +261,14 @@ to one owner of a home counts for every owner of that home"):
 - **Paper voting notices** are consistent: `governance.paper_voting.unreached_lot_ids` is per
   home already (one ballot per home). A home gets a paper voting notice only when no owner has an
   active login with an email address, independent of this rule and of notice consent.
-- D173 was the next free number on this branch; renumber if another branch took it.
+- D174 (the coordinator: the mail-hold branch took D173).
 
 ## Files
 
 **New:**
 - `comms/owner_comms.py`, `comms/models_owner_comms.py`, `comms/owner_comms_views.py`
 - `comms/background_kinds.py`
-- `comms/migrations/0040_owner_communications.py`: five append-only tables with triggers, and
+- `comms/migrations/0041_owner_communications.py`: five append-only tables with triggers, and
   `Mailing.created_by` made nullable
 - `templates/comms/owner_communications.html`, `templates/comms/owner_communication.html`
 - `comms/tests/test_owner_comms_083.py`, `comms/tests/notice_helpers.py`
@@ -332,7 +333,7 @@ mail detail and announcements.
 - Lint: one E501 in `community/tests/test_config_transfer.py:32` is on the base branch, not this work (the ci stage passes).
 - After the owner answers and the one-owner rule: core, governance, comms and community tests
   (`-n 6`) 10,132 passed, 5 failed. Fixed: the announcement PDF registered in the PDF house-style
-  test. The three `core/tests/test_dr_test.py` failures were comms 0042 being added during that
+  test. The three `core/tests/test_dr_test.py` failures were comms 0043 (then numbered 0042) being added during that
   run; they pass on a re-run. `test_template_db` fails only because the local run reused old test
   databases. Re-run of the touched files: 274 passed, plus board work orders +1 in the query
   budget (order-dependent, noted). The whole suite was not re-run after these; Bruce's run is

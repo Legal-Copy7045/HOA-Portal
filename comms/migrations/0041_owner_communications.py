@@ -10,7 +10,7 @@ from core.append_only import append_only_trigger_operations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("comms", "0039_inbox_phishing"),
+        ("comms", "0040_bring_assignments"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

@@ -2581,6 +2581,23 @@ def directory_entries():
     return entries
 
 
+def directory_count() -> int:
+    """How many current owners share their details in the owner directory:
+    a count only, never names (Our community, owner 2026-12-06: names stay
+    on the directory with its opt-in)."""
+    from community.models import ContactProfile
+
+    with system_access("directory: how many opted in"):
+        opted = ContactProfile.objects.filter(in_directory=True).values("person_id")
+        return (
+            Ownership.objects.active()
+            .filter(person_id__in=opted)
+            .values("person_id")
+            .distinct()
+            .count()
+        )
+
+
 # --- Owner-requested account changes (board approval) ---------------------------------
 
 

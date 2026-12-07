@@ -125,7 +125,7 @@ def test_saving_a_rule_validates_and_is_audited(client, w, kinds):
         return services.save_project_type(name="Paint", project_type=kind, actor=w["board"], **kw)
 
     with pytest.raises(services.ArcError):
-        save(permit_rule="sometimes")
+        save(permit_rule="maybe")  # not a rule ("sometimes" is one since 0.81.0)
     with pytest.raises(services.ArcError):
         save(permit_rule="above_size", permit_threshold="", permit_unit="sq ft")
     with pytest.raises(services.ArcError):

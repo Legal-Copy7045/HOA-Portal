@@ -58,7 +58,7 @@
     {% else %}{% for o in mp.pay_cards %}{% include "payments/_pay_card.html" %}{% endfor %}{% endif %}
     </div>
     <p class="small muted">You pay on Stripe's secure page; the portal never sees your card or bank details. Bank payments take a few business days to clear. If a debit card is charged a surcharge by mistake, the board refunds it.</p>
-    {% if not mp.paying_all %}<p><a href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}#{{ mp.anchor }}" data-pay-swap>Change what to pay</a></p>{% endif %}
+    {% if not mp.paying_all %}<p><a href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}#{{ mp.anchor }}" data-pay-swap>Choose a different amount to pay</a></p>{% endif %}
     {% endif %}
   </section>
   {% elif mp.option == "monthly" or mp.option == "annual" %}

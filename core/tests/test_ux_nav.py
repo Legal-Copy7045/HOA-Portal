@@ -636,3 +636,28 @@ def test_menu_script_remembers_groups_safely_and_manages_focus():
     js = (ROOT / "static/js/app.js").read_text()
     assert "localStorage" in js and "try {" in js and "catch" in js
     assert 'setAttribute("inert"' in js and "button.focus()" in js
+
+
+def _site_css() -> str:
+    return (Path(settings.BASE_DIR) / "static" / "css" / "site.css").read_text()
+
+
+def test_the_menu_fills_the_left_side_on_an_ipad():
+    """Owner 2026-12-06: on an iPad the menu stopped short of the bottom and
+    scrolling made it worse (Safari's toolbar shrinks; 100vh does not)."""
+    css = _site_css()
+    assert "height: 100vh; height: 100dvh;" in css
+    assert re.search(
+        r"@media screen and \(min-width: 821px\) \{ \.shell \{ background: linear-gradient\("
+        r"to right, var\(--green-900\) var\(--sidebar\)",
+        css,
+    )
+
+
+def test_a_section_without_an_overview_lines_its_chevron_up_with_the_others():
+    """Owner 2026-12-06: Server's chevron sat further right than the rest; the
+    hub sections centre theirs in a 44 px button (22 px from the right), so a
+    plain section's 9 px chevron needs 17 px of padding (17 + 4.5 ~ 22)."""
+    css = _site_css()
+    assert ".nav details.nav-group > summary.nav-toggle { width: 44px;" in css
+    assert ".nav details.nav-group > summary:not(.nav-toggle) { padding-right: 17px; }" in css

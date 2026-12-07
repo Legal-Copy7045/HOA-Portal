@@ -17,7 +17,7 @@ from regression import release_logs, run, standard
 TODAY = dt.date(2026, 11, 28)
 SETTINGS = release_logs.load_settings((run.HERE / "profile.yaml").read_text())
 FIXTURE_SETTINGS = release_logs.Settings(
-    max_age_days=7,
+    max_age_days=14,
     every_releases=5,
     material_paths=("core/policy.py", "ledger/**/*.py", "accounts/**"),
     not_material=("**/templates/**", "**/tests/**", "**/*.md"),
@@ -62,7 +62,7 @@ def test_headers_match_the_vendored_standard():
 
 def test_settings_read_without_yaml_match_the_profile():
     data = yaml.safe_load((run.HERE / "profile.yaml").read_text())["full_check"]
-    assert SETTINGS.max_age_days == data["max_age_days"] == 7
+    assert SETTINGS.max_age_days == data["max_age_days"] == 14
     assert SETTINGS.every_releases == data["every_releases"] == 0  # off (owner 2026-12-01, D159)
     assert list(SETTINGS.material_paths) == data["material_paths"]
     assert list(SETTINGS.not_material) == data["not_material"]
@@ -76,8 +76,8 @@ def test_settings_read_without_yaml_match_the_profile():
     ("checked", "released", "ok"),
     [
         ("2026-11-27", "2026-11-28", True),
-        ("2026-11-21", "2026-11-28", True),  # exactly 7 days
-        ("2026-11-20", "2026-11-28", False),  # 8 days
+        ("2026-11-14", "2026-11-28", True),  # exactly 14 days
+        ("2026-11-13", "2026-11-28", False),  # 15 days
     ],
 )
 def test_weekly(checked, released, ok):
@@ -85,7 +85,7 @@ def test_weekly(checked, released, ok):
     found = _problems("0.45.0", log, entry=(checked, "abc1234", "0.44.0"))
     assert (found == []) is ok, found
     if not ok:
-        assert "(weekly)" in found[0] and "8 days" in found[0]
+        assert "(weekly)" in found[0] and "15 days" in found[0]
 
 
 def test_weekly_takes_today_without_a_changelog_date():
@@ -365,7 +365,7 @@ def test_checkout_without_a_release_tag_skips_the_material_rule(repo):
 def test_checkout_weekly_and_count_through_the_files(repo):
     assert release_logs.check(repo, TODAY) == []
     (repo / "CHANGELOG.md").write_text(
-        _changelog(("0.45.0", "2026-12-06"), ("0.44.0", "2026-11-27"))
+        _changelog(("0.45.0", "2026-12-13"), ("0.44.0", "2026-11-27"))
     )
     found = release_logs.check(repo, TODAY)
     assert len(found) == 1 and "(weekly)" in found[0]
@@ -388,7 +388,7 @@ def test_checkout_shallow_clone_skips_the_material_rule(repo, monkeypatch):
     found, notes = release_logs.report(repo, TODAY)
     assert found == [] and "not checked" in notes[0]
     (repo / "CHANGELOG.md").write_text(
-        _changelog(("0.45.0", "2026-12-06"), ("0.44.0", "2026-11-27"))
+        _changelog(("0.45.0", "2026-12-13"), ("0.44.0", "2026-11-27"))
     )
     assert "(weekly)" in release_logs.check(repo, TODAY)[0]
 

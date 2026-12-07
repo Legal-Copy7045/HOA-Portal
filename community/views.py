@@ -200,6 +200,7 @@ def lot_detail(request, pk):
     accounts = (
         account_context(request.user, lot) if policy.can(request.user, "account.manage") else {}
     )
+    current = [o for o in ownerships if o.is_active()]
     return render(
         request,
         "community/lot_detail.html",
@@ -207,13 +208,37 @@ def lot_detail(request, pk):
             **accounts,
             **own,
             "lot": lot,
-            "current": [o for o in ownerships if o.is_active()],
+            "current": current,
+            "type_mismatch": ownership_type_mismatch(current) if can_manage else "",
             "history": [o for o in ownerships if not o.is_active()] if can_manage else [],
             "can_manage": can_manage,
             "can_change": can_manage and not own["own_matter"],
             **_sale_money(request.user, lot),
         },
     )
+
+
+def ownership_type_mismatch(current) -> str:
+    """A plain-words warning for the board when the current owners' recorded
+    ownership types disagree with how many owners there are (owner
+    2026-12-07): a "Sole owner" beside another current owner, or a lone
+    "Joint owner". Only a warning: nothing is changed, and no permission or
+    household depends on the type. "" when consistent."""
+    from community.models import OwnershipType
+
+    if len(current) > 1:
+        sole = [o.person.display_name for o in current if o.ownership_type == OwnershipType.SOLE]
+        if sole:
+            return (
+                f"{', '.join(sole)} {'is' if len(sole) == 1 else 'are'} recorded as Sole owner, "
+                f"but this home has {len(current)} current owners. Check the deed."
+            )
+    elif len(current) == 1 and current[0].ownership_type == OwnershipType.JOINT:
+        return (
+            f"{current[0].person.display_name} is recorded as Joint owner, but is this home's "
+            "only current owner. Check the deed."
+        )
+    return ""
 
 
 def _sale_money(user, lot) -> dict:
@@ -391,6 +416,24 @@ def people(request):
         "total": total,
     }
     if policy.can(request.user, "access_review.record"):
+        # Sign-in methods (owner 2026-12-07): each login's method types and
+        # counts, for the page's people only (two queries).
+        from accounts import signin_methods
+
+        found = signin_methods.methods_for(request.user, [r["person"].user_id for r in rows])
+        for r in rows:
+            if r["person"].user_id:
+                r["methods"] = found.get(r["person"].user_id, signin_methods.Methods())
+        context["show_methods"] = True
+        # Encourage stronger sign-in (owner 2026-12-07): counts only, read
+        # while phone codes or the nudge are switched on.
+        from accounts import stronger_signin
+        from core import features as feature_switches
+
+        if feature_switches.enabled("phone_signin", request) or feature_switches.enabled(
+            stronger_signin.FEATURE, request
+        ):
+            context["stronger"] = stronger_signin.counts(request.user)
         # The quarterly access review lives here, not in Settings (streamlining).
         from accounts import access_review
 

@@ -584,6 +584,15 @@ class BringWant(models.Model):
         raise PermissionError("Wanted items are removed, not deleted.")
 
 
+class BringAssignment(models.TextChoices):
+    """A line the committee asked a home to bring (owner 2026-12-07)."""
+
+    NONE = "", "Not asked"
+    ASKED = "asked", "Asked, waiting for an answer"
+    ACCEPTED = "accepted", "Accepted"
+    DECLINED = "declined", "Declined"
+
+
 class BringItem(ScopedModel):
     """One line of an event's bring list ("Bob: beer, 2 cases"), owner
     2026-12-04 (0.72.0). ``person`` brings it; ``added_by`` is the login that
@@ -615,6 +624,17 @@ class BringItem(ScopedModel):
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(default=timezone.now)
     removed = models.BooleanField(default=False)
+    # Owner 2026-12-07: a member of the committee running the event asked
+    # this home to bring it. ``assigned_lot`` is the home (its owners and
+    # authorized contacts answer: accept, change or decline); ``assignment``
+    # where the answer stands. A declined line is removed (it stays as a
+    # record) and the committee is told.
+    assignment = models.CharField(
+        max_length=10, choices=BringAssignment.choices, blank=True, default=""
+    )
+    assigned_lot = models.ForeignKey(
+        "community.Lot", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     history = HistoricalRecords()
 
     objects = ScopedQuerySet.as_manager()

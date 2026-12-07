@@ -35,7 +35,7 @@
 {% else %}
   <div class="page-head"><div><h1>Sign-in and security</h1><p class="subtitle">How you prove it's you when you sign in. Keep at least one passkey or authenticator app.</p></div></div>
   <div class="grid grid-2">
-    <section class="card"><h2>{% icon "key" %} Passkeys</h2>
+    <section class="card" id="add-method"><h2>{% icon "key" %} Passkeys</h2>
       {% with n=authenticators.webauthn|length %}
       <p class="muted small">{% if n %}You have {{ n }} passkey{{ n|pluralize }}.{% else %}No passkeys yet. A passkey lets you sign in with your fingerprint, face or screen lock.{% endif %}</p>
       <div class="form-actions">{% if n %}<a class="btn secondary" href="{% url 'mfa_list_webauthn' %}">Manage passkeys</a>{% endif %}<a class="btn{% if n %} secondary{% endif %}" href="{% url 'mfa_add_webauthn' %}">{% icon "plus" %} Add a passkey</a></div>

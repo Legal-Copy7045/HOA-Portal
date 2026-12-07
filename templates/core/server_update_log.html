@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Show the last update log · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Show the last update log</div>
+  <div class="page-head"><div><h1>Show the last update log</h1>
+    <p class="subtitle">What the server wrote while it ran the latest update: useful when an install says "Not installed". The portal only asks; the server's own agent reads the update log, hides email addresses and anything that looks like a key or password, and sends back the latest update's lines. Nothing on the server changes.</p></div></div>
+  {% if agent_warning %}{% include "core/partials/agent_down.html" with waits="The log can be fetched once it is back." %}{% endif %}
+  {% if current %}<section class="card" id="current-task"><h2>Now</h2>
+    <p><strong>{{ current.label }}</strong> · {% status current.task.state current.task.get_state_display %} · asked {{ current.task.requested_at|timesince }} ago.</p>
+    <p class="small muted">Refresh the page to see the result.</p></section>{% endif %}
+  <section class="card" id="update-log"><h2>The last update log</h2>
+    {% if last %}<p class="small">Fetched {{ last.task.requested_at|date:"M j, Y g:i A" }} · {% status last.task.state last.task.get_state_display %} · asked by {% if last.task.requested_by %}{{ last.task.requested_by.email }}{% else %}a login not in this data{% endif %}</p>
+      {% if log %}<div class="inline-form"><button type="button" class="secondary small" data-copy="update-log-text" data-testid="update-log-copy">Copy</button></div>
+        <pre class="small task-output" id="update-log-text" data-testid="update-log-text">{{ log }}</pre>
+        <p class="small muted">The text is cleared {{ keep_days }} days after it was fetched; fetch it again at any time.</p>
+      {% elif expired %}<p class="muted" data-testid="update-log-expired">This log was fetched more than {{ keep_days }} days ago and has been cleared. Fetch it again to see the latest update.</p>
+      {% elif last.summary %}<p class="small">{{ last.summary }}</p>{% endif %}
+    {% else %}<p class="muted">The update log has not been fetched yet.</p>{% endif %}
+    {% if can_run %}<form method="post">{% csrf_token %}
+      <div class="inline-form"><button type="submit"{% if current or agent_warning %} disabled title="{% if current %}A server task is waiting or running{% else %}The server's update agent is not answering{% endif %}"{% endif %} data-testid="update-log-fetch">{% if last %}Fetch it again{% else %}Fetch the update log{% endif %}</button>
+      <a class="btn secondary" href="{% url 'system_status' %}">System status</a></div>
+    </form>{% else %}<p class="small muted">A sysadmin fetches it from the server; the board can read it here.</p>{% endif %}
+  </section>
+{% endblock %}

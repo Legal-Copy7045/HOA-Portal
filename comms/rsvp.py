@@ -299,10 +299,14 @@ def own_answer(event: Event, user) -> EventRsvp | None:
 # A household is the people who share a home's account and may see it: the
 # owners on the deed with the account's authorized contacts (the owners'
 # side), or that home's tenants (the tenants' side). Anyone in it with a
-# login may answer for the others with logins, and they may change it back;
-# the other adult is emailed when their answer is changed for them. People
-# not in the portal are numbers only ("Adults and teens", "Kids 5-12",
-# "Under 5"), never names or ages. Nobody answers for another household.
+# login may answer for the others, and they may change it back; the other
+# adult is emailed when their answer is changed for them. Since the owner request
+# of 2026-12-07 the household lists everyone on the deed and the
+# account's authorized contacts whatever their ownership type, with or
+# without a login (someone without one is answered for by the others).
+# Guests and family who are not on the home's record are numbers only
+# ("Adults and teens", "Kids 5-12", "Under 5"), never names or ages.
+# Nobody answers for another household.
 
 EXTRA_FIELDS = (
     ("adults", "Adults and teens"),
@@ -319,6 +323,11 @@ class Member:
     is_me: bool
     may_answer: bool
     row: EventRsvp | None = None
+    # Owner 2026-12-07: someone in the home without a portal login
+    # (or whose login cannot be used) is still listed and answered for by
+    # the others; "why_not" says why someone listed cannot be answered for.
+    has_login: bool = True
+    why_not: str = ""
 
     @property
     def answer(self) -> str:
@@ -339,11 +348,31 @@ class Household:
 
     @property
     def answering(self) -> list[Member]:
-        """The people with logins the viewer may answer for (themselves first)."""
+        """The people in the home the viewer may answer for (themselves
+        first): everyone connected to the home who may come to the event,
+        whatever their ownership type and whether or not they have a login
+        (owner 2026-12-07)."""
         return sorted(
             (m for m in self.members if m.may_answer),
             key=lambda m: (not m.is_me, m.name, m.person_id),
         )
+
+    @property
+    def not_answering(self) -> list[Member]:
+        """People of the home who are listed but cannot be answered for
+        here (for example a login that is suspended, or a committee-only
+        event they are not invited to); the reason shown is the same for
+        all (``CANNOT_ANSWER``)."""
+        return sorted(
+            (m for m in self.members if not m.may_answer),
+            key=lambda m: (m.name, m.person_id),
+        )
+
+    @property
+    def with_logins(self) -> list[Member]:
+        """The people answered for who have a login of their own (the
+        "other adult" emailed when their answer is changed for them)."""
+        return [m for m in self.answering if m.has_login]
 
 
 def household_key(lot_id: int, tenant: bool) -> str:
@@ -438,6 +467,48 @@ def _may_answer(user, event: Event) -> bool:
     return Event.objects.for_user(user).filter(pk=event.pk).exists()
 
 
+def _invited_without_login(person_id: int, event: Event) -> bool:
+    """Someone in the home without a usable login is invited when everyone
+    in the community sees the event, or, for a committee-only event, when
+    they are a current member of that committee. Never a board-only event
+    (only the board, manager and auditor see those)."""
+    from comms.models import Audience
+
+    if event.audience == Audience.MEMBERS:
+        return True
+    if event.audience == Audience.COMMITTEE and event.committee_id:
+        from governance.services import committee_members
+
+        with system_access("rsvp household: committee members"):
+            return any(m.person_id == person_id for m in committee_members(event.committee))
+    return False
+
+
+# Why someone in the home is listed but not answerable: the same words
+# whatever the reason (a suspended login, or an event they don't see).
+CANNOT_ANSWER = "can't be answered for here"
+
+
+def _member_for(p, event: Event, me: int) -> tuple[bool, bool, str]:
+    """(has_login, may_answer, why_not) for one person of the household.
+    Ownership type (sole, joint, trust, entity) plays no part: everyone on
+    the deed and the account's authorized contacts are the household."""
+    if p.pk == me:
+        return True, True, ""
+    if p.user is not None:
+        if not p.user.is_active:
+            # The board switched the login off: nobody answers in its name.
+            # One neutral reason for every case (0.82.0 review R-4): the
+            # household is never told of a board access decision.
+            return True, False, CANNOT_ANSWER
+        if _may_answer(p.user, event):
+            return True, True, ""
+        return True, False, CANNOT_ANSWER
+    if _invited_without_login(p.pk, event):
+        return False, True, ""
+    return False, False, CANNOT_ANSWER
+
+
 def households_for(user, event: Event) -> list[Household]:
     """The households this person answers with for this event: the homes
     they own or are an authorized contact of (owners' side), and the homes
@@ -472,17 +543,21 @@ def households_for(user, event: Event) -> list[Household]:
             ).first()
         if extras is not None and not _current(extras.updated_at, _household_since(lot_id, tenant)):
             extras = None  # the people who lived here before: start fresh (R-1)
-        members = [
-            Member(
-                person_id=p.pk,
-                name=p.display_name,
-                user=p.user,
-                is_me=p.pk == me,
-                may_answer=p.pk == me or _may_answer(p.user, event),
-                row=rows.get(p.pk),
+        members = []
+        for p in people:
+            has_login, may, why_not = _member_for(p, event, me)
+            members.append(
+                Member(
+                    person_id=p.pk,
+                    name=p.display_name,
+                    user=p.user,
+                    is_me=p.pk == me,
+                    may_answer=may,
+                    row=rows.get(p.pk),
+                    has_login=has_login,
+                    why_not=why_not,
+                )
             )
-            for p in people
-        ]
         out.append(Household(lot_id, tenant, _lot_label(lot_id, tenant), members, extras))
     return out
 

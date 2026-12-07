@@ -176,7 +176,7 @@ _RESET = {
     "account": "EmailConfirmation",
     "axes": "AccessFailureLog AccessAttempt AccessAttemptExpiration AccessLog",
     "core": """
-        WorkflowEvent ErrorTally ErrorSignature AlertState DemoSeed DemoPersona OpsEvent
+        WorkflowEvent ErrorTally ErrorSignature IssueRecord AlertState DemoSeed DemoPersona OpsEvent
         OpsTally ProviderCheck GrowthSnapshot Incident IncidentEntry IncidentClosure
         DashboardVisit HostTaskDecision DrTest BackgroundRun
         ChainEpoch ChainSeal ChainWatermark ChainAnchor ChainVerification

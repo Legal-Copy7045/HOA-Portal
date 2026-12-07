@@ -1587,6 +1587,10 @@ def items_for(user) -> list[Item]:
     out.extend(_finance_option_items(user))
     out.extend(_vendor_review_items(user))
     out.extend(_committee_sender_items(user))
+    # What a committee asked this person's home to bring (owner 2026-12-07).
+    from comms.social import assignment_items
+
+    out.extend(assignment_items(user))
     # Emailed replies that arrived after their item closed (association inbox,
     # 0.70.0): the item shows again here; it does not reopen by itself.
     if _feat.enabled("inbox"):
@@ -1968,6 +1972,22 @@ def _signin_items(user) -> list[Item]:
     totp = any(a.type == Authenticator.Type.TOTP for a in rows)
     strong = passkeys + (1 if totp else 0)
     if strong == 0:
+        # Encourage stronger sign-in (owner 2026-12-07): a homeowner signing in
+        # with phone codes only, while the board has the feature on. Gone as
+        # soon as a passkey or app is added; never dismissed here.
+        from accounts import stronger_signin
+
+        if stronger_signin.applies(user):
+            out.append(
+                Item(
+                    "Sign-in and security",
+                    "Add a passkey or authenticator app",
+                    "Safer than a code by text: it stays on your own phone or computer. "
+                    "You can keep your text codes as a backup",
+                    reverse("mfa_index"),
+                    "info",
+                )
+            )
         return out
     from accounts import reminders
 

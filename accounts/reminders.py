@@ -18,13 +18,22 @@ person's sign-in safety.
 
 from __future__ import annotations
 
+import datetime
+
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from core import policy
 
 BACKUP_SIGNIN = "backup_signin"
+# Encourage stronger sign-in (owner 2026-12-07, accounts.stronger_signin): the
+# dashboard notice may be hidden for 30 days, then it returns.
+STRONGER_SIGNIN = "stronger_signin"
 # The reminders a person may turn off (a fixed list; nothing else is stored).
-KEYS = frozenset({BACKUP_SIGNIN})
+KEYS = frozenset({BACKUP_SIGNIN, STRONGER_SIGNIN})
+# Reminders whose dismissal lapses after a while (the rest stay off until the
+# person turns them back on).
+LAPSE = {STRONGER_SIGNIN: datetime.timedelta(days=30)}
 
 
 def strong_methods(user) -> int:
@@ -61,23 +70,30 @@ def may_dismiss(user) -> bool:
     return True
 
 
-def _stored(user) -> frozenset[str]:
+def _stored(user) -> dict[str, datetime.datetime]:
     from accounts.models import ReminderDismissal
     from core import request_cache
 
     return request_cache.remember(
         f"reminders.dismissed.{user.pk}",
-        lambda: frozenset(
-            ReminderDismissal.objects.filter(user=user).values_list("key", flat=True)
+        lambda: dict(
+            ReminderDismissal.objects.filter(user=user).values_list("key", "dismissed_at")
         ),
     )
 
 
-def dismissed(user, key: str) -> bool:
-    """True when this login turned ``key`` off and may still do so."""
+def _lapsed(key: str, at, now=None) -> bool:
+    lapse = LAPSE.get(key)
+    return lapse is not None and (now or timezone.now()) - at >= lapse
+
+
+def dismissed(user, key: str, now=None) -> bool:
+    """True when this login turned ``key`` off, may still do so, and (for a
+    reminder that lapses) did so within its time."""
     if key not in KEYS or not may_dismiss(user):
         return False
-    return key in _stored(user)
+    at = _stored(user).get(key)
+    return at is not None and not _lapsed(key, at, now)
 
 
 def dismiss(user, key: str, request=None) -> bool:
@@ -89,8 +105,18 @@ def dismiss(user, key: str, request=None) -> bool:
         raise ValueError("Unknown reminder.")
     if not may_dismiss(user):
         raise PermissionError("Board members and staff keep this reminder.")
-    if ReminderDismissal.objects.filter(user=user, key=key).exists():
-        return False
+    existing = ReminderDismissal.objects.filter(user=user, key=key).first()
+    if existing is not None:
+        if not _lapsed(key, existing.dismissed_at):
+            return False
+        # Hidden again after the last time lapsed: a new 30 days from now.
+        with transaction.atomic():
+            ReminderDismissal.objects.filter(pk=existing.pk).update(dismissed_at=timezone.now())
+            record_event(
+                "mfa.reminder_dismissed", request=request, target=user, metadata={"key": key}
+            )
+        _forget(user)
+        return True
     try:
         with transaction.atomic():
             ReminderDismissal.objects.create(user=user, key=key)
@@ -99,7 +125,14 @@ def dismiss(user, key: str, request=None) -> bool:
             )
     except IntegrityError:  # the same button from two tabs at once
         return False
+    _forget(user)
     return True
+
+
+def _forget(user) -> None:
+    from core import request_cache
+
+    request_cache.forget(f"reminders.dismissed.{user.pk}")
 
 
 def restore(user, key: str, request=None) -> bool:

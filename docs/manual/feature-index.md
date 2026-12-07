@@ -88,6 +88,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Resolutions and policies | HM → Documents → Resolutions and policies | core | community read; board records | [board](board.md#resolutions-and-policies) |
 | Budget and money (was Budget and reserves and Where our money stands; actual so far, year selector) | HM → Documents → Budget and money | Budget for owners / Reserve plan / Owners' finance summary / Finance insights | owners and contacts | [owners](owners.md#community-pages) |
 | Community projects | HM → Community → Community projects | Capital projects | residents | [finance](finance.md#other-finance-features) |
+| Our community (coming up, have your say, committees, neighbors count, places to book, projects, announcements; home button) | Home → Our community; HM → Community → Our community | core (each card follows its page's feature) | community (cards by each page's permission) | [owners](owners.md#our-community) |
 | Board and committees, Owner directory (FAQ: a Help tile) | HM → Community → About the community; Help → Frequently asked questions | FAQ / core / Owner directory | community (directory: owners, board, manager) | [owners](owners.md#community-pages) |
 | Common area bookings | HM → Community → Common area bookings | Common area reservations | owners, contacts, tenants book; board, manager manage | [owners](owners.md#community-pages) |
 | Vendor reviews | HM → Community → Vendor reviews; BM → Board tools → Review moderation | Vendor reviews | residents write; board moderates; manager reads queue | [owners](owners.md#vendor-reviews-d140) |
@@ -98,6 +99,8 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Tasks and deadlines, Recurring deadlines | BM → Association → Tasks and deadlines | core / Compliance calendar | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
 | People (homes, roles, role filter), seats, offices, roles | BM → Association → People | core | board | [board](board.md#people-seats-and-roles) |
 | Access review | People → Access review | core | board | [security](security.md#access-review) |
+| Sign-in methods column, Download sign-in methods (CSV) | BM → Association → People | core | board | [board](board.md#people-seats-and-roles) |
+| Encourage stronger sign-in (nudge for phone-code homeowners) | Settings → Features; dashboard note and My items for the homeowner | stronger_signin (off) | board switches; homeowners on phone codes see it | [security](security.md#signing-in) |
 | Homes and owners, Sign-ups, Import homes and owners | BM → Association → Homes and owners | core | board (manager, auditor read) | [sysadmin-setup](sysadmin-setup.md#6-load-the-homes-and-owners-and-invite-a-second-board-member) |
 | Paper mail | BM → Association → Paper mail | core (USPS tracking optional) | board, manager | [board](board.md#paper-mail-d55) |
 | Signatures, Verify a signed document | BM → Association → Signatures | Electronic signatures | board send; signers sign; anyone verifies | [board](board.md#signatures-d121) |
@@ -144,7 +147,8 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Recovery kit, Restore from a recovery kit | Server tasks → Recovery kit | core | sysadmins; a second board member approves | [sysadmin-setup](sysadmin-setup.md#84-recovery-kit) |
 | File store move | Server tasks → File store | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#85-file-store) |
 | Server secrets (Django key, database passwords, key-encryption key, tunnel token) | Server tasks | core | sysadmins; a second board member approves | [sysadmin-setup](sysadmin-setup.md#86-the-servers-own-secrets-d136) |
-| Repair | System status → Repair | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#93-repair) |
+| Repair | System status → Repair | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#94-repair) |
+| Error reports, Export for support (last 7 days) | BM → Server → Error reports | core | sysadmins | [operations](operations.md#error-reports-0820) |
 | Incidents, incident timeline | System status; Sysadmin activity log | core | board, sysadmins (auditor reads) | [operations](operations.md#incidents-d108) |
 | Sysadmin activity log | BM → Association → Sysadmin activity log | core | board, auditor | [security](security.md#the-audit-log) |
 | Invitations | BM → Server → System status → Invitations | core | sysadmins re-send, revoke | [security](security.md#signing-in) |

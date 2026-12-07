@@ -651,8 +651,10 @@ def test_my_items_never_shows_an_email_out_of_scope(w, monkeypatch):
 
 
 def test_age_text_always_comes_with_the_color():
-    now = timezone.now()
+    # Noon today, local: 40 x 24 h back from late evening crossed the end of
+    # daylight time and read as 39 calendar days (failed on CI at 11:33 PM ET).
     today = timezone.localdate()
+    now = timezone.make_aware(datetime.datetime.combine(today, datetime.time(12)))
     assert inbox_speed.age(now, 30, today).text == "New today"
     a = inbox_speed.age(now - datetime.timedelta(days=16), 30, today)
     assert (a.tone, a.level) == ("warning", "soon") and "answer soon" in a.text

@@ -6,6 +6,52 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.82.0 — 2026-12-07
+
+Special assessments reach paper homes and show in My account; household RSVPs include everyone at the home; committees can ask a home to bring something; the board can see how people sign in; and the sysadmin can export recent errors.
+
+- Fixed: sending a special assessment's owner notice now also prepares the paper copy on Paper mail for every owner who gets notices on paper (once, even if the send is retried), linked from the assessment and waiting in My items. Before, the emails went out and no mailing was queued.
+- New: My account's Upcoming charges lists every special assessment installment not yet posted, with its due date and amount, marks which charges automatic payments pay (installments never are), and draws any credit down in date order. The home page's next payment includes an installment due with the monthly charge and says what autopay covers.
+- Fixed: RSVP for your household lists everyone on the home's record, whatever the ownership type (sole, joint, trust or company) and the account's authorized contacts, with or without a portal login. The board's page for a home warns when the recorded ownership types disagree (a warning only).
+- Changed: the Calendar's event cards no longer have "Cancel this event"; cancel it from the event's own page.
+- New: a committee running an event can ask a home to bring an item. The home is emailed, sees it in My items and on What to bring, and can accept, change or decline it (a decline emails the committee).
+- New: People shows each person's sign-in methods (passkey, authenticator app, text message), and the board can download the list as a spreadsheet file. No phone numbers or secrets are shown.
+- New: an optional "Encourage stronger sign-in" feature (off until the board turns it on). Homeowners who sign in with text-message codes are invited to add a passkey or authenticator app; nothing is blocked and codes stay as a backup.
+- New: Server → Error reports for the sysadmin: recent problems and failed background jobs, grouped, with an export to send for faster fixes. It keeps no names, addresses or other personal details, and entries older than 7 days are removed every day.
+- Changed: the Cloudflare set-up tool no longer tries to turn on Bot Fight Mode for the live site (owner decision: it would need a Cloudflare script that the portal's security settings block); it reports the setting instead. The set-up guide adds a go-live step to remove the pre-launch redirect to the Facebook group.
+- Tests: the update-log task test now starts its helper the same way as the other server-agent tests, so it also passes on the owner's PC (it had only ever run on GitHub's machines).
+- Release review: error reports keep only event names, never a log message's wording; an ask to bring something is emailed only to people who can see the event, and can't be answered by someone who sold the home; the household RSVP no longer says a login is suspended; the stronger sign-in counts include people who also removed phone codes; a special assessment notice interrupted part way still reaches everyone, once.
+
+## 0.81.1 — 2026-12-07
+
+Maintenance: the project standard 1.6.2.
+
+- The project's build checks follow version 1.6.2 of the owner's project standard (was 1.5.3): the shared checks it borrows are pinned to that version, and its shared regression tooling is updated.
+- A full check before a release is now due when the newest one is more than 14 days old (was 7), as the standard now says; the other rules are unchanged.
+- Nothing in the portal itself changes.
+
+## 0.81.0 — 2026-12-07
+
+An Our community page for everyone in the neighborhood, and a "Sometimes needed" choice for township permits.
+
+- New: an "Our community" button on the homeowner home (beside Update my phone and email) and an Our community page in the Community menu. One page shows what's coming up (with RSVP and What to bring), votes and surveys open now, the committees with their purpose and members, how many neighbors share their details in the owner directory (a count, never names), places to book, community projects and the latest announcements. Each card appears only for people who may open its page and only when its feature is on.
+- The homeowner home's task buttons always sit two to a row with no half-empty row.
+- New: township permit rules for ARC project types have a fourth choice, "Sometimes needed: check with the township for your project". It is advice only: owners are told to check with the township for their specific project (with the board's note), the committee sees "Permit sometimes needed (advice shown to the owner)", and it never holds up an approval. The committee can still approve pending a township permit when a project needs one.
+- Project rule: every new feature updates the persona tests and the manuals in the same release.
+- CI: the full test suite runs on Bruce again for releases. Every release's security review note matched none of the CI path groups, which counted as a dependency change and sent the whole suite (about 50 runner-minutes) plus the page crawl to GitHub's runners on every release.
+
+## 0.80.0 — 2026-12-06
+
+Show the last update log from Server tasks, and installs that say why they stopped.
+
+- New: Server tasks → Show the last update log. When an install says "Not installed", a sysadmin can fetch what the server wrote during the latest update and read it (or copy it) in the portal; email addresses, keys and passwords are hidden before it leaves the server, and the text is cleared after 7 days. System status links to it after a failed install. The board can read it too.
+- Fixed: an install could stop after a few seconds with "Not installed: ... still running" because the update wrongly decided only documentation had changed and skipped the rebuild. It now always rebuilds when program files changed.
+- Fixed: an update on a server running a test version newer than the release no longer stops without restarting when that test version had not finished starting.
+- Changed: when an install does not happen, System status now says why in plain words (for example the server could not reach GitHub, or the server's copy has local changes) instead of one general message.
+- Changed: on the payment page, "Change what to pay" now reads "Choose a different amount to pay".
+- Fixed: on an iPad the menu now reaches the bottom of the screen while you scroll, and the Server heading's arrow lines up with the other sections' arrows.
+- Release review: a release install never builds a commit made on the server itself (it stops and says the server's copy has changes); the update log hides more kinds of keys and passwords and also IP addresses, and the portal checks it again with the same rules; a program file moved into the documentation folder still counts as a program change.
+
 ## 0.79.0 — 2026-12-06
 
 A Masking choice for Microsoft Clarity, and readable Clarity recordings of the test portal.

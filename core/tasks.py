@@ -40,11 +40,31 @@ def provider_checks(timestamp: int) -> int:
     return len(checks.run_all())
 
 
+@app.periodic(cron="47 * * * *")  # hourly
+@app.task(queue="maintenance", queueing_lock="expire_update_logs")
+def expire_update_logs(timestamp: int) -> int:
+    """Show the last update log (0.80.0): its text is cleared after
+    host_tasks.UPDATE_LOG_KEEP; the task row stays as the history."""
+    from core.host_tasks import expire_update_logs as expire
+
+    return expire()
+
+
 @schedule.local("23 3 * * *")  # daily (community time)
 @app.task(queue="maintenance", queueing_lock="purge_server_errors")
 def purge_server_errors(timestamp: int) -> int:
     """Server error counts and signatures are kept RETENTION_DAYS (D45)."""
     from core.errors import purge
+
+    return purge()
+
+
+@schedule.local("29 3 * * *")  # daily (community time)
+@app.task(queue="maintenance", queueing_lock="purge_issue_records")
+def purge_issue_records(timestamp: int) -> int:
+    """Error reports (0.82.0): logged problems and short tracebacks are
+    kept core.issue_log.RETENTION_DAYS (7)."""
+    from core.issue_log import purge
 
     return purge()
 

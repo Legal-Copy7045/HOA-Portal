@@ -1,0 +1,252 @@
+"""Our community (0.81.0, owner request 2026-12-06): one page of what is
+going on, for owners and tenants (and the board and staff in Owner mode).
+
+Each card is drawn only where the viewer's role may open the page it links
+to (``core.policy.can``) and that page's feature is on (``core.features``):
+Coming up, Have your say, Committees, Neighbors, Places to book, Community
+projects and Latest announcements. Every row comes from the same scoped
+reads and services as the page it links to; nothing here writes.
+
+Neighbors is a count only: names stay on the owner directory with its
+opt-in (owner decision 2026-12-06).
+"""
+
+from __future__ import annotations
+
+import datetime
+
+from django.urls import reverse
+from django.utils import timezone
+
+from core import features, policy
+
+AHEAD_DAYS = 21  # "the next few weeks"
+COMING_LIMIT = 6
+SAY_LIMIT = 5
+SHORT_LIMIT = 3  # Community projects and Latest announcements
+
+
+def build(user, request=None, *, today: datetime.date | None = None) -> dict:
+    """The page's cards; a card the viewer may not open, or whose feature
+    is off, is ``None`` (not drawn)."""
+    today = today or timezone.localdate()
+
+    def on(url_name: str) -> bool:
+        return features.url_name_enabled(url_name, request)
+
+    return {
+        "coming": _coming(user, today, on),
+        "say": _say(user, request, on),
+        "committees": _committees(user, request),
+        "neighbors": _neighbors(user, on),
+        "places": _places(user, on),
+        "projects": _projects(user, on),
+        "news": _news(user, on),
+    }
+
+
+def _day_chip(day: datetime.date) -> str:
+    return f"{day:%b} {day.day}".upper()
+
+
+def _coming(user, today, on) -> dict | None:
+    """Meetings and events the viewer may see (the Calendar's own rows) in
+    the next three weeks, with RSVP and What to bring where they exist."""
+    if not policy.can(user, "calendar.view") or not on("calendar"):
+        return None
+    from core.dashboard_zones import _time_words, calendar_rows
+
+    end = today + datetime.timedelta(days=AHEAD_DAYS)
+    rows = []
+    for r in calendar_rows(user):
+        day = timezone.localtime(r["starts_at"]).date()
+        if r["cancelled"] or not today <= day <= end:
+            continue
+        kind = "Meeting" if r["kind"] == "meeting" else "Event"
+        row = {
+            "chip": _day_chip(day),
+            "title": r["title"],
+            "url": r["url"],
+            "detail": " · ".join(x for x in (kind, _time_words(r["starts_at"])) if x),
+            "rsvp_url": "",
+            "bring_url": "",
+        }
+        event = r.get("event")
+        if r["kind"] == "event" and event is not None:
+            if event.rsvp_enabled and policy.can(user, "event.rsvp"):
+                row["rsvp_url"] = r["url"] + "#rsvp"
+            if event.hosted_by_id and policy.can(user, "event.bring"):
+                row["bring_url"] = r["url"] + "#bring"
+        rows.append(row)
+        if len(rows) >= COMING_LIMIT:
+            break
+    return {"rows": rows, "all_url": reverse("calendar")}
+
+
+def _say(user, request, on) -> dict | None:
+    """Votes, elections and surveys open now that the viewer can see (the
+    same reads as Votes and surveys)."""
+    can_votes = policy.can(user, "vote.view")
+    shown = {
+        "votes": can_votes and features.enabled("votes", request) and on("vote_detail"),
+        "elections": can_votes and features.enabled("elections", request) and on("election_detail"),
+        "surveys": policy.can(user, "survey.view")
+        and features.enabled("surveys", request)
+        and on("survey_detail"),
+    }
+    if not any(shown.values()) or not on("voting"):
+        return None
+    from core.dates import short_date
+
+    now = timezone.now()
+    rows = []
+    if shown["votes"]:
+        from django.db.models import Q
+
+        from governance.models import Vote, VoteKind, VoteStatus
+
+        # Open now only, filtered before the cut (0.81.0 review R-3).
+        for v in (
+            Vote.objects.filter(status=VoteStatus.OPEN, kind=VoteKind.FORMAL)
+            .filter(Q(opens_at__isnull=True) | Q(opens_at__lte=now))
+            .order_by("closes_at", "id")[:SAY_LIMIT]
+        ):
+            rows.append(
+                {
+                    "kind": "Vote",
+                    "title": v.title,
+                    "url": reverse("vote_detail", args=[v.pk]),
+                    "when": f"Closes {short_date(timezone.localtime(v.closes_at).date())}"
+                    if v.closes_at
+                    else "",
+                }
+            )
+    if shown["elections"]:
+        from django.db.models import Q
+
+        from governance.models import Election, ElectionState
+
+        for e in (
+            Election.objects.filter(state__in=[ElectionState.NOMINATIONS, ElectionState.VOTING])
+            .exclude(
+                Q(state=ElectionState.VOTING)
+                & Q(voting_opens_at__isnull=False)
+                & Q(voting_opens_at__gt=now)
+            )
+            .order_by("id")[:SAY_LIMIT]
+        ):
+            closes = e.voting_closes_at if e.state == ElectionState.VOTING else None
+            rows.append(
+                {
+                    "kind": "Election",
+                    "title": e.title,
+                    "url": reverse("election_detail", args=[e.pk]),
+                    "when": f"Closes {short_date(timezone.localtime(closes).date())}"
+                    if closes
+                    else e.get_state_display(),
+                }
+            )
+    if shown["surveys"]:
+        from governance import surveys
+
+        for s in surveys.visible_surveys(user):
+            if s.phase != "open":
+                continue
+            rows.append(
+                {
+                    "kind": "Survey",
+                    "title": s.title,
+                    "url": reverse("survey_detail", args=[s.pk]),
+                    "when": f"Closes {short_date(s.closes_on)}",
+                }
+            )
+    return {"rows": rows[:SAY_LIMIT], "more": len(rows) > SAY_LIMIT, "all_url": reverse("voting")}
+
+
+def _committees(user, request) -> dict | None:
+    """Each active committee's purpose and members' names, exactly as Board
+    and committees shows them to this viewer, with the actions that already
+    exist: open its space (its members and the board) and, for a social
+    committee, Message the committee (as on its events)."""
+    if not policy.can(user, "board_committees.view"):
+        return None
+    if not features.enabled("committees", request):
+        return None
+    from governance import services as governance
+    from governance.models import CommitteeKind
+
+    may_message = policy.roles_for(user).person_id is not None and policy.can(user, "event.bring")
+    rows = []
+    for c in governance.committees_public(actor=user):
+        committee = c["committee"]
+        rows.append(
+            {
+                "pk": committee.pk,
+                "name": committee.name,
+                "purpose": committee.purpose,
+                "members": c["members"],
+                "open_url": reverse("committee_detail", args=[committee.pk])
+                if c["can_open"]
+                else "",
+                "message_url": reverse("committee_conversation_start", args=[committee.pk])
+                if may_message and committee.kind == CommitteeKind.SOCIAL
+                else "",
+            }
+        )
+    return {"rows": rows, "all_url": reverse("board_and_committees")}
+
+
+def _neighbors(user, on) -> dict | None:
+    """The owner directory as a count of the people who share their
+    details: no names here (owner decision 2026-12-06)."""
+    if not policy.can(user, "directory.view") or not on("directory"):
+        return None
+    from community.services import directory_count
+
+    return {"count": directory_count(), "url": reverse("directory")}
+
+
+def _places(user, on) -> dict | None:
+    if not policy.can(user, "reservation.view") or not on("reservations"):
+        return None
+    from community import reservations
+
+    url = reverse("reservations")
+    areas = reservations.bookable_areas()
+    # Book only where the bookings page would offer a form: a lot this
+    # person may book for (0.81.0 review R-4).
+    can_book = policy.can(user, "reservation.request") and any(
+        reservations.bookable_lot_ids(user, rules) for _area, rules in areas
+    )
+    return {
+        "rows": [{"name": area.name} for area, _rules in areas],
+        "url": url,
+        "can_book": can_book,
+    }
+
+
+def _projects(user, on) -> dict | None:
+    if not policy.can(user, "capital_project.view_summary") or not on("community_projects"):
+        return None
+    from operations import capital_projects
+
+    rows, total = capital_projects.owner_titles(SHORT_LIMIT)
+    return {"rows": rows, "total": total, "all_url": reverse("community_projects")}
+
+
+def _news(user, on) -> dict | None:
+    """The newest announcements in the viewer's audience, not expired."""
+    if not policy.can(user, "announcement.view") or not on("announcements"):
+        return None
+    from django.db.models import Q
+
+    from comms.models import Announcement
+    from comms.services import hidden_ids
+
+    rows = list(
+        Announcement.objects.for_user(user)
+        .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()))
+        .exclude(pk__in=hidden_ids(user))  # what they hid on the dashboard (review R-5)
+        .order_by("-published_at", "-id")[:SHORT_LIMIT]
+    )
+    return {"rows": rows, "all_url": reverse("announcements")}

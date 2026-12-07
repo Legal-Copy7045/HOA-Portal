@@ -1,0 +1,22 @@
+# Events (owner 2026-12-07): the household RSVP lists everyone connected to the home whatever
+# the ownership type, a board warning when ownership types disagree, no "Cancel this event" on
+# the Calendar card, and the committee asking a home to bring something (accept, change, decline).
+# Manual checks: MAN-617..621 (regression/manual.yaml).
+- feature: "RSVP for the household lists every current owner of the home whatever the ownership type (sole, joint, trust, entity; a sole owner beside a joint owner included) and the account's authorized contacts, with or without a portal login; someone without a login is answered for by the others on a community event (not on a committee-only event they are not a member of); people who cannot be answered for are named with the reason; nobody of another home is listed or answerable"
+  since: "0.82.0"
+  match: ["^unit:comms/tests/test_events_082.py::test_(household_rsvp_lists_both_owners|every_ownership_type_counts|one_owner_answers_for_the_owner_without_a_login|nobody_answers_for_another_homes_owner|an_owner_without_a_login_is_not_answered_for|an_authorized_contact_without_a_login|a_suspended_login_is_named_with_the_same_neutral_reason)"]
+- feature: "The board's page for a home warns when the recorded ownership types disagree with its current owners (a Sole owner beside another owner, or a lone Joint owner); a warning only, nothing is changed"
+  since: "0.82.0"
+  match: ["^unit:comms/tests/test_events_082.py::test_the_board_is_warned_when_ownership_types_disagree"]
+- feature: "The Calendar list card has no Cancel this event button (RSVP, You're going, Cancel my RSVP and Add to calendar stay); the event's own page has it for the board and manager (calendar.manage), never owners, and returns to the event page"
+  since: "0.82.0"
+  match: ["^unit:comms/tests/test_events_082.py::test_the_calendar_card_has_no_cancel_button", "^unit:core/tests/test_walkthrough_068_words.py::test_calendar_separates_my_rsvp_from_cancelling_the_event"]
+- feature: "A member of the committee running an event asks a home to bring something (an item from the sign-up sheet up to what is still wanted, or something else; how many; a note): one of that home's current owners is named (only homes invited: everyone, or the committee's members for a committee-only event); the person named is emailed (their routine-update choice, a subject with no item or name) and sees it in My items; audited with ids and a count only; owners, the board as such and other committees' members cannot ask (404)"
+  since: "0.82.0"
+  match: ["^unit:comms/tests/test_events_082.py::test_(a_committee_member_asks_a_home|something_else_can_be_asked|only_the_committee_running_the_event_may_ask|the_person_must_own_the_home_named|a_committee_only_event_asks_only|the_ask_form_is_shown_to_the_committee_only|the_home_is_emailed_only_where_its_logins_can_see_the_event)", "^unit:core/tests/test_url_matrix.py::test_(owner_a_cannot_reach_owner_b_data|anonymous_visitors_are_sent_to_sign_in)\\[event_bring_assign\\]"]
+- feature: "The home asked sees it on the event page as asked of it and in My items; anyone in the household (its current owners and authorized contacts) accepts, changes (which accepts) or declines it; a decline (or taking the line off) removes it, frees the quantity and emails the committee's members; another home sees the line like any other and cannot answer or change it (404); after a sale the new owners do not inherit the ask"
+  since: "0.82.0"
+  match: ["^unit:comms/tests/test_events_082.py::test_(the_household_sees_it_in_my_items|the_other_owner_accepts|changing_it_answers_it|a_decline_takes_it_off|removing_an_asked_line_is_a_decline|another_home_cannot_answer|after_a_sale_the_new_owners|the_person_named_cannot_answer_after_selling_the_home)"]
+- feature: "Household RSVP, the ownership warning, Calendar cards, and asked-to-bring emails read well on a desktop and a phone (a person checks)"
+  since: "0.82.0"
+  match: ["^manual:(household rsvp with mixed ownership types|ownership type warning on the board home|calendar cards have no cancel button|asked to bring something|bring decline email to the committee)$"]

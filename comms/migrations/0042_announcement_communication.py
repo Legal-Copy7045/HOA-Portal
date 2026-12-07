@@ -6,7 +6,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("comms", "0040_owner_communications"),
+        ("comms", "0041_owner_communications"),
     ]
 
     operations = [
