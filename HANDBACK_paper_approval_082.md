@@ -423,12 +423,10 @@ Catalogue entries were updated for the changed features in `background_work.yaml
 
 ## Open questions for the coordinator / owner
 
-1. **Fresh second factor on approval.** The brief asks for "a fresh second factor as for other
-   board actions". D168 (owner 2026-12-01) asks for a fresh check only on destructive and
-   security-root actions, and `core/tests/test_fresh_registry.py` refuses unlisted checks. I
-   followed D168: a fresh factor is required only when one board member completes an approval
-   alone in setup mode. If the owner wants it on every approval, it is a REGISTRY entry plus the
-   role map's FRESH_MFA_ACTIONS, and the approve view asks first.
+1. **Fresh second factor on approval:** resolved. The coordinator confirmed D168 (2026-12-07): no
+   fresh check on approvals, except when one board member completes one alone in setup mode.
+   "A board member other than the writer approves" holds at every security level (setup mode
+   excepted, D112). Replacing the unreleased comms 0040 was confirmed. Built that way.
 2. **Announcements by mail, email side.** Approved, the announcement is published as usual: the
    members' email carries a link, not the full text, and it also goes to members who chose paper.
    The paper homes get the full text by letter. Should a mailed announcement's email carry the
