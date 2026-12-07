@@ -98,6 +98,7 @@ OWNERS = (
     "two_lots",
     "sole_no_login",
     "paper_owner",
+    "paper_no_login",
     "autopay_owner",
     "credit_owner",
     "arrears_owner",

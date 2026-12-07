@@ -131,7 +131,9 @@ def test_an_owner_files_an_arc_request_for_their_own_home(world, effects, who):
 
 
 @pytest.mark.scenario("arc.request")
-@pytest.mark.parametrize("who", ["tenant", "view_only", "former_owner", "manager", "sysadmin"])
+@pytest.mark.parametrize(
+    "who", ["authorized", "tenant", "view_only", "former_owner", "manager", "sysadmin"]
+)
 def test_people_without_a_home_to_apply_for_cannot_file_an_arc_request(world, who):
     from django.core.exceptions import PermissionDenied
 

@@ -10,6 +10,7 @@
 #   yet walked by a persona scenario. Frozen: the guard fails if it grows; remove a line
 #   when a FUNCTIONS entry maps the file.
 not_persona:
+  persona_suite_083.yaml: tooling
   accounting_scenarios.yaml: tooling
   admin_menu_078.yaml: layout_or_wording
   adversarial_054.yaml: tooling
