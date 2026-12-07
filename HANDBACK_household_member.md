@@ -12,7 +12,7 @@ Branch `claude/b083-household-member` (no PR, no VERSION/CHANGELOG/CLAUDE.md/ids
 ## Tests
 - New: `community/tests/test_household_member_wording.py::test_choice_labels_and_help`, `::test_no_user_facing_template_or_text_says_authorized_contact`.
 - Updated old-wording assertions: community/tests/test_people_homes_roles.py, test_owner_help.py, and others touched by the rename.
-- `regression/run.py --stage ci` after `ruff format`: see parent summary for final result.
+- `regression/run.py --stage ci` after `ruff format`: see result below.
 
 ## Notes for the coordinator
 - The People filter "Household members and tenants" also contains view-only contacts (it is the old "contacts" bucket); wording is as the owner asked, but slightly narrower than its content. Consider "Household members, contacts and tenants".
@@ -20,3 +20,6 @@ Branch `claude/b083-household-member` (no PR, no VERSION/CHANGELOG/CLAUDE.md/ids
 
 ## Manual check
 Board -> a home's account -> add a person: the Kind list shows Household member / View-only contact / Tenant with the new help line. Board -> People: chip "Household member", filter "Household members and tenants".
+
+## Results
+- Targeted pytest (people roles, owner help, wording, surveys, events 077, dashboard, own matters, US English): 216 passed. The full multi-app run exceeded the 30 min background limit and was stopped, so it is not run to completion here; CI on Bruce should cover the rest.
