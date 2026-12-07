@@ -44,7 +44,7 @@
     <aside>
       <section class="card" id="email" data-testid="person-email"><h3>Email on record</h3>
         {% if email_card.locked %}<p class="small">{{ person.email|default:"None on record" }}</p><p class="small muted" data-testid="person-email-locked">{{ email_card.locked }}</p>
-        {% else %}<p class="muted small">Where their invitation goes. Before they sign up the board keeps it; once they sign up it is theirs to change.{% if email_card.open_links %} Changing it stops the invitation already sent from working.{% endif %}</p>
+        {% else %}<p class="muted small">Where their invitation goes. Before they sign up the board keeps it; once they sign up it is theirs to change. Saving asks you to confirm it's you with your passkey or app.{% if email_card.open_links %} Changing it stops the invitation already sent from working.{% endif %}</p>
           <form method="post" action="{% url 'person_email' person.pk %}" class="form-grid"{% if email_card.open_links %} data-confirm="Change the email? The invitation already sent stops working; send a new one afterwards."{% endif %}>{% csrf_token %}{{ email_card.form }}<div class="form-actions"><button type="submit" class="secondary small" data-testid="person-email-save">Save email</button></div></form>{% endif %}
       </section>
       <section class="card" id="contact"><h3>How we reach them</h3>

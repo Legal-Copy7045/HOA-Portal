@@ -356,7 +356,8 @@ REGISTRY: dict[str, str] = {
     "chosen",
     # Someone else's sign-in methods.
     "community.services:_refuse_staff_change_without_fresh": "Add or remove someone else's "
-    "email or phone (the person is told)",
+    "email or phone (the person is told), or set the email on record of someone not yet "
+    "signed up",
     "accounts.mfa_reset:_require_fresh": "Start or approve a reset of someone's sign-in methods",
     "accounts.board_views:reset_start": "Start a reset of someone's sign-in methods",
     "accounts.board_views:reset_decide": "Approve a reset of someone's sign-in methods",

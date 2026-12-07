@@ -2041,9 +2041,12 @@ def set_email_by_board(
     Never one's own record or a household member's (D65: My profile is for
     one's own; another board member does a household member's). Refuses an
     email someone else in the portal has. Any open emailed invitation stops
-    working (its link went to the old address). No fresh check (D168: not a
-    destructive or security-root step; one person, so setup mode adds
-    nothing). Audit ``person.email_set_by_board``: ids, flags and a count,
+    working (its link went to the old address). Like every staff change to
+    someone else's contact details (0.59.0) it needs a fresh passkey or app
+    check in this request (``_refuse_staff_change_without_fresh``, refused
+    and audited ``contact.staff_change_refused`` otherwise; coordinator,
+    2026-12-07: the email decides where an invitation goes, at least as
+    sensitive as a mailing address). Audit ``person.email_set_by_board``: ids, flags and a count,
     never the address. Returns {"changed", "invitations_cancelled"}."""
     from accounts.services import revoke_for_new_address
     from core import conflicts
@@ -2060,6 +2063,9 @@ def set_email_by_board(
             "This person shares a home with you: another board member records their email."
         )
     email = clean_email(email)
+    if person.user_id is not None:
+        raise CommunityError(SIGNED_UP_EMAIL)
+    _refuse_staff_change_without_fresh(actor, person.pk, request)
     with transaction.atomic(), system_access("board sets the email on record"):
         person = Person.objects.select_for_update().get(pk=person.pk)
         if person.merged_into_id:

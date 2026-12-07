@@ -6,6 +6,7 @@ All data here is fictional."""
 from __future__ import annotations
 
 import json
+import time
 from io import StringIO
 
 import pytest
@@ -35,10 +36,29 @@ def clean_scan(monkeypatch):
     monkeypatch.setattr(ri, "scan", lambda f: (ScanResult.CLEAN, "test"))
 
 
+def _fresh(client, user):
+    """Signed in with a passkey or app check just now (the contact-change rule)."""
+    client.force_login(user)
+    session = client.session
+    session["account_authentication_methods"] = [
+        {"method": "mfa", "type": "totp", "at": time.time()}
+    ]
+    session.save()
+
+
+def _fresh_request(rf, user):
+    request = rf.post("/")
+    request.user = user
+    request.session = {
+        "account_authentication_methods": [{"method": "mfa", "type": "totp", "at": time.time()}]
+    }
+    return request
+
+
 @pytest.fixture
 def board(client):
     user = make_member(board=True)
-    client.force_login(user)
+    _fresh(client, user)
     return user
 
 
@@ -413,7 +433,28 @@ def test_the_board_sets_the_email_of_someone_not_signed_up(client, board):
     assert event.metadata == {"person_id": pat.pk, "replaced": False, "invitations_cancelled": 0}
     assert event.actor_id == board.pk
     _no_personal_data(event)
-    # No fresh passkey or app check was asked (D168).
+
+
+def test_without_a_fresh_check_the_board_is_asked_first(client):
+    """The 0.59.0 contact-change rule (coordinator, 2026-12-07): the email
+    decides where an invitation goes, so saving it asks for a fresh passkey
+    or app check; refused and audited without one, then finished."""
+    member = make_member(board=True)
+    client.force_login(member)  # signed in, no check just now
+    pat = _owner(LotFactory(), "Pat Imaginary")
+    response = _post_email(client, pat, "pat.i@example.com")
+    assert response.status_code == 302
+    assert response["Location"].startswith(reverse("mfa_reauthenticate"))
+    assert _email(pat) == ""
+    with system_access("t"):
+        refused = AuditEvent.objects.get(action="contact.staff_change_refused")
+        assert not AuditEvent.objects.filter(action="person.email_set_by_board").exists()
+    assert refused.metadata == {"person_id": pat.pk, "reason": "not_fresh"}
+    with pytest.raises(services.StaffFreshCheckNeeded):
+        services.set_email_by_board(pat, "pat.i@example.com", actor=member)
+    _fresh(client, member)
+    _post_email(client, pat, "pat.i@example.com")
+    assert _email(pat) == "pat.i@example.com"
 
 
 def test_an_invalid_email_is_refused(client, board):
@@ -493,7 +534,7 @@ def test_a_household_member_is_left_for_another_board_member(client):
         refusal = AuditEvent.objects.get(action="policy.own_matter_refused")
     assert refusal.metadata["area"] == "person"
     other = make_member(board=True)
-    client.force_login(other)
+    _fresh(client, other)
     _post_email(client, spouse, "lee.i@example.com")
     assert _email(spouse) == "lee.i@example.com"
 
@@ -552,10 +593,11 @@ def test_a_new_email_cancels_the_invitation_sent_to_the_old_one(client, board):
     assert again.email == "pat.new@example.com"
 
 
-def test_the_same_email_again_changes_nothing(client, board):
+def test_the_same_email_again_changes_nothing(rf, board):
     pat = _owner(LotFactory(), "Pat Imaginary", "pat@example.com")
     invitation = account_services.create_invitation(person=pat, actor=SYSTEM, send_email=False)
-    assert services.set_email_by_board(pat, "PAT@example.com", actor=board) == {
+    request = _fresh_request(rf, board)
+    assert services.set_email_by_board(pat, "PAT@example.com", actor=board, request=request) == {
         "changed": False,
         "invitations_cancelled": 0,
     }

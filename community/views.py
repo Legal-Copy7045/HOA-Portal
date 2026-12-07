@@ -528,7 +528,8 @@ def _email_card(user, person) -> dict:
 @require_POST
 def person_email(request, pk):
     """The board sets or changes the email on record of someone who has not
-    signed up (D54 addendum, owner 2026-12-07). Board only (``person.manage``);
+    signed up (D54 addendum, owner 2026-12-07). Board only (``person.manage``),
+    with a fresh passkey or app check (the 0.59.0 contact-change rule);
     the service refuses one's own record and household, a login, and an
     email someone else in the portal has."""
     policy.require(request.user, "person.manage")
@@ -542,6 +543,9 @@ def person_email(request, pk):
         done = services.set_email_by_board(
             person, form.cleaned_data["email"], actor=request.user, request=request
         )
+    except services.StaffFreshCheckNeeded as exc:
+        messages.info(request, str(exc))
+        return redirect(fresh_mfa.prompt_url(request, back))
     except CommunityError as exc:
         messages.error(request, str(exc))
         return redirect(back)
