@@ -1,5 +1,5 @@
 # The project standard this repository follows (github.com/Legal-Copy7045/project-standards). Decision D90.
-standard: 1.5.3
+standard: 1.6.2
 profile: public             # public | private (only the CodeQL upload differs)
 weekly_slot: "Sun 03:17"    # STANDARD.md 1.6 (CodeQL Sun 05:17)
 beyond:                     # more advanced than the baseline, kept on purpose
@@ -76,4 +76,10 @@ exceptions:                 # done differently, each with the reason
   - rule: "1.5 Dependabot open-pull-requests-limit and groups"
     reason: "pip reads /requirements (pip-tools .in/.txt); Django stays on the LTS line and Postgres majors are
       ignored (planned dump and restore)."
+  - rule: "3 vendored standard.py unchanged"
+    reason: "One line differs: a stage command's default timeout is 4 h, not 30 min (the owner: no CI or test time
+      limit under 3 h). Kept when the kit is re-vendored."
+  - rule: "1.4 privacy_guard.py unchanged"
+    reason: "ALLOWED_FIXTURES lets two exact synthetic lines (a truncated PEM header testing the bank-feed key
+      parser, and its .gitleaks.toml allowance) pass; never a whole file."
 relock: "pip-compile --allow-unsafe --generate-hashes --output-file=requirements/base.txt --strip-extras requirements/base.in && pip-compile --allow-unsafe --generate-hashes --output-file=requirements/dev.txt --strip-extras requirements/dev.in"   # STANDARD.md 1.5: if Dependabot cannot relock the hash files faithfully
