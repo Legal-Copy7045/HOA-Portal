@@ -44,9 +44,10 @@
           {% if counts.stages_left %}<dt>Collection stages left for another board member (your own home)</dt><dd data-testid="stages-left">{{ counts.stages_left }}</dd>{% endif %}
           {% if counts.homes_without_owners %}<dt>Homes without owners yet</dt><dd data-testid="homes-without-owners">{{ counts.homes_without_owners }} home{{ counts.homes_without_owners|pluralize }} without owners yet</dd>{% endif %}
           {% if counts.addresses %}<dt>Addresses to add (homes recorded without one)</dt><dd data-testid="addresses-count">{{ counts.addresses }}</dd>{% endif %}
-          {% if counts.emails or counts.conflicts or counts.emails_left %}<dt>Emails to add (current owners with none on record)</dt><dd data-testid="emails-count">{{ counts.emails }} email{{ counts.emails|pluralize }} to add</dd>{% endif %}
+          {% if counts.emails or counts.conflicts or counts.emails_left or counts.emails_household %}<dt>Emails to add (current owners with none on record)</dt><dd data-testid="emails-count">{{ counts.emails }} email{{ counts.emails|pluralize }} to add</dd>{% endif %}
           {% if counts.conflicts %}<dt>Conflicts</dt><dd data-testid="conflicts-count"><a href="#conflicts">{{ counts.conflicts }} conflict{{ counts.conflicts|pluralize }} to look at</a></dd>{% endif %}
           {% if counts.emails_left %}<dt>Emails left for another board member (your own home)</dt><dd data-testid="emails-left">{{ counts.emails_left }}</dd>{% endif %}
+          {% if counts.emails_household %}<dt>Emails left for another board member (an owner who shares a home with you)</dt><dd data-testid="emails-household">{{ counts.emails_household }}</dd>{% endif %}
           <dt>Homes left alone</dt><dd>{{ counts.lots_left_alone }}{% if result.skip %} ({{ result.skip|length }} already have owners){% endif %}{% if result.own_lots %} ({{ result.own_lots|length }} list you: another board member imports those owners){% endif %}</dd>
         </dl>
         {% if result.notes %}<ul class="small">{% for n in result.notes %}<li>Lot {{ n.lot }}: {{ n.message }}.</li>{% endfor %}</ul>{% endif %}
@@ -56,6 +57,7 @@
         {% else %}
           <form method="post" id="register-import-form" action="{% url 'register_import_run' record.pk %}" data-confirm="Import {{ counts.lots_created }} new home{{ counts.lots_created|pluralize }} and {{ counts.owners }} owner{{ counts.owners|pluralize }}{% if counts.emails %}, and add {{ counts.emails }} missing email{{ counts.emails|pluralize }}{% endif %}? Each owner can then be invited to sign in. Ownerships are permanent records: a mistake is corrected by ending the ownership.">{% csrf_token %}
             <input type="hidden" name="expect" value="{{ fingerprint }}">
+            {% if counts.emails %}<p class="small muted" data-testid="emails-fresh-note">Adding emails asks you to confirm it's you with your passkey or app first: the email decides where an invitation goes.</p>{% endif %}
             <div class="form-actions"><button type="submit">Import {{ counts.lots_created }} home{{ counts.lots_created|pluralize }} and {{ counts.owners }} owner{{ counts.owners|pluralize }}{% if counts.emails %} and add {{ counts.emails }} email{{ counts.emails|pluralize }}{% endif %}{% if result.choices %} (with your choices on the conflicts){% endif %}</button></div>
           </form>
         {% endif %}

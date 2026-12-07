@@ -151,6 +151,10 @@ class Check:
     addresses: dict = field(default_factory=dict)
     conflicts: list[Conflict] = field(default_factory=list)
     own_emails: list[int] = field(default_factory=list)
+    # Homes where an owner whose email the file fills in shares a home with
+    # the importer (D65, as ``set_email_by_board``): left for another board
+    # member, noted and audited like the importer's own homes.
+    household_emails: list[int] = field(default_factory=list)
 
     @property
     def owners(self) -> int:
@@ -177,6 +181,7 @@ class Check:
             "conflicts": len(self.conflicts),
             "choices": len(self.choices),
             "emails_left": len(self.own_emails),
+            "emails_household": len(self.household_emails),
         }
 
     @property
@@ -199,14 +204,13 @@ class Check:
 
 
 def _unquote(value: str) -> str:
-    """Undo the export's formula guard (``core.lists.safe_cell``): a quote
-    before =, +, - or @ is ours, so an unedited export reads back as it was
-    (a phone like +44 ... included)."""
-    from core.lists import FORMULA_START
+    """Undo the export's formula guard (``core.lists.safe_cell``) exactly
+    (``core.lists.unquote``): a quote it added is ours, so an unedited
+    export reads back as it was (a phone like +44 ... or a value with
+    leading spaces before = included)."""
+    from core.lists import unquote
 
-    if len(value) > 1 and value[0] == "'" and value[1] in FORMULA_START:
-        return value[1:]
-    return value
+    return unquote(value)
 
 
 def _header(raw) -> list[str]:
@@ -727,6 +731,9 @@ CONFLICT_TYPE_DEED = (
     "recorded deed, or a transfer"
 )
 OWN_EMAILS = "is your home: its emails are left for another board member"
+HOUSEHOLD_EMAILS = (
+    "an owner here shares a home with you: their email is left for another board member"
+)
 OWN_ADDRESS = "is your home: its address is left for another board member"
 FIELD_LABELS = {
     "owners": "Owners",
@@ -846,6 +853,15 @@ def _compare(result: Check, lots, existing, recorded, *, actor, me, known) -> No
             if o["email"]:
                 given[o["email"].lower()].add(key(o["name"]))
     own_cache: dict[int, bool] = {}
+    household_cache: dict[int, bool] = {}
+
+    def household(person_id: int) -> bool:
+        """``set_email_by_board``'s household refusal (D65): someone who
+        shares a home with the importer has their email recorded by
+        another board member."""
+        if person_id not in household_cache:
+            household_cache[person_id] = conflicts.shares_a_home(actor, Person(pk=person_id))
+        return household_cache[person_id]
 
     def own(number: int) -> bool:
         if number not in own_cache:
@@ -959,6 +975,11 @@ def _compare(result: Check, lots, existing, recorded, *, actor, me, known) -> No
                 result.own_emails.append(number)
                 result.notes.append(Problem(OWN_EMAILS, lot=number))
             continue
+        if household(person["pk"]):
+            if number not in result.household_emails:
+                result.household_emails.append(number)
+                result.notes.append(Problem(HOUSEHOLD_EMAILS, lot=number))
+            continue
         if planned.get(email) == person["pk"]:
             continue  # the same owner on another home in the file
         planned[email] = person["pk"]
@@ -1015,7 +1036,11 @@ def chosen(result: Check, choices: dict | None) -> list[Conflict]:
 
 
 def needs_fresh(result: Check, choices: dict | None) -> bool:
-    return any(c.field in FRESH_FIELDS for c in chosen(result, choices))
+    """A fresh passkey or app check is needed for "Use the file's" on an
+    email, phone or mailing address, and for any missing email the import
+    fills in (release review R-1: the email decides where an invitation
+    goes, the same rule as the person page's ``set_email_by_board``)."""
+    return bool(result.emails) or any(c.field in FRESH_FIELDS for c in chosen(result, choices))
 
 
 def _apply(conflict: Conflict, *, actor, request) -> None:
@@ -1053,6 +1078,27 @@ def _apply(conflict: Conflict, *, actor, request) -> None:
         raise RegisterError("Owners are never changed by an import.")
 
 
+def _require_fresh_for_emails(result: Check, *, actor, request) -> None:
+    """Release review R-1: filling in a missing email needs a fresh passkey
+    or app check for anyone but SYSTEM (the command), exactly as
+    ``set_email_by_board`` does. Refused before anything is written."""
+    from core import fresh_mfa
+    from core.policy import SYSTEM
+
+    if not result.emails or actor is SYSTEM:
+        return
+    user = getattr(request, "user", None) if request is not None else None
+    if (
+        user is None
+        or getattr(user, "pk", None) != getattr(actor, "pk", None)
+        or not fresh_mfa.is_fresh(request)
+    ):
+        raise RegisterError(
+            "Confirm it's you with your passkey or authenticator app to add the missing "
+            "emails. Nothing was imported."
+        )
+
+
 def write(result: Check, *, actor, request=None, choices: dict | None = None) -> dict:
     """Write a checked register in one transaction through the community
     services, as ``actor`` (``core.policy.SYSTEM`` from the command, the
@@ -1061,6 +1107,7 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
 
     if result.problems:
         raise RegisterError("The register has problems; nothing was written.")
+    _require_fresh_for_emails(result, actor=actor, request=request)
     created_people = matched_people = created_lots = filled = 0
     left: list[int] = []
     with transaction.atomic():
@@ -1243,6 +1290,7 @@ def refuse_own_stages(result: Check, *, actor, request=None) -> None:
     for numbers, area, action in (
         (result.own_stages, "collection", "carry_over"),
         (result.own_emails, "register", "fill_email"),
+        (result.household_emails, "register", "fill_email"),
     ):
         if not numbers:
             continue

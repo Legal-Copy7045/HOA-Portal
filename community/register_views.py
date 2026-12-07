@@ -121,6 +121,8 @@ def _preview_rows(result: ri.Check) -> list[dict]:
             status, tone = f"Already has owners: {n} email{'s' if n != 1 else ''} to add", "info"
         elif number in result.skip and number in result.own_emails:
             status, tone = "Your home: emails left for another board member", "warning"
+        elif number in result.skip and number in result.household_emails:
+            status, tone = "Shares a home with you: email left for another board member", "warning"
         elif number in result.skip:
             status, tone = "Already has owners: left alone", "neutral"
         elif number in result.own_lots:
@@ -200,17 +202,18 @@ def register_import_run(request, pk):
     """Step 3: write it, as the board member pressing the button."""
     record = _record(request, pk)
     choices = {k: v for k, v in request.POST.items() if k.startswith("choice-")}
-    if any(v == "file" for v in choices.values()):
-        # "Use the file's" for an email, phone or mailing address asks a
-        # fresh passkey or app check first (the 0.59.0 contact-change rule);
-        # the form is kept and finished after the check.
-        from core import fresh_mfa
+    # "Use the file's" for an email, phone or mailing address, and any
+    # missing email the import fills in (release review R-1), ask a fresh
+    # passkey or app check first (the 0.59.0 contact-change rule); the form
+    # is kept and finished after the check.
+    from core import fresh_mfa
 
+    if record.imported_at is None and not fresh_mfa.is_fresh(request):
         try:
             result = ri.check(ri.load(record), actor=request.user)
-        except ri.RegisterError:
+        except (ri.RegisterError, ri.UploadError):
             result = None
-        if result and ri.needs_fresh(result, choices) and not fresh_mfa.is_fresh(request):
+        if result and ri.needs_fresh(result, choices):
             return fresh_mfa.ask(request, reverse("register_import_detail", args=[record.pk]))
     try:
         counts = ri.run_import(

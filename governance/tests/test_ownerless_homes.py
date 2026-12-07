@@ -72,6 +72,27 @@ def test_an_election_leaves_out_homes_without_owners_when_voting_opens(w):
     assert window.turnout(election)["not_counted"] == 1
 
 
+def test_an_open_election_keeps_its_snapshot_in_the_database(w):
+    """Release review R-3: like a vote's (D6), an election's homes counted
+    and homes not counted are fixed by a database trigger once voting has
+    opened; while taking nominations they may still change."""
+    election = _election(w)
+    assert election.state == "voting"
+    assert (election.eligible_lots, election.homes_not_counted) == (4, 0)
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Election.objects.filter(pk=election.pk).update(homes_not_counted=9)
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Election.objects.filter(pk=election.pk).update(eligible_lots=40)
+    election.refresh_from_db()
+    assert (election.eligible_lots, election.homes_not_counted) == (4, 0)
+    # Other changes on an open election are not refused by this trigger.
+    Election.objects.filter(pk=election.pk).update(title="Board election (renamed)")
+    draft = elections.create_election(
+        title="Next year", seats=1, citation="Bylaws §3.2", actor=w["board"]
+    )
+    Election.objects.filter(pk=draft.pk).update(eligible_lots=3, homes_not_counted=1)
+
+
 def test_meeting_quorum_counts_homes_with_an_owner_on_the_meeting_date(w):
     _empty_homes(2)
     meeting = gov.create_meeting(

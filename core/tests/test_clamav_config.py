@@ -120,6 +120,7 @@ def run_check(tmp_path):
             "NC_LOG": str(log),
             "LOADED": str(loaded),
             "CLAMD_UP": "1" if up else "0",
+            "CLAMD_CHECK_STATE": str(tmp_path / "clamd-check.state"),
         }
         done = subprocess.run(  # noqa: S603  # nosec B603
             [shell, str(CHECK)], env=env, capture_output=True, text=True, timeout=30
@@ -179,6 +180,50 @@ def test_check_ignores_an_unreadable_loaded_version(run_check):
     code, _, sent = run_check(loaded="garbled", files={"daily.cld": 28204})
     assert code == 0
     assert "RELOAD" not in sent
+
+
+def test_check_fails_after_three_reloads_that_never_take(run_check, tmp_path):
+    """Release review R-4: a reload that never catches up is asked for at
+    most 3 times for the same version on disk, then the check fails in plain
+    words (and sends no more, since each reload pauses scanning)."""
+    for n in (1, 2, 3):
+        code, out, sent = run_check(loaded=28191, files={"daily.cld": 28204})
+        assert code == 0
+        assert f"reload requested ({n} of 3)" in out
+        assert sent.count("RELOAD") == 1
+    code, out, sent = run_check(loaded=28191, files={"daily.cld": 28204})
+    assert code == 1
+    assert out.startswith("ERROR: clamd still has daily 28191 loaded after 3 reload requests")
+    assert "RELOAD" not in sent
+    code, out, sent = run_check(loaded=28191, files={"daily.cld": 28204})
+    assert code == 1 and "RELOAD" not in sent
+
+
+def test_a_newer_download_or_catching_up_starts_the_count_again(run_check, tmp_path):
+    for _ in range(3):
+        run_check(loaded=28191, files={"daily.cld": 28204})
+    # A newer file on disk: a new version, so a new count.
+    code, out, sent = run_check(loaded=28191, files={"daily.cld": 28205})
+    assert code == 0 and "(1 of 3)" in out and "RELOAD" in sent
+    # clamd catches up: the state is cleared.
+    code, out, _ = run_check(loaded=28205, files={"daily.cld": 28205})
+    assert code == 0 and out == "Clamd is up (daily 28205)"
+    assert not (tmp_path / "clamd-check.state").exists()
+    code, out, _ = run_check(loaded=28191, files={"daily.cld": 28206})
+    assert "(1 of 3)" in out
+
+
+@pytest.mark.parametrize("junk", ["", "abc def", "28204 x", "28204 3 9; rm -rf /", "\n\n"])
+def test_a_garbled_state_file_counts_from_one(run_check, tmp_path, junk):
+    (tmp_path / "clamd-check.state").write_text(junk)
+    code, out, sent = run_check(loaded=28191, files={"daily.cld": 28204})
+    assert code == 0 and "(1 of 3)" in out and "RELOAD" in sent
+
+
+def test_an_unwritable_state_file_still_reloads(run_check, tmp_path):
+    (tmp_path / "clamd-check.state").mkdir()  # cannot be written as a file
+    code, out, sent = run_check(loaded=28191, files={"daily.cld": 28204})
+    assert code == 0 and "reload requested" in out and "RELOAD" in sent
 
 
 # System status / health check: plain words when signatures stay old.

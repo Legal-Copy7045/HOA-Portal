@@ -492,13 +492,22 @@ heartbeat_line() {
 # Prints <start line>, runs the command, prints a heartbeat every
 # HEARTBEAT_SECONDS and, at the end, "Finished: <short name> (took ...)" or
 # "Stopped: <short name> (after ...)". Returns the command's exit status.
+# Ctrl-C or a stop signal stops the command too (it runs in the background,
+# where a script's Ctrl-C would not reach it) and exits non-zero (release
+# review R-7), so a re-run never overlaps it.
 phase_run() {
-  local name="$1" start="$2" detail="$3" began="$SECONDS" next pid rc
+  local name="$1" start="$2" detail="$3" began="$SECONDS" next pid rc old_int old_term
   shift 3
   next=$((SECONDS + ${HEARTBEAT_SECONDS:-30}))
   echo "$start"
+  old_int="$(trap -p INT)"
+  old_term="$(trap -p TERM)"
   "$@" &
   pid=$!
+  # shellcheck disable=SC2064  # name and pid are fixed now, on purpose
+  trap "phase_interrupted '$pid' 130" INT
+  # shellcheck disable=SC2064
+  trap "phase_interrupted '$pid' 143" TERM
   while kill -0 "$pid" 2>/dev/null; do
     if [ "$SECONDS" -ge "$next" ]; then
       heartbeat_line "$name" $((SECONDS - began)) "$detail"
@@ -508,9 +517,21 @@ phase_run() {
   done
   rc=0
   wait "$pid" || rc=$?
+  if [ -n "$old_int" ]; then eval "$old_int"; else trap - INT; fi
+  if [ -n "$old_term" ]; then eval "$old_term"; else trap - TERM; fi
   if [ "$rc" -eq 0 ]; then echo "Finished: $name (took $(format_elapsed $((SECONDS - began))))"
   else echo "Stopped: $name (after $(format_elapsed $((SECONDS - began))); see the messages above)"; fi
   return "$rc"
+}
+
+# phase_interrupted <pid> <exit status>: phase_run's Ctrl-C and stop-signal
+# handler. Stops the command it started, waits for it and exits non-zero.
+phase_interrupted() {
+  trap - INT TERM
+  kill -TERM "$1" 2>/dev/null || true
+  wait "$1" 2>/dev/null || true
+  echo "Stopped: interrupted, so the step that was running was stopped too."
+  exit "$2"
 }
 
 # offsite_pick <now stamp>  (stdin: backup names, oldest first, as pull_backup --list)

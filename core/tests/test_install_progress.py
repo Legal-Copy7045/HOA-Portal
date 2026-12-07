@@ -4,10 +4,15 @@ HEARTBEAT_SECONDS and the time taken, and keeps the command's exit status."""
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
+import signal
 import subprocess  # nosec B404 - runs the repository's own script text
+import time
 from pathlib import Path
+
+import pytest
 
 POC = Path("infra/poc")
 BASH = shutil.which("bash") or "/bin/bash"
@@ -119,3 +124,61 @@ def test_scripts_parse():
             [BASH, "-n", str(POC / name)], capture_output=True, text=True, check=False
         )
         assert done.returncode == 0, done.stderr
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    # A finished child not yet reaped by anyone shows as a zombie.
+    stat = Path(f"/proc/{pid}/stat")
+    return not (stat.exists() and stat.read_text().split(") ", 1)[1].startswith("Z"))
+
+
+@pytest.mark.parametrize(("sig", "status"), [("INT", 130), ("TERM", 143)])
+def test_ctrl_c_stops_the_running_step_too(tmp_path, sig, status):
+    """Release review R-7: Ctrl-C (or a stop signal) during a phase stops
+    the backgrounded command as well and exits non-zero, so a re-run never
+    overlaps it."""
+    pidfile = tmp_path / "child.pid"
+    script = (
+        "set -uo pipefail\nsource infra/poc/lib.sh\n"
+        f'phase_run "x" "Starting..." "" bash -c \'echo $$ > {pidfile}; exec sleep 60\'\n'
+        "echo after\n"
+    )
+    proc = subprocess.Popen(  # noqa: S603  # nosec B603
+        [BASH, "-c", script],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env={"PATH": "/usr/bin:/bin", "HEARTBEAT_TICK": "0.1"},
+    )
+    try:
+        for _ in range(100):
+            if pidfile.exists() and pidfile.read_text().strip():
+                break
+            time.sleep(0.05)
+        child = int(pidfile.read_text())
+        assert _alive(child)
+        proc.send_signal(getattr(signal, f"SIG{sig}"))
+        out, _ = proc.communicate(timeout=20)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+    assert proc.returncode == status
+    assert "Stopped: interrupted" in out
+    assert "after" not in out
+    for _ in range(50):
+        if not _alive(child):
+            break
+        time.sleep(0.1)
+    assert not _alive(child)
+
+
+def test_phase_run_restores_the_callers_traps():
+    done = _run(
+        'trap \'echo caller\' INT\nphase_run "x" "Starting..." "" true\ntrap -p INT\ntrap -p TERM\n'
+    )
+    assert "trap -- 'echo caller' SIGINT" in done.stdout
+    assert "SIGTERM" not in done.stdout

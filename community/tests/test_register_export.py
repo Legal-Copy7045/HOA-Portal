@@ -424,3 +424,46 @@ def test_the_lot_address_service_is_board_only_and_audited(board):
     with system_access("t"):
         event = AuditEvent.objects.get(action="lot.address_changed")
     assert event.metadata == {"lot_id": lot.pk}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "  =SUM(A1)",
+        "=1+1",
+        "+44 20 7946 0000",
+        "-x",
+        "@cmd",
+        "\t=x",
+        "\r=x",
+        "\tplain",
+        "\rplain",
+        " \t @x",
+        "'=already quoted",
+        "''=twice",
+        "'plain",
+        "-12.50",
+        "'-12.50",
+        "plain",
+        "",
+        chr(0xFF1D) + "1",
+    ],
+)
+def test_the_formula_guard_round_trips_exactly(value):
+    """Release review R-8: the import's reversal undoes exactly what the
+    export's guard added (leading spaces, =, +, -, @, tab and CR, and a
+    quote of one's own), and an exported value reads back unchanged."""
+    from core.lists import safe_cell, unquote
+
+    guarded = safe_cell(value)
+    assert unquote(guarded) == value
+    assert ri._unquote(guarded) == value
+
+
+@pytest.mark.parametrize("value", ["  =SUM(A1)", "\t=x", "\r=x", " @x"])
+def test_leading_blanks_before_a_formula_survive_an_export_and_import(value):
+    from core.lists import safe_cell
+
+    data = ri._csv_bytes([[value] + [""] * (len(ri.ALL_COLUMNS) - 1)])
+    assert ri.read_csv(data).rows[0][ri.ALL_COLUMNS[0]] == value
+    assert safe_cell(value).startswith("'")

@@ -16,6 +16,8 @@
       {% if record.counts.addresses %}<dt>Addresses added</dt><dd>{{ record.counts.addresses }}</dd>{% endif %}
       {% if record.counts.changed %}<dt>Details changed to the file's</dt><dd data-testid="changed-count">{{ record.counts.changed }}</dd>{% endif %}
       {% if record.counts.emails %}<dt>Missing emails added</dt><dd data-testid="emails-added">{{ record.counts.emails }}</dd>{% endif %}
+      {% if record.counts.emails_left %}<dt>Emails left for another board member (your own home)</dt><dd data-testid="emails-left">{{ record.counts.emails_left }}</dd>{% endif %}
+      {% if record.counts.emails_household %}<dt>Emails left for another board member (an owner who shares a home with you)</dt><dd data-testid="emails-household">{{ record.counts.emails_household }}</dd>{% endif %}
       <dt>Homes left alone</dt><dd>{{ record.counts.lots_left_alone|default:0 }}</dd>
       {% if record.counts.stages %}<dt>Collection stages carried over</dt><dd>{{ record.counts.stages }}</dd>{% endif %}
       {% if record.counts.stages_left %}<dt>Collection stages left for another board member (your own home)</dt><dd data-testid="stages-left">{{ record.counts.stages_left }}</dd>{% endif %}

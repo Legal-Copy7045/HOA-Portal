@@ -369,10 +369,104 @@ def test_the_importers_own_home_is_left_for_another_board_member(client):
     assert refusal.metadata["area"] == "register"
     assert refusal.metadata["action"] == "fill_email"
     other = make_member(board=True)
-    client.force_login(other)
+    _fresh(client, other)
     record = _upload(client, _csv(*text))
     _import(client, record)
     assert _email(spouse) == "lee.i@example.com"
+
+
+def test_filling_in_emails_needs_a_fresh_check(client):
+    """Release review R-1: the email decides where an invitation goes, so
+    the import fills in a missing email only after a fresh passkey or app
+    check, exactly as the person page's "Email on record" does. Without one
+    nothing is written and the board member is sent to the check."""
+    member = make_member(board=True)
+    client.force_login(member)  # signed in, no check just now
+    lot = LotFactory(number=1, street_address="100 Fictional Lane")
+    pat = _owner(lot, "Pat Imaginary")
+    record = _upload(client, _csv(PAT.format("pat.i@example.com")))
+    page = _check(client, record)
+    assert b'data-testid="emails-fresh-note"' in page.content
+    response = _import(client, record, follow=False)
+    assert response.status_code == 302
+    assert response["Location"].startswith(reverse("mfa_reauthenticate"))
+    assert _email(pat) == ""
+    record.refresh_from_db()
+    assert record.imported_at is None
+    with system_access("t"):
+        assert not AuditEvent.objects.filter(action="register.emails_filled").exists()
+    _fresh(client, member)
+    response = _import(client, record)
+    assert b"Added 1 missing email" in response.content
+    assert _email(pat) == "pat.i@example.com"
+
+
+def test_an_import_with_no_emails_to_add_needs_no_fresh_check(client):
+    member = make_member(board=True)
+    client.force_login(member)
+    record = _upload(client, _csv("5,110 Fictional Lane,Kim Example-Free,,2020-01-01,"))
+    response = _import(client, record, follow=False)
+    assert response["Location"] == reverse("register_import_detail", args=[record.pk])
+    record.refresh_from_db()
+    assert record.imported_at is not None
+
+
+def test_write_refuses_email_fill_ins_without_a_fresh_check(rf):
+    """R-1 in the service too: any actor but SYSTEM needs this request's
+    fresh check; nothing is written without it."""
+    member = make_member(board=True)
+    lot = LotFactory(number=1, street_address="100 Fictional Lane")
+    pat = _owner(lot, "Pat Imaginary")
+    data = (HEADER + "\n" + PAT.format("pat.i@example.com") + "\n").encode()
+    result = ri.check(ri.read(data, "csv"), actor=member)
+    assert len(result.emails) == 1
+    stale = rf.post("/")
+    stale.user = member
+    stale.session = {}
+    for request in (None, stale, _fresh_request(rf, make_member(board=True))):
+        with pytest.raises(ri.RegisterError, match="passkey or authenticator app"):
+            ri.write(result, actor=member, request=request)
+        assert _email(pat) == ""
+    ri.write(result, actor=member, request=_fresh_request(rf, member))
+    assert _email(pat) == "pat.i@example.com"
+
+
+def test_a_household_members_email_is_left_for_another_board_member(client):
+    """Release review R-2: an owner on another home who shares a home with
+    the importer (co-owners of lot 30) has their email recorded by another
+    board member, as on the person page (D65): noted on the check and done
+    pages, audited as an own-matter refusal, not filled in."""
+    ours = LotFactory(number=30, street_address="130 Fictional Lane")
+    theirs = LotFactory(number=12, street_address="112 Fictional Lane")
+    importer = make_member(board=True, lots=[ours])
+    lee = _owner(ours, "Lee Imaginary")
+    services.record_ownership(person=lee, lot=theirs, start_date=days_ago(300), actor=SYSTEM)
+    _fresh(client, importer)
+    text = ("12,112 Fictional Lane,Lee Imaginary,lee.i@example.com,2019-06-14,",)
+    record = _upload(client, _csv(*text))
+    page = _check(client, record)
+    result = page.context["result"]
+    assert result.emails == [] and result.own_emails == []
+    assert result.household_emails == [12]
+    assert b'data-testid="emails-household"' in page.content
+    assert b"shares a home with you: their email is left for another board member" in page.content
+    assert b"Shares a home with you: email left for another board member" in page.content
+    _import(client, record)
+    assert _email(lee) == ""
+    with system_access("t"):
+        refusal = AuditEvent.objects.get(action="policy.own_matter_refused")
+    assert refusal.metadata["area"] == "register"
+    assert refusal.metadata["action"] == "fill_email"
+    record.refresh_from_db()
+    assert record.counts["emails_household"] == 1
+    done = _check(client, record)
+    assert b'data-testid="emails-household"' in done.content
+    other = make_member(board=True)
+    _fresh(client, other)
+    record = _upload(client, _csv(*text))
+    assert _check(client, record).context["result"].household_emails == []
+    _import(client, record)
+    assert _email(lee) == "lee.i@example.com"
 
 
 def test_the_command_fills_in_emails_too(tmp_path):
