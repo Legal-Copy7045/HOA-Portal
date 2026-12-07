@@ -1331,10 +1331,10 @@ GUIDES["statements.paper_frequency"] = Guide(
     f"request. A paper statement keeps owners without the portal informed the same way.",
     "Quarterly: Board resolution on owner statements, 2027-02.",
 )
-GUIDES["statements.paper_only_due_or_activity"] = Guide(
+GUIDES["statements.paper_every_home"] = Guide(
     BOARD,
     "Not covered by the Act. A board choice of postage against completeness.",
-    "Yes (only homes with an amount due or activity): Board resolution 2027-02.",
+    "No (only homes with a balance owed): owner decision, December 2026.",
 )
 GUIDES["invitations.daily_cap"] = Guide(
     BOARD,

@@ -3099,23 +3099,12 @@ def notice_statement_paragraphs(lot: Lot, *, names: str, address: str) -> tuple[
 
 
 @internal("ledger service")
-def homes_due_or_active(lot_ids, since: datetime.date) -> set[int]:
-    """Of ``lot_ids``, the homes whose current account has an amount due
-    now or any entry posted on or after ``since`` (paper statements' "only
-    homes with an amount due or activity" rule)."""
-    out = set()
+def homes_owing(lot_ids) -> set[int]:
+    """Of ``lot_ids``, the homes whose current account has a balance owed
+    now (paper statements by default, owner 2026-12-07: "only for people
+    with a balance")."""
     with system_access("paper statement homes"):
-        for lot_id in lot_ids:
-            if balance(lot_id, account=CURRENT) > 0:
-                out.add(lot_id)
-                continue
-            if (
-                LedgerEntry.objects.filter(lot_id=lot_id, posted_on__gte=since)
-                .filter(account_q(lot_id, CURRENT))
-                .exists()
-            ):
-                out.add(lot_id)
-    return out
+        return {lot_id for lot_id in lot_ids if balance(lot_id, account=CURRENT) > 0}
 
 
 @internal("ledger service")

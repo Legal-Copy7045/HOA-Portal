@@ -554,6 +554,8 @@ PROTECTED = {
     "community_profile_save": ("POST", None),
     "common_area_save": ("POST", None),
     "announcement_detail": ("GET", "board_announcement"),
+    # A mailed announcement's letter as a PDF (0.83.0): whoever may read it; else 404.
+    "announcement_pdf": ("GET", "board_announcement"),
     # Hide from my dashboard (owner, 2026-12-02): out of audience is 404.
     "announcement_dashboard": ("POST", "board_announcement"),
     "event_cancel": ("POST", "event"),

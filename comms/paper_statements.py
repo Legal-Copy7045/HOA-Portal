@@ -7,8 +7,8 @@ on paper, and so does an owner who asked for paper as well as the email
 ``community.services.statement_by_post``. Never both unless asked.
 
 How often is the rule ``statements.paper_frequency`` (off, monthly or
-quarterly); ``statements.paper_only_due_or_activity`` limits a batch to
-homes with an amount due or activity on their account in the period. When a
+quarterly); a batch holds only homes with a balance owed unless
+``statements.paper_every_home`` says every paper home (0.83.0). When a
 period's batch is due, My items says so (once the period's first monthly
 charge is posted, so the statement shows it); the board or manager prepares
 it on Paper mail. It is an ordinary append-only ``Mailing`` (kind
@@ -70,11 +70,12 @@ def frequency() -> str:
     return value if value in (MONTHLY, QUARTERLY) else OFF
 
 
-def only_due_or_activity() -> bool:
+def every_paper_home() -> bool:
+    """Owner 2026-12-07: "Monthly statements only for people with a balance
+    by default, all by option" (rule ``statements.paper_every_home``)."""
     from community.rules import rule
 
-    value = rule("statements.paper_only_due_or_activity")
-    return True if value is None else bool(value)
+    return bool(rule("statements.paper_every_home"))
 
 
 def _month_end(year: int, month: int) -> datetime.date:
@@ -144,14 +145,14 @@ def batch_for(key: str) -> Mailing | None:
 def recipients(period: dict) -> list[dict]:
     """The letters this period's batch would hold now: one per home and
     postal address (``community.services.paper_statement_groups``), only
-    homes with an amount due or activity since the period began when the
-    rule says so. Internal: the caller checks ``mail.print``."""
+    homes with a balance owed unless the board chose every paper home
+    (owner 2026-12-07). Internal: the caller checks ``mail.print``."""
     from community.services import paper_statement_groups
-    from ledger.services import homes_due_or_active
+    from ledger.services import homes_owing
 
     groups = paper_statement_groups()
-    if groups and only_due_or_activity():
-        keep = homes_due_or_active({g["lot"].pk for g in groups}, period["start"])
+    if groups and not every_paper_home():
+        keep = homes_owing({g["lot"].pk for g in groups})
         groups = [g for g in groups if g["lot"].pk in keep]
     return groups
 

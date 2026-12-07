@@ -534,6 +534,67 @@ def test_a_meeting_notice_already_sent_the_old_way_keeps_its_history(client, w):
     assert 'data-testid="step-notice"' not in html
 
 
+def test_paper_mail_offers_a_hand_made_notice_only_for_one_sent_before_0_83(client, w):  # noqa: F811
+    """Owner 2026-12-07 ("OK"): once no notice from before 0.83.0 waits, the
+    hand-run "Prepare meeting/budget notice" options are gone."""
+    from django.utils import timezone
+
+    from governance import services as gov
+    from governance.models import Meeting
+
+    old = _meeting(w["board2"])
+    new = _meeting(w["board2"], days_ahead=25)
+    client.force_login(w["manager"])
+    html = client.get(reverse("paper_mail")).content.decode()
+    assert 'data-testid="legacy-meeting-notice"' not in html  # nothing sent the old way
+    # A notice sent before 0.83.0 (no owner communication), paper not prepared:
+    Meeting.objects.filter(pk=old.pk).update(notice_sent_at=timezone.now())
+    html = client.get(reverse("paper_mail")).content.decode()
+    assert 'data-testid="legacy-meeting-notice"' in html
+    assert f'<option value="{old.pk}">' in html and f'<option value="{new.pk}">' not in html
+    assert client.get(reverse("paper_mail_new") + f"?meeting={old.pk}").status_code == 200
+    # A meeting on the layer is refused by hand, even by address.
+    gov.draft_notice(new, actor=w["manager"])
+    response = client.get(reverse("paper_mail_new") + f"?meeting={new.pk}")
+    assert response.status_code == 302 and response.url == reverse("paper_mail")
+    # Once its paper notice is prepared, the option disappears.
+    with system_access("t"):
+        defaults = papermail.source_defaults(meeting=Meeting.objects.get(pk=old.pk))
+    papermail.create_mailing(
+        actor=w["manager"],
+        defaults=defaults,
+        subject=defaults["subject"],
+        body=defaults["body"],
+        everyone=True,
+        lot_id=None,
+    )
+    html = client.get(reverse("paper_mail")).content.decode()
+    assert 'data-testid="legacy-meeting-notice"' not in html
+
+
+def test_a_budget_notice_sent_before_0_83_is_offered_until_its_paper_is_prepared(w):  # noqa: F811
+    from django.utils import timezone
+
+    from ledger.models import Budget
+    from operations.tests.test_compliance import budget as make_budget
+
+    budget = make_budget.__wrapped__(w["board"])
+    assert papermail.legacy_budget_notices([budget]) == []
+    Budget.objects.filter(pk=budget.pk).update(proposed_notice_sent_at=timezone.now())
+    budget.refresh_from_db()
+    assert papermail.legacy_budget_notices([budget]) == [(budget, "proposed")]
+    defaults = papermail.source_defaults(budget=budget, stage="proposed")
+    papermail.create_mailing(
+        actor=w["manager"],
+        defaults=defaults,
+        subject=defaults["subject"],
+        body=defaults["body"],
+        everyone=True,
+        lot_id=None,
+    )
+    assert papermail.legacy_budget_notices([budget]) == []
+
+
 # --- The budget notices --------------------------------------------------------------------
 
 
@@ -585,10 +646,90 @@ def test_an_announcement_also_mailed_waits_for_approval_then_goes_both_ways(clie
     with system_access("t"):
         mailing = Mailing.objects.get(pk=st.release.mailing_id)
     assert mailing.subject == "Pool opening" and mailing.body == "The pool opens on May 30."
-    # The layer sends no second email: publishing emails members a link as usual.
-    from core.models import BackgroundRun
+    assert announcement.communication_id == comm.pk
+    # Owner 2026-12-07: each home by its chosen method; nobody here chose
+    # email, so every home gets the letter (the emails: the next test).
 
-    assert not BackgroundRun.objects.filter(kind=owner_comms.RUN).exists()
+
+def _mailed_announcement(client, w):  # noqa: F811
+    from comms.models import Announcement
+
+    _consent(w["owners"][0])
+    client.force_login(w["manager"])
+    client.post(
+        reverse("announcements"),
+        {
+            "title": "Pool opening",
+            "body": "The pool opens on May 30.\n\nBring your pool tag.",
+            "audience": "members",
+            "also_mail": "on",
+        },
+    )
+    with system_access("t"):
+        comm = OwnerCommunication.objects.get(kind="announcement")
+    owner_comms.approve(comm, actor=w["board"])
+    return comm, Announcement.objects.get(communication=comm)
+
+
+def test_a_mailed_announcements_email_is_the_letters_full_text_with_a_link(client, w):  # noqa: F811
+    from django.conf import settings
+
+    comm, announcement = _mailed_announcement(client, w)
+    mail.outbox.clear()
+    with mock.patch("comms.tasks.email_announcement.defer") as link_email:
+        owner_comms.deliver_now(comm)
+    link_email.assert_not_called()
+    subject, body = owner_comms.letter_text(comm)
+    assert mail.outbox, "the email homes get it by email"
+    link = settings.PORTAL_BASE_URL + reverse("announcement_detail", args=[announcement.pk])
+    owner_email = set(owner_comms.email_people(comm))
+    with system_access("t"):
+        paper_people = set(
+            CommunicationDelivery.objects.filter(communication=comm, channel="paper").values_list(
+                "person_id", flat=True
+            )
+        )
+    assert owner_email and not (owner_email & paper_people)  # one method per person
+    for message in mail.outbox:
+        assert subject in message.subject
+        assert body in message.body  # the letter's words, in full
+        assert link in message.body
+        assert not message.attachments  # owner: "don't email it"
+
+
+def test_a_mailed_announcement_offers_its_letter_as_a_pdf(client, w):  # noqa: F811
+    from comms import services as comms_services
+
+    _comm, announcement = _mailed_announcement(client, w)
+    client.force_login(w["owners"][1])  # a paper home may download it too
+    page = client.get(reverse("announcement_detail", args=[announcement.pk]))
+    assert b'data-testid="announcement-pdf"' in page.content
+    response = client.get(reverse("announcement_pdf", args=[announcement.pk]))
+    assert response.status_code == 200 and response["Content-Type"] == "application/pdf"
+    # An announcement that was not mailed has no letter.
+    plain = comms_services.publish_announcement(
+        title="Trash day", body="Trash moves to Tuesday.", actor=w["board"]
+    )
+    assert client.get(reverse("announcement_pdf", args=[plain.pk])).status_code == 404
+    page = client.get(reverse("announcement_detail", args=[plain.pk]))
+    assert b'data-testid="announcement-pdf"' not in page.content
+
+
+def test_the_announcement_pdf_names_no_owner(w):  # noqa: F811
+    from comms import services as comms_services
+
+    _consent(w["owners"][0])
+    comm = comms_services.draft_mailed_announcement(
+        title="Pool opening", body="The pool opens on May 30.", actor=w["manager"]
+    )
+    owner_comms.approve(comm, actor=w["board"])
+    with mock.patch("core.pdf.render", return_value=b"%PDF") as render:
+        owner_comms.letter_pdf(comm)
+    text = repr(render.call_args.args[0])
+    assert "The pool opens on May 30." in text
+    with system_access("t"):
+        names = [p.display_name for p in Person.objects.all() if p.display_name]
+    assert names and not any(name in text for name in names)
 
 
 def test_an_unticked_announcement_publishes_at_once_as_before(client, w):  # noqa: F811

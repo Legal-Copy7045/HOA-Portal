@@ -23,10 +23,14 @@ def publish_announcement(
     expires_at=None,
     actor,
     request=None,
+    communication=None,
 ) -> Announcement:
     """Publish an announcement. ``expires_at`` (optional, a date or a
     datetime after now; a date means the end of that day) takes it off the
-    dashboard then; it is set here only, as announcements are never edited."""
+    dashboard then; it is set here only, as announcements are never edited.
+    ``communication``: the approved owner communication it comes from (an
+    announcement also mailed, 0.83.0): the layer emails the email homes the
+    full text, so the usual link email is not sent."""
     require(actor, "announcement.publish")
     if not single_line(title) or not body.strip():
         raise CommsError("An announcement needs a title and a message.")
@@ -41,6 +45,7 @@ def publish_announcement(
             urgent=urgent,
             published_by=actor,
             expires_at=expires_at,
+            communication=communication,
         )
         record_event(
             "announcement.published",
@@ -49,10 +54,11 @@ def publish_announcement(
             target=announcement,
             metadata={"audience": audience, "urgent": urgent, "expires": expires_at is not None},
         )
-        from comms.tasks import email_announcement
+        if communication is None:
+            from comms.tasks import email_announcement
 
-        announcement_id = announcement.pk
-        transaction.on_commit(lambda: email_announcement.defer(announcement_id=announcement_id))
+            announcement_id = announcement.pk
+            transaction.on_commit(lambda: email_announcement.defer(announcement_id=announcement_id))
     return announcement
 
 
@@ -157,9 +163,11 @@ def draft_mailed_announcement(
 ):
     """An announcement that is also mailed to the homes that get paper (owner
     2026-12-07): an owner notice. Nothing is published until a board member
-    other than the writer approves it; then it is published as usual (the
-    dashboard and the members' email with a link) and the same title and text
-    are queued as paper letters (``comms.owner_comms``)."""
+    other than the writer approves it; then it is published on the portal
+    and each home gets the same title and text by its chosen method (owner
+    2026-12-07): the full text by email, with a link to its page, or a
+    paper letter (``comms.owner_comms``). Its page offers the letter as a
+    PDF; the email has no attachment."""
     from comms import owner_comms
 
     require(actor, "announcement.publish")
@@ -187,7 +195,7 @@ def draft_mailed_announcement(
 
 def _announcement_on_release(comm, release, actor, request) -> None:
     """Approved: publish it as written (the same title and text as the
-    letters)."""
+    letters and the emails), linked to the communication."""
     import datetime as _dt
 
     options = comm.options or {}
@@ -204,7 +212,20 @@ def _announcement_on_release(comm, release, actor, request) -> None:
         expires_at=expires,
         actor=actor,
         request=request,
+        communication=comm,
     )
+
+
+def _announcement_link(comm) -> str:
+    from django.conf import settings
+
+    from core.scoping import system_access
+
+    with system_access("announcement link"):
+        pk = Announcement.objects.filter(communication=comm).values_list("pk", flat=True).first()
+    if pk is None:
+        return ""
+    return settings.PORTAL_BASE_URL + reverse("announcement_detail", args=[pk])
 
 
 def register_announcements() -> None:
@@ -218,9 +239,9 @@ def register_announcements() -> None:
             title=lambda comm: f"the announcement “{comm.subject}” by mail",
             url=lambda comm: reverse("announcements"),
             on_release=_announcement_on_release,
-            # The members' email goes out with the publishing (a link, as for
-            # every announcement); the layer mails the paper homes.
-            emails=False,
+            # Owner 2026-12-07: the email homes get the full text by email
+            # (the letter's words) with a link to its page; no attachment.
+            email_link=_announcement_link,
         ),
     )
 

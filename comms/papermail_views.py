@@ -111,12 +111,25 @@ def _source(request, data) -> tuple[dict, object]:
     template = data.get("template") or ""
     if meeting_id:
         meeting = get_object_or_404(Meeting.objects.for_user(request.user), pk=meeting_id)
+        if not papermail.legacy_meetings([meeting]):
+            # 0.83.0: a meeting notice is drafted and approved once and goes
+            # out by email and paper together; only a notice sent before
+            # then is still prepared here by hand.
+            raise papermail.PaperMailError(
+                "Meeting notices are drafted on the meeting's page; once a board member "
+                "approves, the emails and the paper letters go out together."
+            )
         return papermail.source_defaults(meeting=meeting), meeting
     if budget_id:
         if not policy.can(request.user, "finance.view"):
             raise papermail.PaperMailError("Budgets are not open to you.")
         budget = get_object_or_404(Budget, pk=budget_id)
         stage = data.get("stage") or "proposed"
+        if (budget, stage) not in papermail.legacy_budget_notices([budget]):
+            raise papermail.PaperMailError(
+                "Budget notices are drafted on the budget's page; once a board member "
+                "approves, the emails and the paper letters go out together."
+            )
         return papermail.source_defaults(budget=budget, stage=stage), budget
     if template:
         # Delinquency notices go only from the home's collection case, one
@@ -171,8 +184,14 @@ def paper_mail(request):
             "groups": groups,
             "counts": papermail.counts(groups),
             "mailings": mailings,
-            "meetings": meetings,
-            "budgets": Budget.objects.all()[:5] if policy.can(request.user, "finance.view") else [],
+            # Only notices sent before 0.83.0 whose paper is still to
+            # prepare (owner 2026-12-07); none left, no option.
+            "meetings": papermail.legacy_meetings(meetings),
+            "budget_notices": (
+                papermail.legacy_budget_notices(Budget.objects.all()[:5])
+                if policy.can(request.user, "finance.view")
+                else []
+            ),
             "homes": _homes(request.user),
             "settings": papermail.settings(),
             "bounced": _bounced(),

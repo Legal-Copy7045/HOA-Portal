@@ -228,6 +228,23 @@ def announcement_detail(request, pk):
 
 
 @login_required
+def announcement_pdf(request, pk):
+    """An announcement that was also mailed (0.83.0, owner 2026-12-07): the
+    same letter content as a PDF, for anyone who may read the announcement
+    (others: 404). Announcements that were not mailed have no letter."""
+    from django.http import Http404
+
+    from comms import owner_comms
+    from documents.attachments import pdf_response
+
+    announcement = get_object_or_404(Announcement.objects.for_user(request.user), pk=pk)
+    if announcement.communication_id is None:
+        raise Http404
+    data = owner_comms.letter_pdf(announcement.communication)
+    return pdf_response(data, f"announcement-{announcement.pk}.pdf")
+
+
+@login_required
 def calendar(request):
     """One calendar for events and meetings (D49): filter All / Meetings /
     Events, and Past meetings with their approved minutes. Meetings open

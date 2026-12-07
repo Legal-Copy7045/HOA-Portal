@@ -297,6 +297,56 @@ def source_defaults(*, meeting=None, budget=None, stage: str = "", template: str
     return {"kind": MailingKind.LETTER, "values": {}, "subject": "", "body": ""}
 
 
+def _no_live_mailing(**source) -> bool:
+    """No mailing of this source that is open or was mailed (one marked not
+    sent may be prepared again)."""
+    with system_access("legacy notices"):
+        discarded = MailingEvent.objects.filter(kind=MailingEventKind.DISCARDED).values(
+            "mailing_id"
+        )
+        return not Mailing.objects.filter(**source).exclude(pk__in=discarded).exists()
+
+
+def _on_the_layer(kind: str, source_id: int) -> bool:
+    from comms.models import OwnerCommunication
+
+    with system_access("legacy notices"):
+        return OwnerCommunication.objects.filter(kind=kind, source_id=source_id).exists()
+
+
+def legacy_meetings(meetings) -> list:
+    """Of ``meetings`` (fetched through the caller's scoping), those whose
+    owner notice went out before 0.83.0 (sent, not an owner communication)
+    and whose paper notice is still to prepare: the only ones Paper mail
+    still offers by hand (owner 2026-12-07: the hand-run option disappears
+    once no such notice waits)."""
+    return [
+        m
+        for m in meetings
+        if m.notice_sent_at is not None
+        and not _on_the_layer("meeting", m.pk)
+        and _no_live_mailing(meeting_id=m.pk)
+    ]
+
+
+def legacy_budget_notices(budgets) -> list[tuple]:
+    """(budget, stage) pairs whose owner notice went out before 0.83.0 and
+    whose paper notice is still to prepare (see :func:`legacy_meetings`)."""
+    out = []
+    for budget in budgets:
+        for stage, sent in (
+            ("proposed", budget.proposed_notice_sent_at),
+            ("adopted", budget.adopted_notice_sent_at),
+        ):
+            if (
+                sent is not None
+                and not _on_the_layer(f"budget_{stage}", budget.pk)
+                and _no_live_mailing(budget_id=budget.pk, budget_stage=stage)
+            ):
+                out.append((budget, stage))
+    return out
+
+
 def placeholders_for(kind: str) -> dict[str, str]:
     extra = {
         MailingKind.MEETING: MEETING_PLACEHOLDERS,

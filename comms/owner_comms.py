@@ -124,7 +124,9 @@ class Source:
     the Paper mail kind and source ids (default: a letter); ``emails``
     False when the source sends its own emails (announcements, statements);
     ``mail_by`` the last day the paper may be mailed (a meeting's notice
-    rule); ``deadline_words`` what missing it means."""
+    rule); ``deadline_words`` what missing it means; ``email_link`` a
+    portal address the email adds under the text (an announcement's page),
+    or "" for none."""
 
     label: str
     title: Callable[[OwnerCommunication], str]
@@ -134,6 +136,7 @@ class Source:
     emails: bool = True
     mail_by: Callable = _none
     deadline_words: str = ""
+    email_link: Callable | None = None
 
 
 _SOURCES: dict[str, Source] = {}
@@ -184,15 +187,42 @@ def clean(subject: str, body: str) -> tuple[str, str]:
 
 def email_text(comm: OwnerCommunication) -> tuple[str, str]:
     """The email: the site's short name before the subject, the body
-    unchanged, the site's name as the signature."""
+    unchanged (the letter's text), the source's portal link if it has one,
+    the site's name as the signature."""
     from core.site_name import short_name
 
-    return f"[{short_name()}] {comm.subject}", f"{comm.body}\n\n-- \n{settings.SITE_NAME}"
+    body = comm.body
+    src = source_of(comm)
+    link = ""
+    if src is not None and src.email_link is not None:
+        try:
+            link = src.email_link(comm) or ""
+        except Exception:  # the source record is unreadable: the text alone
+            link = ""
+    if link:
+        body += f"\n\nRead it on the portal: {link}"
+    return f"[{short_name()}] {comm.subject}", f"{body}\n\n-- \n{settings.SITE_NAME}"
 
 
 def letter_text(comm: OwnerCommunication) -> tuple[str, str]:
     """The paper letter's subject (after "RE:") and body: the same text."""
     return comm.subject, comm.body
+
+
+def letter_pdf(comm: OwnerCommunication) -> bytes:
+    """The letter's content as a PDF to download from the portal (an
+    announcement's page, owner 2026-12-07): the letterhead, the date it went
+    out, the same subject and text as the paper letter and the signature;
+    no recipient, so no owner's name or address is on it."""
+    from core import pdf
+
+    subject, body = letter_text(comm)
+    st = status(comm)
+    on = st.released_on or timezone.localdate(comm.drafted_at)
+    parts = pdf.letter_opening(recipient=None, date=on, subject=pdf.plain(subject))
+    parts += pdf.paragraphs(pdf.plain(body))
+    parts += [("space", "")] + pdf.letter_closing()
+    return pdf.render(parts, title=subject)
 
 
 # --- Drafting -----------------------------------------------------------------------------
