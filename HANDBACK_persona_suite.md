@@ -1,14 +1,15 @@
 # Handback: persona suite (B083, release 0.84.0)
 
-Branch `claude/b083-persona-suite`: from `main` at 0.80.0, with `origin/claude/integ-082` (0.81.0 and
-0.82.0) merged in (coordinator, 2026-12-07). Tests, fixtures, the regression runner, CI config and docs
-only; no product code. VERSION, CHANGELOG.md, CLAUDE.md, regression/ids/*, regression/manual.yaml and
-regression/RUNS.md are not edited by this work (the ids and manual changes in the history came with the
-integ-082 merge). To be rebased onto 0.83.0 by the coordinator.
+Branch `claude/b083-persona-suite`: rebuilt on `main` at 0.82.0 (28c7d3b) with only this work's
+commits cherry-picked (the earlier merge of the pre-squash `claude/integ-082`, which carried a gitleaks
+finding, is gone); gitleaks is clean on `origin/main..HEAD`. Tests, fixtures, the regression runner, CI
+config and docs only; no product code. VERSION, CHANGELOG.md, CLAUDE.md, regression/ids/*,
+regression/manual.yaml and regression/RUNS.md are untouched. Ships in 0.84.0, after 0.83.0.
 
 ## Status
 
-- **921 scenarios, all passing** on this branch (3 pytest-xdist workers, own database `hoa_b083`).
+- **921 scenarios, all passing** on this branch rebuilt on 0.82.0 (3 pytest-xdist workers, own database
+  `hoa_b083r`, 8.6 min including migrations).
 - **Coverage report**: 47 functions x 33 personas: 699 cells pass, 0 fail, 0 not covered
   (`python3 -m regression.scenarios.matrix --check`).
 - **Both owner-reported bugs are caught and now fixed** by the merged 0.82.0 code: the
@@ -124,3 +125,17 @@ case of scenario 17 (an authenticator app is used instead).
   notices queue paper letters, `test_found_bugs_notices.py` and the meeting/budget scenarios in
   `test_notices_people.py` and `test_finance_more.py` say what each owner must receive and will show
   the difference.
+
+## TODO after 0.83.0 (coordinator, 2026-12-07)
+
+0.83.0 changes the setup guide (sections, a new "homes" step, 7 needed-before-opening steps), adds a
+production pre-launch mail hold, register email fill-in, a board "Email on record" box, and one
+approval for all communications with paper as a delivery method. No scenario is written for these yet
+(no placeholder tests either: a stub that passes would read as covered). To do once 0.83.0 is on main:
+
+- `notice.*` and `budget.notice`, `statements.send`, `notice.announcement`: walk the single approval and
+  paper as a delivery method; today's scenarios assert the 0.82.0 paths (worker emails, then Prepare
+  paper notices, or the special assessment's own mailing) and will show what changed.
+- New functions: the setup guide's homes step and needed-before-opening steps (board), the pre-launch
+  mail hold (nothing leaves while it is on, as every persona), register email fill-in and "Email on
+  record" (board only, other roles refused).

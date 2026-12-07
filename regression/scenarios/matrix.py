@@ -59,6 +59,9 @@ _EMAIL_OWNERS = EMAIL_OWNERS
 _PAPER = PAPER_OWNERS
 _NOT_DEED = ("tenant", "authorized", "view_only", "household_no_login", "former_owner")
 _WITH_MFA = tuple(k for k in LOGINS if k != "unenrolled")
+# TODO after 0.83.0: the communications approval (paper as a delivery method), the pre-launch
+# mail hold, the setup guide's homes and needed-before-opening steps, register email fill-in and
+# "Email on record" (HANDBACK_persona_suite.md).
 FUNCTIONS: tuple[Function, ...] = (
     # Sign-in and access
     F(
