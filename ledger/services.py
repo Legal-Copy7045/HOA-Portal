@@ -446,8 +446,9 @@ def charges_began() -> datetime.date | None:
     are never "first owners" (no proration, no note; coordinator 2026-12-07)."""
     with system_access("charges began"):
         period = (
-            LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT)
-            .exclude(period="")
+            LedgerEntry.objects.filter(
+                kind=EntryKind.ASSESSMENT, period__regex=r"^[0-9]{4}-[0-9]{2}$"
+            )
             .order_by("period")
             .values_list("period", flat=True)
             .first()

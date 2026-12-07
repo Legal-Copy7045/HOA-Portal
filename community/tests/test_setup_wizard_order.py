@@ -248,6 +248,7 @@ def test_the_monthly_charge_step_is_the_charge_only():
         "dues.monthly_cents",
         "dues.due_day",
         "dues.auto_post",
+        "dues.prorate_first_month",  # D175 addendum (owner 2026-12-07)
     ]
 
 

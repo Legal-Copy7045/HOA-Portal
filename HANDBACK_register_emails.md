@@ -47,6 +47,76 @@ Owner decisions 2026-12-07: a re-upload of the register fills in missing emails 
 - Quorum and turnout: `open_vote` and `open_voting` fix `eligible_lots` (homes with an owner) and the new `homes_not_counted` when voting opens (migration `governance/0034_homes_not_counted`, the vote freeze trigger now covers it; votes opened before keep their snapshot and show no line); `quorum_status` counts homes with an owner on the meeting's date (the date its attendance and proxies already use); `window._lot_count` (no snapshot) likewise. Turnout card and meeting quorum card: "N homes without owners are not counted".
 - Tests needing an owner: 21 existing ledger and phone-layout tests charged homes that had no owner on the months they post (fixtures with bare `LotFactory()` or `make_member(lots=)`, whose owner starts 300 days back). Fixed by giving those homes owners from long ago (`make_member(since=LONG_AGO)`, the new `owned_lot()` factory); no assertion was weakened.
 
+### Final test results (all rounds, latest code)
+- `python3 regression/run.py --stage ci`: 14 pass, 0 fail.
+- Whole suite (`pytest -n 8`): 14,260 passed, 6 skipped; the 32 failures in that run were 27 comms inbox and template-database tests that failed only because the run reused stale test databases (all pass on fresh databases) and 5 real ones, now fixed: the charge step's key order test and the Pennsylvania guidance registry (the new rule `dues.prorate_first_month`), and three disbursement tests whose fake periods ("2099-t1") broke `charges_began()` (it now reads only YYYY-MM periods). Those 5, the comms/template ones and the D175 files rerun on fresh databases: 256 passed.
+- New test files in later rounds (99 test cases; node ids without parameters):
+- `community/tests/test_register_export.py::test_a_signed_up_owners_email_is_never_changed`
+- `community/tests/test_register_export.py::test_an_email_someone_else_has_has_no_choice`
+- `community/tests/test_register_export.py::test_an_ownership_type_the_deed_rules_do_not_allow_has_no_choice`
+- `community/tests/test_register_export.py::test_an_unedited_export_uploaded_again_changes_nothing`
+- `community/tests/test_register_export.py::test_each_conflict_can_use_the_files`
+- `community/tests/test_register_export.py::test_each_conflict_keeps_the_portals_by_default`
+- `community/tests/test_register_export.py::test_only_the_board_downloads_the_register`
+- `community/tests/test_register_export.py::test_the_export_is_the_template_format_with_every_current_owner`
+- `community/tests/test_register_export.py::test_the_import_page_offers_the_download`
+- `community/tests/test_register_export.py::test_the_importers_own_home_offers_no_choice`
+- `community/tests/test_register_export.py::test_the_lot_address_service_is_board_only_and_audited`
+- `community/tests/test_register_export.py::test_the_owners_are_never_changed_by_an_import`
+- `community/tests/test_register_export.py::test_using_the_files_contact_details_asks_for_a_fresh_check`
+- `community/tests/test_register_export.py::test_values_are_shown_to_the_board_only_on_the_check_page`
+- `community/tests/test_register_homes.py::test_a_collection_stage_needs_an_owner`
+- `community/tests/test_register_homes.py::test_a_couple_sharing_one_email_is_accepted`
+- `community/tests/test_register_homes.py::test_a_home_still_being_built_has_no_address_yet`
+- `community/tests/test_register_homes.py::test_a_home_with_both_an_empty_row_and_owner_rows_is_refused`
+- `community/tests/test_register_homes.py::test_a_later_upload_adds_the_address_and_a_blank_never_wipes_one`
+- `community/tests/test_register_homes.py::test_a_shared_email_across_two_homes_is_the_same_person_as_today`
+- `community/tests/test_register_homes.py::test_a_shared_email_note_never_reaches_the_audit`
+- `community/tests/test_register_homes.py::test_address_only_rows_make_homes_without_owners`
+- `community/tests/test_register_homes.py::test_an_empty_row_for_a_home_with_owners_changes_nothing`
+- `community/tests/test_register_homes.py::test_homes_without_owners_round_trip_through_the_export`
+- `community/tests/test_register_homes.py::test_instruction_sheet_explains_joint_owners_and_homes_without_owners`
+- `community/tests/test_register_homes.py::test_no_letter_for_a_home_with_no_address_and_no_mailing_address`
+- `community/tests/test_register_homes.py::test_owner_columns_need_the_name_and_date_as_before`
+- `community/tests/test_register_homes.py::test_owners_added_later_are_a_normal_import_onto_the_empty_home`
+- `community/tests/test_register_homes.py::test_small_address_differences_on_one_home_are_the_same_address`
+- `community/tests/test_register_homes.py::test_the_address_key`
+- `community/tests/test_register_homes.py::test_the_same_owner_twice_is_skipped_with_a_note`
+- `community/tests/test_register_homes.py::test_truly_different_addresses_on_one_home_are_a_problem_naming_both`
+- `governance/tests/test_ownerless_homes.py::test_a_formal_vote_leaves_out_homes_without_owners_when_it_opens`
+- `governance/tests/test_ownerless_homes.py::test_an_election_leaves_out_homes_without_owners_when_voting_opens`
+- `governance/tests/test_ownerless_homes.py::test_an_open_vote_keeps_its_snapshot`
+- `governance/tests/test_ownerless_homes.py::test_every_denominator_uses_the_helper`
+- `governance/tests/test_ownerless_homes.py::test_meeting_quorum_counts_homes_with_an_owner_on_the_meeting_date`
+- `governance/tests/test_ownerless_homes.py::test_pages_show_how_many_were_not_counted_and_never_which`
+- `governance/tests/test_ownerless_homes.py::test_the_live_fallback_counts_homes_with_an_owner`
+- `governance/tests/test_ownerless_homes.py::test_votes_opened_before_this_rule_show_no_line`
+- `ledger/tests/test_ownerless_homes.py::test_a_co_owner_added_is_never_prorated`
+- `ledger/tests/test_ownerless_homes.py::test_a_first_owner_after_the_month_was_posted_is_charged_at_once`
+- `ledger/tests/test_ownerless_homes.py::test_a_first_owner_is_charged_by_day_for_the_first_month`
+- `ledger/tests/test_ownerless_homes.py::test_a_past_first_month_is_not_back_charged_but_the_note_says_what_it_was`
+- `ledger/tests/test_ownerless_homes.py::test_a_sale_is_never_prorated`
+- `ledger/tests/test_ownerless_homes.py::test_an_owner_from_the_first_of_the_month_is_charged_that_month`
+- `ledger/tests/test_ownerless_homes.py::test_an_owner_never_sees_the_note`
+- `ledger/tests/test_ownerless_homes.py::test_charges_begin_with_the_first_period_on_or_after_the_start`
+- `ledger/tests/test_ownerless_homes.py::test_every_charge_generator_follows_the_rule`
+- `ledger/tests/test_ownerless_homes.py::test_go_live_address_only_then_owners_with_old_deeds_are_ordinary_owners`
+- `ledger/tests/test_ownerless_homes.py::test_half_cents_round_up`
+- `ledger/tests/test_ownerless_homes.py::test_no_back_charge_when_an_owner_with_an_old_deed_date_arrives`
+- `ledger/tests/test_ownerless_homes.py::test_no_late_fee_for_a_home_without_an_owner`
+- `ledger/tests/test_ownerless_homes.py::test_no_monthly_charge_for_a_home_without_an_owner`
+- `ledger/tests/test_ownerless_homes.py::test_no_special_assessment_installment_for_a_home_without_an_owner`
+- `ledger/tests/test_ownerless_homes.py::test_no_special_assessment_late_fee_for_a_home_without_an_owner`
+- `ledger/tests/test_ownerless_homes.py::test_nothing_is_prorated_before_the_portals_charges_began`
+- `ledger/tests/test_ownerless_homes.py::test_only_the_monthly_charge_is_prorated`
+- `ledger/tests/test_ownerless_homes.py::test_posted_and_missed_checks_count_only_homes_with_an_owner`
+- `ledger/tests/test_ownerless_homes.py::test_prorated_cents`
+- `ledger/tests/test_ownerless_homes.py::test_the_board_message_counts_homes_without_owners`
+- `ledger/tests/test_ownerless_homes.py::test_the_helper_counts_homes_with_an_owner_on_a_date`
+- `ledger/tests/test_ownerless_homes.py::test_the_home_page_tells_the_board_about_earlier_months`
+- `ledger/tests/test_ownerless_homes.py::test_the_setting_is_on_the_charge_step_and_the_board_is_told`
+- `ledger/tests/test_ownerless_homes.py::test_the_setting_switches_proration_off`
+
 ## Second round (coordinator, owner 2026-12-07): conflicts with a choice, and the export
 
 - Files: `community/register_import.py` (`Conflict`, `_compare` replaces the email-only pass, `_profiles`, `_type_allowed`, `chosen`, `needs_fresh`, `_apply`, `export_rows` / `export_csv` / `export_xlsx` on the template's builders, `_unquote`), `community/register_views.py` (`register_export`; the run view posts `choice-*` and asks a fresh check first for contact-detail choices), `community/services.py` (`set_lot_address` new; `add_contact_method(untyped=)`; `MAILING_VIAS` adds `register_import`), `community/urls.py` (`lots/import/current.<csv|xlsx>`), `community/management/commands/import_register.py` (prints conflicts, keeps the portal's), templates (check page conflicts table with radios, done page kept/changed list, import page download link), `audit/actions.py` (`register.changes_applied`, `register.exported`, `lot.address_changed`; `register.imported` now `emails`, `conflicts`, `changed`), `core/tests/test_url_matrix.py` (`register_export`), tests `community/tests/test_register_export.py` (new), docs (D54 second addendum, operations.md, board.md, sysadmin-setup 6.1), catalogue entry.
@@ -118,6 +188,10 @@ New test node ids (36):
 - `community/tests/test_register_emails.py::test_the_same_email_again_changes_nothing`
 - `community/tests/test_register_emails.py::test_the_ownership_transfer_and_the_email_box`
 - `community/tests/test_register_emails.py::test_invitations_page_links_no_email_rows_to_the_persons_page`
+
+## Manual check 3 (id suggestion "upload an address-only register with joint owners")
+
+On the POC as a board member: upload a register with two homes as address-only rows (one with a blank address), a couple on one home sharing an email with "Lane" on one row and "Ln" on the other, and one row repeated. The check page shows "2 homes without owners yet", a note that the email went to the first owner, a note that the repeat was skipped, and no problems; the blank-address home shows as "Lot N (no address yet)". Import. Post this month's charge: the run's message says "2 homes without owners: no charge". Open a vote: the turnout card says "2 homes without owners are not counted". Then record a first owner on one of those homes with a start date in this month: its first charge reads "(Prorated: N of M days)". Try to print a letter to the blank-address home's owner without a mailing address: it is refused naming the home.
 
 ## Manual check 2 (id suggestion "download the current register, edit it and upload it again")
 
