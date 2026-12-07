@@ -30,7 +30,48 @@ Owner decisions 2026-12-07: a re-upload of the register fills in missing emails 
 
 ## Tests
 
-TEST_RESULTS_PLACEHOLDER
+- `python3 regression/run.py --stage ci`: 14 pass, 0 fail (bandit, ruff, migrations check, audit, versions, privacy).
+- `pytest community/tests/ accounts/tests/ core/tests/test_url_matrix.py core/tests/test_query_budget.py audit/`: 3,942 passed.
+- Changed existing tests: `community/tests/test_register_import.py::test_lots_with_current_owners_are_left_alone` (its file names a different owner than the one on record, so the home now shows "a conflict to look at"; still left alone) and `::test_audit_metadata_is_counts_only` (`register.imported` gains `emails`, `email_conflicts`).
+- URL matrix: `person_email` classified (POST, person), so the cross-owner and role sweeps cover it.
+
+New test node ids (35):
+
+- `community/tests/test_register_emails.py::test_a_reupload_fills_in_a_missing_email`
+- `community/tests/test_register_emails.py::test_names_match_ignoring_case_spacing_and_the_legal_name`
+- `community/tests/test_register_emails.py::test_the_first_upload_without_emails_then_an_edited_file_with_them`
+- `community/tests/test_register_emails.py::test_a_home_sold_since_is_a_conflict_and_changes_nothing`
+- `community/tests/test_register_emails.py::test_owners_on_the_deed_that_differ_from_the_file_are_a_conflict`
+- `community/tests/test_register_emails.py::test_a_different_email_already_on_record_is_kept`
+- `community/tests/test_register_emails.py::test_an_owner_who_has_signed_up_keeps_their_email`
+- `community/tests/test_register_emails.py::test_an_email_someone_else_has_is_not_added[person]`
+- `community/tests/test_register_emails.py::test_an_email_someone_else_has_is_not_added[contact_method]`
+- `community/tests/test_register_emails.py::test_an_email_someone_else_has_is_not_added[login]`
+- `community/tests/test_register_emails.py::test_an_email_the_file_gives_to_two_people_is_not_added`
+- `community/tests/test_register_emails.py::test_the_same_owner_on_two_homes_gets_their_email_once`
+- `community/tests/test_register_emails.py::test_the_importers_own_home_is_left_for_another_board_member`
+- `community/tests/test_register_emails.py::test_the_command_fills_in_emails_too`
+- `community/tests/test_register_emails.py::test_a_change_between_check_and_import_is_checked_again`
+- `community/tests/test_register_emails.py::test_the_fill_in_rechecks_under_the_lock`
+- `community/tests/test_register_emails.py::test_template_notes_say_what_a_reupload_does`
+- `community/tests/test_register_emails.py::test_the_board_sets_the_email_of_someone_not_signed_up`
+- `community/tests/test_register_emails.py::test_an_invalid_email_is_refused`
+- `community/tests/test_register_emails.py::test_an_email_someone_else_has_is_refused[person]`
+- `community/tests/test_register_emails.py::test_an_email_someone_else_has_is_refused[contact_method]`
+- `community/tests/test_register_emails.py::test_an_email_someone_else_has_is_refused[login]`
+- `community/tests/test_register_emails.py::test_their_own_contact_method_is_not_someone_else`
+- `community/tests/test_register_emails.py::test_once_signed_up_the_email_is_theirs`
+- `community/tests/test_register_emails.py::test_a_board_member_cannot_set_their_own_email`
+- `community/tests/test_register_emails.py::test_a_household_member_is_left_for_another_board_member`
+- `community/tests/test_register_emails.py::test_only_the_board_sets_an_email[manager]`
+- `community/tests/test_register_emails.py::test_only_the_board_sets_an_email[owner]`
+- `community/tests/test_register_emails.py::test_only_the_board_sets_an_email[sysadmin]`
+- `community/tests/test_register_emails.py::test_only_the_board_sets_an_email[arc]`
+- `community/tests/test_register_emails.py::test_an_owner_cannot_set_a_co_owners_email`
+- `community/tests/test_register_emails.py::test_a_new_email_cancels_the_invitation_sent_to_the_old_one`
+- `community/tests/test_register_emails.py::test_the_same_email_again_changes_nothing`
+- `community/tests/test_register_emails.py::test_the_ownership_transfer_and_the_email_box`
+- `community/tests/test_register_emails.py::test_invitations_page_links_no_email_rows_to_the_persons_page`
 
 ## Manual check (for regression/manual.yaml, id suggestion "fill in missing emails by uploading the register again")
 
