@@ -436,6 +436,83 @@ wait_running_current() {
   done
 }
 
+# --- Progress lines for long waits (b083) -------------------------------------
+# A first install has quiet stretches (the database set-up, ClamAV's first
+# signature download, the image build) that looked like a hang. phase_run says
+# what it is doing, prints a heartbeat every HEARTBEAT_SECONDS (default 30) and
+# the time taken. It only reports: it never times anything out (a slow first
+# install must finish), and returns the command's own exit status. Lines carry
+# no secrets, addresses or personal data.
+
+# format_elapsed <seconds>: "42 s", "2 min" or "2 min 5 s".
+format_elapsed() {
+  local s="$1"
+  if [ "$s" -lt 60 ]; then echo "$s s"
+  elif [ $((s % 60)) -eq 0 ]; then echo "$((s / 60)) min"
+  else echo "$((s / 60)) min $((s % 60)) s"; fi
+}
+
+# pending_services_words: plain words for the containers that are not ready
+# yet (needs COMPOSE), comma separated. Empty when none or unknown.
+pending_services_words() {
+  local out svc state health code words="" w
+  out="$("${COMPOSE[@]}" ps -a --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' </dev/null 2>/dev/null)" || return 0
+  while IFS='|' read -r svc state health code; do
+    [ -n "$svc" ] || continue
+    case "$svc" in
+      migrate|create-bucket|keys-rewrap)
+        [ "$state" = "exited" ] && [ "$code" = "0" ] && continue ;;
+      *)
+        [ "$state" = "running" ] && { [ -z "$health" ] || [ "$health" = "healthy" ]; } && continue ;;
+    esac
+    case "$svc" in
+      postgres) w="the database server" ;;
+      migrate) w="the database set-up" ;;
+      create-bucket) w="the file store" ;;
+      keys-rewrap) w="the key check" ;;
+      web) w="the web site" ;;
+      worker) w="the background worker" ;;
+      clamav) w="the virus scanner (ClamAV)" ;;
+      cloudflared) w="the secure tunnel" ;;
+      *) w="a background service" ;;
+    esac
+    words="${words:+$words, }$w"
+  done <<<"$out"
+  printf '%s' "$words"
+}
+
+# heartbeat_line <short name> <seconds so far> [detail function]
+heartbeat_line() {
+  local pending=""
+  [ -z "${3:-}" ] || pending="$("$3" 2>/dev/null || true)"
+  echo "Still working: $1 ($(format_elapsed "$2") so far)${pending:+; still waiting for $pending}"
+}
+
+# phase_run <short name> <start line> <detail function or ""> <command...>
+# Prints <start line>, runs the command, prints a heartbeat every
+# HEARTBEAT_SECONDS and, at the end, "Finished: <short name> (took ...)" or
+# "Stopped: <short name> (after ...)". Returns the command's exit status.
+phase_run() {
+  local name="$1" start="$2" detail="$3" began="$SECONDS" next pid rc
+  shift 3
+  next=$((SECONDS + ${HEARTBEAT_SECONDS:-30}))
+  echo "$start"
+  "$@" &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$SECONDS" -ge "$next" ]; then
+      heartbeat_line "$name" $((SECONDS - began)) "$detail"
+      next=$((SECONDS + ${HEARTBEAT_SECONDS:-30}))
+    fi
+    sleep "${HEARTBEAT_TICK:-1}"
+  done
+  rc=0
+  wait "$pid" || rc=$?
+  if [ "$rc" -eq 0 ]; then echo "Finished: $name (took $(format_elapsed $((SECONDS - began))))"
+  else echo "Stopped: $name (after $(format_elapsed $((SECONDS - began))); see the messages above)"; fi
+  return "$rc"
+}
+
 # offsite_pick <now stamp>  (stdin: backup names, oldest first, as pull_backup --list)
 # Prints the newest well-formed name not dated after <now>. Names in the
 # future or not shaped like a stamp are skipped with a warning, so one
