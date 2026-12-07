@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Error reports · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Error reports</h1><p class="subtitle">Problems the portal recorded in the last {{ window_days }} days, grouped by kind with how often each happened. Send the export to the portal's maintainer when you ask for help. It holds no names, addresses, messages, keys or IP addresses: only what failed and where in the code.</p></div></div>
+  <section class="card" id="export">
+    <div class="card-head"><h2>{% icon "download" %} Export for support</h2></div>
+    <p class="small muted">{{ data.groups }} kind{{ data.groups|pluralize }} of problem since {{ data.since|date:"M j, g:i A" }}. Older entries are removed every night.</p>
+    <form method="post" action="{% url 'error_reports_export' %}" class="inline-form" data-testid="error-report-export">{% csrf_token %}
+      <button type="submit" name="format" value="json">Download (JSON)</button>
+      <button type="submit" name="format" value="text" class="secondary">Download as text</button>
+    </form>
+  </section>
+
+  <section class="card" id="server-errors">
+    <div class="card-head"><h2>{% icon "alert" %} Server errors ({{ data.counts.server_errors }})</h2></div>
+    {% if data.server_errors %}<ul class="list health-list">{% for r in data.server_errors %}<li><div class="grow">
+      <div class="title">{{ r.count }}× {{ r.exc_type }}{% if r.route %} on {{ r.route }}{% endif %}</div>
+      <div class="small muted">HTTP {{ r.status }} · {{ r.method }}{% if r.where %} · {{ r.where }}{% endif %} · release {{ r.release|default:"unknown" }} · last {{ r.last|date:"M j, g:i A" }}</div>
+      {% if r.frames %}<details><summary class="small">Traceback (file, line, function)</summary><pre class="small">{{ r.frames }}</pre></details>{% endif %}
+    </div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">No server errors in the last {{ window_days }} days.</p>{% endif %}
+  </section>
+
+  <section class="card" id="logged-problems">
+    <div class="card-head"><h2>{% icon "list" %} Warnings, failed sends and failed jobs ({{ data.counts.logged_problems }})</h2></div>
+    {% if data.logged_problems %}<ul class="list health-list">{% for r in data.logged_problems %}<li><div class="grow">
+      <div class="title">{{ r.count }}× {{ r.event }}</div>
+      <div class="small muted">{{ r.kind_label }} · {{ r.level|lower }} · {{ r.source }}{% if r.exc_type %} · {{ r.exc_type }}{% endif %}{% if r.where %} in {{ r.where }}{% endif %}{% if r.details %} · {{ r.details }}{% endif %} · last {{ r.last|date:"M j, g:i A" }}</div>
+      {% if r.frames %}<details><summary class="small">Traceback (file, line, function)</summary><pre class="small">{{ r.frames }}</pre></details>{% endif %}
+    </div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">Nothing logged in the last {{ window_days }} days.</p>{% endif %}
+  </section>
+
+  <section class="card" id="failed-tasks">
+    <div class="card-head"><h2>{% icon "server" %} Failed server tasks ({{ data.counts.failed_server_tasks }})</h2></div>
+    {% if data.failed_server_tasks %}<ul class="list health-list">{% for r in data.failed_server_tasks %}<li><div class="grow">
+      <div class="title">{{ r.count }}× {{ r.label }}</div>
+      <div class="small muted">Last {{ r.last|date:"M j, g:i A" }}{% if r.summary %} · {{ r.summary }}{% endif %}</div>
+    </div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">No server task failed in the last {{ window_days }} days.</p>{% endif %}
+  </section>
+
+  <section class="card" id="failed-jobs">
+    <div class="card-head"><h2>{% icon "clock" %} Failed background jobs ({{ data.counts.failed_jobs }})</h2></div>
+    {% if data.failed_jobs %}<ul class="list health-list">{% for r in data.failed_jobs %}<li><div class="grow">
+      <div class="title">{{ r.count }}× {{ r.what }}</div>
+      <div class="small muted">Task {{ r.task }} · last {{ r.last|date:"M j, g:i A" }}</div>
+    </div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">No background job failed in the last {{ window_days }} days.</p>{% endif %}
+    <p class="small muted">Times in {{ site_tz }} (the export uses UTC). System status shows the same problems as health checks; the incident timeline shows when they started and stopped.</p>
+  </section>
+{% endblock %}

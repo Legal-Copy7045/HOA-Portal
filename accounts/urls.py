@@ -8,6 +8,7 @@ from accounts import (
     reminder_views,
     rollout_views,
     signin_help,
+    signin_methods,
     suspension_views,
     views,
 )
@@ -135,5 +136,11 @@ urlpatterns = [
         "board/access-review/record/",
         access_review.access_review_record,
         name="access_review_record",
+    ),
+    # Sign-in methods list (owner 2026-12-07): the board's CSV from People.
+    path(
+        "board/people/sign-in-methods.csv",
+        signin_methods.signin_methods_csv,
+        name="people_signin_methods",
     ),
 ]

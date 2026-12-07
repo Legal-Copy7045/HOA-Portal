@@ -544,9 +544,12 @@ def access_items(cf, account_id, args, policy) -> list[Item]:
 
 
 def bot_fight_item(cf, zone_id) -> Item:
-    """Bot Fight Mode for the production zone (D-EDGE): Cloudflare challenges
-    traffic it recognises as automated, zone-wide (the Free plan's bot tool)."""
-    item = Item("Bot Fight Mode (production zone)", PERM_BOTS)
+    """Bot Fight Mode is left off in production (owner, 2026-12-07): Cloudflare
+    now refuses it unless JavaScript detections are on, and those inject an
+    inline Cloudflare script that the portal's Content Security Policy
+    (script-src 'self'; 'none' on the vendor form) blocks on every page. The
+    plan only reports the zone's setting as a NOTE and never changes it."""
+    item = Item("Bot Fight Mode (production zone)", PERM_BOTS, status="note")
     path = f"/zones/{zone_id}/bot_management"
     try:
         current = cf.get(path) or {}
@@ -555,20 +558,11 @@ def bot_fight_item(cf, zone_id) -> Item:
             item.status = "unreadable"
             return item
         raise
-    if current.get("fight_mode") is True:
-        item.lines.append("on")
-        return item
-    item.status = "change"
-    item.lines.append("off -> on")
+    state = "on" if current.get("fight_mode") is True else "off"
     item.lines.append(
-        "zone-wide: an outside uptime monitor of /healthz may be challenged; the VM's own "
-        "health timer is not affected (it runs on the server)"
+        f"{state}; left as it is: turning it on needs Cloudflare's JavaScript detections, "
+        "whose inline script the portal's Content Security Policy blocks (owner 2026-12-07)"
     )
-
-    def apply():
-        cf.call("PUT", path, {"fight_mode": True})
-
-    item.apply = apply
     return item
 
 

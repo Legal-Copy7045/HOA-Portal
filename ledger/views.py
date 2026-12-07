@@ -192,6 +192,8 @@ def render_my_account(request, *, lot_id=None, option="", **state):
     from payments import hub
     from payments.autopay import autopay_enabled
     from payments.autopay import for_payer as autopay_for_payer
+    from payments.autopay import mark_upcoming as autopay_mark_upcoming
+    from payments.autopay import paying as autopay_paying
     from payments.autopay import status_line as autopay_status_line
     from payments.bank_status import processing as bank_processing
 
@@ -255,6 +257,9 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         a["grace"] = go_live.owner_line(lot.pk)
         # The one-line status, for everyone who sees the account (2026-11-29).
         a["autopay_line"] = autopay_status_line(lot.pk) if online else None
+        # Which upcoming charges autopay pays (B082): the dues, never a
+        # special assessment or payment plan installment.
+        autopay_mark_upcoming(lot.pk, a["upcoming"], on=online and autopay_paying(lot.pk))
         if a["autopay_line"] and a["autopay_line"]["fix"] and a["autopay"]:
             schedule = a["autopay"]["schedule"] or hub.MONTHLY
             a["autopay_line"]["fix_url"] = hub.option_url(lot.pk, schedule)

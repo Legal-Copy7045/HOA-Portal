@@ -90,7 +90,14 @@ def home(request):
     # side; My items' own numbers.
     side = mode if dash.get("parts") else "all"
     dash["head"] = (dash.get("need") or {}).get(side)
-    return render(request, "home.html", {"dash": dash, "greeting": greeting})
+    # Encourage stronger sign-in (owner 2026-12-07): a homeowner on phone codes
+    # only sees a note after signing in (hidden for 30 days on request).
+    from accounts import reminders, stronger_signin
+
+    stronger = None
+    if stronger_signin.notice_due(request.user, request):
+        stronger = {"why": stronger_signin.WHY, "key": reminders.STRONGER_SIGNIN}
+    return render(request, "home.html", {"dash": dash, "greeting": greeting, "stronger": stronger})
 
 
 def _update_status():

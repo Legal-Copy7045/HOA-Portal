@@ -404,15 +404,17 @@ def run_production(fake, *extra):
     return cf_apply.main([*args, *extra], transport=fake)
 
 
-def test_production_turns_bot_fight_mode_on_and_widens_the_sign_in_rate_limit(capsys):
+def test_production_leaves_bot_fight_mode_alone_and_widens_the_sign_in_rate_limit(capsys):
+    # Owner 2026-12-07: Bot Fight Mode stays off (it needs JS detections, whose
+    # inline script the portal's CSP blocks); the plan notes it and never writes it.
     fake = FakeCloudflare()
     assert run_production(fake) == 0
     assert fake.writes() == []
     out = capsys.readouterr().out
-    assert "Bot Fight Mode (production zone)" in out and "off -> on" in out
+    assert "Bot Fight Mode (production zone)" in out and "left as it is" in out
     assert run_production(fake, "--apply") == 0
-    assert ("PUT", f"/zones/{ZONE}/bot_management") in fake.writes()
-    assert fake.fight_mode is True
+    assert not any("bot_management" in p for m, p in fake.writes())
+    assert fake.fight_mode is False
     # The managed ruleset is on, and the one rate-limit rule covers every code page.
     managed = fake.rules["http_request_firewall_managed"]
     assert managed[0]["action"] == "execute" and managed[0]["enabled"] is True

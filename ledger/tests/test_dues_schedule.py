@@ -386,8 +386,9 @@ def test_upcoming_charges_include_special_and_plan_installments(client, w):
     assert (datetime.date(2026, 12, 30), "special", 5000) in kinds
     assert (datetime.date(2026, 12, 5), "plan", 10000) in kinds
     assert (datetime.date(2027, 1, 4), "plan", 20000) in kinds
-    # The June installment is beyond the three months shown.
-    assert not any(r.due_on.year == 2027 and r.due_on.month == 6 for r in rows)
+    # The June installment is beyond the three months of dues, and listed
+    # all the same (owner 2026-12-07, B082: a levy shows in full).
+    assert (datetime.date(2027, 6, 30), "special", 5000) in kinds
     assert [r.due_on for r in rows] == sorted(r.due_on for r in rows)
     # Statements and letters keep dues only (the default).
     assert {r.kind for r in ledger.upcoming_charges(0, lot_id=lot.pk)} == {"dues"}

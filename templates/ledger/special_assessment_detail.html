@@ -6,7 +6,7 @@
   <div class="page-head"><div><h1>{{ sa.title }}</h1>
     <p class="subtitle">{{ sa.total_cents|cents }} · {{ sa.get_allocation_display }} · {{ sa.get_fund_display }} · levied {{ sa.created_at|short_date }}</p></div>
     {% if notice_run %}<div id="notice-run">{% include "core/_background_panel.html" with bg=notice_run %}</div>{% endif %}
-    {% if can_send_notice %}<div class="actions"><form method="post" action="{% url 'special_assessment_action' sa.pk 'notice' %}" data-busy="Sending…" data-confirm="Email the notice now to owners who accepted email notice? The others are counted for paper mail.">{% csrf_token %}<button type="submit">{% icon "mail" %} Send the owner notice</button></form></div>{% endif %}
+    {% if can_send_notice %}<div class="actions"><form method="post" action="{% url 'special_assessment_action' sa.pk 'notice' %}" data-busy="Sending…" data-confirm="Email the notice now to owners who accepted email notice? A paper copy for the others is prepared on Paper mail.">{% csrf_token %}<button type="submit">{% icon "mail" %} Send the owner notice</button></form></div>{% endif %}
   </div>
   {% workflow_stages sa %}
   <section class="card"><h2>Purpose and authority</h2>
@@ -16,7 +16,7 @@
       {% if sa.vote_required %}<li><span class="grow">Owners' vote{% if sa.vote_threshold_percent %} ({{ sa.vote_threshold_percent }}% needed){% endif %}: {% if sa.vote %}{{ sa.vote.title }}{% else %}{{ sa.vote_ref }}{% endif %}</span></li>{% endif %}
       <li><span class="grow">Late fees on installments: {% if sa.late_fees %}yes{% else %}no{% endif %}</span></li>
       {% if sa.rule_citation %}<li><span class="grow">Citations: {{ sa.rule_citation }}</span></li>{% endif %}
-      {% if notice %}<li><span class="grow">Owner notice sent {{ notice.created_at|short_date }}: {{ notice.emailed }} emailed, {{ notice.paper }} need paper{% if notice.paper %} (<a href="{% url 'paper_mail' %}">Paper mail</a>){% endif %}</span></li>{% endif %}
+      {% if notice %}<li><span class="grow">Owner notice sent {{ notice.created_at|short_date }}: {{ notice.emailed }} emailed, {{ notice.paper }} need paper{% if notice.mailing_id and can_print %} (<a href="{% url 'paper_mail_detail' notice.mailing_id %}" data-testid="sa-notice-mailing">the paper copy on Paper mail</a>){% elif notice.paper and can_print %} (<a href="{% url 'paper_mail' %}">Paper mail</a>){% endif %}</span></li>{% endif %}
       {% for c in cancels %}<li><span class="grow">Installments from {{ c.from_number }} canceled {{ c.created_at|short_date }}: {{ c.reason }}</span></li>{% endfor %}
     </ul>
   </section>

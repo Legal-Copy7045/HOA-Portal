@@ -8,6 +8,8 @@ You are invited by the board; there is no open sign-up. The invitation email lea
 
 After the first sign-in, owners on the deed choose once how to get **official notices**: by email or by mail (nothing is pre-selected; D44). You can change it later on My profile.
 
+**Signing in with a code by text?** If the board allows codes by phone and you use them, the board may also switch on **Encourage stronger sign-in**. You then see a short note on your dashboard, "Make your sign-in safer", and a My items entry, "Add a passkey or authenticator app". A passkey (your phone's or computer's fingerprint, face or PIN) or an authenticator app stays on your own device. A text code can be stolen if someone talks your phone company into moving your number. **Add a passkey or authenticator app** takes you to Sign-in and security. You can keep your text codes as a backup. **Not now** hides the note for 30 days. It never stops you signing in, and it goes away as soon as you add a passkey or app.
+
 **Can't sign in?** Use the link on the sign-in page. It asks what is wrong and leads you to the right step (forgotten password, lost phone, expired setup link, no access to email, locked out).
 
 ## The menu
@@ -44,6 +46,7 @@ You see only the entries that apply to you and that the board has switched on. T
 **Where:** My home → **My account**.
 
 - **Balance**, **Charges**, **Payments**, **Upcoming charges** and the **Statement** (PDF). A monthly statement email comes once a month (uncheck it on My profile). **Statement for…** gives a PDF for a whole year (calendar or the association's fiscal year) or the dates you choose, with what was charged, paid and credited in that time, for taxes, escrow or a refinance; it covers only your own time as owner. If you never sign in, or chose mail for official notices and do not get the statement email, the association mails your statement; to get a paper statement as well as the email, check **Also mail me a paper statement** on My profile. Online payments read "Online payment (credit card)", "(debit card)" or "(bank account)"; checks read their check number.
+- **Upcoming charges** lists the next three monthly charges and every installment of a special assessment the board has levied, however far ahead, with its due date and amount, in date order. A credit on your account is shown paying them in that order ("covered by credit"). With automatic payments on, each line says **paid by autopay** (the monthly charge) or **not paid by autopay** (a special assessment or payment plan installment: pay it yourself). The dashboard's **Your next payment** line counts an installment due before or with the next monthly charge and says how much autopay pays.
 - **How to pay**: by check, payable and mailed to the address shown (write your address on the check), or online.
 - **Make a payment** (when the board has switched online payments on) has up to three buttons: **Make a one-time payment**, and, when automatic payments are on, **Set up monthly auto-pay** and **Set up annual auto-pay** (once set up, the button says whether it is on or paused).
 - **Make a one-time payment**: type an amount (up to what is due, or up to a year of assessments ahead less any credit you already have; the extra is credit for future charges), or open **Pay only some charges** and check them; **Continue**; then choose the method:
@@ -79,7 +82,7 @@ These are under Vote and meetings, Documents and Community in the owners' menu (
 | Page | What it is |
 |---|---|
 | Announcements | Board news. |
-| Calendar | Events and meetings; **Add to calendar**; RSVPs and volunteer sign-ups on an event's page. |
+| Calendar | Events and meetings; **Add to calendar**; RSVPs and volunteer sign-ups on an event's page. The list's cards show RSVP, You're going, Cancel my RSVP and Add to calendar; open the event for everything else. |
 | Votes and surveys | Formal votes, elections (with proxies) and surveys. Voting links in emails are personal and single-use and open only for you, signed in. Owners see only whether their home has voted until voting closes (unless the board shows turnout). |
 | Documents | Governing documents, minutes, forms, annual letters. |
 | Resolutions and policies | The board's resolutions; **Board meetings**: published agendas and minutes. |
@@ -102,6 +105,14 @@ Each card shows only when you may open the page it links to and the board has th
 - **Neighbors**: how many neighbors share their contact details in the owner directory, and a link to it. No names are shown here; they stay on the directory, where each owner chooses to be listed. Tenants don't see this card (the directory is for owners).
 - **Places to book**: the common areas you can book, with **Book** for those who may book.
 - **Community projects** and **Latest announcements**: the newest three each, with **See all**.
+
+## Events: RSVP for your household and what to bring
+
+**Where:** Vote and meetings → **Calendar** → an event.
+
+- **RSVP for your household**: one form for your home lists you and everyone else on your home's record: every current owner (sole, joint, trust or company: the type does not matter) and the account's authorized contacts, whether or not they use the portal. Choose Going, Maybe or Not going for each, and how many others are coming (numbers only). Anyone in the home can change the answers; someone with a portal login is emailed when theirs is changed. Someone who cannot be answered for here (for example someone not invited to a committee-only event) is named under "Also in your home" with "can't be answered for here". Tenants answer as their own household. Nobody answers for another home.
+- **What to bring** (social events): sign up for an item on the sheet or "I'll bring something else"; change or remove your own line until the event starts.
+- **Asked to bring something**: the committee running the event may ask your home to bring an item. The owner named gets an email (or, without a portal login, the others in the home), and it shows in **My items** and at the top of What to bring. Anyone in the home can **Accept**, change how many or the note (that accepts it), or **Decline** (it comes off the list and the committee is emailed). Other homes see the line like any other line, not that it was asked of you.
 
 ## Vendor reviews (D140)
 

@@ -46,6 +46,8 @@ OFF_BY_DEFAULT = {
     "paper_invitations",
     # D164: sign-in codes by phone for homeowners, off until the board opts in.
     "phone_signin",
+    # Encourage stronger sign-in (owner 2026-12-07), off like phone codes.
+    "stronger_signin",
 }
 
 

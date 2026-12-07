@@ -14,6 +14,7 @@ import importlib.util
 import re
 import shutil
 import subprocess  # nosec B404 - runs the repository's own scripts
+import sys
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import host_tasks
 from core.models import HostTask, UpdateStatus
+from core.tests.script_env import script_env
 
 POC = Path("infra/poc")
 BASH = shutil.which("bash")
@@ -272,15 +274,19 @@ def test_the_agent_stores_the_cleaned_log_whole(tmp_path):
         capture_output=True,
         text=True,
         timeout=3 * 3600,
-        env={
-            "PATH": f"{bin_dir}:/usr/bin:/bin",
-            "CLAIM": "7|update_log",
-            "HOA_UPDATE_LOG": str(log),
-            "HOA_TASK_WORK_ROOT": str(tmp_path / "task-work"),
-            "HOA_REBOOT_MARKER": str(tmp_path / "reboot-pending"),
-            "HOA_AGENT_KEY": str(tmp_path / "agent-key.pem"),
-            "HOA_HOST_PYTHON": shutil.which("python3") or "python3",
-        },
+        # script_env keeps what the runner's Python needs to start (its library
+        # path on a self-hosted runner), as the other agent tests do.
+        env=script_env(
+            {
+                "PATH": f"{bin_dir}:/usr/bin:/bin",
+                "CLAIM": "7|update_log",
+                "HOA_UPDATE_LOG": str(log),
+                "HOA_TASK_WORK_ROOT": str(tmp_path / "task-work"),
+                "HOA_REBOOT_MARKER": str(tmp_path / "reboot-pending"),
+                "HOA_AGENT_KEY": str(tmp_path / "agent-key.pem"),
+                "HOA_HOST_PYTHON": sys.executable,
+            }
+        ),
     )
     assert done.returncode == 0, done.stderr
     psql = (app / "psql.log").read_text()

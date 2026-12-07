@@ -6,6 +6,22 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.82.0 — 2026-12-07
+
+Special assessments reach paper homes and show in My account; household RSVPs include everyone at the home; committees can ask a home to bring something; the board can see how people sign in; and the sysadmin can export recent errors.
+
+- Fixed: sending a special assessment's owner notice now also prepares the paper copy on Paper mail for every owner who gets notices on paper (once, even if the send is retried), linked from the assessment and waiting in My items. Before, the emails went out and no mailing was queued.
+- New: My account's Upcoming charges lists every special assessment installment not yet posted, with its due date and amount, marks which charges automatic payments pay (installments never are), and draws any credit down in date order. The home page's next payment includes an installment due with the monthly charge and says what autopay covers.
+- Fixed: RSVP for your household lists everyone on the home's record, whatever the ownership type (sole, joint, trust or company) and the account's authorized contacts, with or without a portal login. The board's page for a home warns when the recorded ownership types disagree (a warning only).
+- Changed: the Calendar's event cards no longer have "Cancel this event"; cancel it from the event's own page.
+- New: a committee running an event can ask a home to bring an item. The home is emailed, sees it in My items and on What to bring, and can accept, change or decline it (a decline emails the committee).
+- New: People shows each person's sign-in methods (passkey, authenticator app, text message), and the board can download the list as a spreadsheet file. No phone numbers or secrets are shown.
+- New: an optional "Encourage stronger sign-in" feature (off until the board turns it on). Homeowners who sign in with text-message codes are invited to add a passkey or authenticator app; nothing is blocked and codes stay as a backup.
+- New: Server → Error reports for the sysadmin: recent problems and failed background jobs, grouped, with an export to send for faster fixes. It keeps no names, addresses or other personal details, and entries older than 7 days are removed every day.
+- Changed: the Cloudflare set-up tool no longer tries to turn on Bot Fight Mode for the live site (owner decision: it would need a Cloudflare script that the portal's security settings block); it reports the setting instead. The set-up guide adds a go-live step to remove the pre-launch redirect to the Facebook group.
+- Tests: the update-log task test now starts its helper the same way as the other server-agent tests, so it also passes on the owner's PC (it had only ever run on GitHub's machines).
+- Release review: error reports keep only event names, never a log message's wording; an ask to bring something is emailed only to people who can see the event, and can't be answered by someone who sold the home; the household RSVP no longer says a login is suspended; the stronger sign-in counts include people who also removed phone codes; a special assessment notice interrupted part way still reaches everyone, once.
+
 ## 0.81.1 — 2026-12-07
 
 Maintenance: the project standard 1.6.2.

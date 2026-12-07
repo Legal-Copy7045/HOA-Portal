@@ -1091,6 +1091,9 @@ _SPECS = [
     ),
     _spec("system.offsite_lock_checked", "Off-site backup lock checked", "locked"),
     _spec("system.health_check_cleared", "Health check cleared", "check"),
+    # Error reports (0.82.0, owner 2026-12-07): the support file downloaded by
+    # a sysadmin; its format and how many kinds of problem, never the content.
+    _spec("system.error_report_exported", "Error report exported for support", "kind", "groups"),
     _spec(
         "system.scan_waiting_queued", "Waiting files queued for a malware scan", "waiting", "queued"
     ),
@@ -1178,8 +1181,40 @@ _SPECS = [
     _spec("event.want_added", "Item wanted at an event added", "want_id", "committee_id"),
     _spec("event.want_changed", "Item wanted at an event changed", "want_id", "fields"),
     _spec("event.want_removed", "Item wanted at an event removed", "want_id"),
-    _spec("event.bring_changed", "Bring list line changed", "line_id", "fields", "by_committee"),
+    _spec(
+        "event.bring_changed",
+        "Bring list line changed",
+        "line_id",
+        "fields",
+        "by_committee",
+        "by_household",
+    ),
     _spec("event.bring_removed", "Bring list line removed", "line_id", "by_committee"),
+    # Owner 2026-12-07: the committee asks a home to bring something; the home answers.
+    _spec(
+        "event.bring_assigned",
+        "Home asked to bring something",
+        "line_id",
+        "lot_id",
+        "person_id",
+        "quantity",
+        "committee_id",
+        "want_id",
+    ),
+    _spec(
+        "event.bring_assignment_accepted",
+        "Bring list ask accepted",
+        "line_id",
+        "lot_id",
+        "by_person_named",
+    ),
+    _spec(
+        "event.bring_assignment_declined",
+        "Bring list ask declined",
+        "line_id",
+        "lot_id",
+        "by_person_named",
+    ),
     _spec("committee.settings_changed", "Committee settings changed", "fields", "kind"),
     _spec("committee.sender_name_proposed", "Committee sender name proposed", "proposal_id"),
     _spec(
@@ -1639,6 +1674,9 @@ _SPECS = [
         "vendor_review.trade_saved", "Vendor trade added, renamed or retired", "trade_id", "active"
     ),
     _spec("access_review.viewed", "Access review page viewed", "logins", "flagged"),
+    # Sign-in methods list (owner 2026-12-07): method types and counts per
+    # login, downloaded as CSV by the board; how many rows only.
+    _spec("people.signin_methods_exported", "Sign-in methods list downloaded (CSV)", "rows"),
     _spec(
         "access_review.recorded",
         "Access review recorded",

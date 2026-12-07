@@ -144,20 +144,41 @@ def special_assessment_notice(run, progress):
     resuming where a restart stopped."""
     from core.models import BackgroundRun
     from ledger import special_assessments as sa_service
-    from ledger.models_finance_gaps import SpecialAssessment
+    from ledger.models_finance_gaps import SpecialAssessment, SpecialAssessmentNotice
 
     sa = SpecialAssessment.objects.filter(pk=run.params.get("assessment_id")).first()
     if sa is None:
         raise background.RunError("The special assessment is no longer there.")
     if not run.params.get("recorded"):
-        try:
-            result = sa_service.send_notice(sa, actor=run.requested_by, on_worker=True)
-        except sa_service.SpecialAssessmentError as exc:
-            raise background.RunError(str(exc)) from exc
-        run.params = {**run.params, "recorded": True, "paper": result["paper"]}
+        # A worker that died after the notice was committed but before the run
+        # saved "recorded": this run's own notice (made since the run was
+        # queued) is taken as recorded and its emails go out once, as on any
+        # resume. A notice from before this run still refuses (already sent).
+        notice = (
+            SpecialAssessmentNotice.objects.filter(assessment=sa, created_at__gte=run.created_at)
+            .order_by("pk")
+            .first()
+        )
+        if notice is not None:
+            result = {"paper": notice.paper, "mailing_id": notice.mailing_id}
+        else:
+            try:
+                result = sa_service.send_notice(sa, actor=run.requested_by, on_worker=True)
+            except sa_service.SpecialAssessmentError as exc:
+                raise background.RunError(str(exc)) from exc
+        run.params = {
+            **run.params,
+            "recorded": True,
+            "paper": result["paper"],
+            "mailing_id": result["mailing_id"],
+        }
         BackgroundRun.objects.filter(pk=run.pk).update(params=run.params)
     sent = sa_service.deliver_notice(sa, progress=progress, skip=run.done)
     words = f"Notice emailed to {sent} address(es)."
-    if run.params.get("paper"):
-        words += f" {run.params['paper']} home(s) need a paper copy (Paper mail)."
+    if run.params.get("mailing_id"):
+        # B082: the paper copy is prepared with the notice, not only counted.
+        words += (
+            f" A paper copy for {run.params['paper']} owner(s) is waiting on Paper mail to "
+            "print and mail."
+        )
     return words
