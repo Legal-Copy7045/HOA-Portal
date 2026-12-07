@@ -147,11 +147,11 @@ It **ends by itself** when every work step of the Setup guide is **completed** (
 
 ### 4.3 The pre-launch mail hold (D173)
 
-A production portal also starts with the **pre-launch mail hold** on, so you can load the real register and finish setup without any message reaching the community. A banner on every board, staff and sysadmin page says: "Pre-launch mail hold is on: only the board, sysadmins and testers receive messages. N messages held." Owners never see it.
+A production portal also starts with the **pre-launch mail hold** on, so you can load the real register and finish setup without any message reaching the community. A banner on every board, staff and sysadmin page says: "Pre-launch mail hold is on: only the board and sysadmins receive messages. N messages held." Owners never see it.
 
 While it is on:
 
-- **Board members and sysadmins** get their own email, texts and phone notifications as usual: sign-in, invitations, recovery and board mail. (Testers exist only on test portals, where the hold does nothing.)
+- **Board members and sysadmins** get their own email, texts and phone notifications as usual: sign-in, invitations, recovery and board mail.
 - **Everything else is held and never sent, not even later**: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only. Each held message is counted (by kind and area, never who) and its delivery shows "Held (pre-launch)".
 - **Live paper letters are refused** (PostGrid live, Click2Mail production, DocuPost). You can still save live keys and test them on Keys and connections, and test mode mails nothing.
 

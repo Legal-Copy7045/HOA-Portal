@@ -154,6 +154,21 @@ def test_a_message_marked_as_the_inbox_test_without_the_check_is_held(production
     assert mail.outbox == []
 
 
+def test_a_tester_row_lets_nothing_through_on_production(production, people):
+    """Owner 2026-12-07: "Testers shouldn't exist in Prod". Even if a Tester
+    row exists, the hold ignores it: their email, push and texts are held."""
+    from comms.models import Tester
+
+    owner_phone = "+16105550102"
+    Tester.objects.create(email="owner.a@example.com", phone=owner_phone)
+    _number(people["owner"], owner_phone)
+    _send("owner.a@example.com")
+    assert mail.outbox == []
+    assert mailhold.hold_push([people["owner"].pk], path="/news/") == []
+    assert not mailhold.number_allowed(owner_phone)
+    assert _held() == 2
+
+
 def test_a_board_members_register_address_counts(production, people):
     with system_access("t"):
         Person.objects.filter(user=people["board"]).update(email="board.home@example.com")
@@ -475,7 +490,7 @@ def test_the_banner_by_role(client, production, people, who, shown):
     page = client.get(reverse("home")).content.decode()
     assert ('data-testid="mail-hold-banner"' in page) is shown
     if shown:
-        assert "Pre-launch mail hold is on: only the board, sysadmins and testers" in page
+        assert "Pre-launch mail hold is on: only the board and sysadmins receive messages" in page
         assert "1 message held." in page
         assert reverse("mail_hold") in page
 

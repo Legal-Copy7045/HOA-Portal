@@ -6,8 +6,9 @@ sends may reach anyone but the people setting it up:
 
 * **Who still gets messages**: logins holding a current board seat and
   sysadmins (``allowed_user_ids``), at their login's address or their
-  register entry's address, phone or devices. The Testers list is not used:
-  it exists only on test systems (D163), where this hold does nothing.
+  register entry's address, phone or devices. Testers play no part (owner
+  2026-12-07: "Testers shouldn't exist in Prod"): ``comms.Tester`` is never
+  read here, and the Testers page stays a test-system page (D163).
   Their own email, push and texts go out as usual: sign-in mail,
   invitations, recovery and board mail.
 * **What is held**: email to anyone else, texts and push to anyone else,
@@ -76,10 +77,7 @@ EMAIL, TEXT, PUSH, PAPER, CODE = "email", "text", "push", "paper", "code"
 CHANNELS = (EMAIL, TEXT, PUSH, PAPER, CODE)
 HELD_PROVIDER = "held"  # OutgoingEmail.provider of a held email
 
-BANNER = (
-    "Pre-launch mail hold is on: only the board, sysadmins and testers receive messages. "
-    "{count} held."
-)
+BANNER = "Pre-launch mail hold is on: only the board and sysadmins receive messages. {count} held."
 PAPER_REFUSED = (
     "The pre-launch mail hold is on: live paper mail is not sent until a board member "
     "opens mail to the community (Settings, Pre-launch mail hold). Test mode still works."

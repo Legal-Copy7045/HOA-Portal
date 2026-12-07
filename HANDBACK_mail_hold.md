@@ -78,6 +78,7 @@ Changed:
 - test_the_manager_is_held_too
 - test_sign_in_mail_to_a_board_member_goes_out
 - test_a_message_marked_as_the_inbox_test_without_the_check_is_held
+- test_a_tester_row_lets_nothing_through_on_production
 - test_a_board_members_register_address_counts
 - test_a_former_board_member_is_held
 - test_held_mail_is_never_sent_later
@@ -134,7 +135,7 @@ On a production-stage box (`DEPLOYMENT_STAGE=production`, real mail relay, befor
 
 ## Open questions for the owner or coordinator
 
-1. **Banner wording says "and testers"**, as the owner wrote it. Testers exist only on test systems, where the hold is a no-op, so on production the text names a group that receives nothing extra. Keep it, or drop "and testers"?
+1. **Resolved (coordinator, owner's words "Testers shouldn't exist in Prod though")**: Testers play no part; the banner reads "Pre-launch mail hold is on: only the board and sysadmins receive messages. N messages held."; `test_a_tester_row_lets_nothing_through_on_production` checks a Tester row on production lets nothing through. The Testers page is unchanged (404 off test systems).
 2. **Manager, ARC reviewers and auditors are held** unless they also hold a board seat or are sysadmins (the owner said board and sysadmins). They do see the banner. Confirm.
 3. **Vendors and other outside addresses** (vendor onboarding links, work orders) are held like owners. Fine before go-live?
 4. **Paper mail the board prints itself** is not stopped (the portal never posts it). Only the print-and-mail services are refused.
