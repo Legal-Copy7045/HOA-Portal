@@ -2735,3 +2735,28 @@ The 0.69.0 two-part setup ("Before opening" / "Optional, later", owner 2026-12-0
 3. **Progress line** (counts from the data): "Needed before opening: N of 6 done · All steps: M of 35 done", then "Ready to open · All steps: M of 35 done" once the six are done.
 4. **Numbering:** continuous across the sections (Step N of 35), so the bar and "All steps" agree and the section name is just a heading.
 5. **Nothing is lost by moving a step:** progress is append-only and by step key (`SetupStepRecord`), so a step that changed place keeps its done or skipped state.
+
+## D173. A pre-launch mail hold on the production stage (owner, 2026-12-07)
+
+**Owner's decision** (2026-12-07): "yes, add the mail hold". The production instance is being set up before go-live; the owner wants to load the real register and finish setup with no chance of mail reaching the community. `EMAIL_REDIRECT_ALL_TO` stays refused on the production stage (`core/settings/production.py`, D57); the hold does not weaken that.
+
+**What it does** (`comms/mailhold.py`, `docs/claude/comms.md`). A database setting (`comms.MailHold`), changed in the browser, never in `.env`: on after a fresh install and on upgrade, until a board member switches it off. While it is on, on the production stage only:
+
+- Logins holding a current board seat and sysadmins get their own email, texts, push and phone sign-in codes as usual (sign-in, invitations, recovery, board mail).
+- Everything else is held and never sent, not even later: email, texts, push and sign-in codes to anyone else, and live paper mail of any kind (refused as on a test system; test-mode paper mail and saving and testing live keys still work).
+- Each message is checked by recipient (an email to a board member and an owner goes to the board member only) and counted by channel, kind and area, with no address or other personal data in logs or audit. A held email's delivery record reads "Held (pre-launch)".
+- The hook sits at the lowest layer of each channel (the email backend's last send step, the text provider, push queueing and delivery, Twilio Verify's start, each print-and-mail service's `create_letter`); a test fails when a sending path skips it.
+- A banner on every board, staff and sysadmin page while it is on, in the owner's words: "Pre-launch mail hold is on: only the board and sysadmins receive messages. N messages held.", linking to Settings → Pre-launch mail hold. Owners never see it. Also on System status and the Setup guide (Review step, the Settings setup card, the notices step).
+
+**Who switches it.** Off ("Open mail to the community"): a board member only, after a confirm page (held messages are not sent; from now on owners get email, texts and paper mail; check the register's email addresses first); never the manager, nor a sysadmin who is not on the board. No fresh check (D168), except in initial setup mode, where one board member acts alone with a fresh second factor (D112). Back on: a board member or a sysadmin. Each change is audited by setting name (`comms.mail_hold_changed`) and the board is emailed.
+
+**Choices made in building it (conservative where the owner's words left room).**
+- *Testers play no part* (owner 2026-12-07, relayed by the coordinator: "Testers shouldn't exist in Prod though"): the hold never reads `comms.Tester`; a Tester row on production lets nothing through (tested); the Testers page stays 404 off test systems.
+- *The manager, ARC reviewers and auditors are held* unless they also hold a board seat or are a sysadmin: the owner named board and sysadmins only.
+- *A board member's register address and phone count as theirs*, as well as the login's address.
+- *A held message counts as not sent* to the caller (the backend returns 0, as D163's dropped mail does); no caller retries it.
+- *Keys and connections' text test* still goes to the number the sysadmin types there: a deliberate test of their own phone.
+- *The association inbox's connection test* still goes to the association's own address (the same narrow check as on a test system, D-TESTMAIL-INBOX), so the inbox's first connection (D171) can pass during setup.
+- *Vendors and other outside addresses* (vendor onboarding, work orders) are held like owners: the owner named board and sysadmins only.
+- *Paper mail printed by the board itself* is not stopped (the portal never posts it); only the print-and-mail services are.
+- *Switching it back on* restarts the count shown in the banner.

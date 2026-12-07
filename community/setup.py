@@ -305,6 +305,8 @@ STEPS: list[Step] = [
             ("Paper mail (paper statements)", "paper_mail", "mail.print"),
             ("Compare the print-and-mail services", "print_mail_choice", "mail.print"),
             ("Enter PostGrid's monthly bill", "postgrid_bill", "invoice.enter"),
+            # D173: nothing reaches owners until a board member opens mail.
+            ("Pre-launch mail hold (open mail to the community)", "mail_hold", "mail_hold.view"),
         ),
     ),
     # Finance gaps (D75-D78).

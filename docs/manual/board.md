@@ -98,6 +98,7 @@ Owners ask to inspect association records (My requests → Ask for records). **W
 - **Official notices** go by email only to owners who agreed (D44); everyone else gets paper. A bounced official notice puts "Send a paper copy to <address>" on My items.
 - **FAQ** (board and manager edit) and **Help texts** (board, append-only) for owners.
 - **Owner directory**: opt-in, owners, board and manager.
+- **Pre-launch mail hold** (D173, the production portal only): until a board member opens mail to the community, only board members and sysadmins get email, texts and phone notifications from the portal; everything else is held, counted and never sent (an email's delivery shows "Held (pre-launch)"), and live paper letters are refused. A banner on every board and staff page says how many messages are held and links to **Settings → Pre-launch mail hold**. When the register's email addresses are checked, a board member presses **Open mail to the community** and confirms (held messages are not sent; from then on owners get email, texts and paper mail). Only a board member can open it; a board member or the sysadmin can switch it back on. Every board member is emailed about each change.
 
 ## President's letter (D128)
 
@@ -150,6 +151,8 @@ PDFs are made on demand and never stored; the audit log keeps counts only.
 ## Invitations: inviting the owners (0.55, renamed 0.69)
 
 **Where:** Board Mode → Association → **Invitations** (or the link in the Setup guide, People and sign-in). Board only: the manager, auditor and sysadmin never see it, and an owner never sees anyone's status.
+
+While the pre-launch mail hold is on (Communications, above), invitations to owners are held and never sent: open mail to the community first, then invite.
 
 - **Every home with its owners** and one status each: Not invited, Invited, Opened the invitation, Invitation expired, Email bounces, No email on record, Password set (no passkey or app yet), Signed up, Signed up with a backup sign-in set. The last action and its date are beside it (invitation queued or emailed, reminder, letter printed or mailed, opened, login created, email bounced). The headline reads "31 of 58 owners signed up"; filters narrow the list.
 - **Send in batches.** Check owners, or use **Preview the next 10 (or 20) not yet invited**. The preview shows the email and who gets it; **Send** queues them. A **daily limit** (rule *Most invitation emails sent in one day*, default 40, set in the Setup guide → People and sign-in) protects the association's email reputation: the rest wait for another day, and the page says how many are left today. Invite everyone and the reminders count toward the same limit.

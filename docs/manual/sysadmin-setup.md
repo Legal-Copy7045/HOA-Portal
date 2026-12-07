@@ -147,6 +147,20 @@ It **ends by itself** when every work step of the Setup guide is **completed** (
 
 **Where to see it:** Server → System status → the "Security level and setup mode" card → **Details**. The page is titled "Initial setup mode: on" (or "off") and keeps a history of every start and end.
 
+### 4.3 The pre-launch mail hold (D173)
+
+A production portal also starts with the **pre-launch mail hold** on, so you can load the real register and finish setup without any message reaching the community. A banner on every board, staff and sysadmin page says: "Pre-launch mail hold is on: only the board and sysadmins receive messages. N messages held." Owners never see it.
+
+While it is on:
+
+- **Board members and sysadmins** get their own email, texts and phone notifications as usual: sign-in, invitations, recovery and board mail.
+- **Everything else is held and never sent, not even later**: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only. Each held message is counted (by kind and area, never who) and its delivery shows "Held (pre-launch)".
+- **Live paper letters are refused** (PostGrid live, Click2Mail production, DocuPost). You can still save live keys and test them on Keys and connections, and test mode mails nothing.
+
+**Where to see it:** Board Mode → Settings → **Pre-launch mail hold** (the banner links there), the "Pre-launch mail hold" box on System status, and the Setup guide's Review step.
+
+**Opening mail:** only a **board member** can switch it off, with **Open mail to the community** and a confirm page (no fresh check, except in initial setup mode, where a fresh passkey or authenticator check is needed). A sysadmin who is not on the board cannot, nor can the manager. A board member or a sysadmin can switch it back on. Each change is recorded in the audit log and every board member is emailed. Do it last, after the register's email addresses are checked (section 11).
+
 ### 4.2 The security level (D111)
 
 **Where:** Settings → Setup guide → **Security level** step, or the Security level page linked from System status. Board members change it; the manager, auditor and sysadmins can read it.
@@ -406,7 +420,7 @@ See section 5.3 step 7. "Not allowed" until the production portal is out of setu
 
 ## 6. Load the homes and owners and invite a second board member
 
-Do this before the wizard's People step, and invite a second board member as early as you can: until another board member has a second factor, several protections (approvals of email and Gemini key changes, two-person coverage) cannot work, and My items shows a warning.
+The pre-launch mail hold (section 4.3) keeps every message from the owners you import until a board member opens mail, so the import is safe before the portal is finished. Do this before the wizard's People step, and invite a second board member as early as you can: until another board member has a second factor, several protections (approvals of email and Gemini key changes, two-person coverage) cannot work, and My items shows a warning.
 
 ### 6.1 Import homes and owners (D54)
 
@@ -423,7 +437,7 @@ Real register files never go into the repository.
 
 ### 6.2 Invite people
 
-**Where:** Board Mode → Association → **Homes and owners** → **Sign-ups** view. Use **Invite everyone not yet invited**, then **Remind those who haven't signed up** a few days later. Do this once email works (section 5.2) and the wizard is done, so owners arrive at a finished portal. Invitations go only to the email on the person's record; owners with no email get a printable letter. An invitation grants nothing by itself: it only links a login to an existing person.
+**Where:** Board Mode → Association → **Homes and owners** → **Sign-ups** view. Use **Invite everyone not yet invited**, then **Remind those who haven't signed up** a few days later. Do this once email works (section 5.2), the wizard is done and a board member has opened mail to the community (section 4.3: while the hold is on, owners' invitations are held and never sent), so owners arrive at a finished portal. Invitations go only to the email on the person's record; owners with no email get a printable letter. An invitation grants nothing by itself: it only links a login to an existing person.
 
 For a go-live, use the **Roll-out** (Invitations, board only): send invitations in batches of 10 or 20 after previewing the email, under the daily limit set in the Setup guide → People and access (*Most invitation emails sent in one day*, default 40), and remind those who haven't signed up with one click after *invitations.reminder_days* (default 7). Owners with no email or a bouncing one get a printed letter with a one-time sign-up code and a QR code once the board switches on **Printed invitation letters** (Setup guide → Features or People and access); record the letters as mailed after posting them. My items and a Monday board email say how many owners haven't signed up after *invitations.board_nudge_days* (default 14). A sysadmin who is not on the board keeps the plain Invitations page (re-send and cancel) and never sees the roll-out (D9). Before a batch, check that outgoing email works (section 5.2): a failed relay leaves invitations queued, not lost.
 
@@ -844,6 +858,7 @@ Work through it with the board before real owners, real data or live payments.
 - [ ] `DEPLOYMENT_STAGE=production` and fresh production secrets (never reuse a test portal's).
 - [ ] Malware scanning on and enforced; nothing waiting for a scan.
 - [ ] `EMAIL_REDIRECT_ALL_TO` empty; HSTS at least a year; `SEED_DEMO_ALLOWED=false`; Django admin off.
+- [ ] Last, once the register's email addresses are checked: a board member switches off the mail hold (Settings → Pre-launch mail hold → **Open mail to the community**, section 4.3).
 - [ ] System status all green, including Outbound firewall, Tunnel network and Server restart.
 - [ ] A test email delivered with SPF, DKIM and DMARC passing; **Send a test alert** received.
 

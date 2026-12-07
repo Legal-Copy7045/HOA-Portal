@@ -1597,8 +1597,19 @@ def _review(request, s, run, states):
             ],
             kit=recovery_kit.status(),
             can_make_kit=core_policy.can(request.user, "system.run_task"),
+            mail_hold=_mail_hold(),
         ),
     )
+
+
+def _mail_hold():
+    """The pre-launch mail hold (D173) for the Review step: counts only."""
+    from comms import mailhold
+
+    try:
+        return mailhold.status()
+    except Exception:  # never breaks the page
+        return None
 
 
 # --- Governing documents (D103) ----------------------------------------------------------

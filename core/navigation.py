@@ -118,6 +118,14 @@ HUBS = {
             "Where the address prints for window envelopes, and the USPS tracking barcode.",
         ),
         (
+            "Pre-launch mail hold",
+            "mail_hold",
+            "mail",
+            "mail_hold.view",
+            "Before opening: only the board and the sysadmins get email, texts and push; "
+            "open mail to the community here.",
+        ),
+        (
             "Common area booking rules",
             "reservation_settings",
             "calendar",
@@ -208,6 +216,8 @@ TILE_GROUPS = {
     # D-CONFIG: the sysadmin's Site settings keeps Branding alone (its menu
     # links straight there); the sysadmin exports from Keys and connections.
     "config_export": frozenset({policy.BOARD}),
+    # D173: the board's and the sysadmin's Settings; staff reach it from the banner.
+    "mail_hold": frozenset({policy.BOARD, policy.SYSADMIN}),
 }
 
 # Pages the board's Settings front (the Community setup steps, WT-004) already
@@ -227,7 +237,7 @@ COVERED_BY_SETUP = frozenset(
 SETTINGS_GROUPS = (
     ("Setup", ("community_settings",)),
     ("Home requests (ARC)", ("arc_project_types", "arc_approval_wording", "arc_neighbors")),
-    ("Letters and mail", ("letters_settings", "paper_mail_settings")),
+    ("Letters and mail", ("letters_settings", "paper_mail_settings", "mail_hold")),
     ("Places and bookings", ("reservation_settings",)),
     ("Records and privacy", ("records_retention", "retention", "site_use", "clarity_settings")),
     ("Look and features", ("branding_settings", "feature_settings")),

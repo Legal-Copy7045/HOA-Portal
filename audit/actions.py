@@ -2635,6 +2635,16 @@ _SPECS = [
     # D163: the Testers list of a test system, by count only (never an address).
     _spec("testers.added", "A tester added to a test system's Testers list", "count"),
     _spec("testers.removed", "A tester removed from a test system's Testers list", "count"),
+    # D173: the pre-launch mail hold switched off (mail opened) or back on;
+    # the setting's name, its new state and how many were held (a count).
+    _spec(
+        "comms.mail_hold_changed",
+        "Pre-launch mail hold switched on or off",
+        "setting",
+        "on",
+        "held",
+        "setup_mode",
+    ),
     _spec("system.paused_job_run", "Paused scheduled job run by hand on the test box", "job"),
     _spec("testcopy.loaded", "Masked production copy loaded on the test box", "stamp", "release"),
     _spec(
