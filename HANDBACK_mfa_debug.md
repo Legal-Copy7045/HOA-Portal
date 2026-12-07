@@ -180,3 +180,4 @@ URL matrix: `error_reports`, `error_reports_export` and `people_signin_methods` 
   - `test_template_db` was stale under `--reuse-db`.
 - With `max_locks_per_transaction = 512` (as CI sets it) and a fresh test database, those modules pass in full: `test_template_db.py`, `test_empty_database.py`, `test_addresses.py` and `test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data`, 606 passed.
 - The named targets all pass: `test_url_matrix.py`, `test_us_english.py`, `test_query_budget.py`, the setup wizard guard, test-copy masking and the access review tests.
+- After "Encourage stronger sign-in" was added: `ruff` clean and `regression/run.py --stage ci` 14/0. `pytest core/ accounts/ community/ audit/` gave 8788 passed, 1 failed, 6 skipped. The one failure, `test_template_db.py::test_this_workers_copy_has_the_triggers_and_the_grants`, comes only from reusing a stale test database (`--reuse-db`); it passed with a fresh one (`--create-db`) above.
