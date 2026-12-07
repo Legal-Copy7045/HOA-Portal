@@ -156,7 +156,7 @@ def _names(html):
 def _counts(html):
     nav = html[html.index('data-testid="people-role-filter"') :]
     nav = nav[: nav.index("</nav>")]
-    return {label: int(n) for label, n in re.findall(r">([A-Za-z ]+) \((\d+)\)</a>", nav)}
+    return {label: int(n) for label, n in re.findall(r">([A-Za-z, ]+) \((\d+)\)</a>", nav)}
 
 
 def test_role_filter_counts_and_results(client, community):
