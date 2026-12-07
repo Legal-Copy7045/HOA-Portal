@@ -1,0 +1,1331 @@
+"""Owner communications: one record, one approval, every delivery channel
+(owner decisions 2026-12-07: "one notice, one approval, and consistent
+information through both methods"; "methodology just a delivery
+mechanism"; "the writer can't approve").
+
+The content is written once (:func:`draft`): an ``OwnerCommunication`` holds
+the subject, the body, the facts it states (dates, amounts) and the notice
+date. Email and paper are only delivery channels of that record, rendered
+from it by :func:`email_text` and the Paper mail letter (subject and body
+unchanged), so both say exactly the same thing.
+
+Who gets what is decided per person at release, from their own choice
+(``community.services.owner_notice_plan``): email under electronic-notice
+consent with an address on file, otherwise a paper letter
+(``papermail.who_gets_paper``: one per home and postal address). An email
+that bounces (D74) gets the same communication on paper for that home
+(:func:`on_bounce`).
+
+Steps:
+
+* **Draft** (``owner_comms.draft``: the manager or a board member, through
+  the source's own page and its own checks). One live draft per source.
+* **Approve** (``owner_comms.approve``: board only, the manager never
+  decides). Never the person who drafted it ("the writer can't approve"),
+  never one's own home's matter (D65, ``conflict_of_interest``), two board
+  members at the High security level and one at Medium and Low (D111); in
+  initial setup mode one board member with a fresh second factor completes
+  it alone, recorded as approved alone (D112). No fresh check otherwise
+  (D168). **Withdraw** takes back partial approvals; **Cancel** drops the
+  draft before it goes out. All append-only decision rows.
+* **Release**, in the transaction of the approval that completes it: the
+  per-person deliveries are recorded, the paper letters are queued as one
+  mailing on Paper mail and the emails go from the background worker
+  (``comms.owner_communication``), and the source records its own marker
+  (``Source.on_release``). Routine communications (the monthly statements)
+  need no approval: :func:`release_routine`.
+* **Reminders**: paper letters not marked mailed 3 days after release: the
+  board is emailed on day 3, then every 3 days, at most 3 times
+  (:func:`send_reminders`, daily job ``comms.tasks.owner_comm_reminders``);
+  the My item stays until the letters are marked mailed or not sent. A
+  meeting notice also warns once when mailing later would miss
+  ``meeting.owner_notice_days`` (``Source.mail_by``).
+
+Audit carries ids and counts only.
+"""
+
+from __future__ import annotations
+
+import datetime
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from django.conf import settings
+from django.db import transaction
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.services import record_event
+from comms.models import (
+    CommunicationDecision,
+    CommunicationDecisionKind,
+    CommunicationDelivery,
+    CommunicationRelease,
+    CommunicationReminder,
+    DeliveryChannel,
+    DeliveryReason,
+    Mailing,
+    MailingEvent,
+    MailingEventKind,
+    OwnerCommunication,
+)
+from core import policy
+from core.policy import SYSTEM, require
+from core.scoping import system_access
+
+APPROVE = "owner_comms.approve"
+DRAFT = "owner_comms.draft"
+VIEW = "owner_comms.view"
+RUN = "comms.owner_communication"
+MAX_REMINDERS = 3
+REMIND_EVERY_DAYS = 3
+DEADLINE_WARNING = 0  # CommunicationReminder.number of a meeting's notice-rule warning
+ABOUT = "owner_comm"
+
+WAITING, CANCELLED, SENT = "waiting", "cancelled", "sent"
+STATE_WORDS = {
+    WAITING: "waiting for the board's approval",
+    CANCELLED: "canceled before sending",
+    SENT: "sent",
+}
+# The paper letters of a sent communication.
+PAPER_NONE, PAPER_OPEN, PAPER_MAILED, PAPER_NOT_SENT, PAPER_SERVICE = (
+    "none",
+    "open",
+    "mailed",
+    "not_sent",
+    "service",
+)
+PAPER_WORDS = {
+    PAPER_NONE: "no paper letters (everyone gets email)",
+    PAPER_OPEN: "queued for mailing, not marked mailed yet",
+    PAPER_MAILED: "mailed",
+    PAPER_NOT_SENT: "marked not sent",
+    PAPER_SERVICE: "with the print-and-mail service",
+}
+
+
+class CommunicationError(ValueError):
+    """A refusal whose words are safe to show."""
+
+
+# --- Sources ------------------------------------------------------------------------------
+
+
+def _none(_comm):
+    return None
+
+
+@dataclass(frozen=True)
+class Source:
+    """What one kind of communication is about. Callables take the
+    communication. ``on_release(comm, release, actor, request)`` records the
+    source's own marker in the release's transaction; ``mailing_defaults``
+    the Paper mail kind and source ids (default: a letter); ``emails``
+    False when the source sends its own emails (announcements, statements);
+    ``mail_by`` the last day the paper may be mailed (a meeting's notice
+    rule); ``deadline_words`` what missing it means; ``email_link`` a
+    portal address the email adds under the text (an announcement's page),
+    or "" for none."""
+
+    label: str
+    title: Callable[[OwnerCommunication], str]
+    url: Callable[[OwnerCommunication], str]
+    on_release: Callable | None = None
+    mailing_defaults: Callable | None = None
+    emails: bool = True
+    mail_by: Callable = _none
+    deadline_words: str = ""
+    email_link: Callable | None = None
+
+
+_SOURCES: dict[str, Source] = {}
+
+
+def register(kind: str, source: Source) -> None:
+    _SOURCES[kind] = source
+
+
+def source_of(comm: OwnerCommunication) -> Source | None:
+    return _SOURCES.get(comm.kind)
+
+
+def title(comm: OwnerCommunication) -> str:
+    src = source_of(comm)
+    if src is None:
+        return comm.subject
+    try:
+        return src.title(comm)
+    except Exception:  # the source record is gone or unreadable: the subject
+        return comm.subject
+
+
+def source_url(comm: OwnerCommunication) -> str:
+    src = source_of(comm)
+    if src is None:
+        return ""
+    try:
+        return src.url(comm) or ""
+    except Exception:
+        return ""
+
+
+# --- Wording: one source for both channels ------------------------------------------------
+
+
+def clean(subject: str, body: str) -> tuple[str, str]:
+    """The text as both channels carry it: the community's terms applied,
+    one subject line, and a body that fits one Paper mail letter (the email
+    says no more than the letter)."""
+    from comms import papermail
+
+    try:
+        return papermail._clean(subject, body)
+    except papermail.PaperMailError as exc:
+        raise CommunicationError(str(exc)) from exc
+
+
+def email_text(comm: OwnerCommunication) -> tuple[str, str]:
+    """The email: the site's short name before the subject, the body
+    unchanged (the letter's text), the source's portal link if it has one,
+    the site's name as the signature."""
+    from core.site_name import short_name
+
+    body = comm.body
+    src = source_of(comm)
+    link = ""
+    if src is not None and src.email_link is not None:
+        try:
+            link = src.email_link(comm) or ""
+        except Exception:  # the source record is unreadable: the text alone
+            link = ""
+    if link:
+        body += f"\n\nRead it on the portal: {link}"
+    return f"[{short_name()}] {comm.subject}", f"{body}\n\n-- \n{settings.SITE_NAME}"
+
+
+def letter_text(comm: OwnerCommunication) -> tuple[str, str]:
+    """The paper letter's subject (after "RE:") and body: the same text."""
+    return comm.subject, comm.body
+
+
+def letter_pdf(comm: OwnerCommunication) -> bytes:
+    """The letter's content as a PDF to download from the portal (an
+    announcement's page, owner 2026-12-07): the letterhead, the date it went
+    out, the same subject and text as the paper letter and the signature;
+    no recipient, so no owner's name or address is on it."""
+    from core import pdf
+
+    subject, body = letter_text(comm)
+    st = status(comm)
+    on = st.released_on or timezone.localdate(comm.drafted_at)
+    parts = pdf.letter_opening(recipient=None, date=on, subject=pdf.plain(subject))
+    parts += pdf.paragraphs(pdf.plain(body))
+    parts += [("space", ""), *pdf.letter_closing()]
+    return pdf.render(parts, title=subject)
+
+
+# --- Drafting -----------------------------------------------------------------------------
+
+
+def _live(kind: str, source_id, source_key: str) -> OwnerCommunication | None:
+    """The latest communication of this source that is not cancelled."""
+    for comm in _of_source(kind, source_id, source_key):
+        if status(comm).state != CANCELLED:
+            return comm
+    return None
+
+
+def _of_source(kind: str, source_id, source_key: str = "") -> list[OwnerCommunication]:
+    with system_access("owner communications"):
+        return list(
+            OwnerCommunication.objects.filter(
+                kind=kind, source_id=source_id, source_key=source_key
+            ).order_by("-drafted_at", "-id")
+        )
+
+
+def latest(kind: str, source_id=None, source_key: str = "") -> OwnerCommunication | None:
+    found = _of_source(kind, source_id, source_key)
+    return found[0] if found else None
+
+
+def draft(
+    *,
+    kind: str,
+    subject: str,
+    body: str,
+    actor,
+    source_id: int | None = None,
+    source_key: str = "",
+    facts: dict | None = None,
+    options: dict | None = None,
+    notice_date: datetime.date | None = None,
+    matter_lot_ids=(),
+    approval_required: bool = True,
+    again: bool = False,
+    request=None,
+) -> OwnerCommunication:
+    """Write the communication once, for the board's approval. The source
+    checked its own rules first. One live communication per source: a
+    second draft is refused while one waits, and after one was sent unless
+    ``again`` (a source that may notify again, e.g. a revised proposed
+    budget); a new draft names the one it replaces."""
+    from core import locks
+
+    if actor is not SYSTEM:
+        require(actor, DRAFT)
+    if kind not in _SOURCES:
+        raise CommunicationError(f"Unknown kind of communication: {kind}.")
+    subject, body = clean(subject, body)
+    with transaction.atomic():
+        locks.lock(OwnerCommunication, f"{kind}:{source_id}:{source_key}")
+        live = _live(kind, source_id, source_key)
+        if live is not None:
+            if status(live).state == WAITING:
+                raise CommunicationError(
+                    "This notice is already drafted and waiting for the board's approval."
+                )
+            if not again:
+                raise CommunicationError("This notice was already sent.")
+        before = latest(kind, source_id, source_key)
+        comm = OwnerCommunication.objects.create(
+            kind=kind,
+            source_id=source_id,
+            source_key=source_key,
+            subject=subject,
+            body=body,
+            facts=facts or {},
+            options=options or {},
+            notice_date=notice_date or timezone.localdate(),
+            approval_required=approval_required,
+            matter_lot_ids=sorted({int(x) for x in matter_lot_ids or ()}),
+            replaces=before,
+            drafted_by=None if actor is SYSTEM else actor,
+        )
+        record_event(
+            "owner_comm.drafted",
+            actor=None if actor is SYSTEM else actor,
+            request=request,
+            target=comm,
+            metadata={
+                "communication_id": comm.pk,
+                "kind": kind,
+                "approval_required": approval_required,
+                **({"replaces": before.pk} if before else {}),
+            },
+        )
+    return comm
+
+
+# --- Reading ------------------------------------------------------------------------------
+
+
+@dataclass
+class Status:
+    comm: OwnerCommunication
+    state: str
+    need: int
+    approvers: set[int]
+    decision: CommunicationDecision | None  # the approval that completed it
+    release: CommunicationRelease | None
+    paper: str = PAPER_NONE
+    reminders: int = 0  # numbered reminders sent (1-3)
+    warned: bool = False  # a meeting's notice-rule warning sent
+
+    @property
+    def words(self) -> str:
+        return STATE_WORDS[self.state]
+
+    @property
+    def paper_words(self) -> str:
+        return PAPER_WORDS[self.paper]
+
+    @property
+    def released_on(self) -> datetime.date | None:
+        return timezone.localdate(self.release.released_at) if self.release else None
+
+    @property
+    def paper_waiting(self) -> bool:
+        return self.state == SENT and self.paper == PAPER_OPEN
+
+    @property
+    def mail_by(self) -> datetime.date | None:
+        """Day 3 after release: the first reminder; earlier when the
+        source's own deadline is earlier (a meeting's notice rule)."""
+        on = self.released_on
+        if on is None:
+            return None
+        due = on + datetime.timedelta(days=REMIND_EVERY_DAYS)
+        deadline = deadline_of(self.comm)
+        return min(due, deadline) if deadline else due
+
+    @property
+    def next_reminder_on(self) -> datetime.date | None:
+        on = self.released_on
+        if on is None or not self.paper_waiting or self.reminders >= MAX_REMINDERS:
+            return None
+        return on + datetime.timedelta(days=REMIND_EVERY_DAYS * (self.reminders + 1))
+
+
+def deadline_of(comm: OwnerCommunication) -> datetime.date | None:
+    src = source_of(comm)
+    if src is None:
+        return None
+    try:
+        return src.mail_by(comm)
+    except Exception:
+        return None
+
+
+def release_of(comm: OwnerCommunication) -> CommunicationRelease | None:
+    with system_access("owner communication release"):
+        return CommunicationRelease.objects.filter(communication=comm).first()
+
+
+def paper_state(mailing_id: int | None) -> str:
+    if mailing_id is None:
+        return PAPER_NONE
+    from comms import print_mail, service_send
+
+    with system_access("owner communication mailing"):
+        closing = MailingEvent.objects.filter(mailing_id=mailing_id).first()
+        mailing = Mailing.objects.get(pk=mailing_id)
+    if closing is not None:
+        return PAPER_MAILED if closing.kind == MailingEventKind.MAILED else PAPER_NOT_SENT
+    if print_mail.provider_mailing(mailing) is not None or service_send.pending(mailing):
+        return PAPER_SERVICE
+    return PAPER_OPEN
+
+
+def status(comm: OwnerCommunication) -> Status:
+    from core import security_level
+
+    need = security_level.communication_approvals_needed()
+    with system_access("owner communication"):
+        decisions = list(
+            CommunicationDecision.objects.filter(communication=comm).order_by("decided_at", "id")
+        )
+        reminders = list(
+            CommunicationReminder.objects.filter(communication=comm).values_list(
+                "number", flat=True
+            )
+        )
+    release = release_of(comm)
+    approvers: set[int] = set()
+    completed = None
+    cancelled = False
+    for d in decisions:
+        if d.kind == CommunicationDecisionKind.CANCEL:
+            cancelled = True
+        elif d.kind == CommunicationDecisionKind.WITHDRAW:
+            approvers, completed = set(), None
+        else:
+            approvers.add(d.decided_by_id)
+            if completed is None and (d.alone or len(approvers) >= need):
+                completed = d
+    if release is not None:
+        state = SENT
+    elif cancelled:
+        state = CANCELLED
+    else:
+        state = WAITING
+    return Status(
+        comm,
+        state,
+        need,
+        approvers,
+        completed,
+        release,
+        paper_state(release.mailing_id) if release else PAPER_NONE,
+        sum(1 for n in reminders if n >= 1),
+        DEADLINE_WARNING in reminders,
+    )
+
+
+def for_mailing(mailing) -> OwnerCommunication | None:
+    """The communication whose paper letters ``mailing`` carries (its
+    release, or a paper copy after a bounce)."""
+    with system_access("owner communication"):
+        release = CommunicationRelease.objects.filter(mailing=mailing).first()
+        if release is not None:
+            return OwnerCommunication.objects.get(pk=release.communication_id)
+        row = CommunicationDelivery.objects.filter(mailing=mailing).first()
+        return OwnerCommunication.objects.get(pk=row.communication_id) if row else None
+
+
+# --- Approving ----------------------------------------------------------------------------
+
+
+def _alone_needed(st: Status, actor) -> bool:
+    """Whether this approval completes only through setup mode's one person:
+    the actor drafted it, approved already, or the level needs more
+    approvals than this one makes."""
+    return (
+        st.comm.drafted_by_id == actor.pk
+        or actor.pk in st.approvers
+        or len(st.approvers | {actor.pk}) < st.need
+    )
+
+
+def approval_refusal(comm: OwnerCommunication, actor, request=None) -> str | None:
+    """Why ``actor`` may not approve now (shown before any button), or None."""
+    from core import conflicts, setup_mode
+
+    if not policy.can(actor, APPROVE):
+        return "Only board members approve owner notices; the manager drafts and prints them."
+    st = status(comm)
+    if st.state != WAITING:
+        return f"This notice is {st.words}."
+    if conflicts.own_matter(actor, comm):
+        return conflicts.NOTE
+    alone = setup_mode.may_act_alone(actor, request)
+    if comm.drafted_by_id == actor.pk and not alone:
+        who = "two other board members approve" if st.need > 1 else "another board member approves"
+        return setup_mode.refusal(f"You drafted this notice; {who} it.")
+    if actor.pk in st.approvers and not alone:
+        return setup_mode.refusal(
+            "You have approved this notice; a different board member gives the second approval."
+        )
+    return None
+
+
+def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) -> Status:
+    """A board member approves. Once the security level's number of board
+    members approved (or one alone in setup mode), it goes out at once:
+    :func:`_release`, in the same transaction."""
+    from core import conflicts, locks, setup_mode
+
+    before = status(comm)
+    require(
+        actor, APPROVE, matter=comm, second=bool(before.approvers - {actor.pk}), request=request
+    )
+    conflicts.refuse(
+        actor,
+        comm,
+        area="owner notices",
+        action="approve",
+        request=request,
+        error=CommunicationError,
+    )
+    with transaction.atomic():
+        locks.lock(OwnerCommunication, comm.pk)
+        problem = approval_refusal(comm, actor, request)
+        if problem:
+            raise CommunicationError(problem)
+        st = status(comm)
+        alone = _alone_needed(st, actor) and setup_mode.may_act_alone(actor, request)
+        CommunicationDecision.objects.create(
+            communication=comm,
+            kind=CommunicationDecisionKind.APPROVE,
+            note=(note or "").strip()[:500],
+            alone=alone,
+            decided_by=actor,
+        )
+        after = status(comm)
+        complete = after.decision is not None
+        record_event(
+            "owner_comm.approved",
+            actor=actor,
+            request=request,
+            target=comm,
+            metadata={
+                "communication_id": comm.pk,
+                "kind": comm.kind,
+                "have": len(after.approvers),
+                "need": after.need,
+                "complete": complete,
+                "alone": alone,
+            },
+        )
+        if alone:
+            setup_mode.record_alone(actor, request, APPROVE, comm)
+        if complete:
+            _release(comm, actor=actor, request=request)
+    return status(comm)
+
+
+def withdraw(comm: OwnerCommunication, *, actor, note: str, request=None) -> Status:
+    """Take back the approvals so far (before it goes out): a new row."""
+    from core import conflicts, locks
+
+    require(actor, APPROVE, matter=comm, request=request)
+    conflicts.refuse(
+        actor,
+        comm,
+        area="owner notices",
+        action="withdraw",
+        request=request,
+        error=CommunicationError,
+    )
+    note = (note or "").strip()
+    if not note:
+        raise CommunicationError("Say why the approval is withdrawn.")
+    with transaction.atomic():
+        locks.lock(OwnerCommunication, comm.pk)
+        st = status(comm)
+        if st.state != WAITING or not st.approvers:
+            raise CommunicationError(
+                f"This notice is {st.words}."
+                if st.state != WAITING
+                else "There is no approval to withdraw."
+            )
+        CommunicationDecision.objects.create(
+            communication=comm,
+            kind=CommunicationDecisionKind.WITHDRAW,
+            note=note[:500],
+            decided_by=actor,
+        )
+        record_event(
+            "owner_comm.withdrawn",
+            actor=actor,
+            request=request,
+            target=comm,
+            metadata={"communication_id": comm.pk},
+        )
+    return status(comm)
+
+
+def cancel(comm: OwnerCommunication, *, actor, note: str, request=None) -> Status:
+    """Drop a draft before it goes out (the drafter or a board member; the
+    source may then draft it again): a new row."""
+    from core import locks
+
+    require(actor, DRAFT)
+    if comm.drafted_by_id != actor.pk and not policy.can(actor, APPROVE):
+        raise CommunicationError(
+            "The board member or manager who drafted it, or a board member, cancels it."
+        )
+    note = (note or "").strip()
+    if not note:
+        raise CommunicationError("Say why the notice is canceled.")
+    with transaction.atomic():
+        locks.lock(OwnerCommunication, comm.pk)
+        st = status(comm)
+        if st.state != WAITING:
+            raise CommunicationError(f"This notice is {st.words}.")
+        CommunicationDecision.objects.create(
+            communication=comm,
+            kind=CommunicationDecisionKind.CANCEL,
+            note=note[:500],
+            decided_by=actor,
+        )
+        record_event(
+            "owner_comm.cancelled",
+            actor=actor,
+            request=request,
+            target=comm,
+            metadata={"communication_id": comm.pk},
+        )
+    return status(comm)
+
+
+# --- Releasing ----------------------------------------------------------------------------
+
+
+def _mailing_defaults(comm: OwnerCommunication) -> dict:
+    from comms import papermail
+
+    src = source_of(comm)
+    if src is not None and src.mailing_defaults is not None:
+        return src.mailing_defaults(comm)
+    return papermail.source_defaults()
+
+
+ONE_OWNER_RULE = "notices.one_owner_by_email_is_enough"
+
+
+def one_owner_rule() -> tuple[bool, str]:
+    """(on, citation) of the rule "a notice emailed to one owner of a home
+    counts for every owner of that home" (owner 2026-12-07; off by default)."""
+    from community.rules import rule_with_citation
+
+    value, citation = rule_with_citation(ONE_OWNER_RULE)
+    return bool(value), citation or ""
+
+
+def emailed_homes(plan) -> set[int]:
+    """The homes where at least one current owner gets it by email."""
+    return {lot_id for row in plan if row["channel"] == "email" for lot_id in row["lot_ids"]}
+
+
+def _covered(plan) -> list[dict]:
+    """The plan with the rule applied: an owner who would get paper for a
+    home that another owner gets by email gets no letter for that home
+    (``channel`` "none", reason ONE_OWNER); their other homes are as before."""
+    homes = emailed_homes(plan)
+    out = []
+    for row in plan:
+        if row["channel"] != "paper":
+            out.append(row)
+            continue
+        covered = [lot_id for lot_id in row["lot_ids"] if lot_id in homes]
+        rest = [lot_id for lot_id in row["lot_ids"] if lot_id not in homes]
+        if rest:
+            out.append({**row, "lot_ids": rest})
+        if covered:
+            out.append(
+                {**row, "lot_ids": covered, "channel": "none", "reason": DeliveryReason.ONE_OWNER}
+            )
+    return out
+
+
+def _release(
+    comm, *, actor, request=None, mailing=None, paper: bool = True, plan=None
+) -> CommunicationRelease:
+    """Record who gets it how, queue the paper letters as one mailing and the
+    emails on the worker, and let the source record its marker. Inside the
+    caller's transaction. ``mailing``: a paper batch the source made itself
+    (the monthly statements); ``paper`` False: no letters here; ``plan``:
+    who gets it how when the source decides that itself (rows as
+    ``owner_notice_plan`` gives them; statements follow each owner's
+    statement choice, not notice consent)."""
+    from comms import papermail
+    from community.services import owner_notice_plan
+
+    if release_of(comm) is not None:
+        raise CommunicationError("This notice was already sent.")
+    plan = owner_notice_plan() if plan is None else plan
+    # Owner 2026-12-07: a home another owner gets by email needs no letter
+    # when the board's rule says one owner by email is enough.
+    one_owner, citation = one_owner_rule()
+    if one_owner:
+        plan = _covered(plan)
+    covered = {lot_id for row in plan if row["channel"] == "none" for lot_id in row["lot_ids"]}
+    who = SYSTEM if actor is None or actor is SYSTEM else actor
+    if mailing is None and paper:
+        groups = papermail.who_gets_paper()
+        if covered:
+            groups = [g for g in groups if g["lot"].pk not in covered]
+        if groups:
+            subject, body = letter_text(comm)
+            try:
+                mailing = papermail.create_mailing(
+                    actor=who,
+                    defaults=_mailing_defaults(comm),
+                    subject=subject,
+                    body=body,
+                    groups=groups,
+                    request=request,
+                )
+            except papermail.PaperMailError as exc:
+                raise CommunicationError(f"The paper letters could not be prepared: {exc}") from exc
+    in_mailing = set()
+    if mailing is not None:
+        for g in mailing.groups or []:
+            for person_id in g.get("people", []):
+                in_mailing.add((int(g["lot"]), int(person_id)))
+    rows = []
+    email_people = paper_people = addresses = 0
+    paper_ids: set[int] = set()
+    for row in plan:
+        if row["channel"] == "email":
+            email_people += 1
+            addresses += len(row["emails"])
+        elif row["channel"] == "paper":
+            paper_ids.add(row["person_id"])
+        for lot_id in row["lot_ids"]:
+            paper_row = row["channel"] == "paper"
+            channel = {
+                "email": DeliveryChannel.EMAIL,
+                "paper": DeliveryChannel.PAPER,
+                "none": DeliveryChannel.NONE,
+            }[row["channel"]]
+            rows.append(
+                CommunicationDelivery(
+                    communication=comm,
+                    lot_id=lot_id,
+                    person_id=row["person_id"],
+                    channel=channel,
+                    reason=row["reason"],
+                    mailing=mailing
+                    if paper_row and (lot_id, row["person_id"]) in in_mailing
+                    else None,
+                )
+            )
+    paper_people = len(paper_ids)
+    release = CommunicationRelease.objects.create(
+        communication=comm,
+        released_by=None if who is SYSTEM else who,
+        email_people=email_people,
+        email_addresses=addresses,
+        paper_people=paper_people,
+        paper_letters=mailing.letters_count if mailing is not None else 0,
+        mailing=mailing,
+        one_owner_rule=one_owner,
+        one_owner_citation=citation[:300] if one_owner else "",
+    )
+    CommunicationDelivery.objects.bulk_create(rows)
+    src = source_of(comm)
+    if src is not None and src.emails and email_people and who is not SYSTEM:
+        from core import background
+
+        background.start(
+            RUN,
+            actor=who,
+            key=str(comm.pk),
+            params={"communication_id": comm.pk},
+            page=reverse("owner_communication", args=[comm.pk]),
+        )
+    if src is not None and src.on_release is not None:
+        src.on_release(comm, release, who, request)
+    record_event(
+        "owner_comm.released",
+        actor=None if who is SYSTEM else who,
+        request=request,
+        target=comm,
+        metadata={
+            "communication_id": comm.pk,
+            "kind": comm.kind,
+            "email_people": email_people,
+            "email_addresses": addresses,
+            "paper_people": paper_people,
+            "paper_letters": release.paper_letters,
+            "mailing_id": mailing.pk if mailing is not None else 0,
+        },
+    )
+    return release
+
+
+def release_routine(
+    comm: OwnerCommunication, *, mailing=None, paper: bool = True, plan=None, request=None
+):
+    """Send a communication that needs no approval (``approval_required``
+    False: routine, its amounts from the books, e.g. the monthly
+    statements), as the system. Once."""
+    from core import locks
+
+    if comm.approval_required:
+        raise CommunicationError("This notice needs the board's approval.")
+    with transaction.atomic():
+        locks.lock(OwnerCommunication, comm.pk)
+        return _release(
+            comm, actor=SYSTEM, request=request, mailing=mailing, paper=paper, plan=plan
+        )
+
+
+def add_delivery(comm: OwnerCommunication, *, lot_id: int, person_ids, mailing_id, reason: str):
+    """A further paper letter of a sent communication that its source made
+    itself (a former owner's statement): recorded on its page, once."""
+    from django.db import IntegrityError
+
+    for person_id in person_ids:
+        try:
+            with transaction.atomic():
+                CommunicationDelivery.objects.create(
+                    communication=comm,
+                    lot_id=lot_id,
+                    person_id=person_id,
+                    channel=DeliveryChannel.PAPER,
+                    reason=reason,
+                    mailing_id=mailing_id,
+                )
+        except IntegrityError:
+            continue
+
+
+# --- The emails (worker) ------------------------------------------------------------------
+
+
+def email_people(comm: OwnerCommunication) -> list[int]:
+    """The people who get it by email, in a fixed order (resumable)."""
+    with system_access("owner communication deliveries"):
+        return sorted(
+            set(
+                CommunicationDelivery.objects.filter(
+                    communication=comm, channel=DeliveryChannel.EMAIL
+                ).values_list("person_id", flat=True)
+            )
+        )
+
+
+def deliver_emails(comm: OwnerCommunication, *, progress=None, skip: int = 0) -> int:
+    """One email per person to their notice addresses now, marked as an
+    official notice (a hard bounce sends a paper copy, D74) and as about
+    this communication (delivery shows on its page). ``skip`` passes over
+    the people a stopped run already emailed. Returns how many people."""
+    from django.core.mail import send_mail
+
+    from community.services import owner_notice_plan
+    from core.email import NOTICE, mail_about, mail_kind
+
+    subject, body = email_text(comm)
+    people = email_people(comm)
+    addresses = {row["person_id"]: row["emails"] for row in owner_notice_plan()}
+    total = len(people)
+    if progress:
+        progress(0, total, f"Emailing {total} owner(s)…")
+    for index, person_id in enumerate(people):
+        if index < skip:
+            continue
+        if progress:
+            progress(index, total, f"Emailing owner {index + 1} of {total}")
+        to = addresses.get(person_id) or []
+        if not to:  # withdrew consent or removed the address since: nothing to send
+            continue
+        with mail_kind(NOTICE), mail_about(ABOUT, comm.pk):
+            send_mail(subject, body, None, to, fail_silently=True)
+    if progress:
+        progress(total, total)
+    return total
+
+
+def approve_with(comm: OwnerCommunication, approvers, *, request=None) -> Status:
+    """Demo data and the simulation only: approve with each named board
+    member in turn until it goes out (two at the High security level),
+    every rule applied. Raises when it still waits."""
+    st = status(comm)
+    for approver in approvers if isinstance(approvers, list | tuple) else [approvers]:
+        if st.state != WAITING:
+            break
+        if approval_refusal(comm, approver, request) is not None:
+            continue  # the drafter, or one who approved already
+        st = approve(comm, actor=approver, request=request)
+    if st.state != SENT:
+        raise CommunicationError("The notice needs another board member's approval.")
+    return st
+
+
+def deliver_now(comm: OwnerCommunication) -> int:
+    """The worker's run, done at once (demo data and tests)."""
+    return deliver_emails(comm)
+
+
+# --- A bounced email gets the same communication on paper (D74) --------------------------
+
+
+def on_bounce(person_id: int | None, about: str) -> list[int]:
+    """An official-notice email about one communication bounced: queue that
+    communication's letter for the person's homes (one mailing per home,
+    once), unless the home already gets this one on paper. Returns the
+    mailing ids made."""
+    from comms import papermail
+
+    if not person_id or not (about or "").startswith(f"{ABOUT}:"):
+        return []
+    try:
+        comm_id = int(about.split(":", 1)[1])
+    except ValueError:
+        return []
+    with system_access("owner communication bounce"):
+        comm = OwnerCommunication.objects.filter(pk=comm_id).first()
+        if comm is None or release_of(comm) is None:
+            return []
+        lots = list(
+            CommunicationDelivery.objects.filter(
+                communication=comm, person_id=person_id, channel=DeliveryChannel.EMAIL
+            ).values_list("lot_id", flat=True)
+        )
+    made = []
+    for lot_id in lots:
+        with transaction.atomic():
+            from core import locks
+
+            locks.lock(OwnerCommunication, f"bounce:{comm.pk}:{lot_id}")
+            with system_access("owner communication bounce"):
+                done = CommunicationDelivery.objects.filter(
+                    communication=comm,
+                    lot_id=lot_id,
+                    person_id=person_id,
+                    channel=DeliveryChannel.PAPER,
+                ).exists()
+                home = (
+                    CommunicationDelivery.objects.filter(
+                        communication=comm,
+                        lot_id=lot_id,
+                        channel=DeliveryChannel.PAPER,
+                        mailing__isnull=False,
+                    )
+                    .values_list("mailing_id", flat=True)
+                    .first()
+                )
+            if done:
+                continue
+            mailing_id = home
+            if mailing_id is None:
+                subject, body = letter_text(comm)
+                # Made on the board's approval of this notice: recorded as
+                # by the board member who completed it.
+                release = release_of(comm)
+                by = release.released_by if release.released_by_id else comm.drafted_by
+                try:
+                    mailing = papermail.create_mailing(
+                        actor=by,
+                        defaults=_mailing_defaults(comm),
+                        subject=subject,
+                        body=body,
+                        everyone=True,
+                        lot_id=lot_id,
+                    )
+                except papermail.PaperMailError:
+                    continue  # no postal address: the D74 item on My items stays
+                mailing_id = mailing.pk
+                made.append(mailing_id)
+            CommunicationDelivery.objects.create(
+                communication=comm,
+                lot_id=lot_id,
+                person_id=person_id,
+                channel=DeliveryChannel.PAPER,
+                reason=DeliveryReason.BOUNCED,
+                mailing_id=mailing_id,
+            )
+            # One owner's email was the home's notice (the rule): the letter
+            # names every owner of the home, so their rows say so too.
+            with system_access("owner communication bounce"):
+                covered = list(
+                    CommunicationDelivery.objects.filter(
+                        communication=comm, lot_id=lot_id, channel=DeliveryChannel.NONE
+                    )
+                    .exclude(person_id=person_id)
+                    .values_list("person_id", flat=True)
+                )
+                already = set(
+                    CommunicationDelivery.objects.filter(
+                        communication=comm,
+                        lot_id=lot_id,
+                        channel=DeliveryChannel.PAPER,
+                        person_id__in=covered,
+                    ).values_list("person_id", flat=True)
+                )
+            for other in covered:
+                if other not in already:
+                    CommunicationDelivery.objects.create(
+                        communication=comm,
+                        lot_id=lot_id,
+                        person_id=other,
+                        channel=DeliveryChannel.PAPER,
+                        reason=DeliveryReason.BOUNCED,
+                        mailing_id=mailing_id,
+                    )
+            record_event(
+                "owner_comm.paper_copy",
+                actor=None,
+                target=comm,
+                metadata={"communication_id": comm.pk, "lot_id": lot_id, "mailing_id": mailing_id},
+            )
+    return made
+
+
+# --- Reminders ----------------------------------------------------------------------------
+
+
+def _waiting_paper() -> list[OwnerCommunication]:
+    with system_access("owner communications"):
+        closed = MailingEvent.objects.values("mailing_id")
+        ids = (
+            CommunicationRelease.objects.filter(mailing__isnull=False)
+            .exclude(mailing_id__in=closed)
+            .values_list("communication_id", flat=True)
+        )
+        return list(
+            OwnerCommunication.objects.filter(pk__in=list(ids)).order_by("drafted_at", "id")
+        )
+
+
+def _deadline_note(st: Status) -> str:
+    deadline = deadline_of(st.comm)
+    if deadline is None:
+        return ""
+    src = source_of(st.comm)
+    words = src.deadline_words if src else ""
+    from core.dates import short_date
+
+    return f" Mail them by {short_date(deadline)}{': ' + words if words else ''}."
+
+
+def _remind(st: Status, number: int) -> int:
+    from comms.notify import mail_board
+    from community.services import board_emails
+    from core.dates import short_date
+    from core.site_name import short_name
+
+    comm = st.comm
+    link = settings.PORTAL_BASE_URL + reverse("owner_communication", args=[comm.pk])
+    if number == DEADLINE_WARNING:
+        subject = f"[{short_name()}] Mail the paper notice now: {title(comm)}"
+        lead = (
+            f"The paper letters of {title(comm)} are not marked mailed, and mailing them later "
+            "would miss the owner notice rule."
+        )
+    else:
+        subject = f"[{short_name()}] Reminder: paper letters not mailed yet"
+        lead = (
+            f"The board approved {title(comm)} on {short_date(st.released_on)}. The emails "
+            "went out, but its paper letters are not marked mailed yet."
+        )
+    body = (
+        f"{lead}{_deadline_note(st)}\n\n"
+        "Print and mail them, or send them through the print-and-mail service, from Paper mail, "
+        "then mark them mailed. If they should not go, mark them not sent.\n\n"
+        f"{link}"
+    )
+    if number >= 1:
+        body += f"\n\nReminder {number} of {MAX_REMINDERS}."
+        if number == MAX_REMINDERS:
+            body += (
+                " No more reminders are emailed; the letters stay on My items until they are "
+                "marked mailed or not sent."
+            )
+    emails = sorted({e for e in board_emails() if e})
+    return mail_board(emails, subject=subject, body=body, urgent=True, area="Paper mail")
+
+
+def _due_reminder(st: Status, today: datetime.date) -> int | None:
+    if not st.paper_waiting:
+        return None
+    deadline = deadline_of(st.comm)
+    if deadline is not None and not st.warned and today >= deadline - datetime.timedelta(days=1):
+        return DEADLINE_WARNING
+    due = st.next_reminder_on
+    if due is not None and today >= due:
+        return st.reminders + 1
+    return None
+
+
+def send_reminders(now: datetime.datetime | None = None) -> int:
+    """The daily job: paper letters not marked mailed 3 days after release
+    remind the board on day 3, then every 3 days, at most
+    :data:`MAX_REMINDERS` (one a run: a missed day never sends two); a
+    meeting notice also warns once the day before mailing would miss its
+    rule. Returns how many reminders went."""
+    from core import locks
+
+    today = timezone.localdate(now or timezone.now())
+    sent = 0
+    for comm in _waiting_paper():
+        if _due_reminder(status(comm), today) is None:
+            continue
+        with transaction.atomic():
+            locks.lock(OwnerCommunication, comm.pk)
+            st = status(comm)
+            number = _due_reminder(st, today)
+            if number is None:
+                continue
+            CommunicationReminder.objects.create(communication=comm, number=number)
+            recipients = _remind(st, number)
+            record_event(
+                "owner_comm.reminder_sent",
+                actor=None,
+                target=comm,
+                metadata={"communication_id": comm.pk, "number": number, "recipients": recipients},
+            )
+        sent += 1
+    return sent
+
+
+# --- My items and pages -------------------------------------------------------------------
+
+
+def _open_for_my_items() -> list[OwnerCommunication]:
+    """In one query: communications not released yet (that need approval)
+    and released ones whose paper letters are not marked mailed."""
+    from django.db.models import Q
+
+    with system_access("owner communications"):
+        closed = MailingEvent.objects.values("mailing_id")
+        released = CommunicationRelease.objects.values("communication_id")
+        open_paper = (
+            CommunicationRelease.objects.filter(mailing__isnull=False)
+            .exclude(mailing_id__in=closed)
+            .values("communication_id")
+        )
+        return list(
+            OwnerCommunication.objects.filter(
+                (Q(approval_required=True) & ~Q(pk__in=released)) | Q(pk__in=open_paper)
+            ).order_by("drafted_at", "id")
+        )
+
+
+def my_items(user) -> list:
+    """Board: notices waiting for their approval. Board and manager: paper
+    letters of sent notices not marked mailed (overdue from day 3, or from
+    a meeting's notice-rule date when earlier)."""
+    from core import conflicts, setup_mode
+    from core.dates import short_date
+    from core.my_items import Item
+
+    out = []
+    today = timezone.localdate()
+    may_approve = policy.can(user, APPROVE)
+    may_print = policy.can(user, "mail.print")
+    if not (may_approve or may_print):
+        return out
+    statuses = [status(c) for c in _open_for_my_items()]
+    if may_approve:
+        for st in statuses:
+            comm = st.comm
+            if not comm.approval_required or st.state != WAITING:
+                continue
+            if conflicts.own_matter(user, comm):
+                continue
+            mine = comm.drafted_by_id == user.pk or user.pk in st.approvers
+            if mine and not setup_mode.on():
+                continue
+            out.append(
+                Item(
+                    "Paper mail",
+                    f"Approve {title(comm)}",
+                    f"Drafted {short_date(timezone.localdate(comm.drafted_at))}; email and paper "
+                    "go out together once approved",
+                    reverse("owner_communication", args=[comm.pk]),
+                    "warning",
+                )
+            )
+    if may_print:
+        for st in statuses:
+            comm = st.comm
+            if not st.paper_waiting:
+                continue
+            due = st.mail_by
+            letters = st.release.paper_letters
+            out.append(
+                Item(
+                    "Paper mail",
+                    f"Mail the paper letters for {title(comm)}",
+                    f"{letters} letter{'s' if letters != 1 else ''}; the emails went out "
+                    f"{short_date(st.released_on)}; print and mail them or send them through the "
+                    "print-and-mail service, then mark them mailed",
+                    reverse("paper_mail_detail", args=[st.release.mailing_id]),
+                    "danger" if due and today >= due else "warning",
+                    due=due,
+                )
+            )
+        out.extend(bounce_copy_items())
+    return out
+
+
+def _bounce_copies() -> list[tuple[OwnerCommunication, Mailing]]:
+    """Open paper copies queued after a bounced email (one per home)."""
+    with system_access("owner communications"):
+        closed = MailingEvent.objects.values("mailing_id")
+        rows = (
+            CommunicationDelivery.objects.filter(reason=DeliveryReason.BOUNCED)
+            .exclude(mailing_id__in=closed)
+            .exclude(mailing__isnull=True)
+            .values_list("communication_id", "mailing_id")
+            .distinct()
+        )
+        out = []
+        for comm_id, mailing_id in sorted(set(rows), key=lambda r: r[1]):
+            out.append(
+                (OwnerCommunication.objects.get(pk=comm_id), Mailing.objects.get(pk=mailing_id))
+            )
+    return out
+
+
+def bounce_copy_items() -> list:
+    """For My items (``mail.print``): each paper copy queued after a bounced
+    email, until it is marked mailed or not sent."""
+    from core.dates import short_date
+    from core.my_items import Item
+
+    out = []
+    for comm, mailing in _bounce_copies():
+        out.append(
+            Item(
+                "Paper mail",
+                f"Mail the paper copy of {title(comm)} (an email bounced)",
+                f"{mailing.letters_count} letter{'s' if mailing.letters_count != 1 else ''} "
+                f"queued {short_date(timezone.localdate(mailing.created_at))}; mark it mailed "
+                "once it went",
+                reverse("paper_mail_detail", args=[mailing.pk]),
+                "warning",
+            )
+        )
+    return out
+
+
+def held_mailing_ids() -> set[int]:
+    """Mailings My items already shows through :func:`my_items` (left out of
+    the plain "not marked as mailed" list): one query."""
+    with system_access("owner communications"):
+        released = CommunicationRelease.objects.filter(mailing__isnull=False).values_list(
+            "mailing_id", flat=True
+        )
+        copies = CommunicationDelivery.objects.filter(mailing__isnull=False).values_list(
+            "mailing_id", flat=True
+        )
+        return set(released.union(copies))
+
+
+def source_status(kind: str, source_id=None, source_key: str = "") -> dict | None:
+    comm = latest(kind, source_id, source_key)
+    if comm is None:
+        return None
+    st = status(comm)
+    return {
+        "communication": comm,
+        "status": st,
+        "state": st.state,
+        "words": st.words,
+        "url": reverse("owner_communication", args=[comm.pk]),
+        "mailing_id": st.release.mailing_id if st.release else None,
+        "paper_words": st.paper_words if st.release else "",
+    }
+
+
+def one_owner_words(release: CommunicationRelease) -> str:
+    """What the page says for an owner who got no letter because another
+    owner of the home got it by email (owner 2026-12-07)."""
+    citation = release.one_owner_citation.strip()
+    return f"Emailed to one owner (rule {citation})" if citation else "Emailed to one owner (rule)"
+
+
+def deliveries(comm: OwnerCommunication) -> list[dict]:
+    """Per home: each owner's channel and why, and where it stands (emailed,
+    bounced and sent on paper, letter queued, mailed). For the board and
+    manager (names as on the register)."""
+    from comms.models import EmailBounce
+    from community.models import Lot, Person
+
+    release = release_of(comm)
+    if release is None:
+        return []
+    with system_access("owner communication deliveries"):
+        rows = list(
+            CommunicationDelivery.objects.filter(communication=comm).order_by(
+                "lot_id", "person_id", "id"
+            )
+        )
+        lots = {lot.pk: lot for lot in Lot.objects.filter(pk__in={r.lot_id for r in rows})}
+        people = {p.pk: p for p in Person.objects.filter(pk__in={r.person_id for r in rows})}
+        bounced = set(
+            EmailBounce.objects.filter(
+                person_id__in=[r.person_id for r in rows if r.channel == DeliveryChannel.EMAIL],
+                mail_kind="notice",
+                received_at__gte=release.released_at,
+            ).values_list("person_id", flat=True)
+        )
+    states: dict[int, str] = {}
+    homes: dict[int, dict] = {}
+    on_paper = {(r.lot_id, r.person_id) for r in rows if r.channel == DeliveryChannel.PAPER}
+    for r in rows:
+        if r.channel == DeliveryChannel.NONE and (r.lot_id, r.person_id) in on_paper:
+            continue  # the email bounced: the letter's row says how it stands
+        home = homes.setdefault(r.lot_id, {"lot": lots.get(r.lot_id), "people": []})
+        if r.channel == DeliveryChannel.EMAIL:
+            words = "email bounced" if r.person_id in bounced else "emailed"
+        elif r.channel == DeliveryChannel.NONE:
+            words = one_owner_words(release)
+        elif r.mailing_id:
+            if r.mailing_id not in states:
+                states[r.mailing_id] = paper_state(r.mailing_id)
+            words = {
+                PAPER_OPEN: "letter queued",
+                PAPER_MAILED: "letter mailed",
+                PAPER_NOT_SENT: "letter not sent",
+                PAPER_SERVICE: "letter with the print-and-mail service",
+            }.get(states[r.mailing_id], "letter queued")
+        else:
+            words = "no mailing address: no letter"
+        person = people.get(r.person_id)
+        home["people"].append(
+            {
+                "name": str(person) if person else "",
+                "channel": r.get_channel_display(),
+                "reason": r.get_reason_display(),
+                "state": words,
+                "mailing_id": r.mailing_id,
+            }
+        )
+    return list(homes.values())

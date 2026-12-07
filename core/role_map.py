@@ -205,9 +205,9 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "thread.discard": "Discard an outside or added person's message as spam or phishing",
             "thread.anonymous": "Turn Anonymous mode on or off on a thread (owners see "
             '"Another Homeowner")',
-            "letter.manage": "Prepare the President's letter (facts, draft, signer)",
-            "letter.approve": "Approve another board member's President's letter",
-            "letter.sign": "Sign and publish the President's letter (the signer)",
+            "letter.manage": "Prepare the Annual Board Letter (facts, draft, signer)",
+            "letter.approve": "Approve another board member's Annual Board Letter",
+            "letter.sign": "Sign and publish the Annual Board Letter (the signer)",
             "faq.manage": "Edit the frequently asked questions",
             "calendar.manage": "Add and cancel calendar events",
             "event.rsvp_manage": "Set up event RSVPs and volunteer slots",
@@ -225,6 +225,9 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "minutes.adopt": "Record that the board approved minutes",
             "resolution.record": "Record a resolution or written consent",
             "mail.print": "Print and mark paper mail",
+            "owner_comms.view": "See owner notices and how each home gets them",
+            "owner_comms.draft": "Draft an owner notice for the board to approve",
+            "owner_comms.approve": "Approve an owner notice (email and paper go out together)",
             "sms.send_urgent": "Send an urgent text alert",
         },
     ),
@@ -537,6 +540,7 @@ OWN_MATTER_ACTIONS = frozenset(
         "disbursement.void",
         "capital_contribution.decide",
         "special_assessment.levy",
+        "owner_comms.approve",
         "vendor_review.moderate",
         "person.merge",
         "login.suspend",
@@ -575,6 +579,8 @@ PREVIOUS_STEP = {
     "person.merge": "not the board member who proposed the merge or its undo",
     "login.suspend_confirm": "not the person who suspended it, nor for your own login",
     "login.remove_approve": "not the board member who proposed it, nor for your own login",
+    "owner_comms.approve": "not the person who drafted it (two board members at the High "
+    "security level)",
     "login.lift": "at the High security level, a board or staff login's suspension is lifted "
     "by a board member who did not suspend or confirm it",
 }
@@ -929,7 +935,7 @@ def extra_rules(thresholds: dict[str, str] | None = None) -> dict:
 # matter, never a permission.
 OFFICE_JOBS = {
     "president": (
-        "Signs the President's letter (the board may choose another signer).",
+        "Signs the Annual Board Letter (the board may choose another signer).",
         "Shown with the office on the bank signers register and the duties view.",
     ),
     "vice_president": ("Shown with the office on the bank signers register and the duties view.",),

@@ -117,8 +117,8 @@ def _schedule_form_class():
 
         send_notice = forms.BooleanField(
             required=False,
-            label="Send the owners' notice now (board meetings; executive sessions are never "
-            "noticed)",
+            label="Draft the owners' notice now for another board member to approve (board "
+            "meetings; executive sessions are never noticed)",
         )
 
         def __init__(self, *args, **kwargs):
@@ -159,12 +159,15 @@ def _schedule(request):
     if meeting.kind == MeetingKind.EXECUTIVE:
         words += " Executive sessions are not noticed to owners."
     elif sent is not None:
-        words += " The owners' notice is being sent: the meeting page shows its progress."
+        words += (
+            " The owners' notice is drafted: another board member approves it on Owner "
+            "notices, then email and paper go out together."
+        )
     else:
         from governance import services as gov
 
         short = gov.notice_shortfall_days(meeting)
-        words += " Send the owners' notice from the meeting page."
+        words += " Draft the owners' notice from the meeting page."
         if short:
             words += f" Today is already {short} day(s) short of the notice the rules require."
     messages.success(request, words)

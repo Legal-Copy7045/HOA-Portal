@@ -15,7 +15,7 @@ def hold_on(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("comms", "0040_bring_assignments"),
+        ("comms", "0043_one_owner_by_email"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

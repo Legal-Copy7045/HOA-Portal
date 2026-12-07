@@ -1,6 +1,6 @@
 """Gemini, used only to read scanned, signed ARC sign-off forms, bank
 statement PDFs (D123, ``read_bank_statement``), for the setup wizard the
-governing documents (D103), and to draft the President's letter from its
+governing documents (D103), and to draft the Annual Board Letter from its
 approved facts sheet (D128, ``write_letter``: only the facts sheet and a style
 brief are sent, never owner data).
 
@@ -360,13 +360,13 @@ def read_bank_statement(data: bytes) -> dict:
     return result
 
 
-# --- The President's letter (D128) ---------------------------------------------------------
+# --- The Annual Board Letter (D128) ---------------------------------------------------------
 
 LETTER_MAX_CHARS = 12_000
 
 
 def write_letter(brief: str, facts_json: str) -> str:
-    """Draft the President's letter: the style brief as the system
+    """Draft the Annual Board Letter: the style brief as the system
     instruction and the approved facts sheet (JSON) as the only content.
     Nothing else is sent: no names, no owner data, no portal records. Returns
     the draft text (plain paragraphs and "## " headings). Raises AIError."""

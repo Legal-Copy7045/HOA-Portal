@@ -5,7 +5,7 @@
 {% block content %}
   <div class="crumbs"><a href="{% url 'paper_mail' %}">Paper mail</a> / {{ m.created_at|short_date }}</div>
   <div class="page-head"><div><h1>{{ m.subject }}</h1>
-    <div class="meta"><span>{{ kind_label }}</span><span>{{ m.letters_count }} letter{{ m.letters_count|pluralize }} to {{ m.homes_count }} home{{ m.homes_count|pluralize }}</span><span>{{ audience_label }}</span>{% if meeting_title %}<span><a href="{% url 'meeting_detail' m.meeting_id %}">{{ meeting_title }}</a></span>{% endif %}
+    <div class="meta"><span>{{ kind_label }}</span><span>{{ m.letters_count }} letter{{ m.letters_count|pluralize }} to {{ m.homes_count }} home{{ m.homes_count|pluralize }}</span><span>{{ audience_label }}</span>{% if meeting_title %}<span><a href="{% url 'meeting_detail' m.meeting_id %}">{{ meeting_title }}</a></span>{% endif %}{% if communication %}<span data-testid="paper-communication"><a href="{% url 'owner_communication' communication.pk %}">{{ communication_title|capfirst }}</a></span>{% endif %}
       {% if closing.kind == "mailed" %}<span class="badge tone-success">Mailed {{ closing.mailed_on|short_date }}</span>{% elif closing %}<span class="badge">Not sent</span>{% else %}<span class="badge tone-warning">Not marked as mailed</span>{% endif %}</div></div></div>
   <div class="split">
     <section class="card" id="print"><h2>Print</h2>

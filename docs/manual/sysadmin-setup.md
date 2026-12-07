@@ -364,7 +364,7 @@ Keep both keys in the password manager too. Changing either marks the recovery k
 
 ### 5.6 Gemini: the key and the AI model
 
-**Reading documents (Gemini)** reads the governing documents for the setup wizard, scanned neighbor acknowledgment forms and PDF bank statements; it also drafts the President's letter. A person confirms everything it reads (D103).
+**Reading documents (Gemini)** reads the governing documents for the setup wizard, scanned neighbor acknowledgment forms and PDF bank statements; it also drafts the Annual Board Letter. A person confirms everything it reads (D103).
 
 1. In Google AI Studio, create an API key for a Google Cloud project the association owns. Use terms that **do not use submitted data for training** (a paid tier or an agreement that says so) before sending real signed documents; until then leave the key empty and read forms by hand. The portal calls only the Gemini API (`generativelanguage.googleapis.com`, the "Generative Language API" in Google Cloud), so you can restrict the key to that one API in the Google Cloud console's credentials page.
 2. Keys and connections → **Reading documents (Gemini)** → **Gemini API key**. The test asks Gemini to look up the model; nothing is sent.

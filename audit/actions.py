@@ -1250,6 +1250,53 @@ _SPECS = [
     ),
     _spec("mailing.printed", "Paper mailing printed", "format", "letters", "pages", "barcode"),
     _spec("mailing.mailed", "Paper mailing marked mailed", "kind", "letters", "homes"),
+    # Owner communications (owner 2026-12-07, comms/owner_comms.py): one
+    # record, one approval, email and paper. Ids and counts only.
+    _spec(
+        "owner_comm.drafted",
+        "Owner notice drafted for approval",
+        "communication_id",
+        "kind",
+        "replaces",
+        "approval_required",
+    ),
+    _spec(
+        "owner_comm.approved",
+        "Owner notice approved",
+        "communication_id",
+        "kind",
+        "have",
+        "need",
+        "complete",
+        "alone",
+    ),
+    _spec("owner_comm.withdrawn", "Approval of an owner notice withdrawn", "communication_id"),
+    _spec("owner_comm.cancelled", "Owner notice canceled before sending", "communication_id"),
+    _spec(
+        "owner_comm.released",
+        "Owner notice sent: emails queued and paper letters queued for mailing",
+        "communication_id",
+        "kind",
+        "email_people",
+        "email_addresses",
+        "paper_people",
+        "paper_letters",
+        "mailing_id",
+    ),
+    _spec(
+        "owner_comm.paper_copy",
+        "Paper copy of an owner notice queued after a bounced email",
+        "communication_id",
+        "lot_id",
+        "mailing_id",
+    ),
+    _spec(
+        "owner_comm.reminder_sent",
+        "Board reminded to mail an owner notice's paper letters",
+        "communication_id",
+        "number",
+        "recipients",
+    ),
     _spec("mailing.settings_changed", "Paper mail settings changed", "window", "barcode"),
     # D155: sent through the print-and-mail service; counts only.
     _spec(

@@ -1,10 +1,10 @@
-# 0.54.0 (part 3): the Finance overview in plain words, the President's letter
+# 0.54.0 (part 3): the Finance overview in plain words, the Annual Board Letter
 # under the board's publishing tools, the 0.53.0 walkthrough fixes and the CI
 # log's test summary. `match` runs over "<stage>:<check>".
 - feature: "Finance overview in plain words: In the bank, What owners owe us, What we owe and How the year is going first, each with a short sentence and figures linking to their detail pages (approved bills not yet paid, bills waiting for approval, pay-backs; money in, spending and the reserve contribution against the budget so far, and what is left with its working); every former card is still on the page"
   since: "0.54"
   match: ["^unit:core/tests/test_fixes_054_fo\\.py::test_overview_reads_as_four_questions_first", "^unit:core/tests/test_fixes_054_fo\\.py::test_every_former_card_target_is_still_on_the_overview", "^unit:core/tests/test_fixes_054_fo\\.py::test_each_figure_links_to_its_detail_page", "^unit:core/tests/test_fixes_054_fo\\.py::test_we_owe_counts_approved_unpaid_bills", "^unit:core/tests/test_fixes_054_fo\\.py::test_year_so_far_shows_its_working", "^unit:core/tests/test_fixes_054_fo\\.py::test_owners_and_arc_reviewers_still_cannot_open_the_overview", "^unit:core/tests/test_fixes_054_fo\\.py::test_the_auditor_sees_figures"]
-- feature: "The President's letter left Finance: its own menu or overview place with the board's publishing tools, breadcrumbs without the Finance overview, its My items under its own name"
+- feature: "The Annual Board Letter left Finance: its own menu or overview place with the board's publishing tools, breadcrumbs without the Finance overview, its My items under its own name"
   since: "0.54"
   match: ["^unit:core/tests/test_fixes_054_fo\\.py::test_presidents_letter_"]
 - feature: "No link to a page the role cannot open (a sysadmin with no home: no FAQ or Announcements links); the 403 page says who may open the page and offers Back to the dashboard (WD-003, WP-011)"

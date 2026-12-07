@@ -1,4 +1,4 @@
-"""The President's letter (D128): the year-end letter to every owner.
+"""The Annual Board Letter (D128): the year-end letter to every owner.
 
 ``PresidentsLetter`` is the board's working copy for one fiscal year: the
 facts sheet (aggregate figures only, computed from the books and records by
@@ -80,10 +80,10 @@ class PresidentsLetter(models.Model):
         ordering = ["-fiscal_year"]
 
     def __str__(self) -> str:
-        return f"President's letter FY{self.fiscal_year}"
+        return f"Annual Board Letter FY{self.fiscal_year}"
 
     def delete(self, *args, **kwargs):
-        raise PermissionError("President's letters are kept.")
+        raise PermissionError("Annual Board Letters are kept.")
 
 
 class ApprovalDecision(models.TextChoices):

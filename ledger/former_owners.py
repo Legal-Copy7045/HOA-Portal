@@ -51,7 +51,7 @@ from audit.services import record_event
 from community.models import Account, ContactProfile, Ownership, Person
 from community.rules import rule
 from core.money import format_cents
-from core.policy import can, require
+from core.policy import SYSTEM, can, require
 from core.scoping import system_access
 from ledger.models import FormerOwnerNotice, LetterKind
 
@@ -545,7 +545,7 @@ def take_step(account: Account, step: str, *, actor, request=None) -> StepResult
                     amount_cents=s.balance_cents if step == STATEMENT else s.past_due_cents,
                     emailed=len(email_to),
                     mailing_id=mailing_id,
-                    created_by=actor,
+                    created_by=None if actor is SYSTEM else actor,
                 )
     except IntegrityError as exc:
         raise FormerOwnerError("That was sent already.") from exc
@@ -554,7 +554,7 @@ def take_step(account: Account, step: str, *, actor, request=None) -> StepResult
     result = StepResult(step, mailing_id=mailing_id, not_reached=list(s.no_address))
     if email_to:
         result.emailed = _email_notice(account, subject, body, email_to, s)
-    if mailing_id is not None:
+    if mailing_id is not None and actor is not SYSTEM:
         from comms import services as comms
 
         result.outcome, result.service = comms.send_if_service_ready(
@@ -562,7 +562,7 @@ def take_step(account: Account, step: str, *, actor, request=None) -> StepResult
         )
     record_event(
         "ledger.former_owner_notice",
-        actor=actor,
+        actor=None if actor is SYSTEM else actor,
         request=request,
         target=account,
         metadata={
@@ -575,6 +575,29 @@ def take_step(account: Account, step: str, *, actor, request=None) -> StepResult
         },
     )
     return result
+
+
+def mail_statements(*, year: int, month: int) -> list[tuple[int, list[int], int]]:
+    """With the month's statement run (owner 2026-12-07): each dormant
+    account with a balance due whose former owners get it on paper is mailed
+    its statement automatically, once a month (the same step as the
+    Collections page, as the portal). Returns (lot id, person ids, mailing
+    id) for each letter made."""
+    today = timezone.localdate()
+    made = []
+    for account in due_accounts(today):
+        s = standing(account, today)
+        if not s.statement_due:
+            continue
+        try:
+            result = take_step(account, STATEMENT, actor=SYSTEM)
+        except FormerOwnerError:
+            continue  # sent already this month, or nobody has an address
+        if result.mailing_id:
+            emailed = {p.pk for p, _e in s.emailed}
+            people = [p.pk for p, _a in s.posted if p.pk not in emailed]
+            made.append((account.lot_id, people, result.mailing_id))
+    return made
 
 
 def _email_notice(account, subject, body, addresses, s: Standing) -> int:

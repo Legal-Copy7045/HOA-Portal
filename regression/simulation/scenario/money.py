@@ -880,7 +880,9 @@ def _budget_notice(sc, day):
             b = Budget.objects.filter(fiscal_year=day.year + 1).first()
         if b is None:
             return SKIP
-        ledger.send_budget_notice(b, stage="proposed", actor=sc.world.board[0])
+        ledger.send_budget_notice(
+            b, stage="proposed", actor=sc.world.board[0], approver=list(sc.world.board)
+        )
         return "notice sent"
 
     return run
@@ -927,7 +929,7 @@ def _levy(sc, day):
             vote=vote,
             actor=sc.world.board[0],
         )
-        sa.send_notice(levy, actor=sc.world.board[0])
+        sa.send_notice(levy, actor=sc.world.board[0], approver=list(sc.world.board))
         sc.notes["special_levied"] = levy.pk
         return f"levied {levy.total_cents} in 4 installments"
 

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ comm.subject }} · {{ SHORT_NAME }}{% endblock %}
+{% block extra_head %}{% if run and not run.run.finished %}<noscript><meta http-equiv="refresh" content="5"></noscript>{% endif %}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'paper_mail' %}">Paper mail</a> / <a href="{% url 'owner_communications' %}">Owner notices</a> / {{ comm.drafted_at|short_date }}</div>
+  <div class="page-head"><div><h1>{{ comm.subject }}</h1>
+    <div class="meta"><span>{{ comm.get_kind_display }}</span>{% if source_url %}<span><a href="{{ source_url }}">{{ title|capfirst }}</a></span>{% endif %}<span>Notice date {{ comm.notice_date|short_date }}</span>
+      {% if status.state == "waiting" %}<span class="badge tone-warning" data-testid="notice-waiting">Waiting for approval</span>{% elif status.state == "sent" %}<span class="badge tone-success" data-testid="notice-sent">Sent {{ status.released_on|short_date }}</span>{% else %}<span class="badge">Canceled</span>{% endif %}</div></div></div>
+  {% if run %}<div id="notice-run">{% include "core/_background_panel.html" with bg=run %}</div>{% endif %}
+  <div class="split">
+    <section class="card" id="content"><h2>The notice</h2>
+      <p class="small muted">Email and letter carry exactly these words. Owners who chose email notices get the email; everyone else, and anyone whose email bounces, gets the letter.</p>
+      <div class="prose" data-testid="notice-body"><p><strong>{{ comm.subject }}</strong></p>{{ comm.body|linebreaks }}</div>
+      {% if comm.facts %}<h3>Facts it states</h3><ul class="small" data-testid="notice-facts">{% for k, v in comm.facts.items %}{% if v %}<li>{{ k|capfirst }}: {{ v }}</li>{% endif %}{% endfor %}</ul>{% endif %}
+      <details><summary class="small">The email as sent</summary><pre class="small" data-testid="notice-email">Subject: {{ email_subject }}
+
+{{ email_body }}</pre></details>
+      {% if can_print and status.state == "waiting" %}<p><a class="btn secondary small" href="{% url 'owner_communication_letter' comm.pk %}">{% icon "file" %} The letter as it will print (PDF)</a></p>{% endif %}
+    </section>
+    <aside>
+      <section class="card" id="approval" data-testid="notice-approval"><h3>Board approval</h3>
+        {% if status.state == "waiting" %}<p class="small">Email and paper go out together once {% if status.need > 1 %}two board members approve{% else %}a board member approves{% endif %} (never the person who drafted it).{% if status.approvers %} {{ status.approvers|length }} of {{ status.need }} approval{{ status.need|pluralize }} so far.{% endif %}</p>
+          {% if deadline %}<p class="small" data-testid="notice-deadline">{% icon "alert" %} Paper letters must be mailed by {{ deadline|short_date }}{% if deadline_words %}: {{ deadline_words }}{% endif %}.</p>{% endif %}{% endif %}
+        {% if decisions %}<ul class="list small">{% for d in decisions %}<li>{{ d.get_kind_display }} {{ d.decided_at|short_date }}{% if d.alone %} (approved alone in setup mode){% endif %}{% if d.note %} · {{ d.note }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+        {% if can_approve %}<form method="post" action="{% url 'owner_communication_approve' comm.pk %}" class="stack" data-confirm="Approve this notice? {% if status.need == 1 or status.approvers %}The emails go out and the paper letters are queued at once. {% endif %}This is recorded permanently.">{% csrf_token %}<p><label for="approve-note">Note (optional)</label><input id="approve-note" name="note" maxlength="500"></p><div><button type="submit" data-testid="approve-notice">Approve</button></div></form>
+        {% elif refusal %}<p class="small muted" data-testid="approve-refusal">{{ refusal }}</p>{% endif %}
+        {% if can_withdraw %}<form method="post" action="{% url 'owner_communication_withdraw' comm.pk %}" class="stack" data-confirm="Withdraw the approval so far?">{% csrf_token %}<p><label for="withdraw-note">Why</label><input id="withdraw-note" name="note" maxlength="500" required></p><div><button type="submit" class="secondary small">Withdraw approval</button></div></form>{% endif %}
+        {% if can_cancel %}<form method="post" action="{% url 'owner_communication_cancel' comm.pk %}" class="stack" data-confirm="Cancel this notice? Nothing has been sent; draft it again from its page.">{% csrf_token %}<p><label for="cancel-note">Why</label><input id="cancel-note" name="note" maxlength="500" required></p><div><button type="submit" class="secondary small">Cancel the notice</button></div></form>{% endif %}
+      </section>
+      {% if status.release %}<section class="card" id="paper" data-testid="notice-paper"><h3>Paper letters</h3>
+        <p>{{ status.release.paper_letters }} letter{{ status.release.paper_letters|pluralize }}: <strong>{{ status.paper_words }}</strong>.{% if status.release.mailing_id and can_print %} <a href="{% url 'paper_mail_detail' status.release.mailing_id %}">Open on Paper mail</a>{% endif %}</p>
+        {% if status.paper_waiting %}<p class="small" data-testid="notice-mail-by">Mail them by {{ status.mail_by|short_date }}{% if deadline_words and deadline %} ({{ deadline_words }}){% endif %}. The board is emailed a reminder on day 3 after it went out, then every 3 days, at most {{ max_reminders }} times{% if status.reminders %} ({{ status.reminders }} sent){% endif %}; it stays on My items until they are marked mailed or not sent.</p>{% endif %}
+        <p class="small muted">{{ status.release.email_people }} owner{{ status.release.email_people|pluralize }} by email ({{ status.release.email_addresses }} address{{ status.release.email_addresses|pluralize:"es" }}), {{ status.release.paper_people }} on paper.</p>
+      </section>{% endif %}
+    </aside>
+  </div>
+  {% if homes %}<section class="card" id="homes" data-testid="notice-homes"><h2>How each home gets it</h2>
+    <table class="stack-sm"><thead><tr><th>Home</th><th>Owner</th><th>How</th><th>Why</th><th>Where it stands</th></tr></thead><tbody>
+    {% for h in homes %}{% for p in h.people %}<tr><td class="cell-title" data-label="Home">{% if forloop.first %}{{ h.lot.label }}{% endif %}</td><td data-label="Owner">{{ p.name }}</td><td data-label="How">{{ p.channel }}</td><td data-label="Why">{{ p.reason }}</td><td data-label="Where it stands">{% if p.mailing_id and can_print %}<a href="{% url 'paper_mail_detail' p.mailing_id %}">{{ p.state|capfirst }}</a>{% else %}{{ p.state|capfirst }}{% endif %}</td></tr>{% endfor %}{% endfor %}
+    </tbody></table>
+    <p class="small muted">An email that bounces sends this same notice on paper to that home by itself.</p></section>{% endif %}
+{% endblock %}

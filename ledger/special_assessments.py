@@ -26,7 +26,10 @@ project, on top of the monthly charge.
   gets the ``late_fee.cents`` fee once.
 * **Notice** (``send_notice``): emailed at once (``comms.notify.send_now``,
   never the weekly digest) to owners who agreed to electronic notice; for
-  the others a mailing is prepared on Paper mail with the notice (B082).
+  the others a paper letter with the same words (B082). Since 0.83.0 it
+  is an owner communication: drafted (``draft_notice``), approved by a
+  board member other than the drafter, then email and paper go out
+  together (owner 2026-12-07, ``comms.owner_comms``).
 * **Cancelling** (``cancel_future``): the board stops installments not yet
   posted, with a reason; posted charges are corrected only by a normal
   reversal on the home's account.
@@ -54,7 +57,6 @@ from community.rules import rule, rule_with_citation
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
 from core.scoping import internal, system_access
-from core.site_name import short_name
 from ledger.books.periods import open_date
 from ledger.models import (
     EntryKind,
@@ -568,50 +570,79 @@ def cancel_future(
 # --- Owner notice ------------------------------------------------------------------------
 
 
-def notice_text(sa: SpecialAssessment) -> tuple[str, str]:
-    """The notice's subject and body (no personal data: the same for all)."""
+def notice_wording(sa: SpecialAssessment) -> tuple[str, str, dict]:
+    """The notice's subject, body and facts, written once for email and
+    paper alike (owner 2026-12-07: one notice, the same information through
+    both). No personal data: the same for every owner. A purpose too long
+    for one letter is shortened with a pointer to the portal, in both."""
+    from comms.papermail import MAX_BODY
+
     rows = installments(sa)
     equal = sa.allocation == SpecialAllocation.EQUAL
     with system_access("special assessment notice"):
         first = SpecialAssessmentShare.objects.filter(assessment=sa).first()
     per_home = first.amount_cents if (equal and first) else None
-    lines = [
-        f"The board has levied a special assessment: {sa.title}.",
-        "",
-        sa.purpose,
-        "",
-        f"Total for the community: {format_cents(sa.total_cents)}.",
-    ]
-    if per_home is not None:
-        lines.append(f"Each home's share: {format_cents(per_home)} (the same for every home).")
-    else:
-        lines.append("Each home's share is shown on your account page in the portal.")
-    if sa.installments == 1:
-        lines.append(f"Due on {rows[0]['installment'].due_on:%B %-d, %Y}.")
-    else:
-        lines.append(f"Payable in {sa.installments} installments, due on:")
-        for r in rows:
-            inst = r["installment"]
-            amount = ""
-            if per_home is not None:
-                cents = installment_amounts(per_home, sa.installments)[inst.number - 1]
-                amount = f" ({format_cents(cents)})"
-            lines.append(f"  {inst.number}. {inst.due_on:%B %-d, %Y}{amount}")
-    lines += ["", f"Board resolution: {_resolution_label(sa)}."]
-    if sa.vote_required:
-        lines.append(f"Approved by the owners: {_vote_label(sa)}.")
-    if sa.rule_citation:
-        lines.append(f"Authority: {sa.rule_citation}.")
-    lines += [
-        "",
-        "Each installment appears on your account on its due date and can be paid like the "
-        "monthly charge.",
-        *_pay_lines(),
-        f"Your account: {settings.PORTAL_BASE_URL}{reverse('my_account')}",
-        "",
-        f"-- \n{settings.SITE_NAME}",
-    ]
-    return f"[{short_name()}] Special assessment: {sa.title}", "\n".join(lines)
+    dates = []
+
+    def build(purpose: str) -> str:
+        lines = [
+            f"The board has levied a special assessment: {sa.title}.",
+            "",
+            purpose,
+            "",
+            f"Total for the community: {format_cents(sa.total_cents)}.",
+        ]
+        if per_home is not None:
+            lines.append(f"Each home's share: {format_cents(per_home)} (the same for every home).")
+        else:
+            lines.append("Each home's share is shown on your account page in the portal.")
+        if sa.installments == 1:
+            lines.append(f"Due on {rows[0]['installment'].due_on:%B %-d, %Y}.")
+        else:
+            lines.append(f"Payable in {sa.installments} installments, due on:")
+            for r in rows:
+                inst = r["installment"]
+                amount = ""
+                if per_home is not None:
+                    cents = installment_amounts(per_home, sa.installments)[inst.number - 1]
+                    amount = f" ({format_cents(cents)})"
+                lines.append(f"  {inst.number}. {inst.due_on:%B %-d, %Y}{amount}")
+        lines += ["", f"Board resolution: {_resolution_label(sa)}."]
+        if sa.vote_required:
+            lines.append(f"Approved by the owners: {_vote_label(sa)}.")
+        if sa.rule_citation:
+            lines.append(f"Authority: {sa.rule_citation}.")
+        lines += [
+            "",
+            "Each installment appears on your account on its due date and can be paid like the "
+            "monthly charge.",
+            *_pay_lines(),
+            f"Your account: {settings.PORTAL_BASE_URL}{reverse('my_account')}",
+        ]
+        return "\n".join(lines)
+
+    body = build(sa.purpose)
+    if len(body) > MAX_BODY:
+        keep = max(len(sa.purpose) - (len(body) - MAX_BODY) - 80, 0)
+        body = build(sa.purpose[:keep].rstrip() + " ... (the full purpose is on the portal)")
+    for r in rows:
+        dates.append(r["installment"].due_on.isoformat())
+    facts = {
+        "total": format_cents(sa.total_cents),
+        "share per home": format_cents(per_home) if per_home is not None else "",
+        "installments": sa.installments,
+        "due dates": ", ".join(dates),
+        "resolution": _resolution_label(sa),
+    }
+    return f"Special assessment: {sa.title}", body, facts
+
+
+def notice_text(sa: SpecialAssessment) -> tuple[str, str]:
+    """The notice as emailed (subject with the site's name, the signature)."""
+    from core.site_name import short_name as _short
+
+    subject, body, _facts = notice_wording(sa)
+    return f"[{_short()}] {subject}", f"{body}\n\n-- \n{settings.SITE_NAME}"
 
 
 def _pay_lines() -> list[str]:
@@ -637,114 +668,123 @@ def _vote_label(sa: SpecialAssessment) -> str:
     return sa.vote_ref
 
 
-NOTICE_RUN = "ledger.special_assessment_notice"
+LETTER_SOURCE = "special_assessment"  # comms CommunicationKind
 
 
-def queue_notice(sa: SpecialAssessment, *, actor, page: str = ""):
-    """Ask the worker to send the notice (owner 2026-12-04: one email per
-    owner never runs inside the page). One run per assessment, so a double
-    press or reload finds the same run. ``(run, created)``."""
-    from core import background
+def _notice_title(comm) -> str:
+    with system_access("special assessment notice"):
+        sa = SpecialAssessment.objects.get(pk=comm.source_id)
+    return f"the special assessment notice for {sa.title}"
 
-    require(actor, "special_assessment.levy")
-    if SpecialAssessmentNotice.objects.filter(assessment=sa).exists() and not notice_run(sa):
+
+def letter_matter_lots(sa: SpecialAssessment) -> list[int]:
+    """The homes whose own matter the notice is: those sharing an assessment
+    levied on only some homes; none for one on every home (a
+    community-wide notice is nobody's own matter, D65)."""
+    with system_access("special assessment notice"):
+        share_lots = set(
+            SpecialAssessmentShare.objects.filter(
+                assessment_id=sa.pk, amount_cents__gt=0
+            ).values_list("lot_id", flat=True)
+        )
+    every = {lot.pk for lot in homes()}
+    return sorted(share_lots) if share_lots and share_lots != every else []
+
+
+def _on_release(comm, release, actor, request) -> None:
+    """The board approved the notice: record it once for the assessment
+    (append-only), as before."""
+    with system_access("special assessment notice"):
+        sa = SpecialAssessment.objects.get(pk=comm.source_id)
+    if SpecialAssessmentNotice.objects.filter(assessment=sa).exists():
         raise SpecialAssessmentError("The notice was already sent.")
-    return background.start(
-        NOTICE_RUN, actor=actor, key=str(sa.pk), params={"assessment_id": sa.pk}, page=page
+    SpecialAssessmentNotice.objects.create(
+        assessment=sa,
+        emailed=release.email_addresses,
+        paper=release.paper_people,
+        mailing_id=release.mailing_id,
+        sent_by=actor,
+    )
+    record_event(
+        "special_assessment.notice_sent",
+        actor=actor,
+        request=request,
+        target=sa,
+        metadata={
+            "assessment_id": sa.pk,
+            "emailed": release.email_addresses,
+            "paper": release.paper_people,
+        },
     )
 
 
-def notice_run(sa: SpecialAssessment):
-    from core import background
-
-    return background.latest(NOTICE_RUN, str(sa.pk))
-
-
-def deliver_notice(sa: SpecialAssessment, *, progress, skip: int = 0) -> int:
-    """The worker's emails of a recorded notice, one address at a time with
-    progress; ``skip`` passes over those a run stopped part way already
-    sent. Returns how many addresses."""
-    from django.core.mail import send_mail
-
-    from community.services import owner_notice_recipients
-    from core.email import NOTICE, mail_kind
-
-    subject, body = notice_text(sa)
-    emails = sorted({e for e in owner_notice_recipients()[0] if e})
-    total = len(emails)
-    for index, email in enumerate(emails):
-        if index < skip:
-            continue
-        progress(index, total, f"Emailing address {index + 1} of {total}")
-        # An official notice: a hard bounce asks for a paper copy (D74).
-        with mail_kind(NOTICE):
-            send_mail(subject, body, None, [email], fail_silently=True)
-    progress(total, total)
-    return total
-
-
-def paper_text(sa: SpecialAssessment) -> tuple[str, str]:
-    """The notice as a letter (B082): the email's wording without the
-    email's signature line (the letter has its own), the subject without
-    the bracketed site name; a purpose too long for one letter is shortened
-    with a pointer to the portal."""
-    from comms.papermail import MAX_BODY
-
-    subject, body = notice_text(sa)
-    subject = subject.removeprefix(f"[{short_name()}] ")
-    body = body.rsplit("\n-- \n", 1)[0].rstrip()
-    if len(body) > MAX_BODY:
-        keep = max(len(sa.purpose) - (len(body) - MAX_BODY) - 80, 0)
-        short = sa.purpose[:keep].rstrip() + " ... (the full purpose is on the portal)"
-        body = body.replace(sa.purpose, short, 1)[:MAX_BODY]
-    return subject, body
-
-
-def send_notice(sa: SpecialAssessment, *, actor, request=None, on_worker: bool = False) -> dict:
-    """Email the notice now to owners who agreed to electronic notice (a
-    legal notice: never the digest) and queue its paper copy on Paper mail
-    for everyone else (D55; B082: it was only counted before). Once per
-    assessment, the notice record and the mailing in one transaction.
-    ``on_worker`` (``queue_notice``) records the notice and leaves the emails
-    to ``deliver_notice``."""
-    require(actor, "special_assessment.levy")
-    from comms import notify
+def register_notice() -> None:
+    """The owner notice is an owner communication (owner 2026-12-07);
+    called from the app's ready()."""
     from comms import services as comms
-    from comms.papermail import PaperMailError
-    from community.services import owner_notice_recipients
-    from core.locks import lock
 
-    subject, body = notice_text(sa)
-    with transaction.atomic():
-        # Append-only: an advisory lock, never a row lock (core.locks).
-        lock(SpecialAssessmentNotice, sa.pk)
-        if SpecialAssessmentNotice.objects.filter(assessment=sa).exists():
-            raise SpecialAssessmentError("The notice was already sent.")
-        emails, paper = owner_notice_recipients()
-        letter_subject, letter_body = paper_text(sa)
-        try:
-            mailing_id = comms.prepare_notice_mailing(
-                subject=letter_subject, body=letter_body, actor=actor, request=request
-            )
-        except PaperMailError as exc:
-            raise SpecialAssessmentError(f"The paper copy could not be prepared: {exc}") from exc
-        if not on_worker:
-            notify.send_now(emails, subject=subject, body=body)
-        SpecialAssessmentNotice.objects.create(
-            assessment=sa,
-            emailed=len(emails),
-            paper=len(paper),
-            mailing_id=mailing_id,
-            sent_by=actor,
-        )
-        record_event(
-            "special_assessment.notice_sent",
+    comms.register_communication_source(
+        LETTER_SOURCE,
+        comms.communication_source(
+            label="special assessment notice",
+            title=_notice_title,
+            url=lambda comm: reverse("special_assessment_detail", args=[comm.source_id]),
+            on_release=_on_release,
+        ),
+    )
+
+
+def draft_notice(sa: SpecialAssessment, *, actor, request=None):
+    """Draft the owner notice for the board's approval (the manager or a
+    board member, ``owner_comms.draft``). Email and paper go out together
+    once a board member other than the drafter approves it
+    (``comms.owner_comms``)."""
+    from comms import services as comms
+
+    require(actor, "special_assessment.view")
+    if SpecialAssessmentNotice.objects.filter(assessment=sa).exists():
+        raise SpecialAssessmentError("The notice was already sent.")
+    subject, body, facts = notice_wording(sa)
+    try:
+        return comms.draft_owner_communication(
+            kind=LETTER_SOURCE,
+            source_id=sa.pk,
+            subject=subject,
+            body=body,
+            facts=facts,
+            matter_lot_ids=letter_matter_lots(sa),
             actor=actor,
             request=request,
-            target=sa,
-            metadata={"assessment_id": sa.pk, "emailed": len(emails), "paper": len(paper)},
         )
-    return {"emailed": len(emails), "paper": len(paper), "mailing_id": mailing_id}
+    except comms.owner_communication_error() as exc:
+        raise SpecialAssessmentError(str(exc)) from exc
+
+
+def notice_status(sa: SpecialAssessment) -> dict | None:
+    from comms import services as comms
+
+    return comms.owner_communication_status(LETTER_SOURCE, sa.pk)
+
+
+def send_notice(sa: SpecialAssessment, *, actor, approver, request=None) -> dict:
+    """Draft, approve and email the notice at once: demo data and the
+    simulation only (no page calls it). ``approver`` is a board member other
+    than ``actor`` (or a list of them: two at the High security level), with
+    every approval rule applied."""
+    from comms import owner_comms
+
+    comm = draft_notice(sa, actor=actor, request=request)
+    try:
+        st = owner_comms.approve_with(comm, approver, request=request)
+    except owner_comms.CommunicationError as exc:
+        raise SpecialAssessmentError(str(exc)) from exc
+    owner_comms.deliver_now(comm)
+    return {
+        "emailed": st.release.email_addresses,
+        "paper": st.release.paper_people,
+        "mailing_id": st.release.mailing_id,
+        "communication": comm,
+    }
 
 
 # --- Late fees ----------------------------------------------------------------------------
@@ -909,12 +949,15 @@ def board_items(user) -> list:
     items = []
     sent = set(SpecialAssessmentNotice.objects.values_list("assessment_id", flat=True))
     for sa in SpecialAssessment.objects.exclude(pk__in=sent)[:20]:
+        drafted = notice_status(sa)
+        if drafted is not None and drafted["state"] != "cancelled":
+            continue  # waiting for approval: on My items through comms.owner_comms
         items.append(
             Item(
                 "Finance overview",
-                f"Send the owner notice for the special assessment {sa.title}",
-                "Owners who agreed to email get it at once; a paper copy for the others is "
-                "prepared on Paper mail.",
+                f"Draft the owner notice for the special assessment {sa.title}",
+                "Draft it for the board's approval; owners who chose email get it by email, the "
+                "others by letter with the same words.",
                 reverse("special_assessment_detail", args=[sa.pk]),
                 "warning",
                 nav="special_assessments",

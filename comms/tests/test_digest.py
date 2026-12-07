@@ -7,6 +7,7 @@ from django.urls import reverse
 from comms import threads
 from comms.models import DigestItem
 from comms.notify import send_digests
+from comms.tests.notice_helpers import send_meeting_notice
 from community.tests.factories import LotFactory, make_member
 from operations import services as ops
 
@@ -74,7 +75,7 @@ def test_official_notices_ignore_the_digest(w):
         actor=w["board"],
     )
     mail.outbox.clear()
-    gov.send_notice(meeting, actor=w["board"])
+    send_meeting_notice(meeting, actor=w["board"])
     assert any(w["owner"].email in m.to for m in mail.outbox)
 
 

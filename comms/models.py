@@ -54,6 +54,17 @@ class Announcement(models.Model):
     event = models.ForeignKey(
         "comms.Event", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # 0.83.0 (owner 2026-12-07): an announcement also mailed to the paper
+    # homes is an owner communication: each home gets it by its chosen
+    # method (the full text by email or by letter), and its page offers the
+    # letter as a PDF.
+    communication = models.OneToOneField(
+        "comms.OwnerCommunication",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
 
     objects = AudienceQuerySet.as_manager()
 
@@ -731,8 +742,10 @@ class Mailing(ScopedAppendOnlyModel):
     letters_count = models.PositiveIntegerField()
     consent_version = models.CharField(max_length=20, blank=True)
     letter_date = models.DateField()
+    # None: made by the portal itself (owner 2026-12-07: the monthly paper
+    # statements, and an owner notice's paper copy after a bounced email).
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -2202,6 +2215,19 @@ class HeldMessage(models.Model):
 
 
 # Replies to several people on a thread (0.73.0, D-MULTI-REPLY).
+# Owner communications: one record, one approval, email and paper as
+# delivery channels (owner 2026-12-07, comms/owner_comms.py).
+from comms.models_owner_comms import (  # noqa: E402,F401
+    CommunicationDecision,
+    CommunicationDecisionKind,
+    CommunicationDelivery,
+    CommunicationKind,
+    CommunicationRelease,
+    CommunicationReminder,
+    DeliveryChannel,
+    DeliveryReason,
+    OwnerCommunication,
+)
 from comms.models_threads import (  # noqa: E402,F401
     DiscardWhy,
     RevokeWhy,

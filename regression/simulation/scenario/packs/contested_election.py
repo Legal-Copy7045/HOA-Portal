@@ -100,7 +100,7 @@ def _create(sc, st):
             agenda="1. Election to fill two vacancies",
             actor=b[-1],
         )
-        gov.send_notice(a, actor=b[-1])
+        gov.send_notice(a, actor=b[-1], approver=list(b))
         other = gov.create_meeting(
             title="Special owners' meeting: the pond (sim)",
             kind="special",

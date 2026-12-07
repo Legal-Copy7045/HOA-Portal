@@ -58,7 +58,7 @@ Survey of 2026-12-04 (44 homes; times are typical on the POC VM). "Worker" = alr
 | Budget page, send proposed or adopted notice (`budget_detail`); budget adopted through the agenda (`agenda_item`, `agenda_sign`) | One email per address | 20-60 s | Now worker, progress per address |
 | Opening statements (`opening_statements`) | A statement PDF per account, then emails with the PDF; paper mailing record | 30-120 s | Now worker: records all or nothing, then progress per home |
 | Bank statement import, PDF (`bank_import`, `bank_import_review`) | ClamAV scan and store; Gemini reads the statement | Gemini up to 120 s | Now worker for the Gemini read ("Waiting for Gemini…"); upload and scan inline |
-| President's letter, Draft with AI (`presidents_letter_action` draft) | Gemini writes the draft | up to 90 s | Now worker; the template draft (no AI) stays inline, instant |
+| Annual Board Letter, Draft with AI (`presidents_letter_action` draft) | Gemini writes the draft | up to 90 s | Now worker; the template draft (no AI) stays inline, instant |
 | Year-end package (`year_end_package` POST) | Statements, journal, reconciliations, every invoice file of the year, signed zip | 20 s to minutes | Now worker, five steps |
 | Special assessment, Send the owner notice (`special_assessment_action` notice) | Notice recorded, one email per address | 20-60 s | Now worker, progress per address |
 | Formal vote / election, open voting (`vote_action`, `election_action`) | A personal ballot link per owner, emailed | 20-60 s | Inline (emails after commit) |
@@ -80,5 +80,5 @@ Survey of 2026-12-04 (44 homes; times are typical on the POC VM). "Worker" = alr
 | Phone sign-in codes and texts (`phone_*`, `sms_start`) | Twilio Verify / Lookup (10 s timeout) | 1-2 s | Inline by design |
 | One-home sends: statement, collection step, reminder letter, transfer review, work order (`lot_statement_send`, `collection_step`, `former_owner_step`, `collection_letter`, `lot_transfer_review`, `work_order_send`) | 1-8 emails, a PDF | 1-10 s | Inline |
 | Board-only notices from many pages (`mail_board`, `send_now(board=True)`) | About 5 emails | 1-5 s | Inline (after commit) |
-| Announcements, urgent texts, push, invitations, ARC decision email, president's letter emails, monthly statements, bank feed sync, provider checks, AI reading of forms and governing documents, audit export, test copy | as named | — | Worker (audit export and bank feed show their status on their pages) |
+| Announcements, urgent texts, push, invitations, ARC decision email, Annual Board Letter emails, monthly statements, bank feed sync, provider checks, AI reading of forms and governing documents, audit export, test copy | as named | — | Worker (audit export and bank feed show their status on their pages) |
 | Server tasks: backups, restore, demo reseed, restart, file moves (`server_tasks`, `demo_data`, `backup_*`) | The VM's agent runs them | minutes | Server agent; each page shows the task and its history |

@@ -141,15 +141,16 @@ def test_periods_monthly_and_quarterly():
     assert paper_statements.label_of("2026-11") == "November 2026"
 
 
-def test_batch_only_homes_with_due_or_activity(w):
+def test_batch_only_homes_with_a_balance_owed(w):
     _rule("statements.paper_frequency", "monthly")
     lots = w["lots"]
-    # Home 1 pays in full, so it has no amount due, but the payment is activity.
+    # Home 1 pays in full: this month's payment is activity, but nothing is
+    # owed, so by default it gets no paper statement (owner 2026-12-07).
     ledger.record_payment(lot=lots[0], amount_cents=2500, received_on=TODAY, actor=w["board"])
     mailing = paper_statements.prepare(actor=w["manager"])
     assert mailing.kind == MailingKind.STATEMENT
     assert mailing.statement_period == f"{TODAY:%Y-%m}"
-    assert {g["lot"] for g in mailing.groups} == {lots[0].pk, lots[2].pk, lots[3].pk}
+    assert {g["lot"] for g in mailing.groups} == {lots[2].pk, lots[3].pk}
     assert AuditEvent.objects.filter(action="mailing.created", target_id=str(mailing.pk)).exists()
 
 
@@ -160,8 +161,34 @@ def test_quiet_home_is_left_out_unless_the_rule_says_every_home(w):
     community.record_ownership(person=quiet, lot=quiet_lot, start_date=days_ago(100), actor=SYSTEM)
     period = paper_statements.current()
     assert quiet_lot.pk not in _homes(paper_statements.recipients(period))
-    _rule("statements.paper_only_due_or_activity", "false")
+    _rule("statements.paper_every_home", "true")
     assert quiet_lot.pk in _homes(paper_statements.recipients(period))
+
+
+def test_by_default_only_homes_with_a_balance_owed_get_paper(w):
+    """Owner 2026-12-07: "Monthly statements only for people with a balance
+    by default, all by option." A paid-up home with this month's activity
+    gets no paper statement unless the board chose every paper home."""
+    from ledger.services import balance
+
+    _rule("statements.paper_frequency", "monthly")
+    period = paper_statements.current()
+    with system_access("t"):
+        every = {g["lot"].pk for g in community.paper_statement_groups()}
+        owing = {lot_id for lot_id in every if balance(lot_id) > 0}
+    homes = _homes(paper_statements.recipients(period))
+    assert homes == owing
+    _rule("statements.paper_every_home", "true")
+    assert _homes(paper_statements.recipients(period)) == every
+
+
+def test_the_old_due_or_activity_rule_is_retired():
+    from community import rules
+
+    assert "statements.paper_only_due_or_activity" in rules.RETIRED
+    assert "statements.paper_only_due_or_activity" not in rules.REGISTRY
+    spec = rules.REGISTRY["statements.paper_every_home"]
+    assert spec.default == "false" and spec.group == "Notices"
 
 
 def test_one_batch_per_period_unless_marked_not_sent(w):

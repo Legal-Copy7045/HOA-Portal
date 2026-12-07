@@ -498,6 +498,15 @@ GUIDES["notices.electronic_consent_required"] = Guide(
     "On: owners choose email or mail at sign-up; Bylaws notice article, as confirmed by counsel.",
 )
 
+GUIDES["notices.one_owner_by_email_is_enough"] = Guide(
+    DECLARATION,
+    "Whether notice to one owner of a home counts as notice to all its owners is set by the "
+    "Declaration or the Bylaws (many say notice to any co-owner is notice to all); the Act "
+    f"({ACT} Chapter 54) does not say so by itself. Have counsel confirm the section.",
+    "Off: every owner gets their own notice. On only with the Declaration's notice section "
+    "as the citation.",
+)
+
 GUIDES["payments.autopay_review_cents"] = Guide(
     BOARD,
     "Not covered by the Act. A safeguard of the portal, not a fee: an owner authorizes "
@@ -1331,10 +1340,10 @@ GUIDES["statements.paper_frequency"] = Guide(
     f"request. A paper statement keeps owners without the portal informed the same way.",
     "Quarterly: Board resolution on owner statements, 2027-02.",
 )
-GUIDES["statements.paper_only_due_or_activity"] = Guide(
+GUIDES["statements.paper_every_home"] = Guide(
     BOARD,
     "Not covered by the Act. A board choice of postage against completeness.",
-    "Yes (only homes with an amount due or activity): Board resolution 2027-02.",
+    "No (only homes with a balance owed): owner decision, December 2026.",
 )
 GUIDES["invitations.daily_cap"] = Guide(
     BOARD,

@@ -604,6 +604,25 @@ REGISTRY: dict[str, RuleSpec] = {
             "answered see a to-do. Official notices are always emailed only to owners who "
             "agreed; everyone else gets paper. Turning this off only stops asking.",
         ),
+        # Owner 2026-12-07: "create a settings option to allow communication
+        # to go to just the homeowner with an email address." Off by default:
+        # it relies on the Declaration (or Bylaws) allowing notice to one
+        # co-owner to count for all, so the board records that citation.
+        RuleSpec(
+            "notices.one_owner_by_email_is_enough",
+            "A notice emailed to one owner of a home counts for every owner of that home",
+            BOOL,
+            "false",
+            "Notices",
+            "Off (the default): every owner gets their own notice, by email if they agreed, "
+            "otherwise a paper letter. On: when at least one current owner of a home gets an "
+            "owner notice (meeting, budget and special assessment notices, announcements also "
+            "mailed, paper statements) by email, the home's other owners get no paper letter, "
+            "even an owner who lives at a different mailing address. If that email bounces, "
+            "the letter goes to the home's owners as usual. Turn it on only where your "
+            "Declaration or Bylaws allow notice to one owner to count for all, and enter that "
+            "section as the citation.",
+        ),
         # Paper statements (0.55): owners who never sign in, or who chose paper
         # for official notices, get their periodic statement by post.
         RuleSpec(
@@ -624,16 +643,18 @@ REGISTRY: dict[str, RuleSpec] = {
             ),
         ),
         RuleSpec(
-            "statements.paper_only_due_or_activity",
-            "Which homes get a paper statement",
+            "statements.paper_every_home",
+            "Mail statements to every paper home",
             BOOL,
-            "true",
+            "false",
             "Notices",
-            "Yes: only homes with an amount due or with activity on their account in the "
-            "statement period. No: every home whose owners get paper.",
+            "No (the default): only homes with a balance owed get a paper statement, "
+            "former owners who still owe included. Yes: every home whose owners get paper, "
+            "whatever the balance. Either way the board sends the batch each month; the "
+            "portal never spends on the print-and-mail service by itself.",
             bool_labels=(
-                "Only homes with an amount due or activity in the period",
                 "Every home whose owners get paper",
+                "Only homes with a balance owed",
             ),
         ),
         # Automatic payments (D47, replacing D46's percent ceiling): a review
@@ -1932,6 +1953,10 @@ RETIRED: dict[str, str] = {
     "payments.autopay_ceiling_percent": (
         "D47: replaced by payments.autopay_review_cents (a dollar limit with board review)."
     ),
+    "statements.paper_only_due_or_activity": (
+        "0.83.0 (owner 2026-12-07): replaced by statements.paper_every_home (off = only homes "
+        "with a balance owed)."
+    ),
 }
 
 
@@ -2316,7 +2341,7 @@ OPERATIONAL_KEYS: frozenset[str] = frozenset(
         ),
         # Notices: paper statements and the welcome email.
         "statements.paper_frequency",
-        "statements.paper_only_due_or_activity",
+        "statements.paper_every_home",
         "welcome.after_sale",
         # Books and close: bookkeeping routines and coding.
         "books.auto_close",

@@ -2760,3 +2760,13 @@ The 0.69.0 two-part setup ("Before opening" / "Optional, later", owner 2026-12-0
 - *Vendors and other outside addresses* (vendor onboarding, work orders) are held like owners: the owner named board and sysadmins only.
 - *Paper mail printed by the board itself* is not stopped (the portal never posts it); only the print-and-mail services are.
 - *Switching it back on* restarts the count shown in the banner.
+
+## D174. One owner by email is enough, a cited rule that is off by default (owner, 2026-12-07)
+
+**Owner's decision.** "create a settings option to allow communication to go to just the homeowner with an email address." Context: a home with joint owners where one owner gets email notices (email address and electronic-notice consent, D44) and another does not. Until now the other owner got a paper letter.
+
+**What it does.** A governing rule in the Notices group, `notices.one_owner_by_email_is_enough` ("A notice emailed to one owner of a home counts for every owner of that home"), off by default, with the board's citation. It is changed like every governing rule (board only, `community.manage_rules`, audited `community.rule_changed`), and it is on the Setup guide's Statements and notices step. When it is on, every owner communication (`comms/owner_comms.py`: meeting, budget and special assessment notices, announcements also mailed, the monthly paper statements) gives no paper letter for a home where at least one current owner gets it by email: the home's other owners, even one at a different mailing address, get a delivery record "Emailed to one owner (rule <citation>)" instead (`CommunicationDelivery` channel `none`, reason `one_owner`). The rule and its citation as they were at release are kept on the `CommunicationRelease`. If that email bounces, the paper copy (D74, `owner_comms.on_bounce`) goes to every owner of the home, as before. When it is off, each owner gets their own notice as before. The save-money box on letters is unchanged.
+
+**The trade-off.** The legal notice then relies on the Declaration (or Bylaws) allowing notice to one co-owner to count as notice to all, which the Act does not say by itself. That is why the rule is off by default and asks for the section as its citation; an owner at another address may learn of a meeting only from the co-owner who got the email.
+
+**Consistent with paper voting notices.** `governance.paper_voting.unreached_lot_ids` already works per home (one ballot per home): a home gets a paper voting notice only when no owner has an active login with an email address, whatever this rule says.

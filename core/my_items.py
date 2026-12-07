@@ -129,7 +129,7 @@ MY_ITEMS_PERMISSIONS = (
 AREA_NAV = {
     "Resolutions and policies": "resolutions",
     "Board agenda": "board_agenda",
-    "President's letter": "presidents_letters",
+    "Annual Board Letter": "presidents_letters",
     "Invoices": "invoices",
     # Decisions waiting for you (D134) is not in the sidebar: My items' total.
     "Second approvals": "approvals",
@@ -167,7 +167,7 @@ AREA_NAV = {
 AREA_ICONS = {
     "Resolutions and policies": "pencil",
     "Board agenda": "list",
-    "President's letter": "feather",
+    "Annual Board Letter": "feather",
     "My home": "home",
     "Owner requests": "mail",
     "Second approvals": "check-circle",
@@ -209,7 +209,7 @@ AREAS = [
     "Second approvals",
     "Board agenda",
     "Resolutions and policies",
-    "President's letter",
+    "Annual Board Letter",
     "Invoices",
     "Homes and owners",
     "Common area bookings",
@@ -1541,6 +1541,11 @@ def items_for(user) -> list[Item]:
     # Paper mail (D55): mailings prepared but not marked as mailed.
     if can(user, "mail.print"):
         out.extend(_paper_mail_items())
+        # Owner notices waiting for approval, and sent ones whose paper
+        # letters are not marked mailed (owner 2026-12-07).
+        from comms import owner_comms
+
+        out.extend(owner_comms.my_items(user))
     # DocuPost's prepaid balance running low (owner 2026-11-30): the board.
     if policy.BOARD in policy.roles_for(user).groups:
         out.extend(_docupost_balance_items())
@@ -1598,7 +1603,7 @@ def items_for(user) -> list[Item]:
         from documents import esign
 
         out.extend(esign.my_items(user))
-    # The President's letter (D128): write it after the year-end close,
+    # The Annual Board Letter (D128): write it after the year-end close,
     # approve one another board member sent, sign the approved one.
     if can(user, "letter.manage"):
         from governance import presidents_letter
@@ -1735,9 +1740,12 @@ def _finance_option_items(user) -> list[Item]:
 
 
 def _paper_mail_items() -> list[Item]:
-    from comms import papermail
+    from comms import owner_comms, papermail
 
-    mailings = papermail.open_mailings()
+    mailings = list(papermail.open_mailings())
+    if mailings:
+        held = owner_comms.held_mailing_ids()
+        mailings = [m for m in mailings if m.pk not in held]
     titles = papermail.meeting_titles({m.meeting_id for m in mailings if m.meeting_id})
     out = []
     for m in mailings:

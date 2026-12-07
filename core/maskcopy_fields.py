@@ -408,6 +408,22 @@ FIELDS: dict[str, dict[str, str]] = {
         "consent_version": K,
     },
     "comms.MailingEvent": {"kind": K},
+    # Owner communications (0.83.0): the notice's wording and facts are the
+    # board's and manager's words; lot ids, kinds, channels and reasons are codes.
+    "comms.OwnerCommunication": {
+        "kind": K,
+        "source_key": K,
+        "subject": TEXT,
+        "body": TEXT,
+        "facts": JSON_TEXT,
+        "options": JSON_TEXT,
+        "matter_lot_ids": K,
+    },
+    "comms.CommunicationDecision": {"kind": K, "note": TEXT},
+    # The citation of the one-owner rule at release (a Declaration section).
+    "comms.CommunicationRelease": {"one_owner_citation": K},
+    "comms.CommunicationDelivery": {"channel": K, "reason": K},
+    "comms.CommunicationReminder": {},
     "comms.ImbSerial": {"mailer_id": K},
     # The routing code is the delivery point's ZIP+4: an address.
     "comms.MailPiece": {"mailer_id": K, "tracking": K, "routing": CLEAR},

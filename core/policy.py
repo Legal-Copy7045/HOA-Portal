@@ -274,6 +274,12 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Preparing, printing and marking letters mailed is data entry; it
     # decides nothing (who gets paper follows each owner's own choice).
     "mail.print": frozenset({BOARD, MANAGER}),
+    # Owner communications (owner 2026-12-07, comms/owner_comms.py): the
+    # manager or a board member drafts a notice and both see its page and
+    # delivery; only a board member approves it (a decision).
+    "owner_comms.view": frozenset({BOARD, MANAGER}),
+    "owner_comms.draft": frozenset({BOARD, MANAGER}),
+    "owner_comms.approve": frozenset({BOARD}),
     # --- Surveys (M5): informal, non-binding opinion surveys ---
     # The survey's own audience setting narrows who sees and answers each one
     # (owners only, or owners and account contacts including tenants).
@@ -597,7 +603,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "meeting.check_in": frozenset({BOARD}),
     "agenda.request_topic": frozenset({OWNER, AUTHORIZED}),
     "meetings.archive": COMMUNITY,
-    # --- The President's letter (D128) ---
+    # --- The Annual Board Letter (D128) ---
     # The board writes it (facts sheet, draft, signer), a board member other
     # than the one who sent it approves it, and the signer (the president,
     # else the board's chosen signer) signs and publishes it with a fresh

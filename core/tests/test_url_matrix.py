@@ -561,6 +561,8 @@ PROTECTED = {
     "community_profile_save": ("POST", None),
     "common_area_save": ("POST", None),
     "announcement_detail": ("GET", "board_announcement"),
+    # A mailed announcement's letter as a PDF (0.83.0): whoever may read it; else 404.
+    "announcement_pdf": ("GET", "board_announcement"),
     # Hide from my dashboard (owner, 2026-12-02): out of audience is 404.
     "announcement_dashboard": ("POST", "board_announcement"),
     "event_cancel": ("POST", "event"),
@@ -845,6 +847,12 @@ PROTECTED = {
     "paper_mail_envelopes": ("GET", "mailing"),
     "paper_mail_labels": ("GET", "mailing"),
     "paper_mail_mark": ("POST", "mailing"),
+    "owner_communications": ("GET", None),
+    "owner_communication": ("GET", "communication"),
+    "owner_communication_letter": ("GET", "communication"),
+    "owner_communication_approve": ("POST", "communication"),
+    "owner_communication_withdraw": ("POST", "communication"),
+    "owner_communication_cancel": ("POST", "communication"),
     "paper_mail_piece_checked": ("POST", "mailing"),
     "paper_mail_send": ("POST", "mailing"),
     "paper_mail_send_status": ("GET", "mailing"),
@@ -973,7 +981,7 @@ PROTECTED = {
     # records and approves. Owners get 403 (ledger/tests/test_investments.py).
     "investments": ("POST", None),
     "investment_detail": ("POST", None),
-    # The President's letter (D128): board pages only; owners read the
+    # The Annual Board Letter (D128): board pages only; owners read the
     # published letter in Documents and on their dashboard.
     "presidents_letters": ("GET", None),
     "presidents_letter": ("GET", None),
@@ -1570,6 +1578,8 @@ def build_world():
         resolution_ref="Resolution 2026-20",
         actor=board,
     )
+    # Its owner notice, drafted for the board's approval (owner 2026-12-07).
+    communication = sa_service.draft_notice(special, actor=board)
     ledger.post_charge(
         lot=lot_b, kind="other_charge", amount_cents=5000, description="Lot B fee", actor=SYSTEM
     )
@@ -1669,6 +1679,7 @@ def build_world():
         "vendor_check": vendor_check.pk,
         "disbursement": disbursement.pk,
         "mailing": mailing.pk,
+        "communication": communication.pk,
         "checkout_b": checkout_b.pk,
         "payment_b": payment_b.pk,
         "alert_b": alert_b.pk,
