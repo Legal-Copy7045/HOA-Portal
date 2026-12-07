@@ -118,6 +118,8 @@ COMMUNITY = [
     "Documents",
     "Resolutions and policies",
     "Budget and money",
+    # 0.81.0 (owner 2026-12-06): Our community, before About the community.
+    "Our community",
     "About the community",
 ]
 CONTACT_HOME = ["My home", "My account", "My requests", "Violation notices"]
@@ -142,7 +144,7 @@ def _owner_menu(home: list[str]) -> dict[str, list[str]]:
         "My home": mine,
         "Votes and meetings": ["Votes and surveys", "Calendar", "Announcements"],
         "Documents": ["Documents", "Resolutions and policies", "Budget and money"],
-        "Community": ["About the community"],
+        "Community": ["Our community", "About the community"],
     }
 
 

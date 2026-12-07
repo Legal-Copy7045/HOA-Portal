@@ -1351,6 +1351,18 @@ def owner_tasks(user, *, request=None) -> list[dict]:
             "icon": "user",
         }
     )
+    # Our community (0.81.0, owner 2026-12-06): right after phone and email.
+    if policy.can(user, "community.overview"):
+        tasks.append(
+            {
+                "key": "community",
+                "title": "Our community",
+                "sub": "Neighbors, committees and what's going on",
+                "sub_short": "What's going on",
+                "url": reverse("our_community"),
+                "icon": "users",
+            }
+        )
     if on("help"):
         help_url, help_sub = reverse("help"), "Short answers, or ask the board"
     else:
@@ -1368,6 +1380,17 @@ def owner_tasks(user, *, request=None) -> list[dict]:
                 "wide": True,
             }
         )
+    return tasks
+
+
+def even_grid(tasks: list[dict]) -> list[dict]:
+    """The task buttons sit two to a row (owner 2026-12-06): when the count
+    of buttons that are not already full width is odd, the last of them
+    spans the row, so no row is left half empty (a tenant without ARC or a
+    balance, say). Returns the same list, marked."""
+    narrow = [t for t in tasks if not t.get("wide")]
+    if len(narrow) % 2:
+        narrow[-1]["wide"] = True
     return tasks
 
 

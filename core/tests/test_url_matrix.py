@@ -258,7 +258,9 @@ OWN_READ_MARKS = {
 # Board and committees (streamlining, owner decision 2026-11-26): every
 # resident sees board members' names and offices and each committee's name
 # and members by design; topics, tasks, files and contact details never.
-NAMES_AND_OFFICES = {"board_and_committees"}
+# Our community (0.81.0, owner 2026-12-06) shows the same committee names and
+# members' names, a directory count (no names) and community-wide rows only.
+NAMES_AND_OFFICES = {"board_and_committees", "our_community"}
 
 # name -> (method, kwargs builder key). Every one must refuse owner A when
 # pointed at owner B's data, and send anonymous visitors to sign in.

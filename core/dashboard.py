@@ -542,6 +542,7 @@ def _zones(data, user, roles, items, request) -> None:
             # The balance card is the one route to the amount owed (0.67.0,
             # WP-HOME-004): no "See my balance" button repeating it.
             data["home"]["tasks"] = [t for t in data["home"]["tasks"] if t["key"] != "balance"]
+        zones.even_grid(data["home"]["tasks"])
         _after_banner(data["home"]["steps"], data["home"]["banner"])
 
 
