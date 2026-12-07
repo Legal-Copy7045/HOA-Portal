@@ -25,6 +25,7 @@
     </section>
   {% endfor %}
   </div>
+  {% if homes and homes.total and homes.no_owner or homes and homes.total and homes.no_address %}<p class="small muted" data-testid="review-homes-info">{{ homes.no_owner }} home{{ homes.no_owner|pluralize }} without an owner yet · {{ homes.no_address }} without an address yet (normal for unsold homes and lots still being built). <a href="{% url 'lot_list' %}">Homes and owners</a></p>{% endif %}
   {% if not_in_use %}<section class="card setup-review" id="review-not-in-use" data-testid="review-not-in-use"><h2>Not in use</h2><p>{{ not_in_use|join:", " }}.</p><p class="small muted no-print">Switch a part on on the <a href="{% url 'setup_step' 'features' %}">Features step</a>; its step then comes back as to do.</p></section>{% endif %}
 
   {% include "community/setup/_law.html" %}

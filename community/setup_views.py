@@ -1587,6 +1587,7 @@ def _review(request, s, run, states):
             sections=sections,
             needs=needs,
             not_in_use=not_in_use,
+            homes=setup.homes_check(),
             attention=[sec for sec in sections if sec["attention"]],
             done=[sec for sec in sections if not sec["attention"]],
             flagged=flagged,

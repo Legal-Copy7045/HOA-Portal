@@ -201,11 +201,31 @@ def test_homes_step_is_done_by_the_data_not_a_click(board):
     setup.start_run(actor=board)
     assert setup.data_states(setup.current_run())["homes"] == "completed"
     assert "homes" not in setup.step_states(setup.current_run())  # records are clicks only
-    # A home without an address (or an owner) makes it not done.
+    # Unsold homes and lots with no address are normal: counted, never a blocker.
     Lot.objects.create(number=99, street_address="")
     check = setup.homes_check()
-    assert not check["ok"] and check["no_address"] == 1 and check["no_owner"] == 1
+    assert check["ok"] and check["no_address"] == 1 and check["no_owner"] == 1
+    assert setup.data_states(setup.current_run())["homes"] == "completed"
+
+
+def test_homes_step_is_not_done_until_a_home_has_an_owner(board):
+    from community.models import Lot, Ownership
+
+    Ownership.objects.unscoped("test").update(end_date="2000-01-02", start_date="2000-01-01")
+    assert setup.homes_check()["total"] >= 1 and not setup.homes_check()["ok"]
+    setup.start_run(actor=board)
     assert "homes" not in setup.data_states(setup.current_run())
+    assert Lot.objects.unscoped("test").exists()
+
+
+def test_homes_info_shows_on_the_step_and_the_review_without_blocking(board, client):
+    from community.models import Lot
+
+    Lot.objects.create(number=98, street_address="")
+    page = client.get(reverse("setup_step", args=["homes"])).content.decode()
+    assert "without an owner yet" in page and "without an address yet" in page
+    review = client.get(reverse("setup_step", args=["review"])).content.decode()
+    assert 'data-testid="review-homes-info"' in review
 
 
 def test_homes_step_page_links_and_status(board, client):

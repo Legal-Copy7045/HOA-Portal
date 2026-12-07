@@ -9,6 +9,6 @@
 - feature: "Progress line 'Needed before opening: N of 7 done - All steps: M of 36 done' (counted from the data) becomes 'Ready to open' once the six are done; moving a step never loses its saved state"
   since: "0.79"
   match: ["^unit:community/tests/test_setup_parts_069\\.py::test_counts_are_worked_out", "^unit:community/tests/test_setup_parts_069\\.py::test_ready_to_open", "^unit:community/tests/test_setup_parts_069\\.py::test_moving_a_step_keeps"]
-- feature: "Homes and owners is a setup step of its own (second in Your community, needed before opening): links to Import homes and owners and Homes and owners, and is done when every home has an address and a current owner"
+- feature: "Homes and owners is a setup step of its own (second in Your community, needed before opening): links to Import homes and owners and Homes and owners, and is done when homes are loaded and at least one has a current owner"
   since: "0.79"
   match: ["^unit:community/tests/test_setup_parts_069\\.py::test_homes_step"]

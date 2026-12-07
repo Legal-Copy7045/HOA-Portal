@@ -92,7 +92,7 @@
 
     {% if step.key == "homes" %}
       <fieldset class="card setup-group"><legend><h2>Homes and owners</h2></legend>
-        {% if homes %}<p data-testid="setup-homes">{% if homes.ok %}<span class="status tone-success">Done</span> {{ homes.total }} home{{ homes.total|pluralize }} loaded, each with an address and a current owner.{% elif not homes.total %}<span class="status tone-warning">No homes yet</span> Import the list of homes, or add them one at a time.{% else %}<span class="status tone-warning">{{ homes.total }} home{{ homes.total|pluralize }} loaded</span> {{ homes.no_address }} without an address, {{ homes.no_owner }} without a current owner.{% endif %}</p>{% endif %}
+        {% if homes %}<p data-testid="setup-homes">{% if not homes.total %}<span class="status tone-warning">No homes yet</span> Import the list of homes, or add them one at a time.{% else %}{% if homes.ok %}<span class="status tone-success">Done</span> {% endif %}{{ homes.total }} home{{ homes.total|pluralize }} loaded.{% if homes.no_owner or homes.no_address %} <span class="muted">{{ homes.no_owner }} home{{ homes.no_owner|pluralize }} without an owner yet · {{ homes.no_address }} without an address yet. That is normal for unsold homes and lots still being built.</span> <a href="{% url 'lot_list' %}">Homes and owners</a>{% endif %}{% endif %}</p>{% endif %}
       </fieldset>
     {% endif %}
     {% if step.key == "committees" %}

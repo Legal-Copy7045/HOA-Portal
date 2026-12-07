@@ -145,13 +145,13 @@ STEPS: list[Step] = [
     ),
     # b083 (coordinator, owner's question "where do I set up the actual homes
     # and addresses?"): the register has a step of its own. It is done when
-    # every home has an address and a current owner (``homes_check``).
+    # a home is loaded and one has a current owner (``homes_check``).
     Step(
         "homes",
         "Homes and owners",
         "Load the community's homes, addresses and owners from a spreadsheet (Import homes "
-        "and owners), or add them one at a time. This step is done when every home has an "
-        "address and at least one current owner.",
+        "and owners), or add them one at a time. This step is done when homes are loaded and at "
+        "least one has a current owner; homes still unsold or lots not yet built are normal.",
         links=(
             ("Import homes and owners", "register_import", "ownership.manage"),
             ("Homes and owners", "lot_list", "lot.view_all"),
@@ -1011,7 +1011,7 @@ def homes_check() -> dict:
         "total": total,
         "no_address": no_address,
         "no_owner": no_owner,
-        "ok": total > 0 and not no_address and not no_owner,
+        "ok": total > no_owner,  # at least one home loaded and at least one with a current owner
     }
 
 
@@ -1037,7 +1037,8 @@ def step_states(run: int | None) -> dict[str, str]:
 
 def data_states(run: int | None) -> dict[str, str]:
     """``step_states`` plus the steps the data completes: Homes and owners is
-    done once every home has an address and a current owner, whatever was
+    done once a home is loaded and at least one has a current owner (unsold
+    homes and lots still being built are normal), whatever was
     clicked. Used for every count and badge; the records stay clicks only."""
     out = step_states(run)
     if run is not None and homes_check()["ok"]:

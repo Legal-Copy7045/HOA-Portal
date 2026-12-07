@@ -408,7 +408,7 @@ Do this before the wizard's People step, and invite a second board member as ear
 
 ### 6.1 Import homes and owners (D54)
 
-**Where:** Board Mode → Association → **Homes and owners** → **Import homes and owners** (also linked from the Setup guide's **Homes and owners** step (second step), which is done once every home has an address and a current owner, and from the People and sign-in step). Board only.
+**Where:** Board Mode → Association → **Homes and owners** → **Import homes and owners** (also linked from the Setup guide's **Homes and owners** step (second step), which is done once homes are loaded and at least one has a current owner (homes without an owner or an address yet are normal and only shown as information), and from the People and sign-in step). Board only.
 
 1. Download the Excel or CSV template.
 2. Fill one row per owner; delete the two EXAMPLE rows. Put **yourself** in it as a homeowner too, with the email you signed up with, so your ownership attaches to your login. Board members are homeowners first; the board seat is added on top (D20).
