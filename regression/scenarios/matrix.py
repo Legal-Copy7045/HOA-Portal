@@ -419,7 +419,7 @@ def coverage(rows: list[dict]) -> dict:
             cell["statuses"].append(r["status"])
             cell["tests"].append(r["test"])
     out: dict = {"functions": {}, "unknown_functions": unknown}
-    totals = {"pass": 0, "fail": 0, "skip": 0, "not covered": 0}
+    totals = {"pass": 0, "fail": 0, "skip": 0, "not covered": 0}  # nosec B105 - result counts, not a password
     for f in FUNCTIONS:
         row = {}
         for p in f.who:
@@ -452,7 +452,7 @@ def coverage(rows: list[dict]) -> dict:
     return out
 
 
-SYMBOL = {"pass": "ok", "fail": "FAIL", "skip": "skip", "not covered": "."}
+SYMBOL = {"pass": "ok", "fail": "FAIL", "skip": "skip", "not covered": "."}  # nosec B105 - legend, not a password
 
 
 def markdown(cov: dict) -> str:
