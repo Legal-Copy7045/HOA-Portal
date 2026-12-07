@@ -330,7 +330,14 @@ mail detail and announcements.
   - query budgets: My items reads owner notices in one query and the held mailings only when a mailing is open: board pages +2, manager pages +1, board lot list +1 more (order-dependent), with a history note.
 - The 22nd, `core/tests/test_template_db.py::test_this_workers_copy_has_the_triggers_and_the_grants`, compares this run's id with the template database's: with `--reuse-db` the template is an earlier run's. Expected to pass on a fresh CI run, not confirmed locally.
 - Lint: one E501 in `community/tests/test_config_transfer.py:32` is on the base branch, not this work (the ci stage passes).
-- `python3 regression/run.py --stage ci`: 14 pass, 0 fail.
+- After the owner answers and the one-owner rule: core, governance, comms and community tests
+  (`-n 6`) 10,132 passed, 5 failed. Fixed: the announcement PDF registered in the PDF house-style
+  test. The three `core/tests/test_dr_test.py` failures were comms 0042 being added during that
+  run; they pass on a re-run. `test_template_db` fails only because the local run reused old test
+  databases. Re-run of the touched files: 274 passed, plus board work orders +1 in the query
+  budget (order-dependent, noted). The whole suite was not re-run after these; Bruce's run is
+  the check.
+- `python3 regression/run.py --stage ci` (last run after every change): 14 pass, 0 fail.
 
 ## Test IDs
 
