@@ -48,10 +48,10 @@ def test_clamd_conf_is_complete_and_explicit():
         "LogTime": "yes",
         # Where freshclam writes (the clamdata volume) and clamd reads.
         "DatabaseDirectory": "/var/lib/clamav",
-        "TemporaryDirectory": "/tmp",  # noqa: S108 - a path inside the clamav container
+        "TemporaryDirectory": "/tmp",  # noqa: S108  # nosec B108 - inside the container
         # The image's entrypoint waits for this socket, and freshclam's
         # NotifyClamd (/etc/clamav/clamd.conf, this file) uses it.
-        "LocalSocket": "/tmp/clamd.sock",  # noqa: S108 - inside the container
+        "LocalSocket": "/tmp/clamd.sock",  # noqa: S108  # nosec B108 - inside the container
         "TCPSocket": "3310",  # the portal's DOCUMENT_CLAMD_ADDRESS
         "User": "clamav",
         "Foreground": "yes",
