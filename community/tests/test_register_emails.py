@@ -546,6 +546,8 @@ def test_a_new_email_cancels_the_invitation_sent_to_the_old_one(client, board):
     assert revoked.metadata == {"person_id": pat.pk, "reason": "email_changed"}
     _no_personal_data(event)
     # A new invitation goes to the new address.
+    with system_access("t"):
+        pat.refresh_from_db()
     again = account_services.create_invitation(person=pat, actor=board, send_email=False)
     assert again.email == "pat.new@example.com"
 

@@ -347,7 +347,9 @@ def test_lots_with_current_owners_are_left_alone(client, board):
     _upload(client, _csv_file(GOOD))
     page = _check_page(client)
     assert page.context["result"].skip == [1]
-    assert b"Already has owners: left alone" in page.content
+    # The file names someone else as the owner: a conflict to look at (D54
+    # addendum), and the home's owners are still left alone.
+    assert b"Already has owners: a conflict to look at" in page.content
     _import(client)
     with system_access("t"):
         assert Ownership.objects.active().filter(lot=lot).count() == 1
@@ -756,6 +758,8 @@ def test_audit_metadata_is_counts_only(client, board):
         "people_matched",
         "rows",
         "stages",  # D169: collection stages carried over (a count)
+        "emails",  # D54 addendum: missing emails filled in (a count)
+        "email_conflicts",  # D54 addendum: conflicts to look at (a count)
     }
     assert all(isinstance(v, int) for v in imported.metadata.values())
     assert imported.actor == board
