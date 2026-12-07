@@ -317,7 +317,7 @@ def test_skip_records_and_moves_on_without_saving(client, board):
 
 def test_back_links_to_the_previous_step(client, board):
     html = client.get(step_url("late_fees")).content.decode()
-    assert f'href="{step_url("signin")}">Back' in html
+    assert f'href="{step_url("payments")}">Back' in html
     html = client.get(step_url("community")).content.decode()
     assert f'href="{reverse("settings_hub")}#setup">Back' in html
 

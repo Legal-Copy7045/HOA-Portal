@@ -67,7 +67,7 @@ def test_moving_a_step_keeps_its_saved_state(board):
     setup.record_step("server", actor=board)
     setup.record_step("inbox", actor=board)
     setup.record_step("signin", skipped=True, actor=board)
-    states = setup.step_states(setup.current_run())
+    states = setup.data_states(setup.current_run())
     assert states["privacy"] == states["server"] == states["inbox"] == "completed"
     prog = setup.progress(setup.current_run())
     assert states["signin"] == "skipped"  # a skipped step stays on the list
@@ -198,12 +198,13 @@ def test_homes_step_is_done_by_the_data_not_a_click(board):
     # The board fixture's one home has an address and a current owner.
     assert setup.homes_check()["ok"]
     setup.start_run(actor=board)
-    assert setup.step_states(setup.current_run())["homes"] == "completed"
+    assert setup.data_states(setup.current_run())["homes"] == "completed"
+    assert "homes" not in setup.step_states(setup.current_run())  # records are clicks only
     # A home without an address (or an owner) makes it not done.
     Lot.objects.create(number=99, street_address="")
     check = setup.homes_check()
     assert not check["ok"] and check["no_address"] == 1 and check["no_owner"] == 1
-    assert "homes" not in setup.step_states(setup.current_run())
+    assert "homes" not in setup.data_states(setup.current_run())
 
 
 def test_homes_step_page_links_and_status(board, client):

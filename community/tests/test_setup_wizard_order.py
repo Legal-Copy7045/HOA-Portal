@@ -151,7 +151,7 @@ def test_back_and_next_follow_the_order(client, board, every_feature_on):
         assert prev == (keys[i - 1] if i else None)
         assert nxt == (keys[i + 1] if i + 1 < len(keys) else None)
     page = client.get(_url("late_fees")).content.decode()
-    assert f'href="{_url("signin")}">Back' in page
+    assert f'href="{_url("payments")}">Back' in page
     place, total, _part = setup.position("late_fees")
     assert f"Step {place} of {total}" in page
     response = client.post(_url("late_fees"), {"action": "skip"})
@@ -301,7 +301,7 @@ def test_a_switched_off_features_step_is_left_out(client, board):
     nav = page.split('data-testid="setup-step-list"', 1)[1].split("</nav>", 1)[0]
     assert _url("violations") not in nav
     # Next from Architectural review skips it.
-    assert setup.neighbours("arc")[1] == "common_areas"
+    assert setup.neighbours("arc")[1] == "requests"
     # Opened directly, it says so and shows no settings.
     page = _page(client, "violations")
     assert 'data-testid="setup-step-off"' in page and not _rule_ids(page)

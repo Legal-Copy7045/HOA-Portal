@@ -1022,8 +1022,6 @@ def step_states(run: int | None) -> dict[str, str]:
     if run is None:
         return {}
     out: dict[str, str] = {}
-    if homes_check()["ok"]:
-        out["homes"] = "completed"  # derived from the data, not from a click
     for step, action in (
         _records()
         .filter(
@@ -1037,10 +1035,20 @@ def step_states(run: int | None) -> dict[str, str]:
     return out
 
 
+def data_states(run: int | None) -> dict[str, str]:
+    """``step_states`` plus the steps the data completes: Homes and owners is
+    done once every home has an address and a current owner, whatever was
+    clicked. Used for every count and badge; the records stay clicks only."""
+    out = step_states(run)
+    if run is not None and homes_check()["ok"]:
+        out["homes"] = "completed"
+    return out
+
+
 def steps_left(run: int | None) -> int:
     """Work steps not completed in this run (skipped ones still count); a
     step of a switched-off feature is not part of setup and does not count."""
-    states = step_states(run)
+    states = data_states(run)
     return sum(1 for k in active_work_steps() if states.get(k) != "completed")
 
 
@@ -1061,7 +1069,7 @@ def section_keys(section: str, states=None) -> list[str]:
 def progress(run: int | None) -> dict:
     """The two counts (needed before opening; all steps) and the one line
     that says where setup stands. A skipped step is not done."""
-    states = step_states(run)
+    states = data_states(run)
     keys = step_keys()
     needed = needed_keys()
 

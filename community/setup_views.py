@@ -786,7 +786,7 @@ def setup_front() -> dict:
     board (core.hub_views.settings_hub, WT-004)."""
     run = setup.current_run()
     done = setup.finished(run)
-    states = setup.step_states(run) if run and not done else {}
+    states = setup.data_states(run) if run and not done else {}
     resume = next((k for k in setup.active_work_steps() if states.get(k) != "completed"), "review")
     steps = _step_list(states)
     # WD-019: the one step to show unfolded: the next to do in an open run,
@@ -964,7 +964,7 @@ def setup_step(request, step):
         raise Http404
     s = setup.BY_KEY[step]
     run = setup.current_run()
-    states = setup.step_states(run) if run and not setup.finished(run) else {}
+    states = setup.data_states(run) if run and not setup.finished(run) else {}
     if s.kind == setup.REVIEW:
         return _review(request, s, run, states)
     if request.method == "POST" and s.kind == setup.DOCUMENTS and request.POST.get("docs_action"):
