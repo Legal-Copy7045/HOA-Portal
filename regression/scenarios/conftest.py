@@ -247,5 +247,12 @@ def pytest_sessionfinish(session):
     if not _RESULTS:
         return
     worker = os.environ.get("PYTEST_XDIST_WORKER", "main")
-    OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / f"results-{worker}.json").write_text(json.dumps(_RESULTS, indent=1), encoding="utf-8")
+    # The coverage record is a report: it never fails a run (the gate runs the
+    # tests as a user who cannot write regression/out/, as CI's checkout may).
+    try:
+        OUT.mkdir(parents=True, exist_ok=True)
+        (OUT / f"results-{worker}.json").write_text(
+            json.dumps(_RESULTS, indent=1), encoding="utf-8"
+        )
+    except OSError as exc:
+        print(f"persona suite: coverage results not written ({type(exc).__name__})")
