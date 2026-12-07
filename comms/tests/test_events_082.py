@@ -215,8 +215,13 @@ def test_the_board_is_warned_when_ownership_types_disagree(client, home):
     # Nothing was changed.
     with system_access("t"):
         assert home["sole"].ownerships.get().ownership_type == "sole"
-    # A consistent home shows no warning.
+    # Two "sole" owners on one home are inconsistent too.
     page = _page(client, home["board"], reverse("lot_detail", args=[home["other_lot"].pk]))
+    assert "Ned Fictional, Nora Fictional are recorded as Sole owner" in page
+    # A consistent home shows no warning.
+    single = LotFactory()
+    make_member(lots=[single])
+    page = _page(client, home["board"], reverse("lot_detail", args=[single.pk]))
     assert "ownership-type-warning" not in page
 
 
