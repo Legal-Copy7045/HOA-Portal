@@ -78,11 +78,11 @@ Every sign-in, second-factor change, role change, document view and download, AR
 
 ## Sysadmins
 
-Sysadmins see operations pages only (System status, Keys and connections, Server tasks, Invitations, Branding, Demo data), never owner data by virtue of the role (D9). Their actions are audited and visible to the board. There is no Django admin in production. Break-glass maintenance done at the server's console must name who did it and why, and is audited like everything else.
+Sysadmins see operations pages only (System status, Keys and connections, Server tasks, Incidents, Error reports, Invitations, Branding, Demo data), never owner data by virtue of the role (D9). Their actions are audited and visible to the board. There is no Django admin in production. Break-glass maintenance done at the server's console must name who did it and why, and is audited like everything else.
 
 ## Access review
 
-**Where:** Board Mode → Association → People → **Access review** (board only). Once a quarter (My items reminds after 90 days) a board member reviews who holds which role, seat, office and login and records the review (append-only). Contact details of people who have left are cleared after `retention.former_owner_contact_days` (Settings → Contact retention).
+**Where:** Board Mode → Association → People → **Access review** (board only). People also shows each login's **sign-in methods** (passkey, authenticator app, text message or none yet), and the Access review card offers **Download sign-in methods (CSV)** with the date of each last sign-in; method types and counts only, never a phone number or key, each download audited (owner 2026-12-07; see [board.md](board.md#people-seats-and-roles)). Once a quarter (My items reminds after 90 days) a board member reviews who holds which role, seat, office and login and records the review (append-only). Contact details of people who have left are cleared after `retention.former_owner_contact_days` (Settings → Contact retention).
 
 ## Uploads and data
 

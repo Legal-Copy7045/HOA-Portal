@@ -98,6 +98,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Tasks and deadlines, Recurring deadlines | BM → Association → Tasks and deadlines | core / Compliance calendar | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
 | People (homes, roles, role filter), seats, offices, roles | BM → Association → People | core | board | [board](board.md#people-seats-and-roles) |
 | Access review | People → Access review | core | board | [security](security.md#access-review) |
+| Sign-in methods column, Download sign-in methods (CSV) | BM → Association → People | core | board | [board](board.md#people-seats-and-roles) |
 | Homes and owners, Sign-ups, Import homes and owners | BM → Association → Homes and owners | core | board (manager, auditor read) | [sysadmin-setup](sysadmin-setup.md#6-load-the-homes-and-owners-and-invite-a-second-board-member) |
 | Paper mail | BM → Association → Paper mail | core (USPS tracking optional) | board, manager | [board](board.md#paper-mail-d55) |
 | Signatures, Verify a signed document | BM → Association → Signatures | Electronic signatures | board send; signers sign; anyone verifies | [board](board.md#signatures-d121) |
@@ -144,7 +145,8 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Recovery kit, Restore from a recovery kit | Server tasks → Recovery kit | core | sysadmins; a second board member approves | [sysadmin-setup](sysadmin-setup.md#84-recovery-kit) |
 | File store move | Server tasks → File store | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#85-file-store) |
 | Server secrets (Django key, database passwords, key-encryption key, tunnel token) | Server tasks | core | sysadmins; a second board member approves | [sysadmin-setup](sysadmin-setup.md#86-the-servers-own-secrets-d136) |
-| Repair | System status → Repair | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#93-repair) |
+| Repair | System status → Repair | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#94-repair) |
+| Error reports, Export for support (last 7 days) | BM → Server → Error reports | core | sysadmins | [operations](operations.md#error-reports-0810) |
 | Incidents, incident timeline | System status; Sysadmin activity log | core | board, sysadmins (auditor reads) | [operations](operations.md#incidents-d108) |
 | Sysadmin activity log | BM → Association → Sysadmin activity log | core | board, auditor | [security](security.md#the-audit-log) |
 | Invitations | BM → Server → System status → Invitations | core | sysadmins re-send, revoke | [security](security.md#signing-in) |

@@ -82,6 +82,30 @@ URL matrix: `error_reports`, `error_reports_export` and `people_signin_methods` 
 3. On the POC VM, fail a background job on purpose (for example, a paused job on the test box). It appears under "Failed background jobs", and (with its exception class) under the logged problems.
 4. After 8 days, confirm older entries are gone (Background jobs on System status shows no failure of `purge_issue_records`).
 
+## Manual and in-portal help (coordinator addition)
+
+- `docs/manual/board.md` (People, seats and roles): the Sign-in methods column and the CSV.
+- `docs/manual/security.md`: the Access review section mentions the methods and the CSV; the Sysadmins section lists Incidents and Error reports.
+- `docs/manual/operations.md`: a new "Error reports (0.81.0)" section covering what is listed, the export, the privacy and the 7-day purge.
+- `docs/manual/sysadmin-setup.md`: new §9.3 "Error reports for the maintainer". Repair is renumbered to §9.4, and the cross-references are updated.
+- `docs/manual/feature-index.md`: rows for both features, and the Repair anchor fixed.
+- In-portal help: the Help topics (`community/help.py`) are homeowner "How it works" pages, and none covers People or the Server pages. So the help for these features is each page's own subtitle and card text: the People card says what the CSV holds, and Error reports says what the file holds and that it is safe to send. I did not add a Help topic.
+
+## Persona scenarios for the 0.83.0 suite
+
+1. **Board member, People (desktop and phone).** Open Association → People. Expect a "Sign-in methods" column: "Passkey" or "N passkeys", "Authenticator app", "Text message" for a phone-code homeowner, "None yet" for a login with nothing set up, and "No login" for a person not signed up. No phone number appears anywhere on the page. On a phone the column stacks with its label.
+2. **Board member, CSV.** On the People Access review card, choose "Download sign-in methods (CSV)". Expect a file `sign-in-methods-<date>.csv` with the columns Name, Roles, Sign-in methods, Passkeys, Authenticator apps, Text message, Login, Last sign-in. Every person with a login appears once; people without a login are absent. A name starting with "=" is prefixed with a quote. Side effect: one audit event `people.signin_methods_exported` with `rows` only.
+3. **Homeowner, refused.** Open `/board/people/sign-in-methods.csv` directly. Expect 403, and no audit event of that kind.
+4. **Manager, refused.** Expect the same 403 for the CSV. People itself is refused, as before.
+5. **Sysadmin, refused for the CSV.** Expect 403 (sysadmins never get owner data). The Server menu has no People entry.
+6. **Anonymous visitor.** Expect the CSV, Error reports and the export to redirect to sign-in.
+7. **Sysadmin, Error reports.** Open Server → Error reports (the menu entry after Incidents). Expect four sections with counts: server errors, warnings/failed sends/failed jobs, failed server tasks, failed background jobs. On a clean demo, each says "No … in the last 7 days".
+8. **Sysadmin, after a failure.** Cause one on the test box (for example, a wrong SMTP key, then send a test email). Expect an "Email and mail" group "email.send_failed" with its code and a count. Repeating it raises the count, with no new group.
+9. **Sysadmin, export.** Choose Download (JSON), then Download as text. Expect `error-report-<stamp>.json` / `.txt` with `kind: error_report`, `window_days: 7`, and the four sections. No email address, IP, phone number, name or key in either file. Side effect: one audit event `system.error_report_exported` per download, with `kind` (json/text) and `groups`.
+10. **Board member and homeowner, refused.** Expect 403 for Error reports and for the export POST, nothing exported, and no audit event of that kind.
+11. **Sysadmin, page search.** Search "errors" or "debug" and expect Error reports to be found. A board member searching the same does not find it.
+12. **Nightly purge (time-shifted).** An entry older than 7 days is gone from the page and the export after `purge_issue_records` runs. System status still counts server errors for its 30 days. Background jobs show no failure of `purge_issue_records`.
+
 ## Uncertainties and decisions for the owner
 
 - **D164 amended.** D164 says "the board sees only how many people use phone codes". The owner's request (each person's methods, SMS included) changes that line. I implemented the request and noted the amendment in `docs/claude/security.md` and in the module docstring. `docs/decisions.md` needs a short D-entry or addendum, which the coordinator should record. It is only method types: no numbers.

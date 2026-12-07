@@ -14,6 +14,19 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 
 **Weekly habit:** System status all green, the last backup and off-site copy under 36 hours, no restart waiting, the recovery kit current, any open key changes decided.
 
+## Error reports (0.81.0)
+
+**Where:** Board Mode → Server → **Error reports** (sysadmins only).
+
+When something goes wrong and you want the portal's maintainer to look at it, open Error reports and press **Download (JSON)** (or **Download as text** to paste into a message), then send the file. The page lists the last **7 days** of problems, grouped by kind with how often each happened:
+
+- **Server errors**: pages that failed, with the kind of error, the page's name, the release and a short list of where in the code it happened (file, line and function).
+- **Warnings, failed sends and failed jobs**: problems the portal's own code noted, such as an email the mail service refused or a background job that stopped with an error.
+- **Failed server tasks**: backups, restores and other server tasks that failed, with the server's short summary.
+- **Failed background jobs**: from the job list, by task.
+
+The file holds no names, addresses, email addresses, phone numbers, IP addresses, messages, keys or anything a person typed: only what failed and where. Every download is recorded in the audit log (its format and how many kinds of problem). Entries older than 7 days are removed every night; System status keeps its own 30-day count of server errors.
+
 ## Incidents (D108)
 
 **Where:** **Incidents** (linked from System status, the Sysadmin activity log and My items). Board members and sysadmins manage; the auditor reads.

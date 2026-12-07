@@ -647,7 +647,7 @@ Every decision on one page. Anything still at its default or missing a citation 
 
 **Where:** Board Mode → Server → **Server tasks** (right under System status; also a button on System status). Sysadmins start tasks; the board reads the history on the Sysadmin activity log.
 
-The portal only records the request; the server's agent (every minute) runs the fixed command for it. **One task runs at a time.** When a task finishes, the requester and the sysadmins are emailed the result. If the page says "Tasks will not run right now", the agent has not reported for five minutes: see section 9.3 (Repair).
+The portal only records the request; the server's agent (every minute) runs the fixed command for it. **One task runs at a time.** When a task finishes, the requester and the sysadmins are emailed the result. If the page says "Tasks will not run right now", the agent has not reported for five minutes: see section 9.4 (Repair).
 
 Tasks with their own page (marked "…") ask for a **fresh passkey or authenticator check** and a **typed word**; some also need **a board member who did not ask** to approve (shown as "Waiting for a decision"). Without a second board member such a task is done alone only while no other board member has two-step sign-in, or in initial setup mode by a board member with a check at most 5 minutes old; it is recorded as approved alone. The board's notices of these tasks are urgent, so a digest never holds them.
 
@@ -803,7 +803,11 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 
 Anything that is more than a failing check fixed within the hour is an incident: declare it on **Incidents** (linked from System status, the Sysadmin activity log and My items) and follow [docs/incident-response.md](../incident-response.md). See [operations.md](operations.md#incidents-d108).
 
-### 9.3 Repair
+### 9.3 Error reports for the maintainer
+
+Server → **Error reports** lists the last 7 days of server errors, failed email and mail sends, failed background jobs and failed server tasks, grouped with counts. **Download (JSON)** or **Download as text** makes a file for the portal's maintainer: no personal data, only what failed and where in the code. Downloads are audited; entries older than 7 days are removed nightly. See [operations.md](operations.md#error-reports-0810).
+
+### 9.4 Repair
 
 When neither the update agent nor the health check timer has reported, System status shows **Open Repair**. If one of them still answers, **Repair the update agent** or **Repair the health check timer** fixes the other. If neither answers ("Neither channel answers"), whoever manages the server re-runs the portal's installer in repair mode at the server's console, as [docs/disaster-recovery.md](../disaster-recovery.md) step A4 describes. It repairs and changes nothing that is set up.
 
