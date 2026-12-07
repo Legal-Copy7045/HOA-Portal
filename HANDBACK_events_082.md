@@ -185,11 +185,28 @@ branch name: please set the real release).
   (`may_add_for_others`), as the request said "whoever already may manage the event's bring
   list" for others. Easy to widen if wanted.
 - Query budget: My items adds one query per page for anyone with `event.bring` (owners,
-  authorized contacts, tenants); see the run results below.
+  authorized contacts, tenants). Owners' pages stayed within budget; the board fixture owns a
+  home, so every board budget in `core/tests/test_query_budget.py` was raised by 1 (noted
+  there).
 - Pre-existing, not touched: `ruff check .` reports E501 in
   `community/tests/test_config_transfer.py:32` on main; the change form on a wanted item's
   line in `event_detail.html` has two "How many" inputs with the same name.
 - `since: "0.82.0"` in the catalogue is a guess.
 
-## Runs
-(see below)
+## Also changed to pass the guards
+- `audit/actions.py`: `event.bring_assigned`, `event.bring_assignment_accepted`,
+  `event.bring_assignment_declined`; `event.bring_changed` allows `by_household`.
+- `docs/emails.md`: rows for `comms/social.py:_tell_asked` and `_tell_declined`.
+- `core/tests/test_query_budget.py`: board budgets +1 (see above).
+
+## Runs (local, Postgres 16)
+- `ruff check .`: one error, the pre-existing E501 in `community/tests/test_config_transfer.py`
+  (on main, not touched); `ruff format --check .`: clean.
+- `python3 regression/run.py --stage ci`: ci pass 14, fail 0.
+- `pytest comms/ core/tests/test_url_matrix.py core/tests/test_us_english.py
+  core/tests/test_query_budget.py core/tests/test_walkthrough_068_words.py community/tests/
+  governance/tests/test_social_committee.py governance/tests/test_committee_events_073.py
+  governance/tests/test_streamline.py audit/`: 4817 passed, 2 failed (query budget, email
+  inventory); both fixed as above and re-run: 12 passed.
+- `comms/tests/test_events_082.py` after the audit fix: 26 passed.
+- Not run locally: the whole suite (CI runs it).
