@@ -166,7 +166,7 @@ def special_assessment_notice(run, progress):
     if run.params.get("mailing_id"):
         # B082: the paper copy is prepared with the notice, not only counted.
         words += (
-            f" A paper copy for {run.params['paper']} owner(s) is waiting on Paper mail to "
-            "print and mail."
+            f" A paper copy for {run.params['paper']} owner(s) is waiting on Paper mail for "
+            "a board member's approval, then to print and mail."
         )
     return words

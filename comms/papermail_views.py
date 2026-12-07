@@ -308,10 +308,17 @@ def paper_mail_detail(request, pk):
     tracking = None
     if usps_tracking.feature_on(request):
         tracking = usps_tracking.mailing_tracking(mailing, letters)
+    from comms import letter_approval
+
+    approval = letter_approval.page_context(mailing, request.user, request)
+    held = bool(approval and approval["status"].state == letter_approval.WAITING)
     return render(
         request,
         "comms/paper_mail_detail.html",
         {
+            # Letters held for the board's approval (owner 2026-12-07).
+            "approval": approval,
+            "held": held,
             "service": _service_context(request, mailing, closing),
             "tracking": tracking,
             "sorted_meaning": usps_tracking.SORTED_MEANING,
@@ -495,6 +502,83 @@ def paper_mail_test(request):
 
 
 # --- The print-and-mail service (D155) ---------------------------------------------
+
+
+def _approval(request, pk):
+    """The mailing (mail.print, scoped) and its held letters, or 404."""
+    from comms import letter_approval
+
+    mailing = _mailing(request, pk)
+    approval = letter_approval.for_mailing(mailing)
+    if approval is None:
+        raise Http404
+    return mailing, approval
+
+
+@login_required
+@require_POST
+def paper_mail_approve(request, pk):
+    """A board member approves drafted letters (owner 2026-12-07); the
+    manager gets 403 (``mail.approve_letters`` is the board's)."""
+    from comms import letter_approval
+    from core.conflicts import OwnMatterError
+
+    policy.require(request.user, letter_approval.ACTION)
+    mailing, approval = _approval(request, pk)
+    try:
+        st = letter_approval.approve(
+            approval, actor=request.user, note=request.POST.get("note", ""), request=request
+        )
+    except (letter_approval.LetterApprovalError, OwnMatterError) as exc:
+        messages.error(request, str(exc))
+    else:
+        if st.state == letter_approval.APPROVED:
+            messages.success(
+                request,
+                "Approved: the letters can now be mailed or sent through the print-and-mail "
+                "service. The board is reminded if they are not sent within 3 days.",
+            )
+        else:
+            messages.success(
+                request,
+                f"Your approval is recorded ({len(st.approvers)} of {st.need}); a different "
+                "board member gives the second approval.",
+            )
+    return redirect("paper_mail_detail", pk=mailing.pk)
+
+
+@login_required
+@require_POST
+def paper_mail_withdraw_approval(request, pk):
+    from comms import letter_approval
+    from core.conflicts import OwnMatterError
+
+    policy.require(request.user, letter_approval.ACTION)
+    mailing, approval = _approval(request, pk)
+    try:
+        letter_approval.withdraw(
+            approval, actor=request.user, note=request.POST.get("note", ""), request=request
+        )
+    except (letter_approval.LetterApprovalError, OwnMatterError) as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Approval withdrawn: the letters wait for approval again.")
+    return redirect("paper_mail_detail", pk=mailing.pk)
+
+
+@login_required
+@require_POST
+def paper_mail_prepare_again(request, pk):
+    from comms import letter_approval
+
+    mailing, approval = _approval(request, pk)
+    try:
+        new = letter_approval.redraft(approval, actor=request.user, request=request)
+    except letter_approval.LetterApprovalError as exc:
+        messages.error(request, str(exc))
+        return redirect("paper_mail_detail", pk=mailing.pk)
+    messages.success(request, "The letters are prepared again and wait for the board's approval.")
+    return redirect("paper_mail_detail", pk=new.mailing_id)
 
 
 def _service_context(request, mailing, closing) -> dict | None:

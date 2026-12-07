@@ -274,6 +274,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Preparing, printing and marking letters mailed is data entry; it
     # decides nothing (who gets paper follows each owner's own choice).
     "mail.print": frozenset({BOARD, MANAGER}),
+    # Approving drafted letters before they are mailed (owner 2026-12-07,
+    # comms/letter_approval.py): a decision, so the board only.
+    "mail.approve_letters": frozenset({BOARD}),
     # --- Surveys (M5): informal, non-binding opinion surveys ---
     # The survey's own audience setting narrows who sees and answers each one
     # (owners only, or owners and account contacts including tenants).

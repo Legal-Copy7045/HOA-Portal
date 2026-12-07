@@ -16,7 +16,7 @@
       {% if sa.vote_required %}<li><span class="grow">Owners' vote{% if sa.vote_threshold_percent %} ({{ sa.vote_threshold_percent }}% needed){% endif %}: {% if sa.vote %}{{ sa.vote.title }}{% else %}{{ sa.vote_ref }}{% endif %}</span></li>{% endif %}
       <li><span class="grow">Late fees on installments: {% if sa.late_fees %}yes{% else %}no{% endif %}</span></li>
       {% if sa.rule_citation %}<li><span class="grow">Citations: {{ sa.rule_citation }}</span></li>{% endif %}
-      {% if notice %}<li><span class="grow">Owner notice sent {{ notice.created_at|short_date }}: {{ notice.emailed }} emailed, {{ notice.paper }} need paper{% if notice.mailing_id and can_print %} (<a href="{% url 'paper_mail_detail' notice.mailing_id %}" data-testid="sa-notice-mailing">the paper copy on Paper mail</a>){% elif notice.paper and can_print %} (<a href="{% url 'paper_mail' %}">Paper mail</a>){% endif %}</span></li>{% endif %}
+      {% if notice %}<li><span class="grow">Owner notice sent {{ notice.created_at|short_date }}: {{ notice.emailed }} emailed, {{ notice.paper }} need paper{% if letters and can_print %} (<a href="{% url 'paper_mail_detail' letters.mailing_id %}" data-testid="sa-notice-mailing">the paper copy on Paper mail</a>: {{ letters.words }}){% elif notice.paper and can_print %} (<a href="{% url 'paper_mail' %}">Paper mail</a>){% endif %}</span></li>{% endif %}
       {% for c in cancels %}<li><span class="grow">Installments from {{ c.from_number }} canceled {{ c.created_at|short_date }}: {{ c.reason }}</span></li>{% endfor %}
     </ul>
   </section>

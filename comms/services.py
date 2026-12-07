@@ -416,15 +416,19 @@ def paper_homes_count(user) -> int | None:
     return len({g["lot"].pk for g in papermail.who_gets_paper()})
 
 
-def prepare_notice_mailing(*, subject: str, body: str, actor, request=None) -> int | None:
+def prepare_notice_mailing(
+    *, subject: str, body: str, actor, request=None, approval: tuple[str, int] | None = None
+) -> int | None:
     """An official notice's paper copy (D55, B082): one mailing on Paper
     mail for every owner who gets notices on paper (no consent to email, or
     no address), prepared with the notice so the board and manager find it
     waiting there and on My items. Returns the mailing id, or None when
     nobody gets paper. The caller holds its own once-only record in the same
     transaction. Raises ``papermail.PaperMailError`` for wording the letter
-    cannot carry."""
-    from comms import papermail
+    cannot carry. ``approval`` (source kind, id; owner 2026-12-07): the
+    letters wait for the board's approval before they are mailed
+    (``comms.letter_approval``)."""
+    from comms import letter_approval, papermail
 
     groups = papermail.who_gets_paper()
     if not groups:
@@ -437,7 +441,36 @@ def prepare_notice_mailing(*, subject: str, body: str, actor, request=None) -> i
         groups=groups,
         request=request,
     )
+    if approval is not None:
+        letter_approval.start(
+            mailing, source=approval[0], source_id=approval[1], actor=actor, request=request
+        )
     return mailing.pk
+
+
+def register_letter_source(kind: str, *, label: str, title, url, wording, matter_lots=None) -> None:
+    """A kind of letters the board approves before mailing (owner
+    2026-12-07, ``comms.letter_approval``): callables of the source's id."""
+    from comms import letter_approval
+
+    letter_approval.register(
+        kind,
+        letter_approval.Source(
+            label=label,
+            title=title,
+            url=url,
+            wording=wording,
+            matter_lots=matter_lots or (lambda _id: []),
+        ),
+    )
+
+
+def letter_status(kind: str, source_id: int) -> dict | None:
+    """The latest letters drafted for ``kind`` ``source_id``: mailing id,
+    state and its words (waiting for approval, approved, sent, cancelled)."""
+    from comms import letter_approval
+
+    return letter_approval.source_status(kind, source_id)
 
 
 def prepare_opening_statements(groups, *, opening_on, actor, request=None):

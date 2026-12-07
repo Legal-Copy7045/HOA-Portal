@@ -102,6 +102,14 @@ PRESET_WORDS: tuple[tuple[str, dict[str, str]], ...] = (
         },
     ),
     (
+        "Approving drafted paper letters before they are mailed",
+        {
+            HIGH: "two board members",
+            MEDIUM: "one board member (never the one who prepared them)",
+            LOW: "as Medium",
+        },
+    ),
+    (
         "Disposing of W-9s and records past retention",
         {
             HIGH: "two board members",
@@ -240,6 +248,13 @@ def fresh_mfa_seconds(level: str | None = None) -> int:
 
 
 def vendor_approvals_needed(level: str | None = None) -> int:
+    return 2 if is_high(level) else 1
+
+
+def letter_approvals_needed(level: str | None = None) -> int:
+    """Drafted paper letters (comms/letter_approval.py, owner 2026-12-07):
+    two board members at High, one at Medium and Low; never the person who
+    prepared them."""
     return 2 if is_high(level) else 1
 
 

@@ -25,6 +25,11 @@ class LedgerConfig(AppConfig):
         )
 
         money.register_investments(investments.totals)
+        # The special assessment notice's paper letters wait for the board's
+        # approval (owner 2026-12-07, comms.letter_approval).
+        from ledger.special_assessments import register_letters
+
+        register_letters()
         from ledger.allocation import on_entry_saved
         from ledger.models import LedgerEntry
 

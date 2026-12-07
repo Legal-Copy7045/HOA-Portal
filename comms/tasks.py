@@ -234,3 +234,16 @@ def resume_print_mail_sends(timestamp: int) -> int:
     from comms import service_send
 
     return service_send.resume_stalled()
+
+
+@schedule.local("25 7 * * *")  # each morning (community time) (owner 2026-12-07)
+@app.task(queue="email", queueing_lock="letter_approval_reminders", retry=2)
+def letter_approval_reminders(timestamp: int) -> int:
+    """Approved paper letters not sent: remind the board on day 3 after the
+    approval, then every 3 days, at most 3 (comms.letter_approval)."""
+    from comms import letter_approval
+    from core import environment
+
+    if environment.paused("letter_approval_reminders"):  # the test box (D132)
+        return 0
+    return letter_approval.send_reminders()

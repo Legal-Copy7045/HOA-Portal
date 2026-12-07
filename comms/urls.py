@@ -70,6 +70,22 @@ urlpatterns = [
         name="paper_mail_labels",
     ),
     path("paper-mail/<int:pk>/mailed/", papermail_views.paper_mail_mark, name="paper_mail_mark"),
+    # Drafted letters approved by the board before mailing (owner 2026-12-07).
+    path(
+        "paper-mail/<int:pk>/approve/",
+        papermail_views.paper_mail_approve,
+        name="paper_mail_approve",
+    ),
+    path(
+        "paper-mail/<int:pk>/withdraw-approval/",
+        papermail_views.paper_mail_withdraw_approval,
+        name="paper_mail_withdraw_approval",
+    ),
+    path(
+        "paper-mail/<int:pk>/prepare-again/",
+        papermail_views.paper_mail_prepare_again,
+        name="paper_mail_prepare_again",
+    ),
     # The print-and-mail service (D155): optional feature print_mail_service.
     path("paper-mail/<int:pk>/send/", papermail_views.paper_mail_send, name="paper_mail_send"),
     path(

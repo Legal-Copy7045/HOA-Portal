@@ -535,6 +535,12 @@ def record_mailed(
                 "the service reports it."
             )
     if not discard:
+        # Letters held for the board's approval (owner 2026-12-07).
+        from comms import letter_approval
+
+        held = letter_approval.hold_reason(mailing)
+        if held:
+            raise PaperMailError(held)
         if mailed_on is None:
             raise PaperMailError("Enter the date it was mailed.")
         if mailed_on > timezone.localdate():

@@ -1215,6 +1215,37 @@ _SPECS = [
     ),
     _spec("mailing.printed", "Paper mailing printed", "format", "letters", "pages", "barcode"),
     _spec("mailing.mailed", "Paper mailing marked mailed", "kind", "letters", "homes"),
+    # Drafted letters approved by the board before mailing (owner 2026-12-07,
+    # comms/letter_approval.py). Ids and counts only.
+    _spec(
+        "letters.approval_requested",
+        "Paper letters waiting for board approval",
+        "approval_id",
+        "source",
+        "letters",
+        "homes",
+        "replaces",
+    ),
+    _spec(
+        "letters.approved",
+        "Paper letters approved for mailing",
+        "approval_id",
+        "source",
+        "have",
+        "need",
+        "complete",
+        "alone",
+    ),
+    _spec(
+        "letters.approval_withdrawn", "Approval of paper letters withdrawn", "approval_id", "source"
+    ),
+    _spec(
+        "letters.reminder_sent",
+        "Board reminded to send approved paper letters",
+        "approval_id",
+        "number",
+        "recipients",
+    ),
     _spec("mailing.settings_changed", "Paper mail settings changed", "window", "barcode"),
     # D155: sent through the print-and-mail service; counts only.
     _spec(

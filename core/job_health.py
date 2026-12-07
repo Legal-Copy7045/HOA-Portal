@@ -47,6 +47,7 @@ WORDS = {
     "board_digest_weekly": "The weekly board digest",
     "inbox_digest_daily": "The daily Inbox email to the board",
     "event_reminders": "Event reminder emails",
+    "letter_approval_reminders": "Reminders to the board to send approved paper letters",
     "email_announcement": "Announcement emails",
     "notify_board": "Emails to the board",
     "send_invitation": "An invitation email",

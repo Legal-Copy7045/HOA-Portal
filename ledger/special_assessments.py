@@ -26,7 +26,10 @@ project, on top of the monthly charge.
   gets the ``late_fee.cents`` fee once.
 * **Notice** (``send_notice``): emailed at once (``comms.notify.send_now``,
   never the weekly digest) to owners who agreed to electronic notice; for
-  the others a mailing is prepared on Paper mail with the notice (B082).
+  the others a mailing is prepared on Paper mail with the notice (B082),
+  held for a board member's approval before it is mailed, with reminders
+  if the approved letters are not sent (owner 2026-12-07,
+  ``comms.letter_approval``).
 * **Cancelling** (``cancel_future``): the board stops installments not yet
   posted, with a reason; posted charges are corrected only by a normal
   reversal on the home's account.
@@ -700,6 +703,48 @@ def paper_text(sa: SpecialAssessment) -> tuple[str, str]:
     return subject, body
 
 
+LETTER_SOURCE = "special_assessment"
+
+
+def _letter_title(sa_id: int) -> str:
+    with system_access("special assessment letters"):
+        return SpecialAssessment.objects.get(pk=sa_id).title
+
+
+def _letter_wording(sa_id: int) -> tuple[str, str]:
+    with system_access("special assessment letters"):
+        return paper_text(SpecialAssessment.objects.get(pk=sa_id))
+
+
+def letter_matter_lots(sa_id: int) -> list[int]:
+    """The homes whose own matter the notice letters are: those sharing an
+    assessment levied on only some homes; none for one on every home (a
+    community-wide notice is nobody's own matter, D65)."""
+    with system_access("special assessment letters"):
+        share_lots = set(
+            SpecialAssessmentShare.objects.filter(
+                assessment_id=sa_id, amount_cents__gt=0
+            ).values_list("lot_id", flat=True)
+        )
+    every = {lot.pk for lot in homes()}
+    return sorted(share_lots) if share_lots and share_lots != every else []
+
+
+def register_letters() -> None:
+    """The notice's paper letters wait for the board's approval (owner
+    2026-12-07); called from the app's ready()."""
+    from comms import services as comms
+
+    comms.register_letter_source(
+        LETTER_SOURCE,
+        label="special assessment notice",
+        title=_letter_title,
+        url=lambda sa_id: reverse("special_assessment_detail", args=[sa_id]),
+        wording=_letter_wording,
+        matter_lots=letter_matter_lots,
+    )
+
+
 def send_notice(sa: SpecialAssessment, *, actor, request=None, on_worker: bool = False) -> dict:
     """Email the notice now to owners who agreed to electronic notice (a
     legal notice: never the digest) and queue its paper copy on Paper mail
@@ -723,8 +768,14 @@ def send_notice(sa: SpecialAssessment, *, actor, request=None, on_worker: bool =
         emails, paper = owner_notice_recipients()
         letter_subject, letter_body = paper_text(sa)
         try:
+            # The letters wait for the board's approval before they are
+            # mailed (owner 2026-12-07, comms.letter_approval).
             mailing_id = comms.prepare_notice_mailing(
-                subject=letter_subject, body=letter_body, actor=actor, request=request
+                subject=letter_subject,
+                body=letter_body,
+                actor=actor,
+                request=request,
+                approval=(LETTER_SOURCE, sa.pk),
             )
         except PaperMailError as exc:
             raise SpecialAssessmentError(f"The paper copy could not be prepared: {exc}") from exc
@@ -914,7 +965,7 @@ def board_items(user) -> list:
                 "Finance overview",
                 f"Send the owner notice for the special assessment {sa.title}",
                 "Owners who agreed to email get it at once; a paper copy for the others is "
-                "prepared on Paper mail.",
+                "prepared on Paper mail for a board member to approve before it is mailed.",
                 reverse("special_assessment_detail", args=[sa.pk]),
                 "warning",
                 nav="special_assessments",

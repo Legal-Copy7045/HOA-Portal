@@ -6,7 +6,7 @@
   <div class="crumbs"><a href="{% url 'paper_mail' %}">Paper mail</a> / {{ m.created_at|short_date }}</div>
   <div class="page-head"><div><h1>{{ m.subject }}</h1>
     <div class="meta"><span>{{ kind_label }}</span><span>{{ m.letters_count }} letter{{ m.letters_count|pluralize }} to {{ m.homes_count }} home{{ m.homes_count|pluralize }}</span><span>{{ audience_label }}</span>{% if meeting_title %}<span><a href="{% url 'meeting_detail' m.meeting_id %}">{{ meeting_title }}</a></span>{% endif %}
-      {% if closing.kind == "mailed" %}<span class="badge tone-success">Mailed {{ closing.mailed_on|short_date }}</span>{% elif closing %}<span class="badge">Not sent</span>{% else %}<span class="badge tone-warning">Not marked as mailed</span>{% endif %}</div></div></div>
+      {% if closing.kind == "mailed" %}<span class="badge tone-success">Mailed {{ closing.mailed_on|short_date }}</span>{% elif closing %}<span class="badge">Not sent</span>{% elif held %}<span class="badge tone-warning" data-testid="letters-held">Waiting for approval</span>{% else %}<span class="badge tone-warning">Not marked as mailed</span>{% endif %}</div></div></div>
   <div class="split">
     <section class="card" id="print"><h2>Print</h2>
       <p class="small muted">Print at actual size (no "fit to page"). Letters are laid out for a #10 {% if settings.window == "double" %}double{% else %}single{% endif %}-window envelope; check the alignment once with the test page on <a href="{% url 'paper_mail_settings' %}">Paper mail settings</a>.{% if settings.barcode_on or pieces %} Letters and envelopes carry the USPS tracking barcode{% if pieces %} ({{ pieces }} numbered piece{{ pieces|pluralize }}){% endif %}.{% endif %}</p>
@@ -25,10 +25,22 @@
         <div><button type="submit" class="secondary">Address labels (PDF)</button></div></form>
     </section>
     <aside>
+      {% if approval %}<section class="card" id="approval" data-testid="letter-approval"><h3>Board approval</h3>
+        <p>Letters for {% if approval.source_url %}<a href="{{ approval.source_url }}">{{ approval.title }}</a>{% else %}{{ approval.title }}{% endif %}: <strong>{{ approval.status.words }}</strong>.</p>
+        {% if approval.replaces %}<p class="small muted">Prepared again in place of <a href="{% url 'paper_mail_detail' approval.replaces.mailing_id %}">earlier letters</a> marked not sent.</p>{% endif %}
+        {% if approval.status.state == "waiting" %}<p class="small">Print them to check them; they are mailed or sent through the print-and-mail service only after {% if approval.status.need > 1 %}two board members approve{% else %}a board member approves{% endif %} (never the person who prepared them).{% if approval.status.approvers %} {{ approval.status.approvers|length }} of {{ approval.status.need }} approval{{ approval.status.need|pluralize }} so far.{% endif %}</p>
+        {% elif approval.status.state == "approved" %}<p class="small" data-testid="letters-send-by">Approved {{ approval.status.approved_on|short_date }}. Mail them or send them through the service{% if approval.status.send_by %} by {{ approval.status.send_by|short_date }}{% endif %}: the board is emailed a reminder on day 3 after approval, then every 3 days, at most {{ approval.max_reminders }} times{% if approval.status.reminders %} ({{ approval.status.reminders }} sent){% endif %}.</p>{% endif %}
+        {% if approval.decisions %}<ul class="list small">{% for d in approval.decisions %}<li>{{ d.get_kind_display }} {{ d.decided_at|short_date }}{% if d.alone %} (approved alone in setup mode){% endif %}{% if d.note %} · {{ d.note }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+        {% if approval.can_approve %}<form method="post" action="{% url 'paper_mail_approve' m.pk %}" class="stack" data-confirm="Approve these letters for mailing? This is recorded permanently.">{% csrf_token %}<p><label for="approve-note">Note (optional)</label><input id="approve-note" name="note" maxlength="500"></p><div><button type="submit" data-testid="approve-letters">Approve the letters</button></div></form>
+        {% elif approval.refusal %}<p class="small muted" data-testid="approve-refusal">{{ approval.refusal }}</p>{% endif %}
+        {% if approval.can_withdraw %}<form method="post" action="{% url 'paper_mail_withdraw_approval' m.pk %}" class="stack" data-confirm="Withdraw the approval? The letters wait for approval again.">{% csrf_token %}<p><label for="withdraw-note">Why</label><input id="withdraw-note" name="note" maxlength="500" required></p><div><button type="submit" class="secondary small">Withdraw approval</button></div></form>{% endif %}
+        {% if approval.can_redraft %}<form method="post" action="{% url 'paper_mail_prepare_again' m.pk %}" data-confirm="Prepare these letters again, to whoever gets paper today? The new letters wait for the board's approval.">{% csrf_token %}<button type="submit" class="secondary small">Prepare the letters again</button></form>
+        {% elif approval.replacement %}<p class="small"><a href="{% url 'paper_mail_detail' approval.replacement.mailing_id %}">The letters prepared again</a></p>{% endif %}
+      </section>{% endif %}
       <section class="card" id="mark"><h3>Mailed?</h3>
         {% if closing.kind == "mailed" %}<p>{% icon "check" %} Mailed {{ closing.mailed_on|date:"M j, Y" }}.</p>
         {% elif closing %}<p class="muted">Marked as not sent.</p>
-        {% else %}<form method="post" action="{% url 'paper_mail_mark' m.pk %}" class="stack" data-confirm="Record that these letters were mailed on this date? This is recorded permanently.">{% csrf_token %}<p><label for="mailed-on">Mailed on</label><input id="mailed-on" type="date" name="mailed_on" value="{{ today }}" max="{{ today }}" required></p><div><button type="submit">Mark as mailed</button></div></form>
+        {% else %}{% if held %}<p class="small muted">Marked mailed once the board approves the letters.</p>{% else %}<form method="post" action="{% url 'paper_mail_mark' m.pk %}" class="stack" data-confirm="Record that these letters were mailed on this date? This is recorded permanently.">{% csrf_token %}<p><label for="mailed-on">Mailed on</label><input id="mailed-on" type="date" name="mailed_on" value="{{ today }}" max="{{ today }}" required></p><div><button type="submit">Mark as mailed</button></div></form>{% endif %}
           <form method="post" action="{% url 'paper_mail_mark' m.pk %}" data-confirm="Record that this mailing will not be sent? It leaves My items; prepare a new one if needed.">{% csrf_token %}<input type="hidden" name="discard" value="1"><button type="submit" class="secondary small">Not sending this</button></form>{% endif %}
       </section>
       {% if statement_letters %}<section class="card" id="homes" data-testid="statement-homes"><h3>Homes in this batch ({{ statement_period }})</h3>
@@ -60,6 +72,7 @@
         <ul class="small">{% for x in service.skipped %}<li>{% if x.reason %}{{ x.reason }}{% else %}{{ x.lot.label }}: its address reads now; send it again from a new mailing.{% endif %}</li>{% endfor %}</ul>
         <p><a class="btn secondary" href="{% url 'paper_mail_letters' m.pk %}?skipped=1" data-testid="print-skipped">{% icon "download" %} Print the letters not sent</a></p></div>{% endif %}
     {% elif closing %}<p class="muted">This mailing is already marked; prepare a new one to send it through {{ service.name }}.</p>
+    {% elif held %}<p class="muted" data-testid="print-mail-held">These letters are sent through {{ service.name }} once the board approves them.</p>
     {% elif not service.configured %}<p class="muted">{{ service.name }} cannot be used yet: {{ service.problem }}.</p>
     {% elif service.refused %}<p class="muted" data-testid="print-mail-enclosure-refused">{{ service.refused }}.</p>
     {% else %}

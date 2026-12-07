@@ -173,6 +173,11 @@ PEOPLE_FACING_JOBS: tuple[Job, ...] = (
         "Reminders to acknowledge an ARC approval",
         "arc.tasks.arc_approval_reminders",
     ),
+    Job(
+        "letter_approval_reminders",
+        "Reminders to send approved paper letters",
+        "comms.tasks.letter_approval_reminders",
+    ),
 )
 JOBS_BY_NAME = {j.name: j for j in PEOPLE_FACING_JOBS}
 

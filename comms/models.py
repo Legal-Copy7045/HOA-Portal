@@ -2127,6 +2127,13 @@ class InboxDigestChoice(models.Model):
 
 
 # Replies to several people on a thread (0.73.0, D-MULTI-REPLY).
+# Drafted paper letters approved by the board before mailing (owner 2026-12-07).
+from comms.models_letters import (  # noqa: E402,F401
+    LetterApproval,
+    LetterApprovalDecision,
+    LetterDecisionKind,
+    LetterReminder,
+)
 from comms.models_threads import (  # noqa: E402,F401
     DiscardWhy,
     RevokeWhy,

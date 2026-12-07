@@ -15,6 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from comms import services as comms_services
 from community.rules import rule, rule_with_citation
 from core import background, conflicts, policy
 from core.money import MoneyField, format_cents
@@ -192,6 +193,10 @@ def special_assessment_detail(request, pk):
             "can_late_fee": sa.late_fees and policy.can(request.user, "late_fee.post"),
             "can_print": policy.can(request.user, "mail.print"),
             "first_cancellable": (max(posted) + 1) if posted else 1,
+            # The notice's paper letters and their approval (owner 2026-12-07).
+            "letters": comms_services.letter_status(special_assessments.LETTER_SOURCE, sa.pk)
+            if info.get("notice") and info["notice"].mailing_id
+            else None,
             "notice_run": background.shown(run),
             # A run that stopped part way is pressed again to finish it.
             "can_send_notice": policy.can(request.user, "special_assessment.levy")

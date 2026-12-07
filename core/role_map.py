@@ -224,6 +224,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "minutes.adopt": "Record that the board approved minutes",
             "resolution.record": "Record a resolution or written consent",
             "mail.print": "Print and mark paper mail",
+            "mail.approve_letters": "Approve drafted paper letters before they are mailed",
             "sms.send_urgent": "Send an urgent text alert",
         },
     ),
@@ -533,6 +534,7 @@ OWN_MATTER_ACTIONS = frozenset(
         "disbursement.void",
         "capital_contribution.decide",
         "special_assessment.levy",
+        "mail.approve_letters",
         "vendor_review.moderate",
         "person.merge",
         "login.suspend",
@@ -571,6 +573,8 @@ PREVIOUS_STEP = {
     "person.merge": "not the board member who proposed the merge or its undo",
     "login.suspend_confirm": "not the person who suspended it, nor for your own login",
     "login.remove_approve": "not the board member who proposed it, nor for your own login",
+    "mail.approve_letters": "not the person who prepared the letters (two board members at the "
+    "High security level)",
     "login.lift": "at the High security level, a board or staff login's suspension is lifted "
     "by a board member who did not suspend or confirm it",
 }
