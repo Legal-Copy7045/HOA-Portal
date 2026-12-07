@@ -28,6 +28,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 PASSWORD = "persona suite only 2026 horse"  # nosec B105 - fictional test-only password
+PHONE_NUMBER = "+12155550199"  # fictional (555 exchange)
+PHONE_CODE = "482913"  # what the fake Verify provider accepts (tests only)
 MONTHLY_CENTS = 25_000
 
 
@@ -64,6 +66,7 @@ PERSONAS: tuple[Spec, ...] = (
         "owner",
         login=False,
     ),
+    Spec("phone_only", "Homeowner who signs in with text-message codes only (D164)", "owner"),
     Spec("paper_owner", "Owner on paper mail only (has a login)", "owner"),
     Spec("paper_no_login", "Owner on paper mail, no login", "owner", login=False),
     Spec("autopay_owner", "Owner on automatic payments", "owner"),
@@ -97,6 +100,7 @@ OWNERS = (
     "mixed_joint",
     "two_lots",
     "sole_no_login",
+    "phone_only",
     "paper_owner",
     "paper_no_login",
     "autopay_owner",
@@ -120,6 +124,7 @@ class Persona:
     user: object | None = None
     secret: str = ""  # the authenticator app's TOTP secret
     lots: list = field(default_factory=list)
+    phone: bool = False  # signs in with text-message codes (D164)
 
     @property
     def email(self) -> str:
@@ -212,6 +217,7 @@ def _build() -> World:
         "arrears_owner",
         "sold",
         "demo_join",
+        "phone_only",
     )
     lots = {}
     for number, name in enumerate(lot_names, start=101):
@@ -351,6 +357,19 @@ def _build() -> World:
     person("sole_no_login", login=False)
     own("sole_no_login", "demo_join", start=700)
     own("director", "demo_join", OwnershipType.JOINT, start=0)
+    # Text-message codes only (D164, homeowners only): phone codes switched on by
+    # the board, a confirmed number (fictional 555 exchange), no passkey or app.
+    from accounts.models import PhoneSignIn
+    from core import features
+
+    features.set_feature("phone_signin", True, actor=SYSTEM)
+    person("phone_only", mfa=False)
+    own("phone_only", "phone_only")
+    with system_access("persona world: phone sign-in"):
+        PhoneSignIn.objects.create(
+            user=personas["phone_only"].user, number=PHONE_NUMBER, usable_from=timezone.now()
+        )
+    personas["phone_only"].phone = True
     person("paper_owner")
     own("paper_owner", "paper_owner")
     person("paper_no_login", login=False)
@@ -521,6 +540,8 @@ def sign_in(client, persona: Persona):
         return client
     n = next(_ADDRESS)
     client.defaults["REMOTE_ADDR"] = f"10.{(n >> 16) & 255}.{(n >> 8) & 255}.{n & 255}"
+    if persona.phone:
+        return _phone_code(client, persona)
     response = client.post(
         reverse("account_login"), {"login": persona.user.email, "password": PASSWORD}
     )
@@ -533,5 +554,45 @@ def sign_in(client, persona: Persona):
     code = format_hotp_value(hotp_value(persona.secret, int(time.time()) // 30))
     response = client.post(reverse("mfa_authenticate"), {"code": code})
     assert response.status_code == 302, f"{persona.key}: code step {response.status_code}"
+    assert client.session.get("_auth_user_id") == str(persona.user.pk), persona.key
+    return client
+
+
+class FakeVerify:
+    """Twilio Verify without the network (as accounts/tests/test_phone_signin.py):
+    ``PHONE_CODE`` passes; nothing is sent anywhere."""
+
+    name = "fake"
+    available = True
+
+    def start(self, to, channel):
+        self.sent = (to, channel)
+
+    def check(self, to, code):
+        return code == PHONE_CODE
+
+    def lookup(self, number, *, last_verified=None):
+        from accounts.twilio_verify import LineCheck
+
+        return LineCheck(True)
+
+    def check_service(self):
+        return True
+
+
+def _phone_code(client, persona: Persona):
+    """Sign-in with a text code (D164): the password, then send and enter the
+    code, with the Verify provider faked for the whole sign-in."""
+    from unittest import mock
+
+    from accounts import phone_signin
+
+    with mock.patch.object(phone_signin, "provider", lambda: FakeVerify()):
+        response = client.post(
+            reverse("account_login"), {"login": persona.user.email, "password": PASSWORD}
+        )
+        assert response["Location"] == reverse("mfa_phone_authenticate"), persona.key
+        client.post(reverse("mfa_phone_authenticate"), {"action": "send", "channel": "sms"})
+        client.post(reverse("mfa_phone_authenticate"), {"action": "verify", "code": PHONE_CODE})
     assert client.session.get("_auth_user_id") == str(persona.user.pk), persona.key
     return client
