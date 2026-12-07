@@ -2,7 +2,7 @@
 # the "What to bring" table and its printout, the committee's settings in a side card,
 # the spending banner and the event form's items box removed.
 # Manual checks MAN-540 to MAN-545.
-- feature: "RSVP for the household: the owners on the deed and the account's authorized contacts with logins (owners' side), or a home's tenants (tenants' side), each answer Going, Maybe or Not going for themselves and each other; view-only contacts, former owners and people who cannot see the event are not offered"
+- feature: "RSVP for the household: the owners on the deed and the account's household members with logins (owners' side), or a home's tenants (tenants' side), each answer Going, Maybe or Not going for themselves and each other; view-only contacts, former owners and people who cannot see the event are not offered"
   since: "0.77.0"
   match: ["^unit:comms/tests/test_events_077.py::test_(the_owners_side_is_the_deed|the_tenants_are_their_own_household|a_former_owner_leaves_the_household|tenants_answer_for_each_other|a_household_member_who_cannot_see_the_event|a_view_only_contact_and_a_former_owner)"]
 - feature: "Either adult changes both answers and may change it back; the other adult is emailed who changed it and to what; Last changed by shows on the form; the reminder the day before reaches the adult answered for"

@@ -28,7 +28,7 @@ Menu paths are written **Section → Page → Part**, for example **Server → S
 | Role | How someone gets it | What they can do |
 |---|---|---|
 | **Owner** | An active ownership of a home, recorded by the board (or the register import). | See their home and account, pay, ask for changes to their account, submit architectural requests, respond to violations, make requests, vote, read community pages, write vendor reviews. Only for their own home. |
-| **Authorized contact** | Added to an owner's account by the board or manager (an owner may ask). | See the account and pay; raise requests and board meeting topics; read community pages. Cannot vote or change the deed. |
+| **Household member** | Added to an owner's account by the board or manager (an owner may ask). | See the account and pay; raise requests and board meeting topics; read community pages. Cannot vote or change the deed. |
 | **View-only contact** | As above. | See the account and notices; read; cannot act. |
 | **Tenant** | As above. | Community pages, bookings and their own requests; no balance or votes. |
 | **Former owner** | Automatic when an ownership ends. | A read-only **My history** of their own records from their ownership period; nothing after the sale and no current community pages. |

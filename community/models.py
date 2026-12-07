@@ -778,13 +778,17 @@ class BrandLogo(models.Model):
 
 
 class ContactKind(models.TextChoices):
-    AUTHORIZED = "authorized", "Authorized contact"
+    AUTHORIZED = "authorized", "Household member"
     VIEW_ONLY = "view_only", "View-only contact"
     TENANT = "tenant", "Tenant"
 
 
 CONTACT_KIND_HELP = {
-    ContactKind.AUTHORIZED: "Sees the account and raises requests; does not vote or apply for ARC.",
+    ContactKind.AUTHORIZED: (
+        "Someone who lives at the home but isn't on the deed, such as a partner. They can "
+        "see and pay the account, raise requests and use the community pages; they don't "
+        "vote or apply to the ARC."
+    ),
     ContactKind.VIEW_ONLY: "Sees the account and notices; cannot act.",
     ContactKind.TENANT: (
         "Lives there: community documents, news and their own requests; no balance."
@@ -1087,7 +1091,7 @@ class ReservationSettings(models.Model):
     fee_cents = models.BigIntegerField(null=True, blank=True)
     deposit_cents = models.BigIntegerField(null=True, blank=True)
     allow_authorized = models.BooleanField(
-        default=False, help_text="Authorized contacts on an account may book."
+        default=False, help_text="Household members on an account may book."
     )
     allow_tenants = models.BooleanField(default=False, help_text="Tenants may book.")
     terms = models.TextField(blank=True, help_text="Rules owners agree to, shown when booking.")
@@ -1190,7 +1194,7 @@ class Reservation(NeverDeleteMixin, ScopedModel):
 
     @classmethod
     def scope_for_owner(cls, queryset, roles):
-        """Owners and authorized contacts see their lot's bookings from their own
+        """Owners and household members see their lot's bookings from their own
         time there; anyone sees the bookings they made themselves."""
         from core.scoping import owner_era_q
 

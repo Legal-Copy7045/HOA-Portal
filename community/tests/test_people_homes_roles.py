@@ -125,7 +125,7 @@ def test_homes_and_roles_render_for_every_kind_of_person(client, community):
     assert "Fictional Lane" not in manager
 
     for name, home_label, chip in (
-        ("Dana Authorized", "Contact (authorized)", "Authorized contact"),
+        ("Dana Authorized", "Household member", "Household member"),
         ("Emery Viewonly", "Contact (view only)", "View-only contact"),
         ("Finley Tenant", "Tenant", "Tenant"),
     ):
@@ -171,7 +171,7 @@ def test_role_filter_counts_and_results(client, community):
     assert counts["Board"] == 2
     assert counts["Committees"] == 1
     assert counts["Managers and staff"] == 1
-    assert counts["Contacts and tenants"] == 3
+    assert counts["Household members, contacts and tenants"] == 3
     assert counts["Former owners"] == 1
     assert counts["Other roles"] == 8  # everyone but the plain owners
 
@@ -200,7 +200,11 @@ def test_role_filter_combines_with_search(client, community):
     html = _page(client, w["board"], "?role=contacts&q=tenant")
     assert _names(html) == {"Finley Tenant"}
     counts = _counts(html)
-    assert counts["All"] == 1 and counts["Contacts and tenants"] == 1 and counts["Owners"] == 0
+    assert (
+        counts["All"] == 1
+        and counts["Household members, contacts and tenants"] == 1
+        and counts["Owners"] == 0
+    )
     # The search keeps the filter and the filter links keep the search.
     assert '<input type="hidden" name="role" value="contacts">' in html
     assert 'href="?role=owners&amp;q=tenant#results"' in html

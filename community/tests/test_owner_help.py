@@ -535,7 +535,7 @@ def test_ask_from_a_help_page_preselects_the_kind(client, w):
 def test_view_only_contacts_and_staff_are_told_what_to_do(client, w):
     client.force_login(w["view_only"])
     page = client.get(reverse("ask_board")).content.decode()
-    assert "<h1>Ask the board</h1>" in page and "authorized contacts can ask" in page
+    assert "<h1>Ask the board</h1>" in page and "household members can ask" in page
     client.force_login(w["board2"])
     page = client.get(reverse("ask_board")).content.decode()
     assert ">Owner questions and problems</a>" in page  # the board's list (D144, b068)

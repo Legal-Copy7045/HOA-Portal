@@ -2133,7 +2133,7 @@ def _balance_items(user, roles) -> list[Item]:
     The date is My account's (open items: the oldest charge still open on
     the account, BUG-006) and the button's amount is what the payment page
     quotes for it (BUG-008). Only for someone who pays the account (an owner
-    or authorized contact): a view-only contact is not asked to pay
+    or household member): a view-only contact is not asked to pay
     (WD-HOME-012); the dashboard shows them the balance for information.
     Where online payment is not available the step says how to pay by check
     instead (WD-HOME-001)."""

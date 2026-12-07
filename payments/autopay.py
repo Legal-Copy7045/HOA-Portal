@@ -1,7 +1,7 @@
 """Automatic payment of the monthly assessment through Stripe (decision
 D46; builds on D32-payments).
 
-Enrolment. A payer (an owner on the deed or an authorized contact, after a
+Enrolment. A payer (an owner on the deed or a household member, after a
 fresh password or passkey check) chooses a bank account (no fee) or a card
 (credit cards carry the configured surcharge, debit cards none). The portal
 starts a Stripe Checkout Session in *setup* mode for the account's Stripe

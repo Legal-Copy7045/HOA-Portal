@@ -870,7 +870,7 @@ against the statement before recording.
 
 ## Online payments (Stripe)
 
-Decision D32-payments. Owners (and authorized contacts) pay chosen charges on
+Decision D32-payments. Owners (and household members) pay chosen charges on
 Stripe's hosted Checkout page: **bank account (no fee)**, **debit card (no
 fee)** or **credit card (+ surcharge, at most 3%)**. The portal never sees a
 card or bank number, has **no webhook** (no anonymous endpoint, D24) and learns

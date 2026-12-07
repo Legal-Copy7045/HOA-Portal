@@ -136,7 +136,7 @@ PDFs are made on demand and never stored; the audit log keeps counts only.
 
 **Where:** Board Mode → Association → **People** and **Homes and owners**. Board only.
 
-**People** lists each person with their **homes** (owned, "Contact (authorized)", "Contact (view only)", "Tenant", "Former owner") and a chip for every role held today: Owner in a quiet gray, board, committee and staff roles in the board purple. A **role filter** with counts (All, Other roles, Owners, Board, Committees, Managers and staff, Contacts and tenants, Former owners) works together with the search. A person's page shows the same homes and roles at the top.
+**People** lists each person with their **homes** (owned, "Household member", "Contact (view only)", "Tenant", "Former owner") and a chip for every role held today: Owner in a quiet gray, board, committee and staff roles in the board purple. A **role filter** with counts (All, Other roles, Owners, Board, Committees, Managers and staff, Household members, contacts and tenants, Former owners) works together with the search. A person's page shows the same homes and roles at the top.
 
 - **Board seats** (declarant appointed or owner elected, with dates) and **offices** (president, vice president, treasurer, secretary; offices grant nothing extra). A seat needs a second board member except the one-time start-up exemption and certified election winners (D66). A board member selling their home resigns first.
 - **Roles**: ARC reviewer (records who appointed them), auditor, manager, sysadmin (two board members to grant, one to revoke, D4).

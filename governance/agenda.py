@@ -2432,7 +2432,7 @@ def archive_meeting(user, meeting_id):
 
 def topic_lots(user) -> list:
     """Homes this person may ask for a topic for: owners on the deed and
-    authorized contacts."""
+    household members."""
     from community.models import Lot
 
     roles = roles_for(user)
@@ -2654,7 +2654,7 @@ def withdraw_topic(req, *, actor, request=None):
 
 
 def my_topic_requests(user):
-    """This person's homes' topic requests (owners and authorized contacts
+    """This person's homes' topic requests (owners and household members
     see their account's), never anyone else's."""
     if not can(user, "agenda.request_topic"):
         return TopicRequest.objects.unscoped("nobody's topic requests").none()
