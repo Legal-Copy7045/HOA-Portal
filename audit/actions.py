@@ -1496,8 +1496,10 @@ _SPECS = [
         "period",
         "lots",
         "amount_cents",
-        # D173: homes left uncharged because they had no owner (a count).
+        # D173: homes left uncharged because they had no owner (a count), and
+        # first owners charged by day for their first month (a count).
         "without_owner",
+        "prorated",
     ),
     _spec("ledger.payment_recorded", "Owner payment recorded", "lot_id", "amount_cents"),
     _spec("ledger.charge_posted", "Charge posted", "lot_id", "kind", "amount_cents"),

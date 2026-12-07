@@ -423,6 +423,119 @@ def auto_post_status(now: datetime.datetime | None = None) -> dict:
     }
 
 
+# --- D173 addendum (owner 2026-12-07): "prorate the first owner, whole months on sales" ---
+
+
+def prorated_cents(amount_cents: int, start: datetime.date) -> tuple[int, int, int]:
+    """(cents, days, days in the month) for a monthly charge owed from
+    ``start`` to the month's end, inclusive: days / days-in-month of the
+    amount, in whole cents, rounded half up. The 1st is the whole month;
+    the last day is one day."""
+    import calendar
+
+    in_month = calendar.monthrange(start.year, start.month)[1]
+    days = in_month - start.day + 1
+    cents = (2 * amount_cents * days + in_month) // (2 * in_month)
+    return cents, days, in_month
+
+
+def first_owner_start(lot_id: int, year: int, month: int) -> datetime.date | None:
+    """The day a home's first owner started inside this month (after the
+    1st), when the home had no current owner the day before: a new build or
+    an ownerless home given owners. A sale (the seller still owned it the
+    day before) is never a first owner: whole months, the title company
+    prorates at closing."""
+    from community.models import Ownership
+
+    first = datetime.date(year, month, 1)
+    nxt = (first + datetime.timedelta(days=32)).replace(day=1)
+    with system_access("first owner"):
+        starts = sorted(
+            Ownership.objects.filter(lot_id=lot_id, start_date__gt=first, start_date__lt=nxt)
+            .values_list("start_date", flat=True)
+            .distinct()
+        )
+        for start in starts:
+            before = start - datetime.timedelta(days=1)
+            if not Ownership.objects.active(before).filter(lot_id=lot_id).exists():
+                return start
+            return None  # an owner the day before: a sale or a co-owner added
+    return None
+
+
+def _prorate_on() -> bool:
+    value = rule("dues.prorate_first_month")
+    return value is None or bool(value)
+
+
+def _post_first_month(lot, start, *, year, month, amount, posted_on, description, actor) -> bool:
+    cents, days, in_month = prorated_cents(amount, start)
+    if cents <= 0:
+        return False
+    try:
+        with transaction.atomic():
+            LedgerEntry.objects.create(
+                lot=lot,
+                posted_on=max(posted_on, start),
+                kind=EntryKind.ASSESSMENT,
+                amount_cents=cents,
+                period=_period(year, month),
+                description=f"{description} (Prorated: {days} of {in_month} days)"[:200],
+                posted_by=_user(actor),
+            )
+    except IntegrityError:
+        return False  # already posted for this lot and month
+    return True
+
+
+def post_first_month(lot, *, actor, request=None, today: datetime.date | None = None) -> bool:
+    """A home gets its first owner after this month's charges were posted
+    (D173 addendum): its prorated charge for this month posts now. Nothing
+    for an earlier month (never back-charged: the board's note says what it
+    would have been), nothing when the month is not posted yet (the run will
+    include it), nothing for a sale. Returns whether a charge was posted."""
+    today = today or timezone.localdate()
+    year, month = today.year, today.month
+    if not _prorate_on():
+        return False
+    start = first_owner_start(lot.pk, year, month)
+    if start is None or start > today:
+        return False
+    period = _period(year, month)
+    with system_access("first month"):
+        if not LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT, period=period).exists():
+            return False
+    amount = dues_amount_for(year, month)
+    if not amount:
+        return False
+    day = min(rule("dues.due_day") or 1, 28)
+    posted_on = datetime.date(year, month, day)
+    done = _post_first_month(
+        lot,
+        start,
+        year=year,
+        month=month,
+        amount=amount,
+        posted_on=posted_on,
+        description=charge_term().monthly_title(posted_on),
+        actor=actor,
+    )
+    if done:
+        record_event(
+            "ledger.assessments_posted",
+            actor=_user(actor),
+            request=request,
+            metadata={
+                "period": period,
+                "lots": 1,
+                "amount_cents": amount,
+                "without_owner": 0,
+                "prorated": 1,
+            },
+        )
+    return done
+
+
 def uncharged_since_owner(lot, today: datetime.date | None = None) -> dict | None:
     """D173: the current owner's deed date is earlier than the charges on
     this home (an owner assigned to a home that had none): the months since
@@ -453,7 +566,13 @@ def uncharged_since_owner(lot, today: datetime.date | None = None) -> dict | Non
     missing = sorted(periods - mine)
     if not missing:
         return None
-    return {"since": since, "months": len(missing)}
+    note = {"since": since, "months": len(missing), "prorated_cents": None}
+    if since.day > 1 and _prorate_on() and first_owner_start(lot.pk, since.year, since.month):
+        amount = dues_amount_for(since.year, since.month) or 0
+        if amount:
+            cents, days, in_month = prorated_cents(amount, since)
+            note.update(prorated_cents=cents, prorated_days=days, prorated_of=in_month)
+    return note
 
 
 @internal("ledger service")
@@ -485,6 +604,28 @@ def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> i
     from community import owned_homes
 
     lots, skipped = owned_homes.split(lots, datetime.date(year, month, 1))
+    # D173 addendum: a home whose first owner started inside this month
+    # (after the 1st) is charged by day for it; later months are whole.
+    prorated = 0
+    if _prorate_on():
+        still = []
+        for lot in skipped:
+            start = first_owner_start(lot.pk, year, month)
+            if start is not None and _post_first_month(
+                lot,
+                start,
+                year=year,
+                month=month,
+                amount=amount,
+                posted_on=posted_on,
+                description=description,
+                actor=actor,
+            ):
+                prorated += 1
+            elif start is None:
+                still.append(lot)
+        skipped = still
+    created += prorated
     for lot in lots:
         try:
             with transaction.atomic():
@@ -509,6 +650,7 @@ def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> i
             "lots": created,
             "amount_cents": amount,
             "without_owner": len(skipped),
+            "prorated": prorated,
         },
     )
     # The monthly statement emails (D42): queued after commit, by the

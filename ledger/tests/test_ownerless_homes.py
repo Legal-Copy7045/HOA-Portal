@@ -212,3 +212,120 @@ def test_every_charge_generator_follows_the_rule():
         assert "owned_homes" in inspect.getsource(fn), fn.__name__
     # Interest needs an open account on its date (no owner, no open account).
     assert "open_accounts" in inspect.getsource(interest.candidates)
+
+
+# --- D173 addendum: prorate the first owner, whole months on sales -------------------------
+
+
+@pytest.mark.parametrize(
+    ("start", "expected"),
+    [
+        (D(2026, 9, 20), (2750, 11, 30)),  # 11 of 30 days of 7500
+        (D(2026, 10, 21), (2661, 11, 31)),  # 7500 * 11 / 31 = 2661.29
+        (D(2026, 2, 15), (3750, 14, 28)),  # February
+        (D(2028, 2, 15), (3879, 15, 29)),  # leap year: 7500 * 15 / 29 = 3879.31
+        (D(2026, 10, 1), (7500, 31, 31)),  # the 1st: the whole month
+        (D(2026, 10, 31), (242, 1, 31)),  # the last day: one day (241.94 -> 242)
+        (D(2026, 4, 30), (250, 1, 30)),
+    ],
+)
+def test_prorated_cents(start, expected):
+    assert services.prorated_cents(7500, start) == expected
+
+
+def test_half_cents_round_up():
+    # 100 * 1 / 8 is not possible (no 8-day month); 50 * 15 / 30 = 25 exactly,
+    # 1 * 15 / 30 = 0.5 rounds up to 1.
+    assert services.prorated_cents(1, D(2026, 9, 16))[0] == 1
+    assert services.prorated_cents(3, D(2026, 9, 16))[0] == 2  # 1.5 -> 2
+
+
+def test_a_first_owner_is_charged_by_day_for_the_first_month(w):
+    _owner(w["empty"], D(2026, 9, 20))
+    for month in (9, 10):
+        services.post_monthly_assessments(year=2026, month=month, actor=SYSTEM)
+    first, second = _charges(w["empty"])
+    assert (first.period, first.amount_cents) == ("2026-09", 2750)
+    assert first.description.endswith("(Prorated: 11 of 30 days)")
+    assert first.posted_on == D(2026, 9, 20)
+    assert (second.period, second.amount_cents) == ("2026-10", 7500)
+    assert "Prorated" not in second.description
+
+
+def test_a_first_owner_after_the_month_was_posted_is_charged_at_once(w):
+    import time_machine
+
+    with time_machine.travel(datetime.datetime(2026, 10, 1, 9, tzinfo=datetime.UTC)):
+        services.post_monthly_assessments(year=2026, month=10, actor=SYSTEM)
+    with time_machine.travel(datetime.datetime(2026, 10, 21, 15, tzinfo=datetime.UTC)):
+        _owner(w["empty"], D(2026, 10, 21))
+    (charge,) = _charges(w["empty"])
+    assert (charge.period, charge.amount_cents) == ("2026-10", 2661)
+    assert charge.description.endswith("(Prorated: 11 of 31 days)")
+
+
+def test_a_sale_is_never_prorated(w):
+    with system_access("t"):
+        buyer = Person.objects.create(display_name="Buyer")
+    community.transfer_lot(
+        w["owned"], new_owners=[buyer], transfer_date=D(2026, 10, 20), actor=SYSTEM
+    )
+    for month in (10, 11):
+        services.post_monthly_assessments(year=2026, month=month, actor=SYSTEM)
+    charges = _charges(w["owned"])
+    assert [c.amount_cents for c in charges] == [7500, 7500]
+    assert all("Prorated" not in c.description for c in charges)
+    assert services.first_owner_start(w["owned"].pk, 2026, 10) is None
+
+
+def test_a_co_owner_added_is_never_prorated(w):
+    _owner(w["owned"], D(2026, 10, 20))  # joins an owned home
+    assert services.first_owner_start(w["owned"].pk, 2026, 10) is None
+
+
+def test_the_setting_switches_proration_off(w):
+    _rule("dues.prorate_first_month", "false")
+    _owner(w["empty"], D(2026, 9, 20))
+    services.post_monthly_assessments(year=2026, month=9, actor=SYSTEM)
+    assert _charges(w["empty"]) == []
+
+
+def test_only_the_monthly_charge_is_prorated(w):
+    """Special assessment installments are whole or nothing (D173)."""
+    import inspect
+
+    assert "prorated" not in inspect.getsource(sa_service.post_due)
+
+
+def test_a_past_first_month_is_not_back_charged_but_the_note_says_what_it_was(w):
+    for month in (8, 9, 10):
+        services.post_monthly_assessments(year=2026, month=month, actor=SYSTEM)
+    _owner(w["empty"], D(2026, 8, 20))  # recorded in November, deed in August
+    assert _charges(w["empty"]) == []
+    note = services.uncharged_since_owner(w["empty"], today=D(2026, 11, 2))
+    assert note["prorated_cents"] == services.prorated_cents(7500, D(2026, 8, 20))[0]
+    assert (note["prorated_days"], note["prorated_of"]) == (12, 31)
+
+
+def test_the_setting_is_on_the_charge_step_and_the_board_is_told(
+    w, django_capture_on_commit_callbacks
+):
+    from unittest import mock
+
+    from community.setup import rules_for
+
+    assert "dues.prorate_first_month" in {spec.key for spec in rules_for("charge")}
+    with (
+        mock.patch("community.tasks.notify_board.defer") as told,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        community.set_rule(
+            key="dues.prorate_first_month",
+            value="false",
+            citation="Board resolution 2026-30 (test)",
+            actor=w["board"],
+        )
+    told.assert_called_once_with(kind="prorate_changed")
+    with system_access("t"):
+        event = AuditEvent.objects.filter(action="community.rule_changed").latest("id")
+    assert event.metadata["key"] == "dues.prorate_first_month"
