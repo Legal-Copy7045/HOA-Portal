@@ -223,7 +223,7 @@ def _build() -> World:
     def person(key: str, *, login: bool = True, mfa: bool = True) -> Persona:
         spec = BY_KEY[key]
         user = None
-        secret = ""
+        secret = ""  # nosec B105 - no TOTP secret yet
         if login:
             user = User.objects.create(email=email_of(key))
             user.set_password(PASSWORD)
