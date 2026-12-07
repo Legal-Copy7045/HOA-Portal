@@ -535,12 +535,6 @@ def record_mailed(
                 "the service reports it."
             )
     if not discard:
-        # Letters held for the board's approval (owner 2026-12-07).
-        from comms import letter_approval
-
-        held = letter_approval.hold_reason(mailing)
-        if held:
-            raise PaperMailError(held)
         if mailed_on is None:
             raise PaperMailError("Enter the date it was mailed.")
         if mailed_on > timezone.localdate():
@@ -772,6 +766,14 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
     pages = [first]
     y = min(H - 3.5 * IN, _lowest(first) - 0.35 * IN)
     floor = pdf.footer_baseline(MARGIN) + 30
+    # The email invitation box (owner 2026-12-07): on the first page, above
+    # the letter, for a mailing whose kind could have gone by email (core.pdf's
+    # one rule); the letter's own text follows unchanged, onto a further
+    # page when it needs one.
+    box = pdf.prefer_email_block(prefer_email_kind(mailing))
+    if box is not None:
+        first.append(pdf.PlacedPreferEmail(MARGIN, y + BODY_SIZE, W - 2 * MARGIN, box))
+        y -= box.height + pdf.PREFER_EMAIL_GAP
     for text, bold in lines:
         if y < floor:
             pages.append([_continued(letter, mailing)])
@@ -779,15 +781,6 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
         if text:
             pages[-1].append(pdf.Text(MARGIN, y, text, size=BODY_SIZE, bold=bold))
         y -= BODY_LEAD if text else BODY_LEAD / 2
-    # "Prefer to get these by email?" after the signature, for a mailing
-    # whose kind could have gone by email (core.pdf's one rule).
-    box = pdf.prefer_email_block(prefer_email_kind(mailing))
-    if box is not None:
-        top = y - 2
-        if top - box.height < floor - BODY_SIZE:
-            pages.append([_continued(letter, mailing)])
-            top = H - MARGIN
-        pages[-1].append(pdf.PlacedPreferEmail(MARGIN, top, W - 2 * MARGIN, box))
     for n, page in enumerate(pages, start=1):
         page += pdf.footer_items(block.footer, n, len(pages), MARGIN)
     return pages

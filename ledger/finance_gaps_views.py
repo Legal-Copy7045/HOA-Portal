@@ -11,13 +11,11 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from comms import services as comms_services
 from community.rules import rule, rule_with_citation
-from core import background, conflicts, policy
+from core import conflicts, policy
 from core.money import MoneyField, format_cents
 from core.scoping import system_access
 from core.workflow import WorkflowError
@@ -179,7 +177,7 @@ def special_assessment_detail(request, pk):
     _sa_view(request)
     sa = get_object_or_404(SpecialAssessment, pk=pk)
     info = special_assessments.summary(sa)
-    run = special_assessments.notice_run(sa)
+    drafted = special_assessments.notice_status(sa)
     posted = [r["installment"].number for r in info["installments"] if r["status"] == "posted"]
     return render(
         request,
@@ -193,14 +191,12 @@ def special_assessment_detail(request, pk):
             "can_late_fee": sa.late_fees and policy.can(request.user, "late_fee.post"),
             "can_print": policy.can(request.user, "mail.print"),
             "first_cancellable": (max(posted) + 1) if posted else 1,
-            # The notice's paper letters and their approval (owner 2026-12-07).
-            "letters": comms_services.letter_status(special_assessments.LETTER_SOURCE, sa.pk)
-            if info.get("notice") and info["notice"].mailing_id
-            else None,
-            "notice_run": background.shown(run),
-            # A run that stopped part way is pressed again to finish it.
-            "can_send_notice": policy.can(request.user, "special_assessment.levy")
-            and (run.state == "failed" if run else not info.get("notice")),
+            # The owner notice: one communication, one board approval, email
+            # and paper together (owner 2026-12-07, comms.owner_comms).
+            "drafted": drafted,
+            "can_draft_notice": policy.can(request.user, "owner_comms.draft")
+            and not info.get("notice")
+            and (drafted is None or drafted["state"] == "cancelled"),
         },
     )
 
@@ -212,12 +208,15 @@ def special_assessment_action(request, pk, action):
     sa = get_object_or_404(SpecialAssessment, pk=pk)
     try:
         if action == "notice":
-            # Emailed on the worker (owner 2026-12-04); the page shows progress.
-            page = reverse("special_assessment_detail", args=[sa.pk])
-            _, created = special_assessments.queue_notice(sa, actor=request.user, page=page)
-            if created:
-                messages.success(request, "The notice is being sent: progress is shown below.")
-            return redirect(f"{page}#notice-run")
+            # Drafted for the board's approval (owner 2026-12-07); email and
+            # paper go out together once approved.
+            comm = special_assessments.draft_notice(sa, actor=request.user, request=request)
+            messages.success(
+                request,
+                "The owner notice is drafted. A board member other than you approves it; then "
+                "the emails go out and the paper letters are queued.",
+            )
+            return redirect("owner_communication", pk=comm.pk)
         elif action == "cancel":
             special_assessments.cancel_future(
                 sa,

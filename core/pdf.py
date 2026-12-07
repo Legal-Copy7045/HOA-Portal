@@ -677,25 +677,75 @@ POST_ONLY_KINDS = {
 PREFER_EMAIL_PAD = 6
 PREFER_EMAIL_GAP = 12  # space above the box
 _PE_SMALL, _PE_BODY = _TEXT["small"][1], SIZE  # the house sizes (9 pt helper, 11 pt address)
-_PE_LINES = (12, 12, 15, 12)  # baseline steps: title, lead-in, address, scan line
+PE_TITLE = "Save the association money: get these notices by email"
+_PE_TITLE_SIZE = 12.5
 
 
 @dataclass(frozen=True)
 class PreferEmailBox:
-    """The "Prefer to get these by email?" box: the printed short address
-    (text, escaped) and the QR code of the full address (validated booleans,
-    or ``()`` for none). Drawn in the house fonts only (Helvetica and
-    Helvetica-Bold), a light rule round it, no fill."""
+    """The email invitation box (owner 2026-12-07: "a very obvious
+    encouragement to have people opt-in to email communications to save the
+    HOA money"): on the first page of every paper letter that could have
+    come by email, a heavy rule round it. It invites and never decides:
+    consent stays the owner's own choice, made by signing in (PA UPCA
+    electronic notice needs the owner's consent), and nothing says email is
+    required. ``address`` is the printed short address and ``modules`` the
+    QR code of the full address (validated booleans, or ``()`` for none);
+    ``cost`` what one paper letter costs the association ("$1.06"), or ""
+    when not known; ``invite`` the printed address where an owner without a
+    sign-in enters the code from their invitation letter ("" when printed
+    invitations are off: then they ask the management office). Drawn in the
+    house fonts only."""
 
     address: str
     modules: tuple = ()
     module_pt: float = 1.5
+    cost: str = ""
+    invite: str = ""
 
     def __post_init__(self):
-        if not isinstance(self.address, str):
-            raise TypeError("The address is text.")
+        for name in ("address", "cost", "invite"):
+            if not isinstance(getattr(self, name), str):
+                raise TypeError(f"The {name} is text.")
         if self.modules != ():
             QrBlock(self.modules, module_pt=self.module_pt)  # validates the matrix
+
+    def lines(self) -> tuple[tuple[str, float, str, float], ...]:
+        """(font, size, text, baseline step) from the top, title first."""
+        cost = (
+            f"Each paper letter costs the association about {self.cost} to print and mail."
+            if self.cost
+            else "Each paper letter costs the association postage and printing."
+        )
+        scan = "or scan the code with your phone's camera." if self.modules else ""
+        signup = (
+            f"No sign-in yet? Use your invitation letter's code at {self.invite},"
+            if self.invite
+            else "No sign-in yet? Ask the association's management office for your invitation,"
+        )
+        out = [
+            ("/F2", _PE_TITLE_SIZE, PE_TITLE, 15),
+            ("/F1", _PE_SMALL, cost, 13),
+            (
+                "/F1",
+                _PE_SMALL,
+                "It is your choice. To switch, sign in and choose email notices at",
+                12,
+            ),
+            ("/F2", _PE_BODY, self.address, 15),
+        ]
+        if scan:
+            out.append(("/F1", _PE_SMALL, scan, 12))
+        out += [
+            ("/F1", _PE_SMALL, signup, 12),
+            (
+                "/F1",
+                _PE_SMALL,
+                "then choose email notices. Until you do, your letters keep coming.",
+                12,
+            ),
+        ]
+        return tuple(out)
 
     @property
     def qr_side(self) -> float:
@@ -703,7 +753,7 @@ class PreferEmailBox:
 
     @property
     def height(self) -> float:
-        return max(sum(_PE_LINES), self.qr_side) + 2 * PREFER_EMAIL_PAD
+        return max(sum(step for *_x, step in self.lines()), self.qr_side) + 2 * PREFER_EMAIL_PAD
 
 
 @dataclass(frozen=True)
@@ -768,17 +818,60 @@ def prefers_email(kind: str) -> bool:
     raise ValueError(f"Classify the letter kind {kind!r} for the prefer-email box.")
 
 
+def letter_cost_words() -> str:
+    """What one paper letter costs the association, when known: the board's
+    print-and-mail price for a letter, once a print-and-mail service is
+    chosen (Community settings); "" otherwise (printing it yourself has no
+    recorded price)."""
+    try:
+        from comms import print_mail
+        from community.rules import rule
+
+        if not print_mail.feature_on() or print_mail.provider() == print_mail.SELF:
+            return ""
+        cents = int(rule("print_mail.letter_cents") or 0)
+    except Exception:  # no rules yet (start-up checks): no figure
+        return ""
+    if cents <= 0:
+        return ""
+    return f"${cents // 100}.{cents % 100:02d}"
+
+
+def invite_address() -> str:
+    """The printed address where an owner without a sign-in enters the code
+    from their printed invitation letter, when printed invitations are on;
+    else ""."""
+    from django.conf import settings
+    from django.urls import reverse
+
+    try:
+        from core import features
+
+        if not features.enabled("paper_invitations"):
+            return ""
+    except Exception:
+        return ""
+    return _printed(settings.PORTAL_BASE_URL.rstrip("/") + reverse("invite_code"))
+
+
 def prefer_email_block(kind: str) -> PreferEmailBox | None:
     if not prefers_email(kind):
         return None
     from core.qr import matrix
 
-    return PreferEmailBox(address=prefer_email_address(), modules=matrix(prefer_email_url()))
+    return PreferEmailBox(
+        address=prefer_email_address(),
+        modules=matrix(prefer_email_url()),
+        cost=letter_cost_words(),
+        invite=invite_address(),
+    )
 
 
 def prefer_email_box(kind: str) -> list:
-    """The box as paragraphs for ``render`` (after the letter's closing), or
-    [] for a letter that goes by post whatever the owner chose."""
+    """The box as a paragraph for ``render``, or [] for a letter that goes by
+    post whatever the owner chose. Wherever the generator puts it, ``render``
+    draws it on the letter's first page, under the subject (or the summary
+    box of a statement): one place for every letter (owner 2026-12-07)."""
     box = prefer_email_block(kind)
     return [] if box is None else [("prefer_email", box)]
 
@@ -790,35 +883,65 @@ def prefer_email_placed(kind: str, x: float, top: float, width: float) -> list:
 
 
 def _prefer_email_ops(box: PreferEmailBox, x: float, top: float, width: float) -> list[str]:
-    """The box from ``top`` down: a light rule (no fill), the QR code at the
-    left, the text to its right in Helvetica / Helvetica-Bold."""
+    """The box from ``top`` down: a heavy rule round it (no fill), the QR
+    code at the left, the text to its right in Helvetica / Helvetica-Bold,
+    the title larger than the letter's own text."""
     bottom = top - box.height
     rect = f"{_num(x - 8)} {_num(bottom)} {_num(width + 16)} {_num(box.height)} re"
-    ops = ["q", "0.6 G", "0.6 w", rect, "S", "Q"]
+    ops = ["q", "0 G", "1.6 w", rect, "S", "Q"]
     tx = x
+    lines = box.lines()
     inner = box.height - 2 * PREFER_EMAIL_PAD
     if box.modules:
         ops += _qr_symbol_ops(box.modules, box.module_pt, x, top - PREFER_EMAIL_PAD, "0 g")
         tx = x + box.qr_side + 12
     room = max(x + width - tx, 40)
-    scan = (
-        "or scan the code with your phone's camera. You'll sign in first."
-        if box.modules
-        else "You'll sign in first."
-    )
-    lines = (
-        ("/F2", _PE_SMALL, "Prefer to get these by email?"),
-        ("/F1", _PE_SMALL, "Choose how we contact you at"),
-        ("/F2", _PE_BODY, box.address),
-        ("/F1", _PE_SMALL, scan),
-    )
-    y = top - PREFER_EMAIL_PAD - (inner - sum(_PE_LINES)) / 2
-    for (font, size, text), step in zip(lines, _PE_LINES, strict=True):
+    total = sum(step for *_x, step in lines)
+    y = top - PREFER_EMAIL_PAD - (inner - total) / 2
+    for font, size, text, step in lines:
         y -= step
         text = fit_text(text, size, room, font == "/F2")
         ops += ["BT", f"{_num(tx)} {_num(y + 3)} Td", f"{font} {_num(size)} Tf"]
         ops += [f"({_escape(text)}) Tj", "ET"]
     return ops
+
+
+def hoist_prefer_email(paragraphs: list) -> list:
+    """Move each letter's email box to its first page (owner 2026-12-07:
+    "a prominent box on the first page, not small print at the end"): in
+    each letter (from one letterhead to the next), right after its subject
+    line, or for a letter without one (a statement) after the first shaded
+    box under the address (the amount due), else right after the address.
+    A letter without an address keeps the box where it is."""
+    out: list = []
+    letter: list = []
+
+    def flush():
+        if not letter:
+            return
+        boxes = [p for p in letter if p[0] == "prefer_email"]
+        rest = [p for p in letter if p[0] != "prefer_email"]
+        styles = [p[0] for p in rest]
+        if not boxes or "address" not in styles:
+            out.extend(letter)
+            return
+        start = styles.index("address")
+        at = None
+        if "subject" in styles[start:]:
+            at = styles.index("subject", start) + 1
+        elif "box_end" in styles[start:]:
+            at = styles.index("box_end", start) + 1
+        else:
+            at = start + 1
+        out.extend(rest[:at] + boxes + rest[at:])
+
+    for p in paragraphs:
+        if p[0] == "letterhead" and letter and any(x[0] == "letterhead" for x in letter):
+            flush()
+            letter = []
+        letter.append(p)
+    flush()
+    return out
 
 
 def _wrap_measured(
@@ -1169,7 +1292,7 @@ def render(
     "bottom" (what follows ends at the foot of the page) and "qr" with a
     ``QrBlock`` instead of text. "letterhead" takes what ``letterhead()``
     returns: the association's logo and name on one line (D126, 0.52.0)."""
-    items = _lines(paragraphs, PAGE_W - 2 * margin)
+    items = _lines(hoist_prefer_email(list(paragraphs)), PAGE_W - 2 * margin)
     blocks = [p for s, p in items if s == "letterhead"]
     images, alphas = _resources(blocks)
     names = _image_names(images, blocks)

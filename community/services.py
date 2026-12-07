@@ -3207,6 +3207,60 @@ def owner_notice_recipients() -> tuple[list[str], list[Person]]:
     return sorted(set(emails)), paper
 
 
+def owner_notice_plan() -> list[dict]:
+    """Official notices, person by person (owner 2026-12-07, one delivery
+    rule for every owner communication): each current owner on the deed,
+    their homes, and how they get notices: ``"email"`` with their addresses
+    when they agreed to electronic notice and have one (reason
+    ``"consent"``), otherwise ``"paper"`` (reason ``"no_consent"``, or
+    ``"no_email"`` when they agreed but have no address). The same rule as
+    ``owner_notice_recipients``."""
+    from community.models import ContactProfile
+
+    with system_access("notice recipients"):
+        owners = list(
+            Person.objects.filter(
+                pk__in=Ownership.objects.active().values("person_id")
+            ).select_related("user")
+        )
+        consent = set(
+            ContactProfile.objects.filter(electronic_notice_consent=True).values_list(
+                "person_id", flat=True
+            )
+        )
+        lots: dict[int, set[int]] = {}
+        for person_id, lot_id in Ownership.objects.active().values_list("person_id", "lot_id"):
+            lots.setdefault(person_id, set()).add(lot_id)
+    out = []
+    for person in sorted(owners, key=lambda p: p.pk):
+        address = person.user.email if person.user_id else person.email
+        if person.pk in consent and address:
+            emails = [address] + [e for e in notice_emails(person) if e != address]
+            channel, reason = "email", "consent"
+        else:
+            emails = []
+            channel, reason = "paper", "no_email" if person.pk in consent else "no_consent"
+        out.append(
+            {
+                "person_id": person.pk,
+                "lot_ids": sorted(lots.get(person.pk, ())),
+                "emails": list(dict.fromkeys(emails)),
+                "channel": channel,
+                "reason": reason,
+            }
+        )
+    return out
+
+
+def notice_addresses(person_id: int) -> list[str]:
+    """A current owner's addresses for official notices now, if they agreed
+    to electronic notice (else [])."""
+    for row in owner_notice_plan():
+        if row["person_id"] == person_id:
+            return row["emails"]
+    return []
+
+
 def _address_key(address: str) -> tuple[str, ...]:
     """Two postal addresses are the same letter when they match line by line
     ignoring case, spacing and punctuation at the ends."""

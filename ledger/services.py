@@ -21,7 +21,6 @@ from core.locks import lock
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
 from core.scoping import internal, system_access
-from core.site_name import short_name
 from core.workflow import Stages, Transition, Workflow, outcome, stage
 from ledger import accounts
 from ledger.accounts import ALL, CURRENT, MOVED_AWAY, account_q
@@ -2609,11 +2608,13 @@ def budget_summary(budget: Budget) -> dict:
     }
 
 
-BUDGET_NOTICE_RUN = "ledger.budget_notice"
+BUDGET_NOTICE_KINDS = {"proposed": "budget_proposed", "adopted": "budget_adopted"}
 
 
 def _check_budget_notice(budget: Budget, stage: str, actor) -> None:
-    require(actor, "budget.manage")
+    """Drafting a budget notice (owner 2026-12-07: the manager or a board
+    member drafts; a board member approves)."""
+    require(actor, "budget.draft")
     if stage == "proposed":
         if budget.status != BudgetStatus.DRAFT or not budget.lines.exists():
             raise LedgerError("Send the proposed budget while it is a draft with lines.")
@@ -2624,94 +2625,131 @@ def _check_budget_notice(budget: Budget, stage: str, actor) -> None:
         raise LedgerError("Unknown notice.")
 
 
-def queue_budget_notice(budget: Budget, *, stage: str, actor, press: str, page: str = ""):
-    """Ask the worker to send the budget notice (owner 2026-12-04: one email
-    per owner never runs inside the page). Same checks as
-    ``send_budget_notice``. ``press`` is the form's one-time key, so a
-    double press or reload finds the same run; while one notice of this
-    budget and stage is on its way, that run is returned. ``(run, created)``."""
-    from core import background
+def budget_notice_wording(budget: Budget, stage: str) -> tuple[str, str, dict]:
+    """The notice's subject, body and facts, written once for email and
+    paper alike (owner 2026-12-07): the budget's income and expenses, and
+    for the adopted budget the monthly amount, its start and citation."""
+    from community.models import CommunityProfile
 
-    _check_budget_notice(budget, stage, actor)
-    prefix = f"{budget.pk}:{stage}:"
-    running = background.active(BUDGET_NOTICE_RUN, prefix)
-    if running is not None:
-        return running, False
-    return background.start(
-        BUDGET_NOTICE_RUN,
-        actor=actor,
-        key=prefix + press,
-        params={"budget_id": budget.pk, "stage": stage},
-        page=page,
-    )
+    found = budget_notice_values(budget, stage)
+    profile = CommunityProfile.get()
+    values = {
+        **found["values"],
+        "association": profile.legal_name or settings.SITE_NAME,
+        "contact": profile.letter_contact or "the association's management office",
+    }
+
+    def fill(text: str) -> str:
+        for key, value in values.items():
+            text = text.replace("{" + key + "}", str(value))
+        return text
+
+    facts = {
+        "budget": values["budget"],
+        "income": values["budget_income"],
+        "expenses": values["budget_expense"],
+        "monthly amount": values["monthly_amount"],
+        "adopted on": values["adopted_on"],
+    }
+    return fill(found["subject"]), fill(found["body"]), facts
 
 
-def budget_notice_run(budget: Budget):
-    from core import background
-
-    return background.latest(BUDGET_NOTICE_RUN, f"{budget.pk}:")
+def _notice_budget(comm) -> Budget:
+    return Budget.objects.get(pk=comm.source_id)
 
 
-def send_budget_notice(
-    budget: Budget, *, stage: str, actor, request=None, progress=None, skip: int = 0
-) -> dict:
-    """Email owners who consented to electronic notice; list those needing
-    paper. ``stage`` is "proposed" (before the meeting) or "adopted" (with the
-    monthly dues). Counsel should confirm the notice period for your Bylaws.
-    On the worker (``queue_budget_notice``) ``progress`` reports each address
-    and ``skip`` passes over those a run stopped part way already emailed."""
-    _check_budget_notice(budget, stage, actor)
-    from django.core.mail import send_mail
+def _budget_stage(comm) -> str:
+    return "proposed" if comm.kind == BUDGET_NOTICE_KINDS["proposed"] else "adopted"
 
-    from community.services import owner_notice_recipients
 
-    summary = budget_summary(budget)
-    link = settings.PORTAL_BASE_URL + reverse("owner_budget")
-    dues, cite, start = _budget_dues(budget)
-    if stage == "proposed":
-        subject = f"[{short_name()}] Proposed budget for {budget}"
-        body = (
-            f"The board has proposed the {budget}: income {format_cents(summary['income'])}, "
-            f"expenses {format_cents(summary['expense'])}.\n\nSee the details:\n{link}\n"
-        )
-    else:
-        term = charge_term().variants()
-        subject = f"[{short_name()}] Adopted budget and {term['term']} for {budget}"
-        body = (
-            f"The board adopted the {budget} on {budget.adopted_on:%B %-d, %Y}.\n"
-            + (
-                f"Monthly {term['term']}: {format_cents(dues)} from {start:%B %Y}"
-                + (f" ({cite})" if cite else "")
-                + "\n"
-                if dues
-                else ""
-            )
-            + f"\nSee the details:\n{link}\n"
-        )
-    body += f"\n-- \n{settings.SITE_NAME}"
-    emails, paper = owner_notice_recipients()
-    from core.email import NOTICE, mail_kind
-
-    total = len(emails)
-    with mail_kind(NOTICE):  # official notices: a bounce asks for a paper copy (D74)
-        for index, address in enumerate(emails):
-            if index < skip:  # emailed before a restart
-                continue
-            if progress:
-                progress(index, total, f"Emailing address {index + 1} of {total}")
-            send_mail(subject, body, None, [address], fail_silently=True)
-    if progress:
-        progress(total, total)
+def _budget_notice_on_release(comm, release, actor, request) -> None:
+    budget = _notice_budget(comm)
+    stage = _budget_stage(comm)
     field = "proposed_notice_sent_at" if stage == "proposed" else "adopted_notice_sent_at"
-    Budget.objects.filter(pk=budget.pk).update(**{field: timezone.now()})
+    Budget.objects.filter(pk=budget.pk).update(**{field: release.released_at})
     record_event(
         "budget.notice_sent",
         actor=actor,
         request=request,
         target=budget,
-        metadata={"stage": stage, "emailed": len(emails), "paper": len(paper)},
+        metadata={
+            "stage": stage,
+            "emailed": release.email_addresses,
+            "paper": release.paper_people,
+        },
     )
-    return {"emailed": len(emails), "paper": paper}
+
+
+def _budget_mailing_defaults(comm) -> dict:
+    from comms import papermail
+
+    return papermail.source_defaults(budget=_notice_budget(comm), stage=_budget_stage(comm))
+
+
+def register_budget_notices() -> None:
+    """The budget notices are owner communications (owner 2026-12-07)."""
+    from comms import services as comms
+
+    for which, kind in BUDGET_NOTICE_KINDS.items():
+        comms.register_communication_source(
+            kind,
+            comms.communication_source(
+                label=f"{which} budget notice",
+                title=lambda comm, which=which: (
+                    f"the {which} budget notice for {_notice_budget(comm)}"
+                ),
+                url=lambda comm: reverse("budget_detail", args=[comm.source_id]),
+                on_release=_budget_notice_on_release,
+                mailing_defaults=_budget_mailing_defaults,
+            ),
+        )
+
+
+def budget_notice_status(budget: Budget, stage: str) -> dict | None:
+    from comms import services as comms
+
+    return comms.owner_communication_status(BUDGET_NOTICE_KINDS[stage], budget.pk)
+
+
+def draft_budget_notice(budget: Budget, *, stage: str, actor, request=None):
+    """Draft a budget notice for the board's approval ("proposed" before
+    the meeting, "adopted" with the monthly amount). Counsel should confirm
+    the notice period for your Bylaws. A notice already sent can be drafted
+    again (a revised budget)."""
+    from comms import services as comms
+
+    _check_budget_notice(budget, stage, actor)
+    subject, body, facts = budget_notice_wording(budget, stage)
+    try:
+        return comms.draft_owner_communication(
+            kind=BUDGET_NOTICE_KINDS[stage],
+            source_id=budget.pk,
+            subject=subject,
+            body=body,
+            facts=facts,
+            again=True,
+            actor=actor,
+            request=request,
+        )
+    except comms.owner_communication_error() as exc:
+        raise LedgerError(str(exc)) from exc
+
+
+def send_budget_notice(budget: Budget, *, stage: str, actor, approver, request=None) -> dict:
+    """Draft, approve and email a budget notice at once: demo data and the
+    simulation only (no page calls it)."""
+    from comms import owner_comms
+
+    comm = draft_budget_notice(budget, stage=stage, actor=actor, request=request)
+    st = owner_comms.approve(comm, actor=approver, request=request)
+    if st.state != owner_comms.SENT:
+        raise LedgerError("The notice needs another board member's approval.")
+    owner_comms.deliver_now(comm)
+    return {
+        "emailed": st.release.email_addresses,
+        "paper": st.release.paper_people,
+        "communication": comm,
+    }
 
 
 def _budget_dues(budget: Budget) -> tuple[int | None, str, datetime.date]:

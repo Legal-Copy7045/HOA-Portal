@@ -341,7 +341,13 @@ SUBPAGES = {
     "community_info": ["committees"],
     # 0.78.0: a committee's setup page opens from the board's Committees.
     "committees_manage": ["committee_manage"],
-    "paper_mail": ["paper_mail_settings", "print_mail_choice", "postgrid_bill"],
+    "paper_mail": [
+        "paper_mail_settings",
+        "print_mail_choice",
+        "postgrid_bill",
+        "owner_communications",
+        "owner_communication",
+    ],
     # The incident timeline opens from System status (D74).
     # A sysadmin re-sends and revokes invitations from System status (0.69.0:
     # no menu entry of its own, it was empty most of the time).

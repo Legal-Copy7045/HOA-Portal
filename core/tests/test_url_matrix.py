@@ -833,9 +833,12 @@ PROTECTED = {
     "paper_mail_envelopes": ("GET", "mailing"),
     "paper_mail_labels": ("GET", "mailing"),
     "paper_mail_mark": ("POST", "mailing"),
-    "paper_mail_approve": ("POST", "mailing"),
-    "paper_mail_withdraw_approval": ("POST", "mailing"),
-    "paper_mail_prepare_again": ("POST", "mailing"),
+    "owner_communications": ("GET", None),
+    "owner_communication": ("GET", "communication"),
+    "owner_communication_letter": ("GET", "communication"),
+    "owner_communication_approve": ("POST", "communication"),
+    "owner_communication_withdraw": ("POST", "communication"),
+    "owner_communication_cancel": ("POST", "communication"),
     "paper_mail_piece_checked": ("POST", "mailing"),
     "paper_mail_send": ("POST", "mailing"),
     "paper_mail_send_status": ("GET", "mailing"),
@@ -1556,6 +1559,8 @@ def build_world():
         resolution_ref="Resolution 2026-20",
         actor=board,
     )
+    # Its owner notice, drafted for the board's approval (owner 2026-12-07).
+    communication = sa_service.draft_notice(special, actor=board)
     ledger.post_charge(
         lot=lot_b, kind="other_charge", amount_cents=5000, description="Lot B fee", actor=SYSTEM
     )
@@ -1655,6 +1660,7 @@ def build_world():
         "vendor_check": vendor_check.pk,
         "disbursement": disbursement.pk,
         "mailing": mailing.pk,
+        "communication": communication.pk,
         "checkout_b": checkout_b.pk,
         "payment_b": payment_b.pk,
         "alert_b": alert_b.pk,

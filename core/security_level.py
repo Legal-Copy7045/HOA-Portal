@@ -102,10 +102,10 @@ PRESET_WORDS: tuple[tuple[str, dict[str, str]], ...] = (
         },
     ),
     (
-        "Approving drafted paper letters before they are mailed",
+        "Approving an owner notice (email and paper go out together)",
         {
-            HIGH: "two board members",
-            MEDIUM: "one board member (never the one who prepared them)",
+            HIGH: "two board members (never the one who drafted it)",
+            MEDIUM: "one board member (never the one who drafted it)",
             LOW: "as Medium",
         },
     ),
@@ -251,10 +251,10 @@ def vendor_approvals_needed(level: str | None = None) -> int:
     return 2 if is_high(level) else 1
 
 
-def letter_approvals_needed(level: str | None = None) -> int:
-    """Drafted paper letters (comms/letter_approval.py, owner 2026-12-07):
-    two board members at High, one at Medium and Low; never the person who
-    prepared them."""
+def communication_approvals_needed(level: str | None = None) -> int:
+    """Owner communications (comms/owner_comms.py, owner 2026-12-07): two
+    board members at High, one at Medium and Low; never the person who
+    drafted it."""
     return 2 if is_high(level) else 1
 
 

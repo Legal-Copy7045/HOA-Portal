@@ -1541,11 +1541,11 @@ def items_for(user) -> list[Item]:
     # Paper mail (D55): mailings prepared but not marked as mailed.
     if can(user, "mail.print"):
         out.extend(_paper_mail_items())
-        # Letters waiting for the board's approval, or approved and not sent
-        # (owner 2026-12-07).
-        from comms import letter_approval
+        # Owner notices waiting for approval, and sent ones whose paper
+        # letters are not marked mailed (owner 2026-12-07).
+        from comms import owner_comms
 
-        out.extend(letter_approval.my_items(user))
+        out.extend(owner_comms.my_items(user))
     # DocuPost's prepaid balance running low (owner 2026-11-30): the board.
     if policy.BOARD in policy.roles_for(user).groups:
         out.extend(_docupost_balance_items())
@@ -1736,9 +1736,9 @@ def _finance_option_items(user) -> list[Item]:
 
 
 def _paper_mail_items() -> list[Item]:
-    from comms import letter_approval, papermail
+    from comms import owner_comms, papermail
 
-    held = letter_approval.held_mailing_ids()
+    held = owner_comms.held_mailing_ids()
     mailings = [m for m in papermail.open_mailings() if m.pk not in held]
     titles = papermail.meeting_titles({m.meeting_id for m in mailings if m.meeting_id})
     out = []

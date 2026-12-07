@@ -5,6 +5,7 @@ from comms import (
     bring_views,
     document_send_views,
     inbox_views,
+    owner_comms_views,
     papermail_views,
     pwa_views,
     rsvp_views,
@@ -70,21 +71,29 @@ urlpatterns = [
         name="paper_mail_labels",
     ),
     path("paper-mail/<int:pk>/mailed/", papermail_views.paper_mail_mark, name="paper_mail_mark"),
-    # Drafted letters approved by the board before mailing (owner 2026-12-07).
+    # Owner notices: one record, one board approval, email and paper
+    # (owner 2026-12-07, comms/owner_comms.py). Board and manager.
+    path("notices/", owner_comms_views.owner_communications, name="owner_communications"),
+    path("notices/<int:pk>/", owner_comms_views.owner_communication, name="owner_communication"),
     path(
-        "paper-mail/<int:pk>/approve/",
-        papermail_views.paper_mail_approve,
-        name="paper_mail_approve",
+        "notices/<int:pk>/letter.pdf",
+        owner_comms_views.owner_communication_letter,
+        name="owner_communication_letter",
     ),
     path(
-        "paper-mail/<int:pk>/withdraw-approval/",
-        papermail_views.paper_mail_withdraw_approval,
-        name="paper_mail_withdraw_approval",
+        "notices/<int:pk>/approve/",
+        owner_comms_views.owner_communication_approve,
+        name="owner_communication_approve",
     ),
     path(
-        "paper-mail/<int:pk>/prepare-again/",
-        papermail_views.paper_mail_prepare_again,
-        name="paper_mail_prepare_again",
+        "notices/<int:pk>/withdraw/",
+        owner_comms_views.owner_communication_withdraw,
+        name="owner_communication_withdraw",
+    ),
+    path(
+        "notices/<int:pk>/cancel/",
+        owner_comms_views.owner_communication_cancel,
+        name="owner_communication_cancel",
     ),
     # The print-and-mail service (D155): optional feature print_mail_service.
     path("paper-mail/<int:pk>/send/", papermail_views.paper_mail_send, name="paper_mail_send"),

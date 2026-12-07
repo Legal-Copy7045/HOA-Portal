@@ -416,61 +416,55 @@ def paper_homes_count(user) -> int | None:
     return len({g["lot"].pk for g in papermail.who_gets_paper()})
 
 
-def prepare_notice_mailing(
-    *, subject: str, body: str, actor, request=None, approval: tuple[str, int] | None = None
-) -> int | None:
-    """An official notice's paper copy (D55, B082): one mailing on Paper
-    mail for every owner who gets notices on paper (no consent to email, or
-    no address), prepared with the notice so the board and manager find it
-    waiting there and on My items. Returns the mailing id, or None when
-    nobody gets paper. The caller holds its own once-only record in the same
-    transaction. Raises ``papermail.PaperMailError`` for wording the letter
-    cannot carry. ``approval`` (source kind, id; owner 2026-12-07): the
-    letters wait for the board's approval before they are mailed
-    (``comms.letter_approval``)."""
-    from comms import letter_approval, papermail
+def register_communication_source(kind: str, source) -> None:
+    """A kind of owner communication (owner 2026-12-07, ``comms.owner_comms``):
+    ``source`` is a ``comms.owner_comms.Source``."""
+    from comms import owner_comms
 
-    groups = papermail.who_gets_paper()
-    if not groups:
-        return None
-    mailing = papermail.create_mailing(
-        actor=actor,
-        defaults=papermail.source_defaults(),
-        subject=subject,
-        body=body,
-        groups=groups,
-        request=request,
-    )
-    if approval is not None:
-        letter_approval.start(
-            mailing, source=approval[0], source_id=approval[1], actor=actor, request=request
-        )
-    return mailing.pk
+    owner_comms.register(kind, source)
 
 
-def register_letter_source(kind: str, *, label: str, title, url, wording, matter_lots=None) -> None:
-    """A kind of letters the board approves before mailing (owner
-    2026-12-07, ``comms.letter_approval``): callables of the source's id."""
-    from comms import letter_approval
+def communication_source(**kwargs):
+    """Build a ``comms.owner_comms.Source`` (for apps that register one)."""
+    from comms import owner_comms
 
-    letter_approval.register(
-        kind,
-        letter_approval.Source(
-            label=label,
-            title=title,
-            url=url,
-            wording=wording,
-            matter_lots=matter_lots or (lambda _id: []),
-        ),
-    )
+    return owner_comms.Source(**kwargs)
 
 
-def letter_status(kind: str, source_id: int) -> dict | None:
-    """The latest letters drafted for ``kind`` ``source_id``: mailing id,
-    state and its words (waiting for approval, approved, sent, cancelled)."""
-    from comms import letter_approval
+def draft_owner_communication(**kwargs):
+    """Draft an owner communication for the board's approval
+    (``comms.owner_comms.draft``)."""
+    from comms import owner_comms
 
-    return letter_approval.source_status(kind, source_id)
+    return owner_comms.draft(**kwargs)
+
+
+def release_owner_communication(communication, **kwargs):
+    """Send a routine communication that needs no approval
+    (``comms.owner_comms.release_routine``)."""
+    from comms import owner_comms
+
+    return owner_comms.release_routine(communication, **kwargs)
+
+
+def latest_owner_communication(kind: str, source_id: int | None = None, source_key: str = ""):
+    from comms import owner_comms
+
+    return owner_comms.latest(kind, source_id, source_key)
+
+
+def owner_communication_status(kind: str, source_id: int | None = None, source_key: str = ""):
+    """For a source's own page: its latest communication, the state in
+    words and its page, or None."""
+    from comms import owner_comms
+
+    return owner_comms.source_status(kind, source_id, source_key)
+
+
+def owner_communication_error():
+    from comms import owner_comms
+
+    return owner_comms.CommunicationError
 
 
 def prepare_opening_statements(groups, *, opening_on, actor, request=None):

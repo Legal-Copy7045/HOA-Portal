@@ -71,7 +71,7 @@ def _vote(sc, st):
             agenda="1. Special assessment for pond dredging",
             actor=b[-1],
         )
-        gov.send_notice(mtg, actor=b[-1])
+        gov.send_notice(mtg, actor=b[-1], approver=b[0])
         vote = gov.create_vote(
             title=f"Approve the special assessment {TITLE_SA} of {format_cents(total)}",
             kind="formal",
@@ -138,7 +138,7 @@ def _levy(sc, st):
             vote=vote,
             actor=sc.world.board[0],
         )
-        sa.send_notice(levy, actor=sc.world.board[0])
+        sa.send_notice(levy, actor=sc.world.board[0], approver=sc.world.board[1])
         st.notes["levy"] = levy.pk
         return f"levied {levy.total_cents} in 3 installments"
 

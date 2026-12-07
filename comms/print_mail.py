@@ -488,7 +488,6 @@ def send(
             "The board chose to print paper mail itself (Print and mail service): print this "
             "mailing."
         )
-    _refuse_held(mailing)
     if provider() == DOCUPOST:
         result = _send_docupost(
             mailing,
@@ -527,16 +526,6 @@ def send(
     return result
 
 
-def _refuse_held(mailing: Mailing) -> None:
-    """Letters waiting for the board's approval are never sent (owner
-    2026-12-07, comms/letter_approval.py)."""
-    from comms import letter_approval
-
-    held = letter_approval.hold_reason(mailing)
-    if held:
-        raise PrintMailError(held)
-
-
 def check_send(
     mailing: Mailing,
     *,
@@ -557,7 +546,6 @@ def check_send(
             "mailing."
         )
     require(actor, "mail.print")
-    _refuse_held(mailing)
     if not feature_on(request):
         raise PrintMailError("The print and mail service is switched off (Features).")
     module = {DOCUPOST: docupost, CLICK2MAIL: click2mail}.get(which, postgrid)
