@@ -94,7 +94,7 @@ def test_the_button_follows_phone_and_email(owner):
     assert t["sub"] == "Neighbors, committees and what's going on"
     assert t["sub_short"] == "What's going on"
     assert t["url"] == reverse("our_community")
-    assert t["icon"] == "users"
+    assert t["icon"] == "heart"
 
 
 def test_owner_home_grid_reads_arc_decisions_contact_community_then_help(client, owner):

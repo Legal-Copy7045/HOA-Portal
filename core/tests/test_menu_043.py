@@ -59,10 +59,12 @@ def test_menu_lengths(client, board):
     without Publish and decide and the overviews, now the section headings'
     links (33 before D-MENUS; 35 before D145; 36 before D144)."""
     users = role_users(board)
-    assert len(_labels(menu(client, users["owner"]))) == 14
+    # 0.81.0: 15 (Our community joined the owners' Community group).
+    assert len(_labels(menu(client, users["owner"]))) == 15
     # 0.78.0: 32 (Sysadmin activity moved to the Association overview and
     # Settings became its heading's own link; Committees joined Association).
-    assert len(_labels(menu(client, board))) == 32
+    # 0.81.0: 33 (Our community).
+    assert len(_labels(menu(client, board))) == 33
 
 
 def test_owner_violations_entry_is_named_violation_notices(client, board):

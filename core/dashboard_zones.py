@@ -1360,7 +1360,7 @@ def owner_tasks(user, *, request=None) -> list[dict]:
                 "sub": "Neighbors, committees and what's going on",
                 "sub_short": "What's going on",
                 "url": reverse("our_community"),
-                "icon": "users",
+                "icon": "heart",
             }
         )
     if on("help"):
