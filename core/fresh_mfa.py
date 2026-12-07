@@ -355,6 +355,10 @@ REGISTRY: dict[str, str] = {
     "core.decisions_views:decisions_page": "Decisions waiting: only when a sensitive kind is "
     "chosen",
     # Someone else's sign-in methods.
+    # D54 addendum (owner 2026-12-07): the register import's "Use the file's"
+    # for an email, phone or mailing address (the contact-change rule).
+    "community.register_views:register_import_run": "Import the register with \"Use the "
+    "file's\" chosen for someone's email, phone or mailing address",
     "community.services:_refuse_staff_change_without_fresh": "Add or remove someone else's "
     "email or phone (the person is told), or set the email on record of someone not yet "
     "signed up",

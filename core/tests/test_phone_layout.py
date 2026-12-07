@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from community import services as community
 from community.models import Account, Person
-from community.tests.factories import LotFactory, make_member
+from community.tests.factories import owned_lot, LotFactory, make_member
 from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import services as ledger
@@ -325,7 +325,7 @@ def test_posted_months_are_marked_and_the_default_moves_on(client, w):
 def test_partly_posted_month_stays_open(client, w):
     today = timezone.localdate().replace(day=1)
     ledger.post_monthly_assessments(year=today.year, month=today.month, actor=SYSTEM)
-    LotFactory()  # a home added after the month was posted
+    owned_lot()  # a home with an owner added after the month was posted (D173)
     client.force_login(w["board"])
     months = {
         v: (attrs, label)

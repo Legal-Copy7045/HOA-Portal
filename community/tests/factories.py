@@ -83,3 +83,21 @@ def make_member(
     if mfa:
         enroll_totp(user)
     return user
+
+
+def owned_lot(*, since: datetime.date | None = None, **kwargs):
+    """A Lot with a current owner (no login) since ``since`` (default: long
+    ago). D173: a home with no owner is never charged dues and is not
+    counted for quorum, so a test that charges a home gives it an owner."""
+    from community import services
+    from core.policy import SYSTEM
+
+    lot = LotFactory(**kwargs)
+    person = PersonFactory(email="")
+    services.record_ownership(
+        person=person,
+        lot=lot,
+        start_date=since or datetime.date(2015, 1, 1),
+        actor=SYSTEM,
+    )
+    return lot
