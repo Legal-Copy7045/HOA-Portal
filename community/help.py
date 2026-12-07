@@ -361,8 +361,10 @@ def _paying(request=None) -> list[Section]:
             term_text(
                 "Automatic payments: on My account, choose Pay {terms} automatically to have "
                 "each month's {term} paid on its due day, or the next twelve months once a "
-                "year. Late fees and other charges are never paid automatically. You can turn "
-                "it off at any time, and it ends when the home is sold."
+                "year. Late fees, special assessment installments and other charges are never paid "
+                "automatically: Upcoming charges on My account marks which charges autopay pays "
+                "and which you pay yourself. You can turn it off at any time, and it ends when "
+                "the home is sold."
             )
         )
         ways.items.append(

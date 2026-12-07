@@ -79,6 +79,27 @@ said whether autopay pays a row. The charges themselves are posted correctly
 - Changed earlier behavior: `test_upcoming_charges_include_special_and_plan_installments`
   asserted the June installment was *not* listed; it now asserts it is (owner's request).
 
+## Manual and help (coordinator addition, 2026-12-07)
+
+- `docs/manual/owners.md`: Upcoming charges (every installment, credit order, paid / not paid by autopay, dashboard next payment).
+- `docs/manual/finance.md`: special assessments row (notice prepares the paper copy; owners see installments; autopay never pays them); automatic payments line.
+- `docs/manual/board.md`: Paper mail, where mailings come from (the special assessment notice).
+- In-portal help `community/help.py` (How it works, ways to pay): special assessment installments are never paid automatically; Upcoming charges marks which are.
+
+## Persona scenarios for the 0.83.0 persona suite
+
+1. **Board member levies and notices** (board, desktop): Finance overview → Special assessments → New: title, purpose, $40,000 total, two installments (one 5 months ahead), resolution reference → Levy → Send the owner notice. Expect: progress panel finishes "Notice emailed to N address(es). A paper copy for M owner(s) is waiting on Paper mail…"; the assessment page links the mailing; Paper mail shows one open mailing (letters only for homes without email consent); My items shows the open mailing. Side effects: one `SpecialAssessmentNotice` with `mailing_id`; audit `special_assessment.notice_sent` and `mailing.created` (counts only); emails marked as official notices.
+2. **Double press / restart** (board): press Send twice, or let the worker fail part way and press again. Expect: one notice, one mailing, no address emailed twice.
+3. **Everyone on email** (board): all owners consented. Expect: notice sent, no mailing, the page says 0 need paper and shows no Paper mail link.
+4. **Manager** (manager): opens the assessment page (no Send button), opens Paper mail and prints / marks the prepared mailing mailed. Expect: allowed; cannot send the notice (403/404).
+5. **Paper owner** (owner without email consent): receives nothing by email; after the board mails the letter, the home's mailing shows mailed. Owner cannot open the Paper mail mailing (404).
+6. **Owner with credit, no autopay** (owner, phone): $86.00 credit; installment due before next month's charge. Expect: My account → Upcoming charges lists the installment first "covered by credit", then the monthly charge not covered, then the later installment; dashboard "$86.00 credit … Your next payment is $50.00 on <date> (Pond dredging – installment 1 of 2). Your credit covers it." No autopay marks.
+7. **Owner with monthly autopay** (owner, desktop and phone): Expect: monthly rows "paid by autopay", installment rows "not paid by autopay … pay this yourself"; when an installment falls on the dues day the dashboard says "Autopay pays $X of it (the monthly charge), not the special assessment, so pay that part yourself." Side effect: none; the next autopay charge amount is unchanged.
+8. **Owner with paused autopay**: no per-row marks; the autopay line says Paused.
+9. **Owner B** (another home): sees only their own installments (a custom-share assessment on home A only never appears for B); B's URL tampering on A's statement/slip pages stays 404.
+10. **Buyer after a sale** (new owner): installments posted on the seller's account read "Before your ownership"; future installments appear in the buyer's Upcoming charges.
+11. **Help page** (owner, feature owner_help on): How it works → paying says special assessment installments are never paid automatically.
+
 ## Files
 
 - `ledger/special_assessments.py` (send_notice, paper_text, deliver_notice, docs, My item text)
@@ -90,7 +111,7 @@ said whether autopay pays a row. The charges themselves are posted correctly
 - `payments/autopay.py` (`paying`, `mark_upcoming`)
 - `ledger/views.py`, `templates/ledger/my_account.html`
 - `core/dashboard_zones.py` (`NextPayment`, `next_payment`, line wording)
-- `docs/claude/finance.md`, `docs/claude/comms.md`
+- `docs/claude/finance.md`, `docs/claude/comms.md`, `docs/manual/{owners,finance,board}.md`, `community/help.py`
 - Tests: `ledger/tests/test_assessment_fixes_082.py`, `payments/tests/test_assessment_autopay_082.py`, `ledger/tests/test_dues_schedule.py` (one assertion)
 - `regression/catalogue/assessment_fixes_082.yaml`
 

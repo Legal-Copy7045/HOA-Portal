@@ -108,7 +108,7 @@ Owners ask to inspect association records (My requests → Ask for records). **W
 **Where:** Board Mode → Association → **Paper mail** (board and manager). Recipients are owners on the deed who have not agreed to email notices, one letter per home, at their mailing address.
 
 1. **Once: alignment.** Settings → **Paper mail settings** (board): single- or double-window #10 envelopes; print the test letter at actual size (100%, no "fit to page"), fold, check the window, adjust; the same for the test envelope and Avery 5160 labels.
-2. **A mailing**: from a meeting page (Prepare paper notices), the budget page after its notice, or Paper mail → **New mailing** (blank, meeting, budget, or a Letters and certificates wording). Preview, then Prepare mailing; print letters, envelopes or labels.
+2. **A mailing**: from a meeting page (Prepare paper notices), the budget page after its notice, a special assessment's **Send the owner notice** (prepared automatically with the notice, once; the assessment page links to it), or Paper mail → **New mailing** (blank, meeting, budget, or a Letters and certificates wording). Preview, then Prepare mailing; print letters, envelopes or labels.
 3. **Mark as mailed** with the date (or "Not sending this"). Until then it stays on My items.
 4. **Tracking barcode** (optional): the USPS Mailer ID on Paper mail settings and "Print the tracking barcode". With **USPS tracking** on (needs the USPS login, [sysadmin-setup.md](sysadmin-setup.md#58-usps-tracking)), statuses show per letter: Mailed, Processed, Sorted for delivery on <date>, Delivered, No scans after 5 days (My items: check the address, then **Address checked**), Gave up after 30 days.
 
