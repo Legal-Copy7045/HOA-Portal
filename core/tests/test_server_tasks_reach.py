@@ -40,7 +40,7 @@ def test_a_sysadmin_alone_keeps_the_short_admin_menu(client):
         # 0.55.0 walkthrough WT-012: a sysadmin's daily jobs in the menu.
         "Keys and connections",
         "Incidents",
-        # 0.81.0: Error reports (owner 2026-12-07).
+        # 0.82.0: Error reports (owner 2026-12-07).
         "Error reports",
         # 0.77.0: Branding and Microsoft Clarity, so the hub's own name.
         "Site settings",

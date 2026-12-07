@@ -1091,7 +1091,7 @@ _SPECS = [
     ),
     _spec("system.offsite_lock_checked", "Off-site backup lock checked", "locked"),
     _spec("system.health_check_cleared", "Health check cleared", "check"),
-    # Error reports (0.81.0, owner 2026-12-07): the support file downloaded by
+    # Error reports (0.82.0, owner 2026-12-07): the support file downloaded by
     # a sysadmin; its format and how many kinds of problem, never the content.
     _spec("system.error_report_exported", "Error report exported for support", "kind", "groups"),
     _spec(

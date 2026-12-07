@@ -62,7 +62,7 @@ def purge_server_errors(timestamp: int) -> int:
 @schedule.local("29 3 * * *")  # daily (community time)
 @app.task(queue="maintenance", queueing_lock="purge_issue_records")
 def purge_issue_records(timestamp: int) -> int:
-    """Error reports (0.81.0): logged problems and short tracebacks are
+    """Error reports (0.82.0): logged problems and short tracebacks are
     kept core.issue_log.RETENTION_DAYS (7)."""
     from core.issue_log import purge
 

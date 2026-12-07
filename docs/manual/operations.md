@@ -14,7 +14,7 @@ Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysad
 
 **Weekly habit:** System status all green, the last backup and off-site copy under 36 hours, no restart waiting, the recovery kit current, any open key changes decided.
 
-## Error reports (0.81.0)
+## Error reports (0.82.0)
 
 **Where:** Board Mode → Server → **Error reports** (sysadmins only).
 

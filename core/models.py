@@ -73,7 +73,7 @@ class ErrorSignature(models.Model):
     count = models.PositiveIntegerField(default=0)
     first_seen = models.DateTimeField()
     last_seen = models.DateTimeField()
-    # Error reports (0.81.0, owner 2026-12-07): a short traceback, one
+    # Error reports (0.82.0, owner 2026-12-07): a short traceback, one
     # "file:line in function" per line, innermost last; never source lines,
     # variables or the message. Emptied after core.issue_log.RETENTION_DAYS.
     frames = models.TextField(blank=True, default="")
@@ -89,7 +89,7 @@ class ErrorSignature(models.Model):
 
 
 class IssueRecord(models.Model):
-    """One kind of logged problem in one hour (Error reports, 0.81.0, owner
+    """One kind of logged problem in one hour (Error reports, 0.82.0, owner
     2026-12-07): a failed background job, a failed email or mail send, or
     another warning or error the portal's own code logged. Like
     ``ErrorSignature``: the event name, where it came from (logger or task

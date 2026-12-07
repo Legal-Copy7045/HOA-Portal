@@ -400,6 +400,15 @@ def people(request):
             if r["person"].user_id:
                 r["methods"] = found.get(r["person"].user_id, signin_methods.Methods())
         context["show_methods"] = True
+        # Encourage stronger sign-in (owner 2026-12-07): counts only, read
+        # while phone codes or the nudge are switched on.
+        from accounts import stronger_signin
+        from core import features as feature_switches
+
+        if feature_switches.enabled("phone_signin", request) or feature_switches.enabled(
+            stronger_signin.FEATURE, request
+        ):
+            context["stronger"] = stronger_signin.counts(request.user)
         # The quarterly access review lives here, not in Settings (streamlining).
         from accounts import access_review
 

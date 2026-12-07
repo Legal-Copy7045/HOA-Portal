@@ -104,7 +104,7 @@ urlpatterns = [
     path("ops/tasks/test-box/", test_copy, name="test_copy"),
     path("ops/tasks/paused-jobs/", paused_job_run, name="paused_job_run"),
     path("ops/timeline/", ops_timeline, name="ops_timeline"),
-    # Error reports (0.81.0): the last week of problems and the support file.
+    # Error reports (0.82.0): the last week of problems and the support file.
     path("ops/error-reports/", error_reports, name="error_reports"),
     path("ops/error-reports/export/", error_reports_export, name="error_reports_export"),
     # Security level (D111) and initial setup mode (D112).

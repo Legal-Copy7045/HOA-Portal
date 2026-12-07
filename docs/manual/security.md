@@ -11,6 +11,8 @@ A password alone never signs anyone in, and an emailed code never counts as a se
 
 **Invitations.** Accounts are invite-only, tied to a person the board recorded. Invitations go only to the email on the person's record and are created only by the board (sysadmins may re-send or revoke). A new login may add an authenticator only in the browser session that accepted its invitation, within an hour; otherwise the board sends a new setup link (Homes and owners → Sign-ups → the person → Send a new setup link, D59).
 
+**Encourage stronger sign-in** (owner 2026-12-07; feature `stronger_signin`, off by default, People and access step of the setup wizard; switched by one board member like any feature, `features.manage`, audited `feature.switched`, no fresh check because it never weakens anything). While it is on, a homeowner whose only second factor is a phone code (D164) sees a dismissible note on the dashboard after signing in, and a My items entry "Add a passkey or authenticator app"; both lead to Sign-in and security. **Not now** hides the note for 30 days (`accounts.reminders`, key `stronger_signin`, audited `mfa.reminder_dismissed`), then it returns. My items keeps the entry while it applies. Nothing is blocked, and phone codes may stay as a backup. Both disappear as soon as a passkey or app is added. Board members and staff never see it, because they never use phone codes. No reminder email is sent.
+
 ### Sign-in and security page
 
 **Where:** the account block at the bottom of the menu → **My profile** → **Sign-in and security**.

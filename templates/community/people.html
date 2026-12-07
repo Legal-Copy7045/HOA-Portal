@@ -13,6 +13,7 @@
   {% if access_review %}
     <section class="card" id="access-review-panel"><div class="card-head"><h2>{% icon "shield" %} Access review</h2><a class="small" href="{% url 'access_review' %}">Review every login's access</a></div>
       <p class="small muted" id="signin-methods-download">Which sign-in methods each person uses (passkey, authenticator app, text message), as a spreadsheet: <a href="{% url 'people_signin_methods' %}">Download sign-in methods (CSV)</a>. Method types only: no phone numbers or keys.</p>
+      {% if stronger %}<p class="small" id="stronger-signin-counts" data-testid="stronger-signin-counts">{{ stronger.phone_only }} {% if stronger.phone_only == 1 %}person signs{% else %}people sign{% endif %} in with text-message codes only.{% if stronger.on %} Encourage stronger sign-in is on{% if stronger.since %} (since {{ stronger.since|date:"M j, Y" }}){% endif %}: {{ stronger.moved }} {% if stronger.moved == 1 %}person has{% else %}people have{% endif %} added a passkey or authenticator app since then.{% else %} <a href="{% url 'feature_settings' %}">Encourage stronger sign-in</a> is off.{% endif %}</p>{% endif %}
       <p class="small {% if access_review.due %}tone-warning{% else %}muted{% endif %}">{% if access_review.last_on %}Last reviewed {{ access_review.last_on|date:"M j, Y" }}.{% else %}Not reviewed yet.{% endif %}
         {% if access_review.due %}A review is due: the board checks every login's access each quarter.{% else %}The next review is due within 90 days of the last one.{% endif %}</p>
     </section>

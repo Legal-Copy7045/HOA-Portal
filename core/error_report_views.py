@@ -1,4 +1,4 @@
-"""Server > Error reports (0.81.0, owner 2026-12-07): the last week of
+"""Server > Error reports (0.82.0, owner 2026-12-07): the last week of
 problems the portal recorded, grouped, and a support file to send the
 maintainer. Sysadmins only (``system.view_status``, like System status and
 the incident timeline); each export is audited by its format and how many

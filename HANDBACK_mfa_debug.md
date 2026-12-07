@@ -1,6 +1,6 @@
 # Handback: sign-in methods on People, and Server > Error reports (owner requests 2026-12-07)
 
-Branch `claude/b082-mfa-debug` from `main` at 0.80.0. VERSION, CHANGELOG.md, CLAUDE.md, `regression/ids/*`, `regression/manual.yaml` and `regression/RUNS.md` are untouched (for the coordinator). Suggested release: MINOR (0.81.0).
+Branch `claude/b082-mfa-debug` from `main` at 0.80.0. VERSION, CHANGELOG.md, CLAUDE.md, `regression/ids/*`, `regression/manual.yaml` and `regression/RUNS.md` are untouched (for the coordinator). Release: 0.82.0 (coordinator, 2026-12-07; the owner confirmed the per-person sign-in methods list, which amends D164).
 
 ## 1. Sign-in methods on the People list
 
@@ -82,11 +82,51 @@ URL matrix: `error_reports`, `error_reports_export` and `people_signin_methods` 
 3. On the POC VM, fail a background job on purpose (for example, a paused job on the test box). It appears under "Failed background jobs", and (with its exception class) under the logged problems.
 4. After 8 days, confirm older entries are gone (Background jobs on System status shows no failure of `purge_issue_records`).
 
+## 3. Encourage stronger sign-in (owner request 2026-12-07, relayed by the coordinator)
+
+"Build a feature that can be turned on/off for those using SMS to encourage them to use more secure options (authenticator / passkeys)."
+
+- **The switch.** Optional feature `stronger_signin`, "Encourage stronger sign-in" (`core/features.py`).
+  - Off by default, matching phone codes themselves, which are off by default. It only matters once the board has switched codes by phone on.
+  - It is on the setup wizard's People and access step (`community/setup.py`), beside phone codes, and on the Features page.
+  - Who may switch it: one board member (`features.manage`), like every ordinary feature, audited as `feature.switched`.
+  - It is deliberately not one of the `SECURITY_FEATURES`, so no fresh check and no board email. It never weakens anything; it only asks people to do more.
+- **For the homeowner (`accounts/stronger_signin.py`).**
+  - Who sees it: a login with a phone-code sign-in and no passkey or authenticator app, homeowner-side only (`reminders.may_dismiss`). Board members and staff never see it.
+  - The dashboard after sign-in shows a note, "Make your sign-in safer". It explains in plain words why a passkey or app is safer and offers two buttons:
+    - **Add a passkey or authenticator app**, to Sign-in and security (`mfa_index#add-method`);
+    - **Not now (hide for 30 days)**.
+  - The 30-day hide reuses `ReminderDismissal` (key `stronger_signin`, a new `reminders.LAPSE` rule). The notice returns after 30 days, and hiding it again refreshes the date. Each hide is audited as `mfa.reminder_dismissed`.
+  - My items shows "Add a passkey or authenticator app" while it applies (homeowners see it on the dashboard). It is never dismissable.
+  - It never blocks anything. Both the note and the entry are worked out on each page, so they disappear as soon as a passkey or app exists; a new one that is still in its 24-hour hold counts. Phone codes stay as a backup.
+- **People (the board).** The Access review card shows "N people sign in with text-message codes only". While the nudge is on, it adds "M have added a passkey or authenticator app since <date>": people with phone codes whose first passkey or app was created after the feature was last switched on.
+  - Counts only, scoped to the viewer.
+  - Read only while phone codes or the nudge are on, so the People query budget is unchanged when both are off.
+- **Reminder email: skipped.** There is no existing per-person reminder-email pattern that fits cheaply (with notice preferences and a 90-day cycle). Doing it right needs a scheduled job and a sent-at record. The dashboard note and My items cover it.
+- **Files.** New: `accounts/stronger_signin.py`, `accounts/tests/test_stronger_signin.py`. Changed:
+  - `accounts/reminders.py` (the lapse), `accounts/reminder_views.py` (its message);
+  - `core/features.py`, `core/views.py` (home), `core/my_items.py`;
+  - `community/setup.py`, `community/views.py` (People);
+  - `templates/home.html`, `templates/community/people.html`, `templates/mfa/index.html` (an `#add-method` anchor);
+  - `core/tests/test_features.py` (the off-by-default set).
+- **No new URLs, so no URL-matrix change.** It reuses `mfa_reminder_dismiss`, whose existing classification covers it.
+- **New tests** in `accounts/tests/test_stronger_signin.py`:
+  - `::test_off_by_default_and_shows_nothing`
+  - `::test_on_shows_the_notice_and_my_item_to_phone_only_homeowners`
+  - `::test_board_and_staff_never_see_it_even_with_a_phone_row`
+  - `::test_dismiss_hides_the_notice_for_30_days_then_it_returns`
+  - `::test_the_backup_reminder_still_never_lapses`
+  - `::test_adding_a_passkey_or_app_clears_it_at_once_and_keeps_the_phone[webauthn|totp]`
+  - `::test_only_the_board_may_switch_it_and_it_is_audited`
+  - `::test_people_shows_counts_of_phone_only_and_moved`
+  - `::test_the_switch_is_on_the_people_and_access_setup_step`
+- **Catalogue:** a third feature in `regression/catalogue/mfa_debug_082.yaml`.
+
 ## Manual and in-portal help (coordinator addition)
 
 - `docs/manual/board.md` (People, seats and roles): the Sign-in methods column and the CSV.
 - `docs/manual/security.md`: the Access review section mentions the methods and the CSV; the Sysadmins section lists Incidents and Error reports.
-- `docs/manual/operations.md`: a new "Error reports (0.81.0)" section covering what is listed, the export, the privacy and the 7-day purge.
+- `docs/manual/operations.md`: a new "Error reports (0.82.0)" section covering what is listed, the export, the privacy and the 7-day purge.
 - `docs/manual/sysadmin-setup.md`: new §9.3 "Error reports for the maintainer". Repair is renumbered to §9.4, and the cross-references are updated.
 - `docs/manual/feature-index.md`: rows for both features, and the Repair anchor fixed.
 - In-portal help: the Help topics (`community/help.py`) are homeowner "How it works" pages, and none covers People or the Server pages. So the help for these features is each page's own subtitle and card text: the People card says what the CSV holds, and Error reports says what the file holds and that it is safe to send. I did not add a Help topic.
@@ -105,6 +145,17 @@ URL matrix: `error_reports`, `error_reports_export` and `people_signin_methods` 
 10. **Board member and homeowner, refused.** Expect 403 for Error reports and for the export POST, nothing exported, and no audit event of that kind.
 11. **Sysadmin, page search.** Search "errors" or "debug" and expect Error reports to be found. A board member searching the same does not find it.
 12. **Nightly purge (time-shifted).** An entry older than 7 days is gone from the page and the export after `purge_issue_records` runs. System status still counts server errors for its 30 days. Background jobs show no failure of `purge_issue_records`.
+
+### Persona scenarios: Encourage stronger sign-in
+
+13. **Board member, switch it on.** In Settings → Features (or the People and access step), switch "Encourage stronger sign-in" on. Expect it switched with no fresh check. Side effect: an audit event `feature.switched` (feature `stronger_signin`, enabled true).
+14. **Homeowner, refused.** POST to the Features page. Expect 403 and nothing changed. The manager and sysadmin are refused too (`features.manage` is board only).
+15. **Homeowner on text codes only, nudge on, phone codes on.** Sign in. The dashboard shows "Make your sign-in safer" with the reason in plain words and two buttons. My items (on the dashboard) shows "Add a passkey or authenticator app". No phone number appears. Desktop and phone.
+16. **The same homeowner chooses Not now.** The note is gone, with the message "Hidden for 30 days. My items keeps a reminder." The My items entry stays. Side effect: an audit event `mfa.reminder_dismissed` with key `stronger_signin`. Time-shifted 30 days, the note is back.
+17. **The same homeowner adds a passkey** (or an authenticator app) from the button. Straight after, the note and the My items entry are gone, and their text codes are still listed on Sign-in and security. A new passkey still in its 24-hour hold (BUG-001) already counts here.
+18. **Homeowner with an app (with or without text codes), and every board member and staff login.** They never see the note or the entry.
+19. **Nudge off.** Nobody sees the note or the entry.
+20. **Board member, People.** With phone codes on, the Access review card says "N people sign in with text-message codes only". With the nudge on, it adds "since <date>: M people have added a passkey or authenticator app". Counts only.
 
 ## Uncertainties and decisions for the owner
 

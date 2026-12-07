@@ -481,7 +481,7 @@ PROTECTED = {
     # D74: the incident timeline (sysadmins); bounced email actions (board,
     # and board or manager for the paper copy).
     "ops_timeline": ("GET", None),
-    # Error reports (0.81.0, owner 2026-12-07): sysadmins only; owners 403.
+    # Error reports (0.82.0, owner 2026-12-07): sysadmins only; owners 403.
     "error_reports": ("GET", None),
     "error_reports_export": ("POST", None),
     # D107: provider test history (sysadmins).

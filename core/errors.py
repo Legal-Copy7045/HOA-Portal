@@ -68,7 +68,7 @@ def _frame_file(filename: str, root: str) -> str:
     return Path(filename).name
 
 
-# Error reports (0.81.0): how many of the innermost frames are kept.
+# Error reports (0.82.0): how many of the innermost frames are kept.
 MAX_FRAMES = 8
 
 

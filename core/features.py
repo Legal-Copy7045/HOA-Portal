@@ -595,6 +595,24 @@ FEATURES: list[Feature] = [
         set(),
         default=False,
     ),
+    # Encourage stronger sign-in (owner 2026-12-07): homeowners whose only
+    # second factor is a phone code see a dismissible notice and a My items
+    # entry suggesting a passkey or authenticator app (accounts/stronger_signin.py).
+    # It only asks; it never blocks or weakens anything, so it is an ordinary
+    # feature (no fresh check). Off by default, like phone codes themselves.
+    _f(
+        "stronger_signin",
+        "Encourage stronger sign-in",
+        "Homeowners who sign in with a code by text message or phone call, and have no "
+        "passkey or authenticator app, see a short note after they sign in explaining why "
+        "a passkey or an app is safer, with a button to add one, and an entry in My items. "
+        "They can hide the note for 30 days; it never stops anyone from signing in, and "
+        "they may keep their phone codes as a backup. People shows how many sign in with "
+        "phone codes only and how many have added a passkey or app since this was "
+        "switched on.",
+        set(),
+        default=False,
+    ),
     # --- Finance options (D80-D85), all off by default ---
     _f(
         "overdue_interest",

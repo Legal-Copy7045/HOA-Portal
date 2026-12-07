@@ -805,7 +805,7 @@ Anything that is more than a failing check fixed within the hour is an incident:
 
 ### 9.3 Error reports for the maintainer
 
-Server → **Error reports** lists the last 7 days of server errors, failed email and mail sends, failed background jobs and failed server tasks, grouped with counts. **Download (JSON)** or **Download as text** makes a file for the portal's maintainer: no personal data, only what failed and where in the code. Downloads are audited; entries older than 7 days are removed nightly. See [operations.md](operations.md#error-reports-0810).
+Server → **Error reports** lists the last 7 days of server errors, failed email and mail sends, failed background jobs and failed server tasks, grouped with counts. **Download (JSON)** or **Download as text** makes a file for the portal's maintainer: no personal data, only what failed and where in the code. Downloads are audited; entries older than 7 days are removed nightly. See [operations.md](operations.md#error-reports-0820).
 
 ### 9.4 Repair
 

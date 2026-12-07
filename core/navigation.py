@@ -876,7 +876,7 @@ SECTIONS = [
             # under the Sysadmin activity log (SUBPAGES) and never sees Keys.
             ("Keys and connections", "keys_connections", "key", "system.manage_keys"),
             ("Incidents", "incidents", "alert", "system.run_task"),
-            # Error reports (0.81.0, owner 2026-12-07): the last week of
+            # Error reports (0.82.0, owner 2026-12-07): the last week of
             # problems and an export for support.
             ("Error reports", "error_reports", "terminal", "system.view_status"),
         ],

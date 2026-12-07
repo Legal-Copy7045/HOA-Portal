@@ -201,7 +201,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "release": K,
         "frames": K,
     },
-    # Error reports (0.81.0): event names, codes and code locations, cleaned
+    # Error reports (0.82.0): event names, codes and code locations, cleaned
     # (core/log_clean.py) when stored; no personal data to mask.
     "core.IssueRecord": {
         "fingerprint": K,

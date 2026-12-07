@@ -8,6 +8,8 @@ You are invited by the board; there is no open sign-up. The invitation email lea
 
 After the first sign-in, owners on the deed choose once how to get **official notices**: by email or by mail (nothing is pre-selected; D44). You can change it later on My profile.
 
+**Signing in with a code by text?** If the board allows codes by phone and you use them, the board may also switch on **Encourage stronger sign-in**. You then see a short note on your dashboard, "Make your sign-in safer", and a My items entry, "Add a passkey or authenticator app". A passkey (your phone's or computer's fingerprint, face or PIN) or an authenticator app stays on your own device. A text code can be stolen if someone talks your phone company into moving your number. **Add a passkey or authenticator app** takes you to Sign-in and security. You can keep your text codes as a backup. **Not now** hides the note for 30 days. It never stops you signing in, and it goes away as soon as you add a passkey or app.
+
 **Can't sign in?** Use the link on the sign-in page. It asks what is wrong and leads you to the right step (forgotten password, lost phone, expired setup link, no access to email, locked out).
 
 ## The menu

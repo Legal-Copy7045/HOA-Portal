@@ -146,10 +146,12 @@ STEPS: list[Step] = [
         "invitation letters for owners with no email or a bouncing one are an optional "
         "feature. So are sign-in codes by phone for homeowners who find passkeys and apps "
         "hard: weaker than a passkey or an app (a phone number can be taken over), a few "
-        "cents a code, never for the board or staff, and off until you switch them on.",
+        "cents a code, never for the board or staff, and off until you switch them on. "
+        "Encourage stronger sign-in nudges people who use phone codes to add a passkey or an "
+        "app instead.",
         kind=PEOPLE,
         groups=("Invitations",),
-        features=("paper_invitations", "phone_signin"),
+        features=("paper_invitations", "phone_signin", "stronger_signin"),
     ),
     # D111/D112: the security level (a preset of the approval amounts and
     # two-person rules) and initial setup mode, which ends when every step

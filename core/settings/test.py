@@ -19,7 +19,7 @@ PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]  # tests on
 EMAIL_TRANSPORT_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 SITE_USE_RECORDING = False  # analytics/tests switch it on
 PASSWORD_BREACH_CHECK = False  # tests that need it mock the HTTP call
-# Error reports (0.81.0): logged warnings are not counted during the tests
+# Error reports (0.82.0): logged warnings are not counted during the tests
 # (core/tests/test_error_reports.py switches it on).
 ISSUE_LOG_CAPTURE = False
 MFA_WEBAUTHN_ALLOW_INSECURE_ORIGIN = True

@@ -1,4 +1,4 @@
-"""Error reports (0.81.0, owner 2026-12-07): the last week of problems, for support.
+"""Error reports (0.82.0, owner 2026-12-07): the last week of problems, for support.
 
 "A debug feature where I can export the errors or issues and provide them to
 you for more expedient resolution; it only needs to hold info from 7 days."
