@@ -161,10 +161,12 @@ def contact_retention(timestamp: int) -> int:
 @app.task(queue="maintenance", queueing_lock="register_import_files")
 def register_import_files(timestamp: int) -> int:
     """Delete uploaded register files older than REGISTER_IMPORT_FILE_DAYS
-    (D54): they hold owners' names and emails. The import records stay."""
+    (D54): they hold owners' names and emails. The import records stay.
+    Home neighbors files (D176) are removed on the same schedule."""
+    from arc import neighbor_import
     from community import register_import
 
-    return register_import.purge_old_files()
+    return register_import.purge_old_files() + neighbor_import.purge_old_files()
 
 
 @app.task(queue="default")

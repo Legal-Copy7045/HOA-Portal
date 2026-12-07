@@ -57,7 +57,7 @@ WORDS = {
     "send_urgent_sms": "Urgent text messages",
     "scan_file": "Malware scanning of an upload",
     "scan_sweep": "Retrying malware scans of waiting files",
-    "register_import_files": "Removing old register import files",
+    "register_import_files": "Removing old register and home neighbors import files",
     "read_signed_form": "Reading a scanned acknowledgment form",
     "read_governing_documents": "Reading the governing documents for the Setup guide",
     "arc_deemed_approvals": "Architectural review deadlines",
