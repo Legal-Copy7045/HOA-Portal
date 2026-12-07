@@ -244,6 +244,7 @@ def upcoming_charges(
     months: int = 3,
     on=None,
     installments: bool = False,
+    plans: bool = True,
 ) -> list[UpcomingCharge]:
     """The next monthly dues, each at the amount in effect for its month
     (D149). A credit on the account is shown being used up month by month
@@ -260,7 +261,9 @@ def upcoming_charges(
     last month listed are included too, in date order (finance review P8).
     The credit is drawn down in date order over everything that will post,
     including the monthly dues of months beyond those listed, so "covered by
-    credit" on a later installment is what the open-item allocation will do."""
+    credit" on a later installment is what the open-item allocation will do.
+    ``plans=False`` leaves payment plan installments out (the dashboard's
+    next payment: they add nothing to the balance)."""
     on = on or timezone.localdate()
     day = min(rule("dues.due_day") or 1, 28)
     credit = -balance_cents if balance_cents < 0 else 0
@@ -306,7 +309,7 @@ def upcoming_charges(
             (dues if len(dues) < months else hidden).append(row)
         month += 1
     extra: list[UpcomingCharge] = []
-    if installments and lot_id is not None:
+    if installments and plans and lot_id is not None:
         # Plan installments up to the end of the last month listed (three
         # months without dues).
         last = dues[-1].due_on if dues else None

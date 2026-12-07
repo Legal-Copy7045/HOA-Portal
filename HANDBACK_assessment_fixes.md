@@ -169,3 +169,14 @@ the right rows, and the dashboard's next-payment line reads sensibly on a phone.
   own attribution says `..._017GZi7tD9QdTXU3YzWJygA3`, which is what the commit uses.
 - The non-worker `send_notice` path emails via `send_now` (after commit) without the
   official-notice mark; only the worker path (used by the page) is marked.
+
+## Checks run (local Postgres 16)
+
+- `ruff check . && ruff format --check .`: clean.
+- `python3 regression/run.py --stage ci`: 14 pass, 0 fail.
+- `pytest -n 4` over the new tests, `core/tests/` (incl. `test_url_matrix.py`, `test_us_english.py`, `test_query_budget.py`), `comms/tests/test_papermail.py`, `ledger/tests/test_ledger.py`, `community/tests/test_accounts.py`, `community/tests/test_terms.py`, `payments/tests/test_autopay.py`, `payments/tests/test_my_account_layout.py`: 6202 passed, 6 skipped (shellcheck not installed), 3 failed, then fixed and rerun green:
+  - owner dashboard 73 queries over its budget of 72: the dashboard's next payment no longer fetches payment plan installments (`upcoming_charges(plans=False)`); now within budget, budget unchanged;
+  - my own "posts nothing" test counted the dashboard-visit audit row; it now checks that no money, assessment, mail or autopay audit action is written;
+  - `core/tests/test_template_db.py` failed only against a reused template built before migration 0066; it passes on a fresh template.
+- Also green: `ledger/tests/test_finance_gaps.py`, `ledger/tests/test_sa_notice_background.py`, `ledger/tests/test_dues_schedule.py`.
+- Not run locally: the whole suite (CI, `ci-result`).

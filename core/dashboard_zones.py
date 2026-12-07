@@ -803,11 +803,9 @@ def next_payment(balance: int, lot_id: int, today: datetime.date) -> NextPayment
     from ledger.services import upcoming_charges
     from payments.autopay import mark_upcoming
 
-    rows = [
-        r
-        for r in upcoming_charges(balance, lot_id=lot_id, months=1, on=today, installments=True)
-        if r.kind != "plan"
-    ]
+    rows = upcoming_charges(
+        balance, lot_id=lot_id, months=1, on=today, installments=True, plans=False
+    )
     if not rows:
         return None
     first = [r for r in rows if r.due_on == rows[0].due_on]

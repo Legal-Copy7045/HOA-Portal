@@ -269,10 +269,14 @@ def test_showing_the_schedule_posts_nothing(client, w):  # noqa: F811
     _levy(w, [datetime.date(2027, 5, 15)])
     with system_access("t"):
         before = LedgerEntry.objects.count()
-    events = AuditEvent.objects.count()
+    events = set(AuditEvent.objects.values_list("pk", flat=True))
     client.force_login(w["owners"][0])
     client.get(reverse("my_account"))
     client.get(reverse("home"))
     with system_access("t"):
         assert LedgerEntry.objects.count() == before
-    assert AuditEvent.objects.count() == events
+    # Only the page visits' own records (e.g. the dashboard visit): nothing
+    # about money, the assessment, mail or autopay.
+    new = AuditEvent.objects.exclude(pk__in=events).values_list("action", flat=True)
+    areas = {"ledger", "special_assessment", "mailing", "payments", "autopay", "budget"}
+    assert not [a for a in new if a.split(".")[0] in areas]
