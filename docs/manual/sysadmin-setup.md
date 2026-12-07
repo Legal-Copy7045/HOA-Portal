@@ -776,7 +776,7 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 | **Background worker** | No report for 20 minutes. | Restart the portal. |
 | **Disk space** | 90% or more used. | Lower backup retention (two people below defaults), move files to R2, or give the server more disk. |
 | **File store** | A probe write and delete fails. | Check the R2 keys (Keys and connections → File store) or the local store; Restart the portal. |
-| **Malware scanner** | Scanning off, the scanner not answering, or signatures older than 3 days. | Restart the portal; check outbound HTTPS (the scanner fetches signatures). |
+| **Malware scanner** | Scanning off, the scanner not answering, or signatures older than 3 days. | The scanner downloads new signatures twice a day and loads each download within about 10 minutes, without a restart. Signatures that stay old mean the downloads fail: check outbound HTTPS (the scanner fetches signatures). If they still stay old, **Server tasks → Restart the server** loads what was downloaded. |
 | **Files waiting for a malware scan** | A file has waited over 30 minutes (it cannot be downloaded until scanned). | Fix the scanner, then **Scan waiting files now**. |
 | **Server errors** | 20 or more server errors in the last hour. | Read Recent server errors (plain words with the technical line); Clear once fixed. |
 | **Background jobs** | A job failed in a day, retried over 3 times, ran over 45 minutes, or waited over 20. | Read the job names; Restart the portal; Clear once fixed. |

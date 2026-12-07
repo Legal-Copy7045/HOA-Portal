@@ -1,0 +1,4 @@
+# B083: signature updates reach clamd without a restart. `match` runs over "<stage>:<check>".
+- feature: "Malware scanner loads every signature download without a restart: complete explicit clamd.conf mounted read-only (database folder, local socket for freshclam's notice, TCP 3310, SelfCheck, reload in place D26), and a container health check that reloads a download clamd missed while starting; the 3-day signature health line says what to do"
+  since: M5
+  match: ["^unit:core/tests/test_clamav_config.py::test_", "^unit:core/tests/test_backups.py::test_scanner_reloads_in_place"]
