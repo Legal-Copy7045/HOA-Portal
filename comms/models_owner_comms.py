@@ -144,6 +144,8 @@ class DeliveryReason(models.TextChoices):
     NO_CONSENT = "no_consent", "Has not chosen email notices"
     NO_EMAIL = "no_email", "Chose email, but no address on file"
     BOUNCED = "bounced", "Email bounced: paper copy"
+    STATEMENT_PAPER = "statement", "Gets statements on paper"
+    FORMER_OWNER = "former", "Former owner who still owes"
 
 
 class CommunicationDelivery(_BoardSideOnly):

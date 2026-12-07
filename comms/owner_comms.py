@@ -603,18 +603,21 @@ def _mailing_defaults(comm: OwnerCommunication) -> dict:
 
 
 def _release(
-    comm, *, actor, request=None, mailing=None, paper: bool = True
+    comm, *, actor, request=None, mailing=None, paper: bool = True, plan=None
 ) -> CommunicationRelease:
     """Record who gets it how, queue the paper letters as one mailing and the
     emails on the worker, and let the source record its marker. Inside the
     caller's transaction. ``mailing``: a paper batch the source made itself
-    (the monthly statements); ``paper`` False: no letters here."""
+    (the monthly statements); ``paper`` False: no letters here; ``plan``:
+    who gets it how when the source decides that itself (rows as
+    ``owner_notice_plan`` gives them; statements follow each owner's
+    statement choice, not notice consent)."""
     from comms import papermail
     from community.services import owner_notice_plan
 
     if release_of(comm) is not None:
         raise CommunicationError("This notice was already sent.")
-    plan = owner_notice_plan()
+    plan = owner_notice_plan() if plan is None else plan
     who = SYSTEM if actor is None or actor is SYSTEM else actor
     if mailing is None and paper:
         groups = papermail.who_gets_paper()
@@ -699,7 +702,9 @@ def _release(
     return release
 
 
-def release_routine(comm: OwnerCommunication, *, mailing=None, paper: bool = True, request=None):
+def release_routine(
+    comm: OwnerCommunication, *, mailing=None, paper: bool = True, plan=None, request=None
+):
     """Send a communication that needs no approval (``approval_required``
     False: routine, its amounts from the books, e.g. the monthly
     statements), as the system. Once."""
@@ -709,7 +714,29 @@ def release_routine(comm: OwnerCommunication, *, mailing=None, paper: bool = Tru
         raise CommunicationError("This notice needs the board's approval.")
     with transaction.atomic():
         locks.lock(OwnerCommunication, comm.pk)
-        return _release(comm, actor=SYSTEM, request=request, mailing=mailing, paper=paper)
+        return _release(
+            comm, actor=SYSTEM, request=request, mailing=mailing, paper=paper, plan=plan
+        )
+
+
+def add_delivery(comm: OwnerCommunication, *, lot_id: int, person_ids, mailing_id, reason: str):
+    """A further paper letter of a sent communication that its source made
+    itself (a former owner's statement): recorded on its page, once."""
+    from django.db import IntegrityError
+
+    for person_id in person_ids:
+        try:
+            with transaction.atomic():
+                CommunicationDelivery.objects.create(
+                    communication=comm,
+                    lot_id=lot_id,
+                    person_id=person_id,
+                    channel=DeliveryChannel.PAPER,
+                    reason=reason,
+                    mailing_id=mailing_id,
+                )
+        except IntegrityError:
+            continue
 
 
 # --- The emails (worker) ------------------------------------------------------------------
@@ -756,6 +783,22 @@ def deliver_emails(comm: OwnerCommunication, *, progress=None, skip: int = 0) ->
     if progress:
         progress(total, total)
     return total
+
+
+def approve_with(comm: OwnerCommunication, approvers, *, request=None) -> Status:
+    """Demo data and the simulation only: approve with each named board
+    member in turn until it goes out (two at the High security level),
+    every rule applied. Raises when it still waits."""
+    st = status(comm)
+    for approver in approvers if isinstance(approvers, list | tuple) else [approvers]:
+        if st.state != WAITING:
+            break
+        if approval_refusal(comm, approver, request) is not None:
+            continue  # the drafter, or one who approved already
+        st = approve(comm, actor=approver, request=request)
+    if st.state != SENT:
+        raise CommunicationError("The notice needs another board member's approval.")
+    return st
 
 
 def deliver_now(comm: OwnerCommunication) -> int:
@@ -1018,6 +1061,48 @@ def my_items(user) -> list:
                     due=due,
                 )
             )
+        out.extend(bounce_copy_items())
+    return out
+
+
+def _bounce_copies() -> list[tuple[OwnerCommunication, Mailing]]:
+    """Open paper copies queued after a bounced email (one per home)."""
+    with system_access("owner communications"):
+        closed = MailingEvent.objects.values("mailing_id")
+        rows = (
+            CommunicationDelivery.objects.filter(reason=DeliveryReason.BOUNCED)
+            .exclude(mailing_id__in=closed)
+            .exclude(mailing__isnull=True)
+            .values_list("communication_id", "mailing_id")
+            .distinct()
+        )
+        out = []
+        for comm_id, mailing_id in sorted(set(rows), key=lambda r: r[1]):
+            out.append(
+                (OwnerCommunication.objects.get(pk=comm_id), Mailing.objects.get(pk=mailing_id))
+            )
+    return out
+
+
+def bounce_copy_items() -> list:
+    """For My items (``mail.print``): each paper copy queued after a bounced
+    email, until it is marked mailed or not sent."""
+    from core.dates import short_date
+    from core.my_items import Item
+
+    out = []
+    for comm, mailing in _bounce_copies():
+        out.append(
+            Item(
+                "Paper mail",
+                f"Mail the paper copy of {title(comm)} (an email bounced)",
+                f"{mailing.letters_count} letter{'s' if mailing.letters_count != 1 else ''} "
+                f"queued {short_date(timezone.localdate(mailing.created_at))}; mark it mailed "
+                "once it went",
+                reverse("paper_mail_detail", args=[mailing.pk]),
+                "warning",
+            )
+        )
     return out
 
 
@@ -1025,11 +1110,17 @@ def held_mailing_ids() -> set[int]:
     """Mailings My items already shows through :func:`my_items` (left out of
     the plain "not marked as mailed" list)."""
     with system_access("owner communications"):
-        return set(
+        released = set(
             CommunicationRelease.objects.filter(mailing__isnull=False).values_list(
                 "mailing_id", flat=True
             )
         )
+        copies = set(
+            CommunicationDelivery.objects.filter(mailing__isnull=False).values_list(
+                "mailing_id", flat=True
+            )
+        )
+    return released | copies
 
 
 def source_status(kind: str, source_id=None, source_key: str = "") -> dict | None:

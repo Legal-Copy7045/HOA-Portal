@@ -214,7 +214,7 @@ def _meeting_notice(sc):
         gov.send_notice(
             _get("governance.Meeting", sc.notes["meeting"]),
             actor=sc.world.board[-1],
-            approver=sc.world.board[0],
+            approver=list(sc.world.board),
         )
 
     return run
@@ -720,7 +720,7 @@ def _annual_create(sc, am):
             agenda="1. Budget\n2. Election\n3. Open forum",
             actor=sc.world.board[-1],
         )
-        gov.send_notice(mtg, actor=sc.world.board[-1], approver=sc.world.board[0])
+        gov.send_notice(mtg, actor=sc.world.board[-1], approver=list(sc.world.board))
         e = elections.create_election(
             title=f"Board election (sim, month {am})",
             seats=3,
@@ -893,7 +893,7 @@ def _special_vote(sc, day):
             agenda="1. Special assessment",
             actor=sc.world.board[-1],
         )
-        gov.send_notice(mtg, actor=sc.world.board[-1], approver=sc.world.board[0])
+        gov.send_notice(mtg, actor=sc.world.board[-1], approver=list(sc.world.board))
         vote = gov.create_vote(
             title=f"Approve the special assessment {title} of {format_cents(total)}",
             kind="formal",

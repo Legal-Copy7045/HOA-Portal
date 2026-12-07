@@ -2741,9 +2741,10 @@ def send_budget_notice(budget: Budget, *, stage: str, actor, approver, request=N
     from comms import owner_comms
 
     comm = draft_budget_notice(budget, stage=stage, actor=actor, request=request)
-    st = owner_comms.approve(comm, actor=approver, request=request)
-    if st.state != owner_comms.SENT:
-        raise LedgerError("The notice needs another board member's approval.")
+    try:
+        st = owner_comms.approve_with(comm, approver, request=request)
+    except owner_comms.CommunicationError as exc:
+        raise LedgerError(str(exc)) from exc
     owner_comms.deliver_now(comm)
     return {
         "emailed": st.release.email_addresses,

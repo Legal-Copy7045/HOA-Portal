@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from django.db import IntegrityError, transaction
+from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
@@ -53,6 +54,175 @@ def publish_announcement(
         announcement_id = announcement.pk
         transaction.on_commit(lambda: email_announcement.defer(announcement_id=announcement_id))
     return announcement
+
+
+STATEMENT_KIND = "statement"  # comms CommunicationKind
+
+
+def mail_paper_statements(*, year: int, month: int) -> int | None:
+    """The monthly statements on paper (owner 2026-12-07: "mailed
+    automatically each month through the same layer, from the same run
+    that emails the statement homes"; routine, the amounts from the books,
+    so no approval). This period's batch for the homes that get statements
+    on paper (``comms.paper_statements``, at most one per period), and each
+    former owner who still owes and gets paper (``ledger.former_owners``),
+    recorded as one owner communication, released at once and queued on
+    Paper mail with the usual reminders. Idempotent: a rerun makes nothing
+    new. Returns the communication id, or None when nothing was mailed."""
+    import datetime as _dt
+
+    from comms import owner_comms, paper_statements
+    from comms.models import DeliveryReason
+    from core import locks
+    from core.policy import SYSTEM
+
+    on = _dt.date(year, month, 1)
+    period = paper_statements.current(on)
+    if period is None or not paper_statements.ready(period):
+        return None
+    key = period["key"]
+    from ledger import former_owners
+
+    with transaction.atomic():
+        locks.lock("comms_mailing_statement_run", key)
+        comm = owner_comms.latest(STATEMENT_KIND, None, key)
+        if comm is None:
+            batch = None
+            if paper_statements.batch_for(key) is None and paper_statements.recipients(period):
+                batch = paper_statements.prepare(actor=SYSTEM, on=on)
+            comm = owner_comms.draft(
+                kind=STATEMENT_KIND,
+                source_key=key,
+                subject=f"Statements for {period['label']}",
+                body=batch.body if batch else paper_statements.body(),
+                facts={
+                    "period": period["label"],
+                    "letters": batch.letters_count if batch else 0,
+                },
+                approval_required=False,
+                actor=SYSTEM,
+            )
+            plan = []
+            for g in batch.groups if batch else []:
+                for person_id in g.get("people", []):
+                    plan.append(
+                        {
+                            "person_id": person_id,
+                            "lot_ids": [g["lot"]],
+                            "emails": [],
+                            "channel": "paper",
+                            "reason": DeliveryReason.STATEMENT_PAPER,
+                        }
+                    )
+            owner_comms.release_routine(comm, mailing=batch, plan=plan)
+        # Former owners who still owe and chose paper: their own letters,
+        # once a month each (ledger.former_owners keeps that record).
+        for lot_id, people, mailing_id in former_owners.mail_statements(year=year, month=month):
+            owner_comms.add_delivery(
+                comm,
+                lot_id=lot_id,
+                person_ids=people,
+                mailing_id=mailing_id,
+                reason=DeliveryReason.FORMER_OWNER,
+            )
+    return comm.pk
+
+
+def _register_statements() -> None:
+    from comms import owner_comms
+
+    owner_comms.register(
+        STATEMENT_KIND,
+        owner_comms.Source(
+            label="monthly statements",
+            title=lambda comm: f"the paper statements for {comm.facts.get('period', '')}",
+            url=lambda comm: reverse("paper_mail") + "#statements",
+            emails=False,  # the statement run emails each account's statement itself
+        ),
+    )
+
+
+ANNOUNCEMENT_KIND = "announcement"  # comms CommunicationKind
+
+
+def draft_mailed_announcement(
+    *,
+    title: str,
+    body: str,
+    audience: str = Audience.MEMBERS,
+    urgent: bool = False,
+    expires_at=None,
+    actor,
+    request=None,
+):
+    """An announcement that is also mailed to the homes that get paper (owner
+    2026-12-07): an owner notice. Nothing is published until a board member
+    other than the writer approves it; then it is published as usual (the
+    dashboard and the members' email with a link) and the same title and text
+    are queued as paper letters (``comms.owner_comms``)."""
+    from comms import owner_comms
+
+    require(actor, "announcement.publish")
+    if audience != Audience.MEMBERS:
+        raise CommsError("Only an announcement to members is mailed.")
+    if not single_line(title) or not body.strip():
+        raise CommsError("An announcement needs a title and a message.")
+    expires = _expiry(expires_at)
+    try:
+        return owner_comms.draft(
+            kind=ANNOUNCEMENT_KIND,
+            subject=single_line(title)[:200],
+            body=body.strip(),
+            options={
+                "urgent": bool(urgent),
+                "expires_at": expires.isoformat() if expires else "",
+            },
+            actor=actor,
+            request=request,
+            source_key=f"draft-{timezone.now().timestamp():.6f}",
+        )
+    except owner_comms.CommunicationError as exc:
+        raise CommsError(str(exc)) from exc
+
+
+def _announcement_on_release(comm, release, actor, request) -> None:
+    """Approved: publish it as written (the same title and text as the
+    letters)."""
+    import datetime as _dt
+
+    options = comm.options or {}
+    expires = options.get("expires_at") or None
+    if expires:
+        expires = _dt.datetime.fromisoformat(expires)
+        if expires <= timezone.now():
+            expires = None
+    publish_announcement(
+        title=comm.subject,
+        body=comm.body,
+        audience=Audience.MEMBERS,
+        urgent=bool(options.get("urgent")),
+        expires_at=expires,
+        actor=actor,
+        request=request,
+    )
+
+
+def register_announcements() -> None:
+    from comms import owner_comms
+
+    _register_statements()
+    owner_comms.register(
+        ANNOUNCEMENT_KIND,
+        owner_comms.Source(
+            label="announcement by mail",
+            title=lambda comm: f"the announcement “{comm.subject}” by mail",
+            url=lambda comm: reverse("announcements"),
+            on_release=_announcement_on_release,
+            # The members' email goes out with the publishing (a link, as for
+            # every announcement); the layer mails the paper homes.
+            emails=False,
+        ),
+    )
 
 
 def _expiry(value):

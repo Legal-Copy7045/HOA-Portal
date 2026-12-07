@@ -44,7 +44,7 @@ from comms.models import (
     WindowStyle,
 )
 from core import imb, pdf
-from core.policy import require
+from core.policy import SYSTEM, require
 from core.scoping import system_access
 
 
@@ -457,12 +457,12 @@ def create_mailing(
     mailing = _unsaved(
         defaults, subject, body, everyone, lot_id, groups, enclosure, certified, document, receipt
     )
-    mailing.created_by = actor
+    mailing.created_by = None if actor is SYSTEM else actor
     with transaction.atomic():
         mailing.save()
         record_event(
             "mailing.created",
-            actor=actor,
+            actor=None if actor is SYSTEM else actor,
             request=request,
             target=mailing,
             metadata={

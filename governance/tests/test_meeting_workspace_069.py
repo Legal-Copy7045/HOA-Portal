@@ -21,6 +21,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from comms.tests.notice_helpers import send_meeting_notice
 from community import services as community
 from community.models import GoverningRule, Role
 from community.tests.factories import LotFactory, make_member
@@ -99,7 +100,7 @@ def test_board_and_manager_get_the_workspace_with_five_steps(client, w, who):
 
 def test_steps_show_what_is_done_and_what_is_next(client, w):
     m = _meeting(w)
-    gov.send_notice(m, actor=w["board"])
+    send_meeting_notice(m, actor=w["board"])
     agenda.add_item(title="Pond repairs", meeting=m, actor=w["board"])
     html = _html(client, w["board"], _url(m))
     assert re.search(r'class="stage is-done"[^>]*><a[^>]*href="\?step=notice', html)
@@ -133,15 +134,15 @@ def test_notice_step_keeps_the_timing_rule_and_its_citation(client, w):
     html = _html(client, w["board"], _url(m))
     assert "Owners must get notice at least 10 days before the meeting (Bylaws §3.4 (test))" in html
     assert "send it by" in html
-    # Sending from the workspace comes back to the Notice step.
+    # 0.83.0: drafting from the workspace opens the notice's own page, where a
+    # board member other than the drafter approves it; nothing is sent yet.
     response = client.post(reverse("meeting_action", args=[m.pk, "notice"]))
     assert response.status_code == 302
-    # (0.71.0: the notice goes out on the worker, so the page also points at its progress panel.)
-    assert response["Location"] == _url(m, "step=notice") + "#notice-run"
-    # It is queued, not sent in the request (0.71.0, background work).
+    comm = gov.notice_status(m)["communication"]
+    assert response["Location"] == reverse("owner_communication", args=[comm.pk])
     from core.models import BackgroundRun
 
-    assert BackgroundRun.objects.filter(kind=gov.NOTICE_RUN).exists()
+    assert not BackgroundRun.objects.exists()
 
 
 def test_executive_session_skips_the_notice_and_stays_board_only(client, w):

@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from comms import services as comms
 from comms.models import Event
+from comms.tests.notice_helpers import send_meeting_notice
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import features
@@ -248,7 +249,7 @@ def test_join_link_on_the_page_and_in_the_notice_email(client, w):
 
     community.update_my_profile(user=w["owner"], electronic_notice_consent=True)
     mail.outbox.clear()
-    gov.send_notice(m, actor=w["board"])
+    send_meeting_notice(m, actor=w["board"])
     assert mail.outbox
     for message in mail.outbox:
         # Owner decision 2026-11-26: the notice carries the join link itself.
@@ -363,7 +364,7 @@ def test_steps_before_notice(client, w):
 
 def test_steps_after_notice_and_after_the_meeting(client, w):
     m = meeting(w, at=timezone.now() - datetime.timedelta(hours=1))
-    gov.send_notice(m, actor=w["board"])
+    send_meeting_notice(m, actor=w["board"])
     client.force_login(w["board"])
     html = page(client, reverse("meeting_detail", args=[m.pk]))
     assert 'data-testid="step-notice"' not in html

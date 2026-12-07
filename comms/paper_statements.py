@@ -36,7 +36,7 @@ from comms.papermail import PaperMailError
 from core import pdf
 from core.locks import lock
 from core.money import format_cents
-from core.policy import require
+from core.policy import SYSTEM, require
 from core.scoping import system_access
 
 OFF, MONTHLY, QUARTERLY = "off", "monthly", "quarterly"
@@ -220,11 +220,11 @@ def prepare(*, actor, request=None, on: datetime.date | None = None) -> Mailing:
             letters_count=len(groups),
             consent_version=CONSENT_VERSION,
             letter_date=timezone.localdate(),
-            created_by=actor,
+            created_by=None if actor is SYSTEM else actor,
         )
         record_event(
             "mailing.created",
-            actor=actor,
+            actor=None if actor is SYSTEM else actor,
             request=request,
             target=mailing,
             metadata={

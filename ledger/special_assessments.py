@@ -769,13 +769,15 @@ def notice_status(sa: SpecialAssessment) -> dict | None:
 def send_notice(sa: SpecialAssessment, *, actor, approver, request=None) -> dict:
     """Draft, approve and email the notice at once: demo data and the
     simulation only (no page calls it). ``approver`` is a board member other
-    than ``actor``, with every approval rule applied."""
+    than ``actor`` (or a list of them: two at the High security level), with
+    every approval rule applied."""
     from comms import owner_comms
 
     comm = draft_notice(sa, actor=actor, request=request)
-    st = owner_comms.approve(comm, actor=approver, request=request)
-    if st.state != owner_comms.SENT:
-        raise SpecialAssessmentError("The notice needs another board member's approval.")
+    try:
+        st = owner_comms.approve_with(comm, approver, request=request)
+    except owner_comms.CommunicationError as exc:
+        raise SpecialAssessmentError(str(exc)) from exc
     owner_comms.deliver_now(comm)
     return {
         "emailed": st.release.email_addresses,

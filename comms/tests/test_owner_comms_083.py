@@ -363,7 +363,7 @@ def _run(day: datetime.date) -> int:
 
 
 def test_reminders_on_day_3_then_every_3_days_at_most_3(w):  # noqa: F811
-    _sa, comm = _sent(w)
+    _sent(w)
     assert _run(DAY + D(days=1)) == 0
     assert _run(DAY + D(days=2)) == 0
     assert _run(DAY + D(days=3)) == 1
@@ -555,3 +555,79 @@ def test_budget_notices_are_drafted_and_approved_and_may_go_again(w):  # noqa: F
     assert mailing.body == comm.body
     again = ledger.draft_budget_notice(budget, stage="proposed", actor=w["board"])
     assert again.replaces_id == comm.pk
+
+
+# --- Announcements by mail -----------------------------------------------------------------
+
+
+def test_an_announcement_also_mailed_waits_for_approval_then_goes_both_ways(client, w):  # noqa: F811
+    from comms.models import Announcement
+
+    client.force_login(w["manager"])
+    response = client.post(
+        reverse("announcements"),
+        {
+            "title": "Pool opening",
+            "body": "The pool opens on May 30.",
+            "audience": "members",
+            "also_mail": "on",
+        },
+    )
+    with system_access("t"):
+        comm = OwnerCommunication.objects.get(kind="announcement")
+    assert response.url == reverse("owner_communication", args=[comm.pk])
+    assert not Announcement.objects.exists() and _mailings() == []  # nothing yet
+    with pytest.raises(PermissionDenied):
+        owner_comms.approve(comm, actor=w["manager"])
+    st = owner_comms.approve(comm, actor=w["board"])
+    [announcement] = Announcement.objects.all()
+    assert announcement.title == "Pool opening" and announcement.body == comm.body
+    with system_access("t"):
+        mailing = Mailing.objects.get(pk=st.release.mailing_id)
+    assert mailing.subject == "Pool opening" and mailing.body == "The pool opens on May 30."
+    # The layer sends no second email: publishing emails members a link as usual.
+    from core.models import BackgroundRun
+
+    assert not BackgroundRun.objects.filter(kind=owner_comms.RUN).exists()
+
+
+def test_an_unticked_announcement_publishes_at_once_as_before(client, w):  # noqa: F811
+    from comms.models import Announcement
+
+    client.force_login(w["manager"])
+    client.post(
+        reverse("announcements"),
+        {"title": "Trash day", "body": "Trash moves to Tuesday.", "audience": "members"},
+    )
+    assert Announcement.objects.filter(title="Trash day").exists()
+    with system_access("t"):
+        assert not OwnerCommunication.objects.exists()
+
+
+# --- Monthly statements on paper -----------------------------------------------------------
+
+
+def test_paper_statements_go_out_with_the_statement_run_once_a_month(w):  # noqa: F811
+    from comms import paper_statements
+    from comms import services as comms_services
+
+    community.set_rule(key="dues.monthly_cents", value="18500", citation="t", actor=SYSTEM)
+    with (
+        mock.patch.object(paper_statements, "ready", return_value=True),
+        mock.patch.object(paper_statements, "frequency", return_value=paper_statements.MONTHLY),
+    ):
+        first = comms_services.mail_paper_statements(year=2026, month=12)
+        again = comms_services.mail_paper_statements(year=2026, month=12)
+    assert first is not None and again == first  # a rerun makes nothing new
+    with system_access("t"):
+        comm = OwnerCommunication.objects.get(pk=first)
+        batches = list(Mailing.objects.filter(kind=MailingKind.STATEMENT))
+    assert comm.approval_required is False and comm.drafted_by_id is None
+    st = owner_comms.status(comm)
+    assert st.state == owner_comms.SENT and st.release.released_by_id is None
+    if batches:
+        [batch] = batches
+        assert st.release.mailing_id == batch.pk and batch.created_by_id is None
+        assert st.paper_waiting  # queued on Paper mail, with the usual reminders
+    with pytest.raises(owner_comms.CommunicationError):
+        owner_comms.approve(comm, actor=w["board"])

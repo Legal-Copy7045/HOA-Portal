@@ -279,5 +279,14 @@ def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
         emails += former_owners.email_statements(year=year, month=month)
     except Exception:
         logger.warning("ledger.former_statement_emails_failed", extra={"count": 1})
+    # Owner 2026-12-07: the homes that get statements on paper, and former
+    # owners who still owe and chose paper, are mailed from the same run
+    # (an owner communication, queued on Paper mail; no approval).
+    from comms import services as comms_services
+
+    try:
+        comms_services.mail_paper_statements(year=year, month=month)
+    except Exception:
+        logger.warning("ledger.paper_statements_failed", extra={"count": 1})
     logger.info("ledger.statement_emails", extra={"accounts": accounts, "emails": emails})
     return {"accounts": accounts, "emails": emails}

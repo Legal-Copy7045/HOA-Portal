@@ -711,8 +711,10 @@ class Mailing(ScopedAppendOnlyModel):
     letters_count = models.PositiveIntegerField()
     consent_version = models.CharField(max_length=20, blank=True)
     letter_date = models.DateField()
+    # None: made by the portal itself (owner 2026-12-07: the monthly paper
+    # statements, and an owner notice's paper copy after a bounced email).
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     created_at = models.DateTimeField(default=timezone.now)
 

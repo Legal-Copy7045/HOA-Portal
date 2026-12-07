@@ -78,7 +78,7 @@ def _send_budget(sc, st):
             nxt = budget_prep.prepare_next(
                 source, basis="higher", increase_bp=300, actor=board[1 % len(board)]
             )
-            ledger.send_budget_notice(nxt, stage="proposed", actor=board[0], approver=board[1])
+            ledger.send_budget_notice(nxt, stage="proposed", actor=board[0], approver=list(board))
         if nxt.status == "adopted":
             return SKIP
         budget_versions.ensure_balanced(nxt, actor=board[0])
@@ -90,7 +90,7 @@ def _send_budget(sc, st):
             agenda=f"1. Adopt the FY{fy + 1} budget\n2. Owners' comments",
             actor=board[-1],
         )
-        gov.send_notice(mtg, actor=board[-1], approver=board[0])
+        gov.send_notice(mtg, actor=board[-1], approver=list(board))
         agenda.sync_sources(actor=board[0])
         with system_access("simulation lookup"):
             item = (

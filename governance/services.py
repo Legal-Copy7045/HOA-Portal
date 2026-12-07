@@ -282,10 +282,11 @@ def _notice_on_release(comm, release, actor, request) -> None:
     )
     deadline_id = (comm.options or {}).get("deadline_id")
     if deadline_id:
-        try:
+        import contextlib
+
+        # The deadline may have been closed meanwhile: the notice still goes.
+        with contextlib.suppress(GovernanceError):
             complete_notice_deadline(meeting, deadline_id, actor=actor, request=request)
-        except GovernanceError:
-            pass  # the deadline was closed meanwhile: the notice still goes
 
 
 def _notice_mailing_defaults(comm) -> dict:
@@ -351,13 +352,15 @@ def draft_notice(meeting: Meeting, *, actor, deadline_id=None, request=None):
 def send_notice(meeting: Meeting, *, actor, approver, request=None) -> dict:
     """Draft, approve and email the notice at once: demo data and the
     simulation only (no page calls it). ``approver`` is a board member other
-    than ``actor``, with every approval rule applied."""
+    than ``actor`` (or a list of them: two at the High security level), with
+    every approval rule applied."""
     from comms import owner_comms
 
     comm = draft_notice(meeting, actor=actor, request=request)
-    st = owner_comms.approve(comm, actor=approver, request=request)
-    if st.state != owner_comms.SENT:
-        raise GovernanceError("The notice needs another board member's approval.")
+    try:
+        st = owner_comms.approve_with(comm, approver, request=request)
+    except owner_comms.CommunicationError as exc:
+        raise GovernanceError(str(exc)) from exc
     owner_comms.deliver_now(comm)
     meeting.refresh_from_db()
     return {
