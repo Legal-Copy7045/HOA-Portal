@@ -211,6 +211,15 @@ def period_statement(
 # --- Posting ---------------------------------------------------------------------------
 
 
+# How far the dues are followed (unlisted) for the credit's draw-down to the
+# last special assessment installment (at most 60 installments).
+MAX_AHEAD_MONTHS = 12 * 6
+
+
+def _in_date_order(c: UpcomingCharge) -> tuple:
+    return (c.due_on, c.kind != "dues")
+
+
 @dataclass
 class UpcomingCharge:
     due_on: datetime.date
@@ -221,6 +230,10 @@ class UpcomingCharge:
     # "plan" (a payment plan installment: it pays charges already on the
     # account, so it adds nothing to the balance).
     kind: str = "dues"
+    # Whether automatic payments will pay it (B082): True / False while
+    # autopay is on for the account, None when autopay is not on (the
+    # caller sets it, ``payments.autopay.mark_upcoming``).
+    autopay: bool | None = None
 
 
 @internal("ledger service")
@@ -240,10 +253,14 @@ def upcoming_charges(
     the balance already, so it is not listed again (review BUG-005). Prepaid
     credit is drawn down only as each month posts (owner ruling 2026-11-26).
 
-    With ``installments`` (the owner's My account), special assessment
-    installments not posted yet and payment plan installments not yet met,
-    due before the end of the last month listed, are included too, in date
-    order (finance review P8)."""
+    With ``installments`` (the owner's My account and the dashboard's next
+    payment), every special assessment installment not posted yet (owner
+    2026-12-07, B082: a levied assessment shows in full, however far ahead)
+    and payment plan installments not yet met due before the end of the
+    last month listed are included too, in date order (finance review P8).
+    The credit is drawn down in date order over everything that will post,
+    including the monthly dues of months beyond those listed, so "covered by
+    credit" on a later installment is what the open-item allocation will do."""
     on = on or timezone.localdate()
     day = min(rule("dues.due_day") or 1, 28)
     credit = -balance_cents if balance_cents < 0 else 0
@@ -253,6 +270,12 @@ def upcoming_charges(
     if month > 12:
         year, month = year + 1, 1
     first_year, first_month = year, month
+    specials: list[UpcomingCharge] = []
+    if installments and lot_id is not None:
+        specials = _upcoming_specials(lot_id, on)
+    # Dues are needed up to the last special installment (unlisted beyond
+    # ``months``: they only draw the credit down in the right order).
+    last_special = max((c.due_on for c in specials), default=None)
     posted: set[str] = set()
     if lot_id is not None:
         posted = set(
@@ -265,55 +288,49 @@ def upcoming_charges(
         )
     term = charge_term()
     dues: list[UpcomingCharge] = []
+    hidden: list[UpcomingCharge] = []
     # The next ``months`` months not posted yet (a month with no amount set
-    # is skipped; the bound stops the search when none is set at all).
-    for _ in range(months + 24):
-        if len(dues) >= months:
-            break
+    # is skipped; the bound stops the search when none is set at all), then
+    # the months up to the last special installment, unlisted.
+    for _ in range(months + 24 + MAX_AHEAD_MONTHS):
         if month > 12:
             year, month = year + 1, 1
+        due_on = datetime.date(year, month, day)
+        if len(dues) >= months and (last_special is None or due_on > last_special):
+            break
         amount = dues_amount_for(year, month) or 0
         if amount and _period(year, month) not in posted:
-            dues.append(
-                UpcomingCharge(
-                    datetime.date(year, month, day),
-                    term.monthly_title(datetime.date(year, month, 1)),
-                    amount,
-                    False,
-                )
+            row = UpcomingCharge(
+                due_on, term.monthly_title(datetime.date(year, month, 1)), amount, False
             )
+            (dues if len(dues) < months else hidden).append(row)
         month += 1
     extra: list[UpcomingCharge] = []
     if installments and lot_id is not None:
-        # Up to the end of the last month listed (three months without dues).
+        # Plan installments up to the end of the last month listed (three
+        # months without dues).
         last = dues[-1].due_on if dues else None
         index = (
             (last.year * 12 + last.month) if last else (first_year * 12 + first_month - 1 + months)
         )
         horizon = datetime.date(index // 12, index % 12 + 1, 1)
-        extra = _upcoming_installments(lot_id, on, horizon)
-    out = sorted(dues + extra, key=lambda c: (c.due_on, c.kind != "dues"))
-    for c in out:
-        if c.kind == "plan":
-            continue
+        extra = _upcoming_plan_installments(lot_id, on, horizon)
+    for c in sorted(dues + hidden + specials, key=_in_date_order):
         c.covered_by_credit = credit >= c.amount_cents
         credit = max(credit - c.amount_cents, 0)
-    return out
+    return sorted(dues + specials + extra, key=_in_date_order)
 
 
-def _upcoming_installments(
-    lot_id: int, on: datetime.date, horizon: datetime.date
-) -> list[UpcomingCharge]:
-    """Special assessment installments not posted yet and payment plan
-    installments not met, due from ``on`` to before ``horizon``, on today's
-    ownership account (features on or off: a levy or a plan that exists is
+def _upcoming_specials(lot_id: int, on: datetime.date) -> list[UpcomingCharge]:
+    """Special assessment installments not posted yet, due from ``on``, on
+    today's ownership account (feature on or off: a levy that exists is
     owed either way)."""
-    from ledger import payment_plans, special_assessments
+    from ledger import special_assessments
 
     out: list[UpcomingCharge] = []
     for sa in special_assessments.for_lot(lot_id):
         for row in sa["installments"]:
-            if row["status"] == "upcoming" and on <= row["due_on"] < horizon:
+            if row["status"] == "upcoming" and on <= row["due_on"]:
                 out.append(
                     UpcomingCharge(
                         row["due_on"],
@@ -323,6 +340,17 @@ def _upcoming_installments(
                         "special",
                     )
                 )
+    return out
+
+
+def _upcoming_plan_installments(
+    lot_id: int, on: datetime.date, horizon: datetime.date
+) -> list[UpcomingCharge]:
+    """Payment plan installments not met, due from ``on`` to before
+    ``horizon``, on today's ownership account."""
+    from ledger import payment_plans
+
+    out: list[UpcomingCharge] = []
     for plan in payment_plans.active_on_current_account(lot_id):
         paid = payment_plans.paid_cents(plan, on)
         rows = payment_plans.schedule(plan, on)

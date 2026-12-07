@@ -154,10 +154,19 @@ def special_assessment_notice(run, progress):
             result = sa_service.send_notice(sa, actor=run.requested_by, on_worker=True)
         except sa_service.SpecialAssessmentError as exc:
             raise background.RunError(str(exc)) from exc
-        run.params = {**run.params, "recorded": True, "paper": result["paper"]}
+        run.params = {
+            **run.params,
+            "recorded": True,
+            "paper": result["paper"],
+            "mailing_id": result["mailing_id"],
+        }
         BackgroundRun.objects.filter(pk=run.pk).update(params=run.params)
     sent = sa_service.deliver_notice(sa, progress=progress, skip=run.done)
     words = f"Notice emailed to {sent} address(es)."
-    if run.params.get("paper"):
-        words += f" {run.params['paper']} home(s) need a paper copy (Paper mail)."
+    if run.params.get("mailing_id"):
+        # B082: the paper copy is prepared with the notice, not only counted.
+        words += (
+            f" A paper copy for {run.params['paper']} owner(s) is waiting on Paper mail to "
+            "print and mail."
+        )
     return words

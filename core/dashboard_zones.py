@@ -733,7 +733,6 @@ def your_homes(user, accounts, *, today: datetime.date | None = None) -> list[di
         return []
     from core.my_items import _pay_panel_url, _payable_online
     from core.scoping import own_records
-    from ledger.services import upcoming_charges
     from operations.models import OPEN_REQUEST_STATES, OwnerRequest, RequestState
 
     today = today or timezone.localdate()
@@ -754,8 +753,10 @@ def your_homes(user, accounts, *, today: datetime.date | None = None) -> list[di
     homes = []
     for a in accounts:
         lot, balance = a["lot"], a["balance"]
-        # The next month's charge only: My account lists the installments too.
-        dues = next(iter(upcoming_charges(balance, lot_id=lot.pk, months=1, on=today)), None)
+        # The next payment (B082): the next month's charge or a special
+        # assessment installment due before it, whichever comes first, with
+        # the credit drawn down in date order; My account lists the rest.
+        dues = next_payment(balance, lot.pk, today)
         mine = open_requests.get(lot.pk, [])
         homes.append(
             {
@@ -777,6 +778,50 @@ def your_homes(user, accounts, *, today: datetime.date | None = None) -> list[di
             }
         )
     return homes
+
+
+@dataclass
+class NextPayment:
+    """The dashboard's next payment: what is due on the first date ahead
+    (the dues and any special assessment installment due that day)."""
+
+    due_on: datetime.date
+    amount_cents: int
+    covered_by_credit: bool
+    special: str = ""  # the installment's description, when one is in it
+    # Autopay on: True when it pays all of it, False when not all (the
+    # special assessment part); None when autopay is not on.
+    autopay: bool | None = None
+    autopay_cents: int = 0  # what autopay pays of it (the dues part)
+
+
+def next_payment(balance: int, lot_id: int, today: datetime.date) -> NextPayment | None:
+    """``ledger.services.upcoming_charges`` with installments: the rows of
+    the first date that add to the balance (payment plan installments pay
+    charges already in it), summed; covered only when the credit covers
+    every one (B082)."""
+    from ledger.services import upcoming_charges
+    from payments.autopay import mark_upcoming
+
+    rows = [
+        r
+        for r in upcoming_charges(balance, lot_id=lot_id, months=1, on=today, installments=True)
+        if r.kind != "plan"
+    ]
+    if not rows:
+        return None
+    first = [r for r in rows if r.due_on == rows[0].due_on]
+    mark_upcoming(lot_id, first)
+    special = next((r.description for r in first if r.kind == "special"), "")
+    on = first[0].autopay is not None
+    return NextPayment(
+        first[0].due_on,
+        sum(r.amount_cents for r in first),
+        all(r.covered_by_credit for r in first),
+        special,
+        all(r.autopay for r in first) if on else None,
+        sum(r.amount_cents for r in first if r.autopay),
+    )
 
 
 def home_coming(user, *, today: datetime.date | None = None) -> list[dict]:
@@ -1151,10 +1196,23 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
         if nxt is not None:
             line += (" " if line else "") + (
                 f"Your next payment is {format_cents(nxt.amount_cents)}"
-                f" on {_long_date(nxt.due_on, today)}."
+                f" on {_long_date(nxt.due_on, today)}"
+                + (f" ({nxt.special})" if getattr(nxt, "special", "") else "")
+                + "."
             )
             if getattr(nxt, "covered_by_credit", False):
                 line += " Your credit covers it."
+            elif getattr(nxt, "autopay", None) is True:
+                line += " Autopay pays it."
+            elif getattr(nxt, "autopay", None) is False and getattr(nxt, "special", ""):
+                # B082: autopay pays only the monthly charge.
+                paid = getattr(nxt, "autopay_cents", 0)
+                line += (
+                    f" Autopay pays {format_cents(paid)} of it (the monthly charge), not the "
+                    "special assessment, so pay that part yourself."
+                    if paid
+                    else " Autopay doesn't pay special assessments, so pay it yourself."
+                )
         # The Your home card under More is gone (owner 2026-12-03); its open
         # requests line moved here, linked to My requests.
         n = h.get("requests") or 0

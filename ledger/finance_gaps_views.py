@@ -190,6 +190,7 @@ def special_assessment_detail(request, pk):
             "can_levy": policy.can(request.user, "special_assessment.levy"),
             "can_post": policy.can(request.user, "ledger.manage"),
             "can_late_fee": sa.late_fees and policy.can(request.user, "late_fee.post"),
+            "can_print": policy.can(request.user, "mail.print"),
             "first_cancellable": (max(posted) + 1) if posted else 1,
             "notice_run": background.shown(run),
             # A run that stopped part way is pressed again to finish it.

@@ -195,6 +195,10 @@ class SpecialAssessmentNotice(AppendOnlyModel):
     )
     emailed = models.PositiveIntegerField(default=0)
     paper = models.PositiveIntegerField(default=0)
+    # The Paper mail mailing prepared with the notice for owners who get
+    # notices on paper (B082, owner 2026-12-07); an id, as comms keeps its
+    # own records. None when nobody gets paper.
+    mailing_id = models.PositiveBigIntegerField(null=True, blank=True)
     sent_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )

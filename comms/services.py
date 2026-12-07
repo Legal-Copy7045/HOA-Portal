@@ -416,6 +416,30 @@ def paper_homes_count(user) -> int | None:
     return len({g["lot"].pk for g in papermail.who_gets_paper()})
 
 
+def prepare_notice_mailing(*, subject: str, body: str, actor, request=None) -> int | None:
+    """An official notice's paper copy (D55, B082): one mailing on Paper
+    mail for every owner who gets notices on paper (no consent to email, or
+    no address), prepared with the notice so the board and manager find it
+    waiting there and on My items. Returns the mailing id, or None when
+    nobody gets paper. The caller holds its own once-only record in the same
+    transaction. Raises ``papermail.PaperMailError`` for wording the letter
+    cannot carry."""
+    from comms import papermail
+
+    groups = papermail.who_gets_paper()
+    if not groups:
+        return None
+    mailing = papermail.create_mailing(
+        actor=actor,
+        defaults=papermail.source_defaults(),
+        subject=subject,
+        body=body,
+        groups=groups,
+        request=request,
+    )
+    return mailing.pk
+
+
 def prepare_opening_statements(groups, *, opening_on, actor, request=None):
     """The go-live opening statements on paper (D169): one statement
     batch on Paper mail (``comms.paper_statements.prepare_opening``)."""
