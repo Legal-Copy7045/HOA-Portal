@@ -36,6 +36,12 @@ NOTICES = {
     "clarity_masking_changed": "The Microsoft Clarity masking setting was changed in the "
     "portal (Strict, or Show the portal's own wording). Open Microsoft Clarity under "
     "Settings to see it.",
+    "mail_hold_off": "Mail to the community was opened in the portal: the pre-launch mail "
+    "hold is off. From now on owners get email, texts and paper mail. Messages held before "
+    "were not sent. Open Pre-launch mail hold under Settings to see it.",
+    "mail_hold_on": "The pre-launch mail hold was switched back on in the portal: only the "
+    "board and the sysadmins get email, texts and push until a board member opens mail "
+    "again. Open Pre-launch mail hold under Settings to see it.",
     "mfa_reset_code_locked": "A sign-in reset code was locked after too many wrong entries. "
     "Someone other than the owner may have been trying it. Contact the owner directly; "
     "start a new reset once you are sure who you are speaking to.",
@@ -102,6 +108,11 @@ NEXT = {
     "person_merged": ("people", "nothing, if you expected it."),
     "clarity_changed": ("clarity_settings", "nothing, if you expected it."),
     "clarity_masking_changed": ("clarity_settings", "nothing, if you expected it."),
+    "mail_hold_off": (
+        "mail_hold",
+        "nothing, if you expected it; if not, switch the hold back on and talk to the board.",
+    ),
+    "mail_hold_on": ("mail_hold", "nothing, if you expected it."),
     "mfa_reset_code_locked": (
         "approvals",
         "contact the owner directly before starting a new reset.",
@@ -119,6 +130,9 @@ URGENT_KINDS = frozenset(
         "mfa_reset_approved",
         "role_granted",
         "mfa_reset_code_locked",
+        # D173: never held in a digest; the change is about mail itself.
+        "mail_hold_off",
+        "mail_hold_on",
     }
 )
 
@@ -139,6 +153,8 @@ SUBJECTS = {
     "person_merged": "Two people records merged",
     "clarity_changed": "Microsoft Clarity setting changed",
     "clarity_masking_changed": "Microsoft Clarity masking setting changed",
+    "mail_hold_off": "Mail to the community opened (pre-launch mail hold off)",
+    "mail_hold_on": "Pre-launch mail hold switched back on",
 }
 
 

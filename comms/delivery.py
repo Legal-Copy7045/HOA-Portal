@@ -42,12 +42,15 @@ STALE_MINUTES = 60  # no successful read for this long after a failure: health f
 BURST = 5
 
 DELIVERED, BOUNCED, PENDING = "delivered", "bounced", "pending"
+# D173: an email the pre-launch mail hold kept back (never sent).
+HELD = "held"
 STATUS_LABELS = {
     DELIVERED: "Delivered",
     BOUNCED: "Bounced",
     PENDING: "Pending",
+    HELD: "Held (pre-launch)",
 }
-STATUS_TONES = {DELIVERED: "success", BOUNCED: "danger", PENDING: "neutral"}
+STATUS_TONES = {DELIVERED: "success", BOUNCED: "danger", PENDING: "neutral", HELD: "warning"}
 
 
 # --- Sending ------------------------------------------------------------------------------
@@ -280,6 +283,8 @@ def pull(*, now=None) -> dict:
 
 
 def _message_status(outgoing, deliveries) -> str:
+    if outgoing.provider == HELD:  # never handed to the relay
+        return HELD
     kinds = {d.kind for d in deliveries}
     if kinds & {"hard", "spam", "unsub"}:
         return BOUNCED
@@ -321,11 +326,11 @@ def status_for(about: str) -> list[dict]:
 
 def summary_for(about: str) -> dict | None:
     """Counts for a notice sent to many: {"delivered", "bounced", "pending",
-    "total", "tracked"}; None when nothing was recorded."""
+    "held", "total", "tracked"}; None when nothing was recorded."""
     rows = status_for(about)
     if not rows:
         return None
-    out = {DELIVERED: 0, BOUNCED: 0, PENDING: 0}
+    out = {DELIVERED: 0, BOUNCED: 0, PENDING: 0, HELD: 0}
     for row in rows:
         out[row["status"]] += 1
     out["total"] = len(rows)

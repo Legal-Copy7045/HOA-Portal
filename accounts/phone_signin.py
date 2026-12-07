@@ -118,6 +118,10 @@ WORDS = {
     "test_number_missing": (
         "This is not the live portal, and no test phone is set, so no code was sent."
     ),
+    "held": (
+        "The portal is not open to the community yet, so no code was sent. Please ask the "
+        "board, or sign in another way."
+    ),
     "channel": "Choose a text or a call.",
     "landline": 'That number takes calls only: choose "Call me".',
     "no_number": "No phone number is set up for codes.",

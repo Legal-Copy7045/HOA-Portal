@@ -168,7 +168,7 @@ def provider() -> SmsProvider:
         inner = TwilioProvider()
     else:
         inner = SmsProvider()
-    from comms import testmail
+    from comms import mailhold, testmail
 
     if testmail.active():
         # Test systems (D163): a tester's phone only, else none (the
@@ -176,7 +176,9 @@ def provider() -> SmsProvider:
         return testmail.wrap_sms(inner)
     target = environment.sms_target()
     if target is None:
-        return inner
+        # The pre-launch mail hold (D173): the board's and sysadmins' numbers
+        # only; it checks at each send, so a hold switched on later counts.
+        return mailhold.wrap_sms(inner) if mailhold.applies() else inner
     if not target:  # the test box without a test number sends no text
         return SmsProvider()
     return TestBoxProvider(inner, target)
@@ -273,10 +275,13 @@ def start_verification(*, user, number: str, request=None) -> SmsVerification:
             created_at=now,
             expires_at=now + CODE_TTL,
         )
-    result = out.send(
-        number,
-        f"{settings.SITE_NAME}: your code is {code}. It expires in 10 minutes. {STOP_NOTE}",
-    )
+    from comms import mailhold
+
+    with mailhold.for_login(user):  # D173: judged by the login, its number not on file yet
+        result = out.send(
+            number,
+            f"{settings.SITE_NAME}: your code is {code}. It expires in 10 minutes. {STOP_NOTE}",
+        )
     if not result.ok:
         raise SmsError("We couldn't text that number. Check it and try again.")
     _audit("sms.code_sent", actor=user, request=request)

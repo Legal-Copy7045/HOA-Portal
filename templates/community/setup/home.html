@@ -20,6 +20,7 @@
       <div class="form-actions"><a class="btn" href="{{ resume_url }}">Continue</a><a class="btn secondary" href="{% url 'setup_step' 'review' %}">Review and finish</a>{% if import_offered %}<a class="btn secondary" href="{% url 'setup_import' %}" data-testid="setup-import">Start from an exported configuration</a>{% endif %}</div>
     {% endif %}
     {# WD-019: the step that is next, then every step folded under "See all steps". #}
+    {% if mail_hold_banner %}<p class="small" data-testid="setup-mail-hold">{% icon "mail" %} Before opening: the pre-launch mail hold is on, so owners get nothing yet. A board member opens mail to the community on <a href="{% url 'mail_hold' %}">Pre-launch mail hold</a> once the register is checked.</p>{% endif %}
     {% if next_step %}<p data-testid="setup-next-step">Next step: <a href="{{ next_step.url }}">{{ next_step.number }}. {{ next_step.step.title }}</a></p>{% endif %}
     <details class="setup-all-steps" data-testid="setup-all-steps"><summary>See all steps by part</summary>
     {% for part in parts %}<h3 class="small setup-part-title">{{ part.title }} <span class="muted">({% if run and not finished %}{{ part.count.done }} of {{ part.count.total }} done{% else %}{{ part.count.total }} steps{% endif %})</span></h3>

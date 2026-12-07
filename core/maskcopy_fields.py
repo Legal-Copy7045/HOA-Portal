@@ -505,6 +505,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "last_send_failure": K,
         "last_pull_failure": K,
     },
+    # D173: what the pre-launch mail hold held, by channel, kind and area only.
+    "comms.HeldMessage": {"channel": K, "kind": K, "area": K},
     # --- operations ----------------------------------------------------------------------
     "operations.BoardTask": {"title": TEXT, "description": TEXT, "status": K},
     "operations.ExpenseCategory": {"code": K, "name": K},

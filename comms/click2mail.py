@@ -172,6 +172,10 @@ FAILURE_WORDS = {
     "not_cancellable": "Click2Mail can cancel a letter only before production starts",
     "credit": "the Click2Mail account has too little credit: add funds in Click2Mail, then "
     "send again",
+    "mail_held": (
+        "the pre-launch mail hold is on: live paper mail is sent only once a board "
+        "member opens mail to the community"
+    ),
 }
 TRANSIENT = {"rate_limited", "server", "network"}
 
@@ -589,6 +593,12 @@ def create_letter(
     but its submit failed, the error carries ``job_id`` so it is cancelled."""
     if mailing_class not in MAILING_CLASSES:
         raise ValueError("mailing class")
+    from comms import mailhold
+
+    # The pre-launch mail hold (D173): no live letter leaves while it is on.
+    mailhold.refuse_paper(
+        live=config().live, service="click2mail", error=lambda: Click2MailError("mail_held")
+    )
     document_id = _once_more(upload_document, pdf_bytes, reference=reference)
     address_id = _once_more(create_address_list, to, reference=reference)
     fields = job_fields(

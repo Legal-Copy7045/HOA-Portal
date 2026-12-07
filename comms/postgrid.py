@@ -106,6 +106,10 @@ FAILURE_WORDS = {
     "mode": "PostGrid answered in the other mode than the key (live versus test)",
     "bad_host": "the request was not for PostGrid's own API host",
     "not_cancellable": "PostGrid can cancel a letter only before it is printed",
+    "mail_held": (
+        "the pre-launch mail hold is on: live paper mail is sent only once a board "
+        "member opens mail to the community"
+    ),
 }
 TRANSIENT = {"rate_limited", "server", "network"}
 
@@ -442,6 +446,12 @@ def create_letter(
         raise ValueError("mailing class")
     if len(pdf_bytes) > MAX_PDF:
         raise PostGridError("too_large")
+    from comms import mailhold
+
+    # The pre-launch mail hold (D173): no live letter leaves while it is on.
+    mailhold.refuse_paper(
+        live=config().live, service="postgrid", error=lambda: PostGridError("mail_held")
+    )
     to_id = create_contact(to)
     from_id = create_contact(sender)
     fields = {

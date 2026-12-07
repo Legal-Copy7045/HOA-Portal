@@ -17,6 +17,9 @@
   {% if needs %}<section class="card setup-review setup-needs" id="review-attention" data-testid="review-attention"><h2>Needs attention ({{ needs|length }})</h2>
     <ul class="setup-needs-list">{% for n in needs %}<li><a href="{{ n.url }}">{{ n.step }}</a>: {{ n.label }}</li>{% endfor %}</ul></section>{% endif %}
 
+  {% if mail_hold.applies %}<section class="card setup-review" id="review-mail-hold" data-testid="review-mail-hold"><div class="setup-review-head"><h2>Pre-launch mail hold</h2>{% if mail_hold.on %}<span class="status tone-warning">On</span>{% else %}<span class="status tone-success">Mail open</span>{% endif %}</div>
+    {% if mail_hold.on %}<p>Only the board and the sysadmins get messages; {{ mail_hold.count }} held so far. When the register's email addresses are checked, a board member opens mail to the community on <a href="{% url 'mail_hold' %}">Pre-launch mail hold</a>.</p>{% else %}<p>Mail to the community is open: owners get email, texts and paper mail.</p>{% endif %}</section>{% endif %}
+
   <div class="setup-review-sections">
   {% for sec in sections %}
     <section class="card setup-review" id="review-{{ sec.step.key }}" data-testid="review-section">
