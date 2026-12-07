@@ -70,12 +70,13 @@ PREFIX = {
     "manual": "MAN",
     "walkthrough": "WALK",
     "simulation": "SIM",
+    "scenarios": "SCN",
 }
-ORDER = ["ci", "unit", "page", "live", "manual", "walkthrough", "simulation"]
+ORDER = ["ci", "unit", "scenarios", "page", "live", "manual", "walkthrough", "simulation"]
 # Plain `run.py`: the regression stages (live only when asked, walkthrough only
 # with --stage walkthrough or --with-walkthrough).
-DEFAULT_STAGES = ["ci", "unit", "page", "manual"]
-PARALLEL = ("ci", "unit", "page", "walkthrough", "simulation")
+DEFAULT_STAGES = ["ci", "unit", "scenarios", "page", "manual"]
+PARALLEL = ("ci", "unit", "scenarios", "page", "walkthrough", "simulation")
 # Ports can be moved (REGRESSION_PAGE_PORT, REGRESSION_WALK_PORT) so two checkouts can run at once.
 PAGE_PORT = int(os.environ.get("REGRESSION_PAGE_PORT", "8011"))
 WALK_PORT = int(os.environ.get("REGRESSION_WALK_PORT", "8012"))
@@ -435,6 +436,91 @@ def stage_unit(st: Stage) -> None:
                 st.add(key, "pass")
     if code not in (0, 1) or (code == 1 and not failed_in_xml):
         st.add("pytest ran", "fail", tail(text), "regression/out/logs/unit.log")
+
+
+# --- scenarios (B083) ------------------------------------------------------------------------
+
+SCENARIOS = "regression/scenarios"
+
+
+def scenario_key(case_name: str, file: str) -> str:
+    """A scenario check's name: the file's area and the test with its persona
+    (``scenarios: finance::test_x[treasurer]``), stable across runs."""
+    area = file.removeprefix("test_").removesuffix(".py")
+    return f"scenarios: {area}::{case_name}"
+
+
+def stage_scenarios(st: Stage) -> None:
+    """The persona suite (regression/scenarios, B083): every function walked as
+    every persona it concerns, outcomes and side effects asserted; then the
+    role x function coverage report (out/scenarios-coverage.md and .json).
+    One pytest over the workers like the unit stage, on its own database
+    (``<REGRESSION_DATABASE_URL>_scn``) so it runs beside the unit stage."""
+    try:
+        workers = pytest_workers()
+    except ValueError as exc:
+        st.add("pytest workers", "fail", str(exc))
+        return
+    base = os.environ.get(
+        "REGRESSION_DATABASE_URL", "postgres://hoa_owner:hoa_owner@localhost:5432/hoa"
+    )
+    xml = OUT / "scenarios.xml"
+    xml.unlink(missing_ok=True)
+    shutil.rmtree(OUT / "scenarios", ignore_errors=True)
+    started = time.time()
+    code, text = run(
+        [
+            PY,
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            *pytest_parallel_args(workers),
+            "--junitxml",
+            str(xml),
+            SCENARIOS,
+        ],
+        env={"DATABASE_URL": f"{base}_scn", "DJANGO_SETTINGS_MODULE": "core.settings.test"},
+        log="scenarios.log",
+        timeout=int(os.environ.get("REGRESSION_UNIT_TIMEOUT") or DEAD_TASK_SECONDS),
+    )
+    minutes = (time.time() - started) / 60
+    failed_in_xml = 0
+    if xml.exists():
+        for case in ET.parse(xml).getroot().iter("testcase"):  # nosec B314
+            file = (case.get("classname") or "").rsplit(".", 1)[-1] + ".py"
+            key = scenario_key(case.get("name") or "", file)
+            node = case.find("failure")
+            if node is None:
+                node = case.find("error")
+            if node is not None:
+                st.add(
+                    key,
+                    "fail",
+                    (node.get("message") or "")[:500],
+                    "regression/out/logs/scenarios.log",
+                )
+                failed_in_xml += 1
+            elif case.find("skipped") is not None:
+                st.add(key, "skip", case.find("skipped").get("message") or "")
+            else:
+                st.add(key, "pass")
+    if code not in (0, 1) or (code == 1 and not failed_in_xml):
+        st.add("scenarios ran", "fail", tail(text), "regression/out/logs/scenarios.log")
+    # The coverage report: every function x persona (regression/scenarios/matrix.py).
+    mcode, mtext = run(
+        [PY, "-m", "regression.scenarios.matrix", "--check"],
+        env={"DJANGO_SETTINGS_MODULE": "core.settings.test"},
+        log="scenarios-matrix.log",
+        timeout=DEAD_TASK_SECONDS,
+    )
+    st.add(
+        "scenarios: every function in the matrix has a scenario",
+        "pass" if mcode == 0 else "fail",
+        f"{tail(mtext, 3)} ({minutes:.1f} min)",
+        "regression/out/scenarios-coverage.md",
+    )
 
 
 # --- page --------------------------------------------------------------------------------
@@ -1109,6 +1195,7 @@ STAGES = {
     "manual": stage_manual,
     "walkthrough": stage_walkthrough,
     "simulation": stage_simulation,
+    "scenarios": stage_scenarios,
 }
 
 
