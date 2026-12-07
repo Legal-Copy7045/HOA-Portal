@@ -119,3 +119,13 @@ URL matrix: `error_reports`, `error_reports_export` and `people_signin_methods` 
 - Logged problems are written to the database, so a warning storm costs database writes. This is capped at 300 a minute per process; the rest of that minute is dropped from the report, though not from the JSON stdout log.
 - The handler starts a short-lived thread for writes inside a transaction or the worker's event loop, and joins it for at most 2 seconds. Warnings are rare, so the cost is small.
 - The export is a sysadmin download with no fresh second-factor check (as the brief says). It holds no personal data, and every export is audited.
+
+## Checks run locally
+
+- `ruff check .` and `ruff format --check .` pass.
+- `python3 regression/run.py --stage ci`: 14 pass, 0 fail.
+- `pytest core/ accounts/ community/ audit/`: 8775 passed, 3 failed, 1 error, 6 skipped. All four were environment problems, not the change:
+  - Postgres ran out of shared memory at the default `max_locks_per_transaction`.
+  - `test_template_db` was stale under `--reuse-db`.
+- With `max_locks_per_transaction = 512` (as CI sets it) and a fresh test database, those modules pass in full: `test_template_db.py`, `test_empty_database.py`, `test_addresses.py` and `test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data`, 606 passed.
+- The named targets all pass: `test_url_matrix.py`, `test_us_english.py`, `test_query_budget.py`, the setup wizard guard, test-copy masking and the access review tests.
