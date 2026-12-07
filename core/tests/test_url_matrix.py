@@ -481,6 +481,9 @@ PROTECTED = {
     # D74: the incident timeline (sysadmins); bounced email actions (board,
     # and board or manager for the paper copy).
     "ops_timeline": ("GET", None),
+    # Error reports (0.81.0, owner 2026-12-07): sysadmins only; owners 403.
+    "error_reports": ("GET", None),
+    "error_reports_export": ("POST", None),
     # D107: provider test history (sysadmins).
     "provider_checks": ("GET", None),
     # D108: incidents (board and sysadmins; auditor reads).
@@ -705,6 +708,8 @@ PROTECTED = {
     "reservation_area_save": ("POST", "area"),
     "access_review": ("GET", None),
     "access_review_record": ("POST", None),
+    # Sign-in methods CSV (owner 2026-12-07): the board only; owners 403.
+    "people_signin_methods": ("GET", None),
     "retention": ("GET", None),
     "retention_run": ("POST", None),
     # Meeting packets (M5): the build page is for builders; the board packet's
@@ -2159,11 +2164,13 @@ def test_owner_sees_own_lot_detail(client, world):
                 "keys_connections",
                 "system_repair",
                 "suspended_logins",
+                "error_reports",
             ],
             [
                 "lot_list",
                 "board_home",
                 "people",
+                "people_signin_methods",
                 "sysadmin_activity",
                 "my_lot",
                 "board_permissions",
@@ -2187,6 +2194,8 @@ def test_owner_sees_own_lot_detail(client, world):
                 "system_repair",
                 "dr_test",
                 "backup_now",
+                "error_reports",
+                "people_signin_methods",
                 "my_lot",
                 "board_permissions",
                 "suspended_logins",

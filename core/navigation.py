@@ -329,7 +329,8 @@ SUBPAGES = {
     "resolutions": ["meetings_archive", "meetings_archive_meeting", "archive_resolutions"],
     # D-SUSPEND: Suspended logins opens from People (the board) and from
     # System status (a sysadmin, who cannot open People).
-    "people": ["access_review", "suspended_logins"],
+    # Sign-in methods (owner 2026-12-07): the CSV is downloaded from People.
+    "people": ["access_review", "suspended_logins", "people_signin_methods"],
     # D140: writing, one's own reviews and a business's page open from the list.
     "vendor_reviews": ["vendor_review_write", "vendor_review_mine"],
     "vendor_review_moderation": ["vendor_review_merge"],
@@ -346,6 +347,7 @@ SUBPAGES = {
     # A sysadmin re-sends and revokes invitations from System status (0.69.0:
     # no menu entry of its own, it was empty most of the time).
     "system_status": ["ops_timeline", "system_restart", "invitations"],
+    "error_reports": ["error_reports_export"],
     # The board reads server task history on the Sysadmin activity log
     # (WT-007); sysadmins, who cannot open that page, keep Server tasks in the
     # menu. 0.78.0: the log is on the Association overview.
@@ -874,6 +876,9 @@ SECTIONS = [
             # under the Sysadmin activity log (SUBPAGES) and never sees Keys.
             ("Keys and connections", "keys_connections", "key", "system.manage_keys"),
             ("Incidents", "incidents", "alert", "system.run_task"),
+            # Error reports (0.81.0, owner 2026-12-07): the last week of
+            # problems and an export for support.
+            ("Error reports", "error_reports", "terminal", "system.view_status"),
         ],
     ),
     (

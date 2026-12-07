@@ -1091,6 +1091,9 @@ _SPECS = [
     ),
     _spec("system.offsite_lock_checked", "Off-site backup lock checked", "locked"),
     _spec("system.health_check_cleared", "Health check cleared", "check"),
+    # Error reports (0.81.0, owner 2026-12-07): the support file downloaded by
+    # a sysadmin; its format and how many kinds of problem, never the content.
+    _spec("system.error_report_exported", "Error report exported for support", "kind", "groups"),
     _spec(
         "system.scan_waiting_queued", "Waiting files queued for a malware scan", "waiting", "queued"
     ),
@@ -1639,6 +1642,9 @@ _SPECS = [
         "vendor_review.trade_saved", "Vendor trade added, renamed or retired", "trade_id", "active"
     ),
     _spec("access_review.viewed", "Access review page viewed", "logins", "flagged"),
+    # Sign-in methods list (owner 2026-12-07): method types and counts per
+    # login, downloaded as CSV by the board; how many rows only.
+    _spec("people.signin_methods_exported", "Sign-in methods list downloaded (CSV)", "rows"),
     _spec(
         "access_review.recorded",
         "Access review recorded",

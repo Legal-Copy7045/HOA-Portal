@@ -1,0 +1,9 @@
+# Sign-in methods on People and Server > Error reports (owner requests 2026-12-07). `match` runs over "<stage>:<check>".
+- feature: "Sign-in methods on the People list: each login's second-factor methods as types and counts (passkeys, authenticator apps, text message for a homeowner's D164 opt-in, None yet), shown to whoever runs the access review (access_review.record, the board); a Download sign-in methods (CSV) with name, roles, methods, counts, login state and last sign-in date, formula-safe, audited with the row count only; never a phone number, credential id or secret; scoped people only; owners, the manager and the sysadmin refused"
+  since: "0.81"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_signin_methods\\.py::test_"]
+- feature: "Server > Error reports (sysadmins, system.view_status): the last 7 days of server errors (with a short file:line in function traceback), warnings and errors the portal's own code logs, failed email and mail sends, failed background jobs (logged and from the job table) and failed server tasks, grouped by signature with counts; Export for support as JSON or text, audited by format and number of groups; no messages, requests, query strings, cookies, headers, variables, email or IP addresses (core/log_clean.py on every string); library loggers and request logs not kept; a daily job removes entries older than 7 days and the server error tracebacks of that age"
+  since: "0.81"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_error_reports\\.py::test_"]

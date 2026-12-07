@@ -251,6 +251,7 @@ MENUS = {
             "Server tasks",
             "Keys and connections",
             "Incidents",
+            "Error reports",  # 0.81.0 (owner 2026-12-07)
             "Site settings",  # Branding and Microsoft Clarity (0.77.0)
         ],
     },
@@ -371,6 +372,7 @@ def test_sysadmin_settings_opens_site_settings_with_branding_and_clarity(client)
         "Server tasks",
         "Keys and connections",
         "Incidents",
+        "Error reports",
         "Site settings",
     ]
     item = entry(client, sysadmin, "Site settings")

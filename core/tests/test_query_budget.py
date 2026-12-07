@@ -102,7 +102,9 @@ BUDGETS = {
     # books' months and the ledger fallback), measured 204 -> 216 board,
     # 111 -> 123 manager.
     ("board", "finance_overview"): 220,  # see history note above BUDGETS
-    ("board", "people"): 182,  # see history note above BUDGETS
+    # 0.81.0 (owner 2026-12-07): +2, the sign-in methods column (passkeys and
+    # apps in one query, phone codes in one, for the page's 25 people).
+    ("board", "people"): 184,  # see history note above BUDGETS
     ("board", "my_lot"): 178,  # see history note above BUDGETS
     ("manager", "home"): 113,  # 0.56.0: 84, 0.57.0: 98 (D162), 0.60.0: 110
     ("manager", "my_items"): 70,  # 0.55.0: 68, 0.56.0: 64
@@ -111,6 +113,8 @@ BUDGETS = {
     ("sysadmin", "home"): 58,  # 0.55.0: 55, 0.56.0: 55; 0.67.0 +1 (agent check, once)
     ("sysadmin", "my_items"): 32,  # 0.55.0: 30, 0.56.0: 30
     ("sysadmin", "people"): 32,  # 0.55.0: 30, 0.56.0: 30
+    # Error reports (0.81.0): four grouped reads, whatever the number of rows.
+    ("sysadmin", "error_reports"): 40,
     ("board", "lot_list"): 176,  # see history note above BUDGETS
     ("board", "paper_mail"): 188,  # see history note above BUDGETS; 0.64.1 +1
     ("board", "print_mail_choice"): 172,  # see history note above BUDGETS

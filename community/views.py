@@ -391,6 +391,15 @@ def people(request):
         "total": total,
     }
     if policy.can(request.user, "access_review.record"):
+        # Sign-in methods (owner 2026-12-07): each login's method types and
+        # counts, for the page's people only (two queries).
+        from accounts import signin_methods
+
+        found = signin_methods.methods_for(request.user, [r["person"].user_id for r in rows])
+        for r in rows:
+            if r["person"].user_id:
+                r["methods"] = found.get(r["person"].user_id, signin_methods.Methods())
+        context["show_methods"] = True
         # The quarterly access review lives here, not in Settings (streamlining).
         from accounts import access_review
 

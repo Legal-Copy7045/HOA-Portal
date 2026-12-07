@@ -646,12 +646,21 @@ OFFICERS_REQUIRE_BOARD_SEAT_CITATION = env("OFFICERS_REQUIRE_BOARD_SEAT_CITATION
 
 # --- Logging ----------------------------------------------------------------
 LOG_LEVEL = env("LOG_LEVEL", default="INFO")
+# Error reports (0.81.0): count logged problems for Server > Error reports.
+# The tests switch it off (core/settings/test.py) and on where they test it.
+ISSUE_LOG_CAPTURE = True
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {"json": {"()": "core.logging.JsonFormatter"}},
-    "handlers": {"stdout": {"class": "logging.StreamHandler", "formatter": "json"}},
-    "root": {"handlers": ["stdout"], "level": LOG_LEVEL},
+    "handlers": {
+        "stdout": {"class": "logging.StreamHandler", "formatter": "json"},
+        # Error reports (0.81.0): warnings and errors of the portal's own code,
+        # failed mail sends and failed jobs, counted for Server > Error reports
+        # (event names, codes and code locations only; core/issue_log.py).
+        "issues": {"class": "core.issue_log.IssueLogHandler", "level": "WARNING"},
+    },
+    "root": {"handlers": ["stdout", "issues"], "level": LOG_LEVEL},
     "loggers": {
         # Request-level errors are summarised by our formatter (no bodies).
         "django.request": {"level": "ERROR", "propagate": True},
