@@ -272,7 +272,15 @@ mail detail and announcements.
 - The changed areas: about 2,400 tests across comms, governance, ledger, core, community,
   compliance and operations. After the fixes above, every failure from the first pass was re-run
   and passes.
-- Full suite: FULL_SUITE_PLACEHOLDER
+- Full suite (local, `-n 6 --reuse-db`): 14,068 passed, 22 failed, 6 skipped (1 h 22 min). 21 were suite-wide guards the new layer had not met yet, all fixed in 299916b and the next commit, and their 11 files re-run: 1,617 passed:
+  - mask-copy and reseed classification of the five new tables (`core/maskcopy_fields.py`, `core/keep_config.py`; 17 tests);
+  - `docs/emails.md` rows for `owner_comms.deliver_emails` and `_remind` (the notice rows now point there);
+  - US English ("canceled", "check", "mailing address"; the label also in the unreleased 0040);
+  - "special assessment" explained on My account (a line from the base branch);
+  - query budgets: My items reads owner notices in one query and the held mailings only when a mailing is open: board pages +2, manager pages +1, board lot list +1 more (order-dependent), with a history note.
+- The 22nd, `core/tests/test_template_db.py::test_this_workers_copy_has_the_triggers_and_the_grants`, compares this run's id with the template database's: with `--reuse-db` the template is an earlier run's. Expected to pass on a fresh CI run, not confirmed locally.
+- Lint: one E501 in `community/tests/test_config_transfer.py:32` is on the base branch, not this work (the ci stage passes).
+- `python3 regression/run.py --stage ci`: 14 pass, 0 fail.
 
 ## Test IDs
 

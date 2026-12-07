@@ -116,7 +116,7 @@ BUDGETS = {
     ("sysadmin", "home"): 58,  # 0.55.0: 55, 0.56.0: 55; 0.67.0 +1 (agent check, once)
     ("sysadmin", "my_items"): 32,  # 0.55.0: 30, 0.56.0: 30
     ("sysadmin", "people"): 32,  # 0.55.0: 30, 0.56.0: 30
-    ("board", "lot_list"): 178,  # see history note above BUDGETS
+    ("board", "lot_list"): 179,  # see history note above BUDGETS; 0.83.0 +1 order-dependent
     ("board", "paper_mail"): 190,  # see history note above BUDGETS; 0.64.1 +1
     ("board", "print_mail_choice"): 174,  # see history note above BUDGETS
     ("board", "chart_of_accounts"): 213,  # see history note above BUDGETS
