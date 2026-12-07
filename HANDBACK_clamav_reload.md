@@ -89,7 +89,18 @@ Answers to the three questions:
     freshclam, no newer file / same / older (no reload), and a garbled loaded version (no reload).
   - Checks the stale-signature health wording and the healthy line.
 - The existing `core/tests/test_backups.py::test_scanner_reloads_in_place` still passes.
-- Results: see below.
+- Results (local Postgres 16):
+  - `core/tests/test_clamav_config.py`: 12 passed.
+  - `core/tests/test_backups.py`: 10 passed.
+  - `core/tests/test_resources_and_scanner.py`: 6 passed.
+  - `core/tests/test_production_settings.py`: 44 passed.
+  - `regression/tests/test_simulation.py -k "clamd or scanner or outbound"`: 1 passed.
+  - `python3 regression/run.py --stage ci`: 14 passed, 0 failing.
+  - Bandit flagged the container `/tmp` paths in the new test; they are now marked
+    `# nosec B108`.
+  - Not run: the one-month simulation smoke test (`test_a_one_month_smoke_run_keeps_every_invariant`).
+    I stopped it after about 25 minutes. It doesn't touch this change; CI runs it.
+  - Each local pytest run spends about 6 minutes building the test database.
 
 ## Docs and catalogue
 
