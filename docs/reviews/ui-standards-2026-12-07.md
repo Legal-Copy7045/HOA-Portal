@@ -94,3 +94,7 @@ Queued for a future release (after the 0.81.0-0.83.0 work), as given by the owne
     - Business behavior unchanged.
 
 **Expected outcome:** one coherent, consistent, accessible application with the same identity. Fix demonstrable usability defects before cosmetic issues, and no redesign for its own sake.
+
+## Addendum (owner, 2026-12-07): Server tasks buttons
+
+On Server tasks (e.g. Backups and recovery), "Start…" (opens the task's own page: choices or a fresh check) and "Start" (runs after one confirm) look alike and differ in size (a link styled as a button vs a real button). In the UI pass: one button size for both, and clearer words instead of the ellipsis, such as "Choose…"/"Set up…" for tasks that open a page and "Run" for tasks that start after the confirm. Apply the same rule wherever the portal uses the two kinds of action side by side.
