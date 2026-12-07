@@ -97,6 +97,8 @@ Then it runs by itself for 15 to 25 minutes:
 
 **Connected over SSH instead of the console?** The install closes inbound SSH, so it stops and asks you to choose: `--admin-cidr <your address>/32` keeps SSH from your address only (keys only), or `--close-ssh` closes it. With curl, options go after `bash -s --`, for example `... | sudo bash -s -- --close-ssh`.
 
+**What you see while it works.** Long steps print a plain line first, then "Still working: ... (2 min so far)" every 30 seconds, naming what is still pending (for example the database set-up or the virus scanner), and "Finished: ... (took ...)" at the end. Expect, on a first install: building the portal image 5-10 minutes; setting up the database 2-5 minutes; ClamAV downloading its virus signatures up to 10 minutes. Nothing is cut short: a slow first install just keeps showing these lines. If the lines keep coming, it is working; only a "Stopped:" line or an error message means a step failed.
+
 **Running it again is safe.** Finished steps are skipped, `.env` and its secrets are kept, no data is touched. If a step failed, the message says what to do; fix it and run the same command again. `--repair` runs every step again; `--new-token` replaces only the tunnel token. The log, with no secrets, is `/var/log/hoa-portal-install.log`. `--help` lists every option (including `--token-file` for automation: the token never goes on a command line).
 
 ### 2.3 After the install
