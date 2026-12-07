@@ -1514,3 +1514,11 @@
   check: "On an iPad in Safari, landscape, in Board mode on System status: the green menu reaches the bottom of the screen at the top of the page, while scrolling and at the very bottom; the Server heading's arrow lines up under the Finance and Property and vendors arrows (MAN-613)."
   steps: "Board login on an iPad: Server > System status; scroll slowly to the bottom and back; compare the arrows down the menu."
   last: "not done yet"
+- key: permit sometimes needed wording
+  check: "As the board, set a project type (for example Patio) to Sometimes needed with a note on ARC request types: the help reads plainly on desktop and phone. As an owner, a new request for it says Check with the township for your specific project, with the note, and has no permit upload section. As a committee member, the list badge and the request read Permit sometimes needed (advice shown to the owner), calm rather than a warning, and the request can be fully approved with no permit (MAN-614)."
+  steps: "Board: Settings > ARC request types > Patio > Sometimes needed + note. Owner: Start a home change request > Patio. Committee: ARC list and the request > Approve."
+  last: "not done yet"
+- key: our community on a phone and a desktop
+  check: "As an owner and as a tenant, the home's task buttons read two to a row with no half-empty row and Our community follows Update my phone and email. The page's cards read clearly in one column on a phone; RSVP and What to bring jump to the event's sections; Book opens Common area bookings; no neighbor's name appears outside the committee member lists (MAN-615)."
+  steps: "Owner login, then a tenant login, on a phone and a desktop: Dashboard > Our community; follow each card's links."
+  last: "not done yet"

@@ -398,8 +398,9 @@ STEPS: list[Step] = [
         "Architectural review",
         "Review deadlines from the Declaration, deemed approval, appeals and neighbor "
         "acknowledgments. Required submittals and the township permit rule (not needed, "
-        "always needed, or needed above a size) are set per kind of project. The approval "
-        "wording owners acknowledge, and how often they are reminded.",
+        "always needed, sometimes needed as advice only, or needed above a size) are set per "
+        "kind of project. The approval wording owners acknowledge, and how often they are "
+        "reminded.",
         groups=("Architectural review",),
         links=(
             ("ARC request types (required submittals)", "arc_project_types", "arc.configure"),

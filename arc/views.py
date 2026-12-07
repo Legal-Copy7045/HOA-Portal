@@ -372,6 +372,9 @@ def arc_list(request):
                     "; ".join(services.size_lines(r, rules)),
                     ("Permit on file" if r.permit_on_file else "Permit required")
                     if r.permit_summary.required
+                    # 0.81.0: advice only, never a requirement.
+                    else "Permit sometimes needed (advice shown to the owner)"
+                    if r.permit_summary.check
                     else "",
                     r.locations_display,
                     r.get_state_display(),

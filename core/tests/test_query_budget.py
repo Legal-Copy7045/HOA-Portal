@@ -129,6 +129,9 @@ BUDGETS = {
     ("board", "opening_statements"): 190,  # 0.64.1 +1, 0.65.0 +1 (order-dependent under xdist)
     ("board", "double_payments"): 173,  # 0.78.0 +1 (Settings, Server and Committees menus)
     ("manager", "opening_statements"): 70,  # refused (403), the menu still drawn
+    # Our community (0.81.0): every card's rows read once, never per row.
+    ("owner", "our_community"): 64,  # 0.81.0 review: hidden announcements, bookable homes
+    ("board", "our_community"): 183,  # 0.81.0 review: hidden announcements, bookable homes
 }
 
 

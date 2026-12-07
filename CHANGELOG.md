@@ -6,13 +6,23 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
-## 0.80.1 — 2026-12-07
+## 0.81.1 — 2026-12-07
 
 Maintenance: the project standard 1.6.2.
 
 - The project's build checks follow version 1.6.2 of the owner's project standard (was 1.5.3): the shared checks it borrows are pinned to that version, and its shared regression tooling is updated.
 - A full check before a release is now due when the newest one is more than 14 days old (was 7), as the standard now says; the other rules are unchanged.
 - Nothing in the portal itself changes.
+
+## 0.81.0 — 2026-12-07
+
+An Our community page for everyone in the neighborhood, and a "Sometimes needed" choice for township permits.
+
+- New: an "Our community" button on the homeowner home (beside Update my phone and email) and an Our community page in the Community menu. One page shows what's coming up (with RSVP and What to bring), votes and surveys open now, the committees with their purpose and members, how many neighbors share their details in the owner directory (a count, never names), places to book, community projects and the latest announcements. Each card appears only for people who may open its page and only when its feature is on.
+- The homeowner home's task buttons always sit two to a row with no half-empty row.
+- New: township permit rules for ARC project types have a fourth choice, "Sometimes needed: check with the township for your project". It is advice only: owners are told to check with the township for their specific project (with the board's note), the committee sees "Permit sometimes needed (advice shown to the owner)", and it never holds up an approval. The committee can still approve pending a township permit when a project needs one.
+- Project rule: every new feature updates the persona tests and the manuals in the same release.
+- CI: the full test suite runs on Bruce again for releases. Every release's security review note matched none of the CI path groups, which counted as a dependency change and sent the whole suite (about 50 runner-minutes) plus the page crawl to GitHub's runners on every release.
 
 ## 0.80.0 — 2026-12-06
 
