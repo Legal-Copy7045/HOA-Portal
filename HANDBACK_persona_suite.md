@@ -121,4 +121,8 @@ Reconcile the three guesses (URL names, CSV parameter) when those features merge
   assessment, 3 household), the pending group (43 checks) and the ids-file test above.
 - Checks run: `ruff check . && ruff format --check .` clean; `python3 regression/run.py --stage ci`
   13 pass, 1 fail fixed (bandit B105 on result-count dictionaries, now `# nosec` with reasons); the
-  `scenarios` stage as above; the gate: see the last section.
+  `scenarios` stage as above; the gate (`run.py gate` with the stage, guard and sign-in tests, run as
+  an unprivileged user): lint, migrations and secrets pass, tests 1925 pass and 1 fail, the expected
+  `test_there_is_an_ids_file_per_stage` (no `regression/ids/scenarios.yaml` yet). The gate's first run
+  showed the coverage recorder crashing a run that cannot write `regression/out/`; it now never fails a
+  run (fixed in `conftest.py`).
