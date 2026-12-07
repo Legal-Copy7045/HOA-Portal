@@ -752,6 +752,9 @@ def _events(request=None) -> list[Section]:
                 "Either adult can change both answers; the other gets an email. A full event "
                 "says so.",
                 "If an event is canceled, everyone who said Going gets an email.",
+                "Our community (a button on your home page, and in the Community menu) lists "
+                "the next few weeks' events and meetings, with RSVP and What to bring links "
+                "where an event has them, beside the committees and what is open to vote on.",
             ],
         ),
         Section(

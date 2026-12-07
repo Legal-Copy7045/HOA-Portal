@@ -765,6 +765,8 @@ SECTIONS = [
             ("Budget and money", "owner_budget", "pie", "budget.view_owner"),
             # Capital projects the board shares with owners (D83).
             ("Community projects", "community_projects", "grid", "capital_project.view_summary"),
+            # Our community (0.81.0, owner 2026-12-06): what is going on, one page.
+            ("Our community", "our_community", "heart", "community.overview"),
             # Named "About the community" from 2026-11-30 (owner's menu regroup).
             ("About the community", "community_info", "info", HUB),
             # 0.78.0 (owner 2026-12-05): the workspaces of the committees one
@@ -1033,6 +1035,7 @@ OWNER_GROUPS = (
     (
         "Community",
         (
+            "our_community",
             "community_info",
             "my_committees",
             "community_projects",

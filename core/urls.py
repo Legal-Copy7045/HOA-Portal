@@ -157,6 +157,8 @@ urlpatterns = [
     path("demo/switch/", demo_mode.switch, name="demo_switch"),
     path("demo/switch-back/", demo_mode.switch_back, name="demo_switch_back"),
     path("community-info/", hub_views.community_info, name="community_info"),
+    # Our community (0.81.0, owner 2026-12-06): what is going on, one page.
+    path("community/our-community/", hub_views.our_community, name="our_community"),
     # D145: the work sections' overviews.
     path(
         "board/association/",

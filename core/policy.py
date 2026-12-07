@@ -334,6 +334,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Board and committees: names, offices and committee members only (no
     # contact details), for everyone who sees the community pages.
     "board_committees.view": COMMUNITY,
+    # Our community (0.81.0, owner 2026-12-06): one page of what is going on;
+    # each card also needs its own page's permission and feature.
+    "community.overview": COMMUNITY,
     # --- Who can do what (D113): the role map, generated from this table ---
     # The full map (every action, every role, with the extra rules) is for the
     # people who run or check the association; everyone signed in sees the

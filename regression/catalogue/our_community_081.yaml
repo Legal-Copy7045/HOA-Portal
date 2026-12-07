@@ -1,0 +1,29 @@
+# 0.81.0: Our community (owner request 2026-12-06): the home's button and the page.
+# `match` runs over "<stage>:<check>".
+- feature: "Homeowner home -> Our community button: right after Update my phone and email (title, sub, short sub, icon), only for someone who may open the page; the task grid stays even (with the balance card: ARC | Board decisions, Phone and email | Our community, Get help wide; an odd count spans its last narrow button, e.g. a tenant)"
+  since: "0.81.0"
+  match: ["^unit:core/tests/test_our_community.py::test_(the_button_follows|owner_home_grid_reads|even_grid_spans|a_tenants_home_grid|no_button_without)"]
+- feature: "Menu -> Community -> Our community leads the owners' Community group; tenants have it too"
+  since: "0.81.0"
+  match: ["^unit:core/tests/test_our_community.py::test_(our_community_leads|a_tenant_has_it)", "^unit:core/tests/test_nav_streamline.py::", "^unit:core/tests/test_owner_decisions_d144.py::"]
+- feature: "Our community page: owners, contacts, tenants, the board and staff open it (community.overview); anonymous is sent to sign in; a former owner cannot; each card (Coming up, Have your say, Committees, Neighbors, Places to book, Community projects, Latest announcements) only where the viewer may open its page and its feature is on"
+  since: "0.81.0"
+  match: ["^unit:core/tests/test_our_community.py::test_(anonymous_is_sent|every_community_role|owner_sees_every_card|a_switched_off_feature|votes_and_surveys_off|a_tenant_sees_no_neighbors)", "^unit:core/tests/test_url_matrix.py::.*our_community", "^unit:community/tests/test_authorization.py::"]
+- feature: "Our community cards: Coming up (next three weeks, RSVP and What to bring links, board-only events hidden), Have your say (open votes, elections and surveys only, none for tenants where votes are owners'), Committees (purpose, members' names as on Board and committees, open link for members and the board, Message the committee for a social committee), Places to book (Book only for those who may book), short Community projects and Latest announcements with See all"
+  since: "0.81.0"
+  match: ["^unit:core/tests/test_our_community.py::test_(coming_up_lists|have_your_say_lists|committees_show_purpose|a_social_committee_offers|places_to_book|projects_and_news)"]
+- feature: "Our community never names neighbors: Neighbors is a count of owners sharing details with a link to the directory; directory names, other owners' homes and email addresses never appear on the page"
+  since: "0.81.0"
+  match: ["^unit:core/tests/test_our_community.py::test_(neighbors_is_a_count|directory_names_never|owner_a_sees_nothing)"]
+- feature: "Our community stays within its query budget (owner and board)"
+  since: "0.81.0"
+  match: ["^unit:core/tests/test_query_budget.py::test_pages_stay_within_their_query_budget"]
+- feature: "Our community reads well on a phone and a desktop (a person checks)"
+  since: "0.81.0"
+  match: ["^manual:our community on a phone and a desktop"]
+- feature: "Release review fixes: open votes are not pushed off by scheduled ones, Book only with a home to book for, announcements hidden on the dashboard stay hidden, and an empty page says so"
+  since: "0.81.0"
+  match: ["^unit:core/tests/test_our_community.py::test_(open_votes_are_not_pushed|book_shows_only_with|announcements_hidden_on_the_dashboard|with_every_card_off)"]
+- feature: "CI: a file that matches no group (such as a release review note) no longer counts as a pinned dependency, so the suite runs on the owner's PC; a real pin still goes to GitHub"
+  since: "0.81.0"
+  match: ["^unit:core/tests/test_ci_local_runner.py::test_(a_release_review_note_keeps|an_unknown_file_starts|a_pinned_file_after)"]
