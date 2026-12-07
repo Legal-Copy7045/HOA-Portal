@@ -6,6 +6,18 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.80.0 — 2026-12-06
+
+Show the last update log from Server tasks, and installs that say why they stopped.
+
+- New: Server tasks → Show the last update log. When an install says "Not installed", a sysadmin can fetch what the server wrote during the latest update and read it (or copy it) in the portal; email addresses, keys and passwords are hidden before it leaves the server, and the text is cleared after 7 days. System status links to it after a failed install. The board can read it too.
+- Fixed: an install could stop after a few seconds with "Not installed: ... still running" because the update wrongly decided only documentation had changed and skipped the rebuild. It now always rebuilds when program files changed.
+- Fixed: an update on a server running a test version newer than the release no longer stops without restarting when that test version had not finished starting.
+- Changed: when an install does not happen, System status now says why in plain words (for example the server could not reach GitHub, or the server's copy has local changes) instead of one general message.
+- Changed: on the payment page, "Change what to pay" now reads "Choose a different amount to pay".
+- Fixed: on an iPad the menu now reaches the bottom of the screen while you scroll, and the Server heading's arrow lines up with the other sections' arrows.
+- Release review: a release install never builds a commit made on the server itself (it stops and says the server's copy has changes); the update log hides more kinds of keys and passwords and also IP addresses, and the portal checks it again with the same rules; a program file moved into the documentation folder still counts as a program change.
+
 ## 0.79.0 — 2026-12-06
 
 A Masking choice for Microsoft Clarity, and readable Clarity recordings of the test portal.

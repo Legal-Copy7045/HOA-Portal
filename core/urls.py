@@ -28,6 +28,7 @@ from core.server_task_views import (
     backup_schedule,
     demo_data,
     server_tasks,
+    server_update_log,
     system_restart,
 )
 from core.testcopy_views import paused_job_run, test_copy
@@ -75,6 +76,8 @@ urlpatterns = [
     path("confirm/resume/<str:rid>/", resume_views.resume, name="fresh_resume"),
     path("mode/dismiss/", dismiss_notice, name="ui_mode_dismiss"),
     path("ops/tasks/schedule/", backup_schedule, name="backup_schedule"),
+    # Show the last update log (0.80.0): the board reads, sysadmins ask the server.
+    path("ops/tasks/update-log/", server_update_log, name="server_update_log"),
     # Server set-up from the browser (D136).
     path("ops/tasks/secret/<slug:kind>/", ops_views.server_secret, name="server_secret"),
     path("ops/tasks/request/<int:pk>/", ops_views.host_task_detail, name="host_task_detail"),

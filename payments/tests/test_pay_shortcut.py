@@ -60,7 +60,11 @@ def test_pay_only_some_charges_shows_the_charge_list(client, w):
     # Choosing one charge still gives its own quote.
     page = client.post(_pay_url(w), {"charge": [w["c2"].pk]}).content.decode()
     assert "Choose how to pay $50.00" in page
-    assert "Change what to pay" in page and _hub_link(w) in page
+    assert (
+        "Choose a different amount to pay" in page
+        and "Change what to pay" not in page
+        and _hub_link(w) in page
+    )
     assert "Pay only some charges" not in page
 
 

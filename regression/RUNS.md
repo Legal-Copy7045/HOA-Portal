@@ -8,6 +8,7 @@ table per run; the older entries below it keep their own format.
 
 | Date (UTC) | Commit | Version | Audit | Pass | Fail | Skip | Manual due | Failing IDs | Findings | Report |
 |---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-06 | integ-080 (b080-update-log) | 0.80.0 | 0.80.0 diff-scoped security review and bug review (Opus): Show the last update log, plain reasons when an install stops, the documentation-only race fix (`regression/reviews/release-0800.md`) | - | - | - | - | no stages run | 2 medium (R-1, R-2), 2 low (R-3, R-4) and 1 info (R-5) fixed in 0.80.0 | - |
 | 2026-12-06 | integ-079 (b079-clarity-mask) | 0.79.0 | 0.79.0 diff-scoped security review and bug review (Opus): Clarity masking choice, test portal styling past Access (`regression/reviews/release-0790.md`) | - | - | - | - | no stages run | 3 low (R-1, R-2, R-4) fixed in 0.79.0; 2 info | - |
 | 2026-12-05 | integ-078 (b078-admin-menu, b078-search) | 0.78.0 | 0.78.0 diff-scoped security review and bug review (Opus): Settings and Server menus, board Committees and My committees, Setup guide, Manage names, search insight on Site use (`regression/reviews/release-0780.md`) | - | - | - | - | no stages run | 2 low (R-1, R-2) fixed in 0.78.0; 4 info (R-3 accepted by the owner) | - |
 | 2026-12-05 | fix-also-bringing-0771 | 0.77.1 | 0.77.1 diff-scoped security review and bug review (Opus): how many on I'll bring something else, shown on one line with the item (`regression/reviews/bring-other-qty-0771.md`) | - | - | - | - | no stages run | none | - |

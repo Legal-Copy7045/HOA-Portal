@@ -1498,3 +1498,19 @@
   check: "After the coordinator runs the Cloudflare plan with --static-bypass portal-dev..., a Clarity replay of portal-dev is drawn with the portal's styling, a private window can fetch /static/css/site.css without Access, and any page (for example /) still asks for Access first (MAN-602)."
   steps: "Run the plan as a dry run (CHANGE line), then with --apply (second run OK); private window: /static/css/site.css loads, / shows the Access login; open a new Clarity recording."
   last: "not done yet"
+- key: update log after a failed install
+  check: "On the POC VM (portal-dev), after an install that ends Not installed, System status shows Show the last update log; a sysadmin fetches it, the page shows only the latest update run in a box, Copy puts the text on the clipboard, no email address, key, password or file path appears, and the board can read it but has no Fetch button (MAN-610)."
+  steps: "Sysadmin: System status > the failed install's Show the last update log > Fetch the update log; refresh after a minute; Copy and paste into a text editor. Board login: Server tasks > history > Open the update log."
+  last: "not done yet"
+- key: reinstall v0.78.0 after the fix
+  check: "On the POC VM still running v0.77.0, Install the newest release: the update rebuilds and System status says Running v0.80.0 (or newer); the update log shows the build and ends with REASON: installed (MAN-611)."
+  steps: "Sysadmin: System status > Install now > review > install; wait for the result; Server tasks > Show the last update log > Fetch."
+  last: "not done yet"
+- key: update log text expires
+  check: "An update log fetched more than 7 days ago shows as cleared on its page, and Fetch it again brings the latest run (MAN-612)."
+  steps: "On the test box, fetch the log; 8 days later (or after moving the server clock on a throwaway copy) open Server tasks > Show the last update log."
+  last: "not done yet"
+- key: menu fills the left side on an iPad
+  check: "On an iPad in Safari, landscape, in Board mode on System status: the green menu reaches the bottom of the screen at the top of the page, while scrolling and at the very bottom; the Server heading's arrow lines up under the Finance and Property and vendors arrows (MAN-613)."
+  steps: "Board login on an iPad: Server > System status; scroll slowly to the bottom and back; compare the arrows down the menu."
+  last: "not done yet"
