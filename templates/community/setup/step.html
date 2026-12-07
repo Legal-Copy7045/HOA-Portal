@@ -4,13 +4,13 @@
 {% block content %}
   <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / <a href="{% url 'settings_hub' %}#setup">Setup guide</a> / {% if active %}{{ part_title }}: step {{ number }} of {{ total }}{% else %}Switched off{% endif %}</div>
   <div class="setup-progress">
-    <p class="small muted" id="setup-progress-label">{% if active %}<strong>{{ part_title }}</strong> · Step {{ number }} of {{ total }}{% else %}Not part of setup while switched off{% endif %}{% if run %} · setup run {{ run }}{% endif %}{% if state == "completed" %} · <span class="status tone-success">Done</span>{% elif state == "skipped" %} · <span class="status tone-warning">Skipped</span>{% endif %}</p>
+    <p class="small muted" id="setup-progress-label">{% if active %}<strong>{{ part_title }}</strong> · Step {{ number }} of {{ total }}{% if needed %} · <span class="status tone-info" data-testid="setup-needed-tag">{{ needed_tag }}</span>{% endif %}{% else %}Not part of setup while switched off{% endif %}{% if run %} · setup run {{ run }}{% endif %}{% if state == "completed" %} · <span class="status tone-success">Done</span>{% elif state == "skipped" %} · <span class="status tone-warning">Skipped</span>{% endif %}</p>
     <progress max="{{ total }}" value="{{ number }}" aria-labelledby="setup-progress-label">Step {{ number }} of {{ total }}</progress>
   </div>
-  <div class="page-head"><div><h1>Setup: {{ title }}</h1><p class="subtitle">{{ intro }}</p>{% if key_rule %}<p class="small" data-testid="setup-key-rule"><strong>Keys and connections:</strong> {{ key_rule }}</p>{% endif %}{% if skip_note %}<p class="small" data-testid="setup-skip-note"><strong>{% if part == "before" %}Needed before owners are invited.{% else %}Optional.{% endif %} If you skip it:</strong> {{ skip_note }}</p>{% endif %}</div></div>
+  <div class="page-head"><div><h1>Setup: {{ title }}</h1><p class="subtitle">{{ intro }}</p>{% if key_rule %}<p class="small" data-testid="setup-key-rule"><strong>Keys and connections:</strong> {{ key_rule }}</p>{% endif %}{% if skip_note %}<p class="small" data-testid="setup-skip-note"><strong>{% if needed %}Needed before owners are invited.{% else %}Can wait.{% endif %} If you skip it:</strong> {{ skip_note }}</p>{% endif %}</div></div>
   {# Owner 2026-12-02: every step by name, the current one marked; a switched-off feature's step is not listed. #}
   <nav class="setup-steps" aria-label="Setup steps" data-testid="setup-step-list"><details><summary class="small">All steps: {{ progress.text }}</summary>
-    <ol>{% for item in step_list %}{% ifchanged item.part %}{% if not forloop.first %}</ol>{% endif %}<p class="small setup-part"><strong>{{ item.part_title }}</strong></p><ol>{% endifchanged %}<li{% if item.current %} aria-current="step"{% endif %}><a href="{{ item.url }}">{{ item.title }}</a>{% if item.state == "completed" %} <span class="status tone-success">Done</span>{% elif item.state == "skipped" %} <span class="status tone-warning">Skipped</span>{% endif %}</li>{% endfor %}</ol>
+    <ol>{% for item in step_list %}{% ifchanged item.part %}{% if not forloop.first %}</ol>{% endif %}<p class="small setup-part"><strong>{{ item.part_title }}</strong></p><ol>{% endifchanged %}<li{% if item.current %} aria-current="step"{% endif %}><a href="{{ item.url }}">{{ item.title }}</a>{% if item.needed %} <span class="status tone-info">Needed before opening</span>{% endif %}{% if item.state == "completed" %} <span class="status tone-success">Done</span>{% elif item.state == "skipped" %} <span class="status tone-warning">Skipped</span>{% endif %}</li>{% endfor %}</ol>
   </details></nav>
   {% if not active %}<div class="alert info" role="status" data-testid="setup-step-off">{% icon "info" %}<span>{{ off_features|join:" and " }} {% if off_features|length > 1 %}are{% else %}is{% endif %} switched off, so this step is not part of setup. Switch it on below or on the <a href="{% url 'setup_step' 'features' %}">Features step</a> to set it up.</span></div>{% endif %}
 
@@ -90,6 +90,11 @@
       </fieldset>
     {% endif %}
 
+    {% if step.key == "homes" %}
+      <fieldset class="card setup-group"><legend><h2>Homes and owners</h2></legend>
+        {% if homes %}<p data-testid="setup-homes">{% if homes.ok %}<span class="status tone-success">Done</span> {{ homes.total }} home{{ homes.total|pluralize }} loaded, each with an address and a current owner.{% elif not homes.total %}<span class="status tone-warning">No homes yet</span> Import the list of homes, or add them one at a time.{% else %}<span class="status tone-warning">{{ homes.total }} home{{ homes.total|pluralize }} loaded</span> {{ homes.no_address }} without an address, {{ homes.no_owner }} without a current owner.{% endif %}</p>{% endif %}
+      </fieldset>
+    {% endif %}
     {% if step.key == "committees" %}
       <fieldset class="card setup-group"><legend><h2>Committees</h2></legend>
         {% if committee_rows %}<ul class="list" data-testid="setup-committees">{% for c in committee_rows %}<li><div class="grow"><div class="title"><a href="{% url 'committee_detail' c.pk %}#committee-settings">{{ c.name }}</a></div><div class="small muted">{{ c.get_kind_display }} · Sender name: {% if c.sender_name %}{{ c.sender_name }}{% else %}the association's own{% endif %} · Budget line: {% if c.budget_category %}{{ c.budget_category }}{% else %}none{% endif %}</div></div></li>{% endfor %}</ul>

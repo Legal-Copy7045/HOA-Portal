@@ -752,18 +752,19 @@ def _step_list(states, current=None):
     from community.terms import term_text
 
     keys = setup.active_keys()
-    places: dict[str, int] = {}
+    number = 0
     out = []
     for k in keys:
         step = setup.BY_KEY[k]
-        part = step.part if step.kind != setup.REVIEW else "review"
-        places[part] = places.get(part, 0) + 1
-        out.append((k, part, places[part]))
+        if step.kind != setup.REVIEW:
+            number += 1
+        out.append((k, step.section, number if step.kind != setup.REVIEW else 1))
     return [
         {
             "step": setup.BY_KEY[k],
-            "part": part,
-            "part_title": setup.PART_TITLES.get(part, "Finish"),
+            "part": section,
+            "part_title": setup.SECTION_TITLES.get(section, "Finish"),
+            "needed": setup.BY_KEY[k].needed,
             "skip": setup.BY_KEY[k].skip,
             "title": term_text(setup.BY_KEY[k].title),
             "number": place,
@@ -771,8 +772,13 @@ def _step_list(states, current=None):
             "url": reverse("setup_step", args=[k]),
             "current": k == current,
         }
-        for k, part, place in out
+        for k, section, place in out
     ]
+
+
+def _section_count(section, states):
+    keys = setup.section_keys(section)
+    return {"done": sum(1 for k in keys if states.get(k) == "completed"), "total": len(keys)}
 
 
 def setup_front() -> dict:
@@ -800,12 +806,13 @@ def setup_front() -> dict:
         "progress": setup.progress(run if run and not done else None),
         "parts": [
             {
-                "key": part,
-                "title": setup.PART_TITLES[part],
-                "count": setup.part_progress(run if run and not done else None, part),
-                "steps": [s for s in steps if s["part"] == part],
+                "key": key,
+                "title": title,
+                "count": _section_count(key, states),
+                "steps": [s for s in steps if s["part"] == key],
             }
-            for part in (setup.BEFORE, setup.LATER)
+            for key, title, _keys in setup.SECTIONS
+            if any(s["part"] == key for s in steps)
         ],
         "resume_url": reverse("setup_step", args=[resume]),
         "last": setup.last_finished(),
@@ -913,7 +920,9 @@ def _context(request, step, run, states, **extra):
         "total": total,
         "percent": round(number * 100 / total) if active else 0,
         "part": part,
-        "part_title": setup.PART_TITLES.get(part, ""),
+        "part_title": setup.SECTION_TITLES.get(part, ""),
+        "needed": step.needed,
+        "needed_tag": setup.NEEDED_TAG,
         "skip_note": step.skip,
         "progress": setup.progress(run if run and not setup.finished(run) else None),
         # Owner 2026-12-02: a step of a switched-off feature is not part of
@@ -1087,6 +1096,8 @@ def _render_step(
         extra["profile_changed"] = bool(since and profile.updated_at > since)
     if s.key == "common_areas":
         extra["areas"] = CommonArea.objects.all()
+    if s.key == "homes":
+        extra["homes"] = setup.homes_check()
     if s.key == "committees":
         from governance.models import Committee
 

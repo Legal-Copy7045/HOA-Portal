@@ -101,9 +101,8 @@ def _item(**kw):
 
 
 def test_the_step_is_in_the_first_group_with_its_key_service():
-    # Documents are the first optional step, right after what comes before opening.
-    assert setup.KEYS[0] == "community"
-    assert setup.part_keys(setup.LATER)[0] == "documents"
+    # Documents follow Community details in the first section.
+    assert setup.KEYS[:2] == ["community", "documents"]
     assert setup.BY_KEY["documents"].kind == setup.DOCUMENTS
     assert setup.KEY_SERVICES["documents"] == ("ai",)
 

@@ -128,8 +128,9 @@ def test_settings_hub_offers_community_setup_to_the_board(client, board):
     assert page.index("Change one thing") < page.index('id="setup"')
     assert 'data-testid="setup-next-step"' in page
     steps = page.split('data-testid="setup-all-steps"', 1)[1].split("</details>", 1)[0]
-    assert "<summary>See all steps by part</summary>" in steps
-    assert "Before opening" in steps and "Optional, later" in steps
+    assert "<summary>See all steps by section</summary>" in steps
+    assert "Your community" in steps and "Server extras (for the sysadmin)" in steps
+    assert "Optional, later" not in page
     for key in setup.active_keys():
         assert f'href="{step_url(key)}"' in page, key
     assert f'href="{reverse("community_settings")}"' in page
@@ -466,17 +467,23 @@ def test_my_items_until_setup_is_finished(client, board):
     items = _setup_items(board)
     assert len(items) == 1
     # One banner with the rules still missing a citation in it (WT-004).
-    before = len(setup.part_keys(setup.BEFORE))
+    before, total = len(setup.needed_keys()), len(setup.step_keys())
+    homes = int(setup.homes_check()["ok"])
     assert items[0].title == "Finish the Setup guide"
     # One count per part, the same words as Settings and the wizard (0.69.0).
-    assert items[0].detail.startswith(f"Before opening: 0 of {before} steps done")
+    assert items[0].detail.startswith(
+        f"Needed before opening: {homes} of {before} done \u00b7 All steps: {homes} of {total} done"
+    )
     assert items[0].action_label == "Continue setup"
     assert items[0].url == reverse("settings_hub") + "#setup"
     client.post(reverse("setup_start"))
     client.post(step_url("branding"), {"action": "save"})
     client.post(step_url("people"), {"action": "skip"})
     setup.record_step("security", actor=board)
-    assert _setup_items(board)[0].detail.startswith(f"Before opening: 1 of {before} steps done")
+    assert _setup_items(board)[0].detail.startswith(
+        f"Needed before opening: {1 + homes} of {before} done"
+        f" \u00b7 All steps: {2 + homes} of {total} done"
+    )
     client.post(step_url("review"), {"defer_kit": "on"})
     assert _setup_items(board) == []
     client.post(reverse("setup_start"))  # a rerun is open again

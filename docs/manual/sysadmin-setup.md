@@ -28,7 +28,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 4. Read what initial setup mode allows and choose the security level ([4](#4-initial-setup-mode-and-the-security-level)).
 5. On **Keys and connections**: email first and a test email, then Stripe test keys, the SimpleFIN bank feed, Gemini (key and AI model), off-site backups and their read-only key, the document seal certificate, and any other service you use ([5](#5-keys-and-connections-service-by-service)).
 6. Import the homes and owners, invite a second board member and a second sysadmin ([6](#6-load-the-homes-and-owners-and-invite-a-second-board-member)).
-7. Work through the **Setup guide**'s 30 steps, Branding included ([7](#7-the-setup-guide-step-by-step)), then invite everyone (Homes and owners → Sign-ups).
+7. Work through the **Setup guide**'s 36 steps, Branding included ([7](#7-the-setup-guide-step-by-step)), then invite everyone (Homes and owners → Sign-ups).
 8. On **Server tasks**: the backup schedule, **Back up now**, **Check the off-site lock**, a **Restore drill**, the **Disaster recovery test**, and download the **Recovery kit** ([8](#8-server-tasks)).
 9. Check **System status** is green ([9](#9-system-status-and-the-health-checks)).
 10. Let initial setup mode end (every work step of the wizard completed) or end it early ([10](#10-turning-initial-setup-mode-off)).
@@ -408,7 +408,7 @@ Do this before the wizard's People step, and invite a second board member as ear
 
 ### 6.1 Import homes and owners (D54)
 
-**Where:** Board Mode → Association → **Homes and owners** → **Import homes and owners** (also linked from the wizard's People and access step). Board only.
+**Where:** Board Mode → Association → **Homes and owners** → **Import homes and owners** (also linked from the Setup guide's **Homes and owners** step (second step), which is done once every home has an address and a current owner, and from the People and sign-in step). Board only.
 
 1. Download the Excel or CSV template.
 2. Fill one row per owner; delete the two EXAMPLE rows. Put **yourself** in it as a homeowner too, with the email you signed up with, so your ownership attaches to your login. Board members are homeowners first; the board seat is added on top (D20).
@@ -439,7 +439,7 @@ For a go-live, use the **Roll-out** (Invitations, board only): send invitations 
 
 **How it works.**
 
-- 30 steps (a step for a part switched off on the Features step is left out). Features come right after Branding: decide what is on, then set it up. Each rule step shows every setting with its default (grayed) or an "e.g." example, where it usually comes from, **what Pennsylvania and federal law say** about it (with citations and a "confirm with counsel" note), and, after the Governing documents step, the value the portal read from your documents.
+- 36 steps in seven sections: Your community (including Homes and owners); People and sign-in; Email and notices; Money: charges and payments; Money: books and planning; Running the community; Server extras (for the sysadmin); then Review. Seven steps carry a **Needed before opening** tag (community details, homes and owners, server and email, people, security level, the monthly charge, online payments); the rest keep working on their defaults until you reach them. The progress line reads "Needed before opening: N of 7 done · All steps: M of 36 done" and then "Ready to open" once the six are done. A step for a part switched off on the Features step is left out; Features is the last step of the first section: decide what is on, then set it up. Each rule step shows every setting with its default (grayed) or an "e.g." example, where it usually comes from, **what Pennsylvania and federal law say** about it (with citations and a "confirm with counsel" note), and, after the Governing documents step, the value the portal read from your documents.
 - **Save and next** records the step as completed; **Skip for now** records it as skipped; **Back** goes back. Leave a value empty to keep its default. Money is typed in dollars; percentages with a % after the box.
 - Every value can carry a **citation** (for example "Declaration Art. VI, §6.3"). Some values refuse to save without one (for example "majority" for decisions without a meeting needs the Bylaws section).
 - Saving goes through the same services as Community settings, Letters and certificates and Features, so every change is checked and audited. Progress is append-only.

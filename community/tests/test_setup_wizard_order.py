@@ -34,42 +34,46 @@ pytestmark = pytest.mark.django_db
 # The order a person setting up a new association goes through. Changing it
 # is a decision: change this list with it (docs/claude/ui-navigation.md).
 ORDER = [
-    # Before opening (0.69.0): what the portal needs to send letters, take
-    # payments and sign people in.
+    # Your community
     "community",
-    "server",
-    "people",
-    "security",
-    "charge",
-    "payments",
-    # Optional, later.
     "documents",
     "branding",
     "features",
+    # People and sign-in
+    "people",
+    "security",
     "signin",
-    "late_fees",
-    "collections",
+    "privacy",
+    # Email and notices
+    "server",
     "notices",
+    "inbox",
+    # Money: charges and payments
+    "charge",
+    "payments",
+    "late_fees",
     "money_extra",
+    "collections",
+    "projects_claims",
+    # Money: books and planning
+    "books",
+    "history",
     "reimbursements",
     "surplus",
     "finance_options",
-    "projects_claims",
-    "books",
-    "history",
     "anomalies",
     "vendors",
-    "arc",
-    "violations",
-    "common_areas",
-    "requests",
+    # Running the community
     "governance",
     "governance_records",
+    "committees",
+    "arc",
+    "violations",
+    "requests",
+    "common_areas",
     "vendor_reviews",
     "records",
-    "privacy",
-    "committees",
-    "inbox",
+    # Server extras (for the sysadmin)
     "site_use",
     "monitoring",
     "review",
@@ -129,12 +133,12 @@ def test_the_step_order_is_deliberate():
     assert setup.KEYS == ORDER
 
 
-def test_features_come_before_every_step_that_sets_one_up():
+def test_features_come_before_every_step_that_sets_one_up_in_its_section():
+    # Features closes "Your community"; the steps that switch a feature on
+    # follow in later sections.
     first = setup.KEYS.index("features")
-    # Right after documents and branding, the first optional steps (0.69.0).
-    assert first == setup.KEYS.index("branding") + 1
     for step in setup.STEPS:
-        if step.part == setup.LATER and (step.requires or step.kind == setup.RULES):
+        if step.requires and step.section != "community":
             assert setup.KEYS.index(step.key) > first, step.key
 
 

@@ -30,9 +30,53 @@ from core import policy
 
 PERMISSION = "community.manage_rules"
 
-# The two parts of setup (owner 2026-12-03). One count per part, everywhere.
-BEFORE, LATER = "before", "later"
-PART_TITLES = {BEFORE: "Before opening", LATER: "Optional, later"}
+# Setup runs in seven plain sections, Review last (owner 2026-12-07, b083,
+# replacing the 0.69.0 two parts). Six steps carry a "Needed before opening"
+# tag (BEFORE_OPENING); one count for them and one for all steps, everywhere.
+SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("community", "Your community", ("community", "homes", "documents", "branding", "features")),
+    ("people", "People and sign-in", ("people", "security", "signin", "privacy")),
+    ("email", "Email and notices", ("server", "notices", "inbox")),
+    (
+        "charges",
+        "Money: charges and payments",
+        ("charge", "payments", "late_fees", "money_extra", "collections", "projects_claims"),
+    ),
+    (
+        "books",
+        "Money: books and planning",
+        (
+            "books",
+            "history",
+            "reimbursements",
+            "surplus",
+            "finance_options",
+            "anomalies",
+            "vendors",
+        ),
+    ),
+    (
+        "running",
+        "Running the community",
+        (
+            "governance",
+            "governance_records",
+            "committees",
+            "arc",
+            "violations",
+            "requests",
+            "common_areas",
+            "vendor_reviews",
+            "records",
+        ),
+    ),
+    ("server_extras", "Server extras (for the sysadmin)", ("site_use", "monitoring")),
+)
+SECTION_TITLES = {k: t for k, t, _ in SECTIONS}
+SECTION_OF = {step: k for k, _, steps in SECTIONS for step in steps}
+FINISH = "review"
+SECTION_TITLES[FINISH] = "Finish"
+NEEDED_TAG = "Needed before opening"
 
 PROFILE, DOCUMENTS, BRANDING, RULES, FEATURES, PEOPLE, SERVER, REVIEW, SECURITY = (
     "profile",
@@ -72,7 +116,9 @@ class Step:
     # Owner 2026-12-03 (0.69.0): "before" = must be right before owners are
     # invited; "later" = optional, can wait. ``skip`` is the one line that
     # says what skipping the step means.
-    part: str = "later"
+    section: str = ""
+    # True for the six BEFORE_OPENING steps (set by _in_sections).
+    needed: bool = False
     skip: str = ""
     features: tuple[str, ...] = ()
     # (label, url name, permission) of related pages; shown when allowed.
@@ -96,6 +142,20 @@ STEPS: list[Step] = [
         "The association's legal name and the lines printed on letters and statements: "
         "the letterhead, where owners mail checks, how they reach you, and the signature.",
         kind=PROFILE,
+    ),
+    # b083 (coordinator, owner's question "where do I set up the actual homes
+    # and addresses?"): the register has a step of its own. It is done when
+    # every home has an address and a current owner (``homes_check``).
+    Step(
+        "homes",
+        "Homes and owners",
+        "Load the community's homes, addresses and owners from a spreadsheet (Import homes "
+        "and owners), or add them one at a time. This step is done when every home has an "
+        "address and at least one current owner.",
+        links=(
+            ("Import homes and owners", "register_import", "ownership.manage"),
+            ("Homes and owners", "lot_list", "lot.view_all"),
+        ),
     ),
     # D103: the governing documents, read by Gemini into proposals that the
     # later steps show beside each setting for a person to confirm.
@@ -501,7 +561,7 @@ STEPS: list[Step] = [
     Step(
         "committees",
         "Committees and the social committee",
-        "Optional, later: on each committee's page (Change settings) the board chooses its "
+        "On each committee's page (Change settings) the board chooses its "
         "kind (a social committee runs its own community events: it adds them to everyone's "
         "calendar, takes RSVPs, keeps a bring list and announces them without board sign-off), "
         'the sender name on its emails (for example "Oak Creek Social Committee"; the '
@@ -513,7 +573,7 @@ STEPS: list[Step] = [
         requires=("committees",),
         links=(("Committees", "committees", "committee.view"),),
     ),
-    # The association inbox (0.70.0, owner's decision 8: "Optional, later").
+    # The association inbox (0.70.0).
     Step(
         "inbox",
         "Association inbox",
@@ -549,7 +609,7 @@ STEPS: list[Step] = [
     Step(
         "site_use",
         "Site use and Microsoft Clarity",
-        "Optional, later. The portal counts by itself which pages people open and where "
+        "The portal counts by itself which pages people open and where "
         "they go next, by role and by phone or computer: daily totals only, never who, "
         "kept 13 months. Searches are counted the same way, with the words searched kept "
         "90 days (no numbers, email addresses or phone numbers, never who searched). The "
@@ -590,13 +650,13 @@ STEPS: list[Step] = [
     ),
 ]
 
-# Owner 2026-12-03 (0.69.0): setup has two parts. "Before opening" is what the
-# portal needs to send letters, take payments and sign people in; everything
-# else is "Optional, later" and keeps working on its defaults. Each step says
-# in one line what skipping it means.
-BEFORE_OPENING = ("community", "server", "people", "security", "charge", "payments")
+# Owner 2026-12-03 (0.69.0): "Needed before opening" is what the portal needs
+# to send letters, take payments and sign people in; everything else keeps
+# working on its defaults. Each step says in one line what skipping it means.
+BEFORE_OPENING = ("community", "homes", "server", "people", "security", "charge", "payments")
 SKIP_NOTES: dict[str, str] = {
     "community": "Letters, statements and emails would carry no association name or address.",
+    "homes": "No homes or owners are loaded, so no one can be invited and no charges post.",
     "server": "Email would not go out, so invitations and sign-in links could not be sent.",
     "people": "No one could be invited, and actions needing two people could not be finished.",
     "security": "The Medium level stays, which is a safe default; raise it later.",
@@ -634,26 +694,37 @@ SKIP_NOTES: dict[str, str] = {
 }
 
 
-def _in_parts(steps: list[Step]) -> list[Step]:
-    """Before opening first, then the optional steps, Review last; each
-    keeps its own order within its part (progress is by key, so moving a step
-    never loses its record)."""
+def _in_sections(steps: list[Step]) -> list[Step]:
+    """Steps in the order of SECTIONS, Review last. Progress is by key, so
+    moving a step never loses its record."""
     from dataclasses import replace
 
-    marked = [
+    by_key = {s.key: s for s in steps}
+    unplaced = [k for k in by_key if k not in SECTION_OF and by_key[k].kind != REVIEW]
+    if unplaced:
+        raise RuntimeError(f"Setup steps in no section: {unplaced}")
+    ordered = [k for _, _, ks in SECTIONS for k in ks]
+    missing = [k for k in ordered if k not in by_key]
+    if missing:
+        raise RuntimeError(f"Section lists unknown steps: {missing}")
+    out = [
         replace(
-            s,
-            part=BEFORE if s.key in BEFORE_OPENING else LATER,
-            skip=SKIP_NOTES.get(s.key, ""),
+            by_key[k],
+            section=SECTION_OF[k],
+            needed=k in BEFORE_OPENING,
+            skip=SKIP_NOTES.get(k, ""),
         )
-        for s in steps
+        for k in ordered
     ]
-    work = [s for s in marked if s.kind != REVIEW]
-    review = [s for s in marked if s.kind == REVIEW]
-    return [s for s in work if s.part == BEFORE] + [s for s in work if s.part == LATER] + review
+    out += [
+        replace(s, section=FINISH, skip=SKIP_NOTES.get(s.key, ""))
+        for s in steps
+        if s.kind == REVIEW
+    ]
+    return out
 
 
-STEPS = _in_parts(STEPS)
+STEPS = _in_sections(STEPS)
 BY_KEY = {s.key: s for s in STEPS}
 # Keys and connections (D93): the service keys each step depends on, shown
 # there as configured / not configured with where a sysadmin enters them
@@ -921,6 +992,29 @@ def last_finished():
     return _records().filter(action=SetupStepRecord.Action.FINISHED).order_by("-run").first()
 
 
+def homes_check() -> dict:
+    """Homes without an address or without a current owner. ``ok`` once at
+    least one home is loaded and none is missing either (the Homes and owners
+    step is done by the data, not by a click)."""
+    from community.models import Lot, Ownership
+
+    lots = Lot.objects.unscoped("setup homes check")
+    owned = set(
+        Ownership.objects.unscoped("setup homes check").active().values_list("lot_id", flat=True)
+    )
+    total = no_address = no_owner = 0
+    for lot in lots:
+        total += 1
+        no_address += 0 if lot.has_address else 1
+        no_owner += 0 if lot.pk in owned else 1
+    return {
+        "total": total,
+        "no_address": no_address,
+        "no_owner": no_owner,
+        "ok": total > 0 and not no_address and not no_owner,
+    }
+
+
 def step_states(run: int | None) -> dict[str, str]:
     """Step key -> "completed" or "skipped" (the latest record wins)."""
     from community.models import SetupStepRecord
@@ -928,6 +1022,8 @@ def step_states(run: int | None) -> dict[str, str]:
     if run is None:
         return {}
     out: dict[str, str] = {}
+    if homes_check()["ok"]:
+        out["homes"] = "completed"  # derived from the data, not from a click
     for step, action in (
         _records()
         .filter(
@@ -948,49 +1044,53 @@ def steps_left(run: int | None) -> int:
     return sum(1 for k in active_work_steps() if states.get(k) != "completed")
 
 
-def part_keys(part: str, states=None) -> list[str]:
-    """The steps of one part that are part of setup today (Review is neither)."""
-    return [k for k in active_keys(states) if BY_KEY[k].kind != REVIEW and BY_KEY[k].part == part]
+def step_keys(states=None) -> list[str]:
+    """The steps that are part of setup today, Review excluded, in order."""
+    return [k for k in active_keys(states) if BY_KEY[k].kind != REVIEW]
 
 
-def part_progress(run: int | None, part: str) -> dict:
-    """The one count for a part, used by the Settings card, the dashboard
-    card and the wizard: steps done of steps in the part. A skipped step is
-    not done (it stays on the list)."""
-    done_states = step_states(run)
-    keys = part_keys(part)
-    done = sum(1 for k in keys if done_states.get(k) == "completed")
-    return {
-        "part": part,
-        "title": PART_TITLES[part],
-        "done": done,
-        "total": len(keys),
-        "left": len(keys) - done,
-    }
+def needed_keys(states=None) -> list[str]:
+    """The "Needed before opening" steps that are part of setup today."""
+    return [k for k in step_keys(states) if BY_KEY[k].needed]
+
+
+def section_keys(section: str, states=None) -> list[str]:
+    return [k for k in step_keys(states) if BY_KEY[k].section == section]
 
 
 def progress(run: int | None) -> dict:
-    """Both parts' counts, and the one sentence that says where setup stands."""
-    before = part_progress(run, BEFORE)
-    later = part_progress(run, LATER)
-    if before["left"]:
-        text = f"Before opening: {before['done']} of {before['total']} steps done."
-    elif later["left"]:
-        text = f"Before opening is done. Optional, later: {later['done']} of {later['total']} done."
+    """The two counts (needed before opening; all steps) and the one line
+    that says where setup stands. A skipped step is not done."""
+    states = step_states(run)
+    keys = step_keys()
+    needed = needed_keys()
+
+    def count(ks):
+        done = sum(1 for k in ks if states.get(k) == "completed")
+        return {"done": done, "total": len(ks), "left": len(ks) - done}
+
+    n, a = count(needed), count(keys)
+    if n["left"]:
+        text = (
+            f"{NEEDED_TAG}: {n['done']} of {n['total']} done"
+            f" \u00b7 All steps: {a['done']} of {a['total']} done"
+        )
+    elif a["left"]:
+        text = f"Ready to open \u00b7 All steps: {a['done']} of {a['total']} done"
     else:
-        text = "Every step is done."
-    return {BEFORE: before, LATER: later, "text": text}
+        text = "Ready to open \u00b7 Every step is done"
+    return {"needed": n, "all": a, "text": text}
 
 
 def position(step_key: str) -> tuple[int, int, str]:
-    """(place, steps in the part, part) of a step: "Step 2 of 6, Before
-    opening". Review is not in a part."""
-    part = BY_KEY[step_key].part
-    keys = part_keys(part)
+    """(place, steps in setup, section) of a step, numbered continuously
+    across the sections. Review is not numbered."""
+    section = BY_KEY[step_key].section
+    keys = step_keys()
     if step_key in keys:
-        return keys.index(step_key) + 1, len(keys), part
+        return keys.index(step_key) + 1, len(keys), section
     before = [k for k in keys if KEYS.index(k) < KEYS.index(step_key)]
-    return len(before) + 1, len(keys), part
+    return len(before) + 1, len(keys), section
 
 
 def needs_finishing() -> bool:

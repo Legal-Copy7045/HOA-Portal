@@ -1211,7 +1211,7 @@ def items_for(user) -> list[Item]:
         if setup.needs_finishing():
             # One count, the same words as Settings and the wizard (0.69.0).
             prog = setup.progress(setup.current_run())
-            left = prog[setup.BEFORE]["left"] + prog[setup.LATER]["left"]
+            left = prog["all"]["left"]
             parts = [prog["text"].rstrip(".") if left else "review and finish"]
             if rules_text:
                 parts.append(rules_text)
