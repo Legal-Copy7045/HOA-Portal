@@ -3,3 +3,7 @@
   since: M5
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_register_import\\.py::test_", "^unit:community/tests/test_register_and_board_owners\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[register_", "^manual:import the register template from a phone and a laptop"]
+- feature: "Register re-upload fills in missing emails (D54 addendum, owner 2026-12-07): only for a current owner whose name matches, with no email and no login, an address nobody else has and the file gives nobody else; conflicts (owners differ or a sale not recorded, a different email on record, signed up, someone else's email, given to two owners) listed per lot on the check and done pages and change nothing; own home left for another board member; count-only audit; edited file imports; Email on record box on the person's page (board only, before sign-up, cancels open invitation links, own and household refused, ids-only audit); Invitations' No email on record links to it"
+  since: "0.83.0"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_register_emails\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[person_email", "^manual:fill in missing emails by uploading the register again"]

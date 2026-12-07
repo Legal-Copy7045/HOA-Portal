@@ -415,7 +415,13 @@ Do this before the wizard's People step, and invite a second board member as ear
 3. Upload it (CSV UTF-8 or .xlsx, up to 2 MB; it is type-checked and scanned for malware).
 4. Read the check: new homes, new and matched people, rows with problems, homes left alone. Then press **Import**.
 5. Nobody records their own ownership (no self-grants): the home that lists you is added, but its owners are left for another board member, and the check shows it under "Homes left alone" ("list you: another board member imports those owners"). That member uploads the same file again later, which is safe: homes that already have owners are left alone.
-6. Delete the uploaded file on the import's page when done (it is removed automatically after `REGISTER_IMPORT_FILE_DAYS`, 30 by default).
+6. **Emails missing?** If you loaded the register without most emails, add them to your copy of the spreadsheet and upload it again. For a home that already has its owners, the check fills in an email only for an owner whose name matches the file (case and spacing do not matter), who has no email on record and has not signed up, when nobody else in the portal has that email and the file gives it to nobody else. Nothing else on those homes changes. The check's headline says "N emails to add" and "N conflicts to look at"; each conflict names only the lot and changes nothing:
+   - the owners in the file differ from the current owners on record (if the home was sold, record the sale as a transfer on the home's page);
+   - an email is already on record (the recorded one is kept; change it on the person's page);
+   - the owner has signed up (their email is theirs to change);
+   - the email belongs to someone else in the portal, or the file gives it to two different owners.
+   Your own home's emails are left for another board member, like its owners. For a single person, the person's page has an **Email on record** box instead.
+7. Delete the uploaded file on the import's page when done (it is removed automatically after `REGISTER_IMPORT_FILE_DAYS`, 30 by default).
 
 Real register files never go into the repository.
 

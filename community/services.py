@@ -111,18 +111,22 @@ def _iso(value: datetime.date | None) -> str | None:
 # --- People -------------------------------------------------------------------
 
 
+def name_key(name: str) -> str:
+    """A name compared ignoring case, spacing, punctuation and a "(demo)"
+    mark: the rule for finding the same person by name (Add a person's
+    duplicate warning; the register import's email fill-in, D54 addendum)."""
+    import re as _re
+
+    name = _re.sub(r"\(demo\)", "", (name or "").lower())
+    return " ".join(_re.sub(r"[^a-z0-9 ]+", " ", name).split())
+
+
 def similar_people(*, display_name: str, email: str = "", actor) -> list:
     """People already recorded who may be the same person (owner 2026-12-02:
     Add a person warns before a duplicate): the same email (any case), or the
     same name ignoring case, spacing, punctuation and a "(demo)" mark."""
-    import re as _re
-
     _authorize(actor, "person.manage")
-
-    def norm(name: str) -> str:
-        name = _re.sub(r"\(demo\)", "", (name or "").lower())
-        return " ".join(_re.sub(r"[^a-z0-9 ]+", " ", name).split())
-
+    norm = name_key
     wanted_name = norm(display_name)
     wanted_email = (email or "").strip().lower()
     out = []
@@ -1984,6 +1988,128 @@ def set_email_from_signup(person: Person, email: str, *, request: HttpRequest | 
             metadata={"person_id": person.pk, "replaced": had_email},
         )
     return person
+
+
+# --- The email on record, set by the board (D54 addendum, owner 2026-12-07) ---
+
+
+SIGNED_UP_EMAIL = "This owner has signed up; their email is theirs to change."
+
+
+def email_in_use(email: str, *, person_id: int | None = None) -> bool:
+    """Whether ``email`` (any case) belongs to someone in the portal other
+    than ``person_id``: another person's email on record, an email among
+    another person's contact methods, or a login's address."""
+    from accounts.services import email_on_a_login
+    from community.models import ContactMethod, ContactMethodKind
+
+    email = (email or "").strip().lower()
+    if not email:
+        return False
+    with system_access("email already in the portal"):
+        people = Person.objects.filter(email__iexact=email)
+        methods = ContactMethod.objects.filter(kind=ContactMethodKind.EMAIL, value__iexact=email)
+        if person_id is not None:
+            people = people.exclude(pk=person_id)
+            methods = methods.exclude(person_id=person_id)
+        if people.exists() or methods.exists():
+            return True
+    return email_on_a_login(email)
+
+
+def clean_email(email: str) -> str:
+    """A valid address (trimmed, lower case) or CommunityError."""
+    from django.core.validators import validate_email
+
+    email = (email or "").strip().lower()
+    try:
+        validate_email(email)
+        if len(email) > 254:
+            raise ValidationError("too long")
+    except ValidationError as exc:
+        raise CommunityError("Enter a valid email address.") from exc
+    return email
+
+
+def set_email_by_board(
+    person: Person, email: str, *, actor, request: HttpRequest | None = None
+) -> dict:
+    """The person page's "Email on record" (owner 2026-12-07): the board
+    sets or changes the email of someone who has not signed up, so they can
+    be invited. Board only (``person.manage``). Once someone has a login the
+    email is theirs to change (the board can never redirect a sign-in).
+    Never one's own record or a household member's (D65: My profile is for
+    one's own; another board member does a household member's). Refuses an
+    email someone else in the portal has. Any open emailed invitation stops
+    working (its link went to the old address). No fresh check (D168: not a
+    destructive or security-root step; one person, so setup mode adds
+    nothing). Audit ``person.email_set_by_board``: ids, flags and a count,
+    never the address. Returns {"changed", "invitations_cancelled"}."""
+    from accounts.services import revoke_for_new_address
+    from core import conflicts
+
+    _authorize(actor, "person.manage")
+    _refuse_real_login(person.pk)
+    if actor is not SYSTEM and (
+        conflicts.own_matter(actor, person) or conflicts.shares_a_home(actor, person)
+    ):
+        conflicts.audit_refusal(actor, person, area="person", action="email_set", request=request)
+        if _person_of(actor) == person.pk:
+            raise CommunityError("Change your own email on My profile.")
+        raise CommunityError(
+            "This person shares a home with you: another board member records their email."
+        )
+    email = clean_email(email)
+    with transaction.atomic(), system_access("board sets the email on record"):
+        person = Person.objects.select_for_update().get(pk=person.pk)
+        if person.merged_into_id:
+            raise CommunityError("This record is merged into another; change the kept record.")
+        if person.user_id is not None:
+            raise CommunityError(SIGNED_UP_EMAIL)
+        if (person.email or "").strip().lower() == email:
+            return {"changed": False, "invitations_cancelled": 0}
+        if email_in_use(email, person_id=person.pk):
+            raise CommunityError(
+                "That email belongs to someone else in the portal. If it is the same person, "
+                "merge the two records instead."
+            )
+        had_email = bool(person.email)
+        person.email = email
+        person.save(update_fields=["email"])
+        cancelled = revoke_for_new_address(person, actor=actor, request=request)
+        _audit(
+            "person.email_set_by_board",
+            actor=actor,
+            request=request,
+            target=person,
+            metadata={
+                "person_id": person.pk,
+                "replaced": had_email,
+                "invitations_cancelled": cancelled,
+            },
+        )
+    return {"changed": True, "invitations_cancelled": cancelled}
+
+
+def fill_email_from_register(person_id: int, email: str) -> bool:
+    """The register import fills in a missing email (D54 addendum, owner
+    2026-12-07). Called only by ``community.register_import.write`` inside
+    its transaction, after its own permission and own-home checks; every
+    condition is checked again under the row lock: still no email, no
+    login, not merged, and nobody else has the address. Returns whether it
+    was written (the import audits the count, ``register.emails_filled``;
+    the record's change history keeps the before and after)."""
+    with system_access("register import: fill in an email"):
+        person = Person.objects.select_for_update().filter(pk=person_id).first()
+        if person is None or person.user_id is not None or person.merged_into_id:
+            return False
+        if (person.email or "").strip():
+            return False
+        if email_in_use(email, person_id=person.pk):
+            return False
+        person.email = email.strip().lower()
+        person.save(update_fields=["email"])
+    return True
 
 
 # --- Sysadmin: two board members to grant, one to revoke (D4) ------------------

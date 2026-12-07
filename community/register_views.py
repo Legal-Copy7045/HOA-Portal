@@ -100,9 +100,20 @@ def _preview_rows(result: ri.Check) -> list[dict]:
             .select_related("person", "lot")
         ):
             current.setdefault(o.lot.number, []).append(o.person.display_name)
+    fills: dict[int, int] = {}
+    for fill in result.emails:
+        fills[fill["lot"]] = fills.get(fill["lot"], 0) + 1
+    conflicted = {c.lot for c in result.conflicts}
     rows = []
     for number, lot in sorted(result.lots.items()):
-        if number in result.skip:
+        if number in result.skip and number in conflicted:
+            status, tone = "Already has owners: a conflict to look at", "warning"
+        elif number in result.skip and number in fills:
+            n = fills[number]
+            status, tone = f"Already has owners: {n} email{'s' if n != 1 else ''} to add", "info"
+        elif number in result.skip and number in result.own_emails:
+            status, tone = "Your home: emails left for another board member", "warning"
+        elif number in result.skip:
             status, tone = "Already has owners: left alone", "neutral"
         elif number in result.own_lots:
             status, tone = "Lists you: left for another board member", "warning"
@@ -159,7 +170,10 @@ def register_import_detail(request, pk):
                 counts=result.counts(),
                 rows=_preview_rows(result) if result.ok else [],
                 fingerprint=result.fingerprint(),
-                nothing_to_do=result.ok and not result.fill and not result.new_lots,
+                nothing_to_do=result.ok
+                and not result.fill
+                and not result.new_lots
+                and not result.emails,
             )
     return render(request, "community/register_import_check.html", context)
 
@@ -184,10 +198,10 @@ def register_import_run(request, pk):
     except CommunityError as exc:
         messages.error(request, f"Nothing was imported: {exc}")
     else:
-        messages.success(
-            request,
-            f"Imported {counts['lots_created']} new home(s) and {counts['owners']} owner(s).",
-        )
+        text = f"Imported {counts['lots_created']} new home(s) and {counts['owners']} owner(s)."
+        if counts.get("emails"):
+            text += f" Added {counts['emails']} missing email(s)."
+        messages.success(request, text)
     return redirect("register_import_detail", pk=record.pk)
 
 

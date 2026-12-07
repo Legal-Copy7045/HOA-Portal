@@ -108,6 +108,14 @@ class Check:
     # Homes of the importer the file gives a stage: left for another board
     # member (D65), the rest of the file is imported (BUG-002).
     own_stages: list[int] = field(default_factory=list)
+    # D54 addendum (owner 2026-12-07): emails the file fills in for current
+    # owners who have none ({"lot", "person_id", "email"}), the conflicts to
+    # look at (each changes nothing; per lot, naming no person, email or
+    # address) and the importer's own homes whose emails are left for
+    # another board member (D65).
+    emails: list = field(default_factory=list)
+    conflicts: list[Problem] = field(default_factory=list)
+    own_emails: list[int] = field(default_factory=list)
 
     @property
     def owners(self) -> int:
@@ -128,6 +136,9 @@ class Check:
             "people_matched": self.people_matched,
             "stages": len(self.stages),
             "stages_left": len(self.own_stages),
+            "emails": len(self.emails),
+            "email_conflicts": len(self.conflicts),
+            "emails_left": len(self.own_emails),
         }
 
     def fingerprint(self) -> str:
@@ -136,7 +147,7 @@ class Check:
         c = self.counts()
         return (
             f"{c['lots_created']}-{c['lots_filled']}-{c['owners']}-{c['people_created']}"
-            f"-{c['stages']}"
+            f"-{c['stages']}-{c['emails']}"
         )
 
 
@@ -479,6 +490,7 @@ def check(sheet: Sheet, *, actor=None) -> Check:
     )
     if problems:
         return result
+    from community import services
     from core import conflicts
 
     me = _person_of(actor)
@@ -489,11 +501,28 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         for pk, email in Person.objects.filter(email__isnull=False).values_list("pk", "email"):
             if email and email.lower() in emails:
                 known.setdefault(email.lower(), pk)
-        owned = set(
+        recorded: dict[int, dict[int, dict]] = defaultdict(dict)
+        for number, pk, name, legal, email, user_id in (
             Ownership.objects.active()
             .filter(lot__number__in=list(lots))
-            .values_list("lot__number", flat=True)
-        )
+            .values_list(
+                "lot__number",
+                "person_id",
+                "person__display_name",
+                "person__legal_name",
+                "person__email",
+                "person__user_id",
+            )
+        ):
+            recorded[number][pk] = {
+                "pk": pk,
+                "names": {services.name_key(name), services.name_key(legal)} - {""},
+                "email": (email or "").strip().lower(),
+                "user_id": user_id,
+            }
+        owned = set(recorded)
+    _email_fills(result, lots, existing, recorded, actor=actor, me=me, known=known)
+    filled = {f["email"] for f in result.emails}
     planned_new: set[str] = set()
     for number, lot in sorted(lots.items()):
         if lot.get("stage"):
@@ -534,7 +563,7 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         result.fill[number] = lot["owners"]
         for owner in lot["owners"]:
             email = owner["email"].lower()
-            if email and email in known:
+            if email and (email in known or email in filled):
                 result.people_matched += 1
             elif email and email in planned_new:
                 result.people_matched += 1  # the same new person on another lot
@@ -543,6 +572,115 @@ def check(sheet: Sheet, *, actor=None) -> Check:
                 if email:
                     planned_new.add(email)
     return result
+
+
+CONFLICT_OWNERS = (
+    "the owners in the file differ from the current owners on record: if the home was "
+    "sold, record the sale as a transfer on the home's page"
+)
+CONFLICT_RECORDED = (
+    "an email is already on record; the recorded one is kept (change it on the person's page)"
+)
+CONFLICT_SIGNED_UP = "this owner has signed up; their email is theirs to change"
+CONFLICT_SOMEONE_ELSE = "the email belongs to someone else in the portal; it is not added"
+CONFLICT_TWO_PEOPLE = "the file gives the same email to two different owners; it is not added"
+OWN_EMAILS = "is your home: its emails are left for another board member"
+
+
+def _email_holders(emails: set[str]) -> dict[str, set]:
+    """Who in the portal holds each address (any case): person ids (email on
+    record or a contact method) and "login" for a login's address. A few
+    queries for the whole file."""
+    from allauth.account.models import EmailAddress
+
+    from accounts.models import User
+    from community.models import ContactMethod, ContactMethodKind
+
+    holders: dict[str, set] = defaultdict(set)
+    if not emails:
+        return holders
+    with system_access("register import: emails in the portal"):
+        for pk, email in Person.objects.exclude(email="").values_list("pk", "email"):
+            if email.strip().lower() in emails:
+                holders[email.strip().lower()].add(pk)
+        for pk, value in ContactMethod.objects.filter(kind=ContactMethodKind.EMAIL).values_list(
+            "person_id", "value"
+        ):
+            if value.strip().lower() in emails:
+                holders[value.strip().lower()].add(pk)
+        for email in User.objects.values_list("email", flat=True):
+            if (email or "").lower() in emails:
+                holders[email.lower()].add("login")
+        for email in EmailAddress.objects.values_list("email", flat=True):
+            if (email or "").lower() in emails:
+                holders[email.lower()].add("login")
+    return holders
+
+
+def _email_fills(result: Check, lots, existing, recorded, *, actor, me, known) -> None:
+    """Homes that already have current owners (D54 addendum, owner
+    2026-12-07): the file fills in an email only for a current owner whose
+    name matches the file's (``services.name_key``), who has no email and no
+    login, when nobody else in the portal has the address and the file gives
+    it to nobody else. Anything else on those homes is left alone; what does
+    not fit is a conflict to look at, which changes nothing."""
+    from community import services
+    from core import conflicts
+
+    key = services.name_key
+    given: dict[str, set] = defaultdict(set)  # email -> the names the file gives it to
+    for lot in lots.values():
+        for o in lot["owners"]:
+            if o["email"]:
+                given[o["email"].lower()].add(key(o["name"]))
+    candidates: list[tuple[int, dict, str]] = []
+    for number in sorted(recorded):
+        lot = lots[number]
+        people = recorded[number]
+        by_name: dict[str, dict] = {}
+        for person in people.values():
+            for name in person["names"]:
+                by_name.setdefault(name, person)
+        names = {key(o["name"]) for o in lot["owners"]}
+        matched = {by_name[n]["pk"] for n in names if n in by_name}
+        if any(n not in by_name for n in names) or matched != set(people):
+            result.conflicts.append(Problem(CONFLICT_OWNERS, lot=number))
+            continue
+        for o in lot["owners"]:
+            if o["email"]:
+                candidates.append((number, by_name[key(o["name"])], o["email"].lower()))
+    holders = _email_holders({email for _n, _p, email in candidates})
+    planned: dict[str, int] = {}
+    own_cache: dict[int, bool] = {}
+    for number, person, email in candidates:
+        if person["email"] == email:
+            continue  # already on record
+        if person["user_id"]:
+            result.conflicts.append(Problem(CONFLICT_SIGNED_UP, lot=number))
+            continue
+        if person["email"]:
+            result.conflicts.append(Problem(CONFLICT_RECORDED, lot=number))
+            continue
+        if len(given[email]) > 1 or planned.get(email, person["pk"]) != person["pk"]:
+            result.conflicts.append(Problem(CONFLICT_TWO_PEOPLE, lot=number))
+            continue
+        if holders.get(email, set()) - {person["pk"]}:
+            result.conflicts.append(Problem(CONFLICT_SOMEONE_ELSE, lot=number))
+            continue
+        if number not in own_cache:
+            lists_me = me is not None and any(
+                known.get(o["email"].lower()) == me for o in lots[number]["owners"] if o["email"]
+            )
+            own_cache[number] = lists_me or conflicts.own_matter(actor, existing.get(number))
+        if own_cache[number]:
+            if number not in result.own_emails:
+                result.own_emails.append(number)
+                result.notes.append(Problem(OWN_EMAILS, lot=number))
+            continue
+        if planned.get(email) == person["pk"]:
+            continue  # the same owner on another home in the file
+        planned[email] = person["pk"]
+        result.emails.append({"lot": number, "person_id": person["pk"], "email": email})
 
 
 # --- Writing -----------------------------------------------------------------------------
@@ -556,9 +694,23 @@ def write(result: Check, *, actor, request=None) -> dict:
 
     if result.problems:
         raise RegisterError("The register has problems; nothing was written.")
-    created_people = matched_people = created_lots = 0
+    created_people = matched_people = created_lots = filled = 0
     left: list[int] = []
     with transaction.atomic():
+        # D54 addendum: missing emails first, so an owner of another home in
+        # the file with the same name and email is matched to them.
+        for fill in result.emails:
+            filled += services.fill_email_from_register(fill["person_id"], fill["email"])
+        if filled:
+            from audit.services import record_event
+            from core.policy import SYSTEM
+
+            record_event(
+                "register.emails_filled",
+                actor=None if actor is SYSTEM else actor,
+                request=request,
+                metadata={"emails": filled},
+            )
         for number, owners in result.fill.items():
             with system_access("register import: lot"):
                 lot = Lot.objects.filter(number=number).first()
@@ -660,23 +812,32 @@ def write(result: Check, *, actor, request=None) -> dict:
             )
     counts = result.counts()
     counts.update(
-        lots_created=created_lots, people_created=created_people, people_matched=matched_people
+        lots_created=created_lots,
+        people_created=created_people,
+        people_matched=matched_people,
+        emails=filled,
+        # Lot numbers and fixed wording only: shown again on the done page.
+        conflicts=[[c.lot, c.message] for c in result.conflicts],
     )
     return counts
 
 
 def refuse_own_stages(result: Check, *, actor, request=None) -> None:
-    """Audit the importer's own homes whose stage the import leaves for
-    another board member (D65: an own-matter refusal is always audited).
+    """Audit the importer's own homes whose stage or emails the import leaves
+    for another board member (D65: an own-matter refusal is always audited).
     Called before the import's transaction, so a later rollback keeps it."""
     from core import conflicts
 
-    if not result.own_stages:
-        return
-    with system_access("register import: lot"):
-        lots = list(Lot.objects.filter(number__in=result.own_stages).order_by("number"))
-    for lot in lots:
-        conflicts.audit_refusal(actor, lot, area="collection", action="carry_over", request=request)
+    for numbers, area, action in (
+        (result.own_stages, "collection", "carry_over"),
+        (result.own_emails, "register", "fill_email"),
+    ):
+        if not numbers:
+            continue
+        with system_access("register import: lot"):
+            lots = list(Lot.objects.filter(number__in=numbers).order_by("number"))
+        for lot in lots:
+            conflicts.audit_refusal(actor, lot, area=area, action=action, request=request)
 
 
 # --- Uploaded files (the portal) -------------------------------------------------------
@@ -835,6 +996,8 @@ def run_import(record: RegisterImport, *, expect: str, actor, request=None) -> d
                 "people_matched": counts["people_matched"],
                 "rows": counts["rows"],
                 "stages": counts["stages"],
+                "emails": counts["emails"],
+                "email_conflicts": counts["email_conflicts"],
             },
         )
     return counts
@@ -982,9 +1145,13 @@ INSTRUCTION_NOTES = [
     "Delete the two EXAMPLE rows before importing: rows whose lot or owner name starts "
     "with EXAMPLE are refused.",
     "Keep the header row (row 1) exactly as it is. Other columns are ignored.",
-    "Homes that already have current owners in the portal are left alone; a change of "
-    "owner is a transfer on the home's page.",
-    "Importing the same file twice is safe: nothing is added twice.",
+    "Homes that already have current owners in the portal keep them; a change of owner "
+    "is a transfer on the home's page. Uploading the register again fills in a missing "
+    "email for a current owner whose name matches, who has no email and has not signed "
+    "up yet, when nobody else in the portal has that email. Anything else that differs "
+    "is listed to look at and changes nothing.",
+    "Importing the same file twice is safe: nothing is added twice. To add emails, add "
+    "them to your copy of the file and upload it again.",
     "This file will hold owners' names and emails. Keep it private and delete your copy "
     "after the import.",
 ]

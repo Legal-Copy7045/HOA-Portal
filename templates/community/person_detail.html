@@ -42,6 +42,11 @@
       </section>
     </div>
     <aside>
+      <section class="card" id="email" data-testid="person-email"><h3>Email on record</h3>
+        {% if email_card.locked %}<p class="small">{{ person.email|default:"None on record" }}</p><p class="small muted" data-testid="person-email-locked">{{ email_card.locked }}</p>
+        {% else %}<p class="muted small">Where their invitation goes. Before they sign up the board keeps it; once they sign up it is theirs to change.{% if email_card.open_links %} Changing it stops the invitation already sent from working.{% endif %}</p>
+          <form method="post" action="{% url 'person_email' person.pk %}" class="form-grid"{% if email_card.open_links %} data-confirm="Change the email? The invitation already sent stops working; send a new one afterwards."{% endif %}>{% csrf_token %}{{ email_card.form }}<div class="form-actions"><button type="submit" class="secondary small" data-testid="person-email-save">Save email</button></div></form>{% endif %}
+      </section>
       <section class="card" id="contact"><h3>How we reach them</h3>
         {% if bouncing %}<div class="alert warning" role="status">{% icon "alert" %}<span><strong>Email bouncing:</strong> {% for b in bouncing %}{{ b.address }} ({{ b.why }}; since {{ b.since|short_date }}, last {{ b.mail_kind|lower }}){% if not forloop.last %}; {% endif %}{% endfor %}. Mail to {% if bouncing|length == 1 %}this address{% else %}these addresses{% endif %} comes back as undeliverable. Ask them for a working address; official notices that bounced are on Paper mail.</span></div>
           <form method="post" action="{% url 'person_email_bounce_clear' person.pk %}" data-confirm="Mark these addresses as fixed? Do it once the address is corrected or they confirm it works; it shows here again if the next email bounces.">{% csrf_token %}<div class="form-actions"><button type="submit" class="secondary small">Mark as fixed</button></div></form>{% endif %}
@@ -63,7 +68,7 @@
             <p class="muted small">For a lost authenticator. Only after confirming it really is them. A different board member must approve.</p>
             <form method="post" action="{% url 'reset_start' person.pk %}">{% csrf_token %}{{ reset_form }}<div class="form-actions"><button type="submit" class="secondary">Start reset</button></div></form></div></details>{% endif %}
         {% else %}
-          {% if person.email %}<p class="small muted">The invitation goes to {{ person.email }}.</p><form method="post" action="{% url 'invite_person' person.pk %}">{% csrf_token %}<div class="form-actions"><button type="submit">{% icon "mail" %} Send invitation</button></div></form>{% else %}<p class="small muted">Add an email address to this person's record before inviting them.</p>{% endif %}
+          {% if person.email %}<p class="small muted">The invitation goes to {{ person.email }}.</p><form method="post" action="{% url 'invite_person' person.pk %}">{% csrf_token %}<div class="form-actions"><button type="submit">{% icon "mail" %} Send invitation</button></div></form>{% else %}<p class="small muted">Add an email address to this person's record before inviting them (<a href="#email">Email on record</a>).</p>{% endif %}
           {% for inv in invitations %}<p class="muted small">Invitation {{ inv.status }} (created {{ inv.created_at|date:"M j" }})</p>{% endfor %}
         {% endif %}
       </section>

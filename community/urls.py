@@ -314,6 +314,7 @@ urlpatterns = [
     path("board/people/<int:pk>/seats/", views.person_add_seat, name="person_add_seat"),
     path("board/people/<int:pk>/offices/", views.person_add_office, name="person_add_office"),
     path("board/people/<int:pk>/roles/", views.person_add_role, name="person_add_role"),
+    path("board/people/<int:pk>/email/", views.person_email, name="person_email"),
     path(
         "board/people/<int:pk>/mailing-address/",
         views.person_mailing_address,

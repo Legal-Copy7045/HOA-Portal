@@ -42,15 +42,19 @@
           <dt>Matched to people already in the portal (by email)</dt><dd>{{ counts.people_matched }}</dd>
           {% if counts.stages %}<dt>Collection stages carried over from the previous manager</dt><dd data-testid="stages-count">{{ counts.stages }}</dd>{% endif %}
           {% if counts.stages_left %}<dt>Collection stages left for another board member (your own home)</dt><dd data-testid="stages-left">{{ counts.stages_left }}</dd>{% endif %}
+          {% if counts.emails or counts.email_conflicts or counts.emails_left %}<dt>Emails to add (current owners with none on record)</dt><dd data-testid="emails-count">{{ counts.emails }} email{{ counts.emails|pluralize }} to add</dd>{% endif %}
+          {% if counts.email_conflicts %}<dt>Conflicts</dt><dd data-testid="conflicts-count">{{ counts.email_conflicts }} conflict{{ counts.email_conflicts|pluralize }} to look at</dd>{% endif %}
+          {% if counts.emails_left %}<dt>Emails left for another board member (your own home)</dt><dd data-testid="emails-left">{{ counts.emails_left }}</dd>{% endif %}
           <dt>Homes left alone</dt><dd>{{ counts.lots_left_alone }}{% if result.skip %} ({{ result.skip|length }} already have owners){% endif %}{% if result.own_lots %} ({{ result.own_lots|length }} list you: another board member imports those owners){% endif %}</dd>
         </dl>
         {% if result.notes %}<ul class="small">{% for n in result.notes %}<li>Lot {{ n.lot }}: {{ n.message }}.</li>{% endfor %}</ul>{% endif %}
+        {% if result.conflicts %}<div class="alert warning" role="status" data-testid="register-conflicts">{% icon "alert" %}<div><strong>{{ result.conflicts|length }} conflict{{ result.conflicts|length|pluralize }} to look at.</strong> Each changes nothing.<ul class="small">{% for c in result.conflicts %}<li>Lot {{ c.lot }}: {{ c.message }}.</li>{% endfor %}</ul></div></div>{% endif %}
         {% if nothing_to_do %}
-          <p><span class="status tone-neutral">Nothing to import</span> Every home in the file is already on the register with its owners.</p>
+          <p><span class="status tone-neutral">Nothing to import</span> Every home in the file is already on the register with its owners{% if result.conflicts %}, and nothing in the file fills in a missing email{% endif %}.</p>
         {% else %}
-          <form method="post" action="{% url 'register_import_run' record.pk %}" data-confirm="Import {{ counts.lots_created }} new home{{ counts.lots_created|pluralize }} and {{ counts.owners }} owner{{ counts.owners|pluralize }}? Each owner can then be invited to sign in. Ownerships are permanent records: a mistake is corrected by ending the ownership.">{% csrf_token %}
+          <form method="post" action="{% url 'register_import_run' record.pk %}" data-confirm="Import {{ counts.lots_created }} new home{{ counts.lots_created|pluralize }} and {{ counts.owners }} owner{{ counts.owners|pluralize }}{% if counts.emails %}, and add {{ counts.emails }} missing email{{ counts.emails|pluralize }}{% endif %}? Each owner can then be invited to sign in. Ownerships are permanent records: a mistake is corrected by ending the ownership.">{% csrf_token %}
             <input type="hidden" name="expect" value="{{ fingerprint }}">
-            <div class="form-actions"><button type="submit">Import {{ counts.lots_created }} home{{ counts.lots_created|pluralize }} and {{ counts.owners }} owner{{ counts.owners|pluralize }}</button></div>
+            <div class="form-actions"><button type="submit">Import {{ counts.lots_created }} home{{ counts.lots_created|pluralize }} and {{ counts.owners }} owner{{ counts.owners|pluralize }}{% if counts.emails %} and add {{ counts.emails }} email{{ counts.emails|pluralize }}{% endif %}</button></div>
           </form>
         {% endif %}
       </section>

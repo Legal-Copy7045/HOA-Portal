@@ -12,10 +12,12 @@
       <dt>Owners recorded</dt><dd>{{ record.counts.owners|default:0 }}</dd>
       <dt>New people</dt><dd>{{ record.counts.people_created|default:0 }}</dd>
       <dt>Matched to people already in the portal</dt><dd>{{ record.counts.people_matched|default:0 }}</dd>
+      {% if record.counts.emails %}<dt>Missing emails added</dt><dd data-testid="emails-added">{{ record.counts.emails }}</dd>{% endif %}
       <dt>Homes left alone</dt><dd>{{ record.counts.lots_left_alone|default:0 }}</dd>
       {% if record.counts.stages %}<dt>Collection stages carried over</dt><dd>{{ record.counts.stages }}</dd>{% endif %}
       {% if record.counts.stages_left %}<dt>Collection stages left for another board member (your own home)</dt><dd data-testid="stages-left">{{ record.counts.stages_left }}</dd>{% endif %}
     </dl>
+    {% if record.counts.conflicts %}<div class="alert warning" role="status" data-testid="register-conflicts">{% icon "alert" %}<div><strong>{{ record.counts.conflicts|length }} conflict{{ record.counts.conflicts|length|pluralize }} to look at.</strong> Each changed nothing.<ul class="small">{% for c in record.counts.conflicts %}<li>Lot {{ c.0 }}: {{ c.1 }}.</li>{% endfor %}</ul></div></div>{% endif %}
     <h2>Next</h2>
     <ul class="setup-links">
       <li><a href="{% url 'lot_list' %}">Homes and owners</a></li>

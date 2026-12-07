@@ -1,0 +1,37 @@
+# Handback: b083 register emails (branch `claude/b083-register-emails`)
+
+Owner decisions 2026-12-07: a re-upload of the register fills in missing emails (conflicts listed, changing nothing), and an "Email on record" box on the person's page. VERSION, CHANGELOG.md, CLAUDE.md, regression/ids/*, regression/manual.yaml and RUNS.md are untouched; community/setup.py and the comms transport are untouched.
+
+## Files
+
+- `community/register_import.py`: `Check.emails` / `conflicts` / `own_emails`, counts `emails`, `email_conflicts`, `emails_left`; fingerprint includes the email count; `_email_fills` (name match, the five conditions, conflicts a-d plus "given to two owners"), `_email_holders` (a few queries for the whole file); `write` fills emails first (so a same-name owner of a new home in the file is matched to them), audits `register.emails_filled` `{"emails": n}`, stores `counts["conflicts"]` (lot numbers and fixed wording only); `refuse_own_stages` also audits own-home email refusals; `run_import`'s `register.imported` gains `emails`, `email_conflicts`; INSTRUCTION_NOTES updated (template's Instructions sheet).
+- `community/services.py`: `name_key` (the existing Add a person rule, moved out of `similar_people`), `email_in_use`, `clean_email`, `set_email_by_board`, `fill_email_from_register` (re-checks everything under the row lock), `SIGNED_UP_EMAIL`.
+- `accounts/services.py`: `revoke_for_new_address` (open emailed invitations revoked, token hash cleared, `invite.revoked` with `reason: email_changed`), `email_on_a_login` (User and allauth addresses).
+- `audit/actions.py`: `register.emails_filled`, `person.email_set_by_board`; `register.imported` + `emails`, `email_conflicts`; `invite.revoked` + `reason`.
+- `community/views.py` (`person_email`, `_email_card`), `community/forms.py` (`PersonEmailForm`), `community/urls.py` (`board/people/<pk>/email/`), `community/register_views.py` (statuses, `nothing_to_do` counts emails, success message).
+- Templates: `community/person_detail.html` (Email on record card `#email`; Login card links to it), `community/register_import_check.html` (headline lines, conflicts box, button text), `community/register_import_done.html` (emails added, conflicts), `community/register_import.html` (upload page sentence), `accounts/rollout/page.html` ("No email on record: add it" links to `person_detail#email`).
+- Tests: `community/tests/test_register_emails.py` (new), `core/tests/test_url_matrix.py` (`person_email` as POST, person).
+- Docs: `docs/decisions.md` (D54 addendum), `docs/claude/operations.md` (register import line), `docs/claude/authorization.md` (Email on record), `docs/manual/board.md` (People; Invitations), `docs/manual/sysadmin-setup.md` 6.1 step 6, `regression/catalogue/register_import.yaml` (new entry).
+
+## Choices made
+
+- **The "duplicate-file refusal"**: there is no hash-based refusal in the code; the refusal is per upload ("This file has already been imported", row lock). Kept as is. A byte-identical file uploaded again is a new upload whose check shows "Nothing to import" (nothing to fill); an edited file with emails added shows "N emails to add" and imports, whatever earlier files were imported.
+- **Name matching**: `services.name_key` (case, spacing, punctuation, a "(demo)" mark; the existing Add a person rule), against the display name or the legal name (the file holds the deed name).
+- **Conflict (a)**: the home's set of owner names in the file and on record must match both ways (a co-owner on record missing from the file is a conflict too); then nothing on that home is filled. Reported whether or not the file gives emails for that home, since it is the unrecorded-sale signal the owner asked for.
+- **Extra conflict**: "the file gives the same email to two different owners" (the owner's fifth condition). The same owner (same name, same email) on two homes is filled once.
+- **(d) "someone else"**: another person's `Person.email`, another person's email `ContactMethod`, a login's address (User or allauth). The person's own contact method with that address is not "someone else".
+- **Own matter (import)**: as the import treats one's own home (it lists the importer by email, or `conflicts.own_matter` on the lot): its emails are left for another board member, noted on the check page ("is your home: its emails are left for another board member"), counted (`emails_left`) and audited `policy.own_matter_refused` (area `register`, action `fill_email`) before the import's transaction, like `own_stages`. Another board member's upload of the same file fills them.
+- **Own matter (person page)**: one's own record ("Change your own email on My profile.") and a household member's (`conflicts.shares_a_home`, the D65 household rule used for login suspension) are refused and audited (area `person`, action `email_set`); the card shows why instead of the form.
+- **Invitations**: they store their target in `Invitation.email` (normalised) and only the token's hash; `matches_record` already refused a link once the record's email changed, but only at acceptance. Now setting or changing the email revokes every open emailed invitation of the person in the same transaction (revoked_at, revoked_by, token hash cleared), so the old link is dead at once. A printed letter (paper channel) is left open: it went to the postal address, not an email, and its sign-up confirms an address of the owner's own.
+- **D168 / setup mode**: no fresh check on either route; the box is a one-person step, so setup mode adds nothing. Note: the 0.59.0 staff contact-change rule (`_refuse_staff_change_without_fresh`, used for mailing addresses) asks a fresh check for changing someone else's contact details; I followed the brief's "D168: no fresh check" for the email of someone with no login. If the owner prefers the mailing-address rule here, it is one call in `set_email_by_board`.
+- **Audit**: `register.emails_filled` carries only the count (the existing `register.imported` carries counts only); the person's change history (simple_history) keeps each before and after. `person.email_set_by_board`: person id, replaced, invitations cancelled.
+- The `import_register` command fills in too (same `write`), audited the same way.
+- Email addresses are stored lower case (as `normalize_email_address` does for invitations and logins).
+
+## Tests
+
+TEST_RESULTS_PLACEHOLDER
+
+## Manual check (for regression/manual.yaml, id suggestion "fill in missing emails by uploading the register again")
+
+On the POC as a board member: Homes and owners → Import homes and owners. Upload a register (fictional) for homes that already have owners, without emails; then add emails to two owners in your copy, change one home's owner name (as if sold) and upload again. Check: the headline reads "2 emails to add" and "1 conflict to look at"; the conflict names only the lot ("the owners in the file differ ... record the sale as a transfer on the home's page"); the table shows "Already has owners: 1 email to add" and "a conflict to look at"; Import adds the two emails and the done page lists the conflict again. Then open Invitations: the "No email on record: add it" badge opens the person's Email on record box; save an email, send the invitation, change the email again and confirm the first link says it is no longer valid. Sign up as that owner and confirm their page now shows the email read-only with "This owner has signed up; their email is theirs to change." On a phone, check the Email on record card and the conflicts box fit without sideways scrolling.
