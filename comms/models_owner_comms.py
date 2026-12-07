@@ -80,7 +80,7 @@ class OwnerCommunication(_BoardSideOnly):
 class CommunicationDecisionKind(models.TextChoices):
     APPROVE = "approve", "Approved"
     WITHDRAW = "withdraw", "Approval withdrawn"
-    CANCEL = "cancel", "Cancelled before sending"
+    CANCEL = "cancel", "Canceled before sending"
 
 
 class CommunicationDecision(_BoardSideOnly):

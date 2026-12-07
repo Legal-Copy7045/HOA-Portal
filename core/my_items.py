@@ -1738,8 +1738,10 @@ def _finance_option_items(user) -> list[Item]:
 def _paper_mail_items() -> list[Item]:
     from comms import owner_comms, papermail
 
-    held = owner_comms.held_mailing_ids()
-    mailings = [m for m in papermail.open_mailings() if m.pk not in held]
+    mailings = list(papermail.open_mailings())
+    if mailings:
+        held = owner_comms.held_mailing_ids()
+        mailings = [m for m in mailings if m.pk not in held]
     titles = papermail.meeting_titles({m.meeting_id for m in mailings if m.meeting_id})
     out = []
     for m in mailings:

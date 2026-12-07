@@ -1236,7 +1236,7 @@ _SPECS = [
         "alone",
     ),
     _spec("owner_comm.withdrawn", "Approval of an owner notice withdrawn", "communication_id"),
-    _spec("owner_comm.cancelled", "Owner notice cancelled before sending", "communication_id"),
+    _spec("owner_comm.cancelled", "Owner notice canceled before sending", "communication_id"),
     _spec(
         "owner_comm.released",
         "Owner notice sent: emails queued and paper letters queued for mailing",

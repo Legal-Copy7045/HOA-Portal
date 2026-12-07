@@ -245,7 +245,7 @@ class Migration(migrations.Migration):
                         choices=[
                             ("approve", "Approved"),
                             ("withdraw", "Approval withdrawn"),
-                            ("cancel", "Cancelled before sending"),
+                            ("cancel", "Canceled before sending"),
                         ],
                         max_length=10,
                     ),

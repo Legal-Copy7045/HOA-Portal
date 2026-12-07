@@ -164,5 +164,5 @@ def owner_communication_cancel(request, pk):
     except owner_comms.CommunicationError as exc:
         messages.error(request, str(exc))
     else:
-        messages.success(request, "Cancelled: nothing was sent. Draft it again from its page.")
+        messages.success(request, "Canceled: nothing was sent. Draft it again from its page.")
     return redirect("owner_communication", pk=comm.pk)

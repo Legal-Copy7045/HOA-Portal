@@ -85,7 +85,7 @@ ABOUT = "owner_comm"
 WAITING, CANCELLED, SENT = "waiting", "cancelled", "sent"
 STATE_WORDS = {
     WAITING: "waiting for the board's approval",
-    CANCELLED: "cancelled before sending",
+    CANCELLED: "canceled before sending",
     SENT: "sent",
 }
 # The paper letters of a sent communication.
@@ -568,7 +568,7 @@ def cancel(comm: OwnerCommunication, *, actor, note: str, request=None) -> Statu
         )
     note = (note or "").strip()
     if not note:
-        raise CommunicationError("Say why the notice is cancelled.")
+        raise CommunicationError("Say why the notice is canceled.")
     with transaction.atomic():
         locks.lock(OwnerCommunication, comm.pk)
         st = status(comm)
@@ -1003,15 +1003,24 @@ def send_reminders(now: datetime.datetime | None = None) -> int:
 # --- My items and pages -------------------------------------------------------------------
 
 
-def _waiting_approval() -> list[OwnerCommunication]:
+def _open_for_my_items() -> list[OwnerCommunication]:
+    """In one query: communications not released yet (that need approval)
+    and released ones whose paper letters are not marked mailed."""
+    from django.db.models import Q
+
     with system_access("owner communications"):
-        done = CommunicationRelease.objects.values("communication_id")
-        rows = list(
-            OwnerCommunication.objects.filter(approval_required=True)
-            .exclude(pk__in=done)
-            .order_by("drafted_at", "id")
+        closed = MailingEvent.objects.values("mailing_id")
+        released = CommunicationRelease.objects.values("communication_id")
+        open_paper = (
+            CommunicationRelease.objects.filter(mailing__isnull=False)
+            .exclude(mailing_id__in=closed)
+            .values("communication_id")
         )
-    return [c for c in rows if status(c).state == WAITING]
+        return list(
+            OwnerCommunication.objects.filter(
+                (Q(approval_required=True) & ~Q(pk__in=released)) | Q(pk__in=open_paper)
+            ).order_by("drafted_at", "id")
+        )
 
 
 def my_items(user) -> list:
@@ -1024,9 +1033,16 @@ def my_items(user) -> list:
 
     out = []
     today = timezone.localdate()
-    if policy.can(user, APPROVE):
-        for comm in _waiting_approval():
-            st = status(comm)
+    may_approve = policy.can(user, APPROVE)
+    may_print = policy.can(user, "mail.print")
+    if not (may_approve or may_print):
+        return out
+    statuses = [status(c) for c in _open_for_my_items()]
+    if may_approve:
+        for st in statuses:
+            comm = st.comm
+            if not comm.approval_required or st.state != WAITING:
+                continue
             if conflicts.own_matter(user, comm):
                 continue
             mine = comm.drafted_by_id == user.pk or user.pk in st.approvers
@@ -1042,9 +1058,9 @@ def my_items(user) -> list:
                     "warning",
                 )
             )
-    if policy.can(user, "mail.print"):
-        for comm in _waiting_paper():
-            st = status(comm)
+    if may_print:
+        for st in statuses:
+            comm = st.comm
             if not st.paper_waiting:
                 continue
             due = st.mail_by
@@ -1108,19 +1124,15 @@ def bounce_copy_items() -> list:
 
 def held_mailing_ids() -> set[int]:
     """Mailings My items already shows through :func:`my_items` (left out of
-    the plain "not marked as mailed" list)."""
+    the plain "not marked as mailed" list): one query."""
     with system_access("owner communications"):
-        released = set(
-            CommunicationRelease.objects.filter(mailing__isnull=False).values_list(
-                "mailing_id", flat=True
-            )
+        released = CommunicationRelease.objects.filter(mailing__isnull=False).values_list(
+            "mailing_id", flat=True
         )
-        copies = set(
-            CommunicationDelivery.objects.filter(mailing__isnull=False).values_list(
-                "mailing_id", flat=True
-            )
+        copies = CommunicationDelivery.objects.filter(mailing__isnull=False).values_list(
+            "mailing_id", flat=True
         )
-    return released | copies
+        return set(released.union(copies))
 
 
 def source_status(kind: str, source_id=None, source_key: str = "") -> dict | None:
@@ -1180,7 +1192,7 @@ def deliveries(comm: OwnerCommunication) -> list[dict]:
                 PAPER_SERVICE: "letter with the print-and-mail service",
             }.get(states[r.mailing_id], "letter queued")
         else:
-            words = "no postal address: no letter"
+            words = "no mailing address: no letter"
         person = people.get(r.person_id)
         home["people"].append(
             {
