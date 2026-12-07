@@ -104,6 +104,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "agenda.request_topic": "Ask the board to put a topic on a meeting's agenda",
             "resolution.view": "Read resolutions and policies",
             "board_committees.view": "See who is on the board and the committees",
+            "community.overview": "Open Our community (what is going on)",
             "directory.view": "Use the owner directory",
             "reservation.view": "See common-area bookings",
             "help.view": "Read the help pages",

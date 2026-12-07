@@ -272,6 +272,7 @@ MEMBER_READS = {
     "reservation.view",
     "survey.view",  # Surveys (M5); each survey's audience narrows it further
     "board_committees.view",  # Board and committees: names and offices only
+    "community.overview",  # Our community (0.81.0): each card checks its own page
     "help.view",  # Owner help pages (D73)
     "rolemap.view_simple",  # Who can do what, simplified (D113)
     "meetings.archive",  # Published agendas and minutes (D124)

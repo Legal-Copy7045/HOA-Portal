@@ -131,6 +131,17 @@ def community_info(request):
 
 
 @login_required
+def our_community(request):
+    """Our community (0.81.0, owner 2026-12-06): coming up, have your say,
+    committees, neighbors (a count), places to book, projects and news; each
+    card only where the viewer may open its page and its feature is on."""
+    from core import our_community as oc
+
+    policy.require(request.user, "community.overview")
+    return render(request, "core/our_community.html", {"oc": oc.build(request.user, request)})
+
+
+@login_required
 def finance_more(request):
     """The More finance hub became the Finance overview (D89)."""
     policy.require(request.user, "finance.view")
