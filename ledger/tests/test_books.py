@@ -88,7 +88,7 @@ def w(settings):
     manager = make_member(roles=[Role.MANAGER])
     auditor = make_member(roles=[Role.AUDITOR])
     lot = LotFactory(street_address="1 Alpha Way")
-    # D173: a home with an owner (a home with none is not charged dues).
+    # D175: a home with an owner (a home with none is not charged dues).
     lot_b = owned_lot(street_address="2 Bravo Way")
     owner = make_member(since=LONG_AGO, lots=[lot])
     setup = AccountingSetup.get()

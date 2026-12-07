@@ -202,7 +202,7 @@ REGISTRY: dict[str, RuleSpec] = {
             BOOL,
             "true",
             "Dues",
-            "D173 (owner 2026-12-07): when a home gets its first owner, the {term} for the "
+            "D175 (owner 2026-12-07): when a home gets its first owner, the {term} for the "
             "month the ownership starts is charged by day (e.g. 11 of 30 days). Sales between "
             "owners are whole months; the title company prorates at closing.",
         ),

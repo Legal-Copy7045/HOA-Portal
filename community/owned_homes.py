@@ -1,4 +1,4 @@
-"""Homes with a current owner (D173, owner 2026-12-07).
+"""Homes with a current owner (D175, owner 2026-12-07).
 
 Two owner decisions rest on the same question, so it is answered here once:
 
@@ -47,7 +47,7 @@ def split(lots, on: datetime.date | None = None) -> tuple[list, list]:
 
 
 def counted_homes(on: datetime.date | None = None) -> int:
-    """Homes counted for quorum and turnout (D173): those with an owner on ``on``."""
+    """Homes counted for quorum and turnout (D175): those with an owner on ``on``."""
     return len(owned_lot_ids(on))
 
 

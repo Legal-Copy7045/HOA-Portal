@@ -619,7 +619,7 @@ def open_voting(
         raise ElectionError(str(exc)) from exc
     from community import owned_homes
 
-    # D173: homes with no owner are not counted, fixed when voting opens.
+    # D175: homes with no owner are not counted, fixed when voting opens.
     eligible = owned_homes.counted_homes()
     Election.objects.filter(pk=election.pk).update(
         state=ElectionState.VOTING,
@@ -969,7 +969,7 @@ def quorum_status(meeting: Meeting) -> dict:
             )
         )
         on = timezone.localtime(meeting.starts_at).date()
-        # D173: homes with no owner on the meeting's date are not counted
+        # D175: homes with no owner on the meeting's date are not counted
         # (the same date the attendance and proxies are counted on).
         eligible = owned_homes.counted_homes(on)
         not_counted = owned_homes.uncounted_homes(on)

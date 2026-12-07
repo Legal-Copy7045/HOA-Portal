@@ -325,7 +325,7 @@ def test_posted_months_are_marked_and_the_default_moves_on(client, w):
 def test_partly_posted_month_stays_open(client, w):
     today = timezone.localdate().replace(day=1)
     ledger.post_monthly_assessments(year=today.year, month=today.month, actor=SYSTEM)
-    owned_lot()  # a home with an owner added after the month was posted (D173)
+    owned_lot()  # a home with an owner added after the month was posted (D175)
     client.force_login(w["board"])
     months = {
         v: (attrs, label)

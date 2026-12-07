@@ -881,7 +881,7 @@ def open_vote(vote: Vote, *, opens_at=None, closes_at=None, actor, request=None)
                 "Set the quorum and pass rules (with citations) in "
                 "Community settings before opening a formal vote."
             )
-        # D173 (owner 2026-12-07): homes with no owner are not counted,
+        # D175 (owner 2026-12-07): homes with no owner are not counted,
         # fixed when the vote opens (never recounted).
         from community import owned_homes
 

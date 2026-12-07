@@ -1,4 +1,4 @@
-"""D173 (owner 2026-12-07): "without an owner, no dues until owner assigned".
+"""D175 (owner 2026-12-07): "without an owner, no dues until owner assigned".
 No monthly charge, special assessment installment or late fee for a home
 with no current owner; charges begin with the first period starting on or
 after the ownership's start; never back-charged; the board's note on the
@@ -217,7 +217,7 @@ def test_every_charge_generator_follows_the_rule():
     assert "open_accounts" in inspect.getsource(interest.candidates)
 
 
-# --- D173 addendum: prorate the first owner, whole months on sales -------------------------
+# --- D175 addendum: prorate the first owner, whole months on sales -------------------------
 
 
 @pytest.mark.parametrize(
@@ -296,7 +296,7 @@ def test_the_setting_switches_proration_off(w):
 
 
 def test_only_the_monthly_charge_is_prorated(w):
-    """Special assessment installments are whole or nothing (D173)."""
+    """Special assessment installments are whole or nothing (D175)."""
     import inspect
 
     assert "prorated" not in inspect.getsource(sa_service.post_due)

@@ -15,7 +15,7 @@
   since: "0.83.0"
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_register_homes\\.py::test_", "^unit:core/tests/test_addresses\\.py::test_", "^manual:upload an address-only register with joint owners"]
-- feature: "D173 homes with no current owner (owner 2026-12-07): no monthly charge, special assessment installment or late fee until an owner is assigned, first period on or after the start, no back-charge, the home's note; first owner's first month prorated by day (setting on by default, board told), sales whole months; not counted for quorum or turnout (votes and elections fixed when they open, meeting on its date), pages say how many"
+- feature: "D175 homes with no current owner (owner 2026-12-07): no monthly charge, special assessment installment or late fee until an owner is assigned, first period on or after the start, no back-charge, the home's note; first owner's first month prorated by day (setting on by default, board told), sales whole months; not counted for quorum or turnout (votes and elections fixed when they open, meeting on its date), pages say how many"
   since: "0.83.0"
   docs: docs/decisions.md
   match: ["^unit:ledger/tests/test_ownerless_homes\\.py::test_", "^unit:governance/tests/test_ownerless_homes\\.py::test_", "^manual:a home with no owner gets no charge and is not counted"]

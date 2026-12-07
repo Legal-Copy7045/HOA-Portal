@@ -107,7 +107,7 @@ def test_simultaneous_payments_for_one_lot_never_over_apply(app_role_connection)
 @CONCURRENT
 def test_payments_recorded_while_the_monthly_dues_post(app_role_connection):
     board = _setup()
-    lots = [owned_lot() for _ in range(8)]  # D173: homes with owners are charged
+    lots = [owned_lot() for _ in range(8)]  # D175: homes with owners are charged
 
     def dues():
         services.post_monthly_assessments(year=2026, month=4, actor=SYSTEM)

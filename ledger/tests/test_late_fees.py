@@ -23,7 +23,7 @@ AFTER_GRACE = datetime.date(2026, 10, 20)
 @pytest.fixture
 def w():
     board = make_member(board=True)
-    late_lot, paid_lot = owned_lot(), owned_lot()  # D173: homes with owners are charged
+    late_lot, paid_lot = owned_lot(), owned_lot()  # D175: homes with owners are charged
     for key, value in (
         ("dues.monthly_cents", "4500"),
         ("late_fee.cents", "2500"),

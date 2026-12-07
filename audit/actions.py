@@ -1496,7 +1496,7 @@ _SPECS = [
         "period",
         "lots",
         "amount_cents",
-        # D173: homes left uncharged because they had no owner (a count), and
+        # D175: homes left uncharged because they had no owner (a count), and
         # first owners charged by day for their first month (a count).
         "without_owner",
         "prorated",

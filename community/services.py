@@ -287,7 +287,7 @@ def record_ownership(
     except IntegrityError as exc:
         raise CommunityError("That person already owns this home during that period.") from exc
     _welcome_after_sale(ownership)
-    # D173 addendum: a first owner arriving after this month was posted gets
+    # D175 addendum: a first owner arriving after this month was posted gets
     # this month's prorated charge now (never an earlier month's).
     from ledger import services as ledger_services
 
@@ -2361,7 +2361,7 @@ def set_rule(
             metadata={"key": key, "has_citation": bool(row.citation)},
         )
         if key == "dues.prorate_first_month" and actor is not SYSTEM:
-            _board_notice("prorate_changed")  # D173 addendum: the board is told
+            _board_notice("prorate_changed")  # D175 addendum: the board is told
     return row
 
 

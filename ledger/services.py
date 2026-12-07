@@ -376,7 +376,7 @@ def assessment_months(today: datetime.date, *, back: int = 3, ahead: int = 3) ->
     out = []
     for month, period in zip(months, periods, strict=True):
         n = posted.get(period, 0)
-        # D173: only homes with an owner on the month's first day are charged.
+        # D175: only homes with an owner on the month's first day are charged.
         lot_count = owned_homes.counted_homes(month)
         out.append(
             {
@@ -406,7 +406,7 @@ def auto_post_status(now: datetime.datetime | None = None) -> dict:
     from community import owned_homes
 
     with system_access("auto-post status"):
-        lot_count = owned_homes.counted_homes(first)  # D173: homes with an owner
+        lot_count = owned_homes.counted_homes(first)  # D175: homes with an owner
         rows = LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT, period=period).order_by()
         homes = rows.values("lot_id").distinct().count()
         first_created = rows.order_by("created_at").values_list("created_at", flat=True).first()
@@ -423,7 +423,7 @@ def auto_post_status(now: datetime.datetime | None = None) -> dict:
     }
 
 
-# --- D173 addendum (owner 2026-12-07): "prorate the first owner, whole months on sales" ---
+# --- D175 addendum (owner 2026-12-07): "prorate the first owner, whole months on sales" ---
 
 
 def prorated_cents(amount_cents: int, start: datetime.date) -> tuple[int, int, int]:
@@ -514,7 +514,7 @@ def _post_first_month(lot, start, *, year, month, amount, posted_on, description
 
 def post_first_month(lot, *, actor, request=None, today: datetime.date | None = None) -> bool:
     """A home gets its first owner after this month's charges were posted
-    (D173 addendum): its prorated charge for this month posts now. Nothing
+    (D175 addendum): its prorated charge for this month posts now. Nothing
     for an earlier month (never back-charged: the board's note says what it
     would have been), nothing when the month is not posted yet (the run will
     include it), nothing for a sale. Returns whether a charge was posted."""
@@ -561,7 +561,7 @@ def post_first_month(lot, *, actor, request=None, today: datetime.date | None = 
 
 
 def uncharged_since_owner(lot, today: datetime.date | None = None) -> dict | None:
-    """D173: the current owner's deed date is earlier than the charges on
+    """D175: the current owner's deed date is earlier than the charges on
     this home (an owner assigned to a home that had none): the months since
     it for which other homes were charged and this one was not. None when
     there are none (the board's note on the home's page)."""
@@ -625,7 +625,7 @@ def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> i
     created = 0
     with system_access("post assessments"):
         lots = list(Lot.objects.all())
-    # D173 (owner 2026-12-07): no dues until an owner is assigned. A home is
+    # D175 (owner 2026-12-07): no dues until an owner is assigned. A home is
     # charged a month when it has an owner on that month's first day, so
     # charges begin with the first period starting on or after the
     # ownership's start date; earlier months are never back-charged.
@@ -634,7 +634,7 @@ def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> i
     from community import owned_homes
 
     lots, skipped = owned_homes.split(lots, datetime.date(year, month, 1))
-    # D173 addendum: a home whose first owner started inside this month
+    # D175 addendum: a home whose first owner started inside this month
     # (after the 1st) is charged by day for it; later months are whole.
     prorated = 0
     if _prorate_on():
@@ -2700,7 +2700,7 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
     suspended = late_fee_suspended(on)
     from community import owned_homes
 
-    owned = owned_homes.owned_lot_ids(on)  # D173: no fee for a home with no owner
+    owned = owned_homes.owned_lot_ids(on)  # D175: no fee for a home with no owner
     with system_access("late fee candidates"):
         assessments = LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT, period=period)
         already = set(

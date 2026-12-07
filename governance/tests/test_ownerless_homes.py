@@ -1,4 +1,4 @@
-"""D173 (owner 2026-12-07): homes with no current owner "don't count towards
+"""D175 (owner 2026-12-07): homes with no current owner "don't count towards
 quorum". Every denominator that counts homes leaves them out, fixed when the
 existing code fixes eligibility; an opened vote keeps its snapshot; the
 pages say how many were not counted, never which. Fictional data only."""
@@ -112,7 +112,7 @@ def test_pages_show_how_many_were_not_counted_and_never_which(client, w):
 def test_votes_opened_before_this_rule_show_no_line(client, w):
     vote = _vote(w)
     with system_access("t"):
-        # A vote opened before D173 has no count; its snapshot stands.
+        # A vote opened before D175 has no count; its snapshot stands.
         Vote.objects.filter(pk=vote.pk).update(status="draft")
         Vote.objects.filter(pk=vote.pk).update(homes_not_counted=None, status="open")
     vote.refresh_from_db()

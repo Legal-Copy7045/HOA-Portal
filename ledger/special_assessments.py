@@ -98,7 +98,7 @@ def _lock(key: int) -> None:
 
 def homes() -> list[Lot]:
     """Every home, in address order. Each has a share, owned or not; a home
-    with no owner on an installment's due date is not charged it (D173)."""
+    with no owner on an installment's due date is not charged it (D175)."""
     return sorted(Lot.objects.unscoped("special assessment homes"), key=home_sort_key)
 
 
@@ -476,7 +476,7 @@ def post_due(
                     "lot_id", flat=True
                 )
             )
-            # D173 (owner 2026-12-07): no charge for a home with no owner on
+            # D175 (owner 2026-12-07): no charge for a home with no owner on
             # the installment's due date; never back-charged once one arrives.
             from community import owned_homes
 
@@ -739,7 +739,7 @@ def late_fee_candidates(on: datetime.date | None = None) -> list[dict]:
     suspended = late_fee_suspended(on)
     from community import owned_homes
 
-    owned = owned_homes.owned_lot_ids(on)  # D173: no fee for a home with no owner
+    owned = owned_homes.owned_lot_ids(on)  # D175: no fee for a home with no owner
     out = []
     for c in (
         SpecialAssessmentCharge.objects.filter(

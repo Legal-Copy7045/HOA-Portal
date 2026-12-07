@@ -218,7 +218,7 @@ def lot_detail(request, pk):
 
 
 def _uncharged(user, lot) -> dict | None:
-    """D173 (owner 2026-12-07): an owner assigned to a home that had none,
+    """D175 (owner 2026-12-07): an owner assigned to a home that had none,
     with a deed date before the charges began: earlier months were not
     charged (never back-charged automatically); the board adds any owed."""
     if not policy.can(user, "ledger.manage"):

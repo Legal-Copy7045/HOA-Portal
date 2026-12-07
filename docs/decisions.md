@@ -2734,7 +2734,7 @@ The approved wording (`{association}` is the association's legal name from the c
 
 **The dependency.** `publicsuffixlist` (pinned with hashes in `requirements/base.txt`) carries the Public Suffix List inside the package; nothing is fetched at run time. Its data is as fresh as the pinned release, refreshed by the monthly Dependabot update. The sender check now refuses any public suffix, private ones included (`github.io`), as a trusted base, and trusts a real short domain's own names (`abc.de`), replacing the 0.71.0 shape rule.
 
-## D173. Homes with no current owner: no dues, and not counted for quorum (owner, 2026-12-07)
+## D175. Homes with no current owner: no dues, and not counted for quorum (owner, 2026-12-07)
 
 The owner, verbatim: "without an owner, no dues until owner assigned" and "they don't count towards quorum." Both apply to a home on the register with no current owner (no active ownership): a home still being built, or one loaded from an address-only register (D54 addendum). **The board should confirm both against the Declaration's assessment article and the Declaration's and Bylaws' quorum articles**; the portal applies the owner's rule until it does. The Declaration rules data has no declarant, builder or unsold-lot concept (the only declarant concepts are the declarant-appointed board seat and ARC appointer); who pays for unsold lots is a separate governance question the coordinator is taking to the owner.
 

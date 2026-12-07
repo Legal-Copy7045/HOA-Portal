@@ -2,7 +2,7 @@
 
 from django.db import migrations, models
 
-# D173: the vote freeze (review D6, migration 0002) also fixes the count of
+# D175: the vote freeze (review D6, migration 0002) also fixes the count of
 # homes left out for having no owner once the vote opens.
 FREEZE = """
 CREATE OR REPLACE FUNCTION governance_vote_freeze() RETURNS trigger AS $$

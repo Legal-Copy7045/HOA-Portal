@@ -46,7 +46,7 @@ def enroll_totp(user) -> str:
     return secret
 
 
-# D173: an owner from long before the dates a test charges (a home with no
+# D175: an owner from long before the dates a test charges (a home with no
 # owner on a month's first day is not charged).
 LONG_AGO = datetime.date(2015, 1, 1)
 
@@ -100,7 +100,7 @@ def make_member(
 
 def owned_lot(*, since: datetime.date | None = None, **kwargs):
     """A Lot with a current owner (no login) since ``since`` (default: long
-    ago). D173: a home with no owner is never charged dues and is not
+    ago). D175: a home with no owner is never charged dues and is not
     counted for quorum, so a test that charges a home gives it an owner."""
     from community import services
     from core.policy import SYSTEM

@@ -458,7 +458,7 @@ def turnout(target) -> dict:
         "unit": unit,
         "pending": pending,
         "open": is_open(target),
-        # D173: homes with no owner when it opened (a count; None before).
+        # D175: homes with no owner when it opened (a count; None before).
         "not_counted": not_counted,
     }
     out.update(_quorum(eligible, voted, quorum))
@@ -476,7 +476,7 @@ def turnout_line(t: dict) -> str:
 
 
 def _lot_count() -> int:
-    """The homes counted when no snapshot was fixed (D173: with an owner)."""
+    """The homes counted when no snapshot was fixed (D175: with an owner)."""
     from community import owned_homes
 
     return owned_homes.counted_homes()
