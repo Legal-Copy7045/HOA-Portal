@@ -1582,6 +1582,10 @@ def items_for(user) -> list[Item]:
     out.extend(_finance_option_items(user))
     out.extend(_vendor_review_items(user))
     out.extend(_committee_sender_items(user))
+    # What a committee asked this person's home to bring (owner 2026-12-07).
+    from comms.social import assignment_items
+
+    out.extend(assignment_items(user))
     # Emailed replies that arrived after their item closed (association inbox,
     # 0.70.0): the item shows again here; it does not reopen by itself.
     if _feat.enabled("inbox"):

@@ -728,6 +728,9 @@ PROTECTED = {
     # Bring lists (0.72.0): a board-only event is 404; owner B's line on a
     # Social event owner A can see is not A's to change (404).
     "event_bring_add": ("POST", "event"),
+    # Asking a home to bring something (owner 2026-12-07): the committee
+    # running the event only; a board-only event is 404 for owner A.
+    "event_bring_assign": ("POST", "event"),
     "event_bring_action": ("POST", "bring_line_b"),
     "meeting_ics": ("GET", "executive_meeting"),
     # Reserve plan (reserves)

@@ -316,8 +316,11 @@ def test_calendar_separates_my_rsvp_from_cancelling_the_event(client, event):
     page = _page(client, owner, reverse("calendar"))
     assert 'data-testid="cancel-my-rsvp"' in page and 'data-testid="cancel-event"' not in page
     board_page = _page(client, event["board"], reverse("calendar"))
-    assert "Cancel this event</button>" in board_page
+    # Owner 2026-12-07: not on the calendar's card; on the event's own page.
+    assert "Cancel this event</button>" not in board_page
     assert ">Cancel</button>" not in board_page
+    event_page = _page(client, event["board"], reverse("event_detail", args=[event["event"].pk]))
+    assert "Cancel this event</button>" in event_page
 
 
 def test_cancel_my_rsvp_records_not_going(client, event):

@@ -190,6 +190,7 @@ urlpatterns = [
     path("calendar/<int:pk>/bring-list.pdf", bring_views.event_bring_pdf, name="event_bring_pdf"),
     # Bring lists on Social events (0.72.0)
     path("calendar/<int:pk>/bring/", bring_views.event_bring_add, name="event_bring_add"),
+    path("calendar/<int:pk>/bring/ask/", bring_views.event_bring_assign, name="event_bring_assign"),
     path("calendar/<int:pk>/wants/", bring_views.event_want_add, name="event_want_add"),
     path(
         "calendar/wants/<int:pk>/signup/",

@@ -38,7 +38,15 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
-from comms.models import Announcement, Audience, BringItem, BringWant, Event, EventCategory
+from comms.models import (
+    Announcement,
+    Audience,
+    BringAssignment,
+    BringItem,
+    BringWant,
+    Event,
+    EventCategory,
+)
 from core import policy
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -357,6 +365,13 @@ class BringRow:
     mine: bool
     can_change: bool
     changed_by: str = ""  # a committee member changed it after it was written
+    # A line the committee asked a home to bring (owner 2026-12-07), shown
+    # only to that home and to the committee: "asked" or "accepted" ("" for
+    # everyone else, who see the line like any other). ``ours``: the line
+    # was asked of the viewer's own home; ``can_answer``: Accept / Decline.
+    asked: str = ""
+    ours: bool = False
+    can_answer: bool = False
 
 
 def _visible_event(event: Event, actor) -> Event:
@@ -528,7 +543,9 @@ def _locked_line(line: BringItem) -> BringItem:
         return BringItem.objects.select_for_update().select_related("event").get(pk=line.pk)
 
 
-def can_change_line(actor, line: BringItem, event: Event | None = None) -> bool:
+def can_change_line(
+    actor, line: BringItem, event: Event | None = None, *, _memo: dict | None = None
+) -> bool:
     """The person named on the line (their own), or a member of the
     committee running the event (any line)."""
     if actor is SYSTEM:
@@ -538,6 +555,8 @@ def can_change_line(actor, line: BringItem, event: Event | None = None) -> bool:
         return False
     if line.person_id == _own_person_id(actor) and _may_sign_up_self(actor):
         return True
+    if household_may_answer(actor, line, _memo=_memo):
+        return True
     return may_add_for_others(actor, event)
 
 
@@ -546,7 +565,7 @@ def _check_change(actor, line: BringItem, event: Event) -> bool:
     if line.removed:
         raise SocialError("That line was already removed.")
     own = line.person_id == _own_person_id(actor) and _may_sign_up_self(actor)
-    if own:
+    if own or household_may_answer(actor, line):
         return False
     if may_add_for_others(actor, event):
         return True
@@ -579,11 +598,18 @@ def change_bring_item(
         line.item, line.note, line.updated_at = item, note, timezone.now()
         if quantity is not None:
             line.quantity = quantity
-        # A committee member's change is shown as theirs; the person's own
+        # A committee member's change is shown as theirs, and so is a change
+        # by someone else in the home the line was asked of; the person's own
         # change makes the line theirs again.
-        line.changed_by = actor if by_committee else None
+        by_household = not by_committee and line.person_id != _own_person_id(actor)
+        line.changed_by = actor if (by_committee or by_household) else None
+        # The home changing what it was asked to bring has answered: accepted.
+        if line.assignment == BringAssignment.ASKED and not by_committee:
+            line.assignment = BringAssignment.ACCEPTED
         with system_access("bring list: change line"):
-            line.save(update_fields=["item", "note", "quantity", "updated_at", "changed_by"])
+            line.save(
+                update_fields=["item", "note", "quantity", "updated_at", "changed_by", "assignment"]
+            )
         record_event(
             "event.bring_changed",
             actor=actor,
@@ -593,7 +619,8 @@ def change_bring_item(
                 "line_id": line.pk,
                 "fields": " ".join(changed),
                 "by_committee": by_committee,
-            },
+            }
+            | ({"by_household": True} if by_household else {}),
         )
     return line
 
@@ -605,6 +632,9 @@ def remove_bring_item(line: BringItem, *, actor, request=None) -> BringItem:
         _refuse_read_only(actor)
         by_committee = _check_change(actor, line, event)
         _check_open(event)
+        if line.assigned_lot_id and not by_committee:
+            # The home taking off a line the committee asked of it declines it.
+            return _decline(line, event, actor=actor, request=request)
         line.removed, line.updated_at = True, timezone.now()
         with system_access("bring list: remove line"):
             line.save(update_fields=["removed", "updated_at"])
@@ -616,6 +646,355 @@ def remove_bring_item(line: BringItem, *, actor, request=None) -> BringItem:
             metadata={"line_id": line.pk, "by_committee": by_committee},
         )
     return line
+
+
+# --- Asking a home to bring something (owner 2026-12-07) -------------------------------------
+#
+# A member of the committee running the event (whoever may already put a
+# line on the list for someone else, ``may_add_for_others``) asks a home to
+# bring an item: one of its current owners is named on the line, and the
+# line belongs to that home (``BringItem.assigned_lot``). The person named is
+# emailed (their routine-update choice: at once or in the weekly digest) and
+# the home sees it in My items and on the event page, where anyone in the
+# home's household (its current owners and authorized contacts, whatever the
+# ownership type) accepts, changes or declines it. Declining takes the line
+# off the list (it stays as a record) and emails the committee's members.
+# The list itself shows the line like any other ("Added by" the member);
+# only the home and the committee see that it was asked and where the answer
+# stands. Audited with ids only.
+
+
+def _lot_label(lot) -> str:
+    return lot.street_address or f"Lot {lot.number}"
+
+
+def homes_to_ask(event: Event, actor) -> list[tuple[str, str]]:
+    """("<person id>-<lot id>", "Name · home") for each current owner of each
+    home invited to the event (names and homes are public within the
+    community, D96): everyone for a community event, the committee's members
+    for a committee-only one. Empty for anyone not on the running
+    committee."""
+    from community.models import Ownership
+
+    if not may_add_for_others(actor, event):
+        return []
+    own = _own_person_id(actor)
+    with system_access("bring list: homes to ask"):
+        rows = (
+            Ownership.objects.active()
+            .filter(person__merged_into__isnull=True)
+            .select_related("person", "lot")
+            .order_by("lot__number", "person__display_name", "pk")
+        )
+        if event.audience == Audience.COMMITTEE:
+            rows = rows.filter(person_id__in=_member_person_ids(event))
+        rows = list(rows)
+    return [
+        (f"{o.person_id}-{o.lot_id}", f"{o.person.display_name} · {_lot_label(o.lot)}")
+        for o in rows
+        if o.person_id != own
+    ]
+
+
+def _owns(person_id: int, lot_id: int) -> bool:
+    from community.models import Ownership
+
+    with system_access("bring list: owner of the home"):
+        return Ownership.objects.active().filter(person_id=person_id, lot_id=lot_id).exists()
+
+
+def household_may_answer(actor, line: BringItem, *, _memo: dict | None = None) -> bool:
+    """Someone who may answer a line the committee asked a home to bring:
+    the person named, or anyone in that home's household (its current
+    owners and authorized contacts) who may sign up themselves, while the
+    person named still owns the home (a sale ends the ask for the new
+    owners). Never another home."""
+    if actor is SYSTEM or not line.assigned_lot_id or line.removed:
+        return False
+    if not _may_sign_up_self(actor):
+        return False
+    own = _own_person_id(actor)
+    if own is None:
+        return False
+    roles = policy.roles_for(actor)
+    if line.assigned_lot_id not in (roles.owned_lot_ids | roles.authorized_lot_ids):
+        return line.person_id == own
+    from comms.rsvp import _household_person_ids
+
+    memo = _memo if _memo is not None else {}
+    if line.assigned_lot_id not in memo:
+        memo[line.assigned_lot_id] = set(_household_person_ids(line.assigned_lot_id, False))
+    people = memo[line.assigned_lot_id]
+    return line.person_id in people and own in people
+
+
+def assign_bring_item(
+    event: Event,
+    *,
+    person_id: int,
+    lot_id: int,
+    item: str = "",
+    want: BringWant | None = None,
+    quantity: int = 1,
+    note: str = "",
+    actor,
+    request=None,
+) -> BringItem:
+    """A committee member asks a home to bring something: a wanted item
+    (up to what is still wanted) or something else. The line names one of
+    the home's current owners and waits for the home's answer."""
+    if actor is SYSTEM:
+        raise PermissionDenied("bring_assign")
+    if want is None:
+        item = _text(item, BRING_ITEM_MAX, "what to bring", required=True)
+        _check_quantity(quantity)
+    note = _text(note, BRING_NOTE_MAX, "the note")
+    with transaction.atomic():
+        event = _visible_event(event, actor)
+        _refuse_read_only(actor)
+        if not may_add_for_others(actor, event):
+            raise PermissionDenied("bring_assign")
+        if person_id == _own_person_id(actor):
+            raise SocialError("To bring it yourself, use I'll bring.")
+        if not _owns(person_id, lot_id):
+            raise SocialError("Choose a home and one of its current owners.")
+        if event.audience == Audience.COMMITTEE and person_id not in _member_person_ids(event):
+            raise SocialError(
+                "Only the committee's members can see this event, so only they can be asked."
+            )
+        _check_open(event)
+        with system_access("bring list: ask a home"):
+            if want is not None:
+                want = _open_want(event, want.pk, quantity)
+                item = want.item
+            lines = BringItem.objects.filter(event=event, removed=False)
+            if lines.count() >= BRING_LINES_PER_EVENT:
+                raise SocialError(f"{BRING_LINES_PER_EVENT} lines is the most for one event.")
+            if lines.filter(person_id=person_id).count() >= BRING_LINES_PER_PERSON:
+                raise SocialError(
+                    f"{BRING_LINES_PER_PERSON} lines is the most for one person on this list."
+                )
+            line = BringItem.objects.create(
+                event=event,
+                person_id=person_id,
+                item=item,
+                note=note,
+                added_by=actor,
+                want=want,
+                quantity=quantity,
+                assignment=BringAssignment.ASKED,
+                assigned_lot_id=lot_id,
+            )
+        record_event(
+            "event.bring_assigned",
+            actor=actor,
+            request=request,
+            target=event,
+            # Ids and a count only: never the item, the note or a name.
+            metadata={
+                "line_id": line.pk,
+                "lot_id": lot_id,
+                "person_id": person_id,
+                "quantity": quantity,
+                "committee_id": event.hosted_by_id,
+            }
+            | ({"want_id": want.pk} if want is not None else {}),
+        )
+        _tell_asked(line, event)
+    return line
+
+
+def _event_link(event: Event) -> str:
+    return settings.PORTAL_BASE_URL + reverse("event_detail", args=[event.pk]) + "#bring"
+
+
+def _when(event: Event) -> str:
+    return timezone.localtime(event.starts_at).strftime("%A, %B %-d at %-I:%M %p")
+
+
+def _tell_asked(line: BringItem, event: Event) -> None:
+    """Email the person named (their routine-update choice), or, when they
+    have no login, the others in the home who have one. What, for which
+    event, and the link to accept, change or decline: nothing else."""
+    from accounts.models import User
+    from comms.notify import send_update
+    from comms.rsvp import _household_person_ids
+    from core.site_name import short_name
+
+    with system_access("bring list: who to tell"):
+        named = User.objects.filter(person__pk=line.person_id, is_active=True).first()
+        if named is not None and named.email:
+            emails = [named.email]
+        else:
+            ids = _household_person_ids(line.assigned_lot_id, False)
+            emails = list(
+                User.objects.filter(person__pk__in=ids, is_active=True)
+                .exclude(email="")
+                .values_list("email", flat=True)
+            )
+    if not emails:
+        return
+    title = single_line(event.title)
+    committee = single_line(event.hosted_by.name) if event.hosted_by_id else "The committee"
+    what = f"{line.quantity} x {line.item}" if line.quantity > 1 else line.item
+    link = _event_link(event)
+    send_update(
+        emails,
+        subject=f"[{short_name()}] Asked to bring something: {title}"[:200],
+        body=(
+            f"The {committee} committee asked your household to bring {what} to {title} "
+            f"on {_when(event)}.\n\n"
+            "Accept it, change it or decline it on the event's page, under What to bring "
+            f"(sign-in required):\n{link}\n\n-- \n{settings.SITE_NAME}"
+        ),
+        link=link,
+    )
+
+
+def answer_assignment(line: BringItem, *, accept: bool, actor, request=None) -> BringItem:
+    """The home answers what the committee asked it to bring: accept, or
+    decline (the line comes off the list and the committee is told)."""
+    with transaction.atomic():
+        event = _visible_event(line.event, actor)  # the event first, then the line
+        line = _locked_line(line)
+        _refuse_read_only(actor)
+        if not household_may_answer(actor, line):
+            raise PermissionDenied("bring_assignment")
+        if line.assignment not in (BringAssignment.ASKED, BringAssignment.ACCEPTED):
+            raise SocialError("This was already answered.")
+        _check_open(event)
+        if not accept:
+            return _decline(line, event, actor=actor, request=request)
+        if line.assignment == BringAssignment.ACCEPTED:
+            return line
+        line.assignment, line.updated_at = BringAssignment.ACCEPTED, timezone.now()
+        with system_access("bring list: accept"):
+            line.save(update_fields=["assignment", "updated_at"])
+        record_event(
+            "event.bring_assignment_accepted",
+            actor=actor,
+            request=request,
+            target=event,
+            metadata={
+                "line_id": line.pk,
+                "lot_id": line.assigned_lot_id,
+                "by_person_named": line.person_id == _own_person_id(actor),
+            },
+        )
+    return line
+
+
+def _decline(line: BringItem, event: Event, *, actor, request=None) -> BringItem:
+    """Inside the caller's transaction, the line locked: decline it."""
+    line.assignment = BringAssignment.DECLINED
+    line.removed, line.updated_at = True, timezone.now()
+    with system_access("bring list: decline"):
+        line.save(update_fields=["assignment", "removed", "updated_at"])
+    record_event(
+        "event.bring_assignment_declined",
+        actor=actor,
+        request=request,
+        target=event,
+        metadata={
+            "line_id": line.pk,
+            "lot_id": line.assigned_lot_id,
+            "by_person_named": line.person_id == _own_person_id(actor),
+        },
+    )
+    _tell_declined(line, event, actor)
+    return line
+
+
+def _tell_declined(line: BringItem, event: Event, actor) -> None:
+    """Email the members of the committee running the event (routine-update
+    choice) that a home declined: the item, the home, the event and a link."""
+    from comms.notify import send_update
+    from core.site_name import short_name
+    from governance.services import committee_members
+
+    committee = event.hosted_by
+    if committee is None:
+        return
+    with system_access("bring list: tell the committee"):
+        members = committee_members(committee)
+        emails = sorted(
+            {
+                m.person.user.email
+                for m in members
+                if m.person.user_id
+                and m.person.user.is_active
+                and m.person.user.email
+                and m.person.user_id != getattr(actor, "pk", None)
+            }
+        )
+        from community.models import Lot
+
+        lot = Lot.objects.filter(pk=line.assigned_lot_id).first()
+    if not emails:
+        return
+    title = single_line(event.title)
+    home = _lot_label(lot) if lot else "A home"
+    what = f"{line.quantity} x {line.item}" if line.quantity > 1 else line.item
+    link = _event_link(event)
+    send_update(
+        emails,
+        subject=f"[{short_name()}] Declined on the bring list: {title}"[:200],
+        body=(
+            f"{home} declined bringing {what} to {title} on {_when(event)}, which your "
+            f"committee asked of it. It is off the list; ask someone else on the event's "
+            f"page (sign-in required):\n{link}\n\n-- \n{settings.SITE_NAME}"
+        ),
+        link=link,
+    )
+
+
+def assignment_items(user) -> list:
+    """My items (the in-portal notice): each line the committee asked this
+    person's home to bring that is still waiting for an answer, on an
+    upcoming event they can see. One query."""
+    from community.models import Ownership
+    from core.my_items import Item
+
+    if user is SYSTEM or not policy.can(user, "event.bring"):
+        return []
+    roles = policy.roles_for(user)
+    own = roles.person_id
+    if own is None:
+        return []
+    lots = roles.owned_lot_ids | roles.authorized_lot_ids
+    still_owner = Ownership.objects.active().filter(
+        person_id=models.OuterRef("person_id"), lot_id=models.OuterRef("assigned_lot_id")
+    )
+    with system_access("my items: bring list asks"):
+        rows = list(
+            BringItem.objects.filter(
+                assignment=BringAssignment.ASKED,
+                removed=False,
+                event__cancelled=False,
+                event__starts_at__gt=timezone.now(),
+                event__in=Event.objects.for_user(user).values("pk"),
+            )
+            .filter(models.Q(person_id=own) | models.Q(assigned_lot_id__in=lots))
+            .filter(models.Exists(still_owner))
+            .select_related("event")
+            .order_by("event__starts_at", "id")
+        )
+    out = []
+    for line in rows:
+        what = f"{line.item} x{line.quantity}" if line.quantity > 1 else line.item
+        start = timezone.localtime(line.event.starts_at)
+        out.append(
+            Item(
+                "My home",
+                f"Asked to bring: {what}",
+                f"{single_line(line.event.title)} · {start:%b %-d} · accept, change or decline",
+                reverse("event_detail", args=[line.event_id]) + "#bring",
+                "warning",
+                start.date(),
+                icon="calendar",
+            )
+        )
+    return out
 
 
 # --- Items the committee wants brought ("Chairs x10") ------------------------------------------
@@ -821,21 +1200,29 @@ def _bring_rows(lines: list, user, event: Event) -> list[BringRow]:
         people_users = {}
         for line in lines:
             people_users.setdefault(line.person_id, line.person.user_id)
+    committee = may_add_for_others(user, event) if any(x.assigned_lot_id for x in lines) else False
+    memo: dict = {}
+    is_open = bring_open(event)
     rows = []
     for line in lines:
         wrote_own = line.added_by_id == people_users.get(line.person_id)
+        ours = bool(line.assigned_lot_id) and household_may_answer(user, line, _memo=memo)
+        asked = line.assignment if (line.assigned_lot_id and (ours or committee)) else ""
         rows.append(
             BringRow(
                 line=line,
                 who=line.person.display_name,
                 added_by="" if wrote_own else display_name(line.added_by),
                 mine=line.person_id == own,
-                can_change=can_change_line(user, line, event),
+                can_change=can_change_line(user, line, event, _memo=memo),
                 changed_by=(
                     display_name(line.changed_by)
                     if line.changed_by_id and line.changed_by_id != people_users.get(line.person_id)
                     else ""
                 ),
+                asked=asked,
+                ours=ours,
+                can_answer=ours and is_open and line.assignment == BringAssignment.ASKED,
             )
         )
     return rows
