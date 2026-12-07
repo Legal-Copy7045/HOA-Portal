@@ -795,6 +795,15 @@ FIELDS: dict[str, dict[str, str]] = {
         "permit_citation": K,
     },
     "arc.LotNeighbor": {"side": K},
+    "arc.NeighborImport": {
+        "file": FILE,
+        "kind": K,
+        "original_filename": FILENAME,
+        "sha256": FILE_SHA,
+        "scan_result": K,
+        "counts": K,
+    },
+    "arc.NeighborImportScan": {"result": K, "scanner": K},
     "arc.SignoffRequest": {
         "name": NAME,
         "address": STREET,

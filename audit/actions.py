@@ -755,6 +755,25 @@ _SPECS = [
     _spec("seat.proposed", "Board seat proposed", "person_id", "seat_type"),
     _spec("seat.proposal_decided", "Board seat proposal decided", "person_id", "decision"),
     _spec("arc.neighbors_set", "Home neighbors set", "lot_id", "count"),
+    # D176: Import home neighbors. Counts and scan results only.
+    _spec(
+        "arc.neighbors_imported",
+        "Home neighbors imported from a file (counts only)",
+        "rows",
+        "homes_set",
+        "neighbors_added",
+        "unchanged",
+        "conflicts",
+        "changed",
+    ),
+    _spec(
+        "arc.neighbors_exported", "Current home neighbors downloaded (count only)", "rows", "kind"
+    ),
+    _spec("arc.neighbors_file_uploaded", "Home neighbors file uploaded", "kind", "scan", "size"),
+    _spec("arc.neighbors_upload_blocked", "Home neighbors file refused", "reason"),
+    _spec("arc.neighbors_file_rescanned", "Home neighbors file checked again", "scan"),
+    _spec("arc.neighbors_file_downloaded", "Home neighbors file downloaded", "kind"),
+    _spec("arc.neighbors_file_removed", "Home neighbors file removed", "reason"),
     _spec("arc.signoffs_prepared", "Neighbor sign-offs prepared", "count"),
     _spec("arc.signoff_added", "Sign-off added", "kind"),
     _spec("arc.signoff_withdrawn", "Sign-off withdrawn", "reason"),

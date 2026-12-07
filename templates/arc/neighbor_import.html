@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Import home neighbors · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}<a href="{% url 'arc_neighbors' %}">Home neighbors</a> / Import</nav>
+  <div class="page-head"><div><h1>Import home neighbors</h1>
+    <p class="subtitle">Load each home's left and right neighbors from the development plan, and any other homes a project there affects, from a spreadsheet. You see what would change before anything is written.</p></div>
+    </div>
+  <ol class="steps" aria-label="Importing home neighbors"><li class="current" aria-current="step">Upload</li><li>Check</li><li>Import</li></ol>
+
+  <section class="card">
+    <h2>{% icon "download" %} 1. Get the template</h2>
+    <p>Fill in one row per home with lot numbers: <code>lot</code>, <code>left_neighbor</code>, <code>right_neighbor</code> and <code>also_affected</code> (several lots, separated by commas). A blank cell means no neighbor on that side. Each row is that home's own neighbors; they need not mirror. The two EXAMPLE rows show the format: delete them before you upload.</p>
+    <p class="actions"><a class="btn secondary" href="{% url 'arc_neighbor_template' 'xlsx' %}">{% icon "download" %} Excel template (.xlsx)</a>
+      <a class="btn secondary" href="{% url 'arc_neighbor_template' 'csv' %}">{% icon "download" %} CSV template</a></p>
+    <p class="small" data-testid="neighbors-export">Or start from what the portal holds now: <a href="{% url 'arc_neighbor_export' 'xlsx' %}">{% icon "download" %} Download the current neighbors (.xlsx)</a> · <a href="{% url 'arc_neighbor_export' 'csv' %}">CSV</a>. Every home with its recorded neighbors, in the template's format, to edit and upload again.</p>
+    <details><summary>What goes in each column</summary>
+      <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Column</th><th>Required?</th><th>What to enter</th></tr></thead>
+        <tbody>{% for name, required, text in columns %}<tr><td class="cell-title"><code>{{ name }}</code></td><td data-label="Required?">{{ required }}</td><td data-label="What to enter">{{ text }}</td></tr>{% endfor %}</tbody></table></div>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>{% icon "file" %} 2. Upload the filled-in file</h2>
+    {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+    <form method="post" enctype="multipart/form-data" data-busy="Checking the file for malware…">{% csrf_token %}
+      <label for="neighbors-file">Home neighbors file</label>
+      <input id="neighbors-file" type="file" name="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required aria-describedby="neighbors-file-help"{% if error %} aria-invalid="true"{% endif %}>
+      <p class="help" id="neighbors-file-help">CSV (UTF-8) or Excel .xlsx, up to {{ max_mb }} MB. Workbooks with macros (.xlsm) are not accepted. The file is checked for malware and kept privately for the board; delete it after the import (it is deleted automatically after {{ keep_days }} days).</p>
+      <div class="form-actions"><button type="submit">Upload and check</button></div>
+    </form>
+    <p class="small muted">Nothing is written until you press Import on the next page. Homes not in the file keep their neighbors. Where a home already has a neighbor on a side and the file differs, the portal's is kept unless you choose the file's. Architectural requests already started keep the neighbors they were sent to.</p>
+  </section>
+
+  <section class="card"><h2>{% icon "clock" %} Earlier uploads</h2>
+    {% if history %}<ul class="list">{% for h in history %}<li><div class="grow"><div class="title"><a href="{% url 'arc_neighbor_import_detail' h.pk %}">{{ h.get_kind_display }} uploaded {{ h.uploaded_at|short_date }}</a></div>
+      <div class="small muted">By {{ h.uploaded_by.email }}{% if h.imported_at %} · imported {{ h.imported_at|short_date }}: neighbors set for {{ h.counts.homes_changed|default:0 }} home{{ h.counts.homes_changed|default:0|pluralize }}{% else %} · not imported{% endif %} · {% if h.has_file %}file kept{% else %}file deleted{% endif %}</div></div>
+      {% if h.has_file %}<form method="post" action="{% url 'arc_neighbor_import_remove' h.pk %}" data-confirm="Delete this file? The record of the import is kept.">{% csrf_token %}<input type="hidden" name="next" value="list"><button type="submit" class="secondary small">Delete file</button></form>{% endif %}</li>{% endfor %}</ul>
+    {% else %}{% include "partials/empty.html" with icon="inbox" title="Nothing uploaded yet" %}{% endif %}
+  </section>
+{% endblock %}

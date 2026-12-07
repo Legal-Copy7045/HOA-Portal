@@ -409,6 +409,77 @@ class LotNeighbor(models.Model):
         return f"neighbor #{self.pk}"
 
 
+def _neighbor_import_key(instance, filename):
+    import uuid
+
+    return f"neighbor-imports/{uuid.uuid4().hex}"
+
+
+class NeighborImport(models.Model):
+    """A home neighbors file uploaded by the board (D176): each home's left
+    and right neighbors and other affected homes, by lot number. Like the
+    register import (D54): the file is private (random key, board only,
+    streamed after a permission and scan check), removed by the board after
+    the import or automatically after ``REGISTER_IMPORT_FILE_DAYS``; this
+    record of who, when and how many stays. Counts only."""
+
+    class Kind(models.TextChoices):
+        CSV = "csv", "CSV"
+        XLSX = "xlsx", "Excel workbook"
+
+    file = models.FileField(upload_to=_neighbor_import_key, max_length=200, blank=True)
+    kind = models.CharField(max_length=4, choices=Kind.choices)
+    original_filename = models.CharField(max_length=200)
+    size = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+    scan_result = models.CharField(max_length=16)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    uploaded_at = models.DateTimeField(default=timezone.now)
+    imported_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    imported_at = models.DateTimeField(null=True, blank=True)
+    # Numbers only: rows, homes_set, neighbors_added, unchanged, conflicts, changed.
+    counts = models.JSONField(default=dict, blank=True)
+    file_removed_at = models.DateTimeField(null=True, blank=True)
+    file_removed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-uploaded_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Neighbor import #{self.pk}"
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("NeighborImport records are never deleted.")
+
+    @property
+    def has_file(self) -> bool:
+        return bool(self.file) and self.file_removed_at is None
+
+
+class NeighborImportScan(AppendOnlyModel):
+    """A later malware scan of a neighbors file ("Check again" after the
+    scanner was unavailable). The newest row wins over the first result."""
+
+    neighbor_import = models.ForeignKey(
+        NeighborImport, on_delete=models.PROTECT, related_name="scans"
+    )
+    result = models.CharField(max_length=16)
+    scanner = models.CharField(max_length=50)
+    scanned_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-scanned_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"scan {self.result}"
+
+
 class SignoffState(models.TextChoices):
     PENDING = "pending", "Waiting"
     APPROVED = "approved", "Acknowledged, no objection"

@@ -247,7 +247,8 @@ _RESET = {
     """,
     "arc": """
         ArcRequest ArcRequestRevision ReviewerVote Decision DecisionVote ArcProjectType
-        LotNeighbor SignoffRequest SignoffResponse ScanReading SignoffProposal SignoffReminder
+        LotNeighbor NeighborImport NeighborImportScan SignoffRequest SignoffResponse ScanReading
+        SignoffProposal SignoffReminder
         SignoffLapse ArcPaperReference ArcPaperScan ArcPaperCheck DecisionNotice
         ApprovalAcknowledgement ApprovalReminder ApprovalReminderStop
     """,

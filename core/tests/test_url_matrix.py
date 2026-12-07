@@ -299,6 +299,15 @@ PROTECTED = {
     "arc_paper_file": ("GET", "arc_b"),
     "arc_paper_application": ("GET", None),
     "arc_neighbors": ("GET", None),
+    # D176: Import home neighbors (board only, arc.configure).
+    "arc_neighbor_import": ("GET", None),
+    "arc_neighbor_template": ("GET", None),
+    "arc_neighbor_export": ("GET", None),
+    "arc_neighbor_import_detail": ("GET", None),
+    "arc_neighbor_import_run": ("POST", None),
+    "arc_neighbor_import_rescan": ("POST", None),
+    "arc_neighbor_import_remove": ("POST", None),
+    "arc_neighbor_import_file": ("GET", None),
     "signoff_detail": ("GET", "signoff_b"),
     "signoff_file": ("GET", "signoff_b"),
     "seat_nomination_decide": ("POST", "seat_proposal"),
@@ -2027,7 +2036,13 @@ def _url(name, key, targets):
         kwargs["file_id"] = targets["claim_b_file"]
     elif name == "vendor_check_action":
         kwargs["action"] = "void"
-    elif name in ("register_template", "historic_template", "register_export"):
+    elif name in (
+        "register_template",
+        "historic_template",
+        "register_export",
+        "arc_neighbor_template",
+        "arc_neighbor_export",
+    ):
         kwargs["fmt"] = "xlsx"
     elif name == "presidents_letter_action":
         kwargs = {"pk": 1, "action": "draft"}
@@ -2038,6 +2053,7 @@ def _url(name, key, targets):
     elif (
         name in ("host_task_detail", "recovery_kit_download")
         or name.startswith("register_import_")
+        or name.startswith("arc_neighbor_import_")
         or name in PK_ONE
     ):
         kwargs["pk"] = 1
