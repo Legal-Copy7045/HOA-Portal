@@ -221,7 +221,7 @@ def letter_pdf(comm: OwnerCommunication) -> bytes:
     on = st.released_on or timezone.localdate(comm.drafted_at)
     parts = pdf.letter_opening(recipient=None, date=on, subject=pdf.plain(subject))
     parts += pdf.paragraphs(pdf.plain(body))
-    parts += [("space", "")] + pdf.letter_closing()
+    parts += [("space", ""), *pdf.letter_closing()]
     return pdf.render(parts, title=subject)
 
 

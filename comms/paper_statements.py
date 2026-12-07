@@ -205,9 +205,9 @@ def prepare(*, actor, request=None, on: datetime.date | None = None) -> Mailing:
         groups = recipients(period)
         if not groups:
             raise PaperMailError(
-                f"No home gets a paper statement for {period['label']}: no owner who gets "
-                "paper has an amount due or activity in the period."
-                if only_due_or_activity()
+                f"No home gets a paper statement for {period['label']}: no home whose owners "
+                "get paper owes a balance."
+                if not every_paper_home()
                 else f"No home gets a paper statement for {period['label']}."
             )
         mailing = Mailing.objects.create(
