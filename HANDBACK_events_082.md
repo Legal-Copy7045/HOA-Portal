@@ -209,4 +209,10 @@ branch name: please set the real release).
   governance/tests/test_streamline.py audit/`: 4817 passed, 2 failed (query budget, email
   inventory); both fixed as above and re-run: 12 passed.
 - `comms/tests/test_events_082.py` after the audit fix: 26 passed.
+- After merging 0.80.0 into the branch (the local `main` had been 0.79.0): ci stage pass 14,
+  fail 0; `makemigrations --check` clean; events_082, url matrix, US English, email
+  inventory, walkthrough 068 and query budget under `-n 8`: 1393 passed, 1 failed
+  (`test_pages_stay_within_their_query_budget`, run mixed with the url matrix under xdist);
+  the same query-budget test alone: 9 passed. Its own notes say some board pages are
+  order-dependent under xdist; if CI shows it over by 1, raise that page's budget by 1.
 - Not run locally: the whole suite (CI runs it).
