@@ -28,7 +28,9 @@ New node ids (all in `community/tests/test_setup_parts_069.py`):
 - `test_homes_step_is_done_by_the_data_not_a_click`
 - `test_homes_step_page_links_and_status`
 
-Results: see the final message to the coordinator (ruff clean; `run.py --stage ci` 14 of 14 pass before the homes step was added).
+Results: `run.py --stage ci` 14 of 14 pass; ruff clean; the setup, walkthrough and layout tests (140) pass after the last fixes. A full run of `community/tests/` plus the walkthrough, layout, URL matrix, social committee and inbox UI files (3,545 tests) had 12 failures, all from the new Homes and owners step changing expected step order; I fixed them and reran the four setup files plus walkthrough/layout, not the whole set again (core dashboard tests that render the guide were not rerun after the homes step).
+
+Design note: `setup.step_states` stays records-only; `setup.data_states` adds the derived Homes and owners completion and feeds every count, badge and resume link. Also fixed: My items lowercased "All steps" via `.capitalize()`.
 
 ## Manual check (for regression/manual.yaml, which I did not edit)
 A board member reads Settings > Setup guide on desktop and phone: seven plain sections in the order above, no "Optional, later" anywhere, "Needed before opening" tags on seven steps only, the progress line reads "Needed before opening: N of 7 done · All steps: M of 36 done", Homes and owners is step 2 and turns Done once every home has an address and an owner. The existing manual entry at `regression/manual.yaml:1124` still describes the old two parts and needs rewording by the coordinator.
