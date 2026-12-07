@@ -1,0 +1,557 @@
+"""More persona scenarios (B083): violations, records requests, document
+visibility, common-area bookings, login suspension, sysadmin nominations and
+the sale of a home, each walked as every persona it concerns, with the
+refusals and side effects (emails, Paper mail, My items, audit)."""
+
+import datetime
+
+import pytest
+from django.urls import reverse
+from django.utils import timezone
+
+from regression.scenarios import personas as P
+
+pytestmark = pytest.mark.django_db
+
+OUTSIDERS = ["joint_a", "tenant", "view_only", "former_owner", "committee_chair", "sysadmin"]
+
+
+def _refused(response) -> bool:
+    return response.status_code in (403, 404)
+
+
+# --- 1. Violations ----------------------------------------------------------------------------
+
+
+def _violation(world, lot_name="sole_owner", who="secretary"):
+    from compliance import services as compliance
+
+    return compliance.report(
+        lot=world.lots[lot_name],
+        category="parking",
+        description="Boat in the driveway (persona)",
+        actor=world.user(who),
+    )
+
+
+def _notice(world, v, who="secretary"):
+    from compliance import services as compliance
+
+    return compliance.VIOLATION.apply(v, "send_notice", actor=world.user(who))
+
+
+@pytest.mark.scenario("violation.report")
+@pytest.mark.parametrize("who", [*P.BOARD, "manager"])
+def test_the_board_and_manager_report_and_notice_a_violation(world, as_, effects, who):
+    v = _violation(world, who=who)
+    assert effects.audit("violation.reported")[-1].actor_id == world.user(who).pk
+    v = _notice(world, v, who=who)
+    assert v.state == "noticed"
+    assert effects.audit("violation.send_notice")
+    # The owner now sees it (the Reported stage is the board's alone).
+    assert as_("sole_owner").get(reverse("violation_detail", args=[v.pk])).status_code == 200
+
+
+@pytest.mark.scenario("violation.report")
+@pytest.mark.parametrize("who", ["sole_owner", "tenant", "arc_reviewer", "auditor", "sysadmin"])
+def test_people_who_do_not_manage_violations_cannot_report_one(world, who):
+    with pytest.raises(Exception):  # noqa: B017 - PermissionDenied
+        _violation(world, lot_name="two_lots_1", who=who)
+
+
+@pytest.mark.scenario("violation.report")
+@pytest.mark.parametrize("who", OUTSIDERS)
+def test_another_homes_violation_is_404(world, as_, who):
+    v = _notice(world, _violation(world))
+    status = as_(who).get(reverse("violation_detail", args=[v.pk])).status_code
+    assert status in (403, 404), f"{who}: {status}"
+
+
+@pytest.mark.scenario("violation.report", persona="manager")
+def test_the_manager_never_decides_a_violation(world):
+    from compliance import services as compliance
+
+    v = _notice(world, _violation(world))
+    for action, note in (("mark_cured", ""), ("dismiss", "Persona")):
+        with pytest.raises(Exception):  # noqa: B017
+            compliance.VIOLATION.apply(v, action, actor=world.user("manager"), note=note)
+
+
+@pytest.mark.scenario("violation.report", persona="treasurer")
+def test_a_board_member_never_decides_a_violation_on_their_own_home(world, effects):
+    from compliance import services as compliance
+
+    v = _notice(world, _violation(world, lot_name="treasurer", who="secretary"))
+    with pytest.raises(Exception):  # noqa: B017 - WorkflowError
+        compliance.VIOLATION.apply(v, "dismiss", actor=world.user("treasurer"), note="Mine")
+    assert effects.audit("policy.own_matter_refused")
+    # Another board member may.
+    v = compliance.VIOLATION.apply(v, "dismiss", actor=world.user("president"), note="Persona")
+    assert v.state == "dismissed"
+
+
+@pytest.mark.scenario("violation.report")
+@pytest.mark.parametrize(
+    ("who", "lot_name"), [("sole_owner", "sole_owner"), ("paper_owner", "paper_owner")]
+)
+def test_the_notice_letter_reaches_the_owner_by_their_chosen_way(world, effects, who, lot_name):
+    """Noticing records the step only (docs/claude/comms.md: the violation
+    notice is a PDF, "Send by email" or "Send by mail" beside it): the owner
+    who chose email gets it attached; the paper owner gets a Paper mail letter."""
+    from comms import document_send
+
+    v = _notice(world, _violation(world, lot_name=lot_name))
+    assert not effects.emailed(who), "noticing alone emails nobody (the send step does)"
+    channel = "email" if who == "sole_owner" else "mail"
+    document_send.send(
+        "violation_notice", str(v.pk), channel=channel, actor=world.user("secretary")
+    )
+    if channel == "email":
+        got = effects.emailed(who)
+        assert got and got[-1].attachments, f"{who}: no notice emailed with its PDF"
+    else:
+        assert effects.letters_for(who), f"{who}: no Paper mail letter queued"
+    assert effects.audit("document.sent")
+
+
+# --- 2. Records requests ----------------------------------------------------------------------
+
+
+def _records(world, who):
+    from governance import services as governance
+
+    return governance.submit_records_request(
+        description="The 2025 audit (persona)", actor=world.user(who)
+    )
+
+
+@pytest.mark.scenario("records_request.submit")
+@pytest.mark.parametrize("who", ["sole_owner", "joint_a", "two_lots", "paper_owner", "president"])
+def test_owners_file_a_records_request_and_the_board_sees_it_in_my_items(world, as_, effects, who):
+    from core.my_items import items_for
+
+    r = _records(world, who)
+    assert effects.audit("records_request.submitted")
+    assert as_(who).get(reverse("records_request_detail", args=[r.pk])).status_code == 200
+    url = reverse("records_request_detail", args=[r.pk])
+    for board in P.BOARD:
+        links = [
+            getattr(i, "url", "") or getattr(i, "link", "") for i in items_for(world.user(board))
+        ]
+        if board == who:
+            assert url not in links, f"{board}'s own request is in their own My items"
+        else:
+            assert url in links, f"{board} is not told of {who}'s records request"
+
+
+@pytest.mark.scenario("records_request.submit")
+@pytest.mark.parametrize(
+    "who", ["tenant", "authorized", "view_only", "former_owner", "sysadmin", "manager"]
+)
+def test_non_owners_cannot_file_a_records_request(world, who):
+    with pytest.raises(Exception):  # noqa: B017 - PermissionDenied
+        _records(world, who)
+
+
+@pytest.mark.scenario("records_request.submit")
+@pytest.mark.parametrize(
+    "who", ["joint_a", "tenant", "view_only", "former_owner", "sysadmin", "committee_member"]
+)
+def test_another_owners_records_request_is_404(world, as_, who):
+    r = _records(world, "sole_owner")
+    status = as_(who).get(reverse("records_request_detail", args=[r.pk])).status_code
+    assert status in (403, 404), f"{who}: {status}"
+
+
+# --- 3. Document visibility -------------------------------------------------------------------
+
+
+def _document(world, *, visibility, lot_name=None, title="Persona document"):
+    from documents import services as documents
+    from documents.tests.helpers import pdf
+
+    return documents.create_document(
+        title=title,
+        category="lot" if lot_name else "other",
+        visibility=visibility,
+        lot=world.lots[lot_name] if lot_name else None,
+        file=pdf(),
+        actor=world.user("secretary"),
+    )
+
+
+LOT_DOC_READERS = ["joint_a", "joint_b", "authorized", "view_only", *P.BOARD, "manager", "auditor"]
+LOT_DOC_REFUSED = [
+    "sole_owner",
+    "mixed_sole",
+    "tenant",
+    "former_owner",
+    "committee_chair",
+    "sysadmin",
+]
+
+
+@pytest.mark.scenario("document.visibility")
+@pytest.mark.parametrize("who", LOT_DOC_READERS + LOT_DOC_REFUSED)
+def test_a_homes_document_opens_for_that_home_and_the_board_side_only(world, as_, who):
+    doc = _document(world, visibility="lot", lot_name="joint", title="Drainage survey (persona)")
+    client = as_(who)
+    detail = client.get(reverse("document_detail", args=[doc.pk]))
+    download = client.get(reverse("document_download", args=[doc.pk]))
+    if who in LOT_DOC_READERS:
+        assert detail.status_code == 200, f"{who}: {detail.status_code}"
+        assert download.status_code == 200, f"{who}: download {download.status_code}"
+    else:
+        assert _refused(detail) and _refused(download), f"{who}: {detail.status_code}"
+
+
+BOARD_DOC_READERS = [*P.BOARD, "manager", "auditor"]
+BOARD_DOC_REFUSED = [
+    "sole_owner",
+    "joint_a",
+    "tenant",
+    "authorized",
+    "committee_chair",
+    "arc_reviewer",
+    "former_owner",
+    "sysadmin",
+]
+
+
+@pytest.mark.scenario("document.visibility")
+@pytest.mark.parametrize("who", BOARD_DOC_READERS + BOARD_DOC_REFUSED)
+def test_a_board_document_stays_on_the_board_side(world, as_, who):
+    doc = _document(world, visibility="board", title="Counsel letter (persona)")
+    client = as_(who)
+    status = client.get(reverse("document_detail", args=[doc.pk])).status_code
+    download = client.get(reverse("document_download", args=[doc.pk])).status_code
+    if who in BOARD_DOC_READERS:
+        assert status == 200 and download == 200, f"{who}: {status}/{download}"
+    else:
+        assert status in (403, 404) and download in (403, 404), f"{who}: {status}/{download}"
+        assert "Counsel letter" not in client.get(reverse("documents")).content.decode()
+
+
+# --- 4. Common-area bookings ------------------------------------------------------------------
+
+
+@pytest.fixture
+def area(world):
+    from community import reservations
+    from community import services as community
+
+    clubhouse = community.save_common_area(
+        name="Clubhouse (persona)", kind="amenity", actor=world.user("president")
+    )
+    reservations.save_area_settings(
+        clubhouse,
+        bookable=True,
+        needs_approval=True,
+        allow_tenants=True,
+        actor=world.user("president"),
+    )
+    return clubhouse
+
+
+def _when(days=5):
+    start = (timezone.now() + datetime.timedelta(days=days)).replace(
+        hour=15, minute=0, second=0, microsecond=0
+    )
+    return start, start + datetime.timedelta(hours=2)
+
+
+def _book(world, area, who, lot_name, days=5):
+    from community import reservations
+
+    starts, ends = _when(days)
+    return reservations.request_reservation(
+        area=area,
+        lot_id=world.lots[lot_name].pk,
+        starts_at=starts,
+        ends_at=ends,
+        purpose="Birthday (persona)",
+        actor=world.user(who),
+    )
+
+
+@pytest.mark.scenario("reservation.request")
+@pytest.mark.parametrize(
+    ("who", "lot_name"),
+    [
+        ("sole_owner", "sole_owner"),
+        ("tenant", "sole_owner"),
+        ("two_lots", "two_lots_2"),
+        ("joint_b", "joint"),
+    ],
+)
+def test_owners_and_tenants_request_a_booking_and_a_board_member_confirms(
+    world, effects, area, who, lot_name
+):
+    from community import reservations
+
+    res = _book(world, area, who, lot_name)
+    assert res.state == "pending"
+    assert effects.audit("reservation.requested")
+    assert effects.emailed(who), f"{who} got no 'received' email"
+    res = reservations.approve(res, actor=world.user("director"))
+    assert res.state == "confirmed"
+    assert effects.audit("reservation.approved")
+
+
+@pytest.mark.scenario("reservation.request")
+@pytest.mark.parametrize(
+    ("who", "lot_name"),
+    [
+        ("view_only", "joint"),
+        ("authorized", "joint"),
+        ("former_owner", "sold"),
+        ("sysadmin", "sole_owner"),
+        ("sole_owner", "joint"),
+    ],
+)
+def test_people_who_may_not_book_for_that_home_are_refused(world, area, who, lot_name):
+    with pytest.raises(Exception):  # noqa: B017 - PermissionDenied or ReservationError
+        _book(world, area, who, lot_name)
+
+
+@pytest.mark.scenario("reservation.request")
+@pytest.mark.parametrize("who", ["president", "sole_owner", "tenant"])
+def test_nobody_confirms_a_booking_for_their_own_home_or_without_the_boards_power(world, area, who):
+    from community import reservations
+
+    owner, lot = ("president", "president") if who == "president" else ("two_lots", "two_lots_1")
+    res = _book(world, area, owner, lot)
+    with pytest.raises(Exception):  # noqa: B017 - own matter, or not staff
+        reservations.approve(res, actor=world.user(who))
+
+
+# --- 5. Login suspension (D-SUSPEND) ----------------------------------------------------------
+
+
+def _suspend(client, world, subject):
+    return client.post(
+        reverse("login_suspend", args=[world.user(subject).pk]),
+        {"reason": "compromised", "note": ""},
+    )
+
+
+def _state(world, key):
+    from accounts import suspension
+
+    world.user(key).refresh_from_db()
+    return suspension.state_of(world.user(key))
+
+
+@pytest.mark.scenario("login.suspension")
+@pytest.mark.parametrize("who", ["president", "director"])
+def test_a_board_member_suspends_an_owners_login_and_it_is_signed_out(world, as_, effects, who):
+    _suspend(as_(who), world, "sole_owner")
+    assert _state(world, "sole_owner").suspended, "the owner's login is not suspended"
+    assert world.user("sole_owner").is_active is False
+    assert effects.audit("login.suspended")
+
+
+@pytest.mark.scenario("login.suspension")
+@pytest.mark.parametrize("who", ["manager", "auditor", "sole_owner", "committee_chair", "tenant"])
+def test_nobody_off_the_board_suspends_an_owners_login(world, as_, who):
+    response = _suspend(as_(who), world, "two_lots")
+    assert response.status_code in (302, 403, 404)
+    assert not _state(world, "two_lots").suspended, f"{who} suspended an owner"
+
+
+@pytest.mark.scenario("login.suspension", persona="sysadmin")
+def test_the_sysadmin_suspends_board_and_staff_logins_only(world, as_, effects):
+    client = as_("sysadmin")
+    _suspend(client, world, "sole_owner")
+    assert not _state(world, "sole_owner").suspended, "the sysadmin suspended an owner"
+    response = client.post(
+        reverse("login_suspend_staff"),
+        {"who": str(world.user("manager").pk), "reason": "compromised"},
+    )
+    assert response.status_code == 302
+    assert _state(world, "manager").suspended, "the sysadmin could not suspend the manager"
+    board_told = [m for m in effects.emails if any(world[b].email in m.to for b in P.BOARD)]
+    assert board_told, "the board was not emailed of an emergency suspension"
+
+
+@pytest.mark.scenario("login.suspension")
+@pytest.mark.parametrize(("who", "subject"), [("president", "president"), ("director", "director")])
+def test_nobody_suspends_their_own_login(world, as_, who, subject):
+    _suspend(as_(who), world, subject)
+    assert not _state(world, subject).suspended
+
+
+@pytest.mark.scenario("login.suspension")
+@pytest.mark.parametrize("who", ["president"])
+def test_nobody_suspends_their_own_households_login(world, as_, who):
+    """The president is added as an authorized contact on the joint home, then
+    tries to suspend joint_a (their household)."""
+    from community import services as community
+    from community.models import Account
+    from core.policy import SYSTEM
+    from core.scoping import system_access
+
+    with system_access("persona household"):
+        account = Account.objects.get(lot=world.lots["joint"], closed_on__isnull=True)
+    community.add_account_contact(
+        account, person=world["president"].person, kind="authorized", actor=SYSTEM
+    )
+    _suspend(as_(who), world, "joint_a")
+    assert not _state(world, "joint_a").suspended, "a board member suspended their own household"
+
+
+# --- 6. Sysadmin nomination --------------------------------------------------------------------
+
+
+def _nominate(client, world, person_key):
+    return client.post(reverse("sysadmin_nominate", args=[world[person_key].person.pk]))
+
+
+def _nomination(world, person_key):
+    from community.models import SysadminNomination
+    from core.scoping import system_access
+
+    with system_access("persona nomination"):
+        return (
+            SysadminNomination.objects.filter(person=world[person_key].person)
+            .order_by("-id")
+            .first()
+        )
+
+
+def _is_sysadmin(world, key):
+    from community.models import Role, RoleAssignment
+    from core.scoping import system_access
+
+    with system_access("persona sysadmin"):
+        return (
+            RoleAssignment.objects.filter(person=world[key].person, role=Role.SYSADMIN)
+            .active()
+            .exists()
+        )
+
+
+@pytest.mark.scenario("sysadmin.nomination")
+@pytest.mark.parametrize("who", ["secretary", "director"])
+def test_a_nomination_needs_a_different_board_member_to_approve(world, as_, effects, who):
+    _nominate(as_("president"), world, "committee_chair")
+    nomination = _nomination(world, "committee_chair")
+    assert nomination is not None, "the nomination was not recorded"
+    assert effects.audit("role.sysadmin_nominated")
+    # The nominator cannot approve their own nomination.
+    as_("president").post(reverse("nomination_decide", args=[nomination.pk, "approve"]))
+    assert not _is_sysadmin(world, "committee_chair")
+    as_(who).post(reverse("nomination_decide", args=[nomination.pk, "approve"]))
+    assert _is_sysadmin(world, "committee_chair"), f"{who}'s approval did not grant it"
+
+
+@pytest.mark.scenario("sysadmin.nomination")
+@pytest.mark.parametrize("who", ["manager", "sole_owner", "sysadmin", "auditor"])
+def test_only_the_board_nominates(world, as_, who):
+    response = _nominate(as_(who), world, "committee_chair")
+    assert _refused(response) or response.status_code == 302
+    assert _nomination(world, "committee_chair") is None, f"{who} nominated a sysadmin"
+
+
+@pytest.mark.scenario("sysadmin.nomination", persona="director")
+def test_nobody_nominates_themselves(world, as_):
+    _nominate(as_("director"), world, "director")
+    assert _nomination(world, "director") is None
+
+
+# --- 7. The sale of a home -------------------------------------------------------------------
+
+FORWARD = "77 Elsewhere Road\nExampletown, PA 19001"
+
+
+def _sell(world, as_, effects, seller, lot_name, *, post: bool):
+    """The board's Transfer to new owner flow (sale, owners, review) and its
+    Confirm, as the treasurer, telling the leaving owner as they chose."""
+    from community import transfer_flow
+
+    lot = world.lots[lot_name]
+    client = as_("treasurer")
+    today = timezone.localdate().isoformat()
+    r = client.post(
+        reverse("lot_transfer_sale", args=[lot.pk]),
+        {
+            "transfer_date": today,
+            "kind": "sale",
+            "contribution_method": "exempt",
+            "exemption": "other",
+            "exemption_reason": "Persona",
+        },
+    )
+    assert r.status_code == 302, r.content[:1500]
+    r = client.post(
+        reverse("lot_transfer_owners", args=[lot.pk]),
+        {
+            "action": "add_new",
+            "display_name": "Fictional Buyer",
+            "email": "fictional.buyer@example.org",
+        },
+    )
+    assert r.status_code in (200, 302)
+    client.get(reverse("lot_transfer_review", args=[lot.pk]))
+    data = client.session[transfer_flow.SESSION_PREFIX + str(lot.pk)]
+    pid = world[seller].person.pk
+    choice = {"email": not post, "post": post, "skip": False, "address": FORWARD if post else ""}
+    effects.mark()
+    transfer_flow.complete(
+        lot,
+        dict(data),
+        invite=False,
+        tell=True,
+        actor=world.user("treasurer"),
+        token=data["token"],
+        choices={pid: choice},
+    )
+    return lot
+
+
+@pytest.mark.scenario("transfer.sale")
+@pytest.mark.parametrize(
+    ("who", "lot_name", "post"),
+    [("sole_owner", "sole_owner", False), ("paper_owner", "paper_owner", True)],
+)
+def test_a_sale_tells_the_leaving_owner_and_leaves_them_read_only(
+    world, as_, effects, who, lot_name, post
+):
+    lot = _sell(world, as_, effects, who, lot_name, post=post)
+    if post:
+        assert effects.letters_for(who), f"{who}: no Paper mail notice to the forwarding address"
+    else:
+        assert effects.emailed(who), f"{who}: no email telling them of the sale"
+    assert effects.audit("transfer_flow.sellers_told")
+    # The seller is now a former owner: their history only, not the home.
+    client = as_(who)
+    assert client.get(reverse("my_history")).status_code == 200
+    assert _refused(client.get(reverse("lot_detail", args=[lot.pk])))
+    text = client.get(reverse("my_account")).content.decode()
+    assert lot.street_address not in text or client.get(reverse("my_account")).status_code != 200
+
+
+@pytest.mark.scenario("transfer.sale")
+@pytest.mark.parametrize("who", ["buyer"])
+def test_the_buyer_sees_the_home_and_not_the_sellers_time(world, as_, who):
+    text = as_(who).get(reverse("my_account")).content.decode()
+    assert world.lots["sold"].street_address in text
+    assert world["former_owner"].person.display_name not in text
+
+
+@pytest.mark.scenario("transfer.sale")
+@pytest.mark.parametrize("who", ["manager", "sole_owner", "sysadmin", "president"])
+def test_only_another_board_member_transfers_a_home(world, as_, who):
+    """ownership.manage is the board's; never one's own home."""
+    lot = world.lots["president"] if who == "president" else world.lots["two_lots_1"]
+    r = as_(who).post(
+        reverse("lot_transfer_sale", args=[lot.pk]),
+        {
+            "transfer_date": timezone.localdate().isoformat(),
+            "kind": "sale",
+            "contribution_method": "exempt",
+        },
+    )
+    assert r.status_code in (403, 404) or (
+        r.status_code == 302 and "owners" not in r["Location"]
+    ), f"{who}: {r.status_code} {r.get('Location', '')}"

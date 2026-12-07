@@ -52,9 +52,9 @@ def test_a_sometimes_needed_permit_is_advice_and_never_blocks_approval(world, wh
     with system_access("persona permit rule"):
         kind = ArcProjectType.objects.create(name="Shed (persona)", permit_rule=sometimes)
     summary = permits.summarize(["Shed (persona)"], {}, {"Shed (persona)": kind})
-    assert summary.status == "check", summary.status
+    assert [f.name for f in getattr(summary, "check", [])] == ["Shed (persona)"]
     assert permits.CHECK_SENTENCE in summary.advice_text
-    assert not getattr(summary, "needed", []), "advice only: nothing is required"
+    assert summary.needed == [] and summary.maybe == [], "advice only: nothing is required"
 
 
 # --- 0.81.0 Our community ----------------------------------------------------------------------
@@ -132,8 +132,11 @@ def test_tenants_and_former_owners_do_not_see_the_levy_in_an_account(world, as_,
 
 
 @pytest.mark.scenario("events.calendar_card")
-@pytest.mark.parametrize("who", ["sole_owner", "joint_a", "tenant"])
-def test_the_calendar_card_has_no_cancel_button(world, as_, who):
+@pytest.mark.parametrize("who", ["president", "manager", "sole_owner", "tenant"])
+def test_the_calendar_card_never_offers_cancel_this_event(world, as_, who):
+    """0.82.0 (owner 2026-12-07): "Cancel this event" lives on the event's own
+    page only (for those allowed), never on the Calendar card; RSVP and Add to
+    calendar stay on the card."""
     from comms import rsvp
     from comms import services as comms
 
@@ -143,11 +146,15 @@ def test_the_calendar_card_has_no_cancel_button(world, as_, who):
         actor=world.user("president"),
     )
     rsvp.save_settings(ev, enabled=True, actor=world.user("president"))
-    rsvp.answer(ev, answer="going", actor=world.user(who))
-    text = as_(who).get(reverse("calendar")).content.decode()
-    card = text[text.find("Bake sale") : text.find("Bake sale") + 3000]
-    assert "Bake sale" in text
-    assert "Cancel" not in card, f"{who}: the calendar card offers Cancel"
+    client = as_(who)
+    page = client.get(reverse("calendar")).content.decode()
+    assert 'data-testid="calendar-rows"' in page, "0.82.0 calendar rows marker missing"
+    rows = page.split('data-testid="calendar-rows"')[1].split("</ul>")[0]
+    assert "Bake sale" in rows
+    assert 'data-testid="cancel-event"' not in rows and "Cancel this event" not in rows
+    event_page = client.get(reverse("event_detail", args=[ev.pk])).content.decode()
+    can_cancel = who in ("president", "manager")
+    assert ('data-testid="cancel-event"' in event_page) == can_cancel, who
 
 
 # --- 0.82.0 committees assign bring items to a home -------------------------------------------
@@ -160,23 +167,25 @@ def test_the_social_committee_assigns_a_bring_item_and_the_home_is_told(world, e
 
     assign = getattr(social, "assign_bring_item", None)  # 0.82.0 (claude/b082-events)
     assert assign, "0.82.0: comms.social has no assign_bring_item on this branch"
-    from comms import services as comms
-
-    ev = comms.create_event(
+    ev = social.create_event(
+        world.committees["social"],
         title="Chili cook-off (persona)",
         starts_at=timezone.now() + datetime.timedelta(days=8),
-        committee=world.committees["social"],
+        location="Clubhouse",
         actor=world.user(who),
     )
-    assign(
+    line = assign(
         ev,
         person_id=world["joint_a"].person.pk,
         lot_id=world.lots["joint"].pk,
         item="Cornbread",
         actor=world.user(who),
     )
-    for told in ("joint_a", "joint_b"):
-        assert effects.emailed(told), f"{told} was not told of the bring item"
+    assert line.assigned_lot_id == world.lots["joint"].pk
+    # The person named is emailed; nobody outside the home is.
+    told = [m for m in effects.emailed("joint_a") if "Asked to bring" in m.subject]
+    assert told and "Cornbread" in told[-1].body, "joint_a was not told of the bring item"
+    assert not [m for m in effects.emailed("sole_owner") if "Asked to bring" in m.subject]
 
 
 @pytest.mark.scenario("events.bring_assign")
@@ -186,12 +195,11 @@ def test_only_the_events_committee_assigns_bring_items(world, who):
 
     assign = getattr(social, "assign_bring_item", None)
     assert assign, "0.82.0: comms.social has no assign_bring_item on this branch"
-    from comms import services as comms
-
-    ev = comms.create_event(
+    ev = social.create_event(
+        world.committees["social"],
         title="Chili cook-off (persona)",
         starts_at=timezone.now() + datetime.timedelta(days=8),
-        committee=world.committees["social"],
+        location="Clubhouse",
         actor=world.user("other_committee"),
     )
     with pytest.raises(Exception):  # noqa: B017

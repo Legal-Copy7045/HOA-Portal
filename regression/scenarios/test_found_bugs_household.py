@@ -137,8 +137,12 @@ def test_the_board_member_who_joined_answers_for_the_sole_owner_without_a_login(
 
     them = world["sole_no_login"].person.pk
     client = as_(who)
-    page = client.get(reverse("event_detail", args=[event.pk])).content.decode()
-    assert world["sole_no_login"].person.display_name in page, "the co-owner is not listed"
+    # The director has two homes: the page answers for one at a time (?household=).
+    key = f"{world.lots['demo_join'].pk}-o"
+    page = client.get(reverse("event_detail", args=[event.pk]), {"household": key})
+    assert world["sole_no_login"].person.display_name in page.content.decode(), (
+        "the co-owner is not listed"
+    )
     response = client.post(
         reverse("event_rsvp", args=[event.pk]),
         {
