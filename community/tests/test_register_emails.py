@@ -541,7 +541,7 @@ def test_a_new_email_cancels_the_invitation_sent_to_the_old_one(client, board):
         invitation.refresh_from_db()
         event = AuditEvent.objects.get(action="person.email_set_by_board")
         revoked = AuditEvent.objects.get(action="invite.revoked")
-    assert invitation.revoked_at is not None and invitation.token_hash == ""
+    assert invitation.revoked_at is not None and invitation.token_hash == ""  # nosec B105 - a cleared hash
     assert event.metadata == {"person_id": pat.pk, "replaced": True, "invitations_cancelled": 1}
     assert revoked.metadata == {"person_id": pat.pk, "reason": "email_changed"}
     _no_personal_data(event)
