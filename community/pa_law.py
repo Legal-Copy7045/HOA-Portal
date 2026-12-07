@@ -498,6 +498,15 @@ GUIDES["notices.electronic_consent_required"] = Guide(
     "On: owners choose email or mail at sign-up; Bylaws notice article, as confirmed by counsel.",
 )
 
+GUIDES["notices.one_owner_by_email_is_enough"] = Guide(
+    DECLARATION,
+    "Whether notice to one owner of a home counts as notice to all its owners is set by the "
+    "Declaration or the Bylaws (many say notice to any co-owner is notice to all); the Act "
+    f"({ACT} Chapter 54) does not say so by itself. Have counsel confirm the section.",
+    "Off: every owner gets their own notice. On only with the Declaration's notice section "
+    "as the citation.",
+)
+
 GUIDES["payments.autopay_review_cents"] = Guide(
     BOARD,
     "Not covered by the Act. A safeguard of the portal, not a fee: an owner authorizes "

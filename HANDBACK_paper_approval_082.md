@@ -236,6 +236,32 @@ rewriting those steps and their tests, which is not clean in this release. It ke
 approval and delivery. Its mailed copy goes through Paper mail's `_letter_pages`, so it gets the
 first-page email box.
 
+### 7. One owner by email is enough (D173, owner 2026-12-07)
+
+"create a settings option to allow communication to go to just the homeowner with an email
+address." Built as the governing rule `notices.one_owner_by_email_is_enough` ("A notice emailed
+to one owner of a home counts for every owner of that home"):
+- Off by default. It is in the Notices group, so it carries a citation, but saving without one
+  is allowed, as for the other Notices rules. It is changed like every governing rule (board
+  only, `community.manage_rules`, `rule_guard`, audited `community.rule_changed`). It shows on
+  the Setup guide's Statements and notices step; that step's skip note now says each owner gets
+  their own notice.
+- **On:** for every owner communication, a home where at least one current owner gets it by
+  email gets no letter for its other owners, even one at a different mailing address (said in
+  the rule's help text). Each of them gets a delivery row (channel `none`, reason `one_owner`),
+  and the page shows "Emailed to one owner (rule <citation>)". The rule and citation at release
+  are kept on `CommunicationRelease` (migration comms 0042).
+- **Paper statements** use who gets the statement email. An owner who asked for paper as well
+  as the email keeps their own paper statement.
+- **Bounce:** the existing fallback queues the letter for every owner of the home, at their
+  mailing addresses (one letter per address, as Paper mail addresses a home's letters). Their
+  rows turn into paper rows on the page.
+- **Off:** each owner as before. The save-money box is unchanged.
+- **Paper voting notices** are consistent: `governance.paper_voting.unreached_lot_ids` is per
+  home already (one ballot per home). A home gets a paper voting notice only when no owner has an
+  active login with an email address, independent of this rule and of notice consent.
+- D173 was the next free number on this branch; renumber if another branch took it.
+
 ## Files
 
 **New:**
@@ -371,6 +397,17 @@ mail detail and announcements.
   - `test_the_box_states_the_cost_only_when_known`
   - `test_owners_without_a_sign_in_get_the_invitation_route`
 - `operations/tests/test_compliance.py::test_the_manager_drafts_budget_notices_but_only_the_board_approves`
+
+- `comms/tests/test_one_owner_rule.py::` every test in the file (10):
+  `test_the_rule_is_off_by_default_cited_and_on_the_notices_step`,
+  `test_only_the_board_changes_it_and_it_is_audited`,
+  `test_off_every_owner_gets_their_own_notice`,
+  `test_on_a_home_with_an_emailed_owner_gets_no_letter`,
+  `test_on_an_owner_at_another_mailing_address_gets_no_letter_either`,
+  `test_on_a_home_where_nobody_gets_email_still_gets_every_letter`,
+  `test_on_a_bounced_email_sends_the_letter_to_the_homes_owners`,
+  `test_the_rule_as_it_was_at_release_is_kept`, `test_owners_reach_none_of_it`,
+  `test_paper_statements_follow_the_rule`
 
 **Removed or renamed test node IDs** (retire their IDs; never renumber):
 - `comms/tests/test_paper_statements.py::test_batch_only_homes_with_due_or_activity` (UNIT-8289;

@@ -120,6 +120,19 @@ def mail_paper_statements(*, year: int, month: int) -> int | None:
                             "reason": DeliveryReason.STATEMENT_PAPER,
                         }
                     )
+            # The rule "one owner by email is enough" (owner 2026-12-07): the
+            # owners it left out of the batch, recorded as such per home.
+            for lot_id, people in paper_statements.covered(period):
+                for person_id in people:
+                    plan.append(
+                        {
+                            "person_id": person_id,
+                            "lot_ids": [lot_id],
+                            "emails": [],
+                            "channel": "none",
+                            "reason": DeliveryReason.ONE_OWNER,
+                        }
+                    )
             owner_comms.release_routine(comm, mailing=batch, plan=plan)
         # Former owners who still owe and chose paper: their own letters,
         # once a month each (ledger.former_owners keeps that record).

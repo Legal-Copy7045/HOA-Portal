@@ -632,6 +632,44 @@ def _mailing_defaults(comm: OwnerCommunication) -> dict:
     return papermail.source_defaults()
 
 
+ONE_OWNER_RULE = "notices.one_owner_by_email_is_enough"
+
+
+def one_owner_rule() -> tuple[bool, str]:
+    """(on, citation) of the rule "a notice emailed to one owner of a home
+    counts for every owner of that home" (owner 2026-12-07; off by default)."""
+    from community.rules import rule_with_citation
+
+    value, citation = rule_with_citation(ONE_OWNER_RULE)
+    return bool(value), citation or ""
+
+
+def emailed_homes(plan) -> set[int]:
+    """The homes where at least one current owner gets it by email."""
+    return {lot_id for row in plan if row["channel"] == "email" for lot_id in row["lot_ids"]}
+
+
+def _covered(plan) -> list[dict]:
+    """The plan with the rule applied: an owner who would get paper for a
+    home that another owner gets by email gets no letter for that home
+    (``channel`` "none", reason ONE_OWNER); their other homes are as before."""
+    homes = emailed_homes(plan)
+    out = []
+    for row in plan:
+        if row["channel"] != "paper":
+            out.append(row)
+            continue
+        covered = [lot_id for lot_id in row["lot_ids"] if lot_id in homes]
+        rest = [lot_id for lot_id in row["lot_ids"] if lot_id not in homes]
+        if rest:
+            out.append({**row, "lot_ids": rest})
+        if covered:
+            out.append(
+                {**row, "lot_ids": covered, "channel": "none", "reason": DeliveryReason.ONE_OWNER}
+            )
+    return out
+
+
 def _release(
     comm, *, actor, request=None, mailing=None, paper: bool = True, plan=None
 ) -> CommunicationRelease:
@@ -648,9 +686,17 @@ def _release(
     if release_of(comm) is not None:
         raise CommunicationError("This notice was already sent.")
     plan = owner_notice_plan() if plan is None else plan
+    # Owner 2026-12-07: a home another owner gets by email needs no letter
+    # when the board's rule says one owner by email is enough.
+    one_owner, citation = one_owner_rule()
+    if one_owner:
+        plan = _covered(plan)
+    covered = {lot_id for row in plan if row["channel"] == "none" for lot_id in row["lot_ids"]}
     who = SYSTEM if actor is None or actor is SYSTEM else actor
     if mailing is None and paper:
         groups = papermail.who_gets_paper()
+        if covered:
+            groups = [g for g in groups if g["lot"].pk not in covered]
         if groups:
             subject, body = letter_text(comm)
             try:
@@ -671,26 +717,33 @@ def _release(
                 in_mailing.add((int(g["lot"]), int(person_id)))
     rows = []
     email_people = paper_people = addresses = 0
+    paper_ids: set[int] = set()
     for row in plan:
         if row["channel"] == "email":
             email_people += 1
             addresses += len(row["emails"])
-        else:
-            paper_people += 1
+        elif row["channel"] == "paper":
+            paper_ids.add(row["person_id"])
         for lot_id in row["lot_ids"]:
             paper_row = row["channel"] == "paper"
+            channel = {
+                "email": DeliveryChannel.EMAIL,
+                "paper": DeliveryChannel.PAPER,
+                "none": DeliveryChannel.NONE,
+            }[row["channel"]]
             rows.append(
                 CommunicationDelivery(
                     communication=comm,
                     lot_id=lot_id,
                     person_id=row["person_id"],
-                    channel=DeliveryChannel.PAPER if paper_row else DeliveryChannel.EMAIL,
+                    channel=channel,
                     reason=row["reason"],
                     mailing=mailing
                     if paper_row and (lot_id, row["person_id"]) in in_mailing
                     else None,
                 )
             )
+    paper_people = len(paper_ids)
     release = CommunicationRelease.objects.create(
         communication=comm,
         released_by=None if who is SYSTEM else who,
@@ -699,6 +752,8 @@ def _release(
         paper_people=paper_people,
         paper_letters=mailing.letters_count if mailing is not None else 0,
         mailing=mailing,
+        one_owner_rule=one_owner,
+        one_owner_citation=citation[:300] if one_owner else "",
     )
     CommunicationDelivery.objects.bulk_create(rows)
     src = source_of(comm)
@@ -914,6 +969,34 @@ def on_bounce(person_id: int | None, about: str) -> list[int]:
                 reason=DeliveryReason.BOUNCED,
                 mailing_id=mailing_id,
             )
+            # One owner's email was the home's notice (the rule): the letter
+            # names every owner of the home, so their rows say so too.
+            with system_access("owner communication bounce"):
+                covered = list(
+                    CommunicationDelivery.objects.filter(
+                        communication=comm, lot_id=lot_id, channel=DeliveryChannel.NONE
+                    )
+                    .exclude(person_id=person_id)
+                    .values_list("person_id", flat=True)
+                )
+                already = set(
+                    CommunicationDelivery.objects.filter(
+                        communication=comm,
+                        lot_id=lot_id,
+                        channel=DeliveryChannel.PAPER,
+                        person_id__in=covered,
+                    ).values_list("person_id", flat=True)
+                )
+            for other in covered:
+                if other not in already:
+                    CommunicationDelivery.objects.create(
+                        communication=comm,
+                        lot_id=lot_id,
+                        person_id=other,
+                        channel=DeliveryChannel.PAPER,
+                        reason=DeliveryReason.BOUNCED,
+                        mailing_id=mailing_id,
+                    )
             record_event(
                 "owner_comm.paper_copy",
                 actor=None,
@@ -1181,6 +1264,13 @@ def source_status(kind: str, source_id=None, source_key: str = "") -> dict | Non
     }
 
 
+def one_owner_words(release: CommunicationRelease) -> str:
+    """What the page says for an owner who got no letter because another
+    owner of the home got it by email (owner 2026-12-07)."""
+    citation = release.one_owner_citation.strip()
+    return f"Emailed to one owner (rule {citation})" if citation else "Emailed to one owner (rule)"
+
+
 def deliveries(comm: OwnerCommunication) -> list[dict]:
     """Per home: each owner's channel and why, and where it stands (emailed,
     bounced and sent on paper, letter queued, mailed). For the board and
@@ -1208,10 +1298,15 @@ def deliveries(comm: OwnerCommunication) -> list[dict]:
         )
     states: dict[int, str] = {}
     homes: dict[int, dict] = {}
+    on_paper = {(r.lot_id, r.person_id) for r in rows if r.channel == DeliveryChannel.PAPER}
     for r in rows:
+        if r.channel == DeliveryChannel.NONE and (r.lot_id, r.person_id) in on_paper:
+            continue  # the email bounced: the letter's row says how it stands
         home = homes.setdefault(r.lot_id, {"lot": lots.get(r.lot_id), "people": []})
         if r.channel == DeliveryChannel.EMAIL:
             words = "email bounced" if r.person_id in bounced else "emailed"
+        elif r.channel == DeliveryChannel.NONE:
+            words = one_owner_words(release)
         elif r.mailing_id:
             if r.mailing_id not in states:
                 states[r.mailing_id] = paper_state(r.mailing_id)

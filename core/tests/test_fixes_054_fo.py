@@ -273,7 +273,9 @@ def test_presidents_letter_items_are_their_own_area():
     assert '"Finance overview",' not in text
     from core.my_items import AREA_NAV, AREAS
 
-    assert "Annual Board Letter" in AREAS and AREA_NAV["Annual Board Letter"] == "presidents_letters"
+    assert (
+        "Annual Board Letter" in AREAS and AREA_NAV["Annual Board Letter"] == "presidents_letters"
+    )
 
 
 # --- 3a. No links to pages a role cannot open; a 403 that says who ------------------------

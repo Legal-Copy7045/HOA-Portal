@@ -624,7 +624,9 @@ def test_my_items_ask_the_board_to_write_approve_and_sign(w):
     service.draft(letter, tone="warm", length_words=600, notes="", use_ai=False, actor=w["pres"])
     service.send_for_approval(letter, actor=w["pres"])
     assert f"Approve the Annual Board Letter for {FY}" in [i.title for i in items_for(w["other"])]
-    assert f"Approve the Annual Board Letter for {FY}" not in [i.title for i in items_for(w["pres"])]
+    assert f"Approve the Annual Board Letter for {FY}" not in [
+        i.title for i in items_for(w["pres"])
+    ]
     # Decisions waiting for you (D134): one item, decided on its page, never in a batch.
     from core import batch_decisions, decisions
 
@@ -711,7 +713,7 @@ def test_the_letter_is_called_the_annual_board_letter_everywhere_people_read():
     import re
 
     root = pathlib.Path(__file__).resolve().parents[2]
-    old = re.compile(r"president(?:'|’)?s letter", re.IGNORECASE)
+    old = re.compile(r"president(?:'|\u2019)?s letter", re.IGNORECASE)
     places = [root / "templates", root / "docs" / "manual", root / "docs" / "emails.md"]
     places += [root / app for app in ("core", "governance", "comms", "community", "ledger")]
     found = []

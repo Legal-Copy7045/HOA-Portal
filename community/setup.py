@@ -608,7 +608,10 @@ SKIP_NOTES: dict[str, str] = {
     "signin": "The default recovery waits stay.",
     "late_fees": "No late fees post by themselves; the board adds them by hand.",
     "collections": "No collection steps or reminder dates are suggested for past-due homes.",
-    "notices": "Notices go by the default channels; no paper mail service is set up.",
+    "notices": (
+        "Notices go by the default channels (each owner gets their own notice); no paper mail "
+        "service is set up."
+    ),
     "money_extra": "Special assessments and payment plans use default splits and late-fee rules.",
     "reimbursements": "Reimbursements need no second approval and budgets round to defaults.",
     "surplus": "A year's surplus has no recorded rule; the board decides each year.",

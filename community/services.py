@@ -3400,13 +3400,43 @@ def statement_by_post(person, profile) -> bool:
     paper statement" on My profile. Never both unless asked."""
     if profile is not None and profile.statement_paper:
         return True
+    if statement_by_email(person, profile):
+        return False
     user = person.user if person.user_id else None
     has_login = bool(user is not None and user.is_active and user.email)
-    emailed = has_login and (profile is None or profile.statement_emails)
-    if emailed:
-        return False
     consent = bool(profile is not None and profile.electronic_notice_consent)
     return not has_login or not consent
+
+
+def statement_by_email(person, profile) -> bool:
+    """Whether an owner gets the periodic statement email (an active login
+    with an address, and the email not unticked; ledger.statement_email)."""
+    user = person.user if person.user_id else None
+    has_login = bool(user is not None and user.is_active and user.email)
+    return has_login and (profile is None or profile.statement_emails)
+
+
+def statement_emailed_lots(lot_ids) -> set[int]:
+    """Of ``lot_ids``, the homes where at least one current owner on the deed
+    gets the statement email (the rule "one owner by email is enough",
+    owner 2026-12-07). Internal: the caller checks ``mail.print``."""
+    from community.models import ContactProfile
+
+    with system_access("paper statement recipients"):
+        ownerships = list(
+            Ownership.objects.active()
+            .filter(lot_id__in=list(lot_ids))
+            .select_related("person", "person__user")
+        )
+        profiles = {
+            p.person_id: p
+            for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
+        }
+    return {
+        own.lot_id
+        for own in ownerships
+        if statement_by_email(own.person, profiles.get(own.person_id))
+    }
 
 
 def paper_statement_groups(lot_ids=None) -> list[dict]:

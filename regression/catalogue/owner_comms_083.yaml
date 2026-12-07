@@ -42,3 +42,7 @@
   since: "0.83.0"
   docs: docs/manual/board.md
   match: ["^unit:governance/tests/test_presidents_letter.py::test_the_letter_is_called_the_annual_board_letter"]
+- feature: "One owner by email is enough (D173): a cited Notices rule, off by default, changed only by the board and audited, on the Setup guide's notices step; on, a home where one current owner gets an owner communication by email gets no letter for its other owners (even at another mailing address), recorded 'Emailed to one owner (rule <citation>)'; a bounce sends the letter to every owner of the home; paper statements follow it; off, each owner as before (0.83.0)"
+  since: "0.83.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_one_owner_rule.py::"]

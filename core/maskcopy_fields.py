@@ -405,7 +405,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "matter_lot_ids": K,
     },
     "comms.CommunicationDecision": {"kind": K, "note": TEXT},
-    "comms.CommunicationRelease": {},
+    # The citation of the one-owner rule at release (a Declaration section).
+    "comms.CommunicationRelease": {"one_owner_citation": K},
     "comms.CommunicationDelivery": {"channel": K, "reason": K},
     "comms.CommunicationReminder": {},
     "comms.ImbSerial": {"mailer_id": K},

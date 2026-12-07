@@ -154,7 +154,56 @@ def recipients(period: dict) -> list[dict]:
     if groups and not every_paper_home():
         keep = homes_owing({g["lot"].pk for g in groups})
         groups = [g for g in groups if g["lot"].pk in keep]
-    return groups
+    return _one_owner(groups)[0]
+
+
+def covered(period: dict) -> list[tuple[int, list[int]]]:
+    """(lot id, person ids) left out of this period's paper statements
+    because another owner of the home gets the statement email and the rule
+    "one owner by email is enough" is on (owner 2026-12-07)."""
+    from community.services import paper_statement_groups
+    from ledger.services import homes_owing
+
+    groups = paper_statement_groups()
+    if groups and not every_paper_home():
+        keep = homes_owing({g["lot"].pk for g in groups})
+        groups = [g for g in groups if g["lot"].pk in keep]
+    return _one_owner(groups)[1]
+
+
+def _one_owner(groups: list[dict]) -> tuple[list[dict], list[tuple[int, list[int]]]]:
+    """With the rule on, a home where an owner gets the statement email gets
+    no paper statement for its other owners, wherever they live; an owner
+    who asked for paper as well as the email keeps their own."""
+    from comms.owner_comms import one_owner_rule
+    from community.models import ContactProfile
+    from community.services import statement_emailed_lots
+
+    on, _citation = one_owner_rule()
+    if not on or not groups:
+        return groups, []
+    emailed = statement_emailed_lots({g["lot"].pk for g in groups})
+    if not emailed:
+        return groups, []
+    with system_access("paper statement recipients"):
+        both = set(
+            ContactProfile.objects.filter(statement_paper=True).values_list("person_id", flat=True)
+        )
+    kept, left_out = [], []
+    for g in groups:
+        if g["lot"].pk not in emailed:
+            kept.append(g)
+            continue
+        own = [p for p in g["people"] if p in both]
+        out = [p for p in g["people"] if p not in both]
+        if out:
+            left_out.append((g["lot"].pk, out))
+        if own:
+            from community.services import _names
+
+            names = [n for p, n in zip(g["people"], g["names"], strict=False) if p in both]
+            kept.append({**g, "people": own, "names": names, "owner_names": _names(names)})
+    return kept, left_out
 
 
 def ready(period: dict) -> bool:

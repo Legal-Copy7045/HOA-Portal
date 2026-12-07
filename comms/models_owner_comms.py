@@ -126,6 +126,11 @@ class CommunicationRelease(_BoardSideOnly):
     mailing = models.ForeignKey(
         "comms.Mailing", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # Owner 2026-12-07: "A notice emailed to one owner of a home counts for
+    # every owner of that home" was on at release, with this citation
+    # (empty: the rule was off; each owner got their own notice).
+    one_owner_rule = models.BooleanField(default=False)
+    one_owner_citation = models.CharField(max_length=300, blank=True)
 
     class Meta:
         ordering = ["-released_at", "-id"]
@@ -137,6 +142,9 @@ class CommunicationRelease(_BoardSideOnly):
 class DeliveryChannel(models.TextChoices):
     EMAIL = "email", "Email"
     PAPER = "paper", "Paper letter"
+    # Another owner of the home got it by email and the rule "one owner by
+    # email is enough" was on (owner 2026-12-07): no letter for this owner.
+    NONE = "none", "No letter"
 
 
 class DeliveryReason(models.TextChoices):
@@ -146,6 +154,7 @@ class DeliveryReason(models.TextChoices):
     BOUNCED = "bounced", "Email bounced: paper copy"
     STATEMENT_PAPER = "statement", "Gets statements on paper"
     FORMER_OWNER = "former", "Former owner who still owes"
+    ONE_OWNER = "one_owner", "Emailed to one owner of the home"
 
 
 class CommunicationDelivery(_BoardSideOnly):

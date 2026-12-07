@@ -604,6 +604,25 @@ REGISTRY: dict[str, RuleSpec] = {
             "answered see a to-do. Official notices are always emailed only to owners who "
             "agreed; everyone else gets paper. Turning this off only stops asking.",
         ),
+        # Owner 2026-12-07: "create a settings option to allow communication
+        # to go to just the homeowner with an email address." Off by default:
+        # it relies on the Declaration (or Bylaws) allowing notice to one
+        # co-owner to count for all, so the board records that citation.
+        RuleSpec(
+            "notices.one_owner_by_email_is_enough",
+            "A notice emailed to one owner of a home counts for every owner of that home",
+            BOOL,
+            "false",
+            "Notices",
+            "Off (the default): every owner gets their own notice, by email if they agreed, "
+            "otherwise a paper letter. On: when at least one current owner of a home gets an "
+            "owner notice (meeting, budget and special assessment notices, announcements also "
+            "mailed, paper statements) by email, the home's other owners get no paper letter, "
+            "even an owner who lives at a different mailing address. If that email bounces, "
+            "the letter goes to the home's owners as usual. Turn it on only where your "
+            "Declaration or Bylaws allow notice to one owner to count for all, and enter that "
+            "section as the citation.",
+        ),
         # Paper statements (0.55): owners who never sign in, or who chose paper
         # for official notices, get their periodic statement by post.
         RuleSpec(
