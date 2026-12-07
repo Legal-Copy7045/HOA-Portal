@@ -383,7 +383,7 @@ def my_statement_pdf(request, lot_id):
 
 
 def _account_opened(lot_id: int):
-    """When today's account of the home opened (an authorized contact has
+    """When today's account of the home opened (a household member has
     no ownership start of their own)."""
     from community.models import Account
     from core.scoping import system_access

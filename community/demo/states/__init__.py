@@ -74,7 +74,7 @@ PERSONAS = [
     Persona("joint_b", "The other joint owner (sign-in reset waiting)", 7, "My home."),
     Persona("owner_arc", "Owner with an ARC request in review", 15, "Architectural review."),
     Persona("owner_late", "Owner behind on assessments (collection case)", 27, "My account."),
-    Persona("authorized", "Authorized contact (not on the deed)", 3, "Raise a request."),
+    Persona("authorized", "Household member (not on the deed)", 3, "Raise a request."),
     Persona("view_only", "View-only contact", 3, "See the account; no buttons."),
     Persona("tenant", "Tenant", 40, "Community pages and own requests; no balance."),
     Persona("former_owner", "Former owner (sold the home 90 days ago)", 31, "My history only."),

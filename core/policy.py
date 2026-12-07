@@ -158,7 +158,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "vendor.onboarding_configure": frozenset({BOARD}),
     "vendor.w9_view": frozenset({BOARD}),
     "vendor.w9_dispose": frozenset({BOARD}),
-    # Owner requests: owners, authorized contacts and tenants raise them
+    # Owner requests: owners, household members and tenants raise them
     # (view-only contacts and former owners cannot).
     "request.submit": frozenset({OWNER, AUTHORIZED, TENANT}),
     # Former owners read their old requests inside My history (streamlining).
@@ -256,7 +256,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "sms.send_urgent": frozenset({BOARD}),
     # --- Reservations, access review, retention (Milestone 4) ---
     # Common-area bookings: residents request (per-area rules decide whether
-    # authorized contacts and tenants may); board or manager confirm.
+    # household members and tenants may); board or manager confirm.
     "reservation.view": COMMUNITY,
     "reservation.request": frozenset({OWNER, AUTHORIZED, TENANT}),
     "reservation.manage": frozenset({BOARD, MANAGER}),
@@ -320,7 +320,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "bank_feed.reverse_import": frozenset({BOARD}),
     "bank_feed.request_reversal": frozenset({BOARD, MANAGER}),
     # --- Online payments (D32-payments) ---
-    # Owners on the deed and authorized contacts pay their own account; never
+    # Owners on the deed and household members pay their own account; never
     # view-only contacts, tenants, former owners or (as such) the manager.
     "payments.pay": frozenset({OWNER, AUTHORIZED}),
     # Closing online-payment problems (mismatches, refunds, disputes): board.
@@ -575,7 +575,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # meeting's agenda. Sending for approval, voting or signing, recording a
     # meeting's votes, accepting owners' topics and publishing the agenda
     # and minutes are the board's. Owners ask for a topic (owners on the
-    # deed and authorized contacts) and see only what is published.
+    # deed and household members) and see only what is published.
     "agenda.view": frozenset({BOARD, MANAGER}),
     "agenda.prepare": frozenset({BOARD, MANAGER}),
     "agenda.send": frozenset({BOARD}),
@@ -722,7 +722,7 @@ class Roles:
     # (lot_id, since) for account contacts: the account's opening date.
     contact_since: tuple[tuple[int, datetime.date], ...] = ()
     tenant_lot_ids: frozenset[int] = frozenset()
-    # Lots where this person is an authorized contact (may act for the
+    # Lots where this person is a household member (may act for the
     # account); view-only contacts are in account_lot_ids but not here.
     authorized_lot_ids: frozenset[int] = frozenset()
     # The login these roles belong to (None in the homeowner view).

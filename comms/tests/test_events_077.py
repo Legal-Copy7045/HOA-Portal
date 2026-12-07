@@ -1,7 +1,7 @@
 """Events, 0.77.0 (owner 2026-12-05, Monday list items 9 to 14).
 
 * RSVP for the household: the people with logins who share a home's account
-  (owners on the deed and authorized contacts; a home's tenants on their
+  (owners on the deed and household members; a home's tenants on their
   own side) answer for each other and may change it back; the other adult
   is emailed; counts of people not in the portal are numbers only; totals
   are people; a head count per household for the committee and the board,

@@ -68,11 +68,11 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Who can do what / Role map | Help; Board and committees | core | everyone / board, manager, auditor, sysadmin | [security](security.md#who-can-do-what-d113) |
 | My home, account changes | HM → My home → My home | core | owners (contacts read) | [owners](owners.md#my-home) |
 | My account, statements, receipts (OP numbers) | HM → My home → My account | core | owners, authorized and view-only contacts | [owners](owners.md#my-account-and-paying) |
-| One-time online payment, bank payments processing | My account → Make a payment → Make a one-time payment | Online payments | owners, authorized contacts | [owners](owners.md#my-account-and-paying), [finance](finance.md#payments-and-automatic-payments) |
-| Automatic payments | My account → Make a payment → monthly or annual auto-pay | Automatic payments | owners, authorized contacts; board reviews | same |
+| One-time online payment, bank payments processing | My account → Make a payment → Make a one-time payment | Online payments | owners, household members | [owners](owners.md#my-account-and-paying), [finance](finance.md#payments-and-automatic-payments) |
+| Automatic payments | My account → Make a payment → monthly or annual auto-pay | Automatic payments | owners, household members; board reviews | same |
 | Home change requests (ARC) | HM → My home → My requests (ARC chip) | core | owners | [arc](arc.md) |
 | My violations | HM → My home → My requests (Violations chip) | Violations | owners, contacts | [owners](owners.md#architectural-requests-and-violations) |
-| My requests, Ask for records, board meeting topics | HM → My home → My requests | core / Records requests | owners, authorized contacts, tenants | [owners](owners.md#requests) |
+| My requests, Ask for records, board meeting topics | HM → My home → My requests | core / Records requests | owners, household members, tenants | [owners](owners.md#requests) |
 | My history | My history | core | former owners | [owners](owners.md#my-account-and-paying) |
 | My profile, notices, texts, push | account block → My profile | core / Urgent text messages / Push | everyone | [owners](owners.md#my-profile-and-notices) |
 | Sign-in and security | My profile → Sign-in and security | core | everyone | [security](security.md#sign-in-and-security-page) |

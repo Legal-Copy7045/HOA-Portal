@@ -1,5 +1,5 @@
 # Community vendor reviews (D140). `match` runs over "<stage>:<check>".
-- feature: "Who writes and reads: owners, authorized contacts and tenants write from a current home; view-only contacts read only; former owners have no vendor review pages; anonymous visitors are sent to sign in"
+- feature: "Who writes and reads: owners, household members and tenants write from a current home; view-only contacts read only; former owners have no vendor review pages; anonymous visitors are sent to sign in"
   since: "0.49"
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_vendor_reviews\\.py::test_(owner_contact_and_tenant|former_owner_has_no|view_only_contact_reads|anonymous_visitors)"]

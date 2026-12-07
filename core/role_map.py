@@ -41,7 +41,7 @@ ROLE_COLUMNS: tuple[RoleColumn, ...] = (
     RoleColumn(policy.OWNER, "Owner", "On the deed of a home.", True),
     RoleColumn(
         policy.AUTHORIZED,
-        "Authorized contact",
+        "Household member",
         "Added to an account by the board; may act for it.",
         True,
     ),

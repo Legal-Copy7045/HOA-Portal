@@ -59,7 +59,7 @@ def autopay_line(account) -> str | None:
 @dataclass(frozen=True)
 class Recipient:
     email: str
-    may_pay: bool  # owners and authorized contacts; view-only contacts may not
+    may_pay: bool  # owners and household members; view-only contacts may not
 
 
 def recipients(account: Account, on: datetime.date | None = None) -> list[Recipient]:

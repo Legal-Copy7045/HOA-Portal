@@ -5,7 +5,7 @@
   since: "0.53"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_people_homes_roles.py::test_(homes_and_roles_render|subtitle_names|person_page_shows)"]
-- feature: "People role filter (?role=): All, Other roles, Owners, Board, Committees, Managers and staff, Contacts and tenants, Former owners, each with its count, combined with the name, email or address search, inside the swap region"
+- feature: "People role filter (?role=): All, Other roles, Owners, Board, Committees, Managers and staff, Household members and tenants, Former owners, each with its count, combined with the name, email or address search, inside the swap region"
   since: "0.53"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_people_homes_roles.py::test_role_filter"]
@@ -13,3 +13,7 @@
   since: "0.53"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:community/tests/test_people_homes_roles.py::test_(query_count|homes_and_roles_take|people_stays_board_only|summaries_are_scoped)"]
+- feature: "The authorized account contact kind is shown everywhere as Household member (choice label, People chip and filter, help text on adding one, emails, signature capacity, manual); View-only contact and Tenant unchanged; stored value, permission names and URLs unchanged (owner 2026-12-07, D18 addendum)"
+  since: "0.83"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_household_member_wording.py::"]

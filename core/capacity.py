@@ -26,7 +26,7 @@ NOT_RECORDED = "(capacity not recorded)"
 
 class CapacityKind(models.TextChoices):
     OWNER = "owner", "Owner of a home"
-    CONTACT = "contact", "Authorized contact for a home"
+    CONTACT = "contact", "Household member for a home"
     NEIGHBOR = "neighbor", "Neighbor at a home (paper form)"
     OFFICE = "office", "Office"
     DIRECTOR = "director", "Director"
@@ -89,7 +89,7 @@ def owner_of(address: str) -> Capacity:
 
 
 def contact_for(address: str) -> Capacity:
-    return Capacity(CapacityKind.CONTACT, f"Authorized contact for {address}", address)
+    return Capacity(CapacityKind.CONTACT, f"Household member for {address}", address)
 
 
 def neighbor_at(address: str, how: str = "signed paper form") -> Capacity:
@@ -119,7 +119,7 @@ def manager() -> Capacity:
 
 
 def for_home(person, lot, on: datetime.date | None = None) -> Capacity | None:
-    """Owner of, or authorized contact for, ``lot`` on ``on`` (today): the
+    """Owner of, or household member for, ``lot`` on ``on`` (today): the
     capacity a person signs in for that home, or None when they are neither.
     The caller chooses the home (the one the signature is for); it is never
     "the first home on file"."""
@@ -142,7 +142,7 @@ def for_home(person, lot, on: datetime.date | None = None) -> Capacity | None:
 
 
 def homes_for(person, on: datetime.date | None = None) -> list:
-    """The homes a person may sign for (owned, or an authorized contact), in
+    """The homes a person may sign for (owned, or a household member), in
     address order: the choice shown when a signature could be for any of them."""
     from community.models import AccountContact, ContactKind, Lot, Ownership, sorted_homes
     from core.scoping import system_access

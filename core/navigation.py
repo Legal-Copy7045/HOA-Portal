@@ -1000,7 +1000,7 @@ for _hub in SECTION_HUBS:
 
 
 # The owner's menu (WP-010, the owner's decision of 2026-11-30): for owners,
-# authorized contacts and view-only contacts the personal entries are grouped
+# household members and view-only contacts the personal entries are grouped
 # by what people come to do. Built from the same entries (SECTIONS keeps
 # every other reader's list), so a contact sees exactly what they saw before,
 # in these groups. Tenants keep the plain My home and Community (WD-011);

@@ -893,7 +893,7 @@ MAX_OPEN_REQUESTS = 20
 
 def _raise_lot_ids(actor) -> frozenset[int]:
     """Lots this person may raise requests (and add photos) for: owned lots,
-    authorized-contact lots and tenancies. Never a view-only contact's lot,
+    household-member lots and tenancies. Never a view-only contact's lot,
     even when they own another home (review R2-009)."""
     from core.policy import roles_for
 
@@ -906,7 +906,7 @@ def _may_raise_for(actor, lot_id: int) -> bool:
 
 
 def request_lots(actor):
-    """Lots this person may raise a request for (owned, authorized contact or
+    """Lots this person may raise a request for (owned, household member or
     tenancy)."""
     from community.services import lots_by_ids
 

@@ -1,6 +1,6 @@
 # For owners and residents
 
-What an owner sees and does. Board members see the same pages in **Homeowner Mode**. Authorized contacts, view-only contacts and tenants see a part of it (the table in [README.md](README.md#who-is-who) says which).
+What an owner sees and does. Board members see the same pages in **Homeowner Mode**. Household members, view-only contacts and tenants see a part of it (the table in [README.md](README.md#who-is-who) says which).
 
 ## Signing in
 
@@ -12,7 +12,7 @@ After the first sign-in, owners on the deed choose once how to get **official no
 
 ## The menu
 
-Owners, authorized contacts and view-only contacts see the menu grouped by what people come to do (D144):
+Owners, household members and view-only contacts see the menu grouped by what people come to do (D144):
 
 | Group | Entries |
 |---|---|
@@ -32,7 +32,7 @@ You see only the entries that apply to you and that the board has switched on. T
 
 **Where:** My home → **My home**. Your home, the people on your account and changes you asked the board to make.
 
-- **Owners on the deed** and **Other people on the account** (authorized contacts, view-only contacts, tenants).
+- **Owners on the deed** and **Other people on the account** (household members, view-only contacts, tenants).
 - **Ask to add someone**: a contact or tenant. Give their email, or check "They don't use email" (a record only). Once a board member approves, they get an email invitation.
 - **Ask to change the owners on the deed**: **Add an owner** or **Remove an owner** needs the deed date and the recorded deed. The account keeps at least one owner. A sale to new owners is recorded by the board as a transfer. The approver is a board member other than you, and never the person added or removed (D41).
 - **Changes you asked for**, with **Withdraw**.
@@ -57,11 +57,11 @@ You see only the entries that apply to you and that the board has switched on. T
 
 ## Requests
 
-**Where:** My home → **My requests** (tenants: My home → My requests). Owners, authorized contacts and tenants ask; view-only contacts read.
+**Where:** My home → **My requests** (tenants: My home → My requests). Owners, household members and tenants ask; view-only contacts read.
 
 - A question or a problem for the board or the manager. You can reply on the request's thread and attach photos. Stages: Submitted → In progress → Closed.
 - **Ask for records**: to inspect association records (owners).
-- **Ask for a board meeting topic** (owners and authorized contacts; at most 3 waiting per home; check "keep it private" if it is about your own account). The board puts it on a meeting, declines it with a reason, or answers it.
+- **Ask for a board meeting topic** (owners and household members; at most 3 waiting per home; check "keep it private" if it is about your own account). The board puts it on a meeting, declines it with a reason, or answers it.
 - **Ask the board** (in Help) opens a new request.
 
 ## Architectural requests and violations
@@ -89,7 +89,7 @@ These are under Vote and meetings, Documents and Community in the owners' menu (
 
 ## Vendor reviews (D140)
 
-**Where:** Community → **Vendor reviews** (when the board switched it on). Owners, authorized contacts and tenants write; everyone with community pages reads.
+**Where:** Community → **Vendor reviews** (when the board switched it on). Owners, household members and tenants write; everyone with community pages reads.
 
 - Search by name, trade and rating. **Write a review** of a business you hired for your own home, with up to four photos (location and camera data are removed). **My reviews** lists yours.
 - The board checks every review, photo, new business and edit before it shows; an edit keeps the approved version shown until the new one is approved. One exception: if you edit a review to stop showing your name, your name is hidden at once.

@@ -147,7 +147,7 @@ def _owner_side_may_post(kind: str, obj, user) -> bool:
     if kind == "request":
         if not policy.can(user, "request.submit"):
             return False
-        # Owners and authorized contacts of that lot; never a view-only
+        # Owners and household members of that lot; never a view-only
         # contact of it, even one who owns another home (streamlining).
         if obj.lot_id in roles.owned_lot_ids | roles.authorized_lot_ids:
             return True

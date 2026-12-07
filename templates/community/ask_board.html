@@ -9,7 +9,7 @@
       <p>You answer owners' questions on <a href="{% url 'requests' %}">Owner questions and problems</a>. To raise something with the rest of the board, add a board task.</p>
       {% if user|can:"task.manage" %}<p><a class="btn secondary" href="{% url 'tasks' %}">Tasks and deadlines</a></p>{% endif %}
     {% elif view_only %}
-      <p>You can follow the requests on the account you're a contact for, but only its owners and authorized contacts can ask the board. Ask one of them to raise it, or ask them to have the board make you an authorized contact.</p>
+      <p>You can follow the requests on the account you're a contact for, but only its owners and household members can ask the board. Ask one of them to raise it, or ask them to have the board make you a household member.</p>
       <p><a class="btn secondary" href="{% url 'requests' %}?mine=1">The account's requests</a></p>
     {% elif former %}
       <p>Your login is read-only now that you no longer own a home here. Your old account and requests are on <a href="{% url 'my_history' %}">My history</a>. For a question about your past account, write to the association{% if mail_to %} at:{% else %} at the address on your last statement.{% endif %}</p>

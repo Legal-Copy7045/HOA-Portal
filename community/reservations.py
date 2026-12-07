@@ -5,7 +5,7 @@ checks permission itself, locks what it changes, and writes an audit event.
 
 * Booking rules are per area (``ReservationSettings``), set by the board,
   each with a citation where it comes from the governing documents.
-* Owners book for their own lot; authorized contacts and tenants only where
+* Owners book for their own lot; household members and tenants only where
   the area's rules allow it. Former owners and view-only contacts cannot.
 * Two confirmed bookings of one area never overlap: requests and approvals
   for an area are serialized on its rules row, and a database exclusion
@@ -145,7 +145,7 @@ def rule_lines(rules: ReservationSettings) -> list[str]:
 
 def bookable_lot_ids(actor, rules: ReservationSettings) -> set[int]:
     """Lots this person may book ``rules.area`` for: their own lots, plus
-    lots where they are an authorized contact or tenant if the rules allow."""
+    lots where they are a household member or tenant if the rules allow."""
     if actor is SYSTEM or not policy.can(actor, "reservation.request"):
         return set()
     roles = policy.roles_for(actor)
@@ -153,7 +153,7 @@ def bookable_lot_ids(actor, rules: ReservationSettings) -> set[int]:
     if rules.allow_tenants:
         lots |= set(roles.tenant_lot_ids)
     if rules.allow_authorized and roles.person_id:
-        with system_access("reservations: authorized contact lots"):
+        with system_access("reservations: household member lots"):
             lots |= set(
                 AccountContact.objects.filter(
                     person_id=roles.person_id,

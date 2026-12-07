@@ -7,7 +7,7 @@ checks permission itself and locks what it changes.
   cap (people going, guests included), guests each person may bring, a
   deadline (default: when the event starts) and an optional reminder email
   the day before for people going.
-* Owners, authorized contacts and tenants who can see the event answer
+* Owners, household members and tenants who can see the event answer
   Going / Maybe / Not going, one answer per person, changeable until the
   deadline. Past the deadline nothing changes; at the cap "Going" is refused.
 * Volunteer slots ("Bring a dessert") each have a capacity. Sign-ups lock
@@ -297,7 +297,7 @@ def own_answer(event: Event, user) -> EventRsvp | None:
 # --- Households (owner 2026-12-05, 0.77.0) -----------------------------------------------------
 #
 # A household is the people who share a home's account and may see it: the
-# owners on the deed with the account's authorized contacts (the owners'
+# owners on the deed with the account's household members (the owners'
 # side), or that home's tenants (the tenants' side). Anyone in it with a
 # login may answer for the others with logins, and they may change it back;
 # the other adult is emailed when their answer is changed for them. People
@@ -361,7 +361,7 @@ def _parse_key(value) -> tuple[int, bool] | None:
 def _household_person_ids(lot_id: int, tenant: bool) -> list[int]:
     """Who is in the household today (read with the system's access, like
     ``core.policy`` reads roles): the owners on the deed and the open
-    account's authorized contacts, or the open account's tenants."""
+    account's household members, or the open account's tenants."""
     from community.models import AccountContact, ContactKind, Ownership
 
     with system_access("rsvp household members"):
@@ -440,7 +440,7 @@ def _may_answer(user, event: Event) -> bool:
 
 def households_for(user, event: Event) -> list[Household]:
     """The households this person answers with for this event: the homes
-    they own or are an authorized contact of (owners' side), and the homes
+    they own or are a household member of (owners' side), and the homes
     they rent (tenants' side). Only for someone who may RSVP."""
     from community.models import Person
 

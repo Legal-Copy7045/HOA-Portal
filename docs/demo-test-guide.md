@@ -75,7 +75,7 @@ Exceptions on purpose:
 | joint_b | Harper Birchfield (demo) | demo007@example.com | 112 Fictional Meadow Lane | The other joint owner (sign-in reset waiting) |
 | owner_arc | Parker Juniper (demo) | demo015@example.com | 128 Fictional Meadow Lane | Owner with an ARC request in review |
 | owner_late | Dana Elmsworth (demo) | demo028@example.com | 159 Imaginary Orchard Way | Owner behind on assessments (open collection case) |
-| authorized | Yael Applewood (demo) | demo048@example.com | 104 Fictional Meadow Lane | Authorized contact, not on the deed |
+| authorized | Yael Applewood (demo) | demo048@example.com | 104 Fictional Meadow Lane | Household member, not on the deed |
 | view_only | Zion Hollyhock (demo) | demo049@example.com | 104 Fictional Meadow Lane | View-only contact |
 | tenant | Avery Cobblestone (demo) | demo050@example.com | 185 Imaginary Orchard Way | Tenant |
 | former_owner | Harper Ironwood (demo) | demo032@example.com | 167 Imaginary Orchard Way | Former owner (sold 90 days ago) |
@@ -111,7 +111,7 @@ treasurer and it works.
 | Association -> Owner requests | "Tree limb over my driveway (demo)" (submitted) |
 | Association -> Architectural review | "Pergola over the patio (demo)" (submitted) |
 | Finance -> Finance overview -> Disbursements | Refund to 108 Fictional Meadow Lane (waiting for approval) |
-| Association -> Homes and owners -> 108 Fictional Meadow Lane | Add "Jordan Sitter (demo)" as an authorized contact (pending) |
+| Association -> Homes and owners -> 108 Fictional Meadow Lane | Add "Jordan Sitter (demo)" as a household member (pending) |
 
 The ARC reviewer at 126 Fictional Meadow Lane is next door to 128 Fictional
 Meadow Lane: on "Screened porch (demo)" they see no deliberations and cannot
