@@ -342,6 +342,9 @@ class Vote(models.Model):
     pass_percent = models.PositiveSmallIntegerField(null=True, blank=True)
     rules_citation = models.CharField(max_length=400, blank=True)
     eligible_lots = models.PositiveSmallIntegerField(null=True, blank=True)
+    # D173 (owner 2026-12-07): homes with no owner when the vote opened, left
+    # out of eligible_lots; fixed with it (shown as a count, never names).
+    homes_not_counted = models.PositiveSmallIntegerField(null=True, blank=True)
     opened_at = models.DateTimeField(null=True, blank=True)
     closed_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
@@ -688,6 +691,8 @@ class Election(models.Model):
         max_length=12, choices=ElectionState.choices, default=ElectionState.NOMINATIONS
     )
     eligible_lots = models.PositiveSmallIntegerField(null=True, blank=True)
+    # D173: homes with no owner when voting opened, left out of eligible_lots.
+    homes_not_counted = models.PositiveSmallIntegerField(null=True, blank=True)
     # When nominations close (0.60.0): set by the board when creating the
     # election, only ever moved later; voting cannot open before it. Older
     # elections have none (nominations close when voting opens).

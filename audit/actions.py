@@ -1491,7 +1491,13 @@ _SPECS = [
     _spec("invoice.approval_given", "Invoice approval given", "have", "need", "warnings"),
     _spec("invoice.payment_recorded", "Invoice payment recorded", "amount_cents", "method"),
     _spec(
-        "ledger.assessments_posted", "Monthly assessments posted", "period", "lots", "amount_cents"
+        "ledger.assessments_posted",
+        "Monthly assessments posted",
+        "period",
+        "lots",
+        "amount_cents",
+        # D173: homes left uncharged because they had no owner (a count).
+        "without_owner",
     ),
     _spec("ledger.payment_recorded", "Owner payment recorded", "lot_id", "amount_cents"),
     _spec("ledger.charge_posted", "Charge posted", "lot_id", "kind", "amount_cents"),

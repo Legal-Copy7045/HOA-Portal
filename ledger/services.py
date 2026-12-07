@@ -363,8 +363,9 @@ def assessment_months(today: datetime.date, *, back: int = 3, ahead: int = 3) ->
         index = first.year * 12 + first.month - 1 + offset
         months.append(datetime.date(index // 12, index % 12 + 1, 1))
     periods = [_period(m.year, m.month) for m in months]
+    from community import owned_homes
+
     with system_access("count posted assessments"):
-        lot_count = Lot.objects.count()
         posted = {
             row["period"]: row["n"]
             for row in LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT, period__in=periods)
@@ -375,6 +376,8 @@ def assessment_months(today: datetime.date, *, back: int = 3, ahead: int = 3) ->
     out = []
     for month, period in zip(months, periods, strict=True):
         n = posted.get(period, 0)
+        # D173: only homes with an owner on the month's first day are charged.
+        lot_count = owned_homes.counted_homes(month)
         out.append(
             {
                 "value": period,
@@ -400,8 +403,10 @@ def auto_post_status(now: datetime.datetime | None = None) -> dict:
     now = timezone.localtime(now or timezone.now())
     first = now.date().replace(day=1)
     period = _period(first.year, first.month)
+    from community import owned_homes
+
     with system_access("auto-post status"):
-        lot_count = Lot.objects.count()
+        lot_count = owned_homes.counted_homes(first)  # D173: homes with an owner
         rows = LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT, period=period).order_by()
         homes = rows.values("lot_id").distinct().count()
         first_created = rows.order_by("created_at").values_list("created_at", flat=True).first()
@@ -416,6 +421,39 @@ def auto_post_status(now: datetime.datetime | None = None) -> dict:
         "complete": bool(lot_count) and homes >= lot_count,
         "missed": past_run and bool(lot_count) and homes < lot_count,
     }
+
+
+def uncharged_since_owner(lot, today: datetime.date | None = None) -> dict | None:
+    """D173: the current owner's deed date is earlier than the charges on
+    this home (an owner assigned to a home that had none): the months since
+    it for which other homes were charged and this one was not. None when
+    there are none (the board's note on the home's page)."""
+    from community.models import Ownership
+
+    today = today or timezone.localdate()
+    with system_access("charges since the owner"):
+        ownership = Ownership.objects.active(today).filter(lot=lot).order_by("start_date").first()
+        if ownership is None:
+            return None
+        since = ownership.start_date
+        first = since.replace(day=1)
+        periods = {
+            _period(d.year, d.month)
+            for d in LedgerEntry.objects.filter(
+                kind=EntryKind.ASSESSMENT, posted_on__gte=first, posted_on__lte=today
+            )
+            .exclude(lot=lot)
+            .dates("posted_on", "month")
+        }
+        mine = set(
+            LedgerEntry.objects.filter(
+                kind=EntryKind.ASSESSMENT, lot=lot, period__in=periods
+            ).values_list("period", flat=True)
+        )
+    missing = sorted(periods - mine)
+    if not missing:
+        return None
+    return {"since": since, "months": len(missing)}
 
 
 @internal("ledger service")
@@ -438,6 +476,15 @@ def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> i
     created = 0
     with system_access("post assessments"):
         lots = list(Lot.objects.all())
+    # D173 (owner 2026-12-07): no dues until an owner is assigned. A home is
+    # charged a month when it has an owner on that month's first day, so
+    # charges begin with the first period starting on or after the
+    # ownership's start date; earlier months are never back-charged.
+    # (A pro-rata first charge would plug in here, per home, for an
+    # ownership that starts inside the month: not built, owner to decide.)
+    from community import owned_homes
+
+    lots, skipped = owned_homes.split(lots, datetime.date(year, month, 1))
     for lot in lots:
         try:
             with transaction.atomic():
@@ -457,7 +504,12 @@ def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> i
         "ledger.assessments_posted",
         actor=_user(actor),
         request=request,
-        metadata={"period": period, "lots": created, "amount_cents": amount},
+        metadata={
+            "period": period,
+            "lots": created,
+            "amount_cents": amount,
+            "without_owner": len(skipped),
+        },
     )
     # The monthly statement emails (D42): queued after commit, by the
     # automatic posting and the board's button alike; each account at most
@@ -2474,6 +2526,9 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
 
     # Per account (review BUG-004, 0.44.0): a seller's plan never stops the buyer's fee.
     suspended = late_fee_suspended(on)
+    from community import owned_homes
+
+    owned = owned_homes.owned_lot_ids(on)  # D173: no fee for a home with no owner
     with system_access("late fee candidates"):
         assessments = LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT, period=period)
         already = set(
@@ -2486,6 +2541,7 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
             if (
                 on < late_from
                 or entry.lot_id in already
+                or entry.lot_id not in owned
                 or (entry.lot_id, entry.account_id) in suspended
                 # The go-live grace period holds dues owed before it began.
                 or go_live.is_held(entry.posted_on, on)

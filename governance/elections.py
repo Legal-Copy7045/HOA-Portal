@@ -617,11 +617,14 @@ def open_voting(
         start = window.check_window(opens_at, closes_at, now=now)
     except window.WindowError as exc:
         raise ElectionError(str(exc)) from exc
-    with system_access("eligible lots"):
-        eligible = Lot.objects.count()
+    from community import owned_homes
+
+    # D173: homes with no owner are not counted, fixed when voting opens.
+    eligible = owned_homes.counted_homes()
     Election.objects.filter(pk=election.pk).update(
         state=ElectionState.VOTING,
         eligible_lots=eligible,
+        homes_not_counted=owned_homes.uncounted_homes(),
         voting_opens_at=start,
         voting_closes_at=closes_at,
     )
@@ -957,14 +960,19 @@ def revoke_proxy(proxy: Proxy, *, actor, request=None) -> None:
 def quorum_status(meeting: Meeting) -> dict:
     """Lots represented (an owner present, or a proxy whose holder is present)
     against the quorum rule (Bylaws, else the Act's 20%)."""
+    from community import owned_homes
+
     with system_access("quorum"):
-        eligible = Lot.objects.count()
         present = set(
             Attendance.objects.filter(meeting=meeting, present=True).values_list(
                 "person_id", flat=True
             )
         )
         on = timezone.localtime(meeting.starts_at).date()
+        # D173: homes with no owner on the meeting's date are not counted
+        # (the same date the attendance and proxies are counted on).
+        eligible = owned_homes.counted_homes(on)
+        not_counted = owned_homes.uncounted_homes(on)
         lots = set(
             Ownership.objects.active(on)
             .filter(person_id__in=present)
@@ -989,6 +997,7 @@ def quorum_status(meeting: Meeting) -> dict:
         "percent": percent,
         "needed": needed,
         "met": eligible > 0 and represented >= needed,
+        "not_counted": not_counted,
     }
 
 

@@ -139,7 +139,8 @@ def test_the_export_is_the_template_format_with_every_current_owner(client, boar
     by_name = {r[2]: r for r in body}
     assert set(by_name) >= {"Pat Imaginary", "Sam Madeup", "Alex Madeup", "Robin Newcomer"}
     assert "Lee Former" not in by_name  # former owners are left out
-    assert not [r for r in body if r[0] == "5"]  # a home with no owner has no row
+    # A home with no owner yet is one row with the owner columns empty.
+    assert [r for r in body if r[0] == "5"] == [["5", "108 Fictional Lane"] + [""] * 12]
     pat = by_name["Pat Imaginary"]
     assert pat[:6] == [
         "1",

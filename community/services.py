@@ -159,15 +159,22 @@ def record_person(
 
 
 def record_lot(
-    *, number: int, street_address: str, actor, request: HttpRequest | None = None
+    *,
+    number: int,
+    street_address: str,
+    actor,
+    request: HttpRequest | None = None,
+    allow_blank: bool = False,
 ) -> Lot:
     """A new home on the register (the register import, D54). Lots are never
-    deleted; an existing number is refused."""
+    deleted; an existing number is refused. ``allow_blank``: a home with no
+    owner yet that is still being built has no address yet (owner
+    2026-12-07); it shows as "Lot N (no address yet)"."""
     _authorize(actor, "ownership.manage")
     street_address = " ".join((street_address or "").split())[:200]
     if not 1 <= int(number) <= 9999:
         raise CommunityError("A lot number is a whole number from 1 to 9999.")
-    if not street_address:
+    if not street_address and not allow_blank:
         raise CommunityError("A home needs its street address.")
     with transaction.atomic(), system_access("record_lot"):
         if Lot.objects.filter(number=number).exists():

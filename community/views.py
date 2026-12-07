@@ -211,9 +211,24 @@ def lot_detail(request, pk):
             "history": [o for o in ownerships if not o.is_active()] if can_manage else [],
             "can_manage": can_manage,
             "can_change": can_manage and not own["own_matter"],
+            "uncharged": _uncharged(request.user, lot),
             **_sale_money(request.user, lot),
         },
     )
+
+
+def _uncharged(user, lot) -> dict | None:
+    """D173 (owner 2026-12-07): an owner assigned to a home that had none,
+    with a deed date before the charges began: earlier months were not
+    charged (never back-charged automatically); the board adds any owed."""
+    if not policy.can(user, "ledger.manage"):
+        return None
+    from ledger.services import uncharged_since_owner
+
+    note = uncharged_since_owner(lot)
+    if note is not None:
+        note["can_charge"] = policy.can(user, "chargeback.propose")
+    return note
 
 
 def _sale_money(user, lot) -> dict:

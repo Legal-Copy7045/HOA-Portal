@@ -290,10 +290,18 @@ def test_duplicate_rows_two_addresses_and_repeated_emails():
         "2,102 Fictional Lane,Sam,sam@example.com,2019-06-14,\n"
         "2,102 Fictional Lane,Sammy,SAM@example.com,2019-06-14,\n"
     )
-    problems = [str(p) for p in ri.check(ri.read_csv(text.encode())).problems]
-    assert "row 3: repeats row 2; delete one of them" in problems
-    assert "row 4: lot 1 has two different addresses" in problems
-    assert "lot 2: the same email is listed twice" in problems
+    result = ri.check(ri.read_csv(text.encode()))
+    problems = [str(p) for p in result.problems]
+    notes = [str(n) for n in result.notes]
+    # Owner 2026-12-07: a repeat is skipped and a shared email within a home
+    # goes to the first owner (notes); truly different addresses stay a problem.
+    assert problems == [
+        "row 4: lot 1 has two different addresses: 100 Fictional Lane and 999 Other Road"
+    ]
+    assert "lot 1: row 3 repeats row 2; it was skipped" in notes
+    assert (
+        "lot 2: Sam and Sammy share one email; it was given to Sam. Sammy can add their own later"
+    ) in notes
 
 
 def test_unknown_columns_are_reported_and_ignored():
@@ -784,12 +792,15 @@ def test_command_prints_the_same_summary(tmp_path):
     path.write_text(GOOD, encoding="utf-8")
     out = StringIO()
     call_command("import_register", str(path), stdout=out)
-    assert out.getvalue().splitlines() == [
+    lines = out.getvalue().splitlines()
+    assert lines[:2] == [
         "Lots to create: 1. Lots to fill: 1. Lots skipped (already have owners): 1. "
         "Owners to record: 2.",
         "  lot 1: already has current owners; left as is",
-        "Check only. Run again with --commit to write.",
     ]
+    # D54 addendum: conflicts are printed by lot and field, the portal's kept.
+    assert "  lot 1: owners: " + ri.CONFLICT_OWNERS in lines
+    assert lines[-1] == "Check only. Run again with --commit to write."
     out = StringIO()
     call_command("import_register", str(path), "--commit", stdout=out)
     assert out.getvalue().splitlines()[-1] == "Register loaded."

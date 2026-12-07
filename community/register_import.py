@@ -145,6 +145,10 @@ class Check:
     # address) and the importer's own homes whose emails are left for
     # another board member (D65).
     emails: list = field(default_factory=list)
+    # Owner 2026-12-07: homes in the file with no owner yet (new or kept),
+    # and addresses filled in for homes recorded without one (number -> address).
+    empty_homes: list[int] = field(default_factory=list)
+    addresses: dict = field(default_factory=dict)
     conflicts: list[Conflict] = field(default_factory=list)
     own_emails: list[int] = field(default_factory=list)
 
@@ -168,6 +172,8 @@ class Check:
             "stages": len(self.stages),
             "stages_left": len(self.own_stages),
             "emails": len(self.emails),
+            "homes_without_owners": len(self.empty_homes),
+            "addresses": len(self.addresses),
             "conflicts": len(self.conflicts),
             "choices": len(self.choices),
             "emails_left": len(self.own_emails),
@@ -185,6 +191,7 @@ class Check:
         return (
             f"{c['lots_created']}-{c['lots_filled']}-{c['owners']}-{c['people_created']}"
             f"-{c['stages']}-{c['emails']}-{c['conflicts']}-{c['choices']}"
+            f"-{c['homes_without_owners']}-{c['addresses']}"
         )
 
 
@@ -357,6 +364,34 @@ def _valid_phone(value: str) -> bool:
     return phones.is_valid(value)
 
 
+# Common USPS street suffixes (Publication 28), so "Lane" and "Ln." are the
+# same street when rows of one home are compared (owner 2026-12-07).
+SUFFIXES = {
+    "lane": "ln",
+    "street": "st",
+    "road": "rd",
+    "drive": "dr",
+    "court": "ct",
+    "circle": "cir",
+    "avenue": "ave",
+    "av": "ave",
+    "place": "pl",
+    "boulevard": "blvd",
+    "terrace": "ter",
+    "trail": "trl",
+}
+
+
+def address_key(address: str) -> str:
+    """An address compared ignoring case, spacing, punctuation and common
+    suffix abbreviations ("100 Oak Lane." = "100 oak ln")."""
+    words = re.sub(r"[^a-z0-9 ]+", " ", (address or "").lower()).split()
+    return " ".join(SUFFIXES.get(w, w) for w in words)
+
+
+OWNER_COLUMNS = ("owner_name", "owner_email", "owner_since", "ownership_type", *CONTACT_COLUMNS)
+
+
 def _is_example(row: dict) -> bool:
     return any(
         _clean(row.get(col, "")).lower().startswith(EXAMPLE) for col in ("lot", "owner_name")
@@ -369,7 +404,9 @@ def validate(sheet: Sheet) -> tuple[dict, list[Problem]]:
     from community.services import US_STATES
 
     problems: list[Problem] = []
-    lots: dict[int, dict] = defaultdict(lambda: {"address": None, "owners": [], "rows": []})
+    lots: dict[int, dict] = defaultdict(
+        lambda: {"address": None, "owners": [], "rows": [], "empty_row": None, "notes": []}
+    )
     seen: dict[tuple, int] = {}
     for row in sheet.rows:
         i = row["_row"]
@@ -394,16 +431,31 @@ def validate(sheet: Sheet) -> tuple[dict, list[Problem]]:
         name = _clean(row.get("owner_name", ""))[:150]
         email = row.get("owner_email", "").strip()
         kind = _clean(row.get("ownership_type") or "").lower()
-        key = (number, address.lower(), name.lower(), email.lower())
+        before = lots[number]["address"]
+        if address and before and address_key(before) != address_key(address):
+            problem(
+                f"lot {number} has two different addresses: {before} and {address}",
+                "street_address",
+            )
+        elif address and not before:
+            lots[number]["address"] = address  # the first row's spelling is kept
+        if not any(_clean(row.get(c, "")) for c in OWNER_COLUMNS):
+            # A home with no owner yet (owner 2026-12-07), its address blank
+            # while it is still being built.
+            if any(_clean(row.get(c, "")) for c in STAGE_COLUMNS):
+                problem("a collection stage needs the home's owner", "collection_stage")
+            if lots[number]["empty_row"] is None:
+                lots[number]["empty_row"] = i
+            continue
+        # The same owner twice on one home: skipped with a note (owner
+        # 2026-12-07), never a blocking problem.
+        key = (number, name.lower(), email.lower())
         if key in seen:
-            problem(f"repeats row {seen[key]}; delete one of them", "owner_name")
+            lots[number]["notes"].append(f"row {i} repeats row {seen[key]}; it was skipped")
             continue
         seen[key] = i
         if not address:
             problem("street_address is empty", "street_address")
-        elif lots[number]["address"] not in (None, address):
-            problem(f"lot {number} has two different addresses", "street_address")
-        lots[number]["address"] = lots[number]["address"] or address
         if not name:
             problem("owner_name is empty", "owner_name")
         if email:
@@ -474,9 +526,30 @@ def validate(sheet: Sheet) -> tuple[dict, list[Problem]]:
             }
         )
     for number, lot in lots.items():
-        emails = [o["email"].lower() for o in lot["owners"] if o["email"]]
-        if len(emails) != len(set(emails)):
-            problems.append(Problem("the same email is listed twice", lot=number))
+        if lot["empty_row"] is not None and lot["owners"]:
+            problems.append(
+                Problem(
+                    f"row {lot['empty_row']} lists the home with no owner, but other rows "
+                    "list its owners: keep either the row without an owner or the owner rows",
+                    lot=number,
+                )
+            )
+        lot["address"] = lot["address"] or ""
+        # One email shared by a couple (owner 2026-12-07): it goes to the
+        # first owner listed; the others are imported without one.
+        first: dict[str, str] = {}
+        for owner in lot["owners"]:
+            email = owner["email"].lower()
+            if not email:
+                continue
+            if email in first:
+                lot["notes"].append(
+                    f"{first[email]} and {owner['name']} share one email; it was given to "
+                    f"{first[email]}. {owner['name']} can add their own later"
+                )
+                owner["email"] = ""
+            else:
+                first[email] = owner["name"]
     return dict(lots), problems
 
 
@@ -536,6 +609,9 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         problems=problems,
         unknown_columns=sheet.unknown_columns,
     )
+    for number, lot in sorted(lots.items()):
+        for note in lot["notes"]:  # shared emails, repeated rows (board-only screen)
+            result.notes.append(Problem(note, lot=number))
     if problems:
         return result
     from community import services
@@ -584,6 +660,19 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         current = existing.get(number)
         if current is None:
             result.new_lots.append(number)
+        elif lot["address"] and not current.has_address:
+            # A home recorded while still being built gets its address
+            # (owner 2026-12-07); a blank in the file never wipes one.
+            if conflicts.own_matter(actor, current):
+                result.notes.append(Problem(OWN_ADDRESS, lot=number))
+            else:
+                result.addresses[number] = lot["address"]
+        # A home with no owner yet (owner 2026-12-07): created or kept as it
+        # is. A home with owners on record is a conflict (_compare); its
+        # owners are never changed by an import.
+        if not lot["owners"] and not (current is not None and number in owned):
+            result.empty_homes.append(number)
+            continue
         lists_me = me is not None and any(
             known.get(o["email"].lower()) == me for o in lot["owners"] if o["email"]
         )
@@ -638,6 +727,7 @@ CONFLICT_TYPE_DEED = (
     "recorded deed, or a transfer"
 )
 OWN_EMAILS = "is your home: its emails are left for another board member"
+OWN_ADDRESS = "is your home: its address is left for another board member"
 FIELD_LABELS = {
     "owners": "Owners",
     "street_address": "Home's address",
@@ -788,9 +878,9 @@ def _compare(result: Check, lots, existing, recorded, *, actor, me, known) -> No
     # The home's address, for every home already on record.
     for number in sorted(lots):
         current = existing.get(number)
-        if current is None or not current.street_address.strip():
-            continue
-        if _clean(current.street_address).lower() != lots[number]["address"].lower():
+        if current is None or not current.has_address or not lots[number]["address"]:
+            continue  # nothing to compare; a blank in the file never wipes one
+        if address_key(current.street_address) != address_key(lots[number]["address"]):
             add(
                 number,
                 "street_address",
@@ -974,6 +1064,24 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
     created_people = matched_people = created_lots = filled = 0
     left: list[int] = []
     with transaction.atomic():
+        # Owner 2026-12-07: homes with no owner yet, and the address of a
+        # home recorded while still being built.
+        for number in result.empty_homes:
+            with system_access("register import: lot"):
+                exists = Lot.objects.filter(number=number).exists()
+            if not exists:
+                services.record_lot(
+                    number=number,
+                    street_address=result.lots[number]["address"],
+                    actor=actor,
+                    request=request,
+                    allow_blank=True,
+                )
+                created_lots += 1
+        for number, address in sorted(result.addresses.items()):
+            with system_access("register import: lot"):
+                lot = Lot.objects.get(number=number)
+            services.set_lot_address(lot, address, actor=actor, request=request)
         # D54 addendum: missing emails first, so an owner of another home in
         # the file with the same name and email is matched to them.
         for fill in result.emails:
@@ -1360,9 +1468,9 @@ def export_rows(*, actor) -> list[list[str]]:
     on repeated rows), in the template's columns and order: name (the legal
     name when recorded), email, the ownership's start and type, the first
     phone and the mailing address for post. The collection columns stay
-    empty; former owners and homes with no owner are left out (a row needs
-    an owner). Board only (``ownership.manage``). Uploading it unedited
-    changes nothing."""
+    empty; former owners are left out. A home with no owner yet is one row
+    with the owner columns empty (owner 2026-12-07). Board only
+    (``ownership.manage``). Uploading it unedited changes nothing."""
     from core import phones as phone_rules
     from core.policy import require
 
@@ -1371,8 +1479,12 @@ def export_rows(*, actor) -> list[list[str]]:
         ownerships = list(
             Ownership.objects.active().select_related("lot", "person").order_by("lot__number", "id")
         )
+        owned = {o.lot_id for o in ownerships}
+        empty = list(Lot.objects.exclude(pk__in=owned).order_by("number"))
     phones, mailing = _profiles({o.person_id for o in ownerships})
     rows = []
+    for lot in empty:  # one row with the owner columns empty (owner 2026-12-07)
+        rows.append([str(lot.number), _clean(lot.street_address)] + [""] * (len(ALL_COLUMNS) - 2))
     for o in ownerships:
         person = o.person
         m = mailing.get(person.pk) or {}
@@ -1394,6 +1506,7 @@ def export_rows(*, actor) -> list[list[str]]:
                 "",
             ]
         )
+    rows.sort(key=lambda r: int(r[0]))
     return rows
 
 
@@ -1447,23 +1560,28 @@ INSTRUCTIONS = [
     (
         "street_address",
         "Required",
-        "The home's street address, e.g. 100 Example Lane. People know homes by this.",
+        "The home's street address, e.g. 100 Example Lane. People know homes by this. "
+        "Only a home with no owner yet that is still being built may leave it blank; it "
+        "shows as Lot N (no address yet) until a later upload adds it.",
     ),
     (
         "owner_name",
-        "Required",
+        "Required with an owner",
         "The owner's name as on the deed. One row per owner: repeat the lot and address "
-        "on a second row for joint owners. A trust or company is one owner.",
+        "on a second row for joint owners (a husband and wife are two rows). A trust or "
+        "company is one owner. For a home with no owner yet, leave every owner column "
+        "blank (one row for the home).",
     ),
     (
         "owner_email",
         "Optional",
         "Their email, used for the invitation to sign in. Someone already in the portal "
-        "with this email is matched, not added twice.",
+        "with this email is matched, not added twice. Joint owners who share one email: "
+        "it goes to the first of them listed, and the others can add their own later.",
     ),
     (
         "owner_since",
-        "Required",
+        "Required with an owner",
         "The deed date, YYYY-MM-DD (e.g. 2019-06-14). An Excel date cell works too.",
     ),
     (
@@ -1505,6 +1623,9 @@ INSTRUCTION_NOTES = [
     "Delete the two EXAMPLE rows before importing: rows whose lot or owner name starts "
     "with EXAMPLE are refused.",
     "Keep the header row (row 1) exactly as it is. Other columns are ignored.",
+    "Joint owners: one row each, with the same lot and address. Small differences in "
+    "the address (Lane or Ln, capitals, a full stop) are fine; the first row's spelling "
+    "is kept. The same owner listed twice is skipped.",
     "Homes that already have current owners in the portal keep them; a change of owner "
     "is a transfer on the home's page. Uploading the register again fills in a missing "
     "email for a current owner whose name matches, who has no email and has not signed "
@@ -1556,7 +1677,7 @@ def _xlsx_bytes(rows, *, examples: bool = False) -> bytes:
         # Text is formula-safe (a leading = never becomes a formula).
         row = [safe_cell(v) for v in values]
         row[0] = int(row[0])
-        row[4] = datetime.date.fromisoformat(row[4])
+        row[4] = datetime.date.fromisoformat(row[4]) if row[4] else None
         sheet.append(row)
     for row in sheet.iter_rows(min_row=2, max_row=1 + len(rows)):
         for cell in row:

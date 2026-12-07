@@ -881,12 +881,16 @@ def open_vote(vote: Vote, *, opens_at=None, closes_at=None, actor, request=None)
                 "Set the quorum and pass rules (with citations) in "
                 "Community settings before opening a formal vote."
             )
-        with system_access("eligible lots"):
-            eligible = Lot.objects.count()
+        # D173 (owner 2026-12-07): homes with no owner are not counted,
+        # fixed when the vote opens (never recounted).
+        from community import owned_homes
+
+        eligible = owned_homes.counted_homes()
         fields.update(
             quorum_percent=quorum,
             pass_percent=passing,
             eligible_lots=eligible,
+            homes_not_counted=owned_homes.uncounted_homes(),
             rules_citation=f"Quorum: {q_cite or 'no citation'}; pass: {p_cite or 'no citation'}",
         )
     Vote.objects.filter(pk=vote.pk).update(**fields)

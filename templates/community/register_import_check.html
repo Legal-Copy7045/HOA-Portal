@@ -42,6 +42,8 @@
           <dt>Matched to people already in the portal (by email)</dt><dd>{{ counts.people_matched }}</dd>
           {% if counts.stages %}<dt>Collection stages carried over from the previous manager</dt><dd data-testid="stages-count">{{ counts.stages }}</dd>{% endif %}
           {% if counts.stages_left %}<dt>Collection stages left for another board member (your own home)</dt><dd data-testid="stages-left">{{ counts.stages_left }}</dd>{% endif %}
+          {% if counts.homes_without_owners %}<dt>Homes without owners yet</dt><dd data-testid="homes-without-owners">{{ counts.homes_without_owners }} home{{ counts.homes_without_owners|pluralize }} without owners yet</dd>{% endif %}
+          {% if counts.addresses %}<dt>Addresses to add (homes recorded without one)</dt><dd data-testid="addresses-count">{{ counts.addresses }}</dd>{% endif %}
           {% if counts.emails or counts.conflicts or counts.emails_left %}<dt>Emails to add (current owners with none on record)</dt><dd data-testid="emails-count">{{ counts.emails }} email{{ counts.emails|pluralize }} to add</dd>{% endif %}
           {% if counts.conflicts %}<dt>Conflicts</dt><dd data-testid="conflicts-count"><a href="#conflicts">{{ counts.conflicts }} conflict{{ counts.conflicts|pluralize }} to look at</a></dd>{% endif %}
           {% if counts.emails_left %}<dt>Emails left for another board member (your own home)</dt><dd data-testid="emails-left">{{ counts.emails_left }}</dd>{% endif %}
@@ -77,7 +79,7 @@
         <thead><tr><th>Home</th><th>Owners in the file</th><th>What happens</th></tr></thead>
         <tbody>{% for r in rows %}<tr>
           <td class="cell-title">{{ r.address }}<div class="small muted">Lot {{ r.number }}</div></td>
-          <td data-label="Owners in the file">{% for o in r.owners %}<div>{{ o.name }}{% if o.email %} <span class="small muted">{{ o.email }}</span>{% endif %}{% if o.matched %} <span class="status tone-info">Already in the portal</span>{% endif %}<div class="small muted">Since {{ o.since|short_date }}{% if o.kind %} · {{ o.kind }}{% endif %}{% if o.extra %} · phone or mailing address{% endif %}</div></div>{% endfor %}
+          <td data-label="Owners in the file">{% for o in r.owners %}<div>{{ o.name }}{% if o.email %} <span class="small muted">{{ o.email }}</span>{% endif %}{% if o.matched %} <span class="status tone-info">Already in the portal</span>{% endif %}<div class="small muted">Since {{ o.since|short_date }}{% if o.kind %} · {{ o.kind }}{% endif %}{% if o.extra %} · phone or mailing address{% endif %}</div></div>{% empty %}<span class="muted">No owner yet</span>{% endfor %}
             {% if r.current %}<div class="small muted">Current owners: {{ r.current|join:"; " }}</div>{% endif %}</td>
           <td data-label="What happens"><span class="status tone-{{ r.tone }}">{{ r.status }}</span></td></tr>{% endfor %}</tbody>
       </table></div></div>

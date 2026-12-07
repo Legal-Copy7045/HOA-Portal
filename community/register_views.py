@@ -107,7 +107,14 @@ def _preview_rows(result: ri.Check) -> list[dict]:
     conflicted = {c.lot for c in result.conflicts}
     rows = []
     for number, lot in sorted(result.lots.items()):
-        if number in result.skip and number in conflicted:
+        if number in result.empty_homes:
+            if number in result.new_lots:
+                status, tone = "New home, no owner yet", "success"
+            elif number in result.addresses:
+                status, tone = "No owner yet: address added", "info"
+            else:
+                status, tone = "No owner yet: left as it is", "neutral"
+        elif number in result.skip and number in conflicted:
             status, tone = "Already has owners: a conflict to look at", "warning"
         elif number in result.skip and number in fills:
             n = fills[number]
@@ -136,7 +143,7 @@ def _preview_rows(result: ri.Check) -> list[dict]:
         rows.append(
             {
                 "number": number,
-                "address": lot["address"],
+                "address": lot["address"] or f"Lot {number} (no address yet)",
                 "owners": owners,
                 "current": current.get(number, []),
                 "status": status,
@@ -175,6 +182,7 @@ def register_import_detail(request, pk):
                 and not result.fill
                 and not result.new_lots
                 and not result.emails
+                and not result.addresses
                 and not result.choices,
             )
     return render(request, "community/register_import_check.html", context)

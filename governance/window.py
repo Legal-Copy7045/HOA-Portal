@@ -418,11 +418,13 @@ def turnout(target) -> dict:
     from governance import mixing
 
     pending = 0
+    not_counted = None
     if isinstance(target, Vote):
         voted = Ballot.objects.filter(vote=target).count()
         if target.kind == VoteKind.FORMAL:
             unit = "homes"
             eligible = target.eligible_lots or _lot_count()
+            not_counted = target.homes_not_counted
             quorum = target.quorum_percent
         else:
             unit = "people"
@@ -435,6 +437,7 @@ def turnout(target) -> dict:
             voted = ElectionParticipation.objects.filter(election=target).count()
         unit = "homes"
         eligible = target.eligible_lots or _lot_count()
+        not_counted = target.homes_not_counted
         quorum = rule("vote.quorum_percent")
         pending = mixing.pending_count(mixing.ELECTION, target.pk)
     else:
@@ -455,6 +458,8 @@ def turnout(target) -> dict:
         "unit": unit,
         "pending": pending,
         "open": is_open(target),
+        # D173: homes with no owner when it opened (a count; None before).
+        "not_counted": not_counted,
     }
     out.update(_quorum(eligible, voted, quorum))
     return out
@@ -471,10 +476,10 @@ def turnout_line(t: dict) -> str:
 
 
 def _lot_count() -> int:
-    from community.models import Lot
+    """The homes counted when no snapshot was fixed (D173: with an owner)."""
+    from community import owned_homes
 
-    with system_access("eligible homes"):
-        return Lot.objects.count()
+    return owned_homes.counted_homes()
 
 
 def _owner_people_count() -> int:

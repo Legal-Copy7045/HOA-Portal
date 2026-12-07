@@ -12,6 +12,8 @@
       <dt>Owners recorded</dt><dd>{{ record.counts.owners|default:0 }}</dd>
       <dt>New people</dt><dd>{{ record.counts.people_created|default:0 }}</dd>
       <dt>Matched to people already in the portal</dt><dd>{{ record.counts.people_matched|default:0 }}</dd>
+      {% if record.counts.homes_without_owners %}<dt>Homes without owners yet</dt><dd data-testid="homes-without-owners">{{ record.counts.homes_without_owners }}</dd>{% endif %}
+      {% if record.counts.addresses %}<dt>Addresses added</dt><dd>{{ record.counts.addresses }}</dd>{% endif %}
       {% if record.counts.changed %}<dt>Details changed to the file's</dt><dd data-testid="changed-count">{{ record.counts.changed }}</dd>{% endif %}
       {% if record.counts.emails %}<dt>Missing emails added</dt><dd data-testid="emails-added">{{ record.counts.emails }}</dd>{% endif %}
       <dt>Homes left alone</dt><dd>{{ record.counts.lots_left_alone|default:0 }}</dd>

@@ -97,7 +97,8 @@ def _lock(key: int) -> None:
 
 
 def homes() -> list[Lot]:
-    """Every home, in address order (each pays a share, owned or not)."""
+    """Every home, in address order. Each has a share, owned or not; a home
+    with no owner on an installment's due date is not charged it (D173)."""
     return sorted(Lot.objects.unscoped("special assessment homes"), key=home_sort_key)
 
 
@@ -475,7 +476,12 @@ def post_due(
                     "lot_id", flat=True
                 )
             )
-            todo = [s for s in share_rows if s.lot_id not in done]
+            # D173 (owner 2026-12-07): no charge for a home with no owner on
+            # the installment's due date; never back-charged once one arrives.
+            from community import owned_homes
+
+            owned = owned_homes.owned_lot_ids(inst.due_on)
+            todo = [s for s in share_rows if s.lot_id not in done and s.lot_id in owned]
             if not todo:
                 continue
             count = cents_total = 0
@@ -731,6 +737,9 @@ def late_fee_candidates(on: datetime.date | None = None) -> list[dict]:
 
     # Per account (review BUG-004, 0.44.0): a seller's plan never stops the buyer's fee.
     suspended = late_fee_suspended(on)
+    from community import owned_homes
+
+    owned = owned_homes.owned_lot_ids(on)  # D173: no fee for a home with no owner
     out = []
     for c in (
         SpecialAssessmentCharge.objects.filter(
@@ -740,6 +749,8 @@ def late_fee_candidates(on: datetime.date | None = None) -> list[dict]:
         .order_by("id")
     ):
         if (c.installment_id, c.lot_id) in done or (c.lot_id, c.entry.account_id) in suspended:
+            continue
+        if c.lot_id not in owned:
             continue
         if go_live.is_held(c.entry.posted_on, on):
             continue  # an opening balance in the go-live grace period

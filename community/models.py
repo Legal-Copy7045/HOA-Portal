@@ -75,7 +75,7 @@ class Lot(NeverDeleteMixin, ScopedModel):
         """The address on one line, e.g. "165 Imaginary Orchard Way"."""
         first = (self.street_address or "").strip().splitlines()
         line = " ".join(first[0].split()) if first else ""
-        return line or f"Home {self.number} (no address recorded)"
+        return line or f"Lot {self.number} (no address yet)"
 
     @property
     def lot_ref(self) -> str:
