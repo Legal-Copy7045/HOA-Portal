@@ -24,6 +24,7 @@ One approval for every owner communication, with email and paper as delivery met
 - Changed: "Authorized contact" is now called "Household member", and the President's letter is now the "Annual Board Letter".
 - Fixed: the virus scanner now loads new signature downloads without a restart (it could miss an update for up to 12 hours after the server restarted).
 - Changed: the installer shows what it is doing and a "Still working" line every 30 seconds, so a long step no longer looks stuck.
+- Release review: adding emails from a re-uploaded register now asks for the passkey or app check, and skips the importer's own household; an election's eligible homes are locked once nominations close; the scanner check reports a problem if new definitions never load; the installer stops cleanly when interrupted; the register download reads back exactly.
 
 ## 0.82.0 — 2026-12-07
 
