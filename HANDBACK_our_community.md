@@ -22,7 +22,7 @@ Owner request 2026-12-06 (approved): an "Our community" button on the homeowner 
 ## Files
 
 New: `core/our_community.py`, `templates/core/our_community.html`, `core/tests/test_our_community.py`, `regression/catalogue/our_community_081.yaml`, this file.
-Changed: `core/policy.py`, `core/role_map.py`, `core/urls.py`, `core/hub_views.py`, `core/navigation.py`, `core/dashboard_zones.py`, `core/dashboard.py`, `community/services.py` (directory_count), `operations/capital_projects.py` (owner_titles); tests `core/tests/test_url_matrix.py` (our_community in NAMES_AND_OFFICES), `core/tests/test_query_budget.py` (owner 60, board 180), `core/tests/test_nav_streamline.py`, `core/tests/test_owner_decisions_d144.py`, `community/tests/test_authorization.py` (MEMBER_READS).
+Changed: `core/policy.py`, `core/role_map.py`, `core/urls.py`, `core/hub_views.py`, `core/navigation.py`, `core/dashboard_zones.py`, `core/dashboard.py`, `community/services.py` (directory_count), `operations/capital_projects.py` (owner_titles); tests `core/tests/test_url_matrix.py` (our_community in NAMES_AND_OFFICES), `core/tests/test_query_budget.py` (owner 64, board 183: measured 62 and 181, plus 2), `core/tests/test_nav_streamline.py`, `core/tests/test_owner_decisions_d144.py`, `community/tests/test_authorization.py` (MEMBER_READS).
 
 ## New test node ids (to number)
 

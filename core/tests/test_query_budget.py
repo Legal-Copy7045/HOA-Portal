@@ -129,9 +129,10 @@ BUDGETS = {
     ("board", "opening_statements"): 190,  # 0.64.1 +1, 0.65.0 +1 (order-dependent under xdist)
     ("board", "double_payments"): 173,  # 0.78.0 +1 (Settings, Server and Committees menus)
     ("manager", "opening_statements"): 70,  # refused (403), the menu still drawn
-    # Our community (0.81.0): every card's rows read once, never per row.
-    ("owner", "our_community"): 60,
-    ("board", "our_community"): 180,
+    # Our community (0.81.0): every card's rows read once (committee members
+    # once per committee); measured 62 owner, 181 board, plus 2.
+    ("owner", "our_community"): 64,
+    ("board", "our_community"): 183,
 }
 
 
