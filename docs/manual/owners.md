@@ -77,7 +77,7 @@ These are under Vote and meetings, Documents and Community in the owners' menu (
 | Page | What it is |
 |---|---|
 | Announcements | Board news. |
-| Calendar | Events and meetings; **Add to calendar**; RSVPs and volunteer sign-ups on an event's page. |
+| Calendar | Events and meetings; **Add to calendar**; RSVPs and volunteer sign-ups on an event's page. The list's cards show RSVP, You're going, Cancel my RSVP and Add to calendar; open the event for everything else. |
 | Votes and surveys | Formal votes, elections (with proxies) and surveys. Voting links in emails are personal and single-use and open only for you, signed in. Owners see only whether their home has voted until voting closes (unless the board shows turnout). |
 | Documents | Governing documents, minutes, forms, annual letters. |
 | Resolutions and policies | The board's resolutions; **Board meetings**: published agendas and minutes. |
@@ -86,6 +86,14 @@ These are under Vote and meetings, Documents and Community in the owners' menu (
 | About the community | FAQ, **Board and committees** (names and offices), **Owner directory** (opt-in). |
 | Common area bookings | Book common areas (when switched on); other homes show only as "Booked". |
 | Vendor reviews | See below. |
+
+## Events: RSVP for your household and what to bring
+
+**Where:** Vote and meetings → **Calendar** → an event.
+
+- **RSVP for your household**: one form for your home lists you and everyone else on your home's record: every current owner (sole, joint, trust or company: the type does not matter) and the account's authorized contacts, whether or not they use the portal. Choose Going, Maybe or Not going for each, and how many others are coming (numbers only). Anyone in the home can change the answers; someone with a portal login is emailed when theirs is changed. Someone whose login is suspended, or who is not invited to a committee-only event, is named under "Also in your home" and cannot be answered for. Tenants answer as their own household. Nobody answers for another home.
+- **What to bring** (social events): sign up for an item on the sheet or "I'll bring something else"; change or remove your own line until the event starts.
+- **Asked to bring something**: the committee running the event may ask your home to bring an item. The owner named gets an email (or, without a portal login, the others in the home), and it shows in **My items** and at the top of What to bring. Anyone in the home can **Accept**, change how many or the note (that accepts it), or **Decline** (it comes off the list and the committee is emailed). Other homes see the line like any other line, not that it was asked of you.
 
 ## Vendor reviews (D140)
 

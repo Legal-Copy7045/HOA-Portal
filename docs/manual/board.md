@@ -55,6 +55,12 @@ ARC requests are decided by two matching votes of committee members not recused 
 5. **Minutes**: upload on the meeting page; **approve** them as a board decision (separate from attaching them). Minutes notes have a public part and a board-only part.
 6. **Publish** (board; meeting held, never an executive session): preview first; a PDF lands in the owners' "Board meeting agendas and minutes" folder with its fingerprint; republishing makes a new version. Published minutes list "Actions taken without a meeting since the last meeting".
 
+**Cancel an event** (not a meeting): open the event from the Calendar and press **Cancel this event** at the top of its page (board and manager); the Calendar's cards no longer carry the button. It stays on the calendar, crossed out, and people going are emailed. A meeting is canceled from its meeting page.
+
+**A home's owners and their ownership types**: the home's page (Homes and owners → a home) warns when the recorded types disagree with its current owners, for example "Sole owner" beside a second current owner, or a lone "Joint owner". Check the deed; the warning changes nothing, and who belongs to a household (RSVPs, the bring list) does not depend on the type.
+
+**Social events, asking a home to bring something** (committee members running the event): on the event's page, What to bring → **Ask a home to bring something**: choose the home and owner (homes invited to the event only; for a committee-only event, its members), an item from the sheet (up to what is still wanted) or something else, how many and a note. The owner is emailed and sees it in My items; anyone in that home accepts, changes or declines it; a decline takes it off the list and emails the committee's members. The committee sees "Asked by the committee · waiting for an answer" or "accepted" on the line; other homes see it like any other line. Audited with ids only. The board as such does not ask homes; that is the committee's.
+
 Owners read the archive at Documents → Resolutions and policies → **Board meetings** (search over published text, year and topic filters).
 
 ## Votes, elections and surveys
