@@ -122,7 +122,7 @@ BUDGETS = {
     ("board", "chart_of_accounts"): 213,  # see history note above BUDGETS
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
     ("board", "board_agenda"): 206,  # 198 alone, 199 in some whole-suite orders (0.64.0)
-    ("board", "work_orders"): 177,  # see history note above BUDGETS; 0.64.1 +1
+    ("board", "work_orders"): 178,  # history note above; 0.64.1 +1; 0.83.0 +1 (order)
     ("manager", "lot_list"): 75,  # new budget in 0.56.0: 68
     ("manager", "paper_mail"): 87,  # new budget in 0.56.0: 75
     ("manager", "print_mail_choice"): 71,  # new budget in 0.56.0: 64

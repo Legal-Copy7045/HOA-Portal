@@ -31,6 +31,9 @@ CONTACT = "c/o Example Management Co. (demo)"
 # Every module that makes a PDF, and how it follows the house style. A new
 # PDF generator must be added here (test_every_pdf_generator_is_registered).
 HOUSE_STYLE = {
+    # A mailed announcement's letter to download from its page (0.83.0): the
+    # letterhead, no recipient (it is the same letter for every home).
+    "comms/owner_comms.py": "a mailed announcement's letter as a PDF (letter_pdf)",
     # Mailed letters: letterhead, the recipient at the envelope window.
     "accounts/rollout.py": "printed invitation letters (welcome letter + code box)",
     "accounts/services.py": "letters asking for an email address",
