@@ -18,3 +18,12 @@
 - feature: "Our community stays within its query budget (owner and board)"
   since: "0.81.0"
   match: ["^unit:core/tests/test_query_budget.py::test_pages_stay_within_their_query_budget"]
+- feature: "Our community reads well on a phone and a desktop (a person checks)"
+  since: "0.81.0"
+  match: ["^manual:our community on a phone and a desktop"]
+- feature: "Release review fixes: open votes are not pushed off by scheduled ones, Book only with a home to book for, announcements hidden on the dashboard stay hidden, and an empty page says so"
+  since: "0.81.0"
+  match: ["^unit:core/tests/test_our_community.py::test_(open_votes_are_not_pushed|book_shows_only_with|announcements_hidden_on_the_dashboard|with_every_card_off)"]
+- feature: "CI: a file that matches no group (such as a release review note) no longer counts as a pinned dependency, so the suite runs on the owner's PC; a real pin still goes to GitHub"
+  since: "0.81.0"
+  match: ["^unit:core/tests/test_ci_local_runner.py::test_(a_release_review_note_keeps|an_unknown_file_starts|a_pinned_file_after)"]

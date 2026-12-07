@@ -5,6 +5,7 @@
 {% block content %}
   <div class="page-head"><div><h1>Our community</h1>
     <p class="subtitle"{% clarity_unmask %}>Neighbors, committees and what's going on.</p></div></div>
+  {% if not oc.coming and not oc.say and not oc.committees and not oc.neighbors and not oc.places and not oc.projects and not oc.news %}<p class="muted" data-testid="oc-empty"{% clarity_unmask %}>Nothing to show here yet. The board turns on the community pages in Settings.</p>{% endif %}
   <div class="hub-grid our-community" data-testid="our-community">
   {% if oc.coming %}<section class="card hub-card" aria-labelledby="oc-coming-h" data-testid="oc-coming">
     <h2 id="oc-coming-h"{% clarity_unmask %}>Coming up</h2>

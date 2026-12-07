@@ -101,13 +101,16 @@ def _say(user, request, on) -> dict | None:
     now = timezone.now()
     rows = []
     if shown["votes"]:
+        from django.db.models import Q
+
         from governance.models import Vote, VoteKind, VoteStatus
 
-        for v in Vote.objects.filter(status=VoteStatus.OPEN, kind=VoteKind.FORMAL).order_by(
-            "closes_at", "id"
-        )[:SAY_LIMIT]:
-            if v.opens_at and v.opens_at > now:
-                continue
+        # Open now only, filtered before the cut (0.81.0 review R-3).
+        for v in (
+            Vote.objects.filter(status=VoteStatus.OPEN, kind=VoteKind.FORMAL)
+            .filter(Q(opens_at__isnull=True) | Q(opens_at__lte=now))
+            .order_by("closes_at", "id")[:SAY_LIMIT]
+        ):
             rows.append(
                 {
                     "kind": "Vote",
@@ -119,13 +122,19 @@ def _say(user, request, on) -> dict | None:
                 }
             )
     if shown["elections"]:
+        from django.db.models import Q
+
         from governance.models import Election, ElectionState
 
-        for e in Election.objects.filter(
-            state__in=[ElectionState.NOMINATIONS, ElectionState.VOTING]
-        ).order_by("id")[:SAY_LIMIT]:
-            if e.state == ElectionState.VOTING and e.voting_opens_at and e.voting_opens_at > now:
-                continue
+        for e in (
+            Election.objects.filter(state__in=[ElectionState.NOMINATIONS, ElectionState.VOTING])
+            .exclude(
+                Q(state=ElectionState.VOTING)
+                & Q(voting_opens_at__isnull=False)
+                & Q(voting_opens_at__gt=now)
+            )
+            .order_by("id")[:SAY_LIMIT]
+        ):
             closes = e.voting_closes_at if e.state == ElectionState.VOTING else None
             rows.append(
                 {
@@ -203,9 +212,14 @@ def _places(user, on) -> dict | None:
     from community import reservations
 
     url = reverse("reservations")
-    can_book = policy.can(user, "reservation.request")
+    areas = reservations.bookable_areas()
+    # Book only where the bookings page would offer a form: a lot this
+    # person may book for (0.81.0 review R-4).
+    can_book = policy.can(user, "reservation.request") and any(
+        reservations.bookable_lot_ids(user, rules) for _area, rules in areas
+    )
     return {
-        "rows": [{"name": area.name} for area, _rules in reservations.bookable_areas()],
+        "rows": [{"name": area.name} for area, _rules in areas],
         "url": url,
         "can_book": can_book,
     }
@@ -227,10 +241,12 @@ def _news(user, on) -> dict | None:
     from django.db.models import Q
 
     from comms.models import Announcement
+    from comms.services import hidden_ids
 
     rows = list(
         Announcement.objects.for_user(user)
         .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()))
+        .exclude(pk__in=hidden_ids(user))  # what they hid on the dashboard (review R-5)
         .order_by("-published_at", "-id")[:SHORT_LIMIT]
     )
     return {"rows": rows, "all_url": reverse("announcements")}

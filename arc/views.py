@@ -373,7 +373,7 @@ def arc_list(request):
                     ("Permit on file" if r.permit_on_file else "Permit required")
                     if r.permit_summary.required
                     # 0.81.0: advice only, never a requirement.
-                    else "Permit sometimes needed (owner told to check)"
+                    else "Permit sometimes needed (advice shown to the owner)"
                     if r.permit_summary.check
                     else "",
                     r.locations_display,

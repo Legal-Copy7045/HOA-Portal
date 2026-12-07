@@ -220,3 +220,68 @@ def test_the_runner_guide_keeps_windows_out_of_reach():
     ):
         assert words in section, words
     assert section.count("enabled = false") >= 2
+
+
+def _changes_for(tmp_path, files: list[str]) -> dict:
+    """Run .github/scripts/changes.py on a throwaway repository whose pull
+    request changes ``files``."""
+    import os
+    import shutil
+    import subprocess  # nosec B404 - runs the repository's own script
+
+    git = shutil.which("git")
+    repo = tmp_path / "r"
+    (repo / ".github/scripts").mkdir(parents=True)
+    shutil.copy(".github/scripts/changes.py", repo / ".github/scripts/changes.py")
+    shutil.copy(".github/changes.yaml", repo / ".github/changes.yaml")
+    (repo / "VERSION").write_text("0.0.0\n")
+
+    def run(*args):
+        return subprocess.run(  # noqa: S603  # nosec B603
+            [git, "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.test", *args],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+    run("init", "-q", "-b", "main")
+    run("add", "-A")
+    run("commit", "-q", "-m", "base")
+    base = run("rev-parse", "HEAD")
+    for name in files:
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("changed\n")
+    run("add", "-A")
+    run("commit", "-q", "-m", "head")
+    head = run("rev-parse", "HEAD")
+    env = {**os.environ, "EVENT": "pull_request", "BASE": base, "HEAD": head}
+    env.pop("GITHUB_OUTPUT", None)
+    done = subprocess.run(  # noqa: S603  # nosec B603
+        [shutil.which("python3"), ".github/scripts/changes.py"],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return dict(line.split("=", 1) for line in done.stdout.split())
+
+
+def test_a_release_review_note_keeps_the_tests_on_the_pc(tmp_path):
+    """0.81.0: every release adds regression/reviews/release-*.md, which
+    matched no group and so set every group, pins included: each release's
+    suite ran on GitHub's runners instead of the owner's PC."""
+    out = _changes_for(tmp_path, ["regression/reviews/release-0810.md", "core/x.py"])
+    assert out["tests"] == "true" and out["pins"] == "false"
+
+
+def test_an_unknown_file_starts_every_slow_group_but_not_pins(tmp_path):
+    out = _changes_for(tmp_path, ["something/new.unknownext"])
+    assert out["pins"] == "false"
+    assert all(v == "true" for k, v in out.items() if k not in ("pins", "full", "release"))
+
+
+def test_a_pinned_file_after_an_unknown_one_still_counts(tmp_path):
+    out = _changes_for(tmp_path, ["aaa.unknownext", "requirements/base.txt"])
+    assert out["pins"] == "true"

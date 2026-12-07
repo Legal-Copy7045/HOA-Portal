@@ -373,3 +373,77 @@ def test_owner_a_sees_nothing_of_owner_bs_home(client, owner, monkeypatch):
     assert "2 Bravo Way" not in html
     assert _person(other).display_name not in html
     assert "@" not in html
+
+
+def test_open_votes_are_not_pushed_off_by_scheduled_ones(client, board, owner, monkeypatch):
+    """0.81.0 review R-3: votes that have not opened are filtered before the
+    card's cut, so five scheduled votes never hide one open now."""
+    from governance.models import Vote, VoteKind, VoteStatus
+
+    _all_on(monkeypatch)
+    soon = timezone.now() + datetime.timedelta(days=1)
+    closes = timezone.now() + datetime.timedelta(days=9)
+    for i in range(6):
+        Vote.objects.create(
+            title=f"Fictional scheduled vote {i}",
+            kind=VoteKind.FORMAL,
+            status=VoteStatus.OPEN,
+            opens_at=soon,
+            closes_at=timezone.now() + datetime.timedelta(days=2),
+            created_by=board,
+        )
+    Vote.objects.create(
+        title="Fictional open-now vote",
+        kind=VoteKind.FORMAL,
+        status=VoteStatus.OPEN,
+        closes_at=closes,
+        created_by=board,
+    )
+    html = _page(client, owner)
+    assert "Fictional open-now vote" in html
+    assert "Fictional scheduled vote" not in html
+
+
+def test_book_shows_only_with_a_home_to_book_for(client, monkeypatch):
+    """0.81.0 review R-4: Book appears only where the bookings page would
+    offer a form (a lot this person may book for)."""
+    from community import reservations
+    from community.models import CommonArea, ReservationSettings
+
+    _all_on(monkeypatch)
+    owner = make_member(lots=[LotFactory()])
+    with system_access("test"):
+        area = CommonArea.objects.create(name="Fictional Gazebo", kind="amenity")
+        ReservationSettings.objects.update_or_create(area=area, defaults={"bookable": True})
+    assert 'data-testid="oc-book"' in _page(client, owner)
+    monkeypatch.setattr(reservations, "bookable_lot_ids", lambda actor, rules: set())
+    html = _page(client, owner)
+    assert "Fictional Gazebo" in html and 'data-testid="oc-book"' not in html
+
+
+def test_announcements_hidden_on_the_dashboard_stay_hidden_here(client, board, owner, monkeypatch):
+    """0.81.0 review R-5."""
+    from comms.models import Announcement, AnnouncementDismissal
+
+    _all_on(monkeypatch)
+    with system_access("test"):
+        kept = Announcement.objects.create(
+            title="Fictional kept news", body="Fictional.", published_by=board
+        )
+        gone = Announcement.objects.create(
+            title="Fictional hidden news", body="Fictional.", published_by=board
+        )
+        AnnouncementDismissal.objects.create(announcement=gone, user=owner)
+    html = _page(client, owner)
+    assert kept.title in html and gone.title not in html
+
+
+def test_with_every_card_off_the_page_says_so(client, owner, monkeypatch):
+    """0.81.0 review R-6: never a heading with nothing under it."""
+    from core import our_community
+
+    _all_on(monkeypatch)
+    assert 'data-testid="oc-empty"' not in _page(client, owner)
+    keys = ("coming", "say", "committees", "neighbors", "places", "projects", "news")
+    monkeypatch.setattr(our_community, "build", lambda *a, **k: dict.fromkeys(keys))
+    assert 'data-testid="oc-empty"' in _page(client, owner)

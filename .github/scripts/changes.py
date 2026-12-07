@@ -37,9 +37,15 @@ if event == "pull_request":
         if any(p.search(f) for p in ignore):
             continue
         hit = [g for g, ps in patterns.items() if any(p.search(f) for p in ps)]
-        if any(p.search(f) for p in shared) or not hit:
+        if any(p.search(f) for p in shared):
             out = {g: True for g in groups}
             break
+        if not hit:
+            # An unknown file starts every slow group (safe default) but is not a
+            # pinned dependency, so it never sends the tests to GitHub's runners
+            # (0.81.0: each release's review note did, so every release's suite ran on GitHub).
+            out.update({g: True for g in groups if g != "pins"})
+            continue
         for g in hit:
             out[g] = True
 elif event == "push":

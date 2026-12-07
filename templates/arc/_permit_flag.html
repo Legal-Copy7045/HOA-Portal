@@ -7,7 +7,7 @@
   {% if on_form %}<p class="small muted">You can upload the permit on the request page after you save the request.</p>{% endif %}
 </div>{% endif %}
 {% if permit.check %}<div class="notice permit-advice" data-testid="arc-permit-advice" role="note">
-  {% if reviewer %}<p><strong>Permit sometimes needed (owner told to check):</strong> {{ permit.check_text }}. Advice only: it does not hold up the approval.</p>
+  {% if reviewer %}<p><strong>Permit sometimes needed (advice shown to the owner):</strong> {{ permit.check_text }}. Advice only: it does not hold up the approval.</p>
   {% else %}<p><strong>{{ permit.advice_text }}</strong></p>{% endif %}
   {% for kind, note in permit.check_notes %}<p class="small"><strong>{{ kind }}:</strong> {{ note }}</p>{% endfor %}
 </div>{% endif %}

@@ -29,7 +29,7 @@ OWNER_ADVICE = (
     "A township permit is sometimes needed for Patio. "
     "Check with the township for your specific project."
 )
-REVIEWER_BADGE = "Permit sometimes needed (owner told to check)"
+REVIEWER_BADGE = "Permit sometimes needed (advice shown to the owner)"
 
 
 @pytest.fixture
