@@ -1,0 +1,214 @@
+"""Fixtures and the coverage recorder for the persona scenarios (B083).
+
+* ``world``: the persona community (``personas.build``), built once per test
+  module inside a transaction rolled back at the module's end; each test runs
+  in a savepoint inside it (as core/tests/test_mode_switch_sweep.py does).
+* ``as_``: ``as_("treasurer")`` is a Django test client signed in as that
+  persona through the real sign-in pages (password, then the authenticator
+  code); ``as_("anonymous")`` is a client signed in as nobody.
+* ``effects``: the system side effects of a step: emails (Django's outbox),
+  paper mailings queued, audit events, My items, background runs, all
+  measured from a mark (``effects.mark()``) so a scenario asserts only what
+  its own step did.
+* ``@pytest.mark.scenario(function, persona=None)``: which function of the
+  matrix (``matrix.FUNCTIONS``) and which persona a test exercises (a test
+  parametrized with ``who`` names its persona by that parameter). Each
+  result is written per worker to ``regression/out/scenarios/`` and
+  ``python3 -m regression.scenarios.matrix`` turns them into the role x
+  function coverage report.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+from django.db import transaction
+
+from regression.scenarios import personas as P
+
+OUT = Path(__file__).resolve().parent.parent / "out" / "scenarios"
+
+
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers",
+        "scenario(function, persona=None): the persona-suite function (and persona) a test covers",
+    )
+    config.addinivalue_line(
+        "markers",
+        "found_bug(note): a scenario that fails on a product bug the persona suite found "
+        "(HANDBACK_persona_suite.md); it stays failing until the product is fixed",
+    )
+
+
+@pytest.fixture(scope="module")
+def _persona_world(django_db_setup, django_db_blocker):
+    with django_db_blocker.unblock():
+        atomic = transaction.atomic()
+        atomic.__enter__()
+        try:
+            yield P.build()
+        finally:
+            transaction.set_rollback(True)
+            atomic.__exit__(None, None, None)
+
+
+@pytest.fixture
+def world(_persona_world, db, settings):
+    from django.core.cache import cache
+
+    # Used authenticator codes and sign-in rate limits live in the cache:
+    # each scenario signs its personas in afresh.
+    cache.clear()
+    return _persona_world
+
+
+@pytest.fixture
+def as_(world, client_factory):
+    clients: dict[str, object] = {}
+
+    def get(key: str):
+        if key not in clients:
+            client = client_factory()
+            if key not in ("anonymous", "vendor"):
+                P.sign_in(client, world[key])
+            clients[key] = client
+        return clients[key]
+
+    return get
+
+
+@pytest.fixture
+def client_factory():
+    from django.test import Client
+
+    return lambda: Client()
+
+
+class Effects:
+    """What a step did beyond its page: counted from ``mark()``."""
+
+    def __init__(self, world):
+        self.world = world
+        self.mark()
+
+    def mark(self) -> None:
+        from django.core import mail
+
+        from audit.models import AuditEvent
+        from comms.models import Mailing
+        from core.models import BackgroundRun
+        from core.scoping import system_access
+
+        self._mail = len(mail.outbox)
+        with system_access("persona effects"):
+            self._audit = AuditEvent.objects.order_by("-id").values_list("id", flat=True).first()
+            self._mailing = Mailing.objects.order_by("-id").values_list("id", flat=True).first()
+            self._run = BackgroundRun.objects.order_by("-id").values_list("id", flat=True).first()
+
+    # Emails --------------------------------------------------------------------------------
+    @property
+    def emails(self):
+        from django.core import mail
+
+        return mail.outbox[self._mail :]
+
+    def emailed(self, key_or_address: str) -> list:
+        address = (
+            self.world[key_or_address].email
+            if key_or_address in self.world.personas
+            else key_or_address
+        )
+        return [m for m in self.emails if address in (*m.to, *m.cc, *m.bcc)]
+
+    # Paper mail ----------------------------------------------------------------------------
+    @property
+    def mailings(self):
+        from comms.models import Mailing
+        from core.scoping import system_access
+
+        with system_access("persona effects"):
+            return list(Mailing.objects.filter(id__gt=self._mailing or 0).order_by("id"))
+
+    def letters_for(self, key: str) -> list:
+        """Queued mailings with a letter naming this persona."""
+        pid = self.world[key].person.pk
+        return [
+            m for m in self.mailings if any(pid in (g.get("people") or []) for g in m.groups or [])
+        ]
+
+    # Audit ---------------------------------------------------------------------------------
+    def audit(self, action: str | None = None):
+        from audit.models import AuditEvent
+        from core.scoping import system_access
+
+        with system_access("persona effects"):
+            qs = AuditEvent.objects.filter(id__gt=self._audit or 0)
+            if action:
+                qs = qs.filter(action=action)
+            return list(qs.order_by("id"))
+
+    # Background work -------------------------------------------------------------------------
+    def runs(self, kind: str | None = None):
+        from core.models import BackgroundRun
+        from core.scoping import system_access
+
+        with system_access("persona effects"):
+            qs = BackgroundRun.objects.filter(id__gt=self._run or 0)
+            if kind:
+                qs = qs.filter(kind=kind)
+            return list(qs.order_by("id"))
+
+
+@pytest.fixture
+def effects(world, mailoutbox):
+    return Effects(world)
+
+
+# --- Coverage recording -----------------------------------------------------------------------
+
+
+def _scenario_of(item) -> dict | None:
+    marker = item.get_closest_marker("scenario")
+    if marker is None:
+        return None
+    function = marker.args[0] if marker.args else marker.kwargs.get("function")
+    persona = marker.kwargs.get("persona") or (marker.args[1] if len(marker.args) > 1 else None)
+    params = getattr(getattr(item, "callspec", None), "params", {})
+    persona = params.get("who", persona)
+    found = item.get_closest_marker("found_bug")
+    return {
+        "function": function,
+        "persona": persona or "*",
+        "test": item.nodeid,
+        "found_bug": bool(found),
+    }
+
+
+_RESULTS: list[dict] = []
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    report = outcome.get_result()
+    info = _scenario_of(item)
+    if info is None:
+        return
+    if report.when == "call" or (report.when == "setup" and report.outcome != "passed"):
+        status = {"passed": "pass", "failed": "fail", "skipped": "skip"}[report.outcome]
+        detail = ""
+        if report.outcome == "failed":
+            detail = str(report.longrepr).strip().splitlines()[-1][:300] if report.longrepr else ""
+        _RESULTS.append({**info, "status": status, "detail": detail})
+
+
+def pytest_sessionfinish(session):
+    if not _RESULTS:
+        return
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "main")
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / f"results-{worker}.json").write_text(json.dumps(_RESULTS, indent=1), encoding="utf-8")
