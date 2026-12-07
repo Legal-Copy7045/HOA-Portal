@@ -113,9 +113,15 @@ Changed:
 Also `community/tests/test_setup_wizard_guard.py::test_the_mail_hold_is_on_the_notices_step`,
 and the URL matrix's parametrized cases for `mail_hold` and `mail_hold_open`.
 
-## Test results
+## Test results (local Postgres 16)
 
-See the bottom of this file (filled in after the runs).
+- `python3 regression/run.py --stage ci`: 14 pass, 0 fail.
+- `comms/tests/test_mailhold.py`: 50 passed (after the Testers correction).
+- `comms/tests/`: 1237 passed (run before the Testers correction; the hold tests re-ran after it).
+- `community/tests/`: 2066 passed + 3 permission-matrix rows fixed (`test_authorization.py` now lists `mail_hold.*`), then `test_authorization.py` + `test_setup_wizard_guard.py`: 100 passed.
+- `core/tests/test_url_matrix.py` + `core/tests/test_query_budget.py`: 1314 passed (no budget change needed: off the production stage the banner adds no query; on it, two per staff page).
+- Other production-stage tests (payments, setup mode, demo, environment, keys, DR, offsite, view-as-person, bank connections): 404 passed; `accounts/tests/test_phone_signin.py`, `comms/tests/test_testmail*.py`: passed.
+- `core/tests/test_keep_config.py`, `test_maskcopy.py`, `test_fresh_registry.py`, `test_append_only_coverage.py`, `test_role_map.py`: passed.
 
 ## Manual check (for regression/manual.yaml, coordinator to add with a new ID)
 
