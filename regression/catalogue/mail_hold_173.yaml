@@ -3,20 +3,20 @@
 # production-stage box, invite a board member and see it arrive; a message to an
 # owner is held and counted; open mail and see an owner message go out.
 - feature: "On the production stage the hold is on after install and upgrade and does nothing elsewhere (POC, local development, the test box)"
-  since: "0.82.0"
+  since: "0.83.0"
   match: ["^unit:comms/tests/test_mailhold.py::test_the_migration_creates", "^unit:comms/tests/test_mailhold.py::test_a_missing_row", "^unit:comms/tests/test_mailhold.py::test_off_the_production_stage", "^unit:comms/tests/test_mailhold.py::test_the_test_box"]
 - feature: "While on, only board members and sysadmins receive email (sign-in and board mail included), checked per recipient (a message to a board member and an owner goes to the board member only); owners, the manager, former board members and Tester rows (testers play no part in production) are held, counted by kind and area and recorded as Held (pre-launch); held mail is never sent later; logs and counts carry no personal data"
-  since: "0.82.0"
+  since: "0.83.0"
   match: ["^unit:comms/tests/test_mailhold.py::test_board_and_sysadmin_mail", "^unit:comms/tests/test_mailhold.py::test_an_owner_message_is_held", "^unit:comms/tests/test_mailhold.py::test_a_message_to_the_board_and_an_owner", "^unit:comms/tests/test_mailhold.py::test_the_manager_is_held", "^unit:comms/tests/test_mailhold.py::test_sign_in_mail", "^unit:comms/tests/test_mailhold.py::test_a_board_members_register", "^unit:comms/tests/test_mailhold.py::test_a_tester_row", "^unit:comms/tests/test_mailhold.py::test_a_former_board_member", "^unit:comms/tests/test_mailhold.py::test_held_mail_is_never_sent_later", "^unit:comms/tests/test_mailhold.py::test_after_opening", "^unit:comms/tests/test_mailhold.py::test_logs_and_counts"]
 - feature: "Push, texts and phone sign-in codes reach the board's and sysadmins' logins and numbers only; live paper mail (PostGrid live, Click2Mail production, DocuPost) is refused while test mode still works"
-  since: "0.82.0"
+  since: "0.83.0"
   match: ["^unit:comms/tests/test_mailhold.py::test_push_", "^unit:comms/tests/test_mailhold.py::test_texts_reach", "^unit:comms/tests/test_mailhold.py::test_a_board_members_own_code", "^unit:comms/tests/test_mailhold.py::test_a_phone_sign_in_code", "^unit:comms/tests/test_mailhold.py::test_live_paper_mail", "^unit:comms/tests/test_mailhold.py::test_docupost"]
 - feature: "Only a board member opens mail to the community (confirm page; a fresh check only in initial setup mode); a board member or a sysadmin switches it back on; the manager, owners and a sysadmin not on the board are refused; audited by setting name and the board emailed"
-  since: "0.82.0"
+  since: "0.83.0"
   match: ["^unit:comms/tests/test_mailhold.py::test_a_board_member_opens_mail", "^unit:comms/tests/test_mailhold.py::test_only_a_board_member", "^unit:comms/tests/test_mailhold.py::test_a_sysadmin_on_the_board", "^unit:comms/tests/test_mailhold.py::test_a_board_member_or_a_sysadmin", "^unit:comms/tests/test_mailhold.py::test_the_manager_and_owners", "^unit:comms/tests/test_mailhold.py::test_the_count_starts", "^unit:comms/tests/test_mailhold.py::test_in_setup_mode", "^unit:comms/tests/test_mailhold.py::test_the_board_opens_mail", "^unit:comms/tests/test_mailhold.py::test_the_confirm_page", "^unit:comms/tests/test_mailhold.py::test_the_settings_page", "^unit:comms/tests/test_mailhold.py::test_a_sysadmin_switches", "^unit:core/tests/test_url_matrix.py::.*mail_hold"]
 - feature: "A banner on every board, staff and sysadmin page while the hold is on, never for owners, with the count and a link; also on System status and the Setup guide"
-  since: "0.82.0"
+  since: "0.83.0"
   match: ["^unit:comms/tests/test_mailhold.py::test_the_banner_by_role", "^unit:comms/tests/test_mailhold.py::test_no_banner", "^unit:comms/tests/test_mailhold.py::test_system_status", "^unit:comms/tests/test_mailhold.py::test_the_setup_guide"]
 - feature: "No sending path skips the hold: the one exception is the association inbox's own connection test (marked in-process, current token, one address); every email backend ends in it, texts, push, codes and paper each call it, and no sending primitive is used outside the hooked modules"
-  since: "0.82.0"
+  since: "0.83.0"
   match: ["^unit:comms/tests/test_testmail_inbox.py::test_off_a_test_system_the_connection_test", "^unit:comms/tests/test_mailhold.py::test_every_email_backend", "^unit:comms/tests/test_mailhold.py::test_texts_push_codes", "^unit:comms/tests/test_mailhold.py::test_no_sender_outside"]

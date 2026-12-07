@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-626
+# highest issued: MAN-638
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -399,3 +399,15 @@ MAN-623: "error reports page and export"
 MAN-624: "failed background job in error reports"
 MAN-625: "error reports purge after eight days"
 MAN-626: "stronger sign-in note for a phone-code homeowner"
+MAN-627: "pre-launch mail hold on a production box"
+MAN-628: "save-money email box on printed letters"
+MAN-629: "letter QR code opens the email choice"
+MAN-630: "one approval for an owner communication with paper reminders"
+MAN-631: "fill in missing emails by uploading the register again"
+MAN-632: "download the current register, edit it and upload it again"
+MAN-633: "upload an address-only register with joint owners"
+MAN-634: "first owner's prorated first month on the statement"
+MAN-635: "setup guide sections on desktop and phone"
+MAN-636: "household member wording"
+MAN-637: "scanner loads signature updates without a restart"
+MAN-638: "installer shows progress on a fresh VM"

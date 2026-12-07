@@ -6,6 +6,25 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.83.0 — 2026-12-07
+
+One approval for every owner communication, with email and paper as delivery methods; a pre-launch mail hold for the live portal; a homes and owners upload that handles real registers; and a Setup guide in a logical order.
+
+- New: owner communications (meeting, budget and special assessment notices, and announcements also mailed to paper homes) are one record with one approval by a board member other than the writer. Email and paper letters go out from the same record with the same facts, each home's delivery shows on the communication's page, and a bounced email queues a paper copy. Letters not marked mailed bring reminders on day 3, then every 3 days (at most 3), and stay in My items. The manager can draft and print but no longer sends meeting notices alone.
+- New: every printed letter has a clear box on page 1 asking owners to switch to email to save the association money, with a QR code.
+- New: monthly paper statements are prepared for paper homes with a balance owed (a Setup guide option mails them to every paper home); sending them through the print-and-mail service stays a board click.
+- New: a mailed announcement's email carries the full text and a link, and the portal offers it as a PDF download (never attached).
+- New: an optional governing rule, off by default: "A notice emailed to one owner of a home counts for every owner of that home". When on, the other owners get no letter; a bounce still sends one.
+- New: a pre-launch mail hold on the live portal. Until a board member opens mail to the community, only board members and sysadmins receive email, texts and sign-in codes; everything else is held, counted and never sent later, and live paper mail is blocked. A banner shows it to the board.
+- New: Import homes and owners accepts homes without owners and lots still being built (no address yet), and is forgiving with joint owners: a shared email goes to the first owner listed, small address spelling differences (Lane/Ln) are the same address, and repeated rows are skipped with a note.
+- New: uploading the register again fills in missing emails, and every difference from the portal is shown side by side with "Keep the portal's" chosen by default; addresses, phones, mailing addresses and emails of owners not yet signed up can take the file's value. A change of owners is never applied from a file (record it as a sale). Download the current register gives the same spreadsheet format to edit and upload again.
+- New: an "Email on record" box on a person's page, for the board, before the person signs up (with the passkey or app check); it cancels invitation links sent to the old address.
+- New: homes without an owner owe no dues and do not count toward quorum or vote totals. A home's first owner pays the first month by the day ("Prorated: 11 of 30 days"); sales between owners stay whole months (a Setup guide option, on by default). Owners whose deed predates the portal's first charges are charged normally.
+- Changed: the Setup guide is in seven plain sections, Your community first, with a new Homes and owners step; "Optional, later" is gone and seven steps are marked "Needed before opening".
+- Changed: "Authorized contact" is now called "Household member", and the President's letter is now the "Annual Board Letter".
+- Fixed: the virus scanner now loads new signature downloads without a restart (it could miss an update for up to 12 hours after the server restarted).
+- Changed: the installer shows what it is doing and a "Still working" line every 30 seconds, so a long step no longer looks stuck.
+
 ## 0.82.0 — 2026-12-07
 
 Special assessments reach paper homes and show in My account; household RSVPs include everyone at the home; committees can ask a home to bring something; the board can see how people sign in; and the sysadmin can export recent errors.
