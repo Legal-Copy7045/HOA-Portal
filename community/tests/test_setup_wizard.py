@@ -152,7 +152,7 @@ def test_community_details_save_through_profile_and_letter_services(client, boar
             "letter_signature": "",
         },
     )
-    assert response.status_code == 302 and response["Location"] == step_url("server")
+    assert response.status_code == 302 and response["Location"] == step_url("homes")
     profile = CommunityProfile.get()
     assert profile.legal_name == "Fictional Farms HOA"
     assert profile.remit_to == "PO Box 1, Nowhere PA"
@@ -472,7 +472,7 @@ def test_my_items_until_setup_is_finished(client, board):
     assert items[0].title == "Finish the Setup guide"
     # One count per part, the same words as Settings and the wizard (0.69.0).
     assert items[0].detail.startswith(
-        f"Needed before opening: {homes} of {before} done \u00b7 All steps: {homes} of {total} done"
+        f"Needed before opening: 0 of {before} done \u00b7 All steps: 0 of {total} done"
     )
     assert items[0].action_label == "Continue setup"
     assert items[0].url == reverse("settings_hub") + "#setup"

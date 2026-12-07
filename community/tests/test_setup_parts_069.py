@@ -71,7 +71,8 @@ def test_moving_a_step_keeps_its_saved_state(board):
     assert states["privacy"] == states["server"] == states["inbox"] == "completed"
     prog = setup.progress(setup.current_run())
     assert states["signin"] == "skipped"  # a skipped step stays on the list
-    assert prog["needed"]["done"] == 1 and prog["all"]["done"] == 3
+    homes = int(setup.homes_check()["ok"])  # done by the data, not a click
+    assert prog["needed"]["done"] == 1 + homes and prog["all"]["done"] == 3 + homes
 
 
 def test_counts_are_worked_out_from_the_data(board):

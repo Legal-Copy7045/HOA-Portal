@@ -1221,7 +1221,7 @@ def items_for(user) -> list[Item]:
                     # A short title, the counts under it, one plain verb
                     # (b068, WP-BOARD-007).
                     "Finish the Setup guide",
-                    "; ".join(parts).capitalize() + ".",
+                    (lambda t: t[:1].upper() + t[1:])("; ".join(parts)) + ".",
                     reverse("settings_hub") + "#setup",
                     "warning",
                     nav="settings_hub",

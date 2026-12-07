@@ -155,7 +155,7 @@ def test_back_and_next_follow_the_order(client, board, every_feature_on):
     place, total, _part = setup.position("late_fees")
     assert f"Step {place} of {total}" in page
     response = client.post(_url("late_fees"), {"action": "skip"})
-    assert response["Location"] == _url("collections")
+    assert response["Location"] == _url("money_extra")
 
 
 def test_a_partly_completed_wizard_keeps_its_progress(client, board):
@@ -176,8 +176,8 @@ def test_a_partly_completed_wizard_keeps_its_progress(client, board):
     from community.setup_views import setup_front
 
     front = setup_front()
-    assert front["resume_url"] == _url("server")  # the first step to do: before opening comes first
-    assert front["left"] == len(setup.active_work_steps()) - 4
+    assert front["resume_url"] == _url("documents")  # Homes and owners is done by the data
+    assert front["left"] == len(setup.active_work_steps()) - 4 - int(setup.homes_check()["ok"])
     page = _page(client, "late_fees")
     assert "Done" in page
 
