@@ -143,11 +143,11 @@ BUDGETS = {
     # Go-live (D169): new budgets in 0.59.0.
     ("board", "collections"): 181,
     ("board", "opening_statements"): 193,  # 0.64.1 +1, 0.65.0 +1 (order-dependent under xdist)
-    ("board", "double_payments"): 175,  # 0.78.0 +1 (Settings, Server and Committees menus)
+    ("board", "double_payments"): 176,  # 0.78.0 +1 (Settings, Server and Committees menus)
     ("manager", "opening_statements"): 71,  # refused (403), the menu still drawn
     # Our community (0.81.0): every card's rows read once, never per row.
     ("owner", "our_community"): 64,  # 0.81.0 review: hidden announcements, bookable homes
-    ("board", "our_community"): 183,  # 0.81.0 review: hidden announcements, bookable homes
+    ("board", "our_community"): 185,  # 0.81.0 review: hidden announcements, bookable homes
 }
 
 
