@@ -47,7 +47,7 @@ FILTERS = (
     ("board", "Board"),
     ("committees", "Committees"),
     ("staff", "Managers and staff"),
-    ("contacts", "Household members and tenants"),
+    ("contacts", "Household members, contacts and tenants"),
     ("former", "Former owners"),
 )
 FILTER_KEYS = frozenset(k for k, _ in FILTERS if k)

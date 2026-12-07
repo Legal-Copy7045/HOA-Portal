@@ -171,7 +171,7 @@ def test_role_filter_counts_and_results(client, community):
     assert counts["Board"] == 2
     assert counts["Committees"] == 1
     assert counts["Managers and staff"] == 1
-    assert counts["Household members and tenants"] == 3
+    assert counts["Household members, contacts and tenants"] == 3
     assert counts["Former owners"] == 1
     assert counts["Other roles"] == 8  # everyone but the plain owners
 
@@ -202,7 +202,7 @@ def test_role_filter_combines_with_search(client, community):
     counts = _counts(html)
     assert (
         counts["All"] == 1
-        and counts["Household members and tenants"] == 1
+        and counts["Household members, contacts and tenants"] == 1
         and counts["Owners"] == 0
     )
     # The search keeps the filter and the filter links keep the search.
