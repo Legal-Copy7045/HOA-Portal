@@ -142,7 +142,7 @@ BUDGETS = {
     ("manager", "work_orders"): 74,  # new budget in 0.56.0: 67
     # Go-live (D169): new budgets in 0.59.0.
     ("board", "collections"): 181,
-    ("board", "opening_statements"): 193,  # 0.64.1 +1, 0.65.0 +1 (order-dependent under xdist)
+    ("board", "opening_statements"): 194,  # 0.64.1 +1, 0.65.0 +1, 0.83.0 +1 (order-dependent)
     ("board", "double_payments"): 176,  # 0.78.0 +1 (Settings, Server and Committees menus)
     ("manager", "opening_statements"): 71,  # refused (403), the menu still drawn
     # Our community (0.81.0): every card's rows read once, never per row.
