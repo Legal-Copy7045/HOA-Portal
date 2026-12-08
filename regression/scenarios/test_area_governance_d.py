@@ -322,7 +322,8 @@ def test_d_opening_a_formal_vote_prepares_letters_for_homes_no_ballot_email_reac
         ("director", True),
         ("sole_owner", False),
         ("paper_owner", False),
-        ("manager", False),
+        ("manager", True),  # Paper mail is the manager's to send too
+        ("auditor", False),
     ],
 )
 def test_d_my_items_asks_the_board_to_send_the_voting_notices_until_mailed(world, who, asked):
@@ -416,7 +417,8 @@ def test_d_each_login_marks_its_own_resolutions_read(world, as_, who, partner):
     r = _d_resolution(world)
     assert r.pk in _d_unread(world, who) and r.pk in _d_unread(world, partner)
     page = as_(who).get(reverse("resolutions")).content.decode()
-    assert "Unread" in page and "Mark as read" in page
+    assert f'action="{reverse("resolution_read", args=[r.pk])}"' in page
+    assert 'data-testid="resolution-unread"' in page and 'data-testid="resolution-read"' in page
     # Marking for someone else is not possible: the mark is the login's own.
     response = as_(who).post(
         reverse("resolution_read", args=[r.pk]), {"user": world.user(partner).pk}
@@ -424,6 +426,8 @@ def test_d_each_login_marks_its_own_resolutions_read(world, as_, who, partner):
     assert response.status_code == 302
     assert r.pk not in _d_unread(world, who)
     assert r.pk in _d_unread(world, partner)
+    page = as_(who).get(reverse("resolutions")).content.decode()
+    assert f'action="{reverse("resolution_read", args=[r.pk])}"' not in page
 
 
 @pytest.mark.scenario("resolution.reads")
@@ -630,7 +634,7 @@ def test_d_nobody_else_changes_someone_elses_contact_details_even_when_fresh(
     )
     effects.mark()
     response = as_(who).post(reverse("contact_method_remove", args=[method.pk]))
-    assert response.status_code == 404, f"{who}: {response.status_code}"
+    assert _d_refused(response), f"{who}: {response.status_code}"
     assert len(_d_methods(world, "sole_owner")) == 1
     assert effects.emails == []
 
@@ -795,7 +799,14 @@ def test_d_people_on_no_committee_and_not_on_the_board_do_not_claim(
     client = as_(who)
     assert _d_refused(client.get(reverse("reimbursement_new"))), who
     claim = _d_claim(world, "committee_member", d_category)
-    assert _d_refused(client.get(reverse("reimbursement_detail", args=[claim.pk]))), who
+    detail = client.get(reverse("reimbursement_detail", args=[claim.pk]))
+    if who == "manager":  # reads every claim (reimbursement.view_all), never approves
+        assert detail.status_code == 200
+        assert reverse("reimbursement_action", args=[claim.pk, "approve"]) not in (
+            detail.content.decode()
+        )
+    else:
+        assert _d_refused(detail), who
     assert not rb.claimant_items(world.user(who))
 
 

@@ -237,11 +237,14 @@ def test_b_a_published_meeting_shows_owners_one_generic_line_never_the_private_i
         reverse("meeting_detail", args=[meeting.pk]),
         reverse("meetings_archive_meeting", args=[meeting.pk]),
         reverse("archive_resolutions"),
-        reverse("meetings_archive") + "?q=Zebra",
+        reverse("search") + "?q=collections+matter",
     ):
         response = as_(who).get(url)
         assert response.status_code == 200, f"{who}: {url}"
         assert "Zebra" not in response.content.decode(), f"{who}: {url}"
+    # Searching the archive for the private title finds nothing (the box echoes the query).
+    page = as_(who).get(reverse("meetings_archive") + "?q=Zebra").content.decode()
+    assert "Nothing published matches" in page and 'data-testid="board-hits"' not in page
     page = as_(who).get(reverse("meetings_archive_meeting", args=[meeting.pk])).content.decode()
     assert "Executive session: confidential matters" in page and B_PUBLIC in page
     for m in effects.emails:
@@ -522,8 +525,10 @@ def test_b_a_phone_vote_is_confirmed_or_disputed_only_by_its_member(world, as_):
 @pytest.mark.scenario("board.meeting_workspace")
 @pytest.mark.parametrize("who", [*P.BOARD, "manager"])
 def test_b_the_board_and_manager_run_the_meeting_from_its_workspace(world, as_, effects, who):
-    from core.models import BackgroundRun
-    from core.scoping import system_access
+    """The workspace's five steps; the notice is drafted from it (0.83.0: the
+    manager or a board member drafts, a board member other than the drafter
+    approves on the notice's page, then email and paper go out together)."""
+    from comms import owner_comms
     from governance import services as governance
 
     m = _b_meeting(world, days=20)
@@ -533,9 +538,26 @@ def test_b_the_board_and_manager_run_the_meeting_from_its_workspace(world, as_, 
     for key in ("notice", "agenda", "packet", "meeting", "minutes"):
         assert f'id="ws-{key}"' in html, key
     response = as_(who).post(reverse("meeting_action", args=[m.pk, "notice"]))
-    assert response.status_code == 302 and "step=notice" in response["Location"]
-    with system_access("persona: runs"):
-        assert BackgroundRun.objects.filter(kind=governance.NOTICE_RUN).exists()
+    comm = governance.notice_status(m)["communication"]
+    assert response.status_code == 302
+    assert response["Location"] == reverse("owner_communication", args=[comm.pk])
+    m.refresh_from_db()
+    assert m.notice_sent_at is None and not effects.emails  # drafted: nothing sent yet
+    # The drafter never approves their own draft.
+    as_(who).post(reverse("owner_communication_approve", args=[comm.pk]))
+    assert owner_comms.status(comm).state == owner_comms.WAITING
+    approver = "secretary" if who != "secretary" else "treasurer"
+    response = as_(approver).post(reverse("owner_communication_approve", args=[comm.pk]))
+    assert response.status_code == 302
+    assert owner_comms.status(comm).state == owner_comms.SENT
+    owner_comms.deliver_now(comm)
+    m.refresh_from_db()
+    assert m.notice_sent_at is not None
+    told = effects.emailed("sole_owner")
+    assert told and told[-1].body.startswith(comm.body)
+    assert not effects.emailed("paper_owner")
+    assert effects.letters_for("paper_owner"), "the paper owner gets the notice by post"
+    assert effects.audit("meeting.noticed")
     response = as_(who).post(reverse("meeting_packet", args=[m.pk]), {"variant": "board"})
     assert response.status_code == 302 and "step=packet" in response["Location"]
 
@@ -568,13 +590,25 @@ def test_b_owners_keep_the_public_meeting_page_never_the_workspace(world, as_, w
 
 
 @pytest.mark.scenario("board.meeting_workspace")
-@pytest.mark.parametrize("who", ["sole_owner", "tenant", "auditor", "phone_only"])
+@pytest.mark.parametrize("who", ["sole_owner", "tenant", "committee_chair", "phone_only"])
 def test_b_an_executive_session_is_board_only(world, as_, who):
     m = _b_meeting(world, kind="executive", days=20)
     for query in ("", "?step=agenda"):
         assert _b_refused(as_(who).get(reverse("meeting_detail", args=[m.pk]) + query))
     html = as_("president").get(reverse("meeting_detail", args=[m.pk])).content.decode()
     assert "Not for executive sessions" in html
+
+
+@pytest.mark.scenario("board.meeting_workspace", persona="auditor")
+def test_b_the_auditor_reads_an_executive_session_and_acts_on_nothing(world, as_):
+    """The auditor reads board records (document.view_board) but runs no step."""
+    m = _b_meeting(world, kind="executive", days=20)
+    assert as_("auditor").get(reverse("meeting_detail", args=[m.pk])).status_code == 200
+    for action in ("notice", "held", "minutes"):
+        response = as_("auditor").post(reverse("meeting_action", args=[m.pk, action]))
+        assert response.status_code == 403, action
+    m.refresh_from_db()
+    assert m.status != "held"
 
 
 @pytest.mark.scenario("board.meeting_workspace", persona="secretary")
@@ -848,6 +882,8 @@ def test_b_decisions_waiting_lists_a_written_consent_for_each_board_member(world
     item = _b_policy(world, sender, title="Adopt a pool policy (persona)")
     agenda.send(item, path="consent", actor=world.user(sender))
     response = as_(who).get(reverse("agenda_decisions"))
+    assert response.status_code == 302 and response["Location"] == reverse("decisions")
+    response = as_(who).get(reverse("decisions"))
     assert response.status_code == 200
     assert "Adopt a pool policy (persona)" in response.content.decode()
 
@@ -859,5 +895,5 @@ def test_b_decisions_waiting_is_the_boards_alone(world, as_, who):
 
     item = _b_policy(world, title="Adopt a pool policy (persona)")
     agenda.send(item, path="consent", actor=world.user("president"))
-    response = as_(who).get(reverse("agenda_decisions"))
+    response = as_(who).get(reverse("decisions"))
     assert _b_refused(response) or "Adopt a pool policy (persona)" not in response.content.decode()

@@ -580,6 +580,8 @@ def test_a_published_letter_is_append_only_and_changes_after_approval_need_a_new
         published = PublishedLetter.objects.get(letter=letter)
     with pytest.raises(AppendOnlyError):
         PublishedLetter.objects.filter(pk=published.pk).update(title="x")
+    letter.refresh_from_db()
+    assert letter.state == LetterState.PUBLISHED
     with pytest.raises(service.LetterError, match="published"):
         service.save_text(letter, title="x", body="y", actor=world.user("president"))
 
