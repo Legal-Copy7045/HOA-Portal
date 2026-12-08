@@ -145,3 +145,83 @@ def test_pending_reset_can_be_cancelled_and_changes_nothing(owner, board_a, boar
 def test_identity_check_method_is_required(owner, board_a):
     with pytest.raises(mfa_reset.MfaResetError):
         mfa_reset.start_reset(subject=owner, verification_method="vibes", actor=board_a)
+
+
+# --- D177 addendum (owner 2026-12-08, "Allow, tell the person") ----------------------------
+
+
+def _told(django_capture_on_commit_callbacks, fn):
+    from django.core import mail
+
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        result = fn()
+    return result, [m for m in mail.outbox if "sign-in was reset" in m.subject]
+
+
+def test_the_person_is_told_at_once_without_the_code(
+    owner, board_a, board_b, django_capture_on_commit_callbacks
+):
+    (_reset, code), sent = _told(
+        django_capture_on_commit_callbacks, lambda: approved_reset(owner, board_a, board_b)
+    )
+    assert len(sent) == 1 and sent[0].to == [owner.email]  # the subject only
+    message = sent[0]
+    texts = [message.body] + [alt[0] for alt in getattr(message, "alternatives", [])]
+    for text in texts:
+        assert code not in text and code.replace("-", "") not in text
+        assert "/mfa-reset" not in text and "enroll" not in text.lower()
+    assert "reset by the board" in message.body and "right away" in message.body
+    event = AuditEvent.objects.get(action="mfa_reset.subject_told")
+    assert event.metadata == {"user_id": owner.pk}
+
+
+def test_the_notice_never_names_the_approver(
+    owner, board_a, board_b, django_capture_on_commit_callbacks
+):
+    from community.models import Person
+    from core.scoping import system_access
+
+    _, sent = _told(
+        django_capture_on_commit_callbacks, lambda: approved_reset(owner, board_a, board_b)
+    )
+    with system_access("t"):
+        names = [Person.objects.get(user=u).display_name for u in (board_a, board_b)]
+    for name in names:
+        assert name not in sent[0].body
+
+
+def test_a_sole_member_approval_tells_the_person_too(
+    owner, board_a, django_capture_on_commit_callbacks
+):
+    import time
+    from types import SimpleNamespace
+
+    from core import fresh_mfa
+
+    request = SimpleNamespace(
+        user=board_a,
+        method="POST",
+        session={
+            fresh_mfa.SESSION_KEY: [
+                {"method": "mfa", "type": "totp", "at": time.time(), "reauthenticated": True}
+            ]
+        },
+        META={},
+        path="/",
+    )
+    reset = mfa_reset.start_reset(subject=owner, verification_method=PHONE, actor=board_a)
+    _, sent = _told(
+        django_capture_on_commit_callbacks,
+        lambda: mfa_reset.approve_reset(reset, actor=board_a, request=request),
+    )
+    assert len(sent) == 1 and sent[0].to == [owner.email]
+
+
+def test_the_notice_reads_nothing_like_phishing(owner):
+    from accounts.invite_email import PHISHING_WORDS
+
+    body = mfa_reset.subject_message(owner).body.lower()
+    subject = mfa_reset.subject_message(owner).subject.lower()
+    for word in PHISHING_WORDS:
+        assert word not in body and word not in subject, word

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import secrets
 from datetime import timedelta
 
@@ -13,10 +14,12 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import MfaReset, User, VerificationMethod
-from audit.models import Outcome
+from audit.models import Channel, Outcome
 from audit.services import record_event
 from core.policy import require
 from core.scoping import system_access
+
+logger = logging.getLogger(__name__)
 
 # No 0/O or 1/I/L: the code is read aloud or copied by hand.
 _ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
@@ -156,7 +159,63 @@ def approve_reset(reset: MfaReset, *, actor, request=None) -> str:
             metadata={"user_id": subject.pk},
         )
         _board_notice("mfa_reset_approved")
+        # D177 addendum (owner 2026-12-08, "Allow, tell the person"): the
+        # person whose sign-in was reset hears at once, after the commit.
+        subject_id = subject.pk
+        transaction.on_commit(lambda: tell_subject(subject_id))
     return code
+
+
+def subject_message(subject):
+    """The email to the person whose sign-in was reset: no code, no link to
+    it, no approver's name (D177 addendum)."""
+    from django.core.mail import EmailMultiAlternatives
+
+    from accounts.invite_email import _details
+    from core.email import ACCOUNT, KIND_HEADER
+
+    d = _details()
+    contact = d["contact"]
+    reach = contact if contact else "the board"
+    body = (
+        f"Your sign-in for {d['association']}'s portal was reset by the board so you can set "
+        "up a new passkey or app.\n\n"
+        "If you asked for this, there's nothing to do.\n\n"
+        f"If you didn't, contact {reach} right away.\n\n"
+        f"-- \n{settings.SITE_NAME}"
+    )
+    return EmailMultiAlternatives(
+        subject=f"Your {settings.SITE_NAME} sign-in was reset",
+        body=body,
+        from_email=None,
+        to=[subject.email],
+        headers={KIND_HEADER: ACCOUNT},
+    )
+
+
+def tell_subject(subject_id: int) -> bool:
+    """Email the reset person at their own login email (sign-in mail,
+    EXP-005); audited with ids only. A failed send is logged, never raised:
+    the reset stands."""
+    from core.email import signin_mail
+
+    with system_access("mfa reset: tell the person"):
+        subject = User.objects.filter(pk=subject_id).first()
+    if subject is None or not subject.email:
+        return False
+    try:
+        with signin_mail():
+            subject_message(subject).send()
+    except Exception as exc:  # the reset stands; only the notice failed
+        logger.warning("mfa_reset.subject_not_told", extra={"exc_type": type(exc).__name__})
+        return False
+    record_event(
+        "mfa_reset.subject_told",
+        target=subject,
+        channel=Channel.WORKER,
+        metadata={"user_id": subject_id},
+    )
+    return True
 
 
 def cancel_reset(reset: MfaReset, *, actor, request=None) -> MfaReset:
