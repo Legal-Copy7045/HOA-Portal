@@ -2399,7 +2399,11 @@ def test_nobody_else_starts_view_as_a_person(world, as_, effects, test_system, w
     client = as_(who)
     effects.mark()
     _assert_refused(_view_as(client, world["joint_a"].person), who)
+    # Nor from a home's Preview as owner, their own home included.
+    lot = world[who].lot or world["joint_a"].lot
+    _assert_refused(client.post(reverse("owner_preview_start"), {"lot": lot.pk}), who)
     assert not effects.audit("preview.person_started")
+    assert not effects.audit("preview.owner_started")
     assert not client.session.get(preview.PERSON_KEY)
 
 

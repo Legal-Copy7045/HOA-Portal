@@ -1432,7 +1432,17 @@ DECISIONS: dict[str, Decision] = {
     "setup.progress": D((), _SETUP_IS_BOARDS),
     "setup.order": D((), _SETUP_IS_BOARDS),
     "preview.view_as_person": D(
-        _all_but(*_BOARD, "manager"), _NO_LOGIN_ONLY, ("portal.preview_as_owner", "person.manage")
+        _all_but(*_BOARD, "manager"),
+        _NO_LOGIN_ONLY,
+        ("portal.preview_as_owner", "person.manage"),
+        equivalent=(
+            (
+                "grant:person.manage:arc_reviewer",
+                "Both routes into a preview need portal.preview_as_owner first "
+                "(core.preview.start and start_person): person.manage alone starts none; the "
+                "person pages it opens are walked in person.merge and access.permission_rules",
+            ),
+        ),
     ),
     "welcome.letter": D(_all_but(*_BOARD), _NO_LOGIN_ONLY, ("letters.manage",)),
     "welcome.own_letter": D(
