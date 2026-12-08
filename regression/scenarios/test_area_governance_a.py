@@ -1,13 +1,21 @@
 """ARC area scenarios (B084): neighbor acknowledgements of affected homes and
 the 'signing as' snapshot (D142), several kinds and places in one request,
 paper forms through the association inbox, and decisions by two matching
-votes (referral, send back, appeals), each walked as every persona it
-concerns, with the refusals and the side effects (emails, PDFs, audit)."""
+votes (referral to the board meeting, send back, appeals).
+
+Each function is walked through the pages as every persona: who may act
+succeeds with the outcome asserted (records, state, emails, PDFs, audit);
+everyone else gets the exact refusal the policy or the scoping gives (403 for
+a page the persona may reach but an action they may not take, 404 for a
+request outside their scope) and nothing is recorded, emailed or audited.
+Personas without a login are anonymous to the portal: every page sends them
+to sign-in. The settings that change a function's behavior are walked as
+variants (``test_a_variant_*``). Services are called directly only to set a
+scenario up, or where no page exists (the worker's jobs), and say so."""
 
 import datetime
 
 import pytest
-from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 from django.utils import timezone
 
@@ -16,10 +24,22 @@ from regression.scenarios import personas as P
 pytestmark = pytest.mark.django_db
 
 CITE = "Decl. 9.3 (persona)"
+MINUTES = "Minutes 2026-12, item 4 (persona)"
+# Every persona with a working login (the unenrolled login can only enroll: it
+# is walked with the personas who have no login).
+SIGNED_IN = [k for k in P.LOGINS if k != "unenrolled"]
+NO_LOGIN = [s.key for s in P.PERSONAS if not s.login]  # anonymous to the portal
+BOARD = list(P.BOARD)
+INTAKE = [*BOARD, "manager", "arc_reviewer"]  # arc.intake
+# Who reads every ARC request (arc.view_all) and the applicant: everyone else
+# is outside the sole owner's request (404).
+SEES_REQUEST = {*BOARD, "manager", "auditor", "arc_reviewer", "sole_owner"}
 
 
-def _a_refused(response) -> bool:
-    return response.status_code in (403, 404)
+def _a_scope_code(who: str, inside: int) -> int:
+    """The refusal a persona gets: ``inside`` when the request is in their
+    scope, 404 when it is not (core.scoping: out of scope is 404)."""
+    return inside if who in SEES_REQUEST else 404
 
 
 def _a_signoffs(req):
@@ -30,7 +50,24 @@ def _a_signoffs(req):
         return {s.lot_id: s for s in SignoffRequest.objects.filter(arc_request=req)}
 
 
+def _a_responses(req):
+    from arc.models import SignoffResponse
+    from core.scoping import system_access
+
+    with system_access("persona responses"):
+        return list(SignoffResponse.objects.filter(signoff__arc_request=req).order_by("pk"))
+
+
+def _a_votes(req):
+    from arc.models import DecisionVote
+    from core.scoping import system_access
+
+    with system_access("persona votes"):
+        return list(DecisionVote.objects.filter(request=req).order_by("pk"))
+
+
 def _a_request(world, who="sole_owner", **kw):
+    """Setup: the owner's request as the New request page files it."""
     from arc import services as arc
 
     kw.setdefault("title", "Rear deck (persona)")
@@ -39,8 +76,8 @@ def _a_request(world, who="sole_owner", **kw):
 
 
 def _a_in_review(world, who="sole_owner", **kw):
-    """Filed, submitted (no neighbor plan on the persona street) and marked
-    received complete by the manager: the review clock runs."""
+    """Setup: filed, submitted by the owner (no neighbor plan on the persona
+    street) and marked received complete by the manager: the clock runs."""
     from arc import services as arc
 
     req = _a_request(world, who, **kw)
@@ -48,241 +85,400 @@ def _a_in_review(world, who="sole_owner", **kw):
     return arc.ARC.apply(req, "accept", actor=world.user("manager"))
 
 
-def _a_affect(world, req, lot_names, who="manager", effects=None):
-    from arc import services as arc
-
-    lots = [world.lots[n] for n in lot_names]
-    asked = arc.set_affected_lots(req, lots, actor=world.user(who))
-    if effects is not None:
-        effects.flush()
-    return asked
+def _a_post_affected(client, req, world, lot_names):
+    labels = "; ".join(world.lots[n].label for n in lot_names)
+    return client.post(reverse("arc_affected", args=[req.pk]), {"lots": labels})
 
 
-# --- 1. Affected homes are asked to acknowledge (0.62.0) and 'signing as' (D142) -----------
+def _a_messages(response) -> str:
+    return " ".join(str(m) for m in response.wsgi_request._messages)
+
+
+def _a_is_sign_in(response) -> bool:
+    return response.status_code == 302 and response["Location"].startswith(reverse("account_login"))
+
+
+def _a_is_enroll(response) -> bool:
+    """The unenrolled login is sent to set up a second factor."""
+    return response.status_code == 302 and "/accounts/" in response["Location"]
+
+
+# =============================================================================================
+# 1. arc.acknowledgements: affected homes are asked (0.62.0); 'signing as' (D142)
+# =============================================================================================
+
+
+@pytest.fixture
+def a_review(world):
+    return _a_in_review(world)
 
 
 @pytest.mark.scenario("arc.acknowledgements")
-@pytest.mark.parametrize("who", ["manager", "arc_reviewer", "president", "secretary"])
-def test_a_adding_affected_homes_asks_their_owners_at_once(world, effects, who):
-    from arc.models import ArcState, SignoffState
-
-    req = _a_in_review(world)
+@pytest.mark.parametrize("who", INTAKE)
+def test_a_intake_staff_add_affected_homes_and_their_owners_are_emailed_a_link(
+    world, as_, effects, a_review, who
+):
+    client = as_(who)
     effects.mark()
-    asked = _a_affect(world, req, ["joint", "paper_no_login"], who=who, effects=effects)
-    assert asked == 2
-    rows = _a_signoffs(req)
+    response = _a_post_affected(client, a_review, world, ["joint", "paper_no_login"])
+    assert response.status_code == 302
+    rows = _a_signoffs(a_review)
+    assert set(rows) == {world.lots["joint"].pk, world.lots["paper_no_login"].pk}
     joint, paper = rows[world.lots["joint"].pk], rows[world.lots["paper_no_login"].pk]
-    assert joint.state == paper.state == SignoffState.PENDING
-    assert joint.sent_at and paper.sent_at  # the paper home is asked on the printed form
+    assert joint.state == paper.state == "pending"
+    # Asked at once: the paper home on the printed form, still counted as asked.
+    assert joint.sent_at is not None and paper.sent_at is not None
     link = reverse("signoff_detail", args=[joint.pk])
     for owner in ("joint_a", "joint_b"):
         (message,) = effects.emailed(owner)
+        assert message.to == [world[owner].email]
         assert link in message.body
-        assert "12 by 16" not in message.body  # a link, never the plans
-    assert not effects.emailed("paper_no_login")
-    assert not effects.emailed("sole_owner")
-    req.refresh_from_db()
-    assert req.state == ArcState.IN_REVIEW  # never back to awaiting acknowledgements
+        assert "12 by 16" not in message.body  # a link only, never the plans
+    assert {a for m in effects.emails for a in m.to} == {
+        world["joint_a"].email,
+        world["joint_b"].email,
+    }
+    a_review.refresh_from_db()
+    assert a_review.state == "in_review"  # the review continues
     (event,) = effects.audit("arc.affected_lots_set")
     assert event.actor_id == world.user(who).pk and event.metadata["asked"] == 2
-    # A re-save asks nobody twice.
+    for value in (world["joint_a"].email, world.lots["joint"].label):
+        assert value not in str(event.metadata)
+
+
+@pytest.mark.scenario("arc.acknowledgements", persona="manager")
+def test_a_saving_the_same_affected_homes_again_asks_nobody_twice(world, as_, effects, a_review):
+    client = as_("manager")
+    _a_post_affected(client, a_review, world, ["joint"])
     effects.mark()
-    assert _a_affect(world, req, ["joint", "paper_no_login"], who=who, effects=effects) == 0
+    assert _a_post_affected(client, a_review, world, ["joint"]).status_code == 302
     assert effects.emails == []
+    assert len(_a_signoffs(a_review)) == 1
 
 
 @pytest.mark.scenario("arc.acknowledgements")
-@pytest.mark.parametrize(
-    "who", ["sole_owner", "joint_a", "tenant", "auditor", "sysadmin", "committee_chair"]
-)
-def test_a_people_who_do_not_review_cannot_change_affected_homes(world, who):
-    req = _a_in_review(world)
-    with pytest.raises(PermissionDenied):
-        _a_affect(world, req, ["joint"], who=who)
-    assert world.lots["joint"].pk not in _a_signoffs(req)
+@pytest.mark.parametrize("who", [k for k in SIGNED_IN if k not in INTAKE])
+def test_a_people_outside_intake_are_refused_changing_affected_homes(
+    world, as_, effects, a_review, who
+):
+    """The applicant and the auditor read the request (403); everyone else
+    is outside its scope (404). Nothing is asked, emailed or audited."""
+    client = as_(who)
+    effects.mark()
+    response = _a_post_affected(client, a_review, world, ["joint"])
+    assert response.status_code == _a_scope_code(who, 403), who
+    assert _a_signoffs(a_review) == {}
+    assert effects.emails == [] and effects.audit("arc.affected_lots_set") == []
+
+
+@pytest.mark.scenario("arc.acknowledgements")
+@pytest.mark.parametrize("who", [*NO_LOGIN, "unenrolled"])
+def test_a_people_without_a_working_login_reach_no_arc_page(world, as_, a_review, who):
+    """No login (paper owners, household members, the vendor, anonymous):
+    sent to sign in. A login without a second factor: sent to enroll."""
+    client = as_("anonymous" if who in NO_LOGIN else who)
+    check = _a_is_sign_in if who in NO_LOGIN else _a_is_enroll
+    assert check(client.get(reverse("arc_detail", args=[a_review.pk])))
+    assert check(_a_post_affected(client, a_review, world, ["joint"]))
+    assert _a_signoffs(a_review) == {}
 
 
 @pytest.mark.scenario("arc.acknowledgements", persona="arc_reviewer")
-def test_a_reviewer_adding_their_own_home_is_refused_and_nothing_changes(world, effects):
+def test_a_reviewer_adding_their_own_home_is_refused_audited_and_nothing_changes(
+    world, as_, effects, a_review
+):
     """BUG-002 / D65: adding a home the reviewer owns would recuse them."""
     from arc import services as arc
 
-    req = _a_in_review(world)
+    client = as_("arc_reviewer")
     effects.mark()
-    with pytest.raises(arc.ArcError):
-        _a_affect(world, req, ["joint", "arc_reviewer"], who="arc_reviewer")
-    assert _a_signoffs(req) == {}
+    response = _a_post_affected(client, a_review, world, ["joint", "arc_reviewer"])
+    assert response.status_code == 302
+    assert _a_signoffs(a_review) == {}
     assert effects.emails == [] and effects.audit("arc.affected_lots_set") == []
-    assert not arc.is_recused(world.user("arc_reviewer"), req)
+    (refusal,) = effects.audit("policy.own_matter_refused")
+    assert refusal.actor_id == world.user("arc_reviewer").pk
+    assert not arc.is_recused(world.user("arc_reviewer"), a_review)
 
 
 @pytest.mark.scenario("arc.acknowledgements")
 @pytest.mark.parametrize("who", ["joint_a", "joint_b"])
-def test_a_each_owner_of_the_neighbor_home_sees_it_and_signs_as_owner_of_that_home(
-    world, as_, effects, who
+def test_a_each_neighbor_owner_answers_and_signs_as_owner_of_the_home_asked(
+    world, as_, effects, a_review, who
 ):
-    from arc.models import SignoffResponse
-    from core.scoping import system_access
-
-    req = _a_in_review(world)
-    _a_affect(world, req, ["joint"], effects=effects)
-    signoff = _a_signoffs(req)[world.lots["joint"].pk]
+    _a_post_affected(as_("manager"), a_review, world, ["joint"])
+    signoff = _a_signoffs(a_review)[world.lots["joint"].pk]
     address = world.lots["joint"].label
     link = reverse("signoff_detail", args=[signoff.pk])
     client = as_(who)
-    assert link.encode() in client.get(reverse("home")).content  # My items
+    assert link.encode() in client.get(reverse("home")).content  # My items on the dashboard
     assert link.encode() in client.get(reverse("signoffs_mine")).content
     page = client.get(link).content.decode()
-    assert f"You are acknowledging as: <strong>Owner of {address}</strong>" in page
+    assert f"Owner of {address}" in page  # shown before sending
     name = world[who].person.display_name
     effects.mark()
     response = client.post(link, {"position": "approved", "signer_name": name, "comment": ""})
     assert response.status_code == 302
-    with system_access("persona"):
-        answer = SignoffResponse.objects.get(signoff=signoff)
+    (answer,) = _a_responses(a_review)
+    assert answer.signer_name == name and answer.position == "approved"
+    assert answer.signing_kind == "owner"
     assert answer.signing_as == f"Owner of {address}" and answer.signing_address == address
     (event,) = effects.audit("arc.signoff_answered")
+    assert event.actor_id == world.user(who).pk
     assert address not in str(event.metadata) and name not in str(event.metadata)
-    # The applicant and a reviewer read the neighbor's name with that home.
-    for viewer in ("sole_owner", "arc_reviewer"):
-        page = as_(viewer).get(reverse("arc_detail", args=[req.pk])).content.decode()
+    for viewer in ("sole_owner", "arc_reviewer"):  # the applicant and a reviewer
+        page = as_(viewer).get(reverse("arc_detail", args=[a_review.pk])).content.decode()
         assert f"{name}, Owner of {address}" in page, viewer
 
 
-@pytest.mark.scenario("arc.acknowledgements", persona="two_lots")
-def test_a_an_owner_of_two_homes_signs_for_the_home_it_was_asked_of(world, as_, effects):
-    from arc.models import SignoffResponse
-    from core.scoping import system_access
+@pytest.mark.scenario("arc.acknowledgements", persona="joint_b")
+def test_a_both_joint_owners_answers_are_kept_each_with_their_own_name(world, as_, a_review):
+    _a_post_affected(as_("manager"), a_review, world, ["joint"])
+    signoff = _a_signoffs(a_review)[world.lots["joint"].pk]
+    link = reverse("signoff_detail", args=[signoff.pk])
+    for who in ("joint_a", "joint_b"):
+        as_(who).post(link, {"position": "approved", "signer_name": world[who].person.display_name})
+    answers = _a_responses(a_review)
+    assert [a.signer_name for a in answers] == [
+        world["joint_a"].person.display_name,
+        world["joint_b"].person.display_name,
+    ]
+    assert {a.signing_address for a in answers} == {world.lots["joint"].label}
 
-    req = _a_in_review(world)
-    _a_affect(world, req, ["two_lots_2"], effects=effects)
-    signoff = _a_signoffs(req)[world.lots["two_lots_2"].pk]
-    as_("two_lots").post(
+
+@pytest.mark.scenario("arc.acknowledgements", persona="two_lots")
+def test_a_an_owner_of_two_homes_signs_for_the_home_it_was_asked_of(world, as_, a_review):
+    _a_post_affected(as_("manager"), a_review, world, ["two_lots_2"])
+    signoff = _a_signoffs(a_review)[world.lots["two_lots_2"].pk]
+    response = as_("two_lots").post(
         reverse("signoff_detail", args=[signoff.pk]),
         {"position": "approved", "signer_name": world["two_lots"].person.display_name},
     )
-    with system_access("persona"):
-        answer = SignoffResponse.objects.get(signoff=signoff)
+    assert response.status_code == 302
+    (answer,) = _a_responses(a_review)
     assert answer.signing_address == world.lots["two_lots_2"].label
-    assert world.lots["two_lots_1"].label not in answer.signing_as
+    assert answer.signing_as == f"Owner of {world.lots['two_lots_2'].label}"
 
 
 @pytest.mark.scenario("arc.acknowledgements")
-@pytest.mark.parametrize(
-    "who",
-    [
-        "sole_owner",
-        "two_lots",
-        "mixed_sole",
-        "tenant",
-        "former_owner",
-        "committee_chair",
-        "sysadmin",
-        "auditor",
-    ],
-)
-def test_a_an_unrelated_person_never_opens_or_answers_the_acknowledgement(world, as_, effects, who):
-    from arc.models import SignoffState
-
-    req = _a_in_review(world)
-    _a_affect(world, req, ["joint"], effects=effects)
-    signoff = _a_signoffs(req)[world.lots["joint"].pk]
+@pytest.mark.parametrize("who", [k for k in SIGNED_IN if k not in ("joint_a", "joint_b")])
+def test_a_nobody_but_the_neighbor_homes_owners_opens_or_answers_it(
+    world, as_, effects, a_review, who
+):
+    """The applicant, the board, the manager, the home's contacts and every
+    other owner: 404 on the page and the answer, nothing recorded."""
+    _a_post_affected(as_("manager"), a_review, world, ["joint"])
+    signoff = _a_signoffs(a_review)[world.lots["joint"].pk]
     link = reverse("signoff_detail", args=[signoff.pk])
     client = as_(who)
-    assert _a_refused(client.get(link)), who
-    assert _a_refused(client.post(link, {"position": "objected", "signer_name": "X"})), who
+    effects.mark()
+    assert client.get(link).status_code == 404, who
+    assert client.post(link, {"position": "objected", "signer_name": "X"}).status_code == 404
     assert link.encode() not in client.get(reverse("signoffs_mine")).content
+    assert _a_responses(a_review) == [] and effects.audit("arc.signoff_answered") == []
     signoff.refresh_from_db()
-    assert signoff.state == SignoffState.PENDING
+    assert signoff.state == "pending"
 
 
-@pytest.mark.scenario("arc.acknowledgements", persona="paper_no_login")
-def test_a_a_paper_form_is_acknowledged_on_paper_and_is_append_only(world, effects):
-    from arc import signoffs
-    from arc.models import SignoffResponse, SignoffState
+@pytest.mark.scenario("arc.acknowledgements")
+@pytest.mark.parametrize("who", ["manager", "arc_reviewer", "secretary"])
+def test_a_staff_record_a_signed_paper_form_as_acknowledged_on_paper(
+    world, as_, effects, a_review, who
+):
+    """The paper owner without a login answers on the printed form."""
     from core.append_only import AppendOnlyError
     from core.scoping import system_access
 
-    req = _a_in_review(world)
-    _a_affect(world, req, ["paper_no_login"], effects=effects)
-    signoff = _a_signoffs(req)[world.lots["paper_no_login"].pk]
+    _a_post_affected(as_("manager"), a_review, world, ["paper_no_login"])
+    signoff = _a_signoffs(a_review)[world.lots["paper_no_login"].pk]
     name = world["paper_no_login"].person.display_name
-    # Staff never record 'no objection' from paper.
-    with pytest.raises(signoffs.SignoffError):
-        signoffs.respond(
-            signoff,
-            position=SignoffState.APPROVED,
-            signer_name=name,
-            channel="paper",
-            actor=world.user("manager"),
-        )
-    answer = signoffs.respond(
-        signoff,
-        position=SignoffState.ACKNOWLEDGED,
-        signer_name=name,
-        channel="paper",
-        actor=world.user("manager"),
+    client = as_(who)
+    effects.mark()
+    response = client.post(
+        reverse("arc_signoff_action", args=[a_review.pk, "paper"]),
+        {
+            "signoff": signoff.pk,
+            "signer_name": name,
+            "signed_on": timezone.localdate().isoformat(),
+        },
     )
+    assert response.status_code == 302
+    (answer,) = _a_responses(a_review)
+    assert answer.position == "acknowledged" and answer.channel == "paper"
     assert answer.get_position_display() == "Acknowledged on paper (signed form)"
     address = world.lots["paper_no_login"].label
     assert answer.signing_as == f"Neighbor at {address} (signed paper form)"
-    counts = signoffs.summary(req)["counts"]
-    assert counts[SignoffState.ACKNOWLEDGED] == 1 and counts[SignoffState.APPROVED] == 0
+    assert answer.recorded_by_id == world.user(who).pk
+    (event,) = effects.audit("arc.signoff_answered")
+    assert name not in str(event.metadata)
+    # Append-only: a correction is a new answer, never an edit.
     answer.signing_as = "Somebody else"
     with pytest.raises(AppendOnlyError):
         answer.save()
     with pytest.raises(AppendOnlyError), system_access("persona"):
-        SignoffResponse.objects.filter(pk=answer.pk).update(signer_name="X")
+        type(answer).objects.filter(pk=answer.pk).update(signer_name="X")
+
+
+@pytest.mark.scenario("arc.acknowledgements")
+@pytest.mark.parametrize("who", ["auditor", "sole_owner"])
+def test_a_the_auditor_and_applicant_cannot_record_a_paper_answer(
+    world, as_, effects, a_review, who
+):
+    _a_post_affected(as_("manager"), a_review, world, ["paper_no_login"])
+    signoff = _a_signoffs(a_review)[world.lots["paper_no_login"].pk]
+    client = as_(who)
+    effects.mark()
+    response = client.post(
+        reverse("arc_signoff_action", args=[a_review.pk, "paper"]),
+        {"signoff": signoff.pk, "signer_name": "Forged"},
+    )
+    assert response.status_code == 403
+    assert _a_responses(a_review) == [] and effects.audit("arc.signoff_answered") == []
 
 
 @pytest.mark.scenario("arc.acknowledgements", persona="joint_a")
 def test_a_removing_an_affected_home_withdraws_its_waiting_acknowledgement(world, as_, effects):
+    """BUG-004: while submitted the list may shrink; the neighbor can no
+    longer open it, an answered home stays on record."""
     from arc import services as arc
-    from arc.models import SignoffState
 
     req = _a_request(world)
-    arc.ARC.apply(req, "submit", actor=world.user("sole_owner"))  # submitted: removable
-    _a_affect(world, req, ["joint", "paper_no_login"], effects=effects)
-    rows = _a_signoffs(req)
+    arc.ARC.apply(req, "submit", actor=world.user("sole_owner"))  # setup: submitted
+    manager = as_("manager")
+    joint = as_("joint_a")
+    _a_post_affected(manager, req, world, ["joint", "paper_no_login"])
     effects.mark()
-    _a_affect(world, req, ["paper_no_login"], effects=effects)
+    assert _a_post_affected(manager, req, world, ["paper_no_login"]).status_code == 302
     rows = _a_signoffs(req)
-    assert rows[world.lots["joint"].pk].state == SignoffState.WITHDRAWN  # kept, marked
-    assert rows[world.lots["paper_no_login"].pk].state == SignoffState.PENDING
+    assert rows[world.lots["joint"].pk].state == "withdrawn"  # kept, marked, never deleted
+    assert rows[world.lots["paper_no_login"].pk].state == "pending"
     assert effects.audit("arc.affected_lots_set")[-1].metadata["withdrawn"] == 1
+    assert effects.emails == []  # not reminded
     link = reverse("signoff_detail", args=[rows[world.lots["joint"].pk].pk])
-    assert as_("joint_a").get(link).status_code == 404
-    assert link.encode() not in as_("joint_a").get(reverse("signoffs_mine")).content
+    assert joint.get(link).status_code == 404
+    assert link.encode() not in joint.get(reverse("signoffs_mine")).content
 
 
 @pytest.mark.scenario("arc.acknowledgements", persona="president")
-def test_a_view_as_the_neighbor_shows_it_read_only_and_sends_nothing(world, as_, effects, settings):
-    from arc.models import SignoffState
-
+def test_a_board_view_as_the_neighbor_is_read_only_and_sends_nothing(
+    world, as_, effects, a_review, settings
+):
     settings.SEED_DEMO_ALLOWED = True  # View as a person: test systems only
     settings.DEPLOYMENT_STAGE = "poc"
-    req = _a_in_review(world)
-    _a_affect(world, req, ["joint"], effects=effects)
-    signoff = _a_signoffs(req)[world.lots["joint"].pk]
+    _a_post_affected(as_("manager"), a_review, world, ["joint"])
+    signoff = _a_signoffs(a_review)[world.lots["joint"].pk]
     link = reverse("signoff_detail", args=[signoff.pk])
     client = as_("president")
     client.post(reverse("person_preview_start", args=[world["joint_a"].person.pk]))
     assert link.encode() in client.get(reverse("signoffs_mine")).content
     page = client.get(link)
-    assert page.status_code == 200
-    assert b"Send my acknowledgment" not in page.content
-    response = client.post(link, {"position": "approved", "signer_name": "Someone"})
-    assert response.status_code == 403
-    signoff.refresh_from_db()
-    assert signoff.state == SignoffState.PENDING
+    assert page.status_code == 200 and b'data-testid="preview-answer"' in page.content
+    effects.mark()
+    assert client.post(link, {"position": "approved", "signer_name": "X"}).status_code == 403
+    assert _a_responses(a_review) == [] and effects.audit("arc.signoff_answered") == []
     client.post(reverse("owner_preview_stop"))
 
 
-# --- 2. Several kinds and places in one request (0.71.0) ------------------------------------
+# --- Variants: the owner's delivery choice, the answer-by rule, the mail hold -------------
+
+
+@pytest.mark.scenario("arc.acknowledgements", persona="paper_owner")
+def test_a_variant_a_neighbor_who_chose_paper_notices_is_still_asked_by_email_link(
+    world, as_, effects, a_review
+):
+    """Delivery choice (D44) governs official notices; an acknowledgement is
+    asked through the portal whenever the owner has a login, so the paper
+    owner (who has one) gets the link and no letter is queued."""
+    manager = as_("manager")
+    effects.mark()
+    _a_post_affected(manager, a_review, world, ["paper_owner"])
+    (message,) = effects.emailed("paper_owner")
+    signoff = _a_signoffs(a_review)[world.lots["paper_owner"].pk]
+    assert reverse("signoff_detail", args=[signoff.pk]) in message.body
+    assert effects.letters_for("paper_owner") == []
+
+
+@pytest.mark.scenario("arc.acknowledgements", persona="paper_no_login")
+def test_a_variant_a_neighbor_without_a_login_is_asked_on_the_printed_form(
+    world, as_, effects, a_review
+):
+    from core.tests.pdftext import pdf_text
+
+    manager = as_("manager")
+    effects.mark()
+    _a_post_affected(manager, a_review, world, ["paper_no_login"])
+    assert effects.emails == []
+    signoff = _a_signoffs(a_review)[world.lots["paper_no_login"].pk]
+    assert signoff.sent_at is not None  # counts as asked
+    form = manager.get(reverse("arc_signoff_form", args=[a_review.pk]))
+    assert form.status_code == 200 and form["Content-Type"] == "application/pdf"
+    text = pdf_text(form.content)
+    assert world.lots["paper_no_login"].label in text
+
+
+@pytest.mark.scenario("arc.acknowledgements", persona="joint_a")
+@pytest.mark.parametrize("days", [14, None], ids=["answer_by_14_days", "no_answer_by_rule"])
+def test_a_variant_the_answer_by_rule_sets_the_date_and_the_reminder(
+    world, as_, effects, a_review, days
+):
+    """arc.signoff_respond_days: with a value the neighbor answers by that
+    date and the daily job (no page: called directly) reminds them; without
+    one there is no date and no reminder."""
+    from arc import signoffs
+    from arc.models import ArcRequest
+
+    if days:
+        _a_rule("arc.signoff_respond_days", days)
+    _a_post_affected(as_("manager"), a_review, world, ["joint"])
+    signoff = _a_signoffs(a_review)[world.lots["joint"].pk]
+    by = signoffs.respond_by(signoff)
+    # The deadline job reads requests waiting on their neighbors (setup).
+    ArcRequest.objects.unscoped("persona").filter(pk=a_review.pk).update(state="neighbors")
+    sent_on = timezone.localtime(signoff.sent_at).date()
+    effects.mark()
+    result = signoffs.run_deadlines(today=sent_on + datetime.timedelta(days=14))
+    if days is None:
+        assert by is None and result["email"] == 0 and effects.emails == []
+    else:
+        assert by == sent_on + datetime.timedelta(days=days)
+        assert result["email"] == 1
+        assert effects.emailed("joint_a") and effects.emailed("joint_b")
+
+
+@pytest.mark.scenario("arc.acknowledgements", persona="joint_a")
+def test_a_variant_with_the_mail_hold_on_the_neighbors_link_is_held_not_sent(
+    world, as_, effects, a_review, settings
+):
+    """D173: before launch nothing reaches owners; the home is still asked."""
+    from comms.models import HeldMessage
+    from core import request_cache
+    from core.scoping import system_access
+
+    manager = as_("manager")  # signed in before the switch
+    settings.DEPLOYMENT_STAGE = "production"
+    settings.ENVIRONMENT = "production"
+    settings.SEED_DEMO_ALLOWED = False
+    settings.EMAIL_REDIRECT_ALL_TO = ""
+    settings.EMAIL_BACKEND = "core.email.RedirectingBackend"
+    request_cache.forget("mailhold.")
+    with system_access("persona"):
+        held_before = HeldMessage.objects.count()
+    effects.mark()
+    assert _a_post_affected(manager, a_review, world, ["joint"]).status_code == 302
+    assert effects.emailed("joint_a") == [] and effects.emailed("joint_b") == []
+    with system_access("persona"):
+        assert HeldMessage.objects.count() > held_before
+    assert _a_signoffs(a_review)[world.lots["joint"].pk].sent_at is not None
+
+
+# =============================================================================================
+# 2. arc.multiple_choices: several kinds and places in one request (0.71.0)
+# =============================================================================================
 
 
 @pytest.fixture
 def a_types(world):
+    """The board's project types (setup)."""
     from arc.models import ArcProjectType
     from core.scoping import system_access
 
@@ -304,20 +500,43 @@ def _a_new_request(client, lot, **extra):
     return client.post(reverse("arc_list") + "?mine=1", data)
 
 
-@pytest.mark.scenario("arc.multiple_choices")
-@pytest.mark.parametrize(
-    "who", ["sole_owner", "joint_b", "mixed_sole", "two_lots", "phone_only", "arc_reviewer"]
-)
-def test_a_an_owner_files_one_request_with_several_kinds_and_places(world, as_, a_types, who):
-    from arc.models import ArcRequest, ArcRequestRevision
+def _a_filed(title="Patio and hot tub (persona)"):
+    from arc.models import ArcRequest
     from core.scoping import system_access
 
+    with system_access("persona"):
+        return list(ArcRequest.objects.filter(title=title))
+
+
+@pytest.mark.scenario("arc.multiple_choices")
+@pytest.mark.parametrize("who", P.OWNER_LOGINS)
+def test_a_an_owner_files_one_request_with_several_kinds_and_places(
+    world, as_, effects, a_types, who
+):
     client = as_(who)
+    effects.mark()
     assert _a_new_request(client, world[who].lot).status_code == 302
-    req = ArcRequest.objects.for_user(world.user(who)).get(title="Patio and hot tub (persona)")
+    (req,) = _a_filed()
+    assert req.lot_id == world[who].lot.pk and req.state == "draft"
+    assert req.applicant_id == world[who].person.pk
     assert req.project_types == ["Patio", "Hot tub"] and req.locations == ["side", "rear"]
+    (event,) = effects.audit("arc.created")
+    assert event.actor_id == world.user(who).pk
     page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
     assert "Patio, hot tub" in page and "Side and back" in page
+
+
+@pytest.mark.scenario("arc.multiple_choices", persona="joint_b")
+def test_a_editing_the_choices_keeps_the_earlier_wording_on_an_append_only_revision(
+    world, as_, a_types
+):
+    from arc.models import ArcRequestRevision
+    from core.append_only import AppendOnlyError
+    from core.scoping import system_access
+
+    client = as_("joint_b")
+    _a_new_request(client, world["joint_b"].lot)
+    (req,) = _a_filed()
     changed = client.post(
         reverse("arc_edit", args=[req.pk]),
         {
@@ -332,66 +551,105 @@ def test_a_an_owner_files_one_request_with_several_kinds_and_places(world, as_, 
     req.refresh_from_db()
     assert (req.project_types, req.locations) == (["Patio"], ["rear"])
     with system_access("persona"):
-        rev = ArcRequestRevision.objects.get(request=req)  # the earlier wording, append-only
+        rev = ArcRequestRevision.objects.get(request=req)
     assert rev.types_display == "Patio, hot tub" and rev.locations_display == "Side and back"
+    with pytest.raises(AppendOnlyError):
+        rev.save()
 
 
 @pytest.mark.scenario("arc.multiple_choices", persona="sole_owner")
-def test_a_the_form_needs_a_kind_and_a_place_and_known_values_only(world, as_, a_types):
-    from arc import services as arc
-    from arc.models import ArcRequest
-
-    client = as_("sole_owner")
-    lot = world["sole_owner"].lot
-    for bad in ({"project_types": []}, {"locations": []}, {"locations": ["roof"]}):
-        assert _a_new_request(client, lot, **bad).status_code == 200  # shown again with errors
-    assert not ArcRequest.objects.for_user(world.user("sole_owner")).exists()
-    for kw in (
-        {"project_types": ["Fence", "Moat"], "locations": ["rear"]},
-        {"project_types": ["Fence"], "locations": ["roof"]},
-    ):
-        with pytest.raises(arc.ArcError):
-            _a_request(world, **kw)
-
-
-@pytest.mark.scenario("arc.multiple_choices")
 @pytest.mark.parametrize(
-    "who", ["joint_a", "two_lots", "tenant", "view_only", "former_owner", "committee_chair"]
+    "bad",
+    [
+        {"project_types": []},
+        {"locations": []},
+        {"locations": ["roof"]},
+        {"project_types": ["Fence", "Moat"]},
+    ],
+    ids=["no_kind", "no_place", "unknown_place", "unknown_kind"],
 )
-def test_a_another_owners_request_and_its_edit_page_are_404(world, as_, a_types, who):
-    req = _a_request(world, project_types=["Fence"], locations=["rear"])
-    client = as_(who)
-    assert _a_refused(client.get(reverse("arc_detail", args=[req.pk])))
-    assert _a_refused(client.get(reverse("arc_edit", args=[req.pk])))
-    assert _a_refused(client.post(reverse("arc_edit", args=[req.pk]), {"title": "Mine now"}))
-    req.refresh_from_db()
-    assert req.title == "Rear deck (persona)"
+def test_a_the_form_needs_a_known_kind_and_place_and_saves_nothing_otherwise(
+    world, as_, a_types, bad
+):
+    response = _a_new_request(as_("sole_owner"), world["sole_owner"].lot, **bad)
+    assert response.status_code == 200  # shown again with the errors
+    assert response.context["form"].errors
+    assert _a_filed() == []
 
 
 @pytest.mark.scenario("arc.multiple_choices")
-@pytest.mark.parametrize("who", ["arc_reviewer", "president", "manager"])
-def test_a_reviewers_read_the_choices_but_never_edit_the_owners_request(world, as_, a_types, who):
+@pytest.mark.parametrize("who", [k for k in SIGNED_IN if k not in P.OWNER_LOGINS])
+def test_a_people_without_a_home_of_their_own_cannot_file_a_request(world, as_, a_types, who):
+    """Staff, the sysadmin, tenants, contacts and the former owner: 403 (no
+    arc.submit), whichever home they name."""
+    lot = world.lots["sole_owner"] if who != "view_only" else world.lots["joint"]
+    response = _a_new_request(as_(who), lot)
+    assert response.status_code == 403, who
+    assert _a_filed() == []
+
+
+@pytest.mark.scenario("arc.multiple_choices", persona="joint_a")
+def test_a_an_owner_cannot_file_for_another_owners_home(world, as_, a_types):
+    response = _a_new_request(as_("joint_a"), world.lots["sole_owner"])
+    assert response.status_code == 200 and response.context["form"].errors
+    assert _a_filed() == []
+
+
+@pytest.mark.scenario("arc.multiple_choices")
+@pytest.mark.parametrize("who", [k for k in SIGNED_IN if k != "two_lots"])
+def test_a_another_owners_request_and_its_edit_page_follow_the_scope(world, as_, a_types, who):
+    """Staff who read every request open it (200) but never edit it (403);
+    everyone else gets 404 on both, and nothing changes."""
     req = _a_request(
         world, who="two_lots", project_types=["Patio", "Hot tub"], locations=["side", "rear"]
     )
+    reads_all = who in SEES_REQUEST - {"sole_owner"}
     client = as_(who)
-    page = client.get(reverse("arc_detail", args=[req.pk]))
-    assert page.status_code == 200 and b"Side and back" in page.content
-    assert client.get(reverse("arc_edit", args=[req.pk])).status_code == 403
+    detail = client.get(reverse("arc_detail", args=[req.pk]))
+    if reads_all:
+        assert detail.status_code == 200 and b"Side and back" in detail.content
+    else:
+        assert detail.status_code == 404, who
+    edit_code = 403 if reads_all else 404
+    assert client.get(reverse("arc_edit", args=[req.pk])).status_code == edit_code, who
+    posted = client.post(reverse("arc_edit", args=[req.pk]), {"title": "Mine now"})
+    assert posted.status_code == edit_code, who
+    req.refresh_from_db()
+    assert req.title == "Rear deck (persona)" and req.locations == ["side", "rear"]
 
 
-# --- 3. Paper forms through the association inbox (0.71.0 part D) ---------------------------
+@pytest.mark.scenario("arc.multiple_choices", persona="sole_owner")
+def test_a_variant_a_project_type_the_board_switched_off_is_not_offered_or_accepted(
+    world, as_, a_types
+):
+    from arc.models import ArcProjectType
+    from core.scoping import system_access
+
+    with system_access("persona"):
+        ArcProjectType.objects.filter(name="Hot tub").update(active=False)
+    client = as_("sole_owner")
+    page = client.get(reverse("arc_list"), {"mine": "1"}).content.decode()
+    assert 'value="Patio"' in page and 'value="Hot tub"' not in page
+    response = _a_new_request(client, world["sole_owner"].lot)
+    assert response.status_code == 200 and response.context["form"].errors
+    assert _a_filed() == []
+
+
+# =============================================================================================
+# 3. arc.paper_inbox: paper forms through the association inbox (0.71.0 part D)
+# =============================================================================================
 
 DOMAIN = "oakcreek.example"
 REPLY = f"board@{DOMAIN}"
 ARC_ADDR = f"arc@{DOMAIN}"
+CHECKERS = [*BOARD, "arc_reviewer"]  # arc.paper_confirm, not recused
 
 
 @pytest.fixture
 def a_paper(world, settings, monkeypatch):
-    """The inbox on, an ARC topic address, and the sole owner's request with
+    """The inbox on with an ARC topic address; the sole owner's request with
     two neighbors asked: the joint owners' home (left) and the paper owner
-    without a login (right)."""
+    without a login (right). Setup through the services."""
     from arc import signoffs
     from arc.models import ArcRequest, SignoffRequest
     from comms import inbox
@@ -414,9 +672,8 @@ def a_paper(world, settings, monkeypatch):
         InboxTopicAddress.objects.create(
             local_part="arc", kind=InboxTopicKind.ARC, arc_reviewers_see=True
         )
-    lot = world["sole_owner"].lot
     signoffs.set_neighbors(
-        lot,
+        world["sole_owner"].lot,
         left=world.lots["joint"],
         right=world.lots["paper_no_login"],
         actor=world.user("president"),
@@ -427,11 +684,12 @@ def a_paper(world, settings, monkeypatch):
     req.refresh_from_db()
     with system_access("persona"):
         SignoffRequest.objects.filter(arc_request=req).update(sent_at=timezone.now())
-    rows = _a_signoffs(req)
-    return {"req": req, "right": rows[world.lots["paper_no_login"].pk]}
+    return {"req": req, "right": _a_signoffs(req)[world.lots["paper_no_login"].pk]}
 
 
 def _a_received(a_paper, sender="pat.paper@mail.example"):
+    """The signed form arrives by email and the inbox poll (a worker job, no
+    page) files it on the request."""
     from arc import paper
     from arc.models import ArcPaperScan
     from arc.tests import test_paper_inbox as pi
@@ -449,103 +707,104 @@ def _a_received(a_paper, sender="pat.paper@mail.example"):
         return ArcPaperScan.objects.order_by("pk").last()
 
 
-def _a_rows(world, a_paper, **kw):
-    from arc import paper
-
-    row = {
-        "signoff_id": a_paper["right"].pk,
-        "signer_name": world["paper_no_login"].person.display_name,
-        "signed_on": "",
+def _a_confirm(client, world, a_paper, scan, **extra):
+    sid = a_paper["right"].pk
+    data = {
+        "signoff": [str(sid)],
+        f"name_{sid}": world["paper_no_login"].person.display_name,
+        f"signed_on_{sid}": timezone.localdate().isoformat(),
+        **extra,
     }
-    row.update(kw)
-    return [paper.Row(**row)]
+    return client.post(
+        reverse("arc_paper_check", args=[a_paper["req"].pk, scan.pk, "confirm"]), data
+    )
 
 
 @pytest.mark.scenario("arc.paper_inbox", persona="sole_owner")
-def test_a_the_printed_form_carries_its_reference_qr_and_the_inbox_address(world, a_paper):
-    from arc import paper, signoffs
+def test_a_the_applicant_prints_the_form_with_its_reference_and_the_inbox_address(
+    world, as_, a_paper
+):
+    from arc import paper
     from core.tests.pdftext import pdf_text
 
     req = a_paper["req"]
-    text = pdf_text(signoffs.signoff_form_pdf(req))
+    client = as_("sole_owner")
+    first = client.get(reverse("arc_signoff_form", args=[req.pk]))
+    assert first.status_code == 200 and first["Content-Type"] == "application/pdf"
+    text = pdf_text(first.content)
     ref = paper.reference_for_request(req).text
-    assert ref.startswith(f"ARC-{req.pk}-") and ref in text
-    assert ARC_ADDR in text and "scan or photograph" in text and "answer online" in text
-    signoffs.signoff_form_pdf(req)  # a reprint keeps the same reference
+    assert ref.startswith(f"ARC-{req.pk}-") and len(ref.rsplit("-", 1)[1]) == 8
+    assert ref in text and ARC_ADDR in text and "/signoffs/" in text
+    client.get(reverse("arc_signoff_form", args=[req.pk]))  # a reprint
     assert paper.reference_for_request(req).text == ref
 
 
 @pytest.mark.scenario("arc.paper_inbox")
-@pytest.mark.parametrize("who", ["arc_reviewer", "president", "secretary"])
-def test_a_a_reviewer_or_board_member_confirms_the_emailed_scan_and_only_then_it_counts(
+@pytest.mark.parametrize("who", CHECKERS)
+def test_a_a_reviewer_or_board_member_confirms_the_scan_and_only_then_it_counts(
     world, as_, effects, a_paper, who
 ):
-    from arc import paper
-    from arc.models import PaperScanState, SignoffResponse, SignoffState
     from comms import inbox
-    from comms.models import InboxState
-    from core.scoping import system_access
-
-    scan = _a_received(a_paper)
-    assert scan.arc_request_id == a_paper["req"].pk and scan.found_in == "subject"
-    assert inbox.current_state(scan.email) == InboxState.FILED
-    with system_access("persona"):
-        assert not SignoffResponse.objects.filter(signoff__arc_request=a_paper["req"]).exists()
-    # The applicant sees it is being checked, with no check form.
-    page = as_("sole_owner").get(reverse("arc_detail", args=[a_paper["req"].pk])).content
-    assert b"Paper form received, being checked" in page
-    assert b'data-testid="paper-confirm-form"' not in page
-    # The checker sees the form and the scan (private, no-store).
-    client = as_(who)
-    page = client.get(reverse("arc_detail", args=[a_paper["req"].pk])).content
-    assert b'data-testid="paper-confirm-form"' in page
-    got = client.get(
-        reverse("arc_paper_file", args=[a_paper["req"].pk, scan.pk, scan.attachment_ids[0]])
-    )
-    assert got.status_code == 200 and got["Cache-Control"] == "private, no-store"
-    effects.mark()
-    check = paper.confirm(scan, world.user(who), _a_rows(world, a_paper, objection=True))
-    with system_access("persona"):
-        answer = SignoffResponse.objects.get(signoff=a_paper["right"])
-    assert answer.position == SignoffState.ACKNOWLEDGED  # an objection on paper is flagged only
-    assert check.outcome == PaperScanState.CONFIRMED
-    (event,) = effects.audit("arc.paper_confirmed")
-    assert event.actor_id == world.user(who).pk and event.metadata["acknowledged"] == 1
-    assert effects.audit("arc.signoff_objection_marked")
-    with pytest.raises(paper.PaperError):  # once per scan
-        paper.confirm(scan, world.user("president"), _a_rows(world, a_paper))
-
-
-@pytest.mark.scenario("arc.paper_inbox")
-@pytest.mark.parametrize(
-    "who", ["manager", "auditor", "sole_owner", "joint_a", "tenant", "sysadmin", "two_lots"]
-)
-def test_a_nobody_else_checks_or_opens_the_scan(world, as_, a_paper, who):
-    from arc import paper
-    from arc.models import SignoffResponse
-    from core.scoping import system_access
 
     scan = _a_received(a_paper)
     req = a_paper["req"]
-    with pytest.raises(PermissionDenied):
-        paper.confirm(scan, world.user(who), _a_rows(world, a_paper))
+    assert scan.arc_request_id == req.pk and scan.found_in == "subject"
+    assert inbox.current_state(scan.email) == "filed"
+    assert _a_responses(req) == []  # nothing counts from an unread scan
     client = as_(who)
-    file_url = reverse("arc_paper_file", args=[req.pk, scan.pk, scan.attachment_ids[0]])
-    assert _a_refused(client.get(file_url))
-    url = reverse("arc_paper_check", args=[req.pk, scan.pk, "confirm"])
-    assert _a_refused(client.post(url, {"signoff": [str(a_paper["right"].pk)]}))
-    with system_access("persona"):
-        assert not SignoffResponse.objects.filter(signoff__arc_request=req).exists()
+    page = client.get(reverse("arc_detail", args=[req.pk])).content
+    assert b'data-testid="paper-confirm-form"' in page
+    got = client.get(reverse("arc_paper_file", args=[req.pk, scan.pk, scan.attachment_ids[0]]))
+    assert got.status_code == 200 and got["Cache-Control"] == "private, no-store"
+    effects.mark()
+    sid = a_paper["right"].pk
+    response = _a_confirm(client, world, a_paper, scan, **{f"objection_{sid}": "1"})
+    assert response.status_code == 302
+    (answer,) = _a_responses(req)
+    assert answer.position == "acknowledged" and answer.channel == "paper"
+    assert answer.recorded_by_id == world.user(who).pk
+    assert answer.signer_name == world["paper_no_login"].person.display_name
+    (event,) = effects.audit("arc.paper_confirmed")
+    assert event.actor_id == world.user(who).pk and event.metadata["acknowledged"] == 1
+    assert effects.audit("arc.signoff_objection_marked")  # flagged for the committee
+    # Checked once: a second confirmation records nothing more.
+    second = as_("president" if who != "president" else "secretary")
+    _a_confirm(second, world, a_paper, scan)
+    assert len(_a_responses(req)) == 1
+
+
+@pytest.mark.scenario("arc.paper_inbox", persona="sole_owner")
+def test_a_the_applicant_sees_the_form_is_being_checked_and_gets_no_check_form(world, as_, a_paper):
+    _a_received(a_paper)
+    page = as_("sole_owner").get(reverse("arc_detail", args=[a_paper["req"].pk])).content
+    assert b"Paper form received, being checked" in page
+    assert b'data-testid="paper-confirm-form"' not in page
+
+
+@pytest.mark.scenario("arc.paper_inbox")
+@pytest.mark.parametrize("who", [k for k in SIGNED_IN if k not in CHECKERS])
+def test_a_nobody_else_checks_the_scan_or_opens_its_file(world, as_, effects, a_paper, who):
+    """The manager, the auditor and the applicant read the request but may
+    not check (403); everyone else is outside it (404). The file is 404 for
+    all of them."""
+    scan = _a_received(a_paper)
+    client = as_(who)
+    effects.mark()
+    assert _a_confirm(client, world, a_paper, scan).status_code == _a_scope_code(who, 403), who
+    file_url = reverse("arc_paper_file", args=[a_paper["req"].pk, scan.pk, scan.attachment_ids[0]])
+    assert client.get(file_url).status_code == 404, who
+    assert _a_responses(a_paper["req"]) == []
+    assert effects.audit("arc.paper_confirmed") == []
 
 
 @pytest.mark.scenario("arc.paper_inbox", persona="director")
-def test_a_a_board_member_who_owns_a_neighbor_home_is_recused_from_the_check(
-    world, effects, a_paper
+def test_a_a_board_member_whose_home_is_a_recorded_neighbor_is_recused_from_the_check(
+    world, as_, effects, a_paper
 ):
-    """D65/D87: the director's own home is recorded as a neighbor of the home."""
-    from arc import paper, signoffs
+    """D65/D87: the director's home is recorded as a neighbor of the home."""
+    from arc import signoffs
 
-    signoffs.set_neighbors(
+    signoffs.set_neighbors(  # setup: the board's neighbor list
         world["sole_owner"].lot,
         left=world.lots["joint"],
         right=world.lots["paper_no_login"],
@@ -553,58 +812,81 @@ def test_a_a_board_member_who_owns_a_neighbor_home_is_recused_from_the_check(
         actor=world.user("president"),
     )
     scan = _a_received(a_paper)
+    client = as_("director")
+    page = client.get(reverse("arc_detail", args=[a_paper["req"].pk])).content
+    assert b'data-testid="paper-confirm-form"' not in page
     effects.mark()
-    with pytest.raises(PermissionDenied):
-        paper.confirm(scan, world.user("director"), _a_rows(world, a_paper))
-    assert effects.audit("policy.own_matter_refused")
+    assert _a_confirm(client, world, a_paper, scan).status_code == 403
+    assert _a_responses(a_paper["req"]) == []
 
 
 @pytest.mark.scenario("arc.paper_inbox", persona="arc_reviewer")
-def test_a_a_reviewer_never_confirms_a_scan_they_emailed_themselves(world, effects, a_paper):
-    from arc import paper
-
+def test_a_a_reviewer_never_confirms_a_scan_they_emailed_themselves(world, as_, effects, a_paper):
     scan = _a_received(a_paper, sender=world["arc_reviewer"].email)
+    client = as_("arc_reviewer")
     effects.mark()
-    with pytest.raises(paper.PaperError):
-        paper.confirm(scan, world.user("arc_reviewer"), _a_rows(world, a_paper))
-    assert effects.audit("arc.paper_check_refused")[-1].metadata["reason"] == "own_email"
-    paper.confirm(scan, world.user("president"), _a_rows(world, a_paper))  # another one checks
+    assert _a_confirm(client, world, a_paper, scan).status_code == 302
+    assert _a_responses(a_paper["req"]) == []
+    (refusal,) = effects.audit("arc.paper_check_refused")
+    assert refusal.metadata["reason"] == "own_email"
+    _a_confirm(as_("president"), world, a_paper, scan)  # another checker
+    assert len(_a_responses(a_paper["req"])) == 1
 
 
 @pytest.mark.scenario("arc.paper_inbox")
-@pytest.mark.parametrize("who", ["manager", "president", "secretary"])
+@pytest.mark.parametrize("who", ["manager", *BOARD])
 def test_a_staff_print_a_blank_application_naming_an_owner_of_that_home(
     world, as_, effects, a_paper, who
 ):
-    from arc import paper
-    from arc.models import ArcPaperReference, PaperFormKind
+    from arc.models import ArcPaperReference
     from core.scoping import system_access
     from core.tests.pdftext import pdf_text
 
     lot = world.lots["two_lots_1"]
-    response = as_(who).post(
+    client = as_(who)
+    effects.mark()
+    response = client.post(
         reverse("arc_paper_application"),
         {"lot": lot.label, "person": str(world["two_lots"].person.pk)},
     )
     assert response.status_code == 200 and response["Content-Type"] == "application/pdf"
     with system_access("persona"):
-        ref = ArcPaperReference.objects.filter(kind=PaperFormKind.APPLICATION).latest("pk")
+        ref = ArcPaperReference.objects.filter(kind="application").latest("pk")
     assert ref.lot_id == lot.pk and ref.person_id == world["two_lots"].person.pk
+    assert ref.text.startswith("ARC-A")
     text = pdf_text(response.content)
     assert ref.text in text and ARC_ADDR in text
     assert world["two_lots"].person.display_name in text
-    assert effects.audit("arc.paper_application_printed")
-    with pytest.raises(paper.PaperError):  # only an owner of that home is named
-        paper.issue_application_reference(lot, world["sole_owner"].person, world.user(who))
+    (event,) = effects.audit("arc.paper_application_printed")
+    assert event.actor_id == world.user(who).pk
+
+
+@pytest.mark.scenario("arc.paper_inbox", persona="manager")
+def test_a_a_blank_application_never_names_someone_who_does_not_own_the_home(
+    world, as_, effects, a_paper
+):
+    from arc.models import ArcPaperReference
+    from core.scoping import system_access
+
+    client = as_("manager")
+    effects.mark()
+    response = client.post(
+        reverse("arc_paper_application"),
+        {"lot": world.lots["two_lots_1"].label, "person": str(world["sole_owner"].person.pk)},
+    )
+    assert response["Content-Type"].startswith("text/html")
+    with system_access("persona"):
+        assert not ArcPaperReference.objects.filter(kind="application").exists()
+    assert effects.audit("arc.paper_application_printed") == []
 
 
 @pytest.mark.scenario("arc.paper_inbox", persona="arc_reviewer")
-def test_a_an_arc_reviewer_prints_a_blank_application_for_a_home_without_reading_owners(
-    world, as_, effects, a_paper
+def test_a_an_arc_reviewer_prints_a_blank_application_for_a_home_but_names_no_owner(
+    world, as_, a_paper
 ):
-    """An ARC reviewer does not read the owner register (no lot.view_all): the
-    application is printed for the home, and naming an owner is refused."""
-    from arc.models import ArcPaperReference, PaperFormKind
+    """An ARC reviewer does not read the owner register (no lot.view_all):
+    the application is printed for the home; naming an owner is refused."""
+    from arc.models import ArcPaperReference
     from core.scoping import system_access
 
     client = as_("arc_reviewer")
@@ -612,29 +894,55 @@ def test_a_an_arc_reviewer_prints_a_blank_application_for_a_home_without_reading
     response = client.post(reverse("arc_paper_application"), {"lot": lot.label})
     assert response["Content-Type"] == "application/pdf"
     with system_access("persona"):
-        ref = ArcPaperReference.objects.filter(kind=PaperFormKind.APPLICATION).latest("pk")
+        ref = ArcPaperReference.objects.filter(kind="application").latest("pk")
     assert ref.lot_id == lot.pk and ref.person_id is None
     named = client.post(
         reverse("arc_paper_application"),
         {"lot": lot.label, "person": str(world["two_lots"].person.pk)},
     )
     assert named["Content-Type"].startswith("text/html")
-    assert b"Choose one of the home" in named.content
+    with system_access("persona"):
+        assert ArcPaperReference.objects.filter(kind="application").count() == 1
 
 
 @pytest.mark.scenario("arc.paper_inbox")
-@pytest.mark.parametrize("who", ["sole_owner", "tenant", "auditor", "committee_chair"])
-def test_a_owners_and_others_cannot_print_a_blank_application(world, as_, a_paper, who):
-    assert as_(who).get(reverse("arc_paper_application")).status_code == 403
+@pytest.mark.parametrize("who", [k for k in SIGNED_IN if k not in INTAKE])
+def test_a_owners_and_other_staff_cannot_print_a_blank_application(
+    world, as_, effects, a_paper, who
+):
+    client = as_(who)
+    effects.mark()
+    assert client.get(reverse("arc_paper_application")).status_code == 403, who
+    posted = client.post(reverse("arc_paper_application"), {"lot": world.lots["two_lots_1"].label})
+    assert posted.status_code == 403
+    assert effects.audit("arc.paper_application_printed") == []
 
 
-# --- 4. Two matching votes, referral, send back and appeals (0.56.0) ------------------------
+@pytest.mark.scenario("arc.paper_inbox", persona="sole_owner")
+def test_a_variant_with_the_inbox_off_the_form_gives_no_email_address(world, as_, a_paper):
+    from arc import paper
+    from comms import inbox
+    from core import features
+    from core.policy import SYSTEM
+    from core.tests.pdftext import pdf_text
+
+    features.set_feature(inbox.FEATURE, False, actor=SYSTEM)
+    form = as_("sole_owner").get(reverse("arc_signoff_form", args=[a_paper["req"].pk]))
+    text = pdf_text(form.content)
+    assert paper.reference_for_request(a_paper["req"]).text in text
+    assert ARC_ADDR not in text and "@" + DOMAIN not in text
+
+
+# =============================================================================================
+# 4. arc.two_votes: two matching votes, referral, send back, appeals (0.56.0)
+# =============================================================================================
 
 
 @pytest.fixture
 def a_second_reviewer(world):
-    """The committee chair is appointed to the ARC too: the persona world has
-    one ARC reviewer, and arc.approvals_required (2) needs two not recused."""
+    """The committee chair is appointed to the ARC as well (setup): the
+    persona world has one ARC reviewer, and arc.approvals_required (2 by
+    default) needs two not recused for the committee to decide alone."""
     from community import services as community
     from community.models import AppointedBy, Role
     from core.policy import SYSTEM
@@ -649,195 +957,348 @@ def a_second_reviewer(world):
     return world.user("committee_chair")
 
 
-def _a_decide(world, req, who, outcome="approved", **kw):
-    from arc import services as arc
+def _a_rule(key, value, cite="Decl. 9 (persona)"):
+    """Setup: a governing rule as the board records it in Community settings."""
+    from community import services as community
+    from core.policy import SYSTEM
 
-    kw.setdefault("citation", CITE)
-    return arc.decide(req, outcome=outcome, actor=world.user(who), **kw)
+    community.set_rule(key=key, value=str(value), citation=cite, actor=SYSTEM)
+
+
+def _a_vote(client, req, kind="decision", **data):
+    data.setdefault("outcome", "approved")
+    data.setdefault("citation", CITE)
+    return client.post(reverse("arc_decide", args=[req.pk, kind]), data)
 
 
 @pytest.mark.scenario("arc.two_votes", persona="arc_reviewer")
-def test_a_two_matching_reviewer_votes_decide_and_the_applicant_is_emailed(
-    world, as_, effects, a_second_reviewer
+def test_a_one_reviewer_vote_waits_and_a_second_matching_vote_decides(
+    world, as_, effects, a_review, a_second_reviewer
 ):
     from arc import notify
-    from arc import services as arc
-    from arc.models import ArcState, Decision, DecisionVote
-    from core.append_only import AppendOnlyError
-    from core.scoping import system_access
     from core.tests.pdftext import pdf_text
 
-    req = _a_in_review(world)
-    first = _a_decide(world, req, "arc_reviewer")
-    assert not first and (first.have, first.need) == (1, 2)
-    assert not _a_decide(world, req, "arc_reviewer")  # a repeat counts once
-    req.refresh_from_db()
-    assert req.state == ArcState.IN_REVIEW
+    reviewer, chair, owner = as_("arc_reviewer"), as_("committee_chair"), as_("sole_owner")
     effects.mark()
-    decision = _a_decide(world, req, "committee_chair")
-    assert isinstance(decision, Decision) and decision.outcome == ArcState.APPROVED
+    assert _a_vote(reviewer, a_review).status_code == 302
+    assert _a_vote(reviewer, a_review).status_code == 302  # a repeat counts once
+    a_review.refresh_from_db()
+    assert a_review.state == "in_review" and not a_review.decisions.exists()
+    assert _a_vote(chair, a_review, reasons="Fits the street.").status_code == 302
+    a_review.refresh_from_db()
+    assert a_review.state == "approved"
+    (decision,) = a_review.decisions.all()
+    assert decision.outcome == "approved" and decision.citation == CITE
     assert sorted(decision.agreed_by) == sorted(
         [world.user("arc_reviewer").pk, world.user("committee_chair").pk]
     )
-    req.refresh_from_db()
-    assert req.state == ArcState.APPROVED
-    assert effects.audit("arc.decision_vote")
-    text = pdf_text(arc.decision_letter(req, decision))
-    assert "Decided by:" in text
+    assert [e.actor_id for e in effects.audit("arc.decision_vote")] == [
+        world.user("arc_reviewer").pk,
+        world.user("arc_reviewer").pk,
+        world.user("committee_chair").pk,
+    ]
+    # The letter names who agreed; the applicant downloads it.
+    letter = owner.get(reverse("arc_letter", args=[a_review.pk, decision.pk]))
+    assert letter.status_code == 200 and letter["Content-Type"] == "application/pdf"
+    assert "Decided by:" in pdf_text(letter.content)
+    # The worker's email to the applicant (a job, no page: called directly).
     effects.mark()
-    assert notify.send_decision_email(decision.pk) >= 1
-    (message,) = effects.emailed("sole_owner")
+    assert notify.send_decision_email(decision.pk) == 1
+    (message,) = effects.emails
+    assert message.to == [world["sole_owner"].email]
     assert "Rear deck (persona)" in message.subject and "approved" in message.subject.lower()
-    assert reverse("arc_detail", args=[req.pk]) in message.body
-    with system_access("persona"):
-        vote = DecisionVote.objects.filter(request=req).first()
-    vote.outcome = ArcState.DENIED
-    with pytest.raises(AppendOnlyError):
-        vote.save()
-    # The owner's page shows the outcome, never the votes.
-    page = as_("sole_owner").get(reverse("arc_detail", args=[req.pk])).content.decode()
+    assert reverse("arc_detail", args=[a_review.pk]) in message.body
+
+
+@pytest.mark.scenario("arc.two_votes", persona="sole_owner")
+def test_a_the_applicant_reads_the_decision_but_never_the_votes(
+    world, as_, a_review, a_second_reviewer
+):
+    _a_vote(as_("arc_reviewer"), a_review)
+    page = as_("sole_owner").get(reverse("arc_detail", args=[a_review.pk])).content.decode()
     assert 'data-testid="arc-decision-panel"' not in page
+    reviewer_page = as_("committee_chair").get(reverse("arc_detail", args=[a_review.pk]))
+    assert b'data-testid="arc-decision-panel"' in reviewer_page.content
 
 
 @pytest.mark.scenario("arc.two_votes", persona="committee_chair")
-def test_a_a_disagreement_waits_and_different_conditions_do_not_match(
-    world, effects, a_second_reviewer
+def test_a_votes_with_different_conditions_wait_and_matching_ones_decide(
+    world, as_, a_review, a_second_reviewer
 ):
-    from arc.models import ArcState
+    reviewer, chair = as_("arc_reviewer"), as_("committee_chair")
+    _a_vote(reviewer, a_review, outcome="approved_with_conditions", conditions="Stain it")
+    response = _a_vote(chair, a_review, outcome="approved_with_conditions", conditions="Paint")
+    assert "different conditions" in _a_messages(response)
+    a_review.refresh_from_db()
+    assert a_review.state == "in_review"
+    _a_vote(chair, a_review, outcome="approved_with_conditions", conditions="  stain   IT ")
+    a_review.refresh_from_db()
+    assert a_review.state == "approved_with_conditions"
+    assert a_review.decisions.get().conditions == "Stain it"
 
-    req = _a_in_review(world)
-    _a_decide(world, req, "arc_reviewer", outcome="approved_with_conditions", conditions="Stain")
-    pending = _a_decide(
-        world, req, "committee_chair", outcome="approved_with_conditions", conditions="Paint"
-    )
-    assert not pending and pending.conditions_differ
-    req.refresh_from_db()
-    assert req.state == ArcState.IN_REVIEW
-    decision = _a_decide(
-        world, req, "committee_chair", outcome="approved_with_conditions", conditions="  stain "
-    )
-    assert decision.outcome == ArcState.APPROVED_WITH_CONDITIONS
+
+@pytest.mark.scenario("arc.two_votes", persona="arc_reviewer")
+def test_a_decision_votes_are_append_only(world, as_, a_review, a_second_reviewer):
+    from core.append_only import AppendOnlyError
+    from core.scoping import system_access
+
+    _a_vote(as_("arc_reviewer"), a_review)
+    (vote,) = _a_votes(a_review)
+    vote.outcome = "denied"
+    with pytest.raises(AppendOnlyError):
+        vote.save()
+    with pytest.raises(AppendOnlyError), system_access("persona"):
+        type(vote).objects.filter(pk=vote.pk).update(outcome="denied")
 
 
 @pytest.mark.scenario("arc.two_votes")
-@pytest.mark.parametrize("who", ["manager", "sole_owner", "auditor", "tenant", "sysadmin"])
-def test_a_the_manager_the_applicant_and_others_never_vote(world, who):
-    from arc.models import DecisionVote
-    from core.scoping import system_access
+@pytest.mark.parametrize(
+    "who", [k for k in SIGNED_IN if k not in ("arc_reviewer", "committee_chair")]
+)
+def test_a_only_committee_members_vote_on_a_request_in_review(world, as_, effects, a_review, who):
+    """The board (not referred), the manager, the auditor and the applicant
+    read the request but may not vote (403); everyone else 404. (The
+    committee chair votes once appointed to the ARC: walked above.)"""
+    client = as_(who)
+    effects.mark()
+    assert _a_vote(client, a_review).status_code == _a_scope_code(who, 403), who
+    assert _a_votes(a_review) == [] and effects.audit("arc.decision_vote") == []
+    a_review.refresh_from_db()
+    assert a_review.state == "in_review" and not a_review.referred_stage
 
-    req = _a_in_review(world)
-    with pytest.raises(PermissionDenied):
-        _a_decide(world, req, who)
-    with system_access("persona"):
-        assert not DecisionVote.objects.filter(request=req).exists()
+
+@pytest.mark.scenario("arc.two_votes", persona="committee_chair")
+def test_a_a_committee_chair_not_on_the_arc_gets_no_vote(world, as_, effects, a_review):
+    """The landscaping chair is outside the ARC request's scope (404)."""
+    effects.mark()
+    assert _a_vote(as_("committee_chair"), a_review).status_code == 404
+    assert _a_votes(a_review) == []
 
 
 @pytest.mark.scenario("arc.two_votes", persona="arc_reviewer")
 def test_a_a_recused_reviewer_is_refused_audited_and_never_counted(
-    world, effects, a_second_reviewer
+    world, as_, effects, a_review, a_second_reviewer
 ):
+    """D65: the reviewer's own home is made affected by the manager."""
     from arc import services as arc
-    from arc.models import DecisionVote
-    from core.scoping import system_access
-    from core.workflow import WorkflowError
 
-    req = _a_in_review(world)
-    _a_affect(world, req, ["arc_reviewer"], who="manager", effects=effects)
+    _a_post_affected(as_("manager"), a_review, world, ["arc_reviewer"])
+    reviewer = as_("arc_reviewer")
     effects.mark()
-    with pytest.raises(WorkflowError, match="recused"):
-        _a_decide(world, req, "arc_reviewer")
-    assert effects.audit("policy.own_matter_refused")
-    with system_access("persona"):
-        assert not DecisionVote.objects.filter(request=req).exists()
-    assert world.user("arc_reviewer").pk not in arc.eligible_ids(req, arc.VoteStage.REVIEW)
+    response = _a_vote(reviewer, a_review)
+    assert response.status_code == 302 and "recused" in _a_messages(response)
+    assert _a_votes(a_review) == [] and effects.audit("arc.decision_vote") == []
+    (refusal,) = effects.audit("policy.own_matter_refused")
+    assert refusal.actor_id == world.user("arc_reviewer").pk
+    assert world.user("arc_reviewer").pk not in arc.eligible_ids(a_review, arc.VoteStage.REVIEW)
 
 
 @pytest.mark.scenario("arc.two_votes")
-@pytest.mark.parametrize("who", ["president", "treasurer"])
-def test_a_too_few_reviewers_send_the_request_to_the_board_meeting(world, effects, who):
-    """The persona ARC has one reviewer: the request goes on the board agenda
-    once, and board members vote there with the minutes reference."""
+@pytest.mark.parametrize("who", BOARD)
+def test_a_with_too_few_reviewers_the_board_decides_at_its_meeting(
+    world, as_, effects, a_review, who
+):
+    """The persona ARC has one reviewer (default arc.approvals_required 2):
+    the request goes on the board agenda once; board members not recused
+    vote with the minutes reference; the lone reviewer no longer votes."""
     from arc import services as arc
-    from arc.models import ArcState, Decision
     from core.scoping import system_access
     from governance.models_agenda import AgendaItem
 
-    req = _a_in_review(world)
+    reviewer, board = as_("arc_reviewer"), as_(who)
+    other = next(b for b in BOARD if b != who)
+    second = as_(other)
     effects.mark()
-    with pytest.raises(arc.ArcError):
-        _a_decide(world, req, "arc_reviewer")  # referred: the board decides now
-    req.refresh_from_db()
-    assert req.referred_stage == arc.VoteStage.REVIEW
-    assert effects.audit("arc.referred_to_meeting")
+    response = _a_vote(reviewer, a_review)
+    assert "committee member who is not recused" in _a_messages(response)
+    a_review.refresh_from_db()
+    assert a_review.referred_stage == arc.VoteStage.REVIEW
+    assert len(effects.audit("arc.referred_to_meeting")) == 1
+    assert _a_votes(a_review) == []
     with system_access("persona"):
-        assert AgendaItem.objects.filter(title__startswith=f"ARC request #{req.pk}").count() == 1
-    with pytest.raises(arc.ArcError):  # the minutes reference is required
-        _a_decide(world, req, who)
-    other = "secretary"
-    assert not _a_decide(world, req, who, at_meeting="Minutes 2026-12 item 4")
-    decision = _a_decide(world, req, other, at_meeting="Minutes 2026-12 item 4")
-    assert isinstance(decision, Decision) and decision.at_board_meeting.startswith("Minutes")
-    req.refresh_from_db()
-    assert req.state == ArcState.APPROVED
+        items = AgendaItem.objects.filter(title__startswith=f"ARC request #{a_review.pk}")
+        assert items.count() == 1
+    response = _a_vote(board, a_review)  # the minutes reference is required
+    assert "minutes" in _a_messages(response).lower() and _a_votes(a_review) == []
+    _a_vote(board, a_review, at_meeting=MINUTES)
+    _a_vote(second, a_review, at_meeting=MINUTES)
+    a_review.refresh_from_db()
+    assert a_review.state == "approved"
+    decision = a_review.decisions.get()
+    assert decision.at_board_meeting == MINUTES
+    assert sorted(decision.agreed_by) == sorted([world.user(who).pk, world.user(other).pk])
 
 
 @pytest.mark.scenario("arc.two_votes", persona="sole_owner")
-def test_a_send_back_for_changes_emails_the_owner_who_resubmits(
-    world, as_, effects, a_second_reviewer
+def test_a_send_back_for_changes_emails_the_owner_who_resubmits_the_same_request(
+    world, as_, effects, a_review, a_second_reviewer
 ):
-    from arc import services as arc
-    from arc.models import ArcState
-
-    req = _a_in_review(world)
-    with pytest.raises(arc.ArcError):  # comments are required
-        _a_decide(world, req, "arc_reviewer", outcome=arc.SEND_BACK, reasons="")
-    _a_decide(world, req, "arc_reviewer", outcome=arc.SEND_BACK, reasons="Show the gate.")
+    reviewer, chair, owner = as_("arc_reviewer"), as_("committee_chair"), as_("sole_owner")
+    _a_vote(reviewer, a_review, outcome="send_back", reasons="")
+    assert _a_votes(a_review) == []  # comments are required
+    _a_vote(reviewer, a_review, outcome="send_back", reasons="Show the gate on the plan.")
     effects.mark()
-    _a_decide(world, req, "committee_chair", outcome=arc.SEND_BACK, reasons="Show the gate.")
-    req.refresh_from_db()
-    assert req.state == ArcState.CHANGES_REQUESTED
-    (message,) = effects.emailed("sole_owner")
-    assert "Changes requested" in message.subject
+    _a_vote(chair, a_review, outcome="send_back", reasons="Show the gate on the plan.")
+    a_review.refresh_from_db()
+    assert a_review.state == "changes_requested" and not a_review.decisions.exists()
+    (message,) = effects.emails
+    assert message.to == [world["sole_owner"].email]
+    assert "Changes requested" in message.subject and "Rear deck (persona)" in message.subject
+    assert reverse("arc_detail", args=[a_review.pk]) in message.body
     assert "Show the gate" not in message.body  # a link only; comments on the page
-    page = as_("sole_owner").get(reverse("arc_detail", args=[req.pk])).content.decode()
-    assert "Show the gate." in page
-    # Only an owner of the home resubmits.
-    assert not arc.may_resubmit(req, world.user("joint_a"))
-    with pytest.raises(Exception):  # noqa: B017 - PermissionDenied or WorkflowError
-        arc.resubmit(req, actor=world.user("arc_reviewer"))
-    req = arc.resubmit(req, actor=world.user("sole_owner"))
-    assert req.state == ArcState.IN_REVIEW
+    page = owner.get(reverse("arc_detail", args=[a_review.pk])).content.decode()
+    assert "Show the gate on the plan." in page
+    assert owner.post(reverse("arc_action", args=[a_review.pk, "resubmit"])).status_code == 302
+    a_review.refresh_from_db()
+    assert a_review.state == "in_review" and a_review.review_round == 2
 
 
 @pytest.mark.scenario("arc.two_votes")
-@pytest.mark.parametrize("who", ["president", "treasurer", "secretary", "director"])
-def test_a_an_appeal_is_decided_by_board_members_who_took_no_part(
-    world, effects, a_second_reviewer, who
+@pytest.mark.parametrize("who", [k for k in SIGNED_IN if k != "sole_owner"])
+def test_a_only_an_owner_of_the_home_resubmits_a_request_sent_back(
+    world, as_, a_review, a_second_reviewer, who
+):
+    """Staff who read the request get the page back with the refusal (302,
+    nothing changes); everyone else 404."""
+    for r in ("arc_reviewer", "committee_chair"):
+        _a_vote(as_(r), a_review, outcome="send_back", reasons="Show the gate.")
+    a_review.refresh_from_db()
+    assert a_review.state == "changes_requested"
+    response = as_(who).post(reverse("arc_action", args=[a_review.pk, "resubmit"]))
+    assert response.status_code == _a_scope_code(who, 302), who
+    a_review.refresh_from_db()
+    assert a_review.state == "changes_requested" and a_review.review_round == 1
+
+
+@pytest.mark.scenario("arc.two_votes")
+@pytest.mark.parametrize("who", BOARD)
+def test_a_an_appeal_is_decided_by_two_board_members_who_took_no_part(
+    world, as_, effects, a_review, a_second_reviewer, who
+):
+    for r in ("arc_reviewer", "committee_chair"):
+        _a_vote(as_(r), a_review, outcome="denied", reasons="Too tall")
+    a_review.refresh_from_db()
+    assert a_review.state == "denied"
+    as_("sole_owner").post(reverse("arc_action", args=[a_review.pk, "appeal"]), {"note": "Lower"})
+    a_review.refresh_from_db()
+    assert a_review.state == "appeal"
+    # A reviewer who decided the original is not on the board: 403.
+    assert _a_vote(as_("arc_reviewer"), a_review, "appeal", reasons="ok").status_code == 403
+    other = next(b for b in BOARD if b != who)
+    first, second = as_(who), as_(other)
+    _a_vote(first, a_review, "appeal", reasons="Lower now")
+    a_review.refresh_from_db()
+    assert a_review.state == "appeal"
+    effects.mark()
+    _a_vote(second, a_review, "appeal", reasons="Lower now")
+    a_review.refresh_from_db()
+    assert a_review.state == "approved"
+    decision = a_review.decisions.get(is_appeal=True)
+    assert sorted(decision.agreed_by) == sorted([world.user(who).pk, world.user(other).pk])
+    assert effects.audit("arc.decision_vote")[-1].metadata["stage"] == "appeal"
+
+
+@pytest.mark.scenario("arc.two_votes", persona="director")
+def test_a_the_applicant_on_the_board_never_decides_their_own_appeal(
+    world, as_, effects, a_second_reviewer
+):
+    """D65: the director's own request (their own home), denied and appealed."""
+    req = _a_in_review(world, who="director")
+    for r in ("arc_reviewer", "committee_chair"):
+        _a_vote(as_(r), req, outcome="denied", reasons="Too tall")
+    director = as_("director")
+    director.post(reverse("arc_action", args=[req.pk, "appeal"]), {"note": "Please"})
+    req.refresh_from_db()
+    assert req.state == "appeal"
+    effects.mark()
+    response = _a_vote(director, req, "appeal", reasons="Mine")
+    assert response.status_code == 302 and "recused" in _a_messages(response)
+    assert [v for v in _a_votes(req) if v.stage == "appeal"] == []
+    assert effects.audit("policy.own_matter_refused")[-1].actor_id == world.user("director").pk
+
+
+# --- Variants: the governing rules the decision reads --------------------------------------
+
+
+@pytest.mark.scenario("arc.two_votes", persona="arc_reviewer")
+def test_a_variant_one_approval_required_lets_the_lone_reviewer_decide(world, as_, a_review):
+    _a_rule("arc.approvals_required", 1)
+    _a_vote(as_("arc_reviewer"), a_review)
+    a_review.refresh_from_db()
+    assert a_review.state == "approved" and not a_review.referred_stage
+
+
+@pytest.mark.scenario("arc.two_votes", persona="committee_chair")
+def test_a_variant_three_approvals_required_refers_even_with_two_reviewers(
+    world, as_, effects, a_review, a_second_reviewer
 ):
     from arc import services as arc
-    from arc.models import ArcState
 
+    _a_rule("arc.approvals_required", 3)
+    chair = as_("committee_chair")
+    effects.mark()
+    _a_vote(chair, a_review)
+    a_review.refresh_from_db()
+    assert a_review.referred_stage == arc.VoteStage.REVIEW
+    assert len(effects.audit("arc.referred_to_meeting")) == 1
+
+
+@pytest.mark.scenario("arc.two_votes", persona="treasurer")
+def test_a_variant_three_appeal_approvals_need_a_third_board_member(
+    world, as_, a_review, a_second_reviewer
+):
+    _a_rule("arc.appeal_approvals_required", 3)
+    for r in ("arc_reviewer", "committee_chair"):
+        _a_vote(as_(r), a_review, outcome="denied", reasons="Too tall")
+    as_("sole_owner").post(reverse("arc_action", args=[a_review.pk, "appeal"]), {"note": "x"})
+    for b in ("president", "treasurer"):
+        _a_vote(as_(b), a_review, "appeal", reasons="Lower now")
+    a_review.refresh_from_db()
+    assert a_review.state == "appeal"
+    _a_vote(as_("secretary"), a_review, "appeal", reasons="Lower now")
+    a_review.refresh_from_db()
+    assert a_review.state == "approved"
+
+
+@pytest.mark.scenario("arc.two_votes", persona="sole_owner")
+@pytest.mark.parametrize("mode", ["restart", "continue"])
+def test_a_variant_the_review_clock_restarts_or_continues_on_resubmission(
+    world, as_, a_second_reviewer, mode
+):
+    from arc.models import ArcRequest
+
+    _a_rule("arc.review_days", 45)
+    _a_rule("arc.clock_on_resubmission", mode)
     req = _a_in_review(world)
-    for reviewer in ("arc_reviewer", "committee_chair"):
-        _a_decide(world, req, reviewer, outcome=ArcState.DENIED, reasons="Too tall")
+    for r in ("arc_reviewer", "committee_chair"):
+        _a_vote(as_(r), req, outcome="send_back", reasons="Show the gate.")
     req.refresh_from_db()
-    assert req.state == ArcState.DENIED
-    req = arc.ARC.apply(req, "appeal", actor=world.user("sole_owner"), note="Lowered it")
-    # A reviewer who decided the original never decides the appeal.
-    with pytest.raises((arc.ArcError, PermissionDenied)):
-        arc.decide_appeal(
-            req, outcome=ArcState.APPROVED, reasons="ok", actor=world.user("arc_reviewer")
-        )
-    others = [b for b in P.BOARD if b != who]
-    assert not arc.decide_appeal(
-        req, outcome=ArcState.APPROVED, reasons="Lower now", citation=CITE, actor=world.user(who)
-    )
-    decision = arc.decide_appeal(
-        req,
-        outcome=ArcState.APPROVED,
-        reasons="Lower now",
-        citation=CITE,
-        actor=world.user(others[0]),
-    )
-    assert decision.is_appeal
-    assert sorted(decision.agreed_by) == sorted([world.user(who).pk, world.user(others[0]).pk])
+    assert req.state == "changes_requested" and req.paused_days_left == 45
+    # Setup: ten days of the clock were used before it was sent back.
+    ArcRequest.objects.unscoped("persona").filter(pk=req.pk).update(paused_days_left=35)
+    as_("sole_owner").post(reverse("arc_action", args=[req.pk, "resubmit"]))
+    req.refresh_from_db()
+    days = 45 if mode == "restart" else 35
+    assert req.review_due_on == timezone.localdate() + datetime.timedelta(days=days)
+
+
+@pytest.mark.scenario("arc.two_votes", persona="sole_owner")
+@pytest.mark.parametrize("days", [90, None], ids=["resubmit_days_90", "no_resubmit_limit"])
+def test_a_variant_a_request_not_resubmitted_in_time_closes_as_withdrawn(
+    world, as_, a_review, a_second_reviewer, days
+):
+    """arc.resubmit_days: the daily job (no page: called directly) closes a
+    request sent back and not resubmitted; with no limit it waits."""
+    from arc import services as arc
+
+    if days:
+        _a_rule("arc.resubmit_days", days)
+    for r in ("arc_reviewer", "committee_chair"):
+        _a_vote(as_(r), a_review, outcome="send_back", reasons="Show the gate.")
+    later = timezone.localdate() + datetime.timedelta(days=91)
+    closed = arc.lapse_unresubmitted(today=later)
+    a_review.refresh_from_db()
+    if days:
+        assert closed == 1 and a_review.state == "withdrawn"
+    else:
+        assert closed == 0 and a_review.state == "changes_requested"
