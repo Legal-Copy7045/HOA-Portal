@@ -88,7 +88,7 @@ def pytest_collection_modifyitems(config, items):
         items[:] = keep
     seed = os.environ.get("SCENARIO_SHUFFLE", "").strip()
     if seed:
-        rng = random.Random(seed)  # noqa: S311 - test order, not security
+        rng = random.Random(seed)  # noqa: S311  # nosec B311 - test order, not security
         suite = [i for i in items if _in_suite(i)]
         others = [i for i in items if not _in_suite(i)]
         modules: dict[str, list] = {}
