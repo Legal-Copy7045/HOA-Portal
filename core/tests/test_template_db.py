@@ -207,3 +207,81 @@ def test_a_stored_template_restores_fully_migrated_and_a_broken_one_is_refused(t
             assert cursor.fetchone() is None  # dropped again, for a fresh build
         finally:
             cursor.execute(f"DROP DATABASE IF EXISTS {quote(copy)} WITH (FORCE)")
+
+
+# --- 0.86.0 release review B2/E1 --------------------------------------------------------
+
+
+def test_the_fingerprint_covers_the_models_and_the_grant_hooks():
+    """The runtime grants, the append-only and no-delete registration and the
+    post_migrate hook come from the models, core/db_roles.py and core/apps.py:
+    all of them (and what they import, relative imports too) are fingerprinted."""
+    models = {str(p.relative_to(template_db.ROOT)) for p in template_db._model_files()}
+    assert {"community/models.py", "audit/models.py", "comms/models_owner_comms.py"} <= models
+    imported = {
+        str(p.relative_to(template_db.ROOT))
+        for p in template_db._imported_project_files(
+            [template_db.ROOT / "core" / "db_roles.py", template_db.ROOT / "core" / "apps.py"]
+        )
+    }
+    assert "core/db_roles.py" in imported  # core/apps.py imports it
+
+
+def test_a_relative_import_and_a_models_change_are_new_fingerprints(monkeypatch, tmp_path):
+    app = tmp_path / "app"
+    (app / "migrations").mkdir(parents=True)
+    (app / "migrations" / "0001_initial.py").write_text("x = 1\n")
+    (app / "models.py").write_text("from .helpers import RULE\n")
+    (app / "helpers.py").write_text("RULE = 1\n")
+    monkeypatch.setattr(template_db, "ROOT", tmp_path)
+    found = template_db._imported_project_files([app / "models.py"])
+    assert (app / "helpers.py").resolve() in found
+    first = template_db.fingerprint("PostgreSQL 16.16")
+    (app / "helpers.py").write_text("RULE = 2\n")
+    second = template_db.fingerprint("PostgreSQL 16.16")
+    (app / "models.py").write_text("from .helpers import RULE  # changed\n")
+    assert len({first, second, template_db.fingerprint("PostgreSQL 16.16")}) == 3
+
+
+def test_every_append_only_model_has_its_two_triggers_listed():
+    triggers = template_db.append_only_triggers()
+    assert ("audit_auditevent", "audit_auditevent_append_only_row") in triggers
+    assert ("audit_auditevent", "audit_auditevent_append_only_truncate") in triggers
+
+
+@pytest.mark.django_db
+def test_a_template_missing_an_append_only_trigger_is_not_used():
+    """This worker's migrated copy carries every append-only trigger; a database
+    without them (here an empty one) or one that cannot be opened is refused,
+    so it is built afresh instead (0.86.0 review, B2/E1)."""
+    own = connection.settings_dict["NAME"]
+    assert template_db._protected(connection, own)
+    empty = f"{own}_unprotected"[:60]
+    quote = connection.ops.quote_name
+    with connection.creation._nodb_cursor() as cursor:
+        try:
+            cursor.execute(f"DROP DATABASE IF EXISTS {quote(empty)}")
+            cursor.execute(f"CREATE DATABASE {quote(empty)}")
+            assert not template_db._protected(connection, empty)
+        finally:
+            cursor.execute(f"DROP DATABASE IF EXISTS {quote(empty)} WITH (FORCE)")
+    assert not template_db._protected(connection, f"{own}_missing"[:60])
+
+
+def test_only_mains_own_runs_write_the_store(monkeypatch, tmp_path):
+    """E1 (0.86.0 review): a pull request's run may read a stored template but
+    never writes one; the CI script says which runs may write."""
+    monkeypatch.setenv("HOA_TEST_TEMPLATE_STORE", str(tmp_path / "store"))
+    monkeypatch.setenv("HOA_TEST_PG_CONTAINER", "hoa-ci-postgres-1")
+    monkeypatch.setenv("HOA_TEST_TEMPLATE_STORE_WRITE", "0")
+    fake = SimpleNamespace(settings_dict={"USER": "hoa_owner", "PASSWORD": "x"})
+    store = template_db.Store.from_environment(fake, "PostgreSQL 16.16")
+    assert store is not None and not store.writable
+    with pytest.raises(RuntimeError):
+        store.save("test_hoa_template", "hoa-test-template/3:abc")
+    monkeypatch.setenv("HOA_TEST_TEMPLATE_STORE_WRITE", "1")
+    assert template_db.Store.from_environment(fake, "PostgreSQL 16.16").writable
+    script = (template_db.ROOT / ".github" / "scripts" / "test_database.sh").read_text()
+    assert 'if [ "${GITHUB_REF:-}" = "refs/heads/main" ]; then' in script
+    assert "schedule | workflow_dispatch | push) write=1 ;;" in script
+    assert 'echo "HOA_TEST_TEMPLATE_STORE_WRITE=$write"' in script

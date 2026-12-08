@@ -53,7 +53,7 @@ from django.db import connections
 ALIAS = "default"
 ROOT = Path(__file__).resolve().parents[2]
 # Bump when the way a template is built or stored changes.
-FORMAT = "hoa-test-template/2"
+FORMAT = "hoa-test-template/3"
 STORE_KEEP = 3
 TOOL_TIMEOUT = 3 * 3600  # no limit under 3 hours (docs/claude/development.md)
 
@@ -108,6 +108,11 @@ def setup(config, verbosity: int, serialize: bool) -> str:
                 [template],
             )
             row = lock.fetchone()
+            if row and row[0] == mark and not _protected(connection, template):
+                # 0.86.0 review (B2/E1): a reused template must still carry every
+                # append-only trigger; otherwise it is built afresh.
+                _say(f"test template {template}: append-only triggers missing; building afresh")
+                row = None
             if not row or row[0] != mark:
                 started = time.monotonic()
                 how = _restore_or_build(connection, lock, template, mark, version, verbosity)
@@ -126,6 +131,13 @@ def setup(config, verbosity: int, serialize: bool) -> str:
     settings.DATABASES[ALIAS]["NAME"] = own
     connection.settings_dict["NAME"] = own
     connection.ensure_connection()
+    # 0.86.0 review (B2): the runtime role's grants and the append-only and
+    # no-delete revokes are applied again on every copy (idempotent), so a
+    # restored or reused template never runs the suite with grants that
+    # differ from what this code's migrate would give.
+    from core.db_roles import apply_runtime_grants
+
+    apply_runtime_grants(using=ALIAS)
     if serialize:
         connection._test_serialized_contents = creation.serialize_db_to_string()
     return old_name
@@ -159,10 +171,25 @@ def _migration_files() -> list[Path]:
     )
 
 
+def _model_files() -> list[Path]:
+    """Every app's models (``models.py``, ``models_*.py``, a ``models/``
+    package): the append-only and no-delete registration, the runtime grants
+    and the post_migrate hooks read them (0.86.0 review, B2)."""
+    out = []
+    for pattern in ("*/models.py", "*/models_*.py", "*/models/*.py"):
+        out += [
+            p
+            for p in ROOT.glob(pattern)
+            if not any(part.startswith(".") for part in p.relative_to(ROOT).parts)
+        ]
+    return sorted(set(out))
+
+
 def _imported_project_files(files: list[Path]) -> set[Path]:
-    """The project's own modules the migrations import (the append-only trigger
-    SQL, models for field defaults, data-migration helpers): a change in them
-    can change what a migration makes without changing the migration."""
+    """The project's own modules the given files import, absolute or relative
+    (the append-only trigger SQL, models for field defaults, data-migration
+    helpers): a change in them can change what a migration makes without
+    changing the migration."""
     found: set[Path] = set()
     for path in files:
         try:
@@ -172,15 +199,24 @@ def _imported_project_files(files: list[Path]) -> set[Path]:
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-                names = [node.module] + [f"{node.module}.{alias.name}" for alias in node.names]
+                anchor = ROOT
+            elif isinstance(node, ast.ImportFrom) and (node.module or node.level):
+                module = node.module or ""
+                names = [module] + [f"{module}.{a.name}".strip(".") for a in node.names]
+                anchor = ROOT
+                if node.level:
+                    anchor = path.parent
+                    for _ in range(node.level - 1):
+                        anchor = anchor.parent
             else:
                 continue
             for name in names:
-                base = ROOT.joinpath(*name.split("."))
+                if not name:
+                    continue
+                base = anchor.joinpath(*name.split("."))
                 for candidate in (base.with_suffix(".py"), base / "__init__.py"):
                     if candidate.is_file() and "migrations" not in candidate.parts:
-                        found.add(candidate)
+                        found.add(candidate.resolve())
     return found
 
 
@@ -196,10 +232,15 @@ def fingerprint(server_version: str) -> str:
     """What the migrated template is made from, hashed (see the module's text)."""
     digest = hashlib.sha256(FORMAT.encode())
     migrations = _migration_files()
+    models = _model_files()
+    hooks = [ROOT / "core" / "db_roles.py", ROOT / "core" / "apps.py"]
     sources = sorted(
         {
             *migrations,
             *_imported_project_files(migrations),
+            *models,
+            *_imported_project_files([*models, *hooks]),
+            *hooks,
             Path(__file__).resolve(),
             ROOT / "docker" / "postgres" / "init-roles.sh",
         }
@@ -232,10 +273,13 @@ def _restore_or_build(
         if dump.is_file():
             try:
                 _restore(connection, lock, template, store, dump)
-                if _fully_migrated(connection, template):
+                if not _fully_migrated(connection, template):
+                    reason = "not fully migrated"
+                elif not _protected(connection, template):
+                    reason = "append-only triggers missing"
+                else:
                     _mark(lock, connection, template, mark)
                     return f"restored from {dump.name}"
-                reason = "not fully migrated"
             except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
                 reason = f"{type(exc).__name__}: {str(exc)[-300:]}"
             _say(f"stored template {dump.name} not used ({reason}); building afresh")
@@ -243,6 +287,8 @@ def _restore_or_build(
     _build_template(connection, template, mark, verbosity)
     if store is None:
         return "migrated"
+    if not store.writable:
+        return "migrated (the store is read-only for this run)"
     try:
         store.save(template, mark)
     except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
@@ -283,32 +329,72 @@ def _restore(connection, lock, template: str, store: Store, dump: Path) -> None:
         raise
 
 
-def _fully_migrated(connection, template: str) -> bool:
-    """Every migration on disk (every app's, Django's and the packages' too) is
-    recorded as applied in the restored template."""
+def _connect(connection, template: str):
     import psycopg
-    from django.db.migrations.loader import MigrationLoader
 
-    wanted = set(MigrationLoader(None, ignore_no_migrations=True).graph.nodes)
     params = connection.settings_dict
-    with psycopg.connect(
+    return psycopg.connect(
         host=params.get("HOST") or "localhost",
         port=params.get("PORT") or 5432,
         dbname=template,
         user=params["USER"],
         password=params.get("PASSWORD") or "",
         autocommit=True,
-    ) as conn:
+    )
+
+
+def _fully_migrated(connection, template: str) -> bool:
+    """Every migration on disk (every app's, Django's and the packages' too) is
+    recorded as applied in the restored template."""
+    from django.db.migrations.loader import MigrationLoader
+
+    wanted = set(MigrationLoader(None, ignore_no_migrations=True).graph.nodes)
+    with _connect(connection, template) as conn:
         applied = set(conn.execute("SELECT app, name FROM django_migrations").fetchall())
     return bool(wanted) and wanted <= applied
+
+
+def append_only_triggers() -> set[tuple[str, str]]:
+    """(table, trigger) for every append-only model: the row and the TRUNCATE
+    trigger its migration installs (core/append_only.py)."""
+    from django.apps import apps
+
+    from core.append_only import AppendOnlyModel
+
+    out: set[tuple[str, str]] = set()
+    for model in apps.get_models():
+        if issubclass(model, AppendOnlyModel) and not model._meta.proxy:
+            table = model._meta.db_table
+            out |= {(table, f"{table}_append_only_row"), (table, f"{table}_append_only_truncate")}
+    return out
+
+
+def _protected(connection, template: str) -> bool:
+    """The template carries every append-only trigger (0.86.0 review, B2/E1): a
+    restored dump or a kept template that lost one is never used."""
+    wanted = append_only_triggers()
+    try:
+        with _connect(connection, template) as conn:
+            found = set(
+                conn.execute(
+                    "SELECT c.relname, t.tgname FROM pg_trigger t"
+                    " JOIN pg_class c ON c.oid = t.tgrelid WHERE NOT t.tgisinternal"
+                ).fetchall()
+            )
+    except Exception:  # a template that cannot be read is not used
+        return False
+    return bool(wanted) and wanted <= found
 
 
 class Store:
     """Template dumps kept on disk between runs, one per fingerprint."""
 
-    def __init__(self, folder: Path, connection, container: str = ""):
+    def __init__(self, folder: Path, connection, container: str = "", writable: bool = True):
         self.folder = folder
         self.container = container
+        # 0.86.0 review (E1): only main's own runs write dumps
+        # (HOA_TEST_TEMPLATE_STORE_WRITE, .github/scripts/test_database.sh).
+        self.writable = writable
         params = connection.settings_dict
         self.user = params["USER"]
         self.password = params.get("PASSWORD") or ""
@@ -321,7 +407,8 @@ class Store:
         if not folder:
             return None
         container = os.environ.get("HOA_TEST_PG_CONTAINER", "").strip()
-        store = cls(Path(folder), connection, container)
+        writable = os.environ.get("HOA_TEST_TEMPLATE_STORE_WRITE", "1").strip() == "1"
+        store = cls(Path(folder), connection, container, writable)
         if not container and not store.local_tools_match(server_version):
             _say("template store off: no container and no pg_dump of the server's version")
             return None
@@ -370,6 +457,8 @@ class Store:
             raise RuntimeError(result.stderr.decode(errors="replace"))
 
     def save(self, template: str, mark: str) -> None:
+        if not self.writable:
+            raise RuntimeError("the template store is read-only for this run")
         target = self.path_for(mark)
         partial = target.with_name(f".{target.name}.{os.getpid()}.part")
         command, env = self._command("pg_dump", ["--no-password", "-Fc", "-d", template])

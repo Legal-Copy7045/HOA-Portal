@@ -10,13 +10,13 @@ On the board's home account page, "Send statement" (``lot_statement_send``):
   month's entries and the balance at its end, as "Statement for...").
 * **Who**: exactly the people the monthly runs reach, so the two never
   differ. Email goes to ``statement_email.recipients`` (owners on the deed
-  and authorized or view-only contacts with an active login who did not
-  untick "Email me a statement"). Mail goes to the owners on the deed, one
+  and authorized or view-only contacts with an active login whose one
+  delivery choice is not mail while statements are mailed, D183). Mail goes to the owners on the deed, one
   letter per postal address: everyone on the deed for *Mail*
   (``paper_mail_groups(everyone=True)``), and for *As each owner chose* only
   those the paper statement batch picks (``paper_statement_groups``: no
-  statement email and either no login or no email-notice consent, D44, or
-  "Also mail me a paper statement"). Former owners, tenants and other homes'
+  statement email: no login, or mail chosen for notices, statements and
+  letters, D183). Former owners, tenants and other homes'
   people never.
 * **Mail**: a Paper mail letter with the statement enclosed (made again
   from ids whenever it prints). Sent at once through the print-and-mail
