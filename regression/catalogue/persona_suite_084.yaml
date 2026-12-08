@@ -25,3 +25,6 @@
 - feature: "The role x function coverage report and its guards: every function has a scenario, every catalogue file is mapped or has a reviewed reason, the stage wiring"
   since: "0.84"
   match: ["^scenarios:scenarios: every function in the matrix", "^scenarios:scenarios: catalogue_guard::", "^unit:regression/tests/test_scenarios_stage"]
+- feature: "0.83.0 as each persona: owner communications with one approval by a board member who did not write them, email and paper from one record, paper reminders, monthly paper statements, mailed announcements, the one-owner rule (D174); the pre-launch mail hold (D173); the register upload and re-upload, Email on record, homes without owners (D175), the Setup guide's sections, Household member and Annual Board Letter"
+  since: "0.84"
+  match: ["^scenarios:scenarios: (owner_comms_083|register_homes_083)::"]

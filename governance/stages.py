@@ -96,7 +96,7 @@ AGENDA_ITEM = track(
     due=_agenda_due,
 )
 
-# The President's letter (D128): states only, never the text or the facts.
+# The Annual Board Letter (D128): states only, never the text or the facts.
 from governance.models_letter import LetterState  # noqa: E402
 
 PRESIDENTS_LETTER = track(

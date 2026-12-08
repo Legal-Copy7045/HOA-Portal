@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Open mail to the community · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}<a href="{% url 'mail_hold' %}">Pre-launch mail hold</a> / Open mail</nav>
+  <div class="page-head"><div><h1>Open mail to the community</h1><p class="subtitle">This switches the pre-launch mail hold off.</p></div></div>
+  <section class="card" data-testid="mail-hold-confirm">
+    <h2>{% icon "alert" %} Before you go on</h2>
+    <ul class="list">
+      <li><strong>Held messages are not sent.</strong> The {{ hold.count }} message{{ hold.count|pluralize }} held so far stay unsent; send again anything owners still need.</li>
+      <li><strong>From now on owners get email, texts and paper mail</strong> from the portal, and phone notifications on their devices.</li>
+      <li><strong>Check the register's email addresses first</strong> on <a href="{% url 'people' %}">People</a>: every address there will start getting mail.</li>
+    </ul>
+    {% if fresh_needed %}
+      <p class="alert warning" data-testid="mail-hold-fresh">{{ fresh_words }}</p>
+      <div class="form-actions"><a class="btn" href="{{ fresh_url }}">Confirm it's you</a><a class="btn secondary" href="{% url 'mail_hold' %}">Cancel</a></div>
+    {% else %}
+      <form method="post">{% csrf_token %}
+        <div class="form-actions"><button type="submit" data-testid="mail-hold-open-confirm">Open mail to the community</button><a class="btn secondary" href="{% url 'mail_hold' %}">Cancel</a></div>
+      </form>
+    {% endif %}
+  </section>
+{% endblock %}

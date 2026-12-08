@@ -13,7 +13,7 @@ commit.
   when the lot is sold). The lot's history stays on the lot. People attach
   to an account with a kind:
   - **owner** (on the deed; several allowed): everything an owner can do;
-  - **authorized contact** (e.g. spouse not on the deed, property manager):
+  - **household member** (e.g. spouse not on the deed, property manager):
     sees the account and raises requests; no votes, no ARC applications;
   - **view-only contact** (e.g. an adult child): sees the account and
     notices; cannot act;
@@ -26,7 +26,7 @@ commit.
   account statements and history, and their ARC requests, notices and
   requests from their time. No current documents, announcements, directory
   or anything after the sale; nothing can be raised or changed.
-- **Owner requests and threads (1, 2).** Owners (and authorized contacts,
+- **Owner requests and threads (1, 2).** Owners (and household members,
   tenants for their own) raise general questions, billing questions and
   maintenance/common-area reports. Each request, ARC request, violation and
   work order has a message thread; emails carry only a link. Maintenance

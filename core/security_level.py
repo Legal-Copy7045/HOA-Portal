@@ -102,6 +102,14 @@ PRESET_WORDS: tuple[tuple[str, dict[str, str]], ...] = (
         },
     ),
     (
+        "Approving an owner notice (email and paper go out together)",
+        {
+            HIGH: "two board members (never the one who drafted it)",
+            MEDIUM: "one board member (never the one who drafted it)",
+            LOW: "as Medium",
+        },
+    ),
+    (
         "Disposing of W-9s and records past retention",
         {
             HIGH: "two board members",
@@ -240,6 +248,13 @@ def fresh_mfa_seconds(level: str | None = None) -> int:
 
 
 def vendor_approvals_needed(level: str | None = None) -> int:
+    return 2 if is_high(level) else 1
+
+
+def communication_approvals_needed(level: str | None = None) -> int:
+    """Owner communications (comms/owner_comms.py, owner 2026-12-07): two
+    board members at High, one at Medium and Low; never the person who
+    drafted it."""
     return 2 if is_high(level) else 1
 
 

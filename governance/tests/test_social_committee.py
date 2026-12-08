@@ -780,7 +780,7 @@ def test_the_setup_wizard_shows_each_committees_settings(client, w):
     from community import setup
 
     step = setup.BY_KEY["committees"]
-    assert step.skip and step.part == setup.LATER
+    assert step.skip and step.section == "running" and not step.needed
     cs.update_settings(w["social"], sender_name="Heron Socials", actor=w["board"])
     client.force_login(w["board"])
     page = html.unescape(client.get(reverse("setup_step", args=["committees"])).content.decode())

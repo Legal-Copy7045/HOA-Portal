@@ -661,6 +661,7 @@ def system_status(request):
             "thin": policy.thinly_covered_actions(),
             "security": _security_card(),
             "email_redirect": bool(settings.EMAIL_REDIRECT_ALL_TO),
+            "mail_hold": _mail_hold_status(),
             "health": health,
             "clearable": health_clearable,
             "update": _update_status(),
@@ -684,6 +685,16 @@ def system_status(request):
             "test_copy": _test_copy_state(),
         },
     )
+
+
+def _mail_hold_status() -> dict:
+    """The pre-launch mail hold (D173) for System status: counts only."""
+    from comms import mailhold
+
+    try:
+        return mailhold.status()
+    except Exception:  # never breaks the page
+        return {}
 
 
 # WD-BOARD-027 (0.68.0): where on System status each failing check is

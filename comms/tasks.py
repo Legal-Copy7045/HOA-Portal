@@ -234,3 +234,18 @@ def resume_print_mail_sends(timestamp: int) -> int:
     from comms import service_send
 
     return service_send.resume_stalled()
+
+
+@schedule.local("25 7 * * *")  # each morning (community time) (owner 2026-12-07)
+@app.task(queue="email", queueing_lock="owner_comm_reminders", retry=2)
+def owner_comm_reminders(timestamp: int) -> int:
+    """Owner notices whose paper letters are not marked mailed: remind the
+    board on day 3 after they went out, then every 3 days, at most 3; a
+    meeting notice also warns before its notice rule is missed
+    (comms.owner_comms)."""
+    from comms import owner_comms
+    from core import environment
+
+    if environment.paused("owner_comm_reminders"):  # the test box (D132)
+        return 0
+    return owner_comms.send_reminders()

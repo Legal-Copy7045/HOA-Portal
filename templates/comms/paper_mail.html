@@ -21,9 +21,9 @@
     </section>
     <section class="card" id="new"><h2>New mailing</h2>
       <p><a class="btn" href="{% url 'paper_mail_new' %}">{% icon "plus" %} Blank letter</a></p>
-      {% if meetings %}<form method="get" action="{% url 'paper_mail_new' %}" class="stack"><p><label for="pm-meeting">Meeting notice</label><select id="pm-meeting" name="meeting">{% for mt in meetings %}<option value="{{ mt.pk }}">{{ mt.title }} ({{ mt.starts_at|date:"M j" }})</option>{% endfor %}</select></p><div><button type="submit" class="secondary small">Prepare meeting notice</button></div></form>{% endif %}
-      {% if budgets %}<form method="get" action="{% url 'paper_mail_new' %}" class="stack"><p><label for="pm-budget">Budget notice</label><select id="pm-budget" name="budget">{% for b in budgets %}<option value="{{ b.pk }}">{{ b }}</option>{% endfor %}</select></p>
-        <p><label for="pm-stage">Which notice</label><select id="pm-stage" name="stage"><option value="proposed">Proposed budget</option><option value="adopted">Adopted budget</option></select></p><div><button type="submit" class="secondary small">Prepare budget notice</button></div></form>{% endif %}
+      {% if meetings %}<form method="get" action="{% url 'paper_mail_new' %}" class="stack" data-testid="legacy-meeting-notice"><p><label for="pm-meeting">Meeting notice sent before the new notices</label><select id="pm-meeting" name="meeting">{% for mt in meetings %}<option value="{{ mt.pk }}">{{ mt.title }} ({{ mt.starts_at|date:"M j" }})</option>{% endfor %}</select></p><div><button type="submit" class="secondary small">Prepare meeting notice</button></div></form>{% endif %}
+      {% for b, stage in budget_notices %}<form method="get" action="{% url 'paper_mail_new' %}" class="stack" data-testid="legacy-budget-notice"><input type="hidden" name="budget" value="{{ b.pk }}"><input type="hidden" name="stage" value="{{ stage }}"><div><button type="submit" class="secondary small">Prepare the {% if stage == "adopted" %}adopted{% else %}proposed{% endif %} budget notice for {{ b }}</button></div></form>{% endfor %}
+      <p class="small muted">Meeting, budget and special assessment notices are drafted on their own pages; once a board member approves, the emails and the paper letters go out together.</p>
       <p class="small muted">Delinquency notices are not mailed from here: open the home's collection case (Finance, Collections) and use "Also prepare a paper copy" next to its letter.</p>
     </section>
   </div>

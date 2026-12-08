@@ -1,6 +1,6 @@
 # For owners and residents
 
-What an owner sees and does. Board members see the same pages in **Homeowner Mode**. Authorized contacts, view-only contacts and tenants see a part of it (the table in [README.md](README.md#who-is-who) says which).
+What an owner sees and does. Board members see the same pages in **Homeowner Mode**. Household members, view-only contacts and tenants see a part of it (the table in [README.md](README.md#who-is-who) says which).
 
 ## Signing in
 
@@ -14,7 +14,7 @@ After the first sign-in, owners on the deed choose once how to get **official no
 
 ## The menu
 
-Owners, authorized contacts and view-only contacts see the menu grouped by what people come to do (D144):
+Owners, household members and view-only contacts see the menu grouped by what people come to do (D144):
 
 | Group | Entries |
 |---|---|
@@ -36,7 +36,7 @@ You see only the entries that apply to you and that the board has switched on. T
 
 **Where:** My home → **My home**. Your home, the people on your account and changes you asked the board to make.
 
-- **Owners on the deed** and **Other people on the account** (authorized contacts, view-only contacts, tenants).
+- **Owners on the deed** and **Other people on the account** (household members, view-only contacts, tenants).
 - **Ask to add someone**: a contact or tenant. Give their email, or check "They don't use email" (a record only). Once a board member approves, they get an email invitation.
 - **Ask to change the owners on the deed**: **Add an owner** or **Remove an owner** needs the deed date and the recorded deed. The account keeps at least one owner. A sale to new owners is recorded by the board as a transfer. The approver is a board member other than you, and never the person added or removed (D41).
 - **Changes you asked for**, with **Withdraw**.
@@ -47,6 +47,8 @@ You see only the entries that apply to you and that the board has switched on. T
 
 - **Balance**, **Charges**, **Payments**, **Upcoming charges** and the **Statement** (PDF). A monthly statement email comes once a month (uncheck it on My profile). **Statement for…** gives a PDF for a whole year (calendar or the association's fiscal year) or the dates you choose, with what was charged, paid and credited in that time, for taxes, escrow or a refinance; it covers only your own time as owner. If you never sign in, or chose mail for official notices and do not get the statement email, the association mails your statement; to get a paper statement as well as the email, check **Also mail me a paper statement** on My profile. Online payments read "Online payment (credit card)", "(debit card)" or "(bank account)"; checks read their check number.
 - **Upcoming charges** lists the next three monthly charges and every installment of a special assessment the board has levied, however far ahead, with its due date and amount, in date order. A credit on your account is shown paying them in that order ("covered by credit"). With automatic payments on, each line says **paid by autopay** (the monthly charge) or **not paid by autopay** (a special assessment or payment plan installment: pay it yourself). The dashboard's **Your next payment** line counts an installment due before or with the next monthly charge and says how much autopay pays.
+
+- **Balance**, **Charges**, **Payments**, **Upcoming charges** and the **Statement** (PDF). A monthly statement email comes once a month (uncheck it on My profile). **Statement for…** gives a PDF for a whole year (calendar or the association's fiscal year) or the dates you choose, with what was charged, paid and credited in that time, for taxes, escrow or a refinance; it covers only your own time as owner. If you never sign in, or chose mail for official notices and do not get the statement email, the association mails your statement; to get a paper statement as well as the email, check **Also mail me a paper statement** on My profile. Online payments read "Online payment (credit card)", "(debit card)" or "(bank account)"; checks read their check number. If you are the first owner of a new home, the monthly charge for the month you took ownership is charged by day and reads, for example, "Prorated: 11 of 30 days"; later months are whole. A home bought from a previous owner pays whole months (the title company settles the month at closing).
 - **How to pay**: by check, payable and mailed to the address shown (write your address on the check), or online.
 - **Make a payment** (when the board has switched online payments on) has up to three buttons: **Make a one-time payment**, and, when automatic payments are on, **Set up monthly auto-pay** and **Set up annual auto-pay** (once set up, the button says whether it is on or paused).
 - **Make a one-time payment**: type an amount (up to what is due, or up to a year of assessments ahead less any credit you already have; the extra is credit for future charges), or open **Pay only some charges** and check them; **Continue**; then choose the method:
@@ -62,11 +64,11 @@ You see only the entries that apply to you and that the board has switched on. T
 
 ## Requests
 
-**Where:** My home → **My requests** (tenants: My home → My requests). Owners, authorized contacts and tenants ask; view-only contacts read.
+**Where:** My home → **My requests** (tenants: My home → My requests). Owners, household members and tenants ask; view-only contacts read.
 
 - A question or a problem for the board or the manager. You can reply on the request's thread and attach photos. Stages: Submitted → In progress → Closed.
 - **Ask for records**: to inspect association records (owners).
-- **Ask for a board meeting topic** (owners and authorized contacts; at most 3 waiting per home; check "keep it private" if it is about your own account). The board puts it on a meeting, declines it with a reason, or answers it.
+- **Ask for a board meeting topic** (owners and household members; at most 3 waiting per home; check "keep it private" if it is about your own account). The board puts it on a meeting, declines it with a reason, or answers it.
 - **Ask the board** (in Help) opens a new request.
 
 ## Architectural requests and violations
@@ -110,13 +112,13 @@ Each card shows only when you may open the page it links to and the board has th
 
 **Where:** Vote and meetings → **Calendar** → an event.
 
-- **RSVP for your household**: one form for your home lists you and everyone else on your home's record: every current owner (sole, joint, trust or company: the type does not matter) and the account's authorized contacts, whether or not they use the portal. Choose Going, Maybe or Not going for each, and how many others are coming (numbers only). Anyone in the home can change the answers; someone with a portal login is emailed when theirs is changed. Someone who cannot be answered for here (for example someone not invited to a committee-only event) is named under "Also in your home" with "can't be answered for here". Tenants answer as their own household. Nobody answers for another home.
+- **RSVP for your household**: one form for your home lists you and everyone else on your home's record: every current owner (sole, joint, trust or company: the type does not matter) and the account's household members, whether or not they use the portal. Choose Going, Maybe or Not going for each, and how many others are coming (numbers only). Anyone in the home can change the answers; someone with a portal login is emailed when theirs is changed. Someone who cannot be answered for here (for example someone not invited to a committee-only event) is named under "Also in your home" with "can't be answered for here". Tenants answer as their own household. Nobody answers for another home.
 - **What to bring** (social events): sign up for an item on the sheet or "I'll bring something else"; change or remove your own line until the event starts.
 - **Asked to bring something**: the committee running the event may ask your home to bring an item. The owner named gets an email (or, without a portal login, the others in the home), and it shows in **My items** and at the top of What to bring. Anyone in the home can **Accept**, change how many or the note (that accepts it), or **Decline** (it comes off the list and the committee is emailed). Other homes see the line like any other line, not that it was asked of you.
 
 ## Vendor reviews (D140)
 
-**Where:** Community → **Vendor reviews** (when the board switched it on). Owners, authorized contacts and tenants write; everyone with community pages reads.
+**Where:** Community → **Vendor reviews** (when the board switched it on). Owners, household members and tenants write; everyone with community pages reads.
 
 - Search by name, trade and rating. **Write a review** of a business you hired for your own home, with up to four photos (location and camera data are removed). **My reviews** lists yours.
 - The board checks every review, photo, new business and edit before it shows; an edit keeps the approved version shown until the new one is approved. One exception: if you edit a review to stop showing your name, your name is hidden at once.

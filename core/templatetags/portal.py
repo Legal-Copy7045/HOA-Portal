@@ -164,7 +164,7 @@ _TONES = {
         "recorded",  # board agenda item (D124)
         "noted",  # board agenda item discussed, no decision
         "answered",  # owner's topic request answered
-        "published",  # President's letter (D128)
+        "published",  # Annual Board Letter (D128)
         "passed",  # disaster recovery test (D137)
         "on_thread",  # an inbound email added to its thread (0.70.0)
     },
@@ -214,7 +214,7 @@ _TONES = {
         "approved_pending_permit",  # ARC: waiting for the township permit (D119)
         "changes_requested",  # ARC: sent back to the owner (owner 2026-12-01)
         "permit_review",  # ARC: the permit is being checked (D119)
-        "facts",  # President's letter (D128)
+        "facts",  # Annual Board Letter (D128)
         "drafting",
         "board_review",
         "returned",  # vendor onboarding: back with the vendor

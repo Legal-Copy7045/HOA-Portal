@@ -158,7 +158,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "vendor.onboarding_configure": frozenset({BOARD}),
     "vendor.w9_view": frozenset({BOARD}),
     "vendor.w9_dispose": frozenset({BOARD}),
-    # Owner requests: owners, authorized contacts and tenants raise them
+    # Owner requests: owners, household members and tenants raise them
     # (view-only contacts and former owners cannot).
     "request.submit": frozenset({OWNER, AUTHORIZED, TENANT}),
     # Former owners read their old requests inside My history (streamlining).
@@ -256,7 +256,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "sms.send_urgent": frozenset({BOARD}),
     # --- Reservations, access review, retention (Milestone 4) ---
     # Common-area bookings: residents request (per-area rules decide whether
-    # authorized contacts and tenants may); board or manager confirm.
+    # household members and tenants may); board or manager confirm.
     "reservation.view": COMMUNITY,
     "reservation.request": frozenset({OWNER, AUTHORIZED, TENANT}),
     "reservation.manage": frozenset({BOARD, MANAGER}),
@@ -274,6 +274,12 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Preparing, printing and marking letters mailed is data entry; it
     # decides nothing (who gets paper follows each owner's own choice).
     "mail.print": frozenset({BOARD, MANAGER}),
+    # Owner communications (owner 2026-12-07, comms/owner_comms.py): the
+    # manager or a board member drafts a notice and both see its page and
+    # delivery; only a board member approves it (a decision).
+    "owner_comms.view": frozenset({BOARD, MANAGER}),
+    "owner_comms.draft": frozenset({BOARD, MANAGER}),
+    "owner_comms.approve": frozenset({BOARD}),
     # --- Surveys (M5): informal, non-binding opinion surveys ---
     # The survey's own audience setting narrows who sees and answers each one
     # (owners only, or owners and account contacts including tenants).
@@ -320,7 +326,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "bank_feed.reverse_import": frozenset({BOARD}),
     "bank_feed.request_reversal": frozenset({BOARD, MANAGER}),
     # --- Online payments (D32-payments) ---
-    # Owners on the deed and authorized contacts pay their own account; never
+    # Owners on the deed and household members pay their own account; never
     # view-only contacts, tenants, former owners or (as such) the manager.
     "payments.pay": frozenset({OWNER, AUTHORIZED}),
     # Closing online-payment problems (mismatches, refunds, disputes): board.
@@ -390,6 +396,13 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # page (D163 addendum, owner 2026-12-02): the board already reads their
     # contact details; the sysadmin's role still opens no owner data.
     "testers.add_person": frozenset({BOARD}),
+    # The pre-launch mail hold (D173, owner 2026-12-07, comms/mailhold.py):
+    # board and staff see it; only a board member opens mail to the community
+    # (never the manager, never a sysadmin not on the board); a board member
+    # or a sysadmin switches the hold back on.
+    "mail_hold.view": frozenset({BOARD, MANAGER, ARC_REVIEWER, AUDITOR, SYSADMIN}),
+    "mail_hold.open": frozenset({BOARD}),
+    "mail_hold.close": frozenset({BOARD, SYSADMIN}),
     # --- Disbursements (D52, optional feature "disbursements") ---
     # The manager prepares (proposes, prints, records check numbers and
     # clearing); approving, declining and voiding a check are board decisions.
@@ -578,7 +591,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # meeting's agenda. Sending for approval, voting or signing, recording a
     # meeting's votes, accepting owners' topics and publishing the agenda
     # and minutes are the board's. Owners ask for a topic (owners on the
-    # deed and authorized contacts) and see only what is published.
+    # deed and household members) and see only what is published.
     "agenda.view": frozenset({BOARD, MANAGER}),
     "agenda.prepare": frozenset({BOARD, MANAGER}),
     "agenda.send": frozenset({BOARD}),
@@ -590,7 +603,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "meeting.check_in": frozenset({BOARD}),
     "agenda.request_topic": frozenset({OWNER, AUTHORIZED}),
     "meetings.archive": COMMUNITY,
-    # --- The President's letter (D128) ---
+    # --- The Annual Board Letter (D128) ---
     # The board writes it (facts sheet, draft, signer), a board member other
     # than the one who sent it approves it, and the signer (the president,
     # else the board's chosen signer) signs and publishes it with a fresh
@@ -725,7 +738,7 @@ class Roles:
     # (lot_id, since) for account contacts: the account's opening date.
     contact_since: tuple[tuple[int, datetime.date], ...] = ()
     tenant_lot_ids: frozenset[int] = frozenset()
-    # Lots where this person is an authorized contact (may act for the
+    # Lots where this person is a household member (may act for the
     # account); view-only contacts are in account_lot_ids but not here.
     authorized_lot_ids: frozenset[int] = frozenset()
     # The login these roles belong to (None in the homeowner view).

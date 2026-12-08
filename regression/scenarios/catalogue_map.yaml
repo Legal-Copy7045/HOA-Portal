@@ -10,6 +10,8 @@
 #   yet walked by a persona scenario. Frozen: the guard fails if it grows; remove a line
 #   when a FUNCTIONS entry maps the file.
 not_persona:
+  clamav_reload.yaml: server_or_deployment
+  install_progress_b083.yaml: server_or_deployment
   persona_suite_084.yaml: tooling
   accounting_scenarios.yaml: tooling
   admin_menu_078.yaml: layout_or_wording
@@ -159,11 +161,9 @@ baseline_b083:
   - pay_panel_077.yaml
   - person_merge_064.yaml
   - prefer_email_060.yaml
-  - presidents_letter.yaml
   - processing_costs_b076.yaml
   - query_budget_054.yaml
   - recovery_shorten_048.yaml
-  - register_import.yaml
   - reserves.yaml
   - resolutions_read_060.yaml
   - rollout_055.yaml

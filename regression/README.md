@@ -189,7 +189,7 @@ collides with the page stage (`hoa_reg_pages`, 8011). About 2-3 minutes on four
 cores (`WALK_CONCURRENCY`, default 3 roles at a time; `WALK_MAX_PAGES` per role,
 default 160).
 
-Roles (`page_setup.py walk-sessions`): owner, authorized contact, view-only
+Roles (`page_setup.py walk-sessions`): owner, household member, view-only
 contact, tenant, former owner, board member (seat, no office), officer,
 manager, ARC reviewer, auditor, sysadmin. For each role and width it records
 the menu (sections, items, badges, hub tiles), then opens every menu and hub
@@ -433,6 +433,18 @@ make sure system activities such as mailings being queued up happen too").
   function's `catalogue` or listed in `scenarios/catalogue_map.yaml` with a reviewed
   reason (`not_persona`); the `baseline_b083` list of older role-facing files not yet
   walked is frozen and only shrinks.
+
+- **Emails and PDFs to browse** (`PERSONA_OUTPUTS`, off by default, so CI is unchanged): with
+  `PERSONA_OUTPUTS=<dir>` set, every scenario saves the emails it sent (subject, recipients as
+  `persona:<key>` or the fictional address, the text, the HTML part, every attachment) and every PDF
+  a page returned, in `<dir>/<file area>__<test>__<persona>/` with `meta.json`
+  (`scenarios/outputs.py`); `python3 -m regression.scenarios.outputs_index <dir>` writes
+  `<dir>/index.html`, grouped by area and function, then persona, then scenario, with counts:
+
+  ```bash
+  PERSONA_OUTPUTS=regression/out/persona-outputs pytest -n 3 regression/scenarios
+  python3 -m regression.scenarios.outputs_index regression/out/persona-outputs
+  ```
 
 ### How to add a scenario for a new feature
 

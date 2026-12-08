@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Sign the President's letter · {{ SHORT_NAME }}{% endblock %}
+{% block title %}Sign the Annual Board Letter · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs">{% hub_crumb "publish_hub" %}<a href="{% url 'presidents_letters' %}">President's letter</a> / <a href="{% url 'presidents_letter' letter.pk %}">{{ letter.fiscal_year }}</a> / Sign</div>
-  <div class="page-head"><div><h1>Sign the President's letter</h1>
+  <div class="crumbs">{% hub_crumb "publish_hub" %}<a href="{% url 'presidents_letters' %}">Annual Board Letter</a> / <a href="{% url 'presidents_letter' letter.pk %}">{{ letter.fiscal_year }}</a> / Sign</div>
+  <div class="page-head"><div><h1>Sign the Annual Board Letter</h1>
     <p class="subtitle">Your sign-off publishes the letter exactly as the board approved it.</p></div></div>
   {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
   <section class="card prose">

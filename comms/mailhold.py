@@ -1,0 +1,557 @@
+"""The pre-launch mail hold (D173, owner 2026-12-07: "yes, add the mail hold").
+
+The production instance is set up, and the real register loaded, before the
+community is told about the portal. While the hold is on, nothing the portal
+sends may reach anyone but the people setting it up:
+
+* **Who still gets messages**: logins holding a current board seat and
+  sysadmins (``allowed_user_ids``), at their login's address or their
+  register entry's address, phone or devices. Testers play no part (owner
+  2026-12-07: "Testers shouldn't exist in Prod"): ``comms.Tester`` is never
+  read here, and the Testers page stays a test-system page (D163).
+  Their own email, push and texts go out as usual: sign-in mail,
+  invitations, recovery and board mail.
+* **What is held**: email to anyone else, texts and push to anyone else,
+  sign-in codes by phone to anyone else, and live paper mail of any kind
+  (PostGrid live, Click2Mail production, DocuPost), as on a test system
+  (``core.environment.mail_live_refused``). Test-mode paper mail still
+  works: it mails nothing. Held items are never sent later.
+* **By recipient**: an email to a board member and an owner goes to the
+  board member only; the owner's copy is held.
+* **One exception**: the association inbox's connection test, which goes to
+  the association's own address (``mark_inbox_tests``, the same narrow
+  check as on a test system), so the inbox can be connected during setup.
+* **Counted**, by channel, kind and area (``HeldMessage``), never with an
+  address, number, name or text; logged by count only. A held email also
+  gets a delivery record reading "Held (pre-launch)" (``OutgoingEmail``
+  with provider ``held``), so its record page never says it was sent.
+
+Where it hooks (the lowest layer of each channel, so no new sender can go
+around it; ``comms/tests/test_mailhold.py`` checks each one):
+
+* email: ``core.email.RedirectingBackend._send_and_record`` (every backend
+  of the portal, the test system's included, ends there);
+* texts: ``comms.sms.provider()`` wraps the provider (``wrap_sms``);
+* push: ``comms.push.queue_for_users`` and ``comms.push.deliver``;
+* sign-in codes by phone: ``accounts.twilio_verify.TwilioVerify.start``;
+* paper mail: each service's ``create_letter`` (``refuse_paper``), and
+  ``comms.print_mail`` says so before a mailing is sent.
+
+The hold applies only on the production stage of the live portal
+(``DEPLOYMENT_STAGE=production``, ``ENVIRONMENT=production``, not a test
+system). Elsewhere it is a no-op: the POC and local development follow D163
+test mail, the test box D132.
+
+It is a setting in the database (``comms.MailHold``), on for a fresh install
+and on upgrade. A board member switches it off ("Open mail to the
+community", ``mail_hold.open``: never the manager, never a sysadmin who is
+not on the board), with no fresh check except in initial setup mode (D168,
+D112); a board member or a sysadmin switches it back on
+(``mail_hold.close``). Each change is audited by setting name and the board
+is emailed.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import copy
+import logging
+import secrets
+from contextvars import ContextVar
+
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+
+from core import policy, request_cache
+from core.scoping import system_access
+
+logger = logging.getLogger(__name__)
+
+VIEW = "mail_hold.view"
+OPEN = "mail_hold.open"
+CLOSE = "mail_hold.close"
+SETTING = "mail_hold"
+
+EMAIL, TEXT, PUSH, PAPER, CODE = "email", "text", "push", "paper", "code"
+CHANNELS = (EMAIL, TEXT, PUSH, PAPER, CODE)
+HELD_PROVIDER = "held"  # OutgoingEmail.provider of a held email
+
+BANNER = "Pre-launch mail hold is on: only the board and sysadmins receive messages. {count} held."
+PAPER_REFUSED = (
+    "The pre-launch mail hold is on: live paper mail is not sent until a board member "
+    "opens mail to the community (Settings, Pre-launch mail hold). Test mode still works."
+)
+CODE_HELD = "held"
+
+
+class MailHoldError(Exception):
+    """Shown to the person as is."""
+
+
+# --- Where it applies ----------------------------------------------------------------------
+
+
+def applies() -> bool:
+    """The production stage of the live portal: the only place the hold
+    does anything (D163 test mail and the test box govern the others)."""
+    from core import environment
+
+    if getattr(settings, "DEPLOYMENT_STAGE", "local") != "production":
+        return False
+    if not environment.is_production():
+        return False
+    from comms import testmail
+
+    return not testmail.active()
+
+
+def state():
+    """The one MailHold row (read once per page)."""
+    from comms.models import MailHold
+
+    return request_cache.remember("mailhold.state", MailHold.get)
+
+
+def setting_on() -> bool:
+    """The setting itself, wherever the portal runs."""
+    try:
+        return bool(state().on)
+    except Exception as exc:  # no table yet (a migration pending): hold
+        logger.warning("mailhold.state_unreadable", extra={"exc_type": type(exc).__name__})
+        return True
+
+
+def active() -> bool:
+    """The hold is on here: messages to anyone but the board and the
+    sysadmins are held."""
+    return applies() and setting_on()
+
+
+# --- Who still gets messages ---------------------------------------------------------------
+
+
+def _allowed_people() -> set[int]:
+    from community.models import BoardSeat, RoleAssignment
+
+    with system_access("mail hold: who may still receive"):
+        people = set(BoardSeat.objects.active().values_list("person_id", flat=True))
+        people |= set(
+            RoleAssignment.objects.active()
+            .filter(role=policy.SYSADMIN)
+            .values_list("person_id", flat=True)
+        )
+    return people
+
+
+def _read_allowed() -> dict:
+    from community.models import ContactProfile, Person
+
+    people = _allowed_people()
+    users: set[int] = set()
+    addresses: set[str] = set()
+    numbers: set[str] = set()
+    with system_access("mail hold: who may still receive"):
+        for user_id, person_email, user_email, active in Person.objects.filter(
+            pk__in=people, user__isnull=False
+        ).values_list("user_id", "email", "user__email", "user__is_active"):
+            if not active:
+                continue
+            users.add(user_id)
+            for address in (person_email, user_email):
+                if address:
+                    addresses.add(address.strip().lower())
+        for number in ContactProfile.objects.filter(
+            person_id__in=people, person__user__in=users
+        ).values_list("sms_number", flat=True):
+            if number:
+                numbers.add(_number(number))
+        from accounts.models import PhoneSignIn
+
+        for number in (
+            PhoneSignIn.objects.unscoped("mail hold: board numbers")
+            .filter(user_id__in=users)
+            .values_list("number", flat=True)
+        ):
+            if number:
+                numbers.add(_number(number))
+    return {"users": users, "addresses": addresses, "numbers": numbers - {""}}
+
+
+def allowed() -> dict:
+    return request_cache.remember("mailhold.allowed", _read_allowed)
+
+
+def allowed_user_ids() -> set[int]:
+    return set(allowed()["users"])
+
+
+def user_allowed(user) -> bool:
+    user_id = getattr(user, "pk", user)
+    return bool(user_id) and int(user_id) in allowed()["users"]
+
+
+def address_allowed(address: str) -> bool:
+    return (address or "").strip().lower() in allowed()["addresses"]
+
+
+def _number(raw: str) -> str:
+    from comms.sms import normalize_number
+
+    try:
+        return normalize_number(raw)
+    except Exception:
+        return (raw or "").strip()
+
+
+_for_login: ContextVar[int | None] = ContextVar("mailhold_for_login", default=None)
+
+
+@contextlib.contextmanager
+def for_login(user):
+    """A text or code sent inside the block is for this login (its own
+    number may not be on file yet, e.g. while it is being confirmed)."""
+    value = getattr(user, "pk", user)
+    token = _for_login.set(int(value) if value else None)
+    try:
+        yield
+    finally:
+        _for_login.reset(token)
+
+
+def number_allowed(number: str) -> bool:
+    login = _for_login.get()
+    if login is not None:
+        return user_allowed(login)
+    return _number(number) in allowed()["numbers"]
+
+
+# --- Counting ------------------------------------------------------------------------------
+
+
+def _area(about: str) -> str:
+    return (about or "").split(":", 1)[0][:40] or "general"
+
+
+def note_held(channel: str, *, kind: str = "", area: str = "", count: int = 1) -> None:
+    """Count what was held: channel, kind and area only. Never fails a send."""
+    if count <= 0:
+        return
+    try:
+        from comms.models import HeldMessage
+
+        now = timezone.now()
+        HeldMessage.objects.bulk_create(
+            [
+                HeldMessage(
+                    channel=channel, kind=(kind or "")[:20], area=(area or "")[:40], held_at=now
+                )
+                for _ in range(count)
+            ]
+        )
+    except Exception as exc:
+        logger.warning("mailhold.not_counted", extra={"exc_type": type(exc).__name__})
+    logger.info(
+        "mailhold.held",
+        extra={"channel": channel, "kind": kind[:20], "area": area[:40], "count": count},
+    )
+    request_cache.forget("mailhold.count")
+
+
+def held_count() -> int:
+    """Messages held since the hold was last switched on."""
+    from comms.models import HeldMessage
+
+    def read():
+        return HeldMessage.objects.filter(held_at__gte=state().since).count()
+
+    return request_cache.remember("mailhold.count", read)
+
+
+def held_by_channel() -> dict[str, int]:
+    from django.db.models import Count
+
+    from comms.models import HeldMessage
+
+    rows = (
+        HeldMessage.objects.filter(held_at__gte=state().since)
+        .values("channel")
+        .annotate(n=Count("id"))
+    )
+    out = dict.fromkeys(CHANNELS, 0)
+    for row in rows:
+        out[row["channel"]] = row["n"]
+    return out
+
+
+# --- Email ---------------------------------------------------------------------------------
+
+
+INBOX_TEST_MARK = "portal_inbox_test"
+
+
+def mark_inbox_tests(messages) -> None:
+    """Mark the association inbox's connection test (the association's own
+    address, never a person; D171 needs it to pass during setup), as
+    recognised by ``testmail.inbox_test_target``: only a send marked
+    in-process by ``inbox_reader.send_connection_test`` with the current
+    token, one To at the reply address's domain, the fixed text. Read
+    before tagging; the tagged copy carries the mark."""
+    if not active():
+        return
+    from comms import testmail
+
+    for message in messages:
+        # Set on every message, so a mark from anywhere else never counts.
+        target = testmail.inbox_test_target(message)
+        setattr(message, INBOX_TEST_MARK, target.lower() if target else "")
+
+
+def _inbox_test(message) -> bool:
+    target = getattr(message, INBOX_TEST_MARK, "")
+    return bool(target) and [a.lower() for a in message.recipients()] == [target]
+
+
+def hold_emails(messages) -> list:
+    """The messages to hand to the relay: each with only its allowed
+    recipients; what is left out is counted and gets a "Held (pre-launch)"
+    delivery record. Messages are already tagged (``core.email.tag``)."""
+    if not active():
+        return list(messages)
+    out, held = [], []
+    for message in messages:
+        if _inbox_test(message):  # the association's own inbox, one address
+            out.append(message)
+            continue
+        to = [a for a in message.to if address_allowed(a)]
+        cc = [a for a in message.cc if address_allowed(a)]
+        bcc = [a for a in message.bcc if address_allowed(a)]
+        kept = len(to) + len(cc) + len(bcc)
+        everyone = message.recipients()
+        removed = [a for a in everyone if not address_allowed(a)]
+        if removed:
+            held.append((message, removed))
+        if not kept:
+            continue
+        if removed:
+            message = copy.copy(message)
+            message.to, message.cc, message.bcc = to, cc, bcc
+            intended = getattr(message, "portal_intended", None) or everyone
+            message.portal_intended = [a for a in intended if address_allowed(a)] or (to + cc + bcc)
+        out.append(message)
+    for message, removed in held:
+        kind = getattr(message, "portal_kind", "") or "other"
+        area = _area(getattr(message, "portal_about", ""))
+        note_held(EMAIL, kind=kind, area=area, count=len(removed))
+        _record_held(message, removed)
+    return out
+
+
+def _record_held(message, removed: list[str]) -> None:
+    """The delivery record of a held email: "Held (pre-launch)", the
+    recipients by keyed hash only (as every OutgoingEmail)."""
+    try:
+        from comms import bounces
+        from comms.models import OutgoingEmail
+
+        hashes = [bounces.address_hash(a) for a in removed[:50] if a]
+        address_hash = hashes[0] if len(removed) == 1 and hashes else ""
+        person_id = None
+        if address_hash:
+            found = bounces._known_addresses().get(address_hash)
+            person_id = found[0] if found else None
+        OutgoingEmail.objects.create(
+            ref=f"held.{secrets.token_hex(20)}",
+            provider=HELD_PROVIDER,
+            mail_kind=getattr(message, "portal_kind", "") or "other",
+            about=getattr(message, "portal_about", "") or "",
+            person_id=person_id,
+            address_hash=address_hash,
+            address_hashes=" ".join(hashes),
+            recipients=min(len(removed), 32767),
+            sent_at=timezone.now(),
+        )
+    except Exception as exc:  # the hold stands; only its record is missing
+        logger.warning("mailhold.not_recorded", extra={"exc_type": type(exc).__name__})
+
+
+# --- Texts, push, sign-in codes, paper -----------------------------------------------------
+
+
+def wrap_sms(inner):
+    """``comms.sms.provider()`` while the hold is on: texts to the board's
+    and sysadmins' numbers only."""
+    from comms.sms import SendResult, SmsProvider
+
+    class HeldSmsProvider(SmsProvider):
+        def __init__(self):
+            self.inner = inner
+            self.name = inner.name
+            self.available = inner.available
+
+        def send(self, to: str, body: str) -> SendResult:
+            if active() and not number_allowed(to):
+                from core.email import _about
+
+                note_held(TEXT, kind="text", area=_area(_about.get()) if _about.get() else "text")
+                return SendResult(ok=False)
+            return self.inner.send(to, body)
+
+    return HeldSmsProvider()
+
+
+def _push_area(path: str) -> str:
+    parts = [p for p in (path or "").split("/") if p]
+    return (parts[0] if parts else "general")[:40]
+
+
+def hold_push(user_ids, *, path: str = "") -> list[int]:
+    """The logins a push may reach: the board's and sysadmins' only."""
+    wanted = sorted({int(u) for u in user_ids})
+    if not active():
+        return wanted
+    ok = allowed_user_ids()
+    kept = [u for u in wanted if u in ok]
+    if len(kept) < len(wanted):
+        note_held(PUSH, kind="push", area=_push_area(path), count=len(wanted) - len(kept))
+    return kept
+
+
+def holds_code(user) -> bool:
+    """A sign-in code by phone for this login is held (counted)."""
+    if not active() or user_allowed(user):
+        return False
+    note_held(CODE, kind="signin_code", area="phone_signin")
+    return True
+
+
+def refuse_paper(*, live: bool, service: str, error=None) -> None:
+    """Live paper mail is refused while the hold is on (test mode mails
+    nothing and still works). Counted. ``error()`` makes the exception
+    raised (default MailHoldError with the plain words)."""
+    if live and active():
+        note_held(PAPER, kind="paper", area=service)
+        raise error() if error is not None else MailHoldError(PAPER_REFUSED)
+
+
+def paper_refused(live: bool = True) -> bool:
+    return bool(live) and active()
+
+
+# --- The banner, System status, the Setup guide --------------------------------------------
+
+
+def banner(request) -> dict | None:
+    """The banner on every board, staff and sysadmin page while the hold is
+    on here; owners never see it."""
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated:
+        return None
+    cached = getattr(request, "_mail_hold_banner", False)
+    if cached is not False:
+        return cached
+    data = None
+    if applies() and policy.roles_for(user).groups & policy.PRIVILEGED_GROUPS and setting_on():
+        count = held_count()
+        data = {
+            "text": BANNER.format(count=f"{count} message{'' if count == 1 else 's'}"),
+            "count": count,
+        }
+    request._mail_hold_banner = data
+    return data
+
+
+def status() -> dict:
+    """For System status, the settings page and the Setup guide. Counts only."""
+    on = setting_on()
+    row = state()
+    return {
+        "applies": applies(),
+        "on": on,
+        "active": on and applies(),
+        "since": row.since,
+        "changed_at": row.changed_at,
+        "count": held_count() if on else 0,
+        "by_channel": held_by_channel() if on else {},
+        "allowed": len(allowed_user_ids()),
+    }
+
+
+# --- Switching ----------------------------------------------------------------------------
+
+
+def _audit(actor, request, *, on: bool, held: int, alone: bool) -> None:
+    from audit.services import record_event
+
+    record_event(
+        "comms.mail_hold_changed",
+        actor=actor,
+        request=request,
+        target=state(),
+        metadata={"setting": SETTING, "on": on, "held": held, "setup_mode": alone},
+    )
+
+
+def _tell_board(kind: str) -> None:
+    from community.tasks import notify_board
+
+    transaction.on_commit(lambda: notify_board.defer(kind=kind))
+
+
+def fresh_needed(actor, request) -> bool:
+    """Opening mail asks for a fresh check only in initial setup mode
+    (D168: not otherwise; D112: in setup mode one board member acts alone
+    with a fresh second factor, ``setup_mode.may_act_alone``)."""
+    from core import setup_mode
+
+    return setup_mode.on() and not setup_mode.may_act_alone(actor, request)
+
+
+def switch_off(*, actor, request=None) -> int:
+    """Open mail to the community: a board member only. Held messages are
+    not sent. Returns how many were held."""
+    from comms.models import MailHold
+    from core import demo_mode, setup_mode
+
+    demo_mode.refuse_switched(request, error=MailHoldError)
+    policy.require(actor, OPEN)
+    if not policy.roles_for(actor).has(policy.BOARD):  # never the sysadmin alone
+        raise MailHoldError("Only a board member can open mail to the community.")
+    alone = setup_mode.on()
+    if alone and fresh_needed(actor, request):
+        raise MailHoldError(setup_mode.fresh_needed_words())
+    with transaction.atomic():
+        row = MailHold.objects.select_for_update().get(pk=MailHold.get().pk)
+        if not row.on:
+            raise MailHoldError("Mail to the community is already open.")
+        held = held_count()
+        row.on = False
+        row.changed_at = timezone.now()
+        row.changed_by = actor
+        row.save(update_fields=["on", "changed_at", "changed_by"])
+        request_cache.forget("mailhold.")
+        _audit(actor, request, on=False, held=held, alone=alone)
+        _tell_board("mail_hold_off")
+    return held
+
+
+def switch_on(*, actor, request=None) -> None:
+    """Hold mail again: a board member or a sysadmin."""
+    from comms.models import MailHold
+    from core import demo_mode
+
+    demo_mode.refuse_switched(request, error=MailHoldError)
+    policy.require(actor, CLOSE)
+    with transaction.atomic():
+        row = MailHold.objects.select_for_update().get(pk=MailHold.get().pk)
+        if row.on:
+            raise MailHoldError("The mail hold is already on.")
+        now = timezone.now()
+        row.on = True
+        row.since = now
+        row.changed_at = now
+        row.changed_by = actor
+        row.save(update_fields=["on", "since", "changed_at", "changed_by"])
+        request_cache.forget("mailhold.")
+        _audit(actor, request, on=True, held=0, alone=False)
+        _tell_board("mail_hold_on")

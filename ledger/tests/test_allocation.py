@@ -11,7 +11,7 @@ from django.urls import reverse
 
 from community import services as community
 from community.models import Lot
-from community.tests.factories import LotFactory, make_member
+from community.tests.factories import LONG_AGO, LotFactory, make_member
 from core.append_only import AppendOnlyError
 from core.policy import SYSTEM
 from core.scoping import UnscopedQueryError, system_access
@@ -31,7 +31,7 @@ def w():
         key="dues.monthly_cents", value="4500", citation="Declaration §7.2 (demo)", actor=board
     )
     lot = LotFactory()
-    return {"board": board, "lot": lot, "owner": make_member(lots=[lot])}
+    return {"board": board, "lot": lot, "owner": make_member(since=LONG_AGO, lots=[lot])}
 
 
 def _invariant(lot_id):
@@ -205,7 +205,7 @@ def test_applications_are_scoped(w):
     _pay(w, 500)
     with pytest.raises(UnscopedQueryError):
         list(PaymentApplication.objects.all())
-    other_owner = make_member(lots=[LotFactory()])
+    other_owner = make_member(since=LONG_AGO, lots=[LotFactory()])
     assert not PaymentApplication.objects.for_user(other_owner).exists()
     assert PaymentApplication.objects.for_user(w["owner"]).exists()
 
@@ -281,7 +281,7 @@ def test_rebuild_after_a_move_to_another_account_gives_the_same_balances(w):
 
     def scenario(suspend):
         lot = LotFactory()
-        make_member(lots=[lot])
+        make_member(since=LONG_AGO, lots=[lot])
         with allocation.suspended() if suspend else contextlib.nullcontext():
             services.post_charge(
                 lot=lot, kind="other_charge", amount_cents=4500, description="Repair",
@@ -336,7 +336,7 @@ def test_owner_sees_open_charges_with_payments_applied(client, w):
     assert "Open charges" in page and "Gate remote" in page
     number = allocation.open_charges(w["lot"].pk)[0].number
     assert f"Charge {number}" in page and "Partly paid" in page
-    other = make_member(lots=[LotFactory()])
+    other = make_member(since=LONG_AGO, lots=[LotFactory()])
     client.force_login(other)
     assert "Gate remote" not in client.get(reverse("my_account")).content.decode()
     assert charge.pk

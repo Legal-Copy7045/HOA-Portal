@@ -481,37 +481,17 @@ def budget(world):
 @pytest.mark.scenario("budget.notice")
 @pytest.mark.parametrize("who", [*P.EMAIL_OWNERS, *P.PAPER_OWNERS, "tenant", "former_owner"])
 def test_the_proposed_budget_notice_reaches_every_owner_by_email_or_paper(
-    world, as_, effects, background_worker, budget, who
+    world, effects, approve_communication, budget, who
 ):
+    """0.83.0: the treasurer drafts, a different board member approves, then the
+    emails and the paper letters go out from the one record."""
     from ledger import services as ledger
 
-    with background_worker():
-        ledger.queue_budget_notice(
-            budget, stage="proposed", actor=world.user("treasurer"), press="p1"
-        )
-    runs = effects.runs(ledger.BUDGET_NOTICE_RUN)
-    assert runs and runs[-1].state == "done", runs and (runs[-1].state, runs[-1].error)
-    assert effects.audit("budget.notice_sent")
-    got = [m for m in effects.emailed(who) if "Proposed budget" in m.subject]
-    # The paper step the budget page offers: Prepare paper notices.
-    client = as_("treasurer")
-    url = reverse("paper_mail_new") + f"?budget={budget.pk}&stage=proposed"
-    page = client.get(url)
-    assert page.status_code == 200
-    initial = page.context["form"].initial
-    response = client.post(
-        url,
-        {
-            "budget": budget.pk,
-            "stage": "proposed",
-            "subject": initial.get("subject") or "Proposed budget",
-            "body": initial.get("body") or "The proposed budget.",
-            "audience": "paper",
-            "home": "",
-            "step": "create",
-        },
-    )
-    assert response.status_code == 302, response.content[:1500]
+    comm = ledger.draft_budget_notice(budget, stage="proposed", actor=world.user("treasurer"))
+    assert not effects.emailed(who) and not effects.letters_for(who), "sent before approval"
+    effects.mark()
+    approve_communication("secretary", comm)
+    got = [m for m in effects.emailed(who) if comm.subject[:40] in m.subject]
     letters = effects.letters_for(who)
     if who in P.EMAIL_OWNERS:
         assert len(got) == 1 and not letters, f"{who}: {len(got)} emails, {len(letters)} letters"
@@ -522,12 +502,30 @@ def test_the_proposed_budget_notice_reaches_every_owner_by_email_or_paper(
 
 
 @pytest.mark.scenario("budget.notice")
-@pytest.mark.parametrize("who", ["manager", "auditor", "sysadmin", "sole_owner"])
-def test_only_the_board_sends_the_budget_notice(world, budget, who):
+@pytest.mark.parametrize("who", ["auditor", "sysadmin", "sole_owner"])
+def test_only_the_board_and_manager_draft_the_budget_notice(world, budget, who):
     from ledger import services as ledger
 
-    with pytest.raises(PermissionDenied):
-        ledger.queue_budget_notice(budget, stage="proposed", actor=world.user(who), press="p2")
+    with pytest.raises((PermissionDenied, ledger.LedgerError)):
+        ledger.draft_budget_notice(budget, stage="proposed", actor=world.user(who))
+
+
+@pytest.mark.scenario("budget.notice")
+@pytest.mark.parametrize("who", ["treasurer", "manager"])
+def test_the_writer_and_the_manager_never_approve_the_budget_notice(
+    world, as_, effects, budget, who
+):
+    """The writer can't approve; the manager never decides."""
+    from comms import owner_comms
+    from ledger import services as ledger
+
+    comm = ledger.draft_budget_notice(budget, stage="proposed", actor=world.user("treasurer"))
+    effects.mark()
+    as_(who).post(reverse("owner_communication_approve", args=[comm.pk]))
+    assert owner_comms.status(comm).state == owner_comms.WAITING, who
+    assert not effects.mailings and not [
+        m for m in effects.emails if comm.subject[:40] in m.subject
+    ]
 
 
 # --- Security level (D111) ------------------------------------------------------------------

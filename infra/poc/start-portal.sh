@@ -108,7 +108,10 @@ if [ ${#PULL[@]} -eq 0 ] && { [ ! -f "$STAMP" ] || [ -n "$(find "$STAMP" -mtime 
   PULL=(--pull)
 fi
 echo "==> Building the portal image${PULL:+ (refreshing base images)}"
-DOCKER_BUILDKIT=1 "${COMPOSE[@]}" build "${PULL[@]}" web
+export DOCKER_BUILDKIT=1
+phase_run "building the portal image" \
+  "Building the portal image (a first build takes 5-10 minutes; later ones are much quicker)..." "" \
+  "${COMPOSE[@]}" build "${PULL[@]}" web
 [ ${#PULL[@]} -eq 0 ] || touch "$STAMP"
 # D-KEYS: web seals what it saves for the worker with the root key's public
 # key, and shows the root key's id; both are made from CREDENTIALS_KEK here on
@@ -128,7 +131,10 @@ fi
 # firewall before any container starts (D101, review EXP-001).
 egress_firewall_before_start oak-creek-portal "${COMPOSE[@]}"
 echo "==> Starting (migrations run first, as the owner role; unchanged services keep running)"
-"${COMPOSE[@]}" up -d --remove-orphans --wait --wait-timeout 300 \
+phase_run "starting the portal" \
+  "Starting the portal. On a first install this sets up the database (usually 2-5 minutes) and ClamAV downloads its virus signatures (up to 10 minutes); later starts take about a minute..." \
+  pending_services_words \
+  "${COMPOSE[@]}" up -d --remove-orphans --wait --wait-timeout 300 \
   || { echo "Some services are not healthy yet; status below." >&2; }
 # cloudflared stays on the edge network only (security review E3/E9): undo a
 # hand-made `docker network connect <project>_default` (D91). Idempotent.

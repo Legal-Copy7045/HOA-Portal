@@ -1,6 +1,7 @@
-"""0.69.0 (owner 2026-12-03, WD-BOARD-013, WP-BOARD-023): setup has two parts,
-"Before opening" and "Optional, later", one progress count per part used
-everywhere, every step says what skipping means, and long steps are split."""
+"""0.69.0 (owner 2026-12-03, WD-BOARD-013, WP-BOARD-023), reshaped by b083
+(owner 2026-12-07): setup runs in seven plain sections, six steps carry a
+"Needed before opening" tag, two counts used everywhere, every step says what
+skipping means, and long steps are split."""
 
 from __future__ import annotations
 
@@ -20,14 +21,11 @@ def board(client):
     return user
 
 
-def test_before_opening_is_about_six_steps_and_comes_first():
-    before = [s.key for s in setup.STEPS if s.part == setup.BEFORE]
-    assert 5 <= len(before) <= 7
-    assert setup.KEYS[: len(before)] == before
+def test_the_needed_steps_are_the_six_plus_homes():
+    needed = [s.key for s in setup.STEPS if s.needed]
+    assert sorted(needed) == sorted(setup.BEFORE_OPENING)
+    assert len(needed) == 7  # the six of 0.69.0 and Homes and owners (b083)
     assert setup.KEYS[-1] == "review"
-    # Email, people, security, the charge and online payments are what the
-    # portal needs to send letters, take payments and sign people in.
-    assert {"community", "server", "people", "security", "charge", "payments"} <= set(before)
 
 
 def test_every_step_but_review_says_what_skipping_means():
@@ -37,35 +35,105 @@ def test_every_step_but_review_says_what_skipping_means():
             assert len(s.skip) < 120, f"{s.key}: one line"
 
 
-def test_the_two_parts_cover_every_step_once():
-    both = setup.part_keys(setup.BEFORE) + setup.part_keys(setup.LATER)
-    assert sorted(both) == sorted(k for k in setup.active_keys() if k != "review")
+def test_every_step_is_in_exactly_one_section():
+    listed = [k for _, _, keys in setup.SECTIONS for k in keys]
+    assert len(listed) == len(set(listed)), "a step is in two sections"
+    work = [s.key for s in setup.STEPS if s.kind != setup.REVIEW]
+    assert sorted(listed) == sorted(work), "a step is in no section (or a section names a stranger)"
+    assert len(work) == 36
 
 
-def test_one_count_per_part_is_the_same_on_every_page(board, client):
+def test_sections_are_in_the_owners_order_with_plain_titles():
+    assert [t for _, t, _ in setup.SECTIONS] == [
+        "Your community",
+        "People and sign-in",
+        "Email and notices",
+        "Money: charges and payments",
+        "Money: books and planning",
+        "Running the community",
+        "Server extras (for the sysadmin)",
+    ]
+    assert setup.SECTIONS[0][2] == ("community", "homes", "documents", "branding", "features")
+    assert not any(
+        "later" in t.lower() or "optional" in t.lower() for t in setup.SECTION_TITLES.values()
+    )
+
+
+def test_moving_a_step_keeps_its_saved_state(board):
+    """Progress is by key: a step that moved sections (inbox, privacy, server,
+    notices...) still reads as done or skipped."""
+    setup.start_run(actor=board)
+    setup.record_step("privacy", actor=board)
+    setup.record_step("server", actor=board)
+    setup.record_step("inbox", actor=board)
+    setup.record_step("signin", skipped=True, actor=board)
+    states = setup.data_states(setup.current_run())
+    assert states["privacy"] == states["server"] == states["inbox"] == "completed"
+    prog = setup.progress(setup.current_run())
+    assert states["signin"] == "skipped"  # a skipped step stays on the list
+    homes = int(setup.homes_check()["ok"])  # done by the data, not a click
+    assert prog["needed"]["done"] == 1 + homes and prog["all"]["done"] == 3 + homes
+
+
+def test_counts_are_worked_out_from_the_data(board):
+    prog = setup.progress(None)
+    n = len(setup.BEFORE_OPENING)
+    assert prog["needed"]["total"] == len(setup.needed_keys()) == n
+    assert prog["all"]["total"] == len(setup.step_keys())
+    assert prog["text"] == (
+        f"Needed before opening: 0 of {n} done \u00b7 All steps: 0 of {prog['all']['total']} done"
+    )
+
+
+def test_the_progress_line_is_the_same_on_every_page(board, client):
     setup.start_run(actor=board)
     setup.record_step("community", actor=board)
     prog = setup.progress(setup.current_run())
-    total = prog[setup.BEFORE]["total"]
-    sentence = f"Before opening: 1 of {total} steps done."
+    total = prog["all"]["total"]
+    n, done = prog["needed"]["total"], prog["needed"]["done"]
+    assert done >= 1
+    sentence = (
+        f"Needed before opening: {done} of {n} done \u00b7 All steps: {prog['all']['done']}"
+        f" of {total} done"
+    )
     assert prog["text"] == sentence
     assert sentence in client.get(reverse("settings_hub")).content.decode()
     assert sentence in client.get(reverse("setup_step", args=["server"])).content.decode()
     assert sentence in client.get(reverse("setup_step", args=["review"])).content.decode()
 
 
+def test_ready_to_open_form_once_the_six_are_done(board):
+    setup.start_run(actor=board)
+    for k in setup.BEFORE_OPENING:
+        setup.record_step(k, actor=board)
+    prog = setup.progress(setup.current_run())
+    assert prog["needed"]["left"] == 0
+    assert prog["text"].startswith("Ready to open")
+    n = len(setup.BEFORE_OPENING)
+    assert f"All steps: {n} of {prog['all']['total']} done" in prog["text"]
+
+
 def test_no_28_steps_then_step_30_sentence(board, client):
     page = client.get(reverse("settings_hub")).content.decode()
     assert "steps to go, then step" not in page
-    assert "Before opening" in page and "Optional, later" in page
+    assert "Optional, later" not in page
+    assert "Your community" in page and "Server extras (for the sysadmin)" in page
 
 
-def test_step_page_shows_part_position_and_skip_note(board, client):
+def test_step_page_shows_section_position_tag_and_skip_note(board, client):
     page = client.get(reverse("setup_step", args=["server"])).content.decode()
-    assert "Before opening" in page and "Step 2 of" in page
+    assert "Email and notices" in page and "Step 10 of" in page
+    assert 'data-testid="setup-needed-tag"' in page and "Needed before opening" in page
     assert 'data-testid="setup-skip-note"' in page
-    later = client.get(reverse("setup_step", args=["branding"])).content.decode()
-    assert "Optional, later" in later and "Optional." in later
+    other = client.get(reverse("setup_step", args=["branding"])).content.decode()
+    assert "Your community" in other and "Optional, later" not in other
+    assert 'data-testid="setup-needed-tag"' not in other
+
+
+def test_the_sections_list_marks_only_the_needed_steps(board, client):
+    page = client.get(reverse("settings_hub")).content.decode()
+    steps = page.split('data-testid="setup-all-steps"', 1)[1].split("</details>", 1)[0]
+    assert steps.count('data-testid="setup-needed-tag"') == len(setup.BEFORE_OPENING)
 
 
 def test_save_and_next_button(board, client):
@@ -109,7 +177,58 @@ def test_setup_mode_still_ends_only_when_every_work_step_is_done(board):
     """The split changes how steps are counted for people, not what ends
     initial setup mode (D112)."""
     setup.start_run(actor=board)
-    for k in setup.part_keys(setup.BEFORE):
+    for k in setup.needed_keys():
         setup.record_step(k, actor=board)
-    assert setup.progress(setup.current_run())[setup.BEFORE]["left"] == 0
+    assert setup.progress(setup.current_run())["needed"]["left"] == 0
     assert setup.steps_left(setup.current_run()) > 0
+
+
+# --- Homes and owners (b083, coordinator addition) -----------------------------------------
+
+
+def test_homes_step_is_second_in_the_first_section_and_needed():
+    assert setup.KEYS[:2] == ["community", "homes"]
+    step = setup.BY_KEY["homes"]
+    assert step.section == "community" and step.needed and step.title == "Homes and owners"
+    assert step.skip and "no one can be invited" in step.skip
+
+
+def test_homes_step_is_done_by_the_data_not_a_click(board):
+    from community.models import Lot
+
+    # The board fixture's one home has an address and a current owner.
+    assert setup.homes_check()["ok"]
+    setup.start_run(actor=board)
+    assert setup.data_states(setup.current_run())["homes"] == "completed"
+    assert "homes" not in setup.step_states(setup.current_run())  # records are clicks only
+    # Unsold homes and lots with no address are normal: counted, never a blocker.
+    Lot.objects.create(number=99, street_address="")
+    check = setup.homes_check()
+    assert check["ok"] and check["no_address"] == 1 and check["no_owner"] == 1
+    assert setup.data_states(setup.current_run())["homes"] == "completed"
+
+
+def test_homes_step_is_not_done_until_a_home_has_an_owner(board):
+    from community.models import Lot, Ownership
+
+    Ownership.objects.unscoped("test").update(end_date="2000-01-02", start_date="2000-01-01")
+    assert setup.homes_check()["total"] >= 1 and not setup.homes_check()["ok"]
+    setup.start_run(actor=board)
+    assert "homes" not in setup.data_states(setup.current_run())
+    assert Lot.objects.unscoped("test").exists()
+
+
+def test_homes_info_shows_on_the_step_and_the_review_without_blocking(board, client):
+    from community.models import Lot
+
+    Lot.objects.create(number=98, street_address="")
+    page = client.get(reverse("setup_step", args=["homes"])).content.decode()
+    assert "without an owner yet" in page and "without an address yet" in page
+    review = client.get(reverse("setup_step", args=["review"])).content.decode()
+    assert 'data-testid="review-homes-info"' in review
+
+
+def test_homes_step_page_links_and_status(board, client):
+    page = client.get(reverse("setup_step", args=["homes"])).content.decode()
+    assert 'data-testid="setup-homes"' in page
+    assert reverse("register_import") in page and reverse("lot_list") in page

@@ -10,7 +10,7 @@
    description carries the rule's citation, through ``services.post_charge``
    (the existing other-charge rules: the board or the manager, never on one's
    own home). No rule value, no fee: the portal never invents a charge;
-3. emails the owners on the account's deed and its authorized contacts what
+3. emails the owners on the account's deed and its household members what
    happened, the amount now due and how to pay;
 4. offers the bank's returned-item line for matching (the bank feed's
    existing ``matching.confirm``, a person confirms).
@@ -149,7 +149,7 @@ def record(payment: LedgerEntry, *, actor, request=None) -> ReturnedCheck:
 
 
 def recipients(payment: LedgerEntry) -> list[str]:
-    """The owners on the payment's account and its authorized contacts, as a
+    """The owners on the payment's account and its household members, as a
     charge-back's notice goes (ledger.chargebacks.recipients)."""
     from ledger import accounts, chargebacks
 

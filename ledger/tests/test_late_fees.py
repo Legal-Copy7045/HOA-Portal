@@ -9,7 +9,7 @@ from django.urls import reverse
 
 from community import services as community
 from community.models import Role
-from community.tests.factories import LotFactory, make_member
+from community.tests.factories import make_member, owned_lot
 from core.policy import SYSTEM
 from ledger import services
 from ledger.models import LedgerEntry
@@ -23,7 +23,7 @@ AFTER_GRACE = datetime.date(2026, 10, 20)
 @pytest.fixture
 def w():
     board = make_member(board=True)
-    late_lot, paid_lot = LotFactory(), LotFactory()
+    late_lot, paid_lot = owned_lot(), owned_lot()  # D175: homes with owners are charged
     for key, value in (
         ("dues.monthly_cents", "4500"),
         ("late_fee.cents", "2500"),

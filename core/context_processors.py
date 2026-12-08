@@ -108,3 +108,15 @@ def setup_mode(request):
 
     data = mode.banner(request)
     return {"setup_mode_banner": data} if data else {}
+
+
+def mail_hold(request):
+    """The pre-launch mail hold banner (D173) on every board, staff and
+    sysadmin page while it is on; owners never see it."""
+    from comms import mailhold
+
+    try:
+        data = mailhold.banner(request)
+    except Exception:  # a banner never breaks a page
+        return {}
+    return {"mail_hold_banner": data} if data else {}

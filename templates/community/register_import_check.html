@@ -42,23 +42,46 @@
           <dt>Matched to people already in the portal (by email)</dt><dd>{{ counts.people_matched }}</dd>
           {% if counts.stages %}<dt>Collection stages carried over from the previous manager</dt><dd data-testid="stages-count">{{ counts.stages }}</dd>{% endif %}
           {% if counts.stages_left %}<dt>Collection stages left for another board member (your own home)</dt><dd data-testid="stages-left">{{ counts.stages_left }}</dd>{% endif %}
+          {% if counts.homes_without_owners %}<dt>Homes without owners yet</dt><dd data-testid="homes-without-owners">{{ counts.homes_without_owners }} home{{ counts.homes_without_owners|pluralize }} without owners yet</dd>{% endif %}
+          {% if counts.addresses %}<dt>Addresses to add (homes recorded without one)</dt><dd data-testid="addresses-count">{{ counts.addresses }}</dd>{% endif %}
+          {% if counts.emails or counts.conflicts or counts.emails_left or counts.emails_household %}<dt>Emails to add (current owners with none on record)</dt><dd data-testid="emails-count">{{ counts.emails }} email{{ counts.emails|pluralize }} to add</dd>{% endif %}
+          {% if counts.conflicts %}<dt>Conflicts</dt><dd data-testid="conflicts-count"><a href="#conflicts">{{ counts.conflicts }} conflict{{ counts.conflicts|pluralize }} to look at</a></dd>{% endif %}
+          {% if counts.emails_left %}<dt>Emails left for another board member (your own home)</dt><dd data-testid="emails-left">{{ counts.emails_left }}</dd>{% endif %}
+          {% if counts.emails_household %}<dt>Emails left for another board member (an owner who shares a home with you)</dt><dd data-testid="emails-household">{{ counts.emails_household }}</dd>{% endif %}
           <dt>Homes left alone</dt><dd>{{ counts.lots_left_alone }}{% if result.skip %} ({{ result.skip|length }} already have owners){% endif %}{% if result.own_lots %} ({{ result.own_lots|length }} list you: another board member imports those owners){% endif %}</dd>
         </dl>
         {% if result.notes %}<ul class="small">{% for n in result.notes %}<li>Lot {{ n.lot }}: {{ n.message }}.</li>{% endfor %}</ul>{% endif %}
+        {% if result.conflicts %}<div class="alert warning" role="status">{% icon "alert" %}<span><strong>{{ result.conflicts|length }} conflict{{ result.conflicts|length|pluralize }} to look at.</strong> The portal's record is kept unless you choose the file's below: we recommend keeping the portal's, as it is the up-to-date record.</span></div>{% endif %}
         {% if nothing_to_do %}
-          <p><span class="status tone-neutral">Nothing to import</span> Every home in the file is already on the register with its owners.</p>
+          <p data-testid="nothing-to-change"><span class="status tone-neutral">Nothing to change</span> Every home in the file is already on the register with its owners and the same details{% if result.conflicts %}, apart from the conflicts below, where the portal's record is kept{% endif %}.</p>
         {% else %}
-          <form method="post" action="{% url 'register_import_run' record.pk %}" data-confirm="Import {{ counts.lots_created }} new home{{ counts.lots_created|pluralize }} and {{ counts.owners }} owner{{ counts.owners|pluralize }}? Each owner can then be invited to sign in. Ownerships are permanent records: a mistake is corrected by ending the ownership.">{% csrf_token %}
+          <form method="post" id="register-import-form" action="{% url 'register_import_run' record.pk %}" data-confirm="Import {{ counts.lots_created }} new home{{ counts.lots_created|pluralize }} and {{ counts.owners }} owner{{ counts.owners|pluralize }}{% if counts.emails %}, and add {{ counts.emails }} missing email{{ counts.emails|pluralize }}{% endif %}? Each owner can then be invited to sign in. Ownerships are permanent records: a mistake is corrected by ending the ownership.">{% csrf_token %}
             <input type="hidden" name="expect" value="{{ fingerprint }}">
-            <div class="form-actions"><button type="submit">Import {{ counts.lots_created }} home{{ counts.lots_created|pluralize }} and {{ counts.owners }} owner{{ counts.owners|pluralize }}</button></div>
+            {% if counts.emails %}<p class="small muted" data-testid="emails-fresh-note">Adding emails asks you to confirm it's you with your passkey or app first: the email decides where an invitation goes.</p>{% endif %}
+            <div class="form-actions"><button type="submit">Import {{ counts.lots_created }} home{{ counts.lots_created|pluralize }} and {{ counts.owners }} owner{{ counts.owners|pluralize }}{% if counts.emails %} and add {{ counts.emails }} email{{ counts.emails|pluralize }}{% endif %}{% if result.choices %} (with your choices on the conflicts){% endif %}</button></div>
           </form>
         {% endif %}
       </section>
+      {% if result.conflicts %}<section class="card" id="conflicts" data-testid="register-conflicts"><h2>{% icon "alert" %} {{ result.conflicts|length }} conflict{{ result.conflicts|length|pluralize }} to look at</h2>
+        <p class="small muted">The file and the portal differ here. Keeping the portal's changes nothing. Using the file's goes through the same steps as changing it on its own page{% if result.choices %}; for an email, phone or mailing address you confirm it's you with your passkey or app first{% endif %}. Owners are never changed by an import: a sale is recorded as a transfer on the home's page.</p>
+        <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Home</th><th>What</th><th>In the portal</th><th>In the file</th><th>Choice</th></tr></thead>
+          <tbody>{% for c in result.conflicts %}<tr data-conflict="{{ c.key }}">
+            <td class="cell-title">Lot {{ c.lot }}</td>
+            <td data-label="What">{{ c.label }}{% if c.person_name %}<div class="small muted">{{ c.person_name }}</div>{% endif %}<div class="small muted">{{ c.message|capfirst }}.</div></td>
+            <td data-label="In the portal">{{ c.portal|default:"None on record" }}</td>
+            <td data-label="In the file">{{ c.file|default:"—" }}</td>
+            <td data-label="Choice">{% if c.field == "owners" %}<a href="{% url 'lot_detail' c.lot_id %}" data-testid="conflict-transfer">Record the sale as a transfer on the home's page</a>
+              {% elif c.choice and not nothing_to_do %}<fieldset class="choice-group"><legend class="sr-only">Lot {{ c.lot }}: {{ c.label }}</legend>
+                <label><input type="radio" form="register-import-form" name="choice-{{ c.key }}" value="keep" checked> Keep the portal's (recommended: it is the up-to-date record)</label>
+                <label><input type="radio" form="register-import-form" name="choice-{{ c.key }}" value="file"> Use the file's</label></fieldset>
+              {% elif c.own %}<span class="small muted">Your home: another board member decides</span>
+              {% else %}<span class="small muted">The portal's is kept</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+      </section>{% endif %}
       <div class="table-card"><div class="table-wrap"><table class="stack-sm">
         <thead><tr><th>Home</th><th>Owners in the file</th><th>What happens</th></tr></thead>
         <tbody>{% for r in rows %}<tr>
           <td class="cell-title">{{ r.address }}<div class="small muted">Lot {{ r.number }}</div></td>
-          <td data-label="Owners in the file">{% for o in r.owners %}<div>{{ o.name }}{% if o.email %} <span class="small muted">{{ o.email }}</span>{% endif %}{% if o.matched %} <span class="status tone-info">Already in the portal</span>{% endif %}<div class="small muted">Since {{ o.since|short_date }}{% if o.kind %} · {{ o.kind }}{% endif %}{% if o.extra %} · phone or mailing address{% endif %}</div></div>{% endfor %}
+          <td data-label="Owners in the file">{% for o in r.owners %}<div>{{ o.name }}{% if o.email %} <span class="small muted">{{ o.email }}</span>{% endif %}{% if o.matched %} <span class="status tone-info">Already in the portal</span>{% endif %}<div class="small muted">Since {{ o.since|short_date }}{% if o.kind %} · {{ o.kind }}{% endif %}{% if o.extra %} · phone or mailing address{% endif %}</div></div>{% empty %}<span class="muted">No owner yet</span>{% endfor %}
             {% if r.current %}<div class="small muted">Current owners: {{ r.current|join:"; " }}</div>{% endif %}</td>
           <td data-label="What happens"><span class="status tone-{{ r.tone }}">{{ r.status }}</span></td></tr>{% endfor %}</tbody>
       </table></div></div>

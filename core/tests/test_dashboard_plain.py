@@ -538,7 +538,7 @@ def test_no_pay_now_for_a_view_only_contact_and_pay_for_an_authorized_one(client
     assert 'data-testid="owner-pay-now"' not in html and 'data-testid="owner-balance"' in html
     tasks = {t["key"]: t for t in zones.owner_tasks(viewer)}
     assert tasks["balance"]["title"] == "See my balance"  # cannot pay: no "and pay"
-    # With online payments on, an authorized contact (who may pay) reads "and pay";
+    # With online payments on, a household member (who may pay) reads "and pay";
     # the view-only contact still does not.
     from core import features
 

@@ -1,6 +1,6 @@
 # Event RSVPs and volunteer sign-ups on the calendar (comms/rsvp.py).
 # `match` runs over "<stage>:<check>".
-- feature: "Event RSVPs: board or manager turn them on (headcount cap counting guests, guests per person, deadline defaulting to the start); owners, authorized contacts and tenants answer Going / Maybe / Not going once each, changeable until the deadline with history; full or closed refused with a clear message"
+- feature: "Event RSVPs: board or manager turn them on (headcount cap counting guests, guests per person, deadline defaulting to the start); owners, household members and tenants answer Going / Maybe / Not going once each, changeable until the deadline with history; full or closed refused with a clear message"
   since: M5
   match: ["^unit:comms/tests/test_rsvp.py::test_(answer_and_change|one_answer_per_person|answers_need|deadline_closes|default_deadline|cancelled_event|cap_counts|guest_limit|tenant_and_authorized|manager_sets_up|refusal_rerenders|board_page_forms|tenant_answers)", "^unit:comms/tests/test_rsvp_concurrency.py::test_concurrent_going"]
 - feature: "Volunteer sign-ups: board slots with a capacity, join and leave until the deadline, never overfilled under concurrent sign-ups (slot row locked), removed slots hidden"

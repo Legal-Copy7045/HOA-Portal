@@ -215,6 +215,13 @@ GUIDES: dict[str, Guide] = {
         "Not covered by the Act; a bookkeeping choice.",
         "Yes: Board resolution 2027-01, monthly assessments posted automatically.",
     ),
+    "dues.prorate_first_month": Guide(
+        DECLARATION,
+        "Not set by the Act; assessments follow the Declaration's allocation (§ 5207). "
+        "Charging a new home's first owner from the day they took title is a board choice "
+        "to confirm against the Declaration's assessment article (D175).",
+        "Yes: Board resolution 2027-02, a new home's first month charged by day.",
+    ),
     "late_fee.cents": Guide(
         DECLARATION,
         f"The association may charge for late payment of assessments ({ACT} § 5302(a)(11)), "
@@ -496,6 +503,15 @@ GUIDES["notices.electronic_consent_required"] = Guide(
     "Corporation Law, 15 Pa.C.S.: have counsel confirm the provisions and the wording). "
     "Without consent, notices go by mail.",
     "On: owners choose email or mail at sign-up; Bylaws notice article, as confirmed by counsel.",
+)
+
+GUIDES["notices.one_owner_by_email_is_enough"] = Guide(
+    DECLARATION,
+    "Whether notice to one owner of a home counts as notice to all its owners is set by the "
+    "Declaration or the Bylaws (many say notice to any co-owner is notice to all); the Act "
+    f"({ACT} Chapter 54) does not say so by itself. Have counsel confirm the section.",
+    "Off: every owner gets their own notice. On only with the Declaration's notice section "
+    "as the citation.",
 )
 
 GUIDES["payments.autopay_review_cents"] = Guide(
@@ -1331,10 +1347,10 @@ GUIDES["statements.paper_frequency"] = Guide(
     f"request. A paper statement keeps owners without the portal informed the same way.",
     "Quarterly: Board resolution on owner statements, 2027-02.",
 )
-GUIDES["statements.paper_only_due_or_activity"] = Guide(
+GUIDES["statements.paper_every_home"] = Guide(
     BOARD,
     "Not covered by the Act. A board choice of postage against completeness.",
-    "Yes (only homes with an amount due or activity): Board resolution 2027-02.",
+    "No (only homes with a balance owed): owner decision, December 2026.",
 )
 GUIDES["invitations.daily_cap"] = Guide(
     BOARD,
