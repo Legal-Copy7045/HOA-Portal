@@ -10,7 +10,7 @@ from core.append_only import append_only_trigger_operations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0037_error_reports"),
+        ("core", "0040_environmentappearance"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

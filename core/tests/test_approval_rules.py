@@ -359,8 +359,8 @@ OLD = {
     "capital.approve": [(ONE, TWO, None, True, False)] * 3,  # fixed by D181
     "capital.change_order": [(OTHER, TWO, None, True, False)] * 3,
     "insurance.settlement": [(ONE, TWO, None, True, False)] * 3,  # fixed by D181
-    "checks.two_signatures": [(ONE, TWO, None, False, False)] * 3,
-    "autopay.review": [(ONE, ONE, None, False, False)] * 3,
+    "checks.two_signatures": [(ONE, TWO, None, False, None)] * 3,
+    "autopay.review": [(ONE, ONE, None, False, None)] * 3,
     "stripe.difference_close": [(OTHER, None, None, True, False)] * 3,
     "vendor.activate": [(TWO, None, None, True, False)] + [(OTHER, None, None, True, False)] * 2,
     "books.reopen": [(OTHER, None, None, True, False)] * 3,
@@ -376,7 +376,7 @@ OLD = {
     "ledger.charge_reversal": [(OTHER, None, None, True, False)] * 3,
     "ledger.payment_plan": [(OTHER, None, None, True, False)] * 3,
     "ledger.capital_contribution": [(OTHER, None, None, True, False)] * 3,
-    "ledger.petty_cash_count": [(OTHER, None, None, False, False)] * 3,
+    "ledger.petty_cash_count": [(OTHER, None, None, False, None)] * 3,
     "owner_comms.approve": [(TWO, None, None, True, False)]
     + [(OTHER, None, None, True, False)] * 2,
     "inbox.purge": [(OTHER, None, None, True, True)] + [(ONE, None, None, True, True)] * 2,
@@ -398,8 +398,50 @@ FIXES = {
 }
 
 
+# The owner's starting values (2026-12-08,
+# docs/reviews/approval-rules-owner-choices-2026-12-08.md), the default at
+# every level; "Keep as today" rows are not listed. Transcribed from the
+# owner's table, not from the registry.
+START = {
+    ("accounts.mfa_reset", ar.APPROVERS): ONE,  # 1
+    ("accounts.recovery_shorten", ar.APPROVERS): ONE,  # 2
+    ("accounts.login_remove", ar.APPROVERS): ONE,  # 6: + 7-day notice
+    ("accounts.login_remove", ar.WAIT): 168,
+    ("community.person_merge", ar.APPROVERS): ONE,  # 9
+    ("keys.bank_connection", ar.APPROVERS): ONE,  # 12
+    ("keys.stripe_change", ar.APPROVERS): ONE,  # 13
+    ("keys.pin_move", ar.APPROVERS): ONE,  # 14 (the 72-hour wait kept)
+    ("keys.service_change", ar.APPROVERS): ONE,  # 15 (the 24-hour notice kept)
+    ("keys.service_change", ar.WAIT): 24,
+    ("server.guarded_task", ar.APPROVERS): ONE,  # 16
+    ("server.backups_fewer", ar.APPROVERS): ONE,  # 17: + 7-day notice
+    ("server.backups_fewer", ar.WAIT): 168,
+    ("security.lower", ar.APPROVERS): ONE,  # 18: + 7-day notice (kept)
+    ("security.window_longer", ar.APPROVERS): ONE,  # 19 (its 7-day notice kept)
+    ("books.reopen", ar.APPROVERS): ONE,  # 36: + 24 h notice
+    ("books.reopen", ar.WAIT): 24,
+    ("books.reopen", ar.FRESH): True,
+    ("books.basis", ar.APPROVERS): ONE,  # 38: + 7-day notice
+    ("books.basis", ar.WAIT): 168,
+    ("books.basis", ar.FRESH): True,
+    ("books.start_history", ar.APPROVERS): ONE,  # 39
+    ("books.opening_correction", ar.APPROVERS): ONE,  # 40: + 24 h notice
+    ("books.opening_correction", ar.WAIT): 24,
+    ("books.opening_correction", ar.FRESH): True,
+    ("ledger.interfund", ar.APPROVERS): ONE,  # 43: + 24 h notice
+    ("ledger.interfund", ar.WAIT): 24,
+    ("ledger.interfund", ar.FRESH): True,
+    ("inbox.address", ar.APPROVERS): ONE,  # 53
+    ("agenda.reply", ar.APPROVERS): ONE,  # 55
+    ("agenda.reply", ar.FRESH): True,
+    (ar.LOOSEN_KEY, ar.APPROVERS): ONE,  # loosening guarded like row 18
+}
+
+
 @pytest.mark.parametrize("level", ar.LEVELS)
 def test_defaults_equal_the_old_behaviour(level):
+    """``before`` is the behaviour before 0.87.0 (the D181 fixes aside); the
+    default in force is the owner's starting value where one was chosen."""
     at(level)
     assert set(OLD) == set(ar.REGISTRY)
     i = ar.LEVELS.index(level)
@@ -414,11 +456,14 @@ def test_defaults_equal_the_old_behaviour(level):
             ar.FRESH: fresh_on,
         }
         for setting, old in got.items():
-            if old is None:
+            if old is None and (key, setting) not in START:
                 assert setting not in e.settings, (key, setting)
                 continue
-            want = FIXES.get((key, setting), old)
+            if old is not None:
+                assert e.before[level][setting] == FIXES.get((key, setting), old), (key, setting)
+            want = START.get((key, setting), FIXES.get((key, setting), old))
             assert ar.value(key, setting) == want, (key, setting, level)
+        assert set(e.started) == {s for k, s in START if k == key}, key
         # No escalation and the community's own confirm window by default.
         if ar.ESCALATE in e.settings:
             assert ar.value(key, ar.ESCALATE) is None
@@ -437,7 +482,7 @@ def test_thresholds_are_the_governing_rules_as_before(level):
 @pytest.mark.parametrize(
     ("level", "vendor", "comms", "close", "terms", "disposal_notice"),
     [
-        (H, 2, 2, True, (1, 0), False),
+        (H, 2, 2, True, (0, 24), False),  # keys: the owner's starting value (row 15)
         (M, 1, 1, False, (0, 24), True),
         (L, 1, 1, False, (0, 24), True),
     ],
@@ -445,7 +490,8 @@ def test_thresholds_are_the_governing_rules_as_before(level):
 def test_the_old_level_helpers_give_the_same_answers(
     level, vendor, comms, close, terms, disposal_notice, admin, b1, b2
 ):
-    """What security_level.vendor_approvals_needed and its siblings said."""
+    """What security_level.vendor_approvals_needed and its siblings said
+    (keys and the pin move: the owner's starting values, rows 14 and 15)."""
     from operations import vendor_onboarding
 
     at(level)
@@ -456,7 +502,7 @@ def test_the_old_level_helpers_give_the_same_answers(
     assert ar.starter_may_approve("records.dispose") is disposal_notice
     assert ar.starter_may_approve("vendor.w9_dispose") is disposal_notice
     assert credentials.board_terms(credentials.BY_KEY["stripe"], admin, pin_change=True)[:2] == (
-        2,
+        0,
         72,
     )
 
@@ -507,11 +553,13 @@ def _reset(b):
     return subject, reset
 
 
-def test_other_refuses_the_starter_one_lets_them(b1):
-    """Accounts: an MFA reset. "One who did not start it" (default) refuses
-    the starter; "one board member" lets them, recorded and audited."""
+def test_other_refuses_the_starter_one_lets_them(b1, b2):  # b2: not a sole board member (D177)
+    """Accounts: an MFA reset. "One who did not start it" (the rule before
+    the owner's starting value) refuses the starter; "one board member"
+    lets them, recorded and audited."""
     from accounts import mfa_reset
 
+    set_now("accounts.mfa_reset", ar.APPROVERS, OTHER)
     _subject, reset = _reset(b1)
     with pytest.raises(mfa_reset.MfaResetError, match="different board member"):
         mfa_reset.approve_reset(reset, actor=b1, request=fresh(b1))
@@ -596,6 +644,7 @@ def test_one_lets_the_entrant_approve_an_invoice(b1):
 def test_a_notice_any_board_member_may_cancel(b1, b2):
     """Security: lowering the level with the row's own notice."""
     at(H)
+    set_now("security.lower", ar.APPROVERS, OTHER)
     set_now("security.lower", ar.WAIT, 48)
     _, action = security_level.change(level=L, actor=b1, request=fresh(b1))
     assert action.delay_hours == 48 and action.approvals_needed == 1
@@ -615,10 +664,11 @@ def test_one_and_no_wait_takes_effect_at_once(b1):
     assert security_level.current() == M
 
 
-def test_the_setup_mode_fallback_can_be_switched_off(b1):
+def test_the_setup_mode_fallback_can_be_switched_off(b1, b2):  # b2: not a sole board member (D177)
     from accounts import mfa_reset
 
     setup_mode.start(reason="fresh install")
+    set_now("accounts.mfa_reset", ar.APPROVERS, OTHER)
     _subject, reset = _reset(b1)
     set_now("accounts.mfa_reset", ar.FALLBACK_SETUP, False)
     with pytest.raises(mfa_reset.MfaResetError, match="different board member"):
@@ -627,7 +677,7 @@ def test_the_setup_mode_fallback_can_be_switched_off(b1):
     assert mfa_reset.approve_reset(reset, actor=b1, request=fresh(b1))
 
 
-def test_escalation_after_n_days(b1):
+def test_escalation_after_n_days(b1, b2):  # b2: not a sole board member (D177)
     """People: a sysadmin nomination. After the row's days, the nominator
     may complete it (recorded as such)."""
     nomination = community.nominate_sysadmin(person=PersonFactory(), actor=b1, request=fresh(b1))
@@ -679,6 +729,7 @@ def test_keys_follow_their_rows(admin, b1, b2):
     set_now("keys.service_change", ar.APPROVERS, ONE)
     set_now("keys.service_change", ar.WAIT, 0)
     assert credentials.board_terms(svc, admin)[:2] == (0, 0)
+    set_now("keys.pin_move", ar.APPROVERS, TWO)
     set_now("keys.pin_move", ar.WAIT, 0)
     assert credentials.board_terms(credentials.BY_KEY["stripe"], admin, pin_change=True)[:2] == (
         2,
@@ -694,6 +745,7 @@ def test_a_bank_key_change_completes_alone_like_stripe_with_nobody_else(b1):
 
     from core.credential_checks import TestResult as Result
 
+    set_now("keys.bank_connection", ar.APPROVERS, OTHER)  # the rule before the start value
     sysboard = make_member(board=True, roles=[Role.SYSADMIN])
     Authenticator.objects.exclude(user=sysboard).delete()
     assert credentials.rule_for(credentials.BY_KEY["stripe_fa_1"]) == credentials.BANK_RULE
@@ -739,13 +791,17 @@ def test_comms_and_vendors(b1):
     assert ar.starter_may_approve("vendor.activate")
 
 
-def test_the_recovery_lock_can_be_switched_off_with_a_warning(b1):
+def test_the_recovery_lock_can_be_switched_off_with_a_warning(
+    b1, b2
+):  # b2: not a sole board member (D177)
     from accounts import recovery
 
     assert recovery.lock_hours() >= 24
     ar.change(changes=[("accounts.recovery_lock", ar.WAIT, 0)], actor=b1, request=fresh(b1))
     action = ar.pending()[0]
-    assert action.approvals_needed == 1  # a loosening
+    # A loosening: the owner's starting value is one board member and a
+    # 7-day notice (like lowering the security level).
+    assert action.approvals_needed == 0 and action.delay_hours == 168
     set_now("accounts.recovery_lock", ar.WAIT, 0)
     assert recovery.lock_hours() == 0
     row = next(r for r in ar.rows() if r.entry.key == "accounts.recovery_lock")
@@ -799,45 +855,47 @@ def test_others_never_change_a_rule(who):
 def test_loosening_waits_for_a_second_board_member_and_the_notice(
     b1, b2, django_capture_on_commit_callbacks
 ):
+    set_now(ar.LOOSEN_KEY, ar.APPROVERS, OTHER)  # the rule before the owner's start value
     mail.outbox.clear()
     with pytest.raises(ar.ApprovalRuleError):  # a fresh check to propose
-        ar.change(changes=[("books.reopen", ar.APPROVERS, ONE)], actor=b1, request=stale(b1))
+        ar.change(changes=[("books.adjustment", ar.APPROVERS, ONE)], actor=b1, request=stale(b1))
     with django_capture_on_commit_callbacks(execute=True):
         _, proposal = ar.change(
-            changes=[("books.reopen", ar.APPROVERS, ONE)], actor=b1, request=fresh(b1)
+            changes=[("books.adjustment", ar.APPROVERS, ONE)], actor=b1, request=fresh(b1)
         )
     assert proposal.kind == ar.LOOSEN_KIND and proposal.delay_hours == 168
-    assert ar.value("books.reopen", ar.APPROVERS) == OTHER  # nothing yet
+    assert ar.value("books.adjustment", ar.APPROVERS) == OTHER  # nothing yet
     assert mail.outbox  # the board is told
     with pytest.raises(delayed.DelayedError):
         delayed.agree(proposal, actor=b1, request=fresh(b1))  # not the proposer
     with pytest.raises(delayed.DelayedError):
         delayed.agree(proposal, actor=b2, request=stale(b2))  # agreeing needs the check too
     delayed.agree(proposal, actor=b2, request=fresh(b2))
-    assert ar.value("books.reopen", ar.APPROVERS) == OTHER  # the notice runs
+    assert ar.value("books.adjustment", ar.APPROVERS) == OTHER  # the notice runs
     delayed.apply_due(timezone.now() + datetime.timedelta(days=8))
     ar.forget()
-    assert ar.value("books.reopen", ar.APPROVERS) == ONE
-    row = ApprovalRuleChange.objects.get(key="books.reopen")
+    assert ar.value("books.adjustment", ar.APPROVERS) == ONE
+    row = ApprovalRuleChange.objects.get(key="books.adjustment")
     assert row.how == "loosened" and row.delayed_id == proposal.pk
 
 
 def test_any_board_member_cancels_a_loosening(b1, b2, b3):
+    set_now(ar.LOOSEN_KEY, ar.APPROVERS, OTHER)
     _, proposal = ar.change(
-        changes=[("books.reopen", ar.APPROVERS, ONE)], actor=b1, request=fresh(b1)
+        changes=[("books.adjustment", ar.APPROVERS, ONE)], actor=b1, request=fresh(b1)
     )
     delayed.agree(proposal, actor=b2, request=fresh(b2))
     delayed.cancel(proposal, actor=b3)
     delayed.apply_due(timezone.now() + datetime.timedelta(days=8))
     ar.forget()
-    assert ar.value("books.reopen", ar.APPROVERS) == OTHER
+    assert ar.value("books.adjustment", ar.APPROVERS) == OTHER
 
 
 def test_a_tightening_cancels_a_waiting_loosening_of_it(b1, b2):
     _, proposal = ar.change(
         changes=[("server.backups_fewer", ar.WAIT, 24)], actor=b1, request=fresh(b1)
     )
-    ar.change(changes=[("server.backups_fewer", ar.WAIT, 72)], actor=b2)
+    ar.change(changes=[("server.backups_fewer", ar.WAIT, 200)], actor=b2)
     assert delayed.state(proposal).state == delayed.CANCELLED
 
 
@@ -860,22 +918,22 @@ def test_the_loosening_row_governs_itself(b1):
     effect at once."""
     set_now(ar.LOOSEN_KEY, ar.APPROVERS, ONE)
     set_now(ar.LOOSEN_KEY, ar.WAIT, 0)
-    ar.change(changes=[("books.basis", ar.APPROVERS, ONE)], actor=b1, request=fresh(b1))
+    ar.change(changes=[("books.adjustment", ar.APPROVERS, ONE)], actor=b1, request=fresh(b1))
     ar.forget()
-    assert ar.value("books.basis", ar.APPROVERS) == ONE
+    assert ar.value("books.adjustment", ar.APPROVERS) == ONE
 
 
 def test_in_setup_mode_one_board_member_loosens_alone(b1):
     setup_mode.start(reason="fresh install")
-    ar.change(changes=[("books.basis", ar.APPROVERS, ONE)], actor=b1, request=fresh(b1))
+    ar.change(changes=[("books.adjustment", ar.APPROVERS, ONE)], actor=b1, request=fresh(b1))
     ar.forget()
-    assert ar.value("books.basis", ar.APPROVERS) == ONE
+    assert ar.value("books.adjustment", ar.APPROVERS) == ONE
 
 
-def test_only_one_loosening_of_a_setting_waits(b1):
-    ar.change(changes=[("books.basis", ar.APPROVERS, ONE)], actor=b1, request=fresh(b1))
+def test_only_one_loosening_of_a_setting_waits(b1, b2):  # b2: not a sole board member (D177)
+    ar.change(changes=[("books.adjustment", ar.APPROVERS, ONE)], actor=b1, request=fresh(b1))
     with pytest.raises(ar.ApprovalRuleError, match="already waiting"):
-        ar.change(changes=[("books.basis", ar.APPROVERS, ONE)], actor=b1, request=fresh(b1))
+        ar.change(changes=[("books.adjustment", ar.APPROVERS, ONE)], actor=b1, request=fresh(b1))
 
 
 def test_presets_tighten_at_once_and_propose_the_rest(b1, b2):
@@ -892,7 +950,9 @@ def test_presets_tighten_at_once_and_propose_the_rest(b1, b2):
         ar.apply_preset("none", actor=b1)
 
 
-def test_a_loosening_from_community_settings_goes_the_same_way(b1):
+def test_a_loosening_from_community_settings_goes_the_same_way(
+    b1, b2
+):  # b2: not a sole board member (D177)
     """An approval amount raised on Community settings is a loosening of
     its approval rule (D181)."""
     out = community.set_rule(
@@ -922,13 +982,14 @@ def test_records_are_append_only(b1):
 
 def test_warnings_below_the_old_floor_and_the_preset(b1):
     set_now("books.reopen", ar.APPROVERS, ONE)
+    before = ar.summary()["looser"]  # the owner's starting values below former floors
     set_now("invoice.approve", ar.APPROVERS, ONE)
     rows = {r.entry.key: r for r in ar.rows()}
     assert "always two" in rows["books.reopen"].warning
     assert rows["books.reopen"].settings[0].below_floor
     assert "preset" in rows["invoice.approve"].warning
     assert not rows["ledger.writeoff"].warning
-    assert ar.summary()["looser"] == 2
+    assert ar.summary()["looser"] == before + 1
 
 
 @pytest.mark.parametrize(

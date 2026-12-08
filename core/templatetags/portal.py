@@ -972,3 +972,35 @@ def clarity_field(context, bound_field, part: str = "label") -> str:
     if part not in ("label", "help_text") or not _declared(bound_field, part):
         return ""
     return _unmask_attr()
+
+
+@register.simple_tag
+def starter_may_finish(key: str, started_at) -> bool:
+    """{% starter_may_finish "books.reopen" req.requested_at as ok %}: the
+    approval rule (D181) lets the one who started it finish it alone and its
+    notice, if any, has ended (the service still asks the fresh check)."""
+    from core import approval_rules
+
+    return approval_rules.starter_may_approve(key) and not approval_rules.notice_waiting(
+        key, started_at
+    )
+
+
+@register.simple_tag
+def notice_words(key: str, started_at) -> str:
+    """Who may finish a step under its approval rule (D181), for the one who
+    started it: "You can approve it yourself from <date> unless another
+    board member declines it first." or ""."""
+    from core import approval_rules, delayed
+
+    if not approval_rules.starter_may_approve(key):
+        return ""
+    ends = approval_rules.notice_ends(key, started_at)
+    if ends is None:
+        return "You can complete it yourself (a fresh passkey or app check is asked)."
+    if approval_rules.notice_waiting(key, started_at):
+        return (
+            f"You can complete it yourself from {delayed.when(ends)}, unless another board "
+            "member declines it first."
+        )
+    return "The notice has ended: you can complete it yourself."

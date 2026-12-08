@@ -1477,9 +1477,11 @@ def approve_contract(contract: Contract, *, note: str, actor, request=None) -> C
     )  # D170: the second approval may come from the rest of the board
     if not note.strip():
         raise OperationsError("Please add a note: the minutes or resolution that approve it.")
-    with transaction.atomic():
-        from core import approval_rules
+    from core import approval_rules
 
+    # Its approval rule's fresh check (D181; off unless the board sets it).
+    approval_rules.require_fresh(CONTRACT_RULE, request, error=OperationsError)
+    with transaction.atomic():
         contract = Contract.objects.select_for_update().get(pk=contract.pk)
         if contract.state != "draft":
             raise OperationsError("Only a contract waiting for approval can be approved.")

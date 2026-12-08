@@ -392,6 +392,10 @@ def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
         second=offer.approvals.exclude(approver=actor).exists(),
         request=request,
     )
+    from core import approval_rules
+
+    # Its approval rule's fresh check (D181; off unless the board sets it).
+    approval_rules.require_fresh(RULE, request, error=ClaimError)
     claim = offer.claim
     with transaction.atomic():
         claim = InsuranceClaim.objects.select_for_update().get(pk=claim.pk)

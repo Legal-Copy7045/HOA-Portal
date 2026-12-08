@@ -1,4 +1,62 @@
-# Handback: b086 Approval rules (D181)
+# Handback: b086 Approval rules (D181), release 0.87.0
+
+## 0.87.0 update (this pass, 2026-12-08)
+
+**Base.** origin/main (0.85.0) merged, then origin/claude/integ-0860 (0.86.0 integration, not yet released). Core migration renumbered `0038_approval_rules` -> `0041_approval_rules`, depending on `core/0040_environmentappearance`; no other app migrations. D181 kept (integ-0860 reserves it for this branch; its D182/D183 untouched). Conflicts resolved: mail hold (main's D178 always-fresh open kept), fresh-check registry (both), Setup guide guard tests (both), docs (both; D177's authorization bullet now says the sole-board fallback is the row's `fallback_sole`). Old helpers used by 0.85.0's persona suite (`security_level.credential_needs_second`, `2 if threshold`) re-pointed to the registry.
+
+**Owner's starting values** (`docs/reviews/approval-rules-owner-choices-2026-12-08.md`, copied with the inventory into `docs/reviews/`). Each answer is the row's default at **every** security level (`_entry(..., start={...})`; what applied before is kept in `Entry.before` and drives the "Below the rule that applied before" warning, never a refusal). The page marks them "starting value". "Keep as today" rows are unchanged (level presets as before).
+
+| # | Row (key) | Starting value now enforced |
+|---|---|---|
+| 1 | accounts.mfa_reset | one board member (fresh) |
+| 2 | accounts.recovery_shorten | one board member (fresh) |
+| 3 | accounts.new_method_confirm | one who did not start it (already); 24 h wait kept |
+| 6 | accounts.login_remove | one board member + 7-day notice from the proposal (new `notice_from_start`; lapse 7 days after the notice) |
+| 9 | community.person_merge | one board member (fresh) |
+| 12 | keys.bank_connection | one board member (sysadmin's change applies with page-level fresh check, board told) |
+| 13 | keys.stripe_change | one board member |
+| 14 | keys.pin_move | one board member; 72 h wait kept |
+| 15 | keys.service_change | one board member; 24 h notice now at every level (was: High a second board member) |
+| 16 | server.guarded_task | one board member |
+| 17 | server.backups_fewer | one board member + 7-day notice (was 48 h) |
+| 18 | security.lower | one board member + 7-day notice |
+| 19 | security.window_longer | one board member (its 7-day notice kept) |
+| 29-31 | capital.approve / change_order / insurance.settlement | one who did not start it (already, D181 fix) |
+| 36 | books.reopen | one board member + 24 h notice from the request, fresh |
+| 38 | books.basis | one board member + 7-day notice from the proposal, fresh |
+| 39 | books.start_history | one board member (fresh) |
+| 40 | books.opening_correction | one board member + 24 h notice from the correction, fresh |
+| 43 | ledger.interfund | one board member + 24 h notice from the proposal, fresh |
+| 53 | inbox.address | one board member (fresh) |
+| 55 | agenda.reply | one board member (fresh now on) |
+| - | approval_rules.loosen | like row 18: one board member + 7-day notice (a sysadmin's proposal still needs a board member) |
+| all others | | keep as today |
+
+Row 27 (write, void or clear a disbursement check) is an own-matter rule only (D66): no row, unchanged. **All 57 rows map**; none unmapped.
+
+**New mechanics (`core/approval_rules.py`).**
+- `alone()` grants the row's own "one board member" only when the row's fresh check passes (request None = trusted server code) and, for `notice_from_start` rows, once the notice from `started_at` has ended; `notice_ends`, `notice_waiting`, `announce_notice` (board emailed at the start), `refusal(..., request=, started_at=)` says from when / to confirm it's you.
+- `record_alone` now emails the board ("Done by one person: <rule>", on commit, by name) for every rule-based or escalated one-person completion; setup mode/sole board keep their own records.
+- Sites updated: `ledger/books/periods.py`, `ledger/books/basis.py` (proposer may now agree after the notice), `ledger/books/opening.py`, `ledger/interfund.py` (proposer approve after notice), `accounts/suspension.py` (removal; `lapse_after`, `proposer_may_approve`, `removal_terms`). Pages: close, basis, opening corrections, loan, Suspended logins show the starter the date and an approve button once the notice ends (template tags `starter_may_finish`, `notice_words`).
+- Approval rules page: "starting value" badge; subtitle says one-person completions need a fresh check, are recorded by name and emailed.
+- Guard: `test_every_row_with_a_fresh_setting_is_enforced_by_its_site`; the existing bypass/elevation guards still pass with main's and integ's code.
+
+**Rules text.** CLAUDE.md (7.9 KB): Authorization and Security bullets say two-person, key and server-secret rules follow the Approval rules page with the starting values doc; new "Elevations" rule (every new elevated action registers in the registry with a guard test). Detail and the old key wording moved to `docs/claude/security.md` (new section "Approval rules: the owner's starting values"); `authorization.md`, D181 addendum in `docs/decisions.md`, `docs/manual/board.md`, `docs/manual/sysadmin-setup.md` (key approval table, Stripe/SimpleFIN steps, assisted reset), Setup guide security step text (`community/setup.py`, `_security_step.html`).
+
+**Persona suite.** New variant kind `approval:<row>.<setting>` (`regression/scenarios/variants.py`, applied through the registry, read back). People-setup scenarios declare and walk `approval:accounts.recovery_shorten.approvers` and `approval:community.person_merge.approvers` (one/other) crossed with setup mode and level; the shorter-wait and merge scenarios assert the "one" path (fresh, ApprovalRuleUse by name, board email) and the "other" path.
+
+**Not done / open questions for the owner.**
+1. Rows 3, 14, 15, 19: the owner wrote only "one board member"; today's wait/notice (24 h, 72 h, 24 h, 7 days) is kept. Say if any should be 0.
+2. Starting values apply at every level, so the High preset no longer restores two people on those rows; the board restores any one with a single tightening. Alternative: starting values at Medium/Low only.
+3. The 0.86.0 inbox-privacy setting ("board members living at the home see a co-owner's private request", `claude/b086-inbox-privacy`) is not in integ-0860, so it is not registered; when it lands, add a row (the guard tests will name its file if it compares a starter with the actor). No other new elevated action found in integ-0860 (color schemes, compact PDFs, delivery choice, phone codes, one inbox: none needs a second person).
+4. Catalogue entries still need IDs (proposed in `HANDBACK_approval_rules_ids.yaml`: UNIT-19300.., MAN-730..734).
+5. `community/tests/test_config_transfer.py:32` fails ruff E501 on integ-0860 itself (not this branch).
+
+Proposed CHANGELOG lines (0.87.0, Features): "Approval rules: every action that needs a second person, a notice or a wait has its own setting on Settings → Approval rules, starting at the owner's chosen values; stricter at once, looser after a 7-day notice; one-person steps need a fresh check, are recorded by name and emailed to the board (D181)." "Reopening a month, an opening correction and a loan between funds (24 hours), and removing a login, the reporting basis, fewer backups and lowering the level (7 days): the one who started it may finish it after the notice unless another board member declines."
+
+---
+
+## Earlier pass (0.83.0 base)
 
 Branch `claude/b086-approval-rules` from origin/main (0.83.0). No VERSION, CHANGELOG.md, CLAUDE.md, regression/ids, regression/manual.yaml or RUNS.md edits. Migration `core/0038_approval_rules` (b084 also uses 0038: renumber at integration). Not yet rebased on 0.84.0 (D177): see "Rebase notes".
 

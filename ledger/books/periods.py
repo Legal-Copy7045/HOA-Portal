@@ -269,15 +269,21 @@ def request_reopen(close: PeriodClose, *, reason: str, actor, request=None) -> P
         target=req,
         metadata={"period": close.period, "kind": close.kind},
     )
+    from core import approval_rules
+
+    approval_rules.announce_notice(
+        RULE, actor, what=f"reopen {close.period}", started_at=req.requested_at
+    )
     return req
 
 
 def decide_reopen(
     req: PeriodReopenRequest, *, approve: bool, note: str = "", actor, request=None
 ) -> PeriodReopenDecision:
-    """A board member other than the one who asked approves or declines.
-    Always two people at every security level (D111); in initial setup mode
-    (D112) the one who asked, with a fresh second factor."""
+    """A board member other than the one who asked approves or declines; the
+    one who asked approves alone as its approval rule allows (D181: by
+    default after a 24-hour notice, with a fresh check), or in initial setup
+    mode (D112) with a fresh second factor."""
     from core import approval_rules
 
     require(actor, "books.reopen_approve")
@@ -287,7 +293,10 @@ def decide_reopen(
         if not alone:
             raise PeriodError(
                 approval_rules.refusal(
-                    RULE, "Another board member must decide a reopen you asked for."
+                    RULE,
+                    "Another board member must decide a reopen you asked for.",
+                    request=request,
+                    started_at=req.requested_at,
                 )
             )
     note = (note or "").strip()

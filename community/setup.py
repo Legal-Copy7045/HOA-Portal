@@ -229,12 +229,13 @@ STEPS: list[Step] = [
         "security",
         "Security level",
         "How strict the portal's two-person rules are: High, Medium (the default) or Low. "
-        "Each level is a preset of every approval rule: who must approve each action that "
-        "needs more than one person, any waiting period, the fallbacks and the fresh check. "
-        "The board can change any one rule on Approval rules (stricter at once; looser after "
-        "a second board member and a notice), and record its own amounts. Nobody ever "
-        "approves their own matter. Raising the level takes effect at once; lowering it "
-        "needs a second board member and 7 days' notice. Initial setup mode, shown here, "
+        "Every action that needs more than one person has its own rule on Approval rules: "
+        "who must approve, any waiting period, the fallbacks and the fresh check. Each starts "
+        "at the owner's starting value (2026-12-08) or, where none was chosen, the level's "
+        "preset. The board can change any one rule there (stricter at once; looser after a "
+        "7-day notice), and record its own amounts. Nobody ever approves their own matter. "
+        "Raising the level takes effect at once; lowering it follows its approval rule "
+        "(starting value: one board member and 7 days' notice). Initial setup mode, shown here, "
         "ends when every step of this setup (all but the optional last one) is complete.",
         kind=SECURITY,
         groups=("Security",),

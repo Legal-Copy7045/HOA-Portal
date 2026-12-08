@@ -1,0 +1,317 @@
+"""Approval rules, the owner's starting values (owner 2026-12-08, D181;
+docs/reviews/approval-rules-owner-choices-2026-12-08.md).
+
+"This is just to start - the portal needs to be able to adjust this within
+the application." What is checked here:
+
+* each of the 57 rows of the owner's table maps to the row that enforces it,
+  with the owner's starting value as its default at every level;
+* a "one board member + notice" row: the starter may finish it alone only
+  after the notice (which runs from the start, the board told), any other
+  board member may decline or decide it meanwhile; the fresh check is asked;
+* every step one person completes under a rule is recorded by name and
+  emailed to the board;
+* each starting value stays adjustable on the page: a tightening by one
+  person at once, a loosening like lowering the security level (one board
+  member and a 7-day notice);
+* every row with a fresh-check setting is read by its enforcement site.
+"""
+
+from __future__ import annotations
+
+import datetime
+import re
+import time
+from types import SimpleNamespace
+
+import pytest
+import time_machine
+from django.core import mail
+from django.utils import timezone
+
+from accounts import suspension
+from accounts.models import User
+from audit.models import AuditEvent
+from community.tests.factories import LotFactory, make_member
+from core import approval_rules as ar
+from core import delayed, fresh_mfa, security_level
+from core.models import ApprovalRuleUse
+from core.tests.test_approval_rules import ROOT, _code_files
+
+pytestmark = pytest.mark.django_db
+ONE, OTHER, TWO = ar.ONE, ar.OTHER, ar.TWO
+
+
+def fresh(user):
+    return SimpleNamespace(
+        user=user,
+        session={
+            fresh_mfa.SESSION_KEY: [
+                {"method": "mfa", "type": "totp", "at": time.time(), "reauthenticated": True}
+            ]
+        },
+        META={},
+        path="/",
+    )
+
+
+def stale(user):
+    return SimpleNamespace(user=user, session={}, META={}, path="/")
+
+
+def set_now(key, setting, value):
+    ar._record(key, setting, value, actor=None, how="test")
+
+
+# The owner's table, row by row: (number, the row's key, its starting
+# approvers or None for "Keep as today", the notice in hours or None).
+OWNER = [
+    (1, "accounts.mfa_reset", ONE, None),
+    (2, "accounts.recovery_shorten", ONE, None),
+    (3, "accounts.new_method_confirm", OTHER, None),
+    (4, "accounts.suspension_confirm", None, None),
+    (5, "accounts.suspension_lift", None, None),
+    (6, "accounts.login_remove", ONE, 168),
+    (7, "community.sysadmin_grant", None, None),
+    (8, "community.board_seat", None, None),
+    (9, "community.person_merge", ONE, None),
+    (10, "community.account_change", None, None),
+    (11, "core.board_matrix", None, None),
+    (12, "keys.bank_connection", ONE, None),
+    (13, "keys.stripe_change", ONE, None),
+    (14, "keys.pin_move", ONE, None),
+    (15, "keys.service_change", ONE, None),
+    (16, "server.guarded_task", ONE, None),
+    (17, "server.backups_fewer", ONE, 168),
+    (18, "security.lower", ONE, 168),
+    (19, "security.window_longer", ONE, None),
+    (20, "rules.loosen", None, None),
+    (21, "records.dispose", None, None),
+    (22, "vendor.w9_dispose", None, None),
+    (23, "invoice.approve", None, None),
+    (24, "contract.approve", None, None),
+    (25, "workorder.estimate", None, None),
+    (26, "disbursement.approve", None, None),
+    (27, None, None, None),  # write, void or clear a check: own matters only (D66)
+    (28, "reimbursement.approve", None, None),
+    (29, "capital.approve", OTHER, None),
+    (30, "capital.change_order", OTHER, None),
+    (31, "insurance.settlement", OTHER, None),
+    (32, "checks.two_signatures", None, None),
+    (33, "autopay.review", None, None),
+    (34, "stripe.difference_close", None, None),
+    (35, "vendor.activate", None, None),
+    (36, "books.reopen", ONE, 24),
+    (37, "books.close_note", None, None),
+    (38, "books.basis", ONE, 168),
+    (39, "books.start_history", ONE, None),
+    (40, "books.opening_correction", ONE, 24),
+    (41, "books.adjustment", None, None),
+    (42, "ledger.chargeback", None, None),
+    (43, "ledger.interfund", ONE, 24),
+    (44, "ledger.investment", None, None),
+    (45, "ledger.writeoff", None, None),
+    (46, "ledger.charge_reversal", None, None),
+    (47, "ledger.payment_plan", None, None),
+    (48, "ledger.capital_contribution", None, None),
+    (49, "ledger.petty_cash_count", None, None),
+    (50, "owner_comms.approve", None, None),
+    (51, "inbox.purge", None, None),
+    (52, "thread.anonymity_off", None, None),
+    (53, "inbox.address", ONE, None),
+    (54, "committee.sender_name", None, None),
+    (55, "agenda.reply", ONE, None),
+    (56, "board_letter.approve", None, None),
+    (57, "live.dispute", None, None),
+]
+
+
+def test_the_owners_table_has_57_rows_each_mapped():
+    assert [n for n, *_ in OWNER] == list(range(1, 58))
+    text = (ROOT / "docs/reviews/approval-rules-owner-choices-2026-12-08.md").read_text()
+    assert len(re.findall(r"^\| (\d+) \|", text, re.M)) == 57
+    keys = [k for _n, k, *_ in OWNER if k]
+    assert len(keys) == len(set(keys)) == 56
+    assert set(keys) | {ar.LOOSEN_KEY, "accounts.recovery_lock"} == set(ar.REGISTRY)
+
+
+@pytest.mark.parametrize("level", ar.LEVELS)
+def test_each_row_starts_at_the_owners_value_at_every_level(level):
+    if security_level.current() != level:
+        security_level.set_initial(level)
+    ar.forget()
+    for n, key, approvers, notice in OWNER:
+        if key is None:
+            continue
+        e = ar.REGISTRY[key]
+        if approvers is None:
+            assert ar.APPROVERS not in e.started, (n, key)
+            assert ar.value(key, ar.APPROVERS) == e.before[level][ar.APPROVERS], (n, key)
+            continue
+        assert ar.value(key, ar.APPROVERS) == approvers, (n, key, level)
+        if notice is not None:
+            assert ar.wait_hours(key) == notice, (n, key)
+        if approvers == ONE and ar.FRESH in e.settings:
+            # Every "one board member" row needs a fresh second factor.
+            assert ar.fresh_on(key), (n, key)
+    # The rows the owner set to "one board member + notice" that are
+    # decided after they start: the notice runs from the start.
+    starts = {k for k, e in ar.REGISTRY.items() if e.notice_from_start}
+    assert starts == {
+        "accounts.login_remove",
+        "books.reopen",
+        "books.basis",
+        "books.opening_correction",
+        "ledger.interfund",
+    }
+    # Loosening an approval rule is guarded like lowering the security level.
+    assert ar.value(ar.LOOSEN_KEY, ar.APPROVERS) == ar.value("security.lower", ar.APPROVERS)
+    assert ar.wait_hours(ar.LOOSEN_KEY) == ar.wait_hours("security.lower") == 168
+
+
+def test_former_floors_now_looser_carry_a_warning_not_a_refusal():
+    """Owner: "The application shouldn't restrict, maybe warn about the
+    risk, but not restrict"."""
+    rows = {r.entry.key: r for r in ar.rows()}
+    for key in ("accounts.mfa_reset", "keys.stripe_change", "books.reopen", "security.lower"):
+        assert rows[key].warning.startswith("Below the rule that applied before"), key
+        assert any(s.starting for s in rows[key].settings), key
+    # A row kept as today has no warning.
+    assert rows["community.sysadmin_grant"].warning == ""
+
+
+def test_every_row_with_a_fresh_setting_is_enforced_by_its_site():
+    """A fresh-check setting on the page must change what happens: the file
+    reading the row asks for it (``alone`` asks it of one person completing
+    a step under the rule; or ``require_fresh`` / ``fresh_on`` /
+    ``is_fresh`` / a ``core.delayed`` handler)."""
+    files = list(_code_files())
+    for key, e in ar.REGISTRY.items():
+        if ar.FRESH not in e.settings or key == ar.LOOSEN_KEY:
+            continue
+        readers = [t for rel, t in files if f'"{key}"' in t and rel != "core/approval_rules.py"]
+        assert readers, key
+        assert any(
+            re.search(r"approval_rules\.(alone|require_fresh|fresh_on|is_fresh|propose)\(", t)
+            or "_alone_ok(" in t
+            or "_require_fresh(" in t
+            or "rule_key=" in t
+            for t in readers
+        ), key
+
+
+# --- One board member + notice ---------------------------------------------------------
+
+
+@pytest.fixture
+def w():
+    return {
+        "a": make_member(board=True),
+        "b": make_member(board=True),
+        "c": make_member(board=True),
+        "owner": make_member(lots=[LotFactory()]),
+    }
+
+
+def test_login_removal_one_board_member_after_a_7_day_notice(w, django_capture_on_commit_callbacks):
+    with django_capture_on_commit_callbacks(execute=True):
+        proposal = suspension.propose_removal(
+            w["owner"], actor=w["a"], reason="left", request=fresh(w["a"])
+        )
+    told = [m for m in mail.outbox if "removing the login" in m.body.lower()]
+    assert told and "may approve it from" in told[-1].body
+    # During the notice the proposer cannot finish it; another board member can.
+    with pytest.raises(suspension.SuspensionError, match="complete it yourself from"):
+        suspension.decide_removal(proposal, decision="approve", actor=w["a"], request=fresh(w["a"]))
+    assert not suspension.proposer_may_approve(proposal)
+    # The proposal does not lapse while the notice runs (7 days after it ends).
+    assert suspension.lapse_after() == datetime.timedelta(days=14)
+    # The notice ends: the proposer finishes it, with a fresh check.
+    with time_machine.travel(timezone.now() + datetime.timedelta(hours=169)):
+        assert suspension.proposer_may_approve(proposal)
+        with pytest.raises(suspension.SuspensionError, match="confirm it's you"):
+            suspension.decide_removal(
+                proposal, decision="approve", actor=w["a"], request=stale(w["a"])
+            )
+        suspension.decide_removal(proposal, decision="approve", actor=w["a"], request=fresh(w["a"]))
+    assert not User.objects.get(pk=w["owner"].pk).is_active
+    assert ApprovalRuleUse.objects.filter(key="accounts.login_remove", by=w["a"]).exists()
+
+
+def test_login_removal_with_another_board_member_first(w):
+    """ "One who did not start it" (a tightening, at once) restores the old
+    rule: no notice for the proposer at all."""
+    set_now("accounts.login_remove", ar.APPROVERS, OTHER)
+    proposal = suspension.propose_removal(
+        w["owner"], actor=w["a"], reason="left", request=fresh(w["a"])
+    )
+    with pytest.raises(suspension.SuspensionError, match="different board member must approve"):
+        suspension.decide_removal(proposal, decision="approve", actor=w["a"], request=fresh(w["a"]))
+    suspension.decide_removal(proposal, decision="approve", actor=w["b"], request=fresh(w["b"]))
+    assert not User.objects.get(pk=w["owner"].pk).is_active
+    assert suspension.lapse_after() == datetime.timedelta(days=7)
+
+
+def test_alone_by_rule_needs_the_notice_and_the_fresh_check(w):
+    key = "books.reopen"
+    start = timezone.now()
+    assert ar.alone(key, w["a"], fresh(w["a"]), started_at=start) == ""
+    assert ar.alone(key, w["a"], fresh(w["a"])) == ""  # no start: the notice has not run
+    later = start - datetime.timedelta(hours=25)
+    assert ar.alone(key, w["a"], stale(w["a"]), started_at=later) == ""
+    assert ar.alone(key, w["a"], fresh(w["a"]), started_at=later) == ar.BASIS_RULE
+    words = ar.refusal(key, "Another board member must decide.", request=None, started_at=start)
+    assert "complete it yourself from" in words
+    words = ar.refusal(
+        key, "Another board member must decide.", request=stale(w["a"]), started_at=later
+    )
+    assert "confirm it's you" in words
+    # Notice off: at once (with the fresh check).
+    set_now(key, ar.WAIT, 0)
+    assert ar.alone(key, w["a"], fresh(w["a"]), started_at=start) == ar.BASIS_RULE
+    # The fresh check switched off on the page: none is asked.
+    set_now(key, ar.FRESH, False)
+    assert ar.alone(key, w["a"], stale(w["a"]), started_at=start) == ar.BASIS_RULE
+
+
+def test_a_step_done_alone_is_recorded_by_name_and_emailed_to_the_board(
+    w, django_capture_on_commit_callbacks
+):
+    from accounts import mfa_reset
+    from accounts.models import VerificationMethod
+
+    subject = make_member()
+    reset = mfa_reset.start_reset(
+        subject=subject,
+        actor=w["a"],
+        verification_method=VerificationMethod.IN_PERSON,
+        request=fresh(w["a"]),
+    )
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        assert mfa_reset.approve_reset(reset, actor=w["a"], request=fresh(w["a"]))
+    use = ApprovalRuleUse.objects.get(key="accounts.mfa_reset")
+    assert use.by_id == w["a"].pk and use.basis == ar.BASIS_RULE
+    event = AuditEvent.objects.get(action="approval_rules.completed_alone")
+    assert event.actor_id == w["a"].pk and "@" not in str(event.metadata)
+    told = [m for m in mail.outbox if m.subject.endswith(ar.REGISTRY["accounts.mfa_reset"].name)]
+    assert told and "alone" in told[-1].body
+    assert {w["b"].email, w["c"].email} <= {a for m in told for a in m.to + m.bcc}
+
+
+def test_the_starting_values_stay_adjustable_on_the_page(w):
+    """Tightening is one person's, at once; loosening is proposed like
+    lowering the security level (one board member and a 7-day notice)."""
+    applied, proposal = ar.change(
+        changes=[("accounts.mfa_reset", ar.APPROVERS, OTHER)], actor=w["a"], request=fresh(w["a"])
+    )
+    assert applied and proposal is None
+    assert ar.value("accounts.mfa_reset", ar.APPROVERS) == OTHER
+    _applied, proposal = ar.change(
+        changes=[("accounts.mfa_reset", ar.APPROVERS, ONE)], actor=w["a"], request=fresh(w["a"])
+    )
+    assert proposal is not None and proposal.approvals_needed == 0
+    assert proposal.delay_hours == 168
+    assert ar.value("accounts.mfa_reset", ar.APPROVERS) == OTHER  # not yet
+    delayed.cancel(proposal, actor=w["b"], request=fresh(w["b"]))
+    assert ar.value("accounts.mfa_reset", ar.APPROVERS) == OTHER

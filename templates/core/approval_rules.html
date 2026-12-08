@@ -4,7 +4,7 @@
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% if server %}Server › {% else %}{% hub_crumb "settings_hub" %}{% endif %}Approval rules</nav>
   <div class="page-head"><div><h1>Approval rules</h1>
-    <p class="subtitle">Every action that needs more than one person or a waiting period, and how many people it needs here. Each rule starts at the {{ level_label }} security level's preset; a value the board records replaces it and is marked "differs from {{ level_label }}". <a href="{% url 'security_level' %}">Security level</a></p></div></div>
+    <p class="subtitle">Every action that needs more than one person or a waiting period, and how many people it needs here. Each rule starts at the owner's starting value (marked "starting value") or, where none was chosen, the {{ level_label }} security level's preset; a value the board records replaces it. Every step one board member completes alone needs a fresh passkey or app check, is recorded by name and is emailed to the board. <a href="{% url 'security_level' %}">Security level</a></p></div></div>
 
   <div class="alert info" data-testid="approval-rules-fixed">{% icon "lock" %}<span><strong>Always:</strong> {{ fixed_rule }} This rule cannot be changed here.</span></div>
 
@@ -38,7 +38,7 @@
       <form method="post">{% csrf_token %}<input type="hidden" name="key" value="{{ r.e.key }}">
       <table class="table stack-sm"><thead><tr><th scope="col">Setting</th><th scope="col">Today</th><th scope="col">{{ level_label }} preset</th>{% if can_change %}<th scope="col">Change to</th>{% endif %}</tr></thead><tbody>
         {% for x in r.settings %}<tr><td data-label="Setting">{{ x.s.words }}</td>
-          <td data-label="Today">{{ x.s.shown }}{% if x.s.differs %} <span class="status tone-warning" data-testid="differs">differs from {{ level_label }}</span>{% endif %}{% if x.s.below_floor %} <span class="status tone-danger" data-testid="below-floor">below the old rule</span>{% elif x.s.below_preset %} <span class="status tone-warning" data-testid="below-preset">looser than the preset</span>{% endif %}<div class="small muted">{% if x.s.recorded %}Recorded by the board{% else %}From the {{ level_label }} preset{% endif %}</div></td>
+          <td data-label="Today">{{ x.s.shown }}{% if x.s.starting %} <span class="status tone-info" data-testid="starting-value">starting value</span>{% endif %}{% if x.s.differs %} <span class="status tone-warning" data-testid="differs">differs from {{ level_label }}</span>{% endif %}{% if x.s.below_floor %} <span class="status tone-danger" data-testid="below-floor">below the old rule</span>{% elif x.s.below_preset %} <span class="status tone-warning" data-testid="below-preset">looser than the preset</span>{% endif %}<div class="small muted">{% if x.s.recorded %}Recorded by the board{% else %}From the {{ level_label }} preset{% endif %}</div></td>
           <td data-label="{{ level_label }} preset">{{ x.s.preset_shown }}</td>
           {% if can_change %}<td data-label="Change to">
             {% if x.choices %}<label class="sr-only" for="{{ x.name }}">{{ x.s.words }}</label><select id="{{ x.name }}" name="{{ x.name }}">{% for v, words in x.choices %}<option value="{{ v }}"{% if v == x.s.value %} selected{% endif %}>{{ words }}</option>{% endfor %}</select>

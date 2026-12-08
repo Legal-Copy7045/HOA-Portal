@@ -174,7 +174,7 @@ def _state_from(events, now=None) -> State:
                 state.confirmation = _completing(state.confirmations, e.suspender_unknown)
         elif e.kind == LoginEventKind.REMOVAL_PROPOSED:
             open_ = not any(f.kind in _ENDS_PROPOSAL for f in follow)
-            if open_ and e.at > now - timedelta(days=PROPOSAL_DAYS):
+            if open_ and e.at > now - lapse_after():
                 state.proposal = e
     if state.removed is not None:
         state.proposal = None
@@ -851,12 +851,38 @@ def propose_removal(subject: User, *, actor, reason: str, note: str = "", reques
         )
         _tell_staff(
             "Removing a login was proposed",
-            f"{name_of(actor)} proposed removing the login of {name_of(user)} for good. A "
-            f"different board member approves or declines it within {PROPOSAL_DAYS} days on "
-            "Suspended logins.",
+            f"{name_of(actor)} proposed removing the login of {name_of(user)} for good. "
+            + removal_terms(row.at),
             subject=user,
         )
     return row
+
+
+def proposer_may_approve(proposal) -> bool:
+    """The proposer may approve their own removal proposal now: the rule
+    lets the starter approve and its notice has ended (no request: the
+    fresh check is asked when they press Approve)."""
+    from core import approval_rules
+
+    return approval_rules.starter_may_approve(REMOVE_RULE) and not approval_rules.notice_waiting(
+        REMOVE_RULE, proposal.at
+    )
+
+
+def removal_terms(at) -> str:
+    """Who may approve a removal, by its approval rule (D181)."""
+    from core import approval_rules
+
+    ends = approval_rules.notice_ends(REMOVE_RULE, at)
+    if approval_rules.starter_may_approve(REMOVE_RULE) and ends is not None:
+        return (
+            f"The proposer may approve it from {_when(ends)} unless a board member declines it "
+            "first on Suspended logins; another board member may approve it sooner."
+        )
+    return (
+        f"A different board member approves or declines it within {PROPOSAL_DAYS} days on "
+        "Suspended logins."
+    )
 
 
 def _proposal(event_pk: int):
@@ -879,11 +905,16 @@ def decide_removal(proposal: LoginStatusEvent, *, decision: str, actor, request=
     alone = ""
     if approve:
         if actor is not SYSTEM and proposal.by_id == actor.pk:
-            alone = _alone_ok(actor, request, REMOVE_RULE)
+            alone = _alone_ok(actor, request, REMOVE_RULE, started_at=proposal.at)
             if not alone:
+                from core import approval_rules
+
                 raise SuspensionError(
-                    _alone_refusal(
-                        "A different board member must approve your proposal.", REMOVE_RULE
+                    approval_rules.refusal(
+                        REMOVE_RULE,
+                        "A different board member must approve your proposal.",
+                        request=request,
+                        started_at=proposal.at,
                     )
                 )
         words = last_approver_refusal(subject)
@@ -1004,14 +1035,27 @@ def auto_lift_expired(now=None) -> int:
     return done
 
 
+def lapse_after() -> timedelta:
+    """A removal proposal lapses 7 days after it may first be approved: at
+    once by another board member, or by the proposer after the approval
+    rule's notice (D181; owner 2026-12-08: one board member + 7-day notice)."""
+    from core import approval_rules
+
+    return timedelta(days=PROPOSAL_DAYS) + timedelta(
+        hours=approval_rules.wait_hours(REMOVE_RULE)
+        if approval_rules.starter_may_approve(REMOVE_RULE)
+        else 0
+    )
+
+
 def lapse_proposals(now=None) -> int:
-    """Record the lapse of every removal proposal older than 7 days."""
+    """Record the lapse of every removal proposal past ``lapse_after``."""
     now = now or timezone.now()
     with system_access("login: lapsed removal proposals"):
         due = list(
             LoginStatusEvent.objects.filter(
                 kind=LoginEventKind.REMOVAL_PROPOSED,
-                at__lte=now - timedelta(days=PROPOSAL_DAYS),
+                at__lte=now - lapse_after(),
             )
             .filter(_open_q(_ENDS_PROPOSAL))
             .values_list("pk", "subject_id")

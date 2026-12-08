@@ -514,6 +514,8 @@ def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) ->
         request=request,
         error=CommunicationError,
     )
+    # Its approval rule's fresh check (D181; off unless the board sets it).
+    approval_rules.require_fresh(RULE, request, error=CommunicationError)
     with transaction.atomic():
         locks.lock(OwnerCommunication, comm.pk)
         problem = approval_refusal(comm, actor, request)

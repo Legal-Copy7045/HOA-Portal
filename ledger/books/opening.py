@@ -240,6 +240,14 @@ def propose_correction(
             "reverses_id": reverses.pk if reverses else None,
         },
     )
+    from core import approval_rules
+
+    approval_rules.announce_notice(
+        OPENING_RULE,
+        _user(actor),
+        what="correct an opening balance",
+        started_at=correction.recorded_at,
+    )
     return correction
 
 
@@ -259,6 +267,8 @@ def agree(correction: OpeningCorrection, *, actor, request=None) -> OpeningCorre
                 approval_rules.refusal(
                     OPENING_RULE,
                     "Another board member agrees to a correction, not the one who made it.",
+                    request=request,
+                    started_at=correction.recorded_at,
                 )
             )
     with transaction.atomic():

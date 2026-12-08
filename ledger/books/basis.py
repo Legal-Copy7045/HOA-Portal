@@ -210,6 +210,13 @@ def propose(
                 target=change,
                 metadata={"fiscal_year": fiscal_year, "basis": basis, "how": "alone"},
             )
+    if not alone:
+        approval_rules.announce_notice(
+            RULE,
+            actor,
+            what=f"change the official reporting basis from fiscal year {fiscal_year}",
+            started_at=change.proposed_at,
+        )
     return change
 
 
@@ -220,9 +227,23 @@ def decide(
     proposer declining withdraws it (no fresh check, D168)."""
     require(actor, "books.basis_change")
     note = (note or "").strip()[:500]
+    alone = ""
     if agree:
         if change.proposed_by_id == actor.pk:
-            raise BasisError("A different board member must agree to a change you proposed.")
+            from core import approval_rules
+
+            # Its approval rule (D181): by default the proposer alone after a
+            # 7-day notice any board member may decline, with a fresh check.
+            alone = approval_rules.alone(RULE, actor, request, started_at=change.proposed_at)
+            if not alone:
+                raise BasisError(
+                    approval_rules.refusal(
+                        RULE,
+                        "A different board member must agree to a change you proposed.",
+                        request=request,
+                        started_at=change.proposed_at,
+                    )
+                )
         _refuse_year(change.fiscal_year)
     elif change.proposed_by_id != actor.pk and len(note) < 3:
         raise BasisError("Say why the change is declined.")
@@ -235,6 +256,12 @@ def decide(
         decision = ReportingBasisDecision.objects.create(
             change=change, agreed=bool(agree), note=note, decided_by=actor
         )
+        if alone:
+            from core import approval_rules
+
+            approval_rules.record_alone(
+                RULE, actor, request, "books.basis_change", change, basis=alone
+            )
         record_event(
             "books.basis_changed" if agree else "books.basis_change_declined",
             actor=actor,
@@ -243,7 +270,7 @@ def decide(
             metadata={
                 "fiscal_year": change.fiscal_year,
                 "basis": change.basis,
-                "how": "agreed" if agree else "declined",
+                "how": ("alone" if alone else "agreed") if agree else "declined",
             },
         )
     return decision

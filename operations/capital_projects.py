@@ -391,6 +391,10 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
         second=current_approvals(project).exclude(approver=actor).exists(),
         request=request,
     )
+    from core import approval_rules as _rules
+
+    # Its approval rule's fresh check (D181; off unless the board sets it).
+    _rules.require_fresh(RULE, request, error=ProjectError)
     with transaction.atomic():
         project = CapitalProject.objects.select_for_update().get(pk=project.pk)
         if project.state != ProjectState.PLANNED:
@@ -565,6 +569,9 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
         raise ProjectError("Approve or decline.")
     from core import approval_rules
 
+    if decision == ChangeOrderDecision.APPROVE:
+        # Its approval rule's fresh check (D181; off unless the board sets it).
+        approval_rules.require_fresh(CHANGE_RULE, request, error=ProjectError)
     starter_ok = approval_rules.starter_may_approve(
         CHANGE_RULE, abs(co.amount_cents) if _threshold() else None
     )

@@ -127,6 +127,9 @@ class Entry:
     threshold_rule: str = ""  # the governing rule holding the amount
     wait_words: str = "notice"  # notice | wait | none
     was_always_two: bool = False  # a code floor before D181 ("always two")
+    before: dict = field(default_factory=dict)  # level -> {setting: value} before 0.87.0
+    started: tuple = ()  # settings whose default is the owner's starting value
+    notice_from_start: bool = False  # the wait runs from the start of the matter
     decision: str = ""
     role: str = "board member"  # who the approvers are
     note: str = ""  # a sentence shown under the row
@@ -161,8 +164,13 @@ def _entry(
     escalate=True,
     fresh=False,
     allowed=(ONE, OTHER),
+    start=None,
     **extra,
 ) -> Entry:
+    """``start``: the owner's starting values (2026-12-08,
+    docs/reviews/approval-rules-owner-choices-2026-12-08.md), the default
+    at every level; what applied before is kept in ``before`` for the
+    warnings."""
     per = {}
     if approvers is not None:
         per[APPROVERS] = _vals(approvers)
@@ -180,8 +188,15 @@ def _entry(
         # always ask, D93, D136)
         per[FRESH] = _vals(fresh)
         per[FRESH_MINUTES] = _vals(None)
+    before = {lvl: {s: per[s][lvl] for s in SETTINGS if s in per} for lvl in LEVELS}
+    for setting, v in (start or {}).items():
+        per[setting] = _vals(v)
+        if setting == FRESH:
+            per.setdefault(FRESH_MINUTES, _vals(None))
     defaults = {lvl: {s: per[s][lvl] for s in SETTINGS if s in per} for lvl in LEVELS}
     return Entry(
+        before=before,
+        started=tuple(s for s in SETTINGS if s in (start or {})),
         key=key,
         area=area,
         name=name,
@@ -215,6 +230,7 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=OTHER,
         fresh=True,
         was_always_two=True,
+        start={APPROVERS: ONE},
         decision="D5, D111",
     ),
     _entry(
@@ -227,6 +243,7 @@ _ENTRIES: tuple[Entry, ...] = (
         setup=False,
         fresh=True,
         was_always_two=True,
+        start={APPROVERS: ONE},
         decision="D58, D104",
     ),
     _entry(
@@ -294,6 +311,8 @@ _ENTRIES: tuple[Entry, ...] = (
         fresh=True,
         escalate=False,
         was_always_two=True,
+        start={APPROVERS: ONE, WAIT: 168},
+        notice_from_start=True,
         decision="D-SUSPEND",
     ),
     # --- People and roles ------------------------------------------------------------------
@@ -326,6 +345,7 @@ _ENTRIES: tuple[Entry, ...] = (
         fresh=True,
         escalate=False,
         was_always_two=True,
+        start={APPROVERS: ONE},
         decision="D-MERGE",
     ),
     _entry(
@@ -361,6 +381,7 @@ _ENTRIES: tuple[Entry, ...] = (
         allowed=(ONE, OTHER, TWO),
         escalate=False,
         was_always_two=True,
+        start={APPROVERS: ONE},
         decision="D93, D148",
         note="With no other board member able to approve, it completes alone (as Stripe).",
     ),
@@ -375,6 +396,7 @@ _ENTRIES: tuple[Entry, ...] = (
         allowed=(ONE, OTHER, TWO),
         escalate=False,
         was_always_two=True,
+        start={APPROVERS: ONE},
         decision="D135",
         note="The second board member confirms in person. The first keys and switching live "
         "payments on stay one sysadmin's, the board told.",
@@ -391,6 +413,7 @@ _ENTRIES: tuple[Entry, ...] = (
         allowed=(ONE, OTHER, TWO),
         wait_words="wait",
         was_always_two=True,
+        start={APPROVERS: ONE},
         decision="D93, D135, D148",
     ),
     _entry(
@@ -403,6 +426,7 @@ _ENTRIES: tuple[Entry, ...] = (
         fresh=None,
         allowed=(ONE, OTHER, TWO),
         escalate=False,
+        start={APPROVERS: ONE, WAIT: 24},
         decision="D93, D111, D171",
         note="'One board member' here means the sysadmin's change takes effect after the "
         "notice, which any board member may refuse.",
@@ -416,6 +440,7 @@ _ENTRIES: tuple[Entry, ...] = (
         fresh=None,
         allowed=(ONE, OTHER),
         escalate=False,
+        start={APPROVERS: ONE},
         decision="D136",
     ),
     _entry(
@@ -428,6 +453,7 @@ _ENTRIES: tuple[Entry, ...] = (
         fresh=True,
         escalate=False,
         was_always_two=True,
+        start={APPROVERS: ONE, WAIT: 168},
         decision="D118",
     ),
     _entry(
@@ -553,6 +579,7 @@ _ENTRIES: tuple[Entry, ...] = (
         escalate=False,
         allowed=(ONE, TWO),
         role="bank signer",
+        fresh=None,  # no fresh-check setting: signers, the review and the count ask none
         decision="0.55.0",
         note="Signers come from the bank signers register; nobody signs a check that pays them.",
     ),
@@ -567,6 +594,7 @@ _ENTRIES: tuple[Entry, ...] = (
         setup=False,
         escalate=False,
         allowed=(ONE,),
+        fresh=None,  # no fresh-check setting: signers, the review and the count ask none
         decision="D47",
         note="Charges at or above the amount are held for a board member; below it they go "
         "through on their own.",
@@ -600,6 +628,8 @@ _ENTRIES: tuple[Entry, ...] = (
         "Rewriting closed books.",
         approvers=OTHER,
         was_always_two=True,
+        start={APPROVERS: ONE, WAIT: 24, FRESH: True},
+        notice_from_start=True,
         decision="D70, D111",
     ),
     _entry(
@@ -620,6 +650,8 @@ _ENTRIES: tuple[Entry, ...] = (
         escalate=False,
         approvers=OTHER,
         was_always_two=True,
+        start={APPROVERS: ONE, WAIT: 168, FRESH: True},
+        notice_from_start=True,
         decision="D138",
     ),
     _entry(
@@ -630,6 +662,7 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=OTHER,
         fresh=True,
         was_always_two=True,
+        start={APPROVERS: ONE},
         decision="D123",
     ),
     _entry(
@@ -639,6 +672,8 @@ _ENTRIES: tuple[Entry, ...] = (
         "Changing opening balances alone.",
         approvers=OTHER,
         setup=False,
+        start={APPROVERS: ONE, WAIT: 24, FRESH: True},
+        notice_from_start=True,
         decision="D123",
     ),
     _entry(
@@ -669,6 +704,8 @@ _ENTRIES: tuple[Entry, ...] = (
         escalate=False,
         approvers=OTHER,
         was_always_two=True,
+        start={APPROVERS: ONE, WAIT: 24, FRESH: True},
+        notice_from_start=True,
         decision="0.55.0",
     ),
     _entry(
@@ -726,6 +763,7 @@ _ENTRIES: tuple[Entry, ...] = (
         setup=False,
         escalate=False,
         role="person",
+        fresh=None,  # no fresh-check setting: signers, the review and the count ask none
         decision="0.55.0",
         note="'One who did not start it' means someone other than the custodian.",
     ),
@@ -769,6 +807,7 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=OTHER,
         fresh=True,
         escalate=False,
+        start={APPROVERS: ONE},
         decision="D-INBOX-ADDRESS",
         note="Today one board member or the manager saves an address with a fresh check; "
         "this row governs the older waiting proposals.",
@@ -791,6 +830,7 @@ _ENTRIES: tuple[Entry, ...] = (
         "One board member brushing off an owner.",
         approvers=OTHER,
         setup=False,
+        start={APPROVERS: ONE, FRESH: True},
         decision="D124",
     ),
     _entry(
@@ -826,6 +866,7 @@ _ENTRIES: tuple[Entry, ...] = (
         fresh=True,
         escalate=False,
         was_always_two=True,
+        start={APPROVERS: ONE},
         decision="D111",
     ),
     _entry(
@@ -837,6 +878,7 @@ _ENTRIES: tuple[Entry, ...] = (
         wait=168,
         fresh=True,
         escalate=False,
+        start={APPROVERS: ONE},
         decision="D168",
     ),
     _entry(
@@ -859,6 +901,7 @@ _ENTRIES: tuple[Entry, ...] = (
         wait=168,
         fresh=True,
         escalate=False,
+        start={APPROVERS: ONE},
         decision="D181",
         note="A sysadmin who is not on the board may propose a loosening; a board member "
         "must agree. Tightening is one person's, at once.",
@@ -1074,13 +1117,71 @@ def fallback_setup_only(actor, request) -> str:
     return ""
 
 
+def notice_ends(key: str, started_at):
+    """When the starter may complete a "one board member + notice" step
+    alone (the notice runs from the start of the matter; any other board
+    member may decline it meanwhile), or None when the row has no such
+    notice."""
+    e = REGISTRY[key]
+    hours = wait_hours(key) if e.notice_from_start else 0
+    if not hours or started_at is None:
+        return None
+    return started_at + datetime.timedelta(hours=hours)
+
+
+def notice_waiting(key: str, started_at, amount_cents=None) -> bool:
+    """The row lets the starter finish alone, but only after its notice."""
+    if not starter_may_approve(key, amount_cents):
+        return False
+    e = REGISTRY[key]
+    if not (e.notice_from_start and wait_hours(key)):
+        return False
+    ends = notice_ends(key, started_at)
+    return ends is None or timezone.now() < ends
+
+
+def _rule_fresh_missing(key: str, request) -> bool:
+    """Completing alone by the row's own value asks the row's fresh check
+    (owner 2026-12-08: every "one board member" row needs a fresh second
+    factor). ``request`` None is trusted server code."""
+    return request is not None and fresh_on(key) and not is_fresh(key, request)
+
+
 def alone(key: str, actor, request, *, amount_cents=None, started_at=None) -> str:
     """Whether ``actor`` may complete this step without a second person:
-    the row lets the starter approve ("rule"), or a fallback applies. Own
-    matters (D65) are refused by the callers before this, at every value."""
-    if starter_may_approve(key, amount_cents) and actor is not None and actor is not policy.SYSTEM:
+    the row lets the starter approve ("rule": after the row's notice when it
+    runs from the start, and with the row's fresh check), or a fallback
+    applies. Own matters (D65) are refused by the callers before this, at
+    every value."""
+    if (
+        starter_may_approve(key, amount_cents)
+        and actor is not None
+        and actor is not policy.SYSTEM
+        and not notice_waiting(key, started_at, amount_cents)
+        and not _rule_fresh_missing(key, request)
+    ):
         return BASIS_RULE
     return fallback(key, actor, request, started_at=started_at)
+
+
+def announce_notice(key: str, actor, *, what: str, url: str = "", started_at=None) -> None:
+    """Tell the board a "one board member + notice" step was started: the
+    starter may complete it alone when the notice ends unless another board
+    member declines it first. Nothing when the row has no such notice."""
+    if not starter_may_approve(key):
+        return
+    from core import delayed
+
+    ends = notice_ends(key, started_at or timezone.now())
+    if ends is None:
+        return
+    delayed.tell_board(
+        f"Notice: {REGISTRY[key].name}",
+        f"{_name(actor)} started this: {what}. Under the approval rule "
+        f'"{REGISTRY[key].name}" they may complete it alone from {delayed.when(ends)}, unless '
+        "another board member declines it first. Another board member may also decide it now.",
+        url or _rules_url(),
+    )
 
 
 def record_alone(key: str, actor, request, action: str, obj, *, basis: str | None = None):
@@ -1097,7 +1198,7 @@ def record_alone(key: str, actor, request, action: str, obj, *, basis: str | Non
     from audit.services import record_event
     from core.models import ApprovalRuleUse
 
-    ApprovalRuleUse.objects.create(
+    use = ApprovalRuleUse.objects.create(
         key=key[:60],
         basis=basis[:12],
         action=action[:60],
@@ -1116,7 +1217,42 @@ def record_alone(key: str, actor, request, action: str, obj, *, basis: str | Non
             "target_id": str(obj.pk)[:32],
         },
     )
-    return None
+    _tell_alone(key, actor, basis)
+    return use
+
+
+def _rules_url() -> str:
+    from django.urls import reverse
+
+    return reverse("approval_rules")
+
+
+def _tell_alone(key: str, actor, basis: str) -> None:
+    """Shown to the board (owner 2026-12-08): every step completed by one
+    person under an approval rule is emailed to the board, by name, after
+    the transaction commits. Never fails the step."""
+    from core import delayed
+
+    how = (
+        "as the approval rule allows (one board member)"
+        if basis == BASIS_RULE
+        else "after the approval rule's waiting days"
+    )
+    subject = f"Done by one person: {REGISTRY[key].name}"
+    body = (
+        f'{_name(actor)} completed "{REGISTRY[key].name}" alone, {how}. It is recorded '
+        "and audited. The rule can be tightened on Approval rules."
+    )
+
+    def send():
+        try:
+            delayed.tell_board(subject, body, _rules_url())
+        except Exception:  # pragma: no cover - mail trouble never undoes the step
+            import logging
+
+            logging.getLogger(__name__).warning("approval_rules.tell_failed")
+
+    transaction.on_commit(send)
 
 
 def approved_alone(obj, action: str | None = None) -> bool:
@@ -1148,11 +1284,25 @@ def alone_ids(model, action: str | None = None) -> set[str]:
     return found | set(qs.values_list("target_id", flat=True))
 
 
-def refusal(key: str, words: str) -> str:
+def refusal(key: str, words: str, *, request=None, started_at=None) -> str:
     """``words`` (why another person is needed), plus how the row's
-    fallbacks help when one could apply."""
-    from core import setup_mode
+    own value or fallbacks help when one could apply: the notice's end, the
+    fresh check, setup mode."""
+    from core import delayed, setup_mode
 
+    if starter_may_approve(key):
+        if notice_waiting(key, started_at):
+            ends = notice_ends(key, started_at)
+            if ends is not None:
+                return (
+                    f"{words.rstrip('.')} now, or you can complete it yourself from "
+                    f"{delayed.when(ends)} unless another board member declines it first."
+                )
+        elif _rule_fresh_missing(key, request):
+            return (
+                f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to "
+                "complete it alone."
+            )
     if FALLBACK_SETUP in REGISTRY[key].settings and value(key, FALLBACK_SETUP) and setup_mode.on():
         return setup_mode.refusal(words)
     return words
@@ -1593,6 +1743,7 @@ class Shown:
     differs: bool
     below_floor: bool
     below_preset: bool
+    starting: bool = False  # the owner's starting value (2026-12-08), not yet changed
     choices: tuple = ()
 
 
@@ -1621,7 +1772,7 @@ def rows() -> list[Row]:
         for setting in e.settings:
             v = value(e.key, setting)
             p = preset(e.key, setting, level)
-            floor = e.default(setting, HIGH) if e.was_always_two else None
+            floor = e.before.get(HIGH, {}).get(setting) if e.was_always_two else None
             if setting == THRESHOLD:
                 floor = None
             row.settings.append(
@@ -1635,9 +1786,11 @@ def rows() -> list[Row]:
                     differs=v != p,
                     below_floor=(
                         e.was_always_two
+                        and floor is not None
                         and setting not in (FRESH_MINUTES,)
                         and looser_than(e.key, setting, v, floor)
                     ),
+                    starting=setting in e.started and not recorded(e.key, setting),
                     below_preset=looser_than(e.key, setting, v, p),
                     choices=tuple(e.allowed) if setting in (APPROVERS, APPROVERS_OVER) else (),
                 )

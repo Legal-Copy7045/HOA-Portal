@@ -313,6 +313,13 @@ def propose(
         )
         if alone:
             _decide(loan, InterfundLoanDecision.APPROVED, "", actor, request, alone=alone)
+    if not alone:
+        approval_rules.announce_notice(
+            RULE,
+            actor,
+            what=f"lend {format_cents(principal_cents)} between funds",
+            started_at=loan.proposed_at,
+        )
     return loan
 
 
@@ -351,13 +358,27 @@ def _decide(loan, outcome, note, actor, request, *, alone="") -> InterfundLoanDe
 
 def approve(loan: InterfundLoan, *, note: str = "", actor, request=None) -> InterfundLoanDecision:
     """A board member other than the one who proposed it approves."""
+    from core import approval_rules
+
     require(actor, ACTION)
+    alone = ""
     if loan.proposed_by_id == getattr(actor, "pk", None):
-        raise LoanError("A different board member must approve a loan you proposed.")
+        # Its approval rule (D181): by default the proposer alone after a
+        # 24-hour notice any board member may decline, with a fresh check.
+        alone = approval_rules.alone(RULE, actor, request, started_at=loan.proposed_at)
+        if not alone:
+            raise LoanError(
+                approval_rules.refusal(
+                    RULE,
+                    "A different board member must approve a loan you proposed.",
+                    request=request,
+                    started_at=loan.proposed_at,
+                )
+            )
     conflicts.refuse(
         actor, loan, area="books", action="interfund_approve", request=request, error=LoanError
     )
-    return _decide(loan, InterfundLoanDecision.APPROVED, note, actor, request)
+    return _decide(loan, InterfundLoanDecision.APPROVED, note, actor, request, alone=alone)
 
 
 def refuse(loan: InterfundLoan, *, note: str, actor, request=None) -> InterfundLoanDecision:

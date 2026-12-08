@@ -41,6 +41,16 @@ from ledger.tests import historic_helpers as h
 
 pytestmark = pytest.mark.django_db
 
+
+@pytest.fixture(autouse=True)
+def _rules_before_0870(monkeypatch):
+    """These tests walk the two-person path; the owner's starting values
+    (D181 addendum) are tested in core/tests/test_approval_rules_start.py."""
+    from core.tests.approval_before import before_0870
+
+    before_0870(monkeypatch, "books.start_history")
+
+
 MONTHS = ("2026-08", "2026-09", "2026-10")
 OLD_START = datetime.date(2026, 11, 28)
 OCT31 = datetime.date(2026, 10, 31)
