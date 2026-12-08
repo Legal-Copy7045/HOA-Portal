@@ -221,6 +221,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "esign.verify": "Check a signed document",
             "document.access_history": "See who opened a document",
             "meeting.manage": "Plan meetings, notices and minutes",
+            "meeting.view_executive": "See executive sessions, their minutes and packets",
             "meeting.packet_build": "Build a meeting packet",
             "minutes.adopt": "Record that the board approved minutes",
             "resolution.record": "Record a resolution or written consent",

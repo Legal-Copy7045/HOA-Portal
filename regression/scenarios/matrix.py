@@ -1613,6 +1613,263 @@ FUNCTIONS += (
         ("query_budget_054.yaml",),
         _WITH_MFA,
     ),
+    # Fork A (ARC) FUNCTIONS entries for regression/scenarios/matrix.py.
+    # Every persona is walked in each function (allowed, refused with the exact code, or the
+    # no-login / unenrolled sign-in redirect), so `who` is ALL for each.
+    #
+    # arc.acknowledgements variants: owner delivery: email login neighbor (joint) / paper-notice
+    #   owner with a login (paper_owner: still asked by email link) / no login (paper_no_login:
+    #   printed form); arc.signoff_respond_days: 7 / 21 (14 default, minimum 1, cannot be off);
+    #   mail hold: off (all tests) / on (production stage, link held).
+    #   N/A: security level (no ARC code reads it); feature flags (none gate acknowledgements).
+    # arc.multiple_choices variants: a board project type active / switched off.
+    #   N/A: security level, mail hold (nothing is sent), delivery choice (owner's own request).
+    # arc.paper_inbox variants: inbox feature on (fixture) / off (form without the address).
+    #   N/A: security level; mail hold (nothing is emailed out; the inbox reads mail in).
+    # arc.two_votes variants: arc.approvals_required 1 / 2 (default; with one reviewer -> board
+    #   referral; with two -> committee decides) / 3; arc.appeal_approvals_required 2 / 3;
+    #   arc.clock_on_resubmission restart / continue; arc.resubmit_days 90 / 0 (off).
+    #   N/A: security level (not read by ARC decisions); mail hold for the decision email is
+    #   covered by the mail-hold function itself (comms), not re-walked here.
+    F(
+        "arc.acknowledgements",
+        "ARC",
+        "0.62.0/D142: affected homes are asked to acknowledge; neighbors answer and sign as owner of the home asked",
+        ("arc_affected_acknowledgements_062.yaml",),
+    ),
+    F(
+        "arc.multiple_choices",
+        "ARC",
+        "0.71.0: several kinds and places in one ARC request; cross-owner access unchanged",
+        ("arc_multiple_choices_071.yaml",),
+    ),
+    F(
+        "arc.paper_inbox",
+        "ARC",
+        "0.71.0: paper ARC forms by email to the inbox, checked by a reviewer before they count; blank applications",
+        ("arc_paper_inbox_071.yaml",),
+    ),
+    F(
+        "arc.two_votes",
+        "ARC",
+        "0.56.0: two matching votes decide; too few reviewers -> board meeting; send back; appeals",
+        ("arc_two_votes_056.yaml",),
+    ),
+    # --- B084 area governance, part B (regression/scenarios/test_area_governance.py) ----------
+    # Every persona with a login is walked (allowed or refused with the exact status), plus
+    # "anonymous"; the personas without a login (sole_no_login, paper_no_login,
+    # household_no_login, vendor) reach no page: see DECISIONS na. The no-login owners are
+    # walked as meeting-notice recipients under board.meeting_workspace.
+    #
+    # Variants (setting: states) covered:
+    #   board.agenda: rule board.action_without_meeting: unanimous, majority (Bylaws citation);
+    #     rule board.consent_days: default 7, 3; rule board.open_meeting_items: default
+    #     (budget, special_assessment), with policy added, none (the budget by consent);
+    #     fresh check on a batch of decisions: recent, not recent; rule
+    #     govcal.budget_adoption_days: default, 0; initial setup mode: test system, production.
+    #     No feature switch exists for the
+    #     board agenda; security level: no effect (D168, signing needs the signed-in session).
+    #   board.guided_meeting: quorum (code: a majority of serving members): 2 of 4 checked in
+    #     (no vote opens), 3 of 4 (opens); fresh check: recent, not recent.
+    #   board.meeting_workspace: security level: high (2 approvers), medium, low (1);
+    #     rule meeting.owner_notice_days: unset, 10 with citation; notice delivery per owner:
+    #     email, paper; pre-launch mail hold: off, on (production stage).
+    #   governance.voting_page: features votes, elections, surveys: on, off each; feature
+    #     consents: on, off; rule vote.quorum_percent citation: real, demo placeholder.
+    #   board.actions: feature renewals: on, off.
+    F(
+        "board.agenda",
+        "Board meetings",
+        "Board agenda: written consent, own-home abstention, manager prepares only, private "
+        "items, publishing, owners' topics",
+        ("board_agenda.yaml",),
+        (*SIGNED_IN, "anonymous"),
+    ),
+    F(
+        "board.guided_meeting",
+        "Board meetings",
+        "Guided meeting: check-in with a fresh check, chair, votes, recusal, phone votes, "
+        "owners watching",
+        ("guided_meeting_071.yaml",),
+        (*SIGNED_IN, "anonymous"),
+    ),
+    F(
+        "board.meeting_workspace",
+        "Board meetings",
+        "Meeting workspace: five steps, notice drafted and approved by another board member, "
+        "owners' public page",
+        ("meeting_workspace_069.yaml",),
+        (*SIGNED_IN, "anonymous", "sole_no_login", "paper_no_login", "household_no_login"),
+    ),
+    F(
+        "governance.voting_page",
+        "Votes",
+        "One Voting page: board creates votes, proxies for owners' meetings, consents "
+        "board-only, minutes upload",
+        ("governance_streamline.yaml",),
+        (*SIGNED_IN, "anonymous"),
+    ),
+    F(
+        "board.actions",
+        "Board meetings",
+        "0.68.0 board actions: renewals set aside, ARC decision panel, decisions waiting",
+        ("board_actions_068.yaml",),
+        (*SIGNED_IN, "anonymous"),
+    ),
+    # --- Governance part C (B084): regression/scenarios/test_area_governance.py.
+    # Every persona is covered by each function below (allowed,
+    # refused with the exact status and nothing recorded, or sent to sign-in); esign.seal
+    # leaves the five personas without a session as N/A (see HANDBACK notes).
+    # Variants: esign switch: on, off | security level: high, medium, low (seal certificate) |
+    # Gemini key: absent, present (governing docs reading, letter draft) | mail hold: on (prod),
+    # off (default) for the letter's email | notices: email, paper (letter delivery).
+    F(
+        "esign.envelope",
+        "Governance",
+        "E-signatures: the board sends from the send page, each signer signs only their own slot "
+        "(name, consent, fingerprint), decline/replace/cancel/remind, certified PDF; everyone else "
+        "404, no session to sign-in",
+        ("esign.yaml",),
+        # variants: esign switch on/off (every page 404 when off)
+        ALL,
+    ),
+    F(
+        "esign.verify",
+        "Governance",
+        "Verify a signed document: every signed-in persona checks a copy (nothing stored); the "
+        "signers are shown to the board only; a changed copy is not genuine",
+        ("esign.yaml",),
+        ALL,
+    ),
+    F(
+        "esign.seal",
+        "Governance",
+        "Digital seal certificate: only the sysadmin makes it on Keys and connections; High: "
+        "another board member approves and signed PDFs are sealed; Medium/Low: a 24-hour notice "
+        "a board member may refuse",
+        ("esign.yaml",),
+        # variants: security level high/medium/low
+        tuple(k for k in LOGINS if k != "unenrolled"),
+    ),
+    F(
+        "esign.signing_capacity",
+        "Governance",
+        "D142 signing as: office or Director on e-signatures and written consents, Member of the "
+        "committee, Owner of <home> on a payment-plan agreement; nobody else signs or agrees",
+        ("signing_capacity_142.yaml",),
+        ALL,
+    ),
+    F(
+        "board.annual_letter_flow",
+        "Governance",
+        "Annual Board Letter workflow: start, another board member approves, only the signer "
+        "signs, the PDF filed for owners, one multipart email to email owners and paper letters "
+        "for the rest, append-only; everyone else 403",
+        ("presidents_letter.yaml",),
+        # variants: Gemini key absent/present (draft); mail hold on/off; notices email/paper
+        ALL,
+    ),
+    F(
+        "setup.governing_docs",
+        "Governance",
+        "Setup wizard Governing documents: the board lists them for owners, reading needs the "
+        "Gemini key and runs on the worker, a board member confirms, edits or rejects each "
+        "proposal (append-only, audited without text); everyone else 403",
+        ("governing_docs_048.yaml",),
+        # variants: Gemini key absent/present
+        ALL,
+    ),
+    # Governance area, part D (B084): regression/scenarios/test_area_governance.py.
+    #
+    # election.nominations variants: feature elections: on, off; nominations close date: set,
+    #   not set; mail hold (production stage): on (owner held, board delivered), off (default).
+    F(
+        "election.nominations",
+        "Governance",
+        "Nominations: nominee emailed and asked on My items, accepts or declines, nobody answers "
+        "for them, a standing board member recused (D65/D87), the close date moved only later "
+        "by the board",
+        ("nominations_060.yaml",),
+        tuple(
+            k
+            for k in ALL
+            if k
+            not in ("sole_no_login", "paper_no_login", "household_no_login", "unenrolled", "vendor")
+        ),
+    ),
+    # vote.paper_notices variants: owner's notice delivery: email, paper (paper_owner with a
+    #   login gets no letter: reach is by login, not by the notice choice).
+    F(
+        "vote.paper_notices",
+        "Governance",
+        "Paper voting notices for homes no ballot email reaches (letter PDF), the board and "
+        "manager asked to send them, marking them mailed, co-owners told an election ballot was cast",
+        ("nominations_060.yaml",),
+        tuple(k for k in ALL if k not in ("unenrolled", "vendor", "anonymous")),
+    ),
+    # resolution.reads variants: none apply (no feature switch or rule changes it).
+    F(
+        "resolution.reads",
+        "Governance",
+        "New-resolution badges: each login clears its own, Clear all, append-only marks, "
+        "no community pages = 404",
+        ("resolutions_read_060.yaml",),
+        tuple(
+            k
+            for k in ALL
+            if k
+            not in ("sole_no_login", "paper_no_login", "household_no_login", "unenrolled", "vendor")
+        ),
+    ),
+    # resolution.daily_summary variants: feature summary_paper: on, off; weekly-digest reader:
+    #   yes, no; mail hold (production stage): on (board delivered, owners held), off.
+    F(
+        "resolution.daily_summary",
+        "Governance",
+        "Daily 'Resolutions passed' email to every homeowner login, the paper batch for owners "
+        "without a login, the board's Owners told line, the link marks read",
+        ("resolutions_read_060.yaml",),
+        tuple(k for k in ALL if k not in ("vendor", "anonymous")),
+    ),
+    # contact.staff_change variants: security level: high (a 10-minute-old check is stale,
+    #   refused and audited), medium, low (fresh enough).
+    F(
+        "contact.staff_change",
+        "People",
+        "Only the board, with a fresh check, changes someone else's email; the person is told "
+        "at every address; the person's own change has no staff notice",
+        ("followups_059.yaml",),
+        tuple(
+            k
+            for k in ALL
+            if k
+            not in ("sole_no_login", "paper_no_login", "household_no_login", "unenrolled", "vendor")
+        ),
+    ),
+    # transfer.sellers_notice variants: none walked here (email vs post is transfer.sale's).
+    F(
+        "transfer.sellers_notice",
+        "People",
+        "The previous owners' transfer notice is an official notice, one address per message",
+        ("followups_059.yaml",),
+        ("sole_owner",),
+    ),
+    # reimbursement.claim variants: security level: high, medium, low (approvals needed at
+    #   $800 and $2,000); governing rule reimbursement.second_approval_cents recorded by the
+    #   board ($50); feature reimbursements: on, off.
+    F(
+        "reimbursement.claim",
+        "Finance",
+        "Expense claims: board and committee members only, never approve or pay their own "
+        "(D66), approvals by the security level or the board's rule, scoped to the claimant",
+        ("claims_044.yaml",),
+        tuple(
+            k
+            for k in ALL
+            if k
+            not in ("sole_no_login", "paper_no_login", "household_no_login", "unenrolled", "vendor")
+        ),
+    ),
 )
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
@@ -1749,6 +2006,104 @@ VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
         (_ONLINE_ON, A("rule:payments.credit_card_surcharge_bp", ("0", "300"), why="card fee")),
         (_ONLINE_ON, A("rule:payments.show_processing_costs", why="HOA costs on the cards")),
     ),
+    # --- governance area part A (B084, fork a) ---
+    "arc.acknowledgements": (
+        (A("rule:arc.signoff_respond_days", ("7", "21"), why="the neighbor's answer-by date"),),
+        (
+            A(
+                "rule:arc.signoff_on_no_response",
+                ("proceed", "wait"),
+                why="at the deadline: on to the committee, or wait for every answer",
+            ),
+        ),
+        (A("delivery", why="the neighbor's own notice choice: the link goes by email either way"),),
+        (A("mail_hold", why="D173: the neighbor's link held for an owner before launch"),),
+    ),
+    "arc.paper_inbox": (
+        (A("feature:inbox", why="the inbox address and instructions on the printed form"),),
+    ),
+    "arc.two_votes": (
+        # 1 is a loosening (core.rule_guard: a second board member or a 24-hour notice);
+        # its state after agreement is walked by a local scenario in test_area_governance.py.
+        (A("rule:arc.approvals_required", ("2", "3"), why="matching votes to decide"),),
+        (A("rule:arc.appeal_approvals_required", ("2", "3"), why="board votes on an appeal"),),
+        (A("rule:arc.clock_on_resubmission", why="the review clock restarts or continues"),),
+        (A("rule:arc.resubmit_days", ("0", "90"), why="a request sent back closes, or waits"),),
+    ),
+    # --- end part A ---
+    # --- governance area part B (B084, fork b) ---
+    "board.agenda": (
+        (A("rule:board.action_without_meeting", why="D124: unanimous, or majority (Bylaws)"),),
+        (A("rule:board.consent_days", ("3", "7"), why="how long a written consent stays open"),),
+        (
+            A(
+                "rule:board.open_meeting_items",
+                ("budget,special_assessment", "budget,special_assessment,policy", "none"),
+                why="kinds never decided by written consent",
+            ),
+        ),
+        (A("rule:govcal.budget_adoption_days", ("0", "30"), why="lead time; 0 switches off"),),
+        (A("setup_mode", why="D112 addendum: on a test system only members with a login sign"),),
+    ),
+    "board.meeting_workspace": (
+        (_LEVEL,),
+        (A("rule:meeting.owner_notice_days", ("3", "10"), why="the notice step's rule line"),),
+        (_DELIVERY,),
+        (_HOLD,),
+    ),
+    "governance.voting_page": (
+        (A("feature:votes"),),
+        (A("feature:elections"),),
+        (A("feature:surveys"),),
+        (A("feature:consents", why="the old written-consent address"),),
+    ),
+    "board.actions": ((A("feature:renewals", why="the set-aside address"),),),
+    # --- end part B ---
+    # --- governance area part C (B084, fork c) ---
+    # (The Gemini key for the governing documents' reading and the letter's draft is a server
+    # credential, not a variants.py setting: walked with a local parametrize in the scenarios.)
+    "esign.envelope": ((A("feature:esign", why="every e-signature page 404 when off"),),),
+    "esign.seal": (
+        (A("security_level", why="D111/D93: High a second approver; Medium/Low 24-h notice"),),
+        (A("setup_mode", why="D112: never alone for the sysadmin who makes the certificate"),),
+    ),
+    "board.annual_letter_flow": (
+        (A("mail_hold", why="D173: the letter's email held for owners, sent to the board"),),
+        (A("delivery", why="the owner's own choice: the letter by email or on paper"),),
+    ),
+    "setup.governing_docs": (
+        (A("setup_mode", why="D112: a proposal that loosens a control saved alone"),),
+    ),
+    # --- end part C ---
+    # --- governance area part D (B084, fork d) ---
+    "election.nominations": (
+        (A("feature:elections", why="the election pages and every nomination step"),),
+        (A("mail_hold", why="D173: the nominee's email held for an owner, sent to the board"),),
+    ),
+    "vote.paper_notices": (
+        (A("delivery", why="the paper owner's own notice choice: no effect on the voting letter"),),
+    ),
+    "resolution.daily_summary": (
+        (A("feature:summary_paper", why="a Paper mail batch for owners without email"),),
+        (A("mail_hold", why="D173: the summary email held for owners, sent to the board"),),
+    ),
+    "contact.staff_change": (
+        (A("security_level", why="D111/D168: the fresh-check window, 5 min High, 15 Medium/Low"),),
+    ),
+    "reimbursement.claim": (
+        (A("security_level", why="D111: the second-approval preset, $500/$1,000/$2,500"),),
+        (
+            A(
+                "rule:reimbursement.second_approval_cents",
+                ("5000", "50000"),
+                why="the board's recorded threshold overrides the preset (stricter values: "
+                "raising it above the preset is a waiting proposal, its own flow)",
+            ),
+        ),
+        (A("feature:reimbursements", why="the claim pages"),),
+        (A("setup_mode", why="D112: one board member completes a two-approval claim alone"),),
+    ),
+    # --- end part D ---
 }
 
 # The product modules on each declared function's path (the undeclared-setting check).
@@ -1787,6 +2142,40 @@ MODULES: dict[str, tuple[str, ...]] = {
     "vendors.1099_list": ("ledger/books/tax.py",),
     "help.getting_started": ("community/checklist.py",),
     "payments.how_to_pay_variants": ("payments/services.py", "payments/costs.py"),
+    # --- governance area part A (B084, fork a) ---
+    "arc.acknowledgements": ("arc/signoffs.py", "arc/signoff_views.py"),
+    "arc.multiple_choices": ("arc/choices.py", "arc/views.py"),
+    "arc.paper_inbox": ("arc/paper.py", "arc/paper_views.py"),
+    "arc.two_votes": ("arc/services.py", "arc/views.py"),
+    # --- end part A ---
+    # --- governance area part B (B084, fork b) ---
+    "board.agenda": ("governance/agenda.py", "governance/govcal.py", "core/batch_decisions.py"),
+    "board.guided_meeting": ("governance/live_meeting.py", "governance/live_views.py"),
+    "board.meeting_workspace": ("governance/services.py", "comms/owner_comms.py"),
+    "governance.voting_page": ("governance/voting_views.py", "governance/views.py"),
+    "board.actions": ("documents/renewals.py", "core/decisions.py"),
+    # --- end part B ---
+    # --- governance area part C (B084, fork c) ---
+    "esign.envelope": ("documents/esign.py", "documents/esign_views.py"),
+    "esign.seal": ("documents/esign_seal.py", "core/credentials.py", "core/keys_views.py"),
+    "board.annual_letter_flow": (
+        "governance/presidents_letter.py",
+        "governance/letter_views.py",
+        "governance/letter_draft.py",
+    ),
+    "setup.governing_docs": ("community/docread.py", "community/setup_views.py"),
+    # --- end part C ---
+    # --- governance area part D (B084, fork d) ---
+    "election.nominations": ("governance/elections.py", "governance/election_views.py"),
+    "vote.paper_notices": ("governance/paper_voting.py", "comms/papermail_views.py"),
+    "resolution.daily_summary": ("governance/resolution_summary.py",),
+    "contact.staff_change": (
+        "community/services.py",
+        "community/account_views.py",
+        "core/fresh_mfa.py",
+    ),
+    "reimbursement.claim": ("operations/reimbursements.py", "operations/payout_views.py"),
+    # --- end part D ---
 }
 
 _DUE_DAY = "a date printed on the statement, not a branch in what it does"
@@ -1906,6 +2295,76 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
         "dashboard after a first sign-in; every persona login is new, so always inside it "
         "(the window's edge is unit-tested: test_the_card_shows_only_in_the_first_days)",
     },
+    # --- governance area part A (B084, fork a) ---
+    "arc.acknowledgements": {
+        "rule:arc.signoff_auto_confirm": (
+            "acknowledgments read from scanned forms by Gemini (needs the AI key): no persona "
+            "step differs; arc/tests/test_signoff_reading covers it"
+        ),
+    },
+    "arc.two_votes": {
+        "rule:arc.appeal_days": (
+            "the last day to appeal, a date on the decision; appeals inside it are walked, "
+            "the lapse is a unit test (arc/tests/test_two_votes_send_back)"
+        ),
+        "rule:arc.deemed_approval": (
+            "the daily job approving a request nobody decided in time: no persona acts "
+            "(arc/tests/test_two_votes_send_back::test_deemed_approval_respects_the_pause)"
+        ),
+        "rule:arc.review_days": (
+            "the review clock's length, a date (review_due_on); set to 45 in the "
+            "clock_on_resubmission variant"
+        ),
+    },
+    # --- end part A ---
+    # --- governance area part B (B084, fork b) ---
+    "board.agenda": {
+        "rule:board.executive_session_topics": "the private topics offered on the item form; "
+        "the private-item scenarios use a topic in the default list",
+        "feature:reserves": "the calendar's reserve-plan topic and the reserve plan's own "
+        "switch: on as the scene of the reserve-plan scenario",
+    },
+    "board.meeting_workspace": {
+        "rule:records.response_days": "records requests (governance/services.py), not meetings",
+        "rule:vote.quorum_percent": "formal votes: their warning is walked under "
+        "governance.voting_page",
+        "rule:vote.pass_percent": "formal votes, not the meeting workspace",
+        "rule:notices.one_owner_by_email_is_enough": "who gets a letter: walked under "
+        "notice.one_owner_rule and notice.meeting",
+        "setup_mode": "how the notice is approved alone in setup mode: walked under comms.approval",
+    },
+    "governance.voting_page": {
+        "feature:calendar": "meetings on the calendar: the calendar's own scenarios",
+    },
+    "board.actions": {
+        "feature:payment_plans": "a kind of decision on the page (finance area)",
+        "feature:reimbursements": "a kind of decision on the page (finance area)",
+    },
+    # --- end part B ---
+    # --- governance area part C (B084, fork c) ---
+    "setup.governing_docs": {
+        "security_level": "the wizard's own Security level step (community/setup_views.py), "
+        "not the governing documents step",
+    },
+    # --- end part C ---
+    # --- governance area part D (B084, fork d) ---
+    "election.nominations": {
+        "rule:vote.quorum_percent": "the election's tally at certification, not nominations",
+    },
+    "vote.paper_notices": {
+        "rule:print_mail.certified_cents": "print-and-mail service prices, not who gets a letter",
+        "rule:print_mail.certified_receipt_cents": "print-and-mail service prices",
+        "rule:print_mail.letter_cents": "print-and-mail service prices",
+    },
+    "contact.staff_change": {
+        "rule:notices.electronic_consent_required": "notice consent, not a contact change",
+        "setup_mode": "setup mode never waives the staff fresh check (read for other steps)",
+        "rule:security.confirm_window_minutes": (
+            "the window follows the security level's preset unless the board records its own "
+            "(walked through security_level)"
+        ),
+    },
+    # --- end part D ---
 }
 
 
@@ -3574,6 +4033,531 @@ DECISIONS.update(
         ),
     }
 )
+
+
+# --- Governance area (B084, test_area_governance.py) ---------------------------------------
+# --- DECISIONS (coordinator 2026-12-08) -----------------------------------------------------
+_A_NO_LOGIN = ("sole_no_login", "paper_no_login", "household_no_login", "vendor", "anonymous")
+_A_ALL_OTHERS_ACK = tuple(
+    k
+    for k in KEYS
+    if k
+    not in (
+        "president",
+        "treasurer",
+        "secretary",
+        "director",
+        "manager",
+        "arc_reviewer",
+        "joint_a",
+        "joint_b",
+        "two_lots",
+        "paper_owner",
+    )
+)
+DECISIONS_A = {
+    "arc.acknowledgements": Decision(
+        # Allowed: board, manager, ARC reviewer (intake: affected homes, paper answers);
+        # owners of an asked home (joint_a, joint_b, two_lots, paper_owner) answer.
+        refused=_A_ALL_OTHERS_ACK,  # 403 auditor/applicant, 404 out of scope, sign-in/enroll
+        na="",
+        permissions=("arc.intake",),
+        equivalent=(),
+        # The default grant (committee_chair) is outside the request's scope, so 404 either
+        # way; the auditor reads every request, so arc.intake is all that stands between.
+        targets=(("grant", "arc.intake", "auditor"), ("revoke", "arc.intake", "president")),
+    ),
+    "arc.multiple_choices": Decision(
+        # Allowed: every owner with a login files for their own home; staff who read every
+        # request open it (board, manager, auditor, ARC reviewer) but never edit it.
+        refused=tuple(k for k in KEYS if k not in OWNER_LOGINS),
+        na="",
+        permissions=("arc.submit", "arc.view_all"),
+        equivalent=(),
+    ),
+    "arc.paper_inbox": Decision(
+        # Allowed: board and ARC reviewer check scans (not recused, not their own email);
+        # board, manager, ARC reviewer print blank applications; the applicant prints the form.
+        refused=tuple(
+            k
+            for k in KEYS
+            if k
+            not in (
+                "president",
+                "treasurer",
+                "secretary",
+                "director",
+                "arc_reviewer",
+                "manager",
+                "sole_owner",
+            )
+        ),
+        na="",
+        permissions=("arc.paper_confirm", "arc.intake"),
+        equivalent=(),
+        # The manager reads the request (the default grant, committee_chair, does not).
+        targets=(
+            ("grant", "arc.paper_confirm", "manager"),
+            ("revoke", "arc.paper_confirm", "president"),
+        ),
+    ),
+    "arc.two_votes": Decision(
+        # Allowed: ARC reviewers vote (arc_reviewer; committee_chair when appointed to the
+        # ARC); the board votes at a referral and on appeals; the owner resubmits and appeals.
+        refused=tuple(
+            k
+            for k in KEYS
+            if k
+            not in (
+                "arc_reviewer",
+                "committee_chair",
+                "president",
+                "treasurer",
+                "secretary",
+                "director",
+                "sole_owner",
+            )
+        ),
+        na="",
+        permissions=("arc.decide", "arc.appeal_decide", "arc.view_all"),
+        equivalent=(),
+        # Grants go to personas who read the request (the default, committee_member, is
+        # outside it and gets 404 whatever it holds).
+        targets=(
+            ("grant", "arc.decide", "manager"),
+            ("revoke", "arc.decide", "arc_reviewer"),
+            ("grant", "arc.appeal_decide", "arc_reviewer"),
+            ("revoke", "arc.appeal_decide", "president"),
+        ),
+    ),
+}
+
+# DECISIONS (for the coming matrix.py block) ---------------------------------------------------
+_B_OWNERS_AND_HOUSEHOLD = tuple(
+    k
+    for k in SIGNED_IN
+    if k not in (*_BOARD, "manager", "auditor", "sysadmin", "former_owner", "unenrolled")
+)
+_B_NO_LOGIN_NA = (
+    "sole_no_login, paper_no_login, household_no_login and vendor have no login: no page of "
+    "this function is reachable to them"
+)
+DECISIONS_B = {
+    "board.agenda": Decision(
+        refused=(
+            *_B_OWNERS_AND_HOUSEHOLD,
+            "auditor",
+            "sysadmin",
+            "former_owner",
+            "manager",
+            "unenrolled",
+            "anonymous",
+        ),
+        na=_B_NO_LOGIN_NA + "; the manager is allowed to prepare (add items) and refused "
+        "send and sign; owners with a home are allowed their own topic requests",
+        permissions=(
+            "agenda.view",
+            "agenda.prepare",
+            "agenda.send",
+            "agenda.decide",
+            "agenda.publish",
+            "agenda.request_topic",
+            "owner_comms.approve",
+        ),
+        equivalent=(
+            (
+                "grant:agenda.prepare:arc_reviewer",
+                "the board agenda's pages open on agenda.view; every persona that has "
+                "agenda.view (the board, the manager) already holds agenda.prepare, so no "
+                "refused persona is stopped by agenda.prepare alone",
+            ),
+        ),
+        # The board agenda's pages open on agenda.view (404 for everyone else), so a step's
+        # own permission is what stands between only for the manager, who reads the pages.
+        targets=(
+            ("grant", "agenda.send", "manager"),
+            ("revoke", "agenda.send", "president"),
+            ("grant", "agenda.decide", "manager"),
+            ("revoke", "agenda.decide", "secretary"),
+            ("grant", "agenda.publish", "manager"),
+            ("revoke", "agenda.publish", "president"),
+            ("grant", "owner_comms.approve", "manager"),
+            ("revoke", "owner_comms.approve", "secretary"),
+        ),
+    ),
+    "board.guided_meeting": Decision(
+        refused=(
+            *_B_OWNERS_AND_HOUSEHOLD,
+            "auditor",
+            "sysadmin",
+            "former_owner",
+            "manager",
+            "unenrolled",
+            "anonymous",
+        ),
+        na=_B_NO_LOGIN_NA + "; the manager reads the live and screen-share pages; owners, "
+        "household and the auditor watch (meeting.view)",
+        permissions=("agenda.view", "agenda.decide", "meeting.check_in", "meeting.view"),
+        equivalent=(),
+        # The board pages open on agenda.view; checking in and voting also need a serving
+        # seat, so those grants go to the manager, who reads the pages and is refused 403.
+        targets=(
+            ("grant", "agenda.decide", "manager"),
+            ("grant", "meeting.check_in", "manager"),
+            ("revoke", "agenda.decide", "president"),
+            ("revoke", "meeting.check_in", "president"),
+        ),
+    ),
+    "board.meeting_workspace": Decision(
+        refused=(
+            *_B_OWNERS_AND_HOUSEHOLD,
+            "auditor",
+            "sysadmin",
+            "former_owner",
+            "unenrolled",
+            "anonymous",
+            "household_no_login",
+        ),
+        na="vendor has no login and gets no notice; sole_no_login and paper_no_login are "
+        "walked as paper-notice recipients, household_no_login as a non-recipient",
+        permissions=(
+            "meeting.manage",
+            "meeting.view",
+            "meeting.view_executive",
+            "owner_comms.approve",
+            "owner_comms.draft",
+        ),
+        equivalent=(
+            (
+                "grant:owner_comms.draft:arc_reviewer",
+                "the meeting notice is drafted only from the workspace's notice step, which "
+                "needs meeting.manage first; every persona refused meeting.manage is refused "
+                "there (403) before drafting is asked, and every holder of meeting.manage "
+                "already drafts",
+            ),
+        ),
+        # Approving needs the notice's page (owner_comms.view): the manager reads it and is
+        # refused only the approval, so the grant goes to the manager.
+        targets=(
+            ("grant", "owner_comms.approve", "manager"),
+            ("revoke", "owner_comms.approve", "secretary"),
+            # Owner 2026-12-08: the auditor never sees an executive session.
+            ("grant", "meeting.view_executive", "auditor"),
+        ),
+    ),
+    "governance.voting_page": Decision(
+        refused=(
+            *_B_OWNERS_AND_HOUSEHOLD,
+            "auditor",
+            "sysadmin",
+            "former_owner",
+            "manager",
+            "unenrolled",
+            "anonymous",
+        ),
+        na=_B_NO_LOGIN_NA + "; owners are allowed the Voting page and a proxy for their own "
+        "home; the manager uploads minutes",
+        permissions=(
+            "vote.view",
+            "vote.manage",
+            "survey.manage",
+            "vote.cast",
+            "resolution.record",
+            "meeting.manage",
+        ),
+        equivalent=(
+            (
+                "grant:meeting.manage:arc_reviewer",
+                "uploading minutes (governance.services.upload_minutes) needs document.manage "
+                "as well, which only the board and the manager hold; both also hold "
+                "meeting.manage, so no refused persona is stopped by meeting.manage alone",
+            ),
+        ),
+    ),
+    "board.actions": Decision(
+        refused=(
+            *_B_OWNERS_AND_HOUSEHOLD,
+            "auditor",
+            "sysadmin",
+            "former_owner",
+            "unenrolled",
+            "anonymous",
+        ),
+        na=_B_NO_LOGIN_NA + "; the manager sets a policy aside (renewals.record) but not a "
+        "contract term (renewals.decide) and has no Decisions page (agenda.decide)",
+        permissions=("renewals.record", "renewals.decide", "agenda.decide"),
+        equivalent=(),
+        # renewals.decide matters only with renewals.record (a contract term): the manager
+        # holds record and is refused decide; the board member who snoozes a term loses it.
+        targets=(
+            ("grant", "renewals.decide", "manager"),
+            ("revoke", "renewals.decide", "director"),
+        ),
+    ),
+}
+
+# --- DECISIONS for governance part C (B084) ------------------------------------------------
+# Personas refused by each function (exact status and "nothing happened" in the scenarios);
+# everyone in `who` not listed here is allowed some part of it (see HANDBACK decision table).
+_C_NO_SESSION = ("sole_no_login", "paper_no_login", "household_no_login", "vendor", "anonymous")
+_C_OFF_BOARD = tuple(k for k in LOGINS if k not in _BOARD and k != "unenrolled")
+DECISIONS_C = {
+    "esign.envelope": Decision(
+        refused=(
+            *(k for k in _C_OFF_BOARD if k not in ("committee_chair", "committee_member")),
+            "unenrolled",
+            *_C_NO_SESSION,
+        ),
+        na="",
+        permissions=("esign.view", "esign.send", "esign.sign"),
+        equivalent=(
+            (
+                "grant:esign.sign:arc_reviewer",
+                "signing is bound to the slot's own login (esign.slot_for): a persona who was "
+                "not asked has no slot, so the signing page stays 404 whatever the permission "
+                "(asserted for every login by the someone-else's-slot scenario)",
+            ),
+        ),
+    ),
+    "esign.verify": Decision(
+        refused=("unenrolled", *_C_NO_SESSION),
+        na="",
+        permissions=("esign.verify",),
+        equivalent=(),
+    ),
+    "esign.seal": Decision(
+        refused=tuple(k for k in LOGINS if k not in ("sysadmin", "unenrolled", *_BOARD)),
+        na="unenrolled and the five personas without a session: the Keys pages are "
+        "sign-in-only like every page walked as sent-away in the other functions",
+        permissions=("system.manage_keys", "system.approve_keys"),
+        equivalent=(),
+        # The board member who approves the certificate in the scenarios.
+        targets=(
+            ("grant", "system.approve_keys", "arc_reviewer"),
+            ("revoke", "system.approve_keys", "treasurer"),
+        ),
+    ),
+    "esign.signing_capacity": Decision(
+        refused=(
+            *(
+                k
+                for k in _C_OFF_BOARD
+                if k not in ("committee_chair", "committee_member", "arrears_owner")
+            ),
+            "unenrolled",
+            *_C_NO_SESSION,
+        ),
+        na="",
+        permissions=("resolution.record", "payment_plan.acknowledge", "esign.sign"),
+        equivalent=(
+            (
+                "grant:payment_plan.acknowledge:manager",
+                "ledger.payment_plans.may_acknowledge also requires an owner on the plan's "
+                "deed today: the manager is refused either way and the scenario asserts no "
+                "agreement is recorded",
+            ),
+            (
+                "grant:esign.sign:arc_reviewer",
+                "signing is bound to the slot's own login (esign.slot_for): no slot, no signature",
+            ),
+        ),
+        # The owner who agrees to the plan in the scenarios.
+        targets=(
+            ("grant", "payment_plan.acknowledge", "manager"),
+            ("revoke", "payment_plan.acknowledge", "arrears_owner"),
+        ),
+    ),
+    "board.annual_letter_flow": Decision(
+        refused=(*_C_OFF_BOARD, "unenrolled", *_C_NO_SESSION),
+        na="",
+        permissions=("letter.manage", "letter.approve", "letter.sign"),
+        equivalent=(
+            (
+                "grant:letter.approve:arc_reviewer",
+                "every letter page is gated by letter.manage first (403 before the decision "
+                "runs), asserted with nothing recorded for every login off the board",
+            ),
+        ),
+        # The board member who approves the letter in the scenarios.
+        targets=(
+            ("grant", "letter.approve", "arc_reviewer"),
+            ("revoke", "letter.approve", "treasurer"),
+        ),
+    ),
+    "setup.governing_docs": Decision(
+        refused=(*_C_OFF_BOARD, "unenrolled", *_C_NO_SESSION),
+        na="",
+        permissions=("community.manage_rules",),
+        equivalent=(),
+    ),
+}
+
+# --- DECISIONS (matrix.py DECISIONS block) ------------------------------------------------------
+_D_NO_LOGIN_NA = (
+    "sole_no_login, paper_no_login, household_no_login and vendor have no login: every page "
+    "sends them to sign-in exactly as anonymous, which is walked; unenrolled reaches only "
+    "enrollment (auth.unenrolled_only_enrolls)."
+)
+DECISIONS_D = {
+    "election.nominations": Decision(
+        refused=(
+            "manager",
+            "auditor",
+            "sysadmin",
+            "former_owner",
+            "tenant",
+            "authorized",
+            "view_only",
+            "anonymous",
+            # answering or reminding for someone else, moving the close (403):
+            "arc_reviewer",
+            "committee_chair",
+            "two_lots",
+            "joint_a",
+            "paper_owner",
+            "phone_only",
+            "buyer",
+        ),
+        na=_D_NO_LOGIN_NA,
+        permissions=("vote.cast", "vote.manage"),
+        equivalent=(),
+        # A board member nominates with vote.manage as well: revoking vote.cast is tested on a
+        # plain owner, whose only way to nominate it is.
+        targets=(("grant", "vote.cast", "manager"), ("revoke", "vote.cast", "sole_owner")),
+    ),
+    "vote.paper_notices": Decision(
+        refused=(
+            "manager",
+            "auditor",
+            "sysadmin",
+            "arc_reviewer",
+            "committee_chair",
+            "two_lots",
+            "joint_a",
+            "paper_owner",
+            "phone_only",
+            "buyer",
+            "former_owner",
+            "tenant",
+            "authorized",
+            "view_only",
+            "sole_owner",
+        ),
+        na=(
+            "unenrolled, vendor and anonymous: no page of this function is open to them "
+            "(login_required, walked for anonymous in election.nominations); the no-login owners "
+            "are walked as letter recipients."
+        ),
+        permissions=("vote.manage", "mail.print"),
+        equivalent=(),
+    ),
+    "resolution.reads": Decision(
+        refused=("sysadmin", "former_owner", "anonymous"),
+        na=_D_NO_LOGIN_NA,
+        permissions=("resolution.view",),
+        equivalent=(),
+    ),
+    "resolution.daily_summary": Decision(
+        refused=("tenant", "manager", "auditor", "sysadmin", "former_owner", "unenrolled"),
+        na=(
+            "vendor and anonymous: not people in the register; the summary is a worker job, "
+            "no page sends it."
+        ),
+        permissions=("resolution.view",),
+        equivalent=(),
+    ),
+    "contact.staff_change": Decision(
+        refused=(
+            "manager",
+            "auditor",
+            "sysadmin",
+            "arc_reviewer",
+            "committee_chair",
+            "committee_member",
+            "other_committee",
+            "joint_a",
+            "joint_b",
+            "mixed_sole",
+            "mixed_joint",
+            "two_lots",
+            "phone_only",
+            "paper_owner",
+            "autopay_owner",
+            "credit_owner",
+            "arrears_owner",
+            "buyer",
+            "former_owner",
+            "tenant",
+            "authorized",
+            "view_only",
+            "anonymous",
+        ),
+        na=_D_NO_LOGIN_NA,
+        permissions=("person.manage",),
+        equivalent=(),
+        # The manager reads people's records but may not change them: the persona a grant
+        # really tests (others cannot see the record at all, 404 by scoping).
+        targets=(("grant", "person.manage", "manager"), ("revoke", "person.manage", "president")),
+    ),
+    "transfer.sellers_notice": Decision(
+        refused=(),
+        na=(
+            "Who may transfer a home (and every refusal) is transfer.sale "
+            "(test_people_governance_more.py); this function checks only how the leaving "
+            "owner's notice is sent."
+        ),
+        permissions=("ownership.manage",),
+        equivalent=(),
+    ),
+    "reimbursement.claim": Decision(
+        refused=(
+            "manager",
+            "auditor",
+            "sysadmin",
+            "arc_reviewer",
+            "sole_owner",
+            "joint_a",
+            "joint_b",
+            "mixed_sole",
+            "mixed_joint",
+            "two_lots",
+            "phone_only",
+            "paper_owner",
+            "buyer",
+            "autopay_owner",
+            "credit_owner",
+            "arrears_owner",
+            "former_owner",
+            "tenant",
+            "authorized",
+            "view_only",
+            "anonymous",
+        ),
+        na=_D_NO_LOGIN_NA,
+        permissions=(
+            "reimbursement.submit",
+            "reimbursement.approve",
+            "reimbursement.pay",
+            "reimbursement.view_all",
+        ),
+        equivalent=(
+            (
+                "grant:reimbursement.pay:auditor",
+                "recording a payment also needs invoice.record_payment, which the auditor lacks "
+                "(operations.services.record_payment): the second permission still refuses (403)",
+            ),
+        ),
+        # Approving and paying need the claim in sight: the manager and auditor read every
+        # claim but may not approve (both) or pay (auditor); the treasurer pays in the scenarios.
+        targets=(
+            ("grant", "reimbursement.approve", "manager"),
+            ("revoke", "reimbursement.approve", "president"),
+            ("grant", "reimbursement.pay", "auditor"),
+            ("revoke", "reimbursement.pay", "treasurer"),
+        ),
+    ),
+}
+DECISIONS.update({**DECISIONS_A, **DECISIONS_B, **DECISIONS_C, **DECISIONS_D})
 
 
 def decision(key: str) -> dict[str, str]:

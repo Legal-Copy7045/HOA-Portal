@@ -1142,6 +1142,16 @@ The owner (2026-11-27): "Fix the issues you've highlighted".
 
 Already fixed in D66 and verified: BUG-002 and R2-006 (refund checks: issue, void, decline, clear refused for anyone ever on the account's deed), R2-002 (payee is today's owners, or the owners at the sale).
 
+**Addendum (owner, 2026-12-08): own matters and recusal, from the governance persona walk (B084).**
+
+1. *A written consent about a board member's own home.* The member is left out of the consent (D65: they abstain and are not counted). If they still press Sign, the refusal is now audited like every other own-matter refusal (`conflicts.audit_refusal`, area `agenda`, action `sign`, before any transaction so the row stays), as sending such an item already was.
+2. *Homes asked to acknowledge an ARC request recuse their people.* Recusal (D87) covered the request's home, its Affected homes card and the lot's recorded neighbors. A home added by hand to the acknowledgement list is affected in the same way: while it is still asked (not withdrawn), its owners, account contacts and tenants today, and whoever owned it when the request arose, step back from reviewing and deciding the request (`arc.services.is_recused`). Taking a home off the list (withdrawn) ends that. Staff adding a home they are part of would recuse themselves: refused before anything is saved, as BUG-002 does for the Affected homes card. The homeowner may still put a neighbor on their own list; a reviewer recused that way counts as not eligible, and too few eligible reviewers refer the request to the board meeting as before (D119 addendum).
+3. *Adding one's own home to the Affected homes card or the acknowledgement list* is refused and now audited as an own-matter refusal (area ARC, actions `affected_lots` and `signoff_add`).
+4. *A blank paper ARC application printed by an ARC reviewer is truly blank.* Naming the home's owner reads the register, which reviewers may not (`lot.view_all`): reviewers get no owner picker and the service refuses a named person from them. The board and the manager are unchanged. The home's street address stays: addresses are public in the community (D96).
+5. *The auditor no longer sees executive sessions.* New permission `meeting.view_executive` (board, manager). Without it, an executive session's meeting pages are 404 and its minutes and packets are left out of the library, whoever else may read board documents. The auditor keeps the books, statements and ordinary board records; the board shares a specific document with the auditor when an audit needs it.
+
+Kept as they are: the manager is asked on My items to send the paper voting notices (the manager prints and mails Paper mail, `mail.print`); a tenant gets no daily resolutions summary (it goes to homeowner logins).
+
 ## D90. Adopting the owner's project standard 1.1.0 (2026-11-27)
 
 The owner (2026-11-27) approved bringing this repository to the project standard all his repositories follow (github.com/Legal-Copy7045/project-standards, `STANDARD.md`, version 1.1.0; recorded in `.github/standard.yaml`), with his rule that the standard is a minimum, not a ceiling: where the portal already does more, it keeps its own and lists it under `beyond:`; anything done differently goes under `exceptions:` with the reason.

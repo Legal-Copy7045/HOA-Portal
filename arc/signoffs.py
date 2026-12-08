@@ -224,6 +224,19 @@ def add_signoff_lot(
     _require_arrange(actor, req)
     if lot.pk == req.lot_id:
         raise SignoffError("That is the applicant's own home.")
+    if actor is not SYSTEM and not _is_applicant(actor, req):
+        from core import conflicts
+
+        if conflicts.party_to_lots(actor, {lot.pk}, conflicts.matter_date(req)):
+            # A home on the list recuses its people (owner 2026-12-08, D87
+            # addendum): staff adding one they are part of would recuse
+            # themselves. Refused and audited as an own-matter refusal, like
+            # the Affected homes card (BUG-002).
+            conflicts.audit_refusal(actor, req, area="ARC", action="signoff_add", request=request)
+            raise SignoffError(
+                "You are part of that home, so adding it would recuse you from this request. "
+                "Nothing was changed: ask another committee member or the board."
+            )
     try:
         with transaction.atomic(), system_access("add signoff lot"):
             existing = SignoffRequest.objects.filter(arc_request=req, lot=lot).first()

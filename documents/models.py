@@ -84,7 +84,30 @@ class DocumentQuerySet(ScopedQuerySet):
 
         if not policy.can(user, "document.view_owner"):
             return self._clone().unscoped("no access").none()
-        return super().for_user(user)
+        scoped = super().for_user(user)
+        if policy.can(user, "document.view_board") and not policy.can(
+            user, "meeting.view_executive"
+        ):
+            # The auditor reads board documents but never an executive
+            # session's minutes or packets (owner 2026-12-08).
+            scoped = scoped.exclude(pk__in=executive_session_document_ids())
+        return scoped
+
+
+def executive_session_document_ids() -> list[int]:
+    """The library documents that belong to an executive session: its
+    minutes and its packets (board only, D124)."""
+    from core.scoping import system_access
+    from governance.models import Meeting, MeetingKind, MeetingPacket
+
+    with system_access("executive session documents"):
+        minutes = Meeting.objects.filter(
+            kind=MeetingKind.EXECUTIVE, minutes_document__isnull=False
+        ).values_list("minutes_document_id", flat=True)
+        packets = MeetingPacket.objects.filter(meeting__kind=MeetingKind.EXECUTIVE).values_list(
+            "document_id", flat=True
+        )
+        return sorted({*minutes, *packets})
 
 
 class Document(ScopedModel):

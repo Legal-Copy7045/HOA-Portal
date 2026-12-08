@@ -1306,6 +1306,14 @@ def sign(decision, *, approve: bool, fresh: bool = False, note: str = "", actor,
     fresh = bool(fresh)
     me = _person(actor)
     item = decision.item
+    if me is not None and me.pk in decision.excluded and me.pk not in decision.eligible:
+        # Left out because the item is their own matter (D65): the refusal is
+        # audited like every other own-matter refusal (owner 2026-12-08), before
+        # any transaction so the audit row stays.
+        conflicts.audit_refusal(
+            actor, _subject(item) or item, area="agenda", action="sign", request=request
+        )
+        raise AgendaError("This is your own matter: you abstain and are not counted.")
     with transaction.atomic():
         AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
         if BoardDecisionResult.objects.filter(decision=decision).exists():

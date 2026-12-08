@@ -21,7 +21,7 @@
 - feature: "Asynchronous first: written consent is the default for every kind outside board.open_meeting_items; a failed or lapsed consent moves to the next meeting with the reason; minutes list actions taken without a meeting (private ones only in the generic line); reminder two days before the deadline; propose() hook for other areas (year-end items)"
   since: "0.48"
   match: ["^unit:governance/tests/test_board_agenda.py::test_(written_consent_is|majority_that|majority_short|minutes_list|reminder_two|the_propose_hook)"]
-- feature: "One confirmation for several decisions (core/batch_decisions.py): explicit approve/object/skip per item, summary first, one fresh check with the most secure method (passkey, else authenticator app), one record and audit event per item, the window covers later decisions and asks again once it expires; recording meeting votes and publishing ask for it too"
+- feature: "One confirmation for several decisions (core/batch_decisions.py): explicit approve/object/skip per item, summary first, one confirmation, one record and audit event per item; since D168 no fresh check is asked: each vote records whether the session had a recent one"
   since: "0.48"
   match: ["^unit:governance/tests/test_board_agenda_batch.py"]
 - feature: "Schedule a board meeting from the Board agenda with the ticked waiting items in one step (meeting through create_meeting, each item as Send to a meeting, all or nothing, owners' notice as a tick), and add several waiting items to a scheduled meeting; executive sessions take private items only; board only, own matters refused (owner 2026-11-30)"
@@ -31,3 +31,9 @@
   since: "0.55"
   docs: docs/decisions.md
   match: ["^unit:governance/tests/test_setup_mode_consents.py::test_"]
+- feature: "Owner 2026-12-08: a board member left out of a written consent about their own home who presses Sign is refused and audited as an own-matter refusal (area agenda, action sign, ids only), as sending such an item is"
+  since: "0.84.0"
+  match: ["^unit:governance/tests/test_board_agenda.py::test_own_home_abstains_and_is_not_counted"]
+- feature: "Owner 2026-12-08: the auditor never sees an executive session: meeting.view_executive (board, manager) opens its meeting pages, minutes and packets; the auditor gets 404 on its pages, its minutes and packets are left out of the auditor's library, and the auditor keeps board documents (books, statements, ordinary board records); owners as before"
+  since: "0.84.0"
+  match: ["^unit:governance/tests/test_executive_auditor.py::", "^unit:core/tests/test_url_matrix.py::test_the_auditor_never_reaches_an_executive_session"]

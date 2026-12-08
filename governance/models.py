@@ -45,8 +45,10 @@ class MeetingQuerySet(models.QuerySet):
 
         if not policy.can(user, "meeting.view"):
             return self.none()
-        if policy.can(user, "document.view_board"):
+        if policy.can(user, "meeting.view_executive"):
             return self
+        # Owners, committees and the auditor (owner 2026-12-08) never see an
+        # executive session.
         return self.exclude(kind=MeetingKind.EXECUTIVE)
 
 
