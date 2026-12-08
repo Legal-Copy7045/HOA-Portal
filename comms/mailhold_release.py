@@ -559,7 +559,7 @@ def decide(*, actor, request=None, choice: str = "none", selected=()):
         elif choice == HeldRelease.Choice.SELECTED:
             chosen = sorted(kept & wanted)
             if not chosen:
-                raise ReleaseError("Tick at least one message to send, or choose Send none.")
+                raise ReleaseError("Check at least one message to send, or choose Send none.")
         else:
             chosen = []
         now = timezone.now()

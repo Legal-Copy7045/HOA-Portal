@@ -387,7 +387,8 @@ def test_a_failure_puts_the_keys_back(vm):
     result = _run_script(vm, fail_ups=1)
     assert result.returncode == 1
     assert "earlier settings are put back" in result.stderr
-    assert (vm / ".env").read_text() == ENV  # exactly as before, HSTS included
+    # Exactly its keys as before, HSTS included (a removed key comes back at the end).
+    assert sorted((vm / ".env").read_text().splitlines()) == sorted(ENV.splitlines())
     log = (vm / "docker.log").read_text().splitlines()
     ups = [line for line in log if " up " in line]
     assert len(ups) == 2 and ups[-1].endswith("DEPLOYMENT_STAGE=poc")

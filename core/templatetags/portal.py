@@ -167,6 +167,7 @@ _TONES = {
         "published",  # Annual Board Letter (D128)
         "passed",  # disaster recovery test (D137)
         "on_thread",  # an inbound email added to its thread (0.70.0)
+        "released",  # a held message sent when mail opened (D178)
     },
     "info": {
         "nominations",
@@ -249,6 +250,7 @@ _TONES = {
         "junk_deleted",  # junk deleted from the Inbox (0.70.0)
         "void",
         "discarded",  # statement import (D123)
+        "skipped",  # a held message whose recipient failed the re-check (D178)
         "withdrawn",
         "cancelled",
         "revoked",

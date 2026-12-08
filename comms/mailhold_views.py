@@ -98,7 +98,7 @@ def mail_hold_open(request):
                 messages.error(request, "Choose Send none, Send all or Send selected.")
                 return redirect("mail_hold_open")
             if choice == "selected" and not picked:
-                messages.error(request, "Tick at least one message to send, or choose Send none.")
+                messages.error(request, "Check at least one message to send, or choose Send none.")
                 return redirect("mail_hold_open")
             return render(
                 request,

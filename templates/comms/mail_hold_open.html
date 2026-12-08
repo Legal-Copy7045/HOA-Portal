@@ -33,7 +33,7 @@
     <section class="card" data-testid="mail-hold-choice"><h2>What to send</h2>
       <div class="field"><label><input type="radio" name="choice" value="none" checked> Send none: open mail, discard everything that waited</label></div>
       <div class="field"><label><input type="radio" name="choice" value="all"{% if not review.sendable %} disabled{% endif %}> Send all {{ review.sendable }} that can be sent</label></div>
-      <div class="field"><label><input type="radio" name="choice" value="selected"{% if not review.sendable %} disabled{% endif %}> Send selected (the ticked ones)</label></div>
+      <div class="field"><label><input type="radio" name="choice" value="selected"{% if not review.sendable %} disabled{% endif %}> Send selected (the checked ones)</label></div>
       <div class="form-actions"><button type="submit" data-testid="mail-hold-next">Next: confirm</button><a class="btn secondary" href="{% url 'mail_hold' %}">Cancel</a></div>
     </section>
   </form>
