@@ -1106,21 +1106,26 @@ def test_the_resale_certificate_the_owner_asks_for_states_the_same_labelled_rese
 # ==========================================================================================
 
 
+BREAKDOWN = f"{dollars(ARREARS)} = {dollars(3 * M)} assessments + $25.00"
+
+
+@pytest.mark.scenario("finance.quickfix_owner_words", persona="arrears_owner")
+def test_the_arrears_owner_sees_charge_numbers_and_what_the_amount_due_is_made_of(world, as_):
+    html = as_("arrears_owner").get(reverse("my_account")).content.decode()
+    assert re.search(r"Charge \d{4}-\d{2}", html)
+    made_of = html.split('data-testid="due-made-of"', 1)[1][:300]
+    assert BREAKDOWN in made_of
+
+
 @pytest.mark.scenario("finance.quickfix_owner_words")
 @pytest.mark.parametrize("who", personas("finance.quickfix_owner_words", D.ALLOWED))
-def test_my_account_calls_owner_charges_charge_and_says_what_mixed_dues_are_made_of(
+def test_my_account_never_calls_an_owner_charge_an_invoice_nor_shows_anothers_arrears(
     world, as_, who
 ):
     html = as_(who).get(reverse("my_account")).content.decode()
-    assert re.search(r"Charge \d{4}-\d{2}", html), f"{who}: no Charge line"
     assert not re.search(r"Invoice \d{4}-\d{2}", html)
-    breakdown = f"{dollars(ARREARS)} = {dollars(3 * M)} assessments + $25.00"
-    if who == "arrears_owner":
-        made_of = html.split('data-testid="due-made-of"', 1)[1][:300]
-        assert breakdown in made_of
-    else:
-        # Another home's arrears never show here.
-        assert breakdown not in html and 'data-testid="due-made-of"' not in html
+    if who != "arrears_owner":
+        assert BREAKDOWN not in html and 'data-testid="due-made-of"' not in html
 
 
 @pytest.mark.scenario("finance.quickfix_owner_words")
@@ -1800,3 +1805,622 @@ def test_nobody_else_codes_a_bank_line(world, signed, effects, reserve_transfer,
     with nothing_happens(effects, GLEntry):
         refused(_code(client, out, GLCategory.objects.get(key="transfer")), 403, who)
     assert out.pk not in coding.handled_line_ids()
+
+
+# ==========================================================================================
+# Paying online: bank payments owners follow (bank_payments_owner_053), the payment panel
+# (pay_panel_077), processing costs (processing_costs_b076), the saved bank (saved_bank_076)
+# and Stripe differences (stripe_difference_close_070). A fake stands in for api.stripe.com
+# (payments/tests/fake_stripe.py); the key is the unit tests' fictional test-mode placeholder.
+# ==========================================================================================
+
+PROCESSING = 'data-testid="bank-processing"'
+PAY_NOTE = 'data-testid="pay-processing-note"'
+
+
+@pytest.fixture
+def stripe(world, settings, monkeypatch):
+    """Online payments on, with Stripe faked (no network, no real key)."""
+    from core import features
+    from core.policy import SYSTEM
+    from payments import stripe_api
+    from payments.tests.fake_stripe import FakeStripe
+    from payments.tests.test_stripe import KEY
+
+    settings.PAYMENTS_PROVIDER = "stripe"
+    settings.STRIPE_SECRET_KEY = KEY
+    settings.DEPLOYMENT_STAGE = "poc"
+    settings.PORTAL_BASE_URL = "https://portal.example.com"
+    features.set_feature("online_payments", True, actor=SYSTEM)
+    fake = FakeStripe()
+    monkeypatch.setattr(stripe_api, "transport", fake)
+    return fake
+
+
+@pytest.fixture
+def joint_charges(world):
+    """Two open charges on the joint home: a $100.00 pond fee and a $50.00 gate
+    key. Scene setting: free-form charges are posted by the system (D146)."""
+    from core.policy import SYSTEM
+    from ledger import services as ledger
+
+    lot = world.lots["joint"]
+    pond = ledger.post_charge(
+        lot=lot, kind="other_charge", amount_cents=10_000, description="Pond fee", actor=SYSTEM
+    )
+    key = ledger.post_charge(
+        lot=lot, kind="other_charge", amount_cents=5_000, description="Gate key", actor=SYSTEM
+    )
+    return pond, key
+
+
+def _checkout(client, lot, method, charges, *, save=False):
+    """Pay online: the hand-over page to Stripe's hosted page."""
+    from payments.models import PendingCheckout
+
+    data = {"method": method, "charge": [str(c.pk) for c in charges]}
+    if save:
+        data["save_bank"] = "1"
+    response = client.post(reverse("pay_checkout", args=[lot.pk]), data)
+    assert response.status_code == 200
+    assert 'href="https://checkout.stripe.com/' in response.content.decode()
+    with _sys():
+        return PendingCheckout.objects.latest("id")
+
+
+def _back_from_stripe(client, checkout):
+    return client.get(
+        reverse("pay_return", args=[checkout.pk]), {"session_id": checkout.session_id}
+    )
+
+
+def _state(checkout):
+    from payments.models import PendingCheckout
+
+    with _sys():
+        return PendingCheckout.objects.get(pk=checkout.pk).state
+
+
+def _balance(lot) -> int:
+    from ledger import services as ledger
+
+    with _sys():
+        return ledger.balance(lot.pk)
+
+
+@pytest.fixture
+def processing_payment(world, as_, stripe, joint_charges):
+    """joint_a pays the $100.00 pond fee from a bank account; Stripe says the
+    debit is processing."""
+    from payments.models import CheckoutState
+
+    checkout = _checkout(as_("joint_a"), world.lots["joint"], "bank", [joint_charges[0]])
+    pi_id, _charge = stripe.pay(checkout.session_id, bank=True, status="processing")
+    _back_from_stripe(as_("joint_a"), checkout)
+    assert _state(checkout) == CheckoutState.PROCESSING
+    return checkout, pi_id
+
+
+@pytest.mark.scenario("payments.bank_processing")
+@pytest.mark.parametrize("who", personas("payments.bank_processing", D.ALLOWED))
+def test_the_homes_people_see_its_bank_payment_still_processing(
+    world, as_, processing_payment, who
+):
+    page = as_(who).get(reverse("my_account")).content.decode()
+    note = page.split(PROCESSING, 1)[1][:700]
+    assert "Bank payment of <strong>$100.00</strong> processing" in note
+    assert "3\u20135 business days" in note
+    form = as_(who).get(reverse("my_account"), {"option": "pay", "home": world.lots["joint"].pk})
+    html = form.content.decode()
+    if who == "view_only":
+        assert PAY_NOTE not in html  # sees the account, cannot pay
+    else:
+        # The form says a payment is on its way, without blocking another.
+        assert PAY_NOTE in html and "already on its way" in html
+
+
+@pytest.mark.scenario("payments.bank_processing")
+@pytest.mark.parametrize("who", personas("payments.bank_processing", D.HIDDEN))
+def test_owners_of_other_homes_never_see_the_payment(world, as_, processing_payment, who):
+    response = as_(who).get(reverse("my_account"))
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert PROCESSING not in html and "<strong>$100.00</strong> processing" not in html
+    assert world.lots["joint"].street_address not in html
+
+
+@pytest.mark.scenario("payments.bank_processing")
+@pytest.mark.parametrize("who", personas("payments.bank_processing", "403"))
+def test_people_without_an_account_of_their_own_see_no_payments(
+    world, signed, processing_payment, who
+):
+    refused(signed(who).get(reverse("my_account")), 403, who)
+
+
+@pytest.mark.scenario("payments.bank_processing", persona="joint_a")
+def test_a_bank_payment_that_fails_before_clearing_emails_the_payer_once(
+    world, effects, stripe, processing_payment
+):
+    from payments import sync
+    from payments.models import CheckoutState
+
+    checkout, pi_id = processing_payment
+    effects.mark()
+    stripe.settle_ach(pi_id, ok=False)
+    sync.poll_processing()  # the 15-minute check (a periodic task, no page)
+    sync.poll_processing()
+    assert _state(checkout) == CheckoutState.FAILED
+    failed = [m for m in effects.emails if "didn't go through" in m.subject]
+    assert len(failed) == 1, [m.subject for m in effects.emails]
+    assert failed[0].to == [world["joint_a"].email]
+    assert "$100.00" in failed[0].body and "nothing was taken" in failed[0].body
+    home = world.lots["joint"].pk
+    assert f"https://portal.example.com/my-account/?option=pay&home={home}" in failed[0].body
+    for other in ("joint_b", "authorized", "view_only"):
+        assert not [m for m in effects.emailed(other) if "didn't go through" in m.subject]
+    assert _balance(world.lots["joint"]) == 15_000  # nothing was recorded as paid
+    [event] = effects.audit("payments.failed")
+    assert set(event.metadata) == {"checkout_id", "code"}
+
+
+@pytest.mark.scenario("payments.bank_processing", persona="authorized")
+def test_a_returned_bank_payment_is_reversed_and_the_payer_emailed_once(
+    world, as_, effects, stripe, joint_charges
+):
+    from payments import sync
+
+    lot = world.lots["joint"]
+    checkout = _checkout(as_("authorized"), lot, "bank", [joint_charges[0]])
+    _pi, charge_id = stripe.pay(checkout.session_id, bank=True)
+    _back_from_stripe(as_("authorized"), checkout)
+    assert _balance(lot) == 5_000
+    effects.mark()
+    stripe.charges[charge_id]["status"] = "failed"
+    sync.poll_recorded()  # the daily check (a periodic task, no page)
+    sync.poll_recorded()
+    returned = [m for m in effects.emails if "was returned" in m.subject]
+    assert len(returned) == 1
+    assert returned[0].to == [world["authorized"].email]
+    assert "$100.00" in returned[0].body and "reversed on your account" in returned[0].body
+    assert _balance(lot) == 15_000
+
+
+# --- The payment panel and the dashboard button (pay_panel_077) -----------------------------
+
+
+def _autopay_line(html: str) -> str:
+    line = re.search(r'<p class="autopay-line" data-testid="autopay-line">(.*?)</p>', html, re.S)
+    return line.group(1) if line else ""
+
+
+@pytest.mark.scenario("payments.pay_panel")
+@pytest.mark.parametrize("who", personas("payments.pay_panel", D.ALLOWED))
+def test_automatic_payments_read_monthly_or_off_in_words_for_ones_own_home(world, as_, stripe, who):
+    html = as_(who).get(reverse("my_account")).content.decode()
+    line = _autopay_line(html)
+    if who == "autopay_owner":
+        assert 'tone-success" data-testid="autopay-chip">Autopay: Monthly</span>' in line
+    else:
+        assert 'tone-danger" data-testid="autopay-chip">Autopay: Off</span>' in line, who
+        assert "Autopay: Monthly" not in html  # never another home's
+
+
+@pytest.mark.scenario("payments.pay_panel")
+@pytest.mark.parametrize("who", personas("payments.pay_panel", "403"))
+def test_people_without_an_account_have_no_payment_panel(world, signed, stripe, who):
+    refused(signed(who).get(reverse("my_account")), 403, who)
+
+
+def _balance_card(client) -> str:
+    response = client.get(reverse("home"))
+    assert response.status_code == 200
+    page = response.content.decode()
+    assert 'data-testid="owner-balance"' in page
+    return page.split('data-testid="owner-balance"', 1)[1].split("</section>", 1)[0]
+
+
+@pytest.mark.scenario("payments.pay_panel", persona="arrears_owner")
+def test_the_dashboard_says_pay_now_while_something_is_due(world, as_, stripe):
+    card = _balance_card(as_("arrears_owner"))
+    assert f"You owe {dollars(ARREARS)}." in card
+    assert 'data-testid="owner-pay-now"' in card and 'data-testid="owner-see-account"' not in card
+
+
+@pytest.mark.scenario("payments.pay_panel", persona="credit_owner")
+def test_the_dashboard_says_my_account_when_the_credit_covers_the_next_charge(world, as_, stripe):
+    card = _balance_card(as_("credit_owner"))
+    assert "Your credit covers it." in card
+    assert 'data-testid="owner-pay-now"' not in card and 'data-testid="owner-see-account"' in card
+    assert dollars(ARREARS) not in card  # only one's own home
+
+
+# --- Processing costs (processing_costs_b076) ----------------------------------------------
+
+
+def _set_cost(client, value):
+    return client.post(
+        reverse("community_rule_save"), {"key": "payments.cost_debit_bp", "value": value}
+    )
+
+
+def _cost_rule():
+    from community.models import GoverningRule
+
+    return GoverningRule.objects.filter(key="payments.cost_debit_bp").order_by("-id").first()
+
+
+@pytest.mark.scenario("payments.processing_costs")
+@pytest.mark.parametrize("who", personas("payments.processing_costs", D.ALLOWED))
+def test_a_board_member_sets_a_processing_cost_audited_by_setting_name(world, signed, effects, who):
+    client = signed(who)
+    assert _set_cost(client, "3.1").status_code == 302
+    assert _cost_rule().value == "310"  # typed as a percent, kept in basis points
+    [event] = effects.audit("community.rule_changed")
+    assert event.actor_id == world.user(who).pk
+    assert event.metadata == {"key": "payments.cost_debit_bp", "has_citation": False}
+    _set_cost(client, "11")  # above 10%: refused, nothing changes
+    assert _cost_rule().value == "310"
+
+
+@pytest.mark.scenario("payments.processing_costs")
+@pytest.mark.parametrize("who", personas("payments.processing_costs", "403"))
+def test_nobody_off_the_board_sets_a_processing_cost(world, signed, effects, who):
+    from community.models import GoverningRule
+
+    client = signed(who)
+    with nothing_happens(effects, GoverningRule):
+        refused(_set_cost(client, "3"), 403, who)
+
+
+def _pay_cards(html: str) -> list[str]:
+    return re.findall(r'<form[^>]*class="stat pay-method".*?</form>', html, re.S)
+
+
+def _show_costs(on=True):
+    """The board's "Show HOA costs to payers" switch (scene setting; the board's
+    page is walked in payments.processing_costs)."""
+    from community import services as community
+    from core.policy import SYSTEM
+    from payments import costs
+
+    community.set_rule(key=costs.SHOW_RULE, value="true" if on else "false", actor=SYSTEM)
+
+
+@pytest.mark.scenario("payments.cost_cards")
+@pytest.mark.parametrize("who", personas("payments.cost_cards", D.ALLOWED))
+def test_payers_see_hoa_costs_under_each_pay_button_and_one_cheapest_badge(
+    world, as_, stripe, joint_charges, who
+):
+    import html as html_lib
+
+    _show_costs()
+    response = as_(who).get(reverse("pay_online", args=[world.lots["joint"].pk]), follow=True)
+    page = html_lib.unescape(response.content.decode())
+    assert "Choose how to pay $150.00" in page
+    cards = _pay_cards(page)
+    costs = ("HOA costs: $1.20", "HOA costs: $4.65", "HOA costs: $4.78")  # bank, debit, credit
+    assert len(cards) == 3
+    for card, cost in zip(cards, costs, strict=True):
+        assert cost in card
+    cheapest = [c for c in cards if 'data-testid="cheapest"' in c]
+    assert len(cheapest) == 1 and "Bank account" in cheapest[0]
+
+
+@pytest.mark.scenario("payments.cost_cards")
+@pytest.mark.parametrize("who", personas("payments.cost_cards", "404"))
+def test_owners_of_other_homes_get_404_for_this_homes_payment_cards(
+    world, signed, stripe, joint_charges, who
+):
+    refused(signed(who).get(reverse("pay_online", args=[world.lots["joint"].pk])), 404, who)
+
+
+@pytest.mark.scenario("payments.cost_cards")
+@pytest.mark.parametrize("who", personas("payments.cost_cards", "403"))
+def test_people_who_cannot_pay_get_no_payment_cards(world, signed, stripe, joint_charges, who):
+    refused(signed(who).get(reverse("pay_online", args=[world.lots["joint"].pk])), 403, who)
+
+
+# --- Pay from a saved bank (saved_bank_076) -------------------------------------------------
+
+
+@pytest.fixture
+def saved_bank(world, as_, effects, stripe, joint_charges):
+    """joint_a pays the pond fee from a bank with "Save this bank" ticked; the
+    payment clears and the bank is kept."""
+    from payments.models import CheckoutState
+
+    lot = world.lots["joint"]
+    checkout = _checkout(as_("joint_a"), lot, "bank", [joint_charges[0]], save=True)
+    stripe.pay(checkout.session_id, bank=True, bank_name="CHASE")
+    effects.mark()
+    _back_from_stripe(as_("joint_a"), checkout)
+    assert _state(checkout) == CheckoutState.PAID
+    return joint_charges
+
+
+def _saved_events():
+    from payments.models import SavedBankEvent
+
+    with _sys():
+        return list(SavedBankEvent.objects.order_by("id"))
+
+
+def _intents(stripe):
+    return [c for c in stripe.posts() if c["path"] == "/v1/payment_intents"]
+
+
+def _hub(client, lot) -> str:
+    from payments import hub
+
+    return client.get(hub.option_url(lot.pk, hub.PAY, all=1)).content.decode()
+
+
+@pytest.mark.scenario("payments.saved_bank", persona="joint_a")
+def test_saving_a_bank_records_it_tells_the_payer_and_offers_it_to_them(
+    world, as_, effects, saved_bank
+):
+    from payments.models import SavedBankKind
+
+    [event] = _saved_events()
+    assert (event.kind, event.bank_name, event.user_id) == (
+        SavedBankKind.SAVED,
+        "CHASE",
+        world.user("joint_a").pk,
+    )
+    [audit] = effects.audit("payments.saved_bank_saved")
+    assert set(audit.metadata) == {
+        "lot_id",
+        "account_id",
+        "checkout_id",
+        "saved_bank_id",
+        "replaced",
+    }
+    told = effects.emailed("joint_a")
+    assert any("CHASE" in (m.subject + m.body) for m in told), [m.subject for m in told]
+    for other in ("joint_b", "authorized", "view_only"):
+        assert not effects.emailed(other)
+    page = _hub(as_("joint_a"), world.lots["joint"])
+    assert 'data-testid="pay-saved-bank"' in page and "from CHASE ••6789" in page
+
+
+@pytest.mark.scenario("payments.saved_bank", persona="joint_a")
+def test_the_saver_pays_from_the_saved_bank_after_confirming_the_debit(
+    world, as_, effects, stripe, saved_bank
+):
+    from payments import saved_bank as saved
+    from payments import sync
+    from payments.models import CheckoutState, PendingCheckout
+
+    _pond, key = saved_bank
+    lot = world.lots["joint"]
+    url = reverse("pay_saved_bank", args=[lot.pk])
+    [event] = _saved_events()
+    confirm = as_("joint_a").post(url, {"charge": [str(key.pk)]})
+    assert confirm.status_code == 200 and "debit $50.00 once" in confirm.content.decode()
+    assert _intents(stripe) == []  # nothing is sent before the authorization is ticked
+    stripe.outcomes[event.payment_method_id] = ["processing"]
+    effects.mark()
+    response = as_("joint_a").post(url, {"charge": [str(key.pk)], "confirm": "1", "authorize": "1"})
+    assert response.status_code == 302
+    with _sys():
+        checkout = PendingCheckout.objects.latest("id")
+    [post] = _intents(stripe)
+    assert post["body"]["amount"] == "5000"
+    assert post["body"]["payment_method"] == event.payment_method_id
+    assert post["headers"]["Idempotency-Key"] == saved.idempotency_key(checkout)
+    assert checkout.state == CheckoutState.PROCESSING and _balance(lot) == 5_000
+    stripe.settle_ach(stripe.intents[checkout.payment_intent_id]["id"])
+    sync.poll_processing()  # the 15-minute check
+    assert _state(checkout) == CheckoutState.PAID and _balance(lot) == 0
+    assert effects.audit("payments.saved_bank_debit_started")
+
+
+@pytest.mark.scenario("payments.saved_bank")
+@pytest.mark.parametrize("who", ["joint_b", "authorized"])
+def test_another_payer_sees_a_short_line_never_pays_from_it_and_may_remove_it(
+    world, as_, effects, stripe, saved_bank, who
+):
+    from payments.models import SavedBankKind
+
+    _pond, key = saved_bank
+    lot = world.lots["joint"]
+    page = _hub(as_(who), lot)
+    assert "saved by another payer" in page and 'data-testid="pay-saved-bank"' not in page
+    response = as_(who).post(
+        reverse("pay_saved_bank", args=[lot.pk]),
+        {"charge": [str(key.pk)], "confirm": "1", "authorize": "1"},
+    )
+    assert response.status_code == 200 and _intents(stripe) == []
+    effects.mark()
+    assert as_(who).post(reverse("saved_bank_remove", args=[lot.pk])).status_code == 302
+    removed = _saved_events()[-1]
+    assert (removed.kind, removed.user_id) == (SavedBankKind.REMOVED, world.user(who).pk)
+    assert effects.audit("payments.saved_bank_removed")
+
+
+@pytest.mark.scenario("payments.saved_bank")
+@pytest.mark.parametrize("who", personas("payments.saved_bank", "404"))
+def test_owners_of_other_homes_get_404_for_the_saved_bank(
+    world, signed, effects, stripe, saved_bank, who
+):
+    from payments.models import SavedBankEvent
+
+    _pond, key = saved_bank
+    lot = world.lots["joint"]
+    client = signed(who)
+    with nothing_happens(effects, SavedBankEvent):
+        data = {"charge": [str(key.pk)], "confirm": "1", "authorize": "1"}
+        refused(client.post(reverse("pay_saved_bank", args=[lot.pk]), data), 404, who)
+        refused(client.post(reverse("saved_bank_remove", args=[lot.pk])), 404, who)
+    assert _intents(stripe) == []
+
+
+@pytest.mark.scenario("payments.saved_bank")
+@pytest.mark.parametrize("who", personas("payments.saved_bank", "403"))
+def test_people_who_cannot_pay_never_use_or_remove_the_saved_bank(
+    world, signed, effects, stripe, saved_bank, who
+):
+    from payments.models import SavedBankEvent
+
+    _pond, key = saved_bank
+    lot = world.lots["joint"]
+    client = signed(who)
+    with nothing_happens(effects, SavedBankEvent):
+        data = {"charge": [str(key.pk)], "confirm": "1", "authorize": "1"}
+        refused(client.post(reverse("pay_saved_bank", args=[lot.pk]), data), 403, who)
+        refused(client.post(reverse("saved_bank_remove", args=[lot.pk])), 403, who)
+    assert _intents(stripe) == []
+
+
+@pytest.mark.scenario("payments.saved_bank", persona="buyer")
+def test_a_sale_ends_the_saved_bank_and_the_buyer_is_never_offered_it(
+    world, as_, stripe, saved_bank
+):
+    from payments import saved_bank as saved
+    from payments.models import SavedBankKind
+
+    lot = world.lots["joint"]
+    old = _account(lot)
+    _record_sale(as_("president"), lot, world["buyer"].person)
+    ended = _saved_events()[-1]
+    assert (ended.kind, ended.code, ended.account_id) == (
+        SavedBankKind.REMOVED,
+        "ownership_ended",
+        old.pk,
+    )
+    assert saved.current(_account(lot).pk) is None
+    page = _hub(as_("buyer"), lot)
+    assert "CHASE" not in page and 'data-testid="pay-saved-bank"' not in page
+
+
+# --- Stripe differences (stripe_difference_close_070) ----------------------------------------
+
+ORPHAN = "ch_test_persona_orphan"
+REASON = "Test card payment left in Stripe after the test data was reset (persona)."
+
+
+@pytest.fixture
+def orphan(world, stripe):
+    """A test-mode Stripe charge of $9.99 with no ledger line: the daily check
+    (a periodic task) reports it."""
+    from payments import sync
+
+    stripe.balance.append(
+        {
+            "id": f"txn_{ORPHAN}_1",
+            "type": "charge",
+            "source": ORPHAN,
+            "amount": 999,
+            "fee": 59,
+            "net": 940,
+            "created": int(timezone.now().timestamp() - 3 * 86_400),
+            "livemode": False,
+        }
+    )
+    sync.sync_balance()
+    run = sync.reconcile()
+    assert {"code": "stripe_without_ledger", "id": ORPHAN} in run.problems
+
+
+def _propose(client, stripe_id=ORPHAN, code="stripe_without_ledger"):
+    return client.post(
+        reverse("stripe_difference_propose"),
+        {"code": code, "stripe_id": stripe_id, "reason": REASON},
+    )
+
+
+def _closures():
+    from payments.models import StripeDifferenceClosure, StripeDifferenceClosureDecision
+
+    return (StripeDifferenceClosure, StripeDifferenceClosureDecision)
+
+
+@pytest.mark.scenario("payments.stripe_differences")
+@pytest.mark.parametrize("who", personas("payments.stripe_differences", D.ALLOWED))
+def test_one_proposes_closing_a_difference_and_a_different_board_member_confirms(
+    world, as_, effects, orphan, who
+):
+    from core import setup_mode
+    from payments import differences
+    from payments.models import StripeDifferenceClosure
+
+    assert not setup_mode.on()  # outside initial setup mode: always two people
+    page = as_(who).get(reverse("online_payments")).content.decode()
+    row = page.split('data-testid="stripe-difference"', 1)[1][:1500]
+    assert ORPHAN in row and "Test mode" in row and "$9.99" in row
+    effects.mark()
+    assert _propose(as_(who)).status_code == 302
+    closure = StripeDifferenceClosure.objects.get(stripe_id=ORPHAN)
+    assert differences.open_problems()  # still open until confirmed
+    # The proposer never confirms their own proposal; the manager never confirms.
+    as_(who).post(reverse("stripe_difference_decide", args=[closure.pk]), {"decision": "confirm"})
+    assert differences.open_problems()
+    confirmer = "secretary" if who == "president" else "president"
+    assert differences.board_items(world.user(confirmer))
+    as_(confirmer).post(
+        reverse("stripe_difference_decide", args=[closure.pk]), {"decision": "confirm"}
+    )
+    assert not differences.open_problems()
+    closure.refresh_from_db()
+    assert closure.decision.outcome == "confirmed" and closure.decision.decided_by_id == (
+        world.user(confirmer).pk
+    )
+    closed = as_(confirmer).get(reverse("online_payments")).content.decode()
+    tail = closed[closed.index('data-testid="closed-differences"') :]
+    assert ORPHAN in tail and REASON in tail
+    assert REASON not in json.dumps([e.metadata for e in effects.audit()])
+
+
+@pytest.mark.scenario("payments.stripe_differences")
+@pytest.mark.parametrize("who", personas("payments.stripe_differences", "403"))
+def test_nobody_else_proposes_or_confirms_closing_a_difference(world, as_, effects, orphan, who):
+    from payments import differences
+
+    # Scene: the treasurer's open proposal, for the confirm step.
+    _propose(as_("treasurer"))
+    closure = _closures()[0].objects.get(stripe_id=ORPHAN)
+    client = as_(who)
+    with nothing_happens(effects, *_closures()):
+        refused(_propose(client), 403, who)
+        response = client.post(
+            reverse("stripe_difference_decide", args=[closure.pk]), {"decision": "confirm"}
+        )
+        refused(response, 403, who)
+    assert differences.open_problems()
+
+
+@pytest.mark.scenario("payments.stripe_differences", persona="president")
+def test_nobody_closes_a_difference_about_their_own_home(world, as_, effects, stripe):
+    # The president pays a charge on their own home by card; the payment never
+    # reaches Stripe's balance, so the daily check reports it.
+    from core.policy import SYSTEM
+    from ledger import services as ledger
+    from payments import differences, sync
+    from payments.models import StripePayment
+
+    lot = world.lots["president"]
+    charge = ledger.post_charge(
+        lot=lot, kind="other_charge", amount_cents=10_000, description="Pond fee", actor=SYSTEM
+    )
+    checkout = _checkout(as_("president"), lot, "credit", [charge])
+    stripe.pay(checkout.session_id, funding="credit")
+    _back_from_stripe(as_("president"), checkout)
+    stripe.balance.clear()
+    sync.sync_balance()
+    sync.reconcile(now=timezone.now() + datetime.timedelta(days=2))
+    with _sys():
+        pi = StripePayment.objects.latest("id").payment_intent_id
+    effects.mark()
+    with nothing_happens(effects, *_closures(), audit=("policy.own_matter_refused",)):
+        _propose(as_("president"), stripe_id=pi, code="ledger_without_stripe")
+    _propose(as_("treasurer"), stripe_id=pi, code="ledger_without_stripe")
+    closure = _closures()[0].objects.get(stripe_id=pi)
+    assert not differences.board_items(world.user("president"))
+    with nothing_happens(effects, _closures()[1], audit=("policy.own_matter_refused",)):
+        as_("president").post(
+            reverse("stripe_difference_decide", args=[closure.pk]), {"decision": "confirm"}
+        )
+    as_("secretary").post(
+        reverse("stripe_difference_decide", args=[closure.pk]), {"decision": "confirm"}
+    )
+    assert not differences.open_problems()
