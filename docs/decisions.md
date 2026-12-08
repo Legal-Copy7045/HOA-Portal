@@ -2905,3 +2905,28 @@ Each completion is an append-only `core.SoloApproval` with `basis = sole_board`,
 **Homeowner side unchanged**: "Ask the board", My requests, replies on the portal and by email.
 
 Audit: `inbox.to_question` (email id, item id) beside `inbox.new_item`.
+
+## D180. Owner requests are private to the person who raised them (owner, 2026-12-08)
+
+**Owner's decision**: owner requests (questions and problems) are private to whoever raised them, "a bit like email. If you're not on the thread, you don't see it". Joint owners and household members no longer see each other's requests; the board side is unchanged. The portal form gets a tick box **Share with my household**, off by default; when ticked, the home's other owners and household members can see and follow it. Requests that arrive by email stay private to the sender.
+
+**How.** `OwnerRequest.shared_with_household` (operations 0023, default False), set only by its raiser on the portal form (`operations.services.submit_request(share_with_household=)`), never by email (`submit_request_for_person`) or by staff, and not changed later in this release. The scoped queryset (`core/scoping.py` pattern, `OwnerRequest.scope_for_owner`) gives one's own requests plus, only when shared, the account lots' requests from one's own time (`owner_era_q`); everything that shows a request to the owner side reads through it, so a private request is 404 to the rest of the household (page, thread, photos, search, My items). Owner-side posting needs the raiser or a shared request; a shared request's emails go to the raiser and the household members who see it (view-only contacts read a shared request but get no email). A board member living at the home is on their own matter (D65): owner side only, never on a co-owner's private request.
+
+**Existing requests** become private to their raiser (the migration's default). Before 0.86.0 the household saw them by design, but no raiser ever chose to share, so "not shared" is the safe reading; a raiser who wants the household to follow an older request can say so on its thread and the board can answer there. (Changing the setting after sending is not in this release.)
+
+**Choices made.** View-only contacts keep reading shared requests (they read the account), never private ones; former owners keep their own requests and the shared requests from their time (history), read-only; a household member sees shared requests from the account's opening (`contact_since`, unchanged).
+
+## D181. An emailed staff reply is a reply everyone sees, or waits for its writer (owner, 2026-12-08)
+
+**Owner's decision**: "A reply is a reply and should be seen by all". A staff member's emailed reply on a thread posts as a reply the owner sees, only when the mail server's authentication check passes and the sender address is that staff member's known address; otherwise it is held for that staff member to confirm in the portal, never posted automatically. Internal notes only through the portal. Thread emails to board and staff say plainly that an email reply is seen by everyone on the thread and internal notes are portal-only. The auditor still does not see internal notes. Every post and hold audited.
+
+**How** (`comms/inbox_match.py`, `comms/inbox_staff_reply.py`, `docs/claude/inbox.md` "0.86.0"). The thread email's recipient (reply code or Message-ID) is staff on that thread today (active login, scope, `post_internal`; never on their own matter, never a former staff member). Checked by the receiving server + an address known for that staff member + under 20 an hour: posted as their public reply with their powers (as if typed on the page: "The board has replied", the response clock). Anything else (a spoofed or unchecked sender, a look-alike domain, a display-name trick, another address, a forwarded copy) is held `staff_confirm` for them alone: My items, then **Post as my reply**, **Post as an internal note** (written in the portal) or **Not from me** (stays in the Inbox; never posted in their name). Nobody else posts a waiting staff reply, and the Inbox never writes in a staff member's name. Replaces the 0.70.0 rule that staff email replies were internal notes.
+
+**Trade-off stated.** A staff member's mailbox, if taken over, can post public replies in their name on threads they were emailed about (as a stolen session could on the page); the server check and the known-address rule stop forged and look-alike senders, and every post is audited and shown "sent by email". Words only: an email still never approves, votes, pays or changes anything.
+
+## D182. Other email can be moved to the topic address it was sent to (owner, 2026-12-08)
+
+**Owner's decision**: topic-address mail from unknown senders stays in Other email; a reviewer can move it to the topic address it was sent to (one click, audited, only to an address actually in its To/Cc).
+
+**How** (`comms/inbox_topic_move.py`). A topic tab no longer also lists unknown senders' mail. **Move to <topic>@** on the email page: board and manager (`inbox.act` and every tab in scope), once, only to an active topic address in the stored original's To or Cc header (not Delivered-To; no original kept, no move); an append-only `InboxAction` `move_topic` with the topic (comms 0049), audited `inbox.moved_to_topic` (ids). It changes where the email waits, nothing else: no person is matched and the ARC reviewers' scope is unchanged, so mail from unknown senders never reaches them.
+

@@ -67,6 +67,7 @@ You see only the entries that apply to you and that the board has switched on. T
 **Where:** My home → **My requests** (tenants: My home → My requests). Owners, household members and tenants ask; view-only contacts read.
 
 - A question or a problem for the board or the manager. You can reply on the request's thread and attach photos. Stages: Submitted → In progress → Closed.
+- **Private by default** (0.86.0): a request is seen by you and the board, like an email. Your home's other owners and household members do not see it unless you tick **Share with my household** when you send it; then they can read it, reply and get its emails too (view-only contacts read it). A request you send by email is always private to you. Requests made before 0.86.0 are private to whoever asked. The request's page shows "Private to the person who asked" or "Shared with the household".
 - **Ask for records**: to inspect association records (owners).
 - **Ask for a board meeting topic** (owners and household members; at most 3 waiting per home; check "keep it private" if it is about your own account). The board puts it on a meeting, declines it with a reason, or answers it.
 - **Ask the board** (in Help) opens a new request.

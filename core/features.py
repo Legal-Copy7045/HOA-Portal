@@ -535,6 +535,8 @@ FEATURES: list[Feature] = [
         {
             "thread_email_confirm",
             "inbox_email",
+            "inbox_staff_reply",
+            "inbox_move_topic",
             "inbox_to_question",
             "inbox_add",
             "inbox_new_item",

@@ -153,6 +153,14 @@ urlpatterns = [
     ),
     path("board/inbox/<int:pk>/", inbox_views.inbox_email, name="inbox_email"),
     path("board/inbox/<int:pk>/add/", inbox_views.inbox_add, name="inbox_add"),
+    # 0.86.0 (D181): one's own emailed reply held for one to confirm.
+    path(
+        "board/inbox/my-reply/<int:pk>/",
+        inbox_views.inbox_staff_reply,
+        name="inbox_staff_reply",
+    ),
+    # 0.86.0 (D182): Other email moved to the topic address in its To or Cc.
+    path("board/inbox/<int:pk>/move/", inbox_views.inbox_move_topic, name="inbox_move_topic"),
     path("board/inbox/<int:pk>/new/", inbox_views.inbox_new_item, name="inbox_new_item"),
     # D179: an owner's email becomes an owner question in one step.
     path(

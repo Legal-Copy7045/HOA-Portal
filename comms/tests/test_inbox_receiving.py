@@ -363,13 +363,15 @@ def test_a_person_without_a_login_is_held(setup):
     assert email.hold == InboxHold.CANNOT_POST
 
 
-def test_a_board_member_replying_by_email_writes_an_internal_note(setup):
+def test_a_board_member_replying_by_email_posts_a_public_reply(setup):
+    """D181 (0.86.0): "a reply is a reply and should be seen by all" (it was
+    an internal note from 0.70.0 to 0.85.0)."""
     w = setup
     board = w["board"]
     code = inbox.issue_reply_code(board.person, "request", w["req"].pk)
     email = receive(raw_email(to=f"board+{code}@{DOMAIN}", sender=board.email))
     message = ThreadMessage.objects.get(pk=email.thread_message_id)
-    assert message.author == board and message.internal
+    assert message.author == board and not message.internal and message.as_board
 
 
 def test_at_most_twenty_an_hour_from_one_sender_reach_threads(setup):

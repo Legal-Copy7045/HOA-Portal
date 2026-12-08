@@ -58,6 +58,9 @@ CLOSED_STATES = frozenset(
 # replies to a committee's emails land on that person's conversation with the
 # committee (``committee_mail``), never on a board thread.
 EMAIL_KINDS = frozenset({"request", "arc", "violation", "work_order", "committee_mail"})
+# Threads with a board side, where a staff member's emailed reply posts as
+# their public reply or waits for them to confirm it (D181, 0.86.0).
+STAFF_REPLY_KINDS = frozenset({"request", "arc", "violation", "work_order"})
 
 
 @dataclass
@@ -81,6 +84,9 @@ class Match:
     person: object = None
     user: object = None
     internal: bool = False
+    # D181: a staff member's own emailed reply that passed every check
+    # (posted as their public reply, written with their powers).
+    staff_reply: bool = False
     after_closed: bool = False
     reply_code: object = None
     outgoing: object = None
@@ -203,10 +209,30 @@ def _posting(kind: str, subject_id: int, user):
     acc = threads.access(kind, obj, user)
     if not acc.post:
         return obj, False, False
-    # A board member, manager or reviewer who replies by email writes an
-    # internal note: an emailed reply can never send words to the owner side
-    # that its writer did not see there (docs/claude/inbox.md).
+    # 0.86.0 (D181, owner 2026-12-08): "a reply is a reply and should be seen
+    # by all". An emailed reply is never an internal note: a staff member's
+    # lands as their public reply (``_staff_writer``), or waits for them.
     return obj, True, acc.post_internal
+
+
+def _staff_writer(kind: str, subject_id: int, person):
+    """(thread item, login) when the person a staff thread email went to is,
+    today, staff on that thread through the thread's own rules: their login
+    is active, the item is in their scope and they may post internal notes
+    there (never on their own matter, D65: then they are the owner side).
+    Otherwise None: a former staff member, someone recused, or no login."""
+    from comms import threads
+
+    user = getattr(person, "user", None) if person is not None else None
+    if user is None or not user.is_active or kind not in STAFF_REPLY_KINDS:
+        return None
+    try:
+        obj = threads.subject_for(kind, subject_id, user)
+    except Http404:
+        return None
+    if not threads.access(kind, obj, user).post_internal:
+        return None
+    return obj, user
 
 
 def recent_landed(sender_hash: str, now=None) -> int:
@@ -260,6 +286,9 @@ def match(parsed: Parsed, route: Route, *, now=None) -> Match:
     if person is None or thread.kind not in EMAIL_KINDS:
         out.hold = InboxHold.CANNOT_POST if person is not None else InboxHold.NO_MATCH
         return out
+    staff = _staff_writer(thread.kind, thread.subject_id, person)
+    if staff is not None:
+        return _staff_match(parsed, person, staff, out, now=now)
     # 2. A sender address known for the person the code was issued to.
     if parsed.sender_address not in inbox.known_addresses(person):
         out.hold = InboxHold.UNKNOWN_SENDER
@@ -272,13 +301,35 @@ def match(parsed: Parsed, route: Route, *, now=None) -> Match:
     if user is None or not user.is_active:
         out.hold = InboxHold.CANNOT_POST
         return out
-    obj, may_post, internal = _posting(thread.kind, thread.subject_id, user)
+    obj, may_post, _staff = _posting(thread.kind, thread.subject_id, user)
     if not may_post:
         out.hold = InboxHold.CANNOT_POST
         return out
     if recent_landed(inbox.address_hash(parsed.sender_address), now) >= inbox.RATE_PER_HOUR:
         out.hold = InboxHold.RATE_LIMIT
         return out
-    out.user, out.internal, out.subject = user, internal, obj
+    # The person is not staff on this thread (``_staff_writer`` came first):
+    # never an internal note from an email.
+    out.user, out.internal, out.subject = user, False, obj
+    out.after_closed = _closed(obj)
+    return out
+
+
+def _staff_match(parsed: Parsed, person, staff, out: Match, *, now=None) -> Match:
+    """A reply to a thread email sent to a staff member (D181). It posts as
+    their public reply only when the receiving server confirmed the sender
+    and the sender address is one the portal knows for that staff member;
+    anything else (a forged or look-alike address, a display name that only
+    looks right, a forwarded copy sent on by someone else, more than 20 in an
+    hour) is held for that staff member to confirm in the portal, never
+    posted by itself. Internal notes are written only in the portal."""
+    obj, user = staff
+    known = parsed.sender_address in inbox.known_addresses(person)
+    too_many = recent_landed(inbox.address_hash(parsed.sender_address), now) >= inbox.RATE_PER_HOUR
+    if not known or not parsed.auth.checked or too_many:
+        out.hold = InboxHold.STAFF_CONFIRM
+        return out
+    out.user, out.internal, out.subject = user, False, obj
+    out.staff_reply = True
     out.after_closed = _closed(obj)
     return out

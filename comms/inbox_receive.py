@@ -172,7 +172,13 @@ def store(
                         inbound_email_id=pk,
                         created_at=now,
                         outside_code=getattr(match, "outside_code", None),
-                        as_board=False if getattr(match, "outside_code", None) else None,
+                        # D181: a staff member's own reply is written with
+                        # their powers ("Sent as the board"); every other
+                        # emailed reply is the owner side's (never None, so
+                        # a board member on their own matter is never shown
+                        # as the board).
+                        as_board=bool(getattr(match, "staff_reply", False))
+                        and match.kind != "committee_mail",
                     )
                 email = InboundEmail(
                     pk=pk,
@@ -254,8 +260,60 @@ def store(
                 "internal": match.internal,
             },
         )
-        _notify(match.kind, match.subject, match.user, internal=match.internal, message=message)
+        if getattr(match, "staff_reply", False):
+            _staff_reply_posted(email, match, message)
+        else:
+            _notify(match.kind, match.subject, match.user, internal=match.internal, message=message)
+    elif hold == InboxHold.STAFF_CONFIRM:
+        record_event(
+            "inbox.staff_reply_held",
+            actor=None,
+            channel=Channel.WORKER,
+            metadata={
+                "email_id": email.pk,
+                "kind": match.kind,
+                "object_id": match.subject_id,
+                "reason": staff_hold_reason(email, match.person),
+            },
+        )
     return email, True
+
+
+def staff_hold_reason(email: InboundEmail, person) -> str:
+    """Why a staff member's emailed reply waits for them (D181), as a code:
+    ``not_checked`` (the mail server could not confirm the sender),
+    ``unknown_sender`` (an address not known for them: a look-alike, a
+    forwarded copy, a display-name trick), else ``rate_limit``."""
+    if email.auth != InboxAuth.CHECKED:
+        return "not_checked"
+    address = inbox.normalize_address(email.sender_address)
+    if person is None or not address or address not in inbox.known_addresses(person):
+        return "unknown_sender"
+    return "rate_limit"
+
+
+def _staff_reply_posted(email: InboundEmail, match, message) -> None:
+    """A staff member's emailed reply landed as their public reply (D181):
+    audited (ids only), then what a reply typed on the page does: the
+    request's response clock, the owner side's "The board has replied"
+    email, and the people added to the thread."""
+    from comms import threads
+
+    record_event(
+        "inbox.staff_reply_posted",
+        actor=match.user,
+        channel=Channel.WORKER,
+        metadata={
+            "email_id": email.pk,
+            "kind": match.kind,
+            "object_id": match.subject_id,
+            "message_id": message.pk,
+        },
+    )
+    try:
+        threads._after_post(match.kind, match.subject, message, actor=match.user, staff=True)
+    except Exception as exc:  # the message is on the thread; only the email failed
+        logger.warning("inbox.notify_failed", extra={"exc_type": type(exc).__name__})
 
 
 def _forget(names: list[str]) -> None:
@@ -369,6 +427,15 @@ def add_to_thread(
     state = inbox.current_state(email)
     if state in (InboxState.ON_THREAD, InboxState.JUNK_DELETED):
         raise inbox.InboxError("This email is already on a thread or was deleted.")
+    from comms import inbox_staff_reply
+
+    if inbox_staff_reply.waits_for_its_staff_member(email):
+        # D181: nobody acts in another person's name: only the staff member
+        # it was sent to confirms it (My items), or says it is not theirs.
+        raise inbox.InboxError(
+            "This is a staff member's emailed reply waiting for them to confirm it. "
+            "Only they can post it; if they say it is not from them, it can be sorted here."
+        )
     # ``staff_only`` (bulk File under..., owner 2026-12-04, review F1): always the
     # actor's own internal note, never the sender's words, so mail the server
     # could not check needs no confirmation there.
@@ -409,8 +476,11 @@ def add_to_thread(
     writer = _person_user(person) if not staff_only and may_write_as(email, person, rows) else None
     if writer is not None:
         writer_access = threads.access(kind, obj, writer) if _may_see(kind, obj, writer) else None
-        if writer_access is not None and writer_access.post:
-            author, internal = writer, writer_access.post_internal
+        # D181: never in a staff member's name from the Inbox (an emailed
+        # reply is never an internal note, and nobody posts a staff member's
+        # reply for them): the actor's own internal note, marked staff-added.
+        if writer_access is not None and writer_access.post and not writer_access.post_internal:
+            author, internal = writer, False
     with transaction.atomic(), system_access("inbox add to thread"):
         message = ThreadMessage.objects.create(
             subject_kind=kind,

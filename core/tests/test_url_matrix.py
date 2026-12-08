@@ -1034,6 +1034,12 @@ PROTECTED = {
     # D179: turn an owner's email into an owner question in one step (board,
     # manager; comms/tests/test_one_inbox.py).
     "inbox_to_question": ("POST", None),
+    # 0.86.0: one's own emailed reply held for one to confirm (D181; only the
+    # staff member it was sent to, comms/tests/test_inbox_staff_replies_086.py)
+    # and Other email moved to its topic address (D182; board and manager,
+    # comms/tests/test_inbox_topic_move_086.py). Owners get 403.
+    "inbox_staff_reply": ("GET", None),
+    "inbox_move_topic": ("POST", None),
     "inbox_link": ("POST", None),
     "inbox_file": ("POST", None),
     "inbox_block": ("POST", None),
@@ -1105,6 +1111,8 @@ PK_ONE = {
     "inbox_add",
     "inbox_new_item",
     "inbox_to_question",
+    "inbox_staff_reply",
+    "inbox_move_topic",
     "inbox_link",
     "inbox_file",
     "inbox_retag",

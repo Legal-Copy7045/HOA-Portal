@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Confirm your emailed reply · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'my_items' %}">My items</a> / Emailed reply</div>
+  <div class="page-head"><div><h1>Confirm your emailed reply</h1>
+    <p class="subtitle">You replied by email to {% if item %}<a href="{{ item_url }}">{{ item_name }}</a>{% else %}an item{% endif %}. It was not posted, because it did not pass every check. Nothing is posted until you choose below.</p></div></div>
+  <div class="alert warning" data-testid="staff-reply-reason">{% icon "alert" %}<div><strong>Why it waits</strong><p>{{ reason }}</p></div></div>
+  <section class="card" data-testid="staff-reply-email">
+    <p class="small muted">From {{ email.sender_name|default:"" }} &lt;{{ email.sender_address }}&gt; · {{ email.imported_at|date:"M j, Y g:i A" }}</p>
+    <h2>{{ email.subject|default:"(no subject)" }}</h2>
+    <div class="prose">{{ email.text|linebreaksbr }}</div>
+  </section>
+  {% if item %}
+  <section class="card" data-testid="staff-reply-actions">
+    <h2>Is this your reply?</h2>
+    <p class="small">A reply is seen by everyone on the thread, the owner included. An internal note is seen by the board side only (never by the auditor), and is written only here in the portal.</p>
+    <form method="post" class="form-actions">{% csrf_token %}
+      <button type="submit" name="do" value="reply" data-testid="staff-reply-post">Post as my reply</button>
+      <button type="submit" name="do" value="note" class="secondary" data-testid="staff-reply-note">Post as an internal note</button>
+      <button type="submit" name="do" value="not_mine" class="secondary danger" data-testid="staff-reply-not-mine">Not from me</button>
+    </form>
+  </section>
+  {% else %}
+  <section class="card" data-testid="staff-reply-gone">
+    <p>You can no longer post on this item as staff, so this reply cannot be posted. Another board member can sort it in the Inbox.</p>
+    <form method="post">{% csrf_token %}<button type="submit" name="do" value="not_mine" class="secondary">Leave it for the board to sort</button></form>
+  </section>
+  {% endif %}
+{% endblock %}

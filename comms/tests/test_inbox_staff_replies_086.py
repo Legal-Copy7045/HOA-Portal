@@ -1,0 +1,354 @@
+"""D181 (0.86.0, owner 2026-12-08): "A reply is a reply and should be seen by
+all". A staff member's emailed reply on a thread posts as a reply the owner
+sees, only when the receiving mail server confirmed the sender and the sender
+address is one the portal knows for that very staff member; otherwise it is
+held for that staff member to confirm in the portal, never posted by itself.
+Internal notes only through the portal. Fictional data only."""
+
+from __future__ import annotations
+
+import pytest
+from django.core import mail
+from django.urls import reverse
+
+from audit.models import AuditEvent
+from comms import inbox, inbox_receive, inbox_staff_reply, threads
+from comms.models import (
+    InboxAction,
+    InboxActionKind,
+    InboxHold,
+    InboxState,
+    ThreadMessage,
+)
+from comms.tests.test_inbox_receiving import (  # noqa: F401 - the fixture
+    DOMAIN,
+    OWNER_ADDR,
+    raw_email,
+    receive,
+    setup,
+)
+from community import services as community
+from community.models import BoardSeat, Role
+from community.tests.factories import days_ago, make_member
+from core import my_items
+from core.policy import SYSTEM
+from core.scoping import system_access
+from operations import services as operations
+from operations.models import OwnerRequest
+
+pytestmark = pytest.mark.django_db
+
+BOARD_ADDR = "jordan.quill@mail.example"
+
+
+@pytest.fixture
+def w(setup):  # noqa: F811 - the receiving tests' set-up
+    board = make_member(board=True, email=BOARD_ADDR)
+    return {**setup, "staff": board}
+
+
+def _code(person, req) -> str:
+    return inbox.issue_reply_code(person, "request", req.pk)
+
+
+def _reply(w, *, sender=BOARD_ADDR, auth="ok", message_id="<s1@mail.example>", raw=None, req=None):
+    req = req or w["req"]
+    to = f"board+{_code(w['staff'].person, req)}@{DOMAIN}"
+    return receive(raw or raw_email(to=to, sender=sender, auth=auth, message_id=message_id))
+
+
+def _messages(req):
+    with system_access("test"):
+        return list(ThreadMessage.objects.filter(subject_kind="request", subject_id=req.pk))
+
+
+def _events(action):
+    return list(AuditEvent.objects.filter(action=action).order_by("id"))
+
+
+# --- Lands as a public reply -----------------------------------------------------------------
+
+
+def test_checked_reply_from_the_staff_members_known_address_posts_for_everyone(
+    w, client, django_capture_on_commit_callbacks
+):
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        email = _reply(w)
+    assert email.state == InboxState.ON_THREAD and email.hold == InboxHold.NONE
+    (message,) = _messages(w["req"])
+    assert message.author == w["staff"]
+    assert message.internal is False and message.as_board is True
+    # The owner sees it, and is told "The board has replied" (never the text).
+    client.force_login(w["owner"])
+    page = client.get(reverse("request_detail", args=[w["req"].pk])).content.decode()
+    assert "Thanks, the fence is still down." in page
+    owner_mail = [m for m in mail.outbox if OWNER_ADDR in m.to]
+    assert owner_mail and "The board has replied" in owner_mail[0].subject
+    assert "fence is still down" not in owner_mail[0].body
+    # The response clock stops, as for a reply typed on the page.
+    w["req"].refresh_from_db()
+    assert w["req"].first_response_at is not None
+    (event,) = _events("inbox.staff_reply_posted")
+    assert event.metadata == {
+        "email_id": email.pk,
+        "kind": "request",
+        "object_id": w["req"].pk,
+        "message_id": message.pk,
+    }
+    assert BOARD_ADDR not in str(event.metadata)
+
+
+def test_a_manager_and_an_arc_reviewer_reply_the_same_way(w):
+    manager = make_member(roles=[Role.MANAGER], email="casey.manager@mail.example")
+    code = _code(manager.person, w["req"])
+    email = receive(raw_email(to=f"board+{code}@{DOMAIN}", sender="casey.manager@mail.example"))
+    (message,) = _messages(w["req"])
+    assert email.state == InboxState.ON_THREAD and not message.internal
+
+
+# --- Held for the staff member ---------------------------------------------------------------
+
+
+def _held(email, reason):
+    assert email.hold == InboxHold.STAFF_CONFIRM and email.state == InboxState.INBOX
+    assert email.thread_message_id is None
+    event = _events("inbox.staff_reply_held")[-1]
+    assert event.metadata["email_id"] == email.pk and event.metadata["reason"] == reason
+    assert "@" not in str(event.metadata)
+
+
+def test_spoofed_sender_failing_the_server_check_is_held(w):
+    email = _reply(w, auth="fail")
+    _held(email, "not_checked")
+    assert _messages(w["req"]) == []
+
+
+def test_no_authentication_result_is_held(w):
+    _held(_reply(w, auth="none"), "not_checked")
+
+
+@pytest.mark.parametrize(
+    "lookalike",
+    [
+        "jordan.quill@mai1.example",  # one letter changed
+        "jordan.quill@mail.example.co",  # another ending
+        "jordan.quiII@mail.example",  # look-alike letters
+        "jordan.quill+board@mail.example",  # a tag the portal does not know
+    ],
+)
+def test_look_alike_addresses_are_held_even_when_checked(w, lookalike):
+    _held(_reply(w, sender=lookalike), "unknown_sender")
+    assert _messages(w["req"]) == []
+
+
+def test_display_name_tricks_count_for_nothing(w):
+    to = f"board+{_code(w['staff'].person, w['req'])}@{DOMAIN}"
+    raw = raw_email(to=to, sender="evil@attacker.example").replace(
+        b"From: Pat Owner <evil@attacker.example>",
+        f'From: "Jordan Quill <{BOARD_ADDR}>" <evil@attacker.example>'.encode(),
+    )
+    email = _reply(w, raw=raw)
+    _held(email, "unknown_sender")
+    assert email.sender_address == "evil@attacker.example"
+
+
+def test_a_forwarded_copy_replied_to_by_someone_else_is_held(w):
+    email = _reply(w, sender="friend@other.example")
+    _held(email, "unknown_sender")
+
+
+def test_more_than_twenty_an_hour_is_held(w):
+    for n in range(inbox.RATE_PER_HOUR):
+        assert _reply(w, message_id=f"<rate{n}@mail.example>").thread_message_id
+    _held(_reply(w, message_id="<rate-last@mail.example>"), "rate_limit")
+
+
+def test_a_former_staff_member_never_posts(w):
+    with system_access("test"):
+        seat = BoardSeat.objects.get(person=w["staff"].person, term_end__isnull=True)
+    community.end_board_seat(seat, reason="resigned", ended_on=days_ago(1), actor=SYSTEM)
+    email = _reply(w)
+    assert email.thread_message_id is None
+    assert email.hold != InboxHold.NONE
+    assert _messages(w["req"]) == []
+    # Nor from My items: they are not staff today.
+    assert inbox_staff_reply.my_items(w["staff"]) == []
+
+
+def test_staff_reply_on_their_own_matter_is_the_owner_side(w):
+    """D65: on their own request a board member is the owner side: their
+    emailed reply lands as an owner's message, never "as the board"."""
+    member = make_member(board=True, lots=[w["lot"]], email="own.matter@mail.example")
+    req = operations.submit_request(
+        lot=w["lot"], request_type="general", subject="Mine", description="x", actor=member
+    )
+    code = inbox.issue_reply_code(member.person, "request", req.pk)
+    email = receive(raw_email(to=f"board+{code}@{DOMAIN}", sender="own.matter@mail.example"))
+    (message,) = _messages(req)
+    assert email.state == InboxState.ON_THREAD
+    assert message.author == member and not message.internal and message.as_board is False
+    assert not _events("inbox.staff_reply_posted")
+
+
+def test_staff_on_a_co_owners_private_request_cannot_post_by_email(w):
+    member = make_member(board=True, lots=[w["lot"]], email="co.owner@mail.example")
+    code = inbox.issue_reply_code(member.person, "request", w["req"].pk)
+    email = receive(raw_email(to=f"board+{code}@{DOMAIN}", sender="co.owner@mail.example"))
+    assert email.hold == InboxHold.CANNOT_POST
+    assert _messages(w["req"]) == []
+
+
+# --- Confirming in the portal ----------------------------------------------------------------
+
+
+def test_held_reply_is_in_the_staff_members_my_items_only(w):
+    email = _reply(w, auth="fail")
+    items = [i for i in my_items.items_for(w["staff"]) if i.area == "Inbox"]
+    assert any(reverse("inbox_staff_reply", args=[email.pk]) == i.url for i in items)
+    for other in (w["board"], w["board2"]):
+        assert not [
+            i
+            for i in my_items.items_for(other)
+            if i.url == reverse("inbox_staff_reply", args=[email.pk])
+        ]
+
+
+def test_only_that_staff_member_opens_the_confirm_page(w, client):
+    email = _reply(w, auth="fail")
+    url = reverse("inbox_staff_reply", args=[email.pk])
+    auditor = make_member(roles=[Role.AUDITOR])
+    manager = make_member(roles=[Role.MANAGER])
+    for user in (w["board"], manager, auditor, w["owner"], w["other"]):
+        client.force_login(user)
+        response = client.get(url)
+        assert response.status_code in (403, 404), user
+        client.post(url, {"do": "reply"})
+    assert _messages(w["req"]) == []
+    client.force_login(w["staff"])
+    page = client.get(url).content.decode()
+    assert "Confirm your emailed reply" in page
+    assert "could not confirm that it really came from you" in page
+    assert "Thanks, the fence is still down." in page
+
+
+def test_confirm_posts_the_reply_for_everyone_and_is_audited(
+    w, client, django_capture_on_commit_callbacks
+):
+    email = _reply(w, auth="fail")
+    client.force_login(w["staff"])
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        response = client.post(reverse("inbox_staff_reply", args=[email.pk]), {"do": "reply"})
+    assert response.status_code == 302
+    (message,) = _messages(w["req"])
+    assert message.author == w["staff"] and not message.internal and message.as_board
+    assert message.added_by == w["staff"]
+    assert inbox.current_state(email) == InboxState.ON_THREAD
+    with system_access("test"):
+        assert InboxAction.objects.filter(email=email, kind=InboxActionKind.STAFF_REPLY).exists()
+    (event,) = _events("inbox.staff_reply_confirmed")
+    assert event.metadata["internal"] is False and event.metadata["message_id"] == message.pk
+    assert [m for m in mail.outbox if OWNER_ADDR in m.to]
+    # Gone from My items; a second post is 404.
+    assert not inbox_staff_reply.my_items(w["staff"])
+    assert (
+        client.post(reverse("inbox_staff_reply", args=[email.pk]), {"do": "reply"}).status_code
+        == 404
+    )
+
+
+def test_confirm_as_internal_note_is_never_seen_by_owner_or_auditor(w, client):
+    email = _reply(w, auth="fail")
+    client.force_login(w["staff"])
+    client.post(reverse("inbox_staff_reply", args=[email.pk]), {"do": "note"})
+    (message,) = _messages(w["req"])
+    assert message.internal
+    auditor = make_member(roles=[Role.AUDITOR])
+    for reader in (w["owner"], auditor):
+        client.force_login(reader)
+        response = client.get(reverse("request_detail", args=[w["req"].pk]))
+        if response.status_code == 200:
+            assert "fence is still down" not in response.content.decode()
+
+
+def test_not_from_me_leaves_it_in_the_inbox_and_never_posts(w, client):
+    email = _reply(w, sender="friend@other.example")
+    client.force_login(w["staff"])
+    client.post(reverse("inbox_staff_reply", args=[email.pk]), {"do": "not_mine"})
+    assert _messages(w["req"]) == []
+    assert inbox.current_state(email) == InboxState.INBOX
+    assert not inbox_staff_reply.my_items(w["staff"])
+    (event,) = _events("inbox.staff_reply_not_mine")
+    assert event.metadata["email_id"] == email.pk
+    # Now another board member may sort it, as their own internal note only.
+    message = inbox_receive.add_to_thread(email, w["board"], confirmed=True)
+    assert message.author == w["board"] and message.internal
+    assert message.body.startswith("(Received by email and added by staff")
+
+
+def test_nobody_else_posts_a_waiting_staff_reply(w):
+    email = _reply(w, auth="fail")
+    with pytest.raises(inbox.InboxError):
+        inbox_receive.add_to_thread(email, w["board"], confirmed=True)
+    with pytest.raises(threads.ThreadError):
+        threads.confirm_held_email("request", w["req"], email, actor=w["board"])
+    assert _messages(w["req"]) == []
+
+
+def test_confirm_refused_once_no_longer_staff(w, client):
+    email = _reply(w, auth="fail")
+    with system_access("test"):
+        seat = BoardSeat.objects.get(person=w["staff"].person, term_end__isnull=True)
+    community.end_board_seat(seat, reason="resigned", ended_on=days_ago(1), actor=SYSTEM)
+    with pytest.raises(Exception):  # noqa: B017 - 404 or refusal, never a post
+        inbox_staff_reply.confirm(email, w["staff"])
+    assert _messages(w["req"]) == []
+
+
+def test_staff_inbox_add_never_writes_in_a_staff_members_name(w):
+    """An older hold (before 0.86.0) from a staff member, added by another
+    board member: the actor's own internal note, never the staff member's."""
+    code = _code(w["staff"].person, w["req"])
+    email = receive(
+        raw_email(to=f"board+{code}@{DOMAIN}", sender=BOARD_ADDR, message_id="<old@mail.example>")
+    )
+    # It landed (checked, known). Make an equivalent legacy hold by hand.
+    assert email.state == InboxState.ON_THREAD
+    from comms.tests.test_inbox_threads import _email
+
+    legacy = _email(
+        person=w["staff"].person,
+        subject_id=w["req"].pk,
+        auth="not_checked",
+        hold=InboxHold.NOT_CHECKED,
+    )
+    message = inbox_receive.add_to_thread(legacy, w["board"], confirmed=True)
+    assert message.author == w["board"] and message.internal
+
+
+# --- What staff are told ---------------------------------------------------------------------
+
+
+def test_thread_emails_to_staff_say_a_reply_is_seen_by_everyone(
+    w, django_capture_on_commit_callbacks
+):
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        threads.post("request", w["req"], body="More detail", actor=w["owner"])
+    staff_mail = [m for m in mail.outbox if BOARD_ADDR in m.to]
+    assert staff_mail
+    assert threads.STAFF_REPLY_NOTE in staff_mail[0].body
+    assert "seen by everyone on it" in staff_mail[0].body
+    assert "Internal notes can only be written in the portal" in staff_mail[0].body
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        threads.post("request", w["req"], body="Reply", actor=w["board"])
+    owner_mail = [m for m in mail.outbox if OWNER_ADDR in m.to]
+    assert owner_mail and threads.STAFF_REPLY_NOTE not in owner_mail[0].body
+
+
+def test_request_state_untouched_by_an_emailed_reply(w):
+    _reply(w)
+    with system_access("test"):
+        assert OwnerRequest.objects.get(pk=w["req"].pk).state == "submitted"

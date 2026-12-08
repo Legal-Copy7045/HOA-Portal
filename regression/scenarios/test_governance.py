@@ -313,6 +313,38 @@ def test_another_homes_request_is_404(world, as_, effects, who):
     assert effects.nothing_changed(), effects.changes()
 
 
+@pytest.mark.scenario("owner_request.submit")
+@pytest.mark.parametrize("who", ["joint_a", "authorized", "view_only", "sole_owner"])
+def test_a_private_request_is_404_to_the_rest_of_the_household(world, as_, effects, who):
+    """D180: joint_b's request is private unless shared with the household."""
+    req = _file(world, "joint_b")
+    effects.mark()
+    response = as_(who).get(reverse("request_detail", args=[req.pk]))
+    assert response.status_code == 404, f"{who}: {response.status_code}"
+    assert "Streetlight out (persona)" not in response.content.decode()
+    assert effects.nothing_changed(), effects.changes()
+    assert as_("joint_b").get(reverse("request_detail", args=[req.pk])).status_code == 200
+
+
+@pytest.mark.scenario("owner_request.submit")
+@pytest.mark.parametrize("who", ["joint_a", "authorized", "view_only"])
+def test_a_shared_request_is_seen_by_the_household(world, as_, who):
+    from operations import services as operations
+
+    req = operations.submit_request(
+        lot=world["joint_b"].lot,
+        request_type="maintenance",
+        subject="Shared streetlight (persona)",
+        description="By the pond.",
+        share_with_household=True,
+        actor=world.user("joint_b"),
+    )
+    response = as_(who).get(reverse("request_detail", args=[req.pk]))
+    assert response.status_code == 200, f"{who}: {response.status_code}"
+    text = response.content.decode()
+    assert "Shared streetlight (persona)" in text and "Shared with the household" in text
+
+
 # --- Committee spaces (D114) -----------------------------------------------------------------
 
 

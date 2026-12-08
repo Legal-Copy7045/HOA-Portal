@@ -694,11 +694,19 @@ def compose(
     else:
         subject = f"[{short_name()}] {head}: {words.format(**voice)}"[:200]
         opener = "Open it (sign-in required):"
+    staff_note = f"{STAFF_REPLY_NOTE}\n\n" if board and kind not in COMMITTEE_KINDS else ""
     body = (
-        f"{sentence}\n\n{details}\n\nWhat to do: {todo}\n\n"
+        f"{sentence}\n\n{details}\n\nWhat to do: {todo}\n\n{staff_note}"
         f"{opener}\n{_link(kind, obj)}{anchor}\n\n-- \n{settings.SITE_NAME}"
     )
     return subject, body
+
+
+# D181 (0.86.0, owner 2026-12-08): on every thread email to the board side.
+STAFF_REPLY_NOTE = (
+    "If you reply to this email, your reply is posted on the thread and seen by "
+    "everyone on it, the owner included. Internal notes can only be written in the portal."
+)
 
 
 def _send(

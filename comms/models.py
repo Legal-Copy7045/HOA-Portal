@@ -1583,6 +1583,9 @@ class InboxHold(models.TextChoices):
     RATE_LIMIT = "rate_limit", "More than 20 emails in an hour from this sender"
     TOPIC = "topic", "New email to a topic address"
     OTHER = "other", "Other email"
+    # D181 (0.86.0): a staff member's emailed reply that did not pass every
+    # check waits for that staff member to confirm it in the portal.
+    STAFF_CONFIRM = "staff_confirm", "A staff member's emailed reply waits for them to confirm"
 
 
 class InboxNoise(models.TextChoices):
@@ -1929,6 +1932,13 @@ class InboxActionKind(models.TextChoices):
     SNOOZE_END = "snooze_end", "Back from snooze"
     FOLLOW_UP = "follow_up", "Follow-up reminder set"
     FOLLOW_UP_DONE = "follow_up_done", "Follow-up done"
+    # 0.86.0 (D181): a staff member's held emailed reply, confirmed in the
+    # portal by that staff member (posted), or "Not from me" (left in the
+    # Inbox for others to sort; never posted in their name).
+    STAFF_REPLY = "staff_reply", "Confirmed by its staff member and posted"
+    STAFF_NOT_MINE = "staff_not_mine", "Not sent by the staff member it was for"
+    # 0.86.0 (D182): Other email moved to the topic address in its To or Cc.
+    MOVE_TOPIC = "move_topic", "Moved to a topic address"
 
 
 class InboxAction(ScopedAppendOnlyModel):
@@ -1953,6 +1963,14 @@ class InboxAction(ScopedAppendOnlyModel):
     )
     thread_message = models.ForeignKey(
         ThreadMessage, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # 0.86.0 (D182): the topic address an Other email was moved to.
+    topic = models.ForeignKey(
+        "comms.InboxTopicAddress",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
     )
     # The action this one answers (a save-address or purge approval).
     answers = models.ForeignKey(

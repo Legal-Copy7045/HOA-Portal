@@ -1642,6 +1642,10 @@ def items_for(user) -> list[Item]:
     from comms import inbox_speed
 
     out.extend(inbox_speed.my_items(user))
+    # D181 (0.86.0): one's own emailed replies held for one to confirm.
+    from comms import inbox_staff_reply
+
+    out.extend(inbox_staff_reply.my_items(user))
     # Guarded server tasks waiting for a board member, and a recovery kit to
     # save (D136).
     from core import browser_ops, recovery_kit
