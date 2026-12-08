@@ -50,3 +50,39 @@ def test_the_baseline_never_grows_and_holds_only_unmapped_files():
 def test_every_not_persona_entry_gives_a_known_reason():
     assert set(MAP["not_persona"].values()) <= REASONS
     assert sorted(set(MAP["not_persona"]) & _mapped()) == []
+
+
+# --- Every persona decided for every function (matrix.DECISIONS) ------------------------------
+
+
+def test_every_function_has_a_decision_for_every_persona():
+    from regression.scenarios.personas import KEYS
+
+    missing = sorted(set(matrix.BY_KEY) - set(matrix.DECISIONS))
+    assert missing == [], f"add a matrix.DECISIONS entry for: {missing}"
+    assert sorted(set(matrix.DECISIONS) - set(matrix.BY_KEY)) == []
+    for key in matrix.BY_KEY:
+        decided = matrix.decision(key)
+        assert set(decided) == set(KEYS), key
+        assert all(decided.values()), key
+
+
+def test_refused_personas_are_walked_and_not_applicable_ones_give_a_reason():
+    for key, d in matrix.DECISIONS.items():
+        f = matrix.BY_KEY[key]
+        assert set(d.refused) <= set(f.who), (
+            f"{key}: refused but not walked: {set(d.refused) - set(f.who)}"
+        )
+        not_walked = [p for p in matrix.KEYS if p not in f.who]
+        if not_walked:
+            assert d.na.strip(), f"{key}: {len(not_walked)} personas are n/a without a reason"
+
+
+def test_mutated_permissions_exist_and_equivalents_give_reasons():
+    from core import policy
+
+    for key, d in matrix.DECISIONS.items():
+        unknown = [a for a in d.permissions if a not in policy.PERMISSIONS]
+        assert unknown == [], f"{key}: unknown permissions {unknown}"
+        for label, reason in d.equivalent:
+            assert label and reason.strip(), key

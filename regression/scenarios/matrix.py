@@ -768,6 +768,355 @@ FUNCTIONS: tuple[Function, ...] = (
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
 
+# --- Every persona decided for every function (coordinator, 2026-12-08) ---------------------
+#
+# For each function: ``refused`` lists the personas it is walked for whose outcome is a refusal
+# or "it does not reach them" (nothing happens); every other persona in ``who`` is *allowed*
+# (they may do it, or the outcome reaches them). Personas outside ``who`` are *not applicable*,
+# for the reason ``na``. ``permissions``: the ``core.policy`` actions the function's scenarios
+# exercise; ``mutate.py`` grants each to a refused persona and takes it from an allowed one.
+# ``equivalent``: mutants reviewed as unkillable by design (the persona is refused, or allowed,
+# for another reason the scenarios do check), as {mutant label: reason}.
+# test_catalogue_guard.py checks every function has a decision and that it covers everyone.
+
+
+@dataclass(frozen=True)
+class Decision:
+    refused: tuple[str, ...] = ()
+    na: str = ""
+    permissions: tuple[str, ...] = ()
+    equivalent: tuple[tuple[str, str], ...] = ()
+
+
+_NO_LOGIN = (
+    "No login of their own (sole_no_login, paper_no_login, household_no_login, vendor, "
+    "anonymous), or no second factor yet (unenrolled: auth.unenrolled_only_enrolls)"
+)
+_NOT_WALKED = (
+    "Not a party to this function; their permissions are checked by access.permission_rules"
+)
+_RECIPIENT_NA = (
+    "Has no login to receive by email and is not on a deed (vendor, anonymous) or is the "
+    "invited login without a home (unenrolled)"
+)
+_NOT_DEED_STAFF = (
+    "tenant",
+    "authorized",
+    "view_only",
+    "household_no_login",
+    "former_owner",
+    "manager",
+)
+_NON_OWNERS = (
+    "tenant",
+    "authorized",
+    "view_only",
+    "former_owner",
+    "manager",
+    "auditor",
+    "sysadmin",
+)
+
+
+D = Decision
+DECISIONS: dict[str, Decision] = {
+    "auth.sign_in": D((), _NO_LOGIN),
+    "auth.password_only_refused": D(tuple(k for k in LOGINS if k != "unenrolled"), _NO_LOGIN),
+    "auth.unenrolled_only_enrolls": D(("unenrolled",), "Every other login has a second factor"),
+    "auth.anonymous_refused": D(("anonymous",), "Signed-in personas: auth.sign_in"),
+    "access.permission_rules": D(
+        ("manager", "auditor", "sysadmin", "former_owner", "tenant", "view_only", "unenrolled"),
+        "No login (rules apply to logins); authorized contacts are checked as household "
+        "members in household.rsvp and owner_request.submit",
+    ),
+    "access.home_pages": D(
+        tuple(
+            k
+            for k in LOGINS
+            if k not in ("president", "treasurer", "secretary", "director", "manager", "auditor")
+            and k != "unenrolled"
+        ),
+        _NO_LOGIN,
+        ("lot.view_all", "ledger.view_own"),
+    ),
+    "access.board_pages": D(
+        tuple(
+            k
+            for k in LOGINS
+            if k
+            not in (
+                "president",
+                "treasurer",
+                "secretary",
+                "director",
+                "manager",
+                "auditor",
+                "sysadmin",
+            )
+            and k != "unenrolled"
+        ),
+        _NO_LOGIN,
+        ("lot.view_all", "system.view_status"),
+    ),
+    "sysadmin.no_owner_data": D(
+        ("sysadmin",), "The rule is about the sysadmin only", ("lot.view_all", "finance.view")
+    ),
+    "household.rsvp": D(("view_only", "former_owner"), _NOT_WALKED, ("event.rsvp",)),
+    "events.visibility": D(
+        ("sysadmin", "former_owner"), _NO_LOGIN, ("calendar.view", "document.view_board")
+    ),
+    "account_change.request": D(
+        ("authorized", "view_only", "tenant", "former_owner", "sysadmin", "manager", "president"),
+        _NOT_WALKED,
+        ("account.request_change", "account.approve_change"),
+    ),
+    "notice.recipients": D((*_NOT_DEED_STAFF, "auditor", "sysadmin"), _RECIPIENT_NA),
+    "notice.special_assessment": D(
+        _NOT_DEED_STAFF,
+        _RECIPIENT_NA + "; the sysadmin and auditor: notice.recipients",
+        ("special_assessment.levy", "owner_comms.approve"),
+    ),
+    "notice.meeting": D(
+        (*_NOT_DEED_STAFF, "sysadmin"),
+        _RECIPIENT_NA + "; the auditor: notice.recipients",
+        ("meeting.manage", "owner_comms.approve"),
+    ),
+    "notice.announcement": D(("former_owner", "sysadmin"), _NO_LOGIN, ("announcement.view",)),
+    "ledger.balances": D((), "Not an owner or former owner: no balance of their own"),
+    "ledger.charge_reversal": D(
+        ("auditor", "sole_owner", "arc_reviewer", "sysadmin", "tenant", "committee_chair"),
+        _NOT_WALKED,
+        ("ledger.propose_reversal", "ledger.reverse_charge"),
+    ),
+    "special_assessment.levy": D(
+        tuple(
+            k
+            for k in LOGINS
+            if k not in ("president", "treasurer", "secretary", "director", "unenrolled")
+        ),
+        _NO_LOGIN,
+        ("special_assessment.levy",),
+    ),
+    "collections.case": D(
+        ("arrears_owner", "sole_owner", "tenant", "sysadmin"), _NOT_WALKED, ("collections.manage",)
+    ),
+    "autopay.state": D(
+        ("tenant", "view_only", "former_owner", "manager", "sysadmin"),
+        _NOT_WALKED,
+        ("payments.pay",),
+    ),
+    "vote.ballots": D(
+        _NON_OWNERS, "No login to vote with, or no second factor (unenrolled)", ("vote.cast",)
+    ),
+    "arc.request": D(
+        (
+            "authorized",
+            "tenant",
+            "view_only",
+            "former_owner",
+            "manager",
+            "sysadmin",
+            "committee_member",
+        ),
+        _NOT_WALKED,
+        ("arc.submit", "arc.view_all", "arc.decide"),
+    ),
+    "owner_request.submit": D(
+        ("view_only", "former_owner", "sysadmin", "manager", "auditor", "committee_chair"),
+        _NOT_WALKED,
+        ("request.submit",),
+    ),
+    "committee.space": D(
+        ("other_committee", "sole_owner", "tenant", "former_owner", "sysadmin"),
+        _NOT_WALKED,
+        ("committee.view", "survey.committee_manage"),
+    ),
+    "vendor.onboarding_form": D(
+        ("vendor", "anonymous"), "Signed-in personas never use the vendor form"
+    ),
+    "violation.report": D(
+        (
+            "tenant",
+            "arc_reviewer",
+            "auditor",
+            "sysadmin",
+            "joint_a",
+            "view_only",
+            "former_owner",
+            "committee_chair",
+        ),
+        _NOT_WALKED,
+        ("violation.manage", "violation.decide"),
+    ),
+    "records_request.submit": D(
+        (
+            "tenant",
+            "authorized",
+            "view_only",
+            "former_owner",
+            "sysadmin",
+            "manager",
+            "committee_member",
+        ),
+        _NOT_WALKED,
+        ("records_request.submit",),
+    ),
+    "document.visibility": D(
+        (
+            "sole_owner",
+            "mixed_sole",
+            "tenant",
+            "former_owner",
+            "committee_chair",
+            "arc_reviewer",
+            "sysadmin",
+        ),
+        _NOT_WALKED,
+        ("document.view_board",),
+    ),
+    "reservation.request": D(
+        ("view_only", "authorized", "former_owner", "sysadmin"),
+        _NOT_WALKED,
+        ("reservation.request", "reservation.manage"),
+    ),
+    "login.suspension": D(
+        ("manager", "auditor", "sole_owner", "committee_chair", "tenant"),
+        _NOT_WALKED,
+        ("login.suspend",),
+    ),
+    "sysadmin.nomination": D(
+        ("manager", "sole_owner", "sysadmin", "auditor"),
+        _NOT_WALKED,
+        ("role.sysadmin.nominate", "role.sysadmin.approve"),
+    ),
+    "transfer.sale": D(("manager", "sysadmin"), _NOT_WALKED, ("ownership.manage",)),
+    "invoice.approve": D(
+        ("auditor", "sysadmin", "sole_owner", "tenant", "committee_chair"),
+        _NOT_WALKED,
+        ("invoice.approve", "invoice.enter"),
+    ),
+    "disbursement.board_member_payee": D(
+        ("manager",), _NOT_WALKED, ("disbursement.approve", "disbursement.issue")
+    ),
+    "payment_plan": D(
+        ("auditor", "sysadmin", "sole_owner", "tenant"),
+        _NOT_WALKED,
+        ("payment_plan.prepare", "payment_plan.approve"),
+    ),
+    "statements.send": D(
+        ("tenant", "view_only", "former_owner", "auditor", "sysadmin"),
+        _NOT_WALKED,
+        ("statements.send",),
+    ),
+    "collections.letter": D(
+        ("arrears_owner", "sole_owner", "auditor", "sysadmin", "tenant"),
+        _NOT_WALKED,
+        ("collections.manage",),
+    ),
+    "budget.notice": D(
+        ("tenant", "former_owner", "manager", "auditor", "sysadmin"),
+        _RECIPIENT_NA + "; household contacts: notice.recipients",
+        ("budget.manage", "owner_comms.approve"),
+    ),
+    "security_level.change": D(
+        ("manager", "auditor", "sysadmin", "sole_owner", "committee_chair"),
+        _NOT_WALKED,
+        ("security.change_level",),
+    ),
+    "comms.approval": D(
+        (
+            "manager",
+            "auditor",
+            "sysadmin",
+            "tenant",
+            "authorized",
+            "view_only",
+            "household_no_login",
+            "former_owner",
+        ),
+        _RECIPIENT_NA,
+        ("owner_comms.approve", "owner_comms.draft"),
+    ),
+    "comms.paper_reminders": D(("sole_owner", "paper_owner", "tenant", "sysadmin"), _NOT_WALKED),
+    "statements.monthly_paper": D(
+        (), "Only homes on paper are walked; email homes: statements.send"
+    ),
+    "announcement.mailed": D(
+        (), "Recipients by channel are walked here; refusals: notice.announcement"
+    ),
+    "notice.one_owner_rule": D(
+        (), "The rule concerns a home with an emailed owner and a paper co-owner"
+    ),
+    "mail.prelaunch_hold": D(
+        ("manager", "auditor", "sole_owner", "paper_owner", "tenant", "phone_only"),
+        _NOT_WALKED,
+        ("mail_hold.open", "mail_hold.close"),
+    ),
+    "register.import": D(
+        ("manager", "auditor", "sysadmin", "sole_owner", "authorized", "tenant"),
+        _NOT_WALKED,
+        ("person.manage",),
+    ),
+    "register.reupload": D(
+        ("manager", "auditor", "sysadmin", "sole_owner", "authorized", "tenant"),
+        _NOT_WALKED,
+        ("person.manage",),
+    ),
+    "person.email_on_record": D(
+        ("manager", "auditor", "sysadmin", "sole_owner", "authorized", "tenant"),
+        _NOT_WALKED,
+        ("person.manage",),
+    ),
+    "homes.ownerless": D(
+        (), "The rule concerns homes and their owners' charges, walked for those homes"
+    ),
+    "setup.sections": D(
+        ("manager", "auditor", "sysadmin", "sole_owner", "authorized", "tenant"), _NOT_WALKED
+    ),
+    "names.renamed": D((), "Wording seen by a household's owners and the board"),
+    "arc.permit_advice": D(
+        (), "Advice shown on ARC requests, walked for the reviewer and the board"
+    ),
+    "community.our_community": D(("sysadmin", "former_owner"), _NO_LOGIN, ("community.overview",)),
+    "special_assessment.my_account": D(
+        ("tenant", "former_owner"), _NOT_WALKED, ("ledger.view_own",)
+    ),
+    "events.calendar_card": D(("sole_owner", "tenant"), _NOT_WALKED),
+    "events.bring_assign": D(
+        ("committee_member", "sole_owner", "tenant", "view_only"), _NOT_WALKED
+    ),
+    "people.signin_methods": D(
+        ("sole_owner", "phone_only", "manager", "sysadmin", "auditor", "anonymous"),
+        _NOT_WALKED,
+        ("person.manage",),
+    ),
+    "signin.stronger": D(
+        ("manager", "auditor", "sysadmin", "sole_owner", "tenant", "authorized"),
+        _NOT_WALKED,
+        ("features.manage",),
+    ),
+    "sysadmin.error_reports": D(
+        ("president", "manager", "auditor", "sole_owner", "phone_only"),
+        _NOT_WALKED,
+        ("system.view_status",),
+    ),
+}
+
+
+def decision(key: str) -> dict[str, str]:
+    """persona -> "allowed" | "refused" | "n/a: <reason>" for one function."""
+    f, d = BY_KEY[key], DECISIONS[key]
+    out = {}
+    for p in KEYS:
+        if p in d.refused:
+            out[p] = "refused"
+        elif p in f.who:
+            out[p] = "allowed"
+        else:
+            out[p] = f"n/a: {d.na}"
+    return out
+
+
 def load_results(path: Path = RESULTS) -> list[dict]:
     rows: list[dict] = []
     for file in sorted(path.glob("results-*.json")):
