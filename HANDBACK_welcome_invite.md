@@ -91,9 +91,12 @@ All four emails are multipart: plain text plus the portal's branded HTML layout 
 
 ## Tests run (local Postgres 16, `-n 4`)
 
-- `python3 regression/run.py --stage ci`: 14 pass, 0 fail (first part; rerun result in the coordinator message).
+- `python3 regression/run.py --stage ci`: 14 pass, 0 fail (rerun on the final commit).
 - `pytest accounts/tests/test_invite_welcome_email.py community/tests/test_welcome_letter.py core/tests/test_email_html.py`: 61 passed.
-- The broad run: `accounts/ community/ comms/` plus `core/tests/test_maskcopy.py test_email_html.py test_url_matrix.py test_pdf_house_style.py` and `ledger/tests/test_letters.py test_pay_online_first.py`. The result is in the message to the coordinator.
+- The broad run: `accounts/ community/ comms/` plus `core/tests/test_maskcopy.py test_email_html.py test_url_matrix.py test_pdf_house_style.py` and `ledger/tests/test_letters.py test_pay_online_first.py`. Result: 5487 passed, 3 failed, 6 errors.
+  - The 3 failures are fixed: the roll-out page test expected the old subject; "dues" in two templates now uses `{% term %}`; `docs/emails.md` has inventory rows for the new sender.
+  - The 6 errors were my local Postgres app-role password, not the code.
+  - Rerunning those 5 files after the fixes: 63 passed.
 
 ## Regression IDs (committed in `regression/ids/`)
 
