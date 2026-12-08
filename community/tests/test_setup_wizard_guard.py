@@ -302,6 +302,8 @@ def test_the_color_schemes_and_the_site_default_are_in_the_wizard(client, board)
     assert "Oak Green on the live portal" in page and "Creek Blue" in page
     assert "Site color scheme" in page
     assert "sudo" not in page and "infra/poc" not in page
+
+
 def test_the_production_switch_is_on_the_server_step(client, settings):
     """D178: a POC install is made the production site from Server tasks;
     the server step shows the stage and, for a sysadmin, links there (no
