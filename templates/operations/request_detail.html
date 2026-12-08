@@ -3,9 +3,9 @@
 {% block title %}{{ obj.subject }} · Request #{{ obj.pk }} · {{ SHORT_NAME }}{% endblock %}
 {% block content_class %}wide{% endblock %}
 {% block content %}
-  <div class="crumbs">{% if owner_view %}<a href="{% url 'requests' %}?mine=1">My requests</a>{% else %}<a href="{% url 'requests' %}">Owner questions and problems</a>{% endif %} / {{ obj.subject|truncatechars:48 }}</div>
+  <div class="crumbs">{% if owner_view %}<a href="{% url 'requests' %}?mine=1">My requests</a>{% else %}<a href="{% url 'inbox' %}?f=owners">Inbox</a>{% endif %} / {{ obj.subject|truncatechars:48 }}</div>
   <div class="page-head"><div><h1>{{ obj.subject }}</h1>
-    <div class="meta">{% status obj.state owner_status|default:obj.get_state_display %}<span>{{ obj.get_request_type_display }}</span><span>{% icon "pin" %}{{ obj.lot.label }}</span>{% if staff %}<span class="lot-ref">{{ obj.lot.lot_ref }}</span>{% endif %}
+    <div class="meta">{% status obj.state owner_status|default:obj.get_state_display %}<span>{{ obj.get_request_type_display }}</span><span>{% icon "pin" %}{{ obj.lot.label }}</span>{% if staff %}<span class="lot-ref">{{ obj.lot.lot_ref }}</span>{% for src in sources %}<span class="status tone-neutral" data-testid="source-{{ forloop.counter }}">{{ src }}</span>{% endfor %}{% endif %}
       {% if obj.first_response_at %}<span>{% icon "check" %}Answered {{ obj.first_response_at|date:"M j, Y" }}</span>{% elif obj.respond_by %}<span>{% icon "clock" %}{% if obj.is_overdue %}Response overdue since{% else %}Response expected by{% endif %} {{ obj.respond_by|date:"M j, Y" }}</span>{% endif %}</div></div></div>
   <div class="item-layout" data-testid="item-layout">
     <div class="item-top" data-testid="item-top">

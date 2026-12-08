@@ -92,10 +92,10 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Board and committees, Owner directory (FAQ: a Help tile) | HM → Community → About the community; Help → Frequently asked questions | FAQ / core / Owner directory | community (directory: owners, board, manager) | [owners](owners.md#community-pages) |
 | Common area bookings | HM → Community → Common area bookings | Common area reservations | owners, contacts, tenants book; board, manager manage | [owners](owners.md#community-pages) |
 | Vendor reviews | HM → Community → Vendor reviews; BM → Board tools → Review moderation | Vendor reviews | residents write; board moderates; manager reads queue | [owners](owners.md#vendor-reviews-d140) |
-| Requests: questions and problems | BM → Association → Owner questions and problems → Questions and problems | core | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
+| Inbox: owner questions and email (D179) | BM → Association → Inbox | core (email: Association inbox) | board, manager; auditor reads email; ARC reviewer ARC email | [board](board.md#owner-requests-violations-and-tasks) |
 | Architectural review | BM → Association → Architectural review | core | ARC reviewers decide; board appeals | [arc](arc.md) |
 | Violations | BM → Association → Violations | Violations | board decides; manager records | [board](board.md#owner-requests-violations-and-tasks) |
-| Requests: records requests | BM → Association → Owner questions and problems → Records requests | Records requests | board, manager | [board](board.md#records-requests) |
+| Requests: records requests | BM → Association → Inbox → Records requests (or Association → Records requests) | Records requests | board, manager | [board](board.md#records-requests) |
 | Tasks and deadlines, Recurring deadlines | BM → Association → Tasks and deadlines | core / Compliance calendar | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
 | People (homes, roles, role filter), seats, offices, roles | BM → Association → People | core | board | [board](board.md#people-seats-and-roles) |
 | Access review | People → Access review | core | board | [security](security.md#access-review) |

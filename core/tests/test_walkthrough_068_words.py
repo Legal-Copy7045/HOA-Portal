@@ -256,10 +256,13 @@ def test_owner_home_change_requests_heading(client):
     assert "Start a home change request" in page
 
 
-def test_board_requests_page_is_owner_questions_and_problems(client):
+def test_board_requests_page_is_the_one_inbox(client):
+    # D179 (owner 2026-12-08): "Owner questions and problems" became the Inbox.
     board = make_member(board=True)
-    page = _page(client, board, reverse("requests"))
-    assert _h1(page) == "Owner questions and problems"
+    page = _page(client, board, reverse("inbox"))
+    assert _h1(page) == "Inbox"
+    client.force_login(board)
+    assert client.get(reverse("requests"))["Location"] == reverse("inbox") + "?f=owners"
     owner = make_member(lots=[LotFactory()])
     assert _h1(_page(client, owner, reverse("requests") + "?mine=1")) == "My requests"
 

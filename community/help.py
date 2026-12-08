@@ -104,7 +104,7 @@ TOPICS: list[Topic] = [
         "association's records.",
         ("request.view_own", "request.manage", "records_request.submit"),
         ("My requests", "requests?mine=1"),
-        ("Owner questions and problems", "requests"),
+        ("Inbox", "inbox"),
     ),
     # Owner, 2026-12-04 (0.72.0): community events and the social committee.
     Topic(
@@ -185,7 +185,7 @@ def section_link(user, topic: Topic, request=None) -> tuple[str, str] | None:
     for label, name in choices:
         if not features.url_name_enabled(name.partition("?")[0], request):
             continue
-        perm = menu_perms.get(name)
+        perm = navigation.entry_permission(request, name, menu_perms.get(name))
         if perm not in (None, navigation.HUB, navigation.SECTION_HUB) and not navigation.allowed(
             groups, perm
         ):

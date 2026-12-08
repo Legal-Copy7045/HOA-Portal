@@ -1,6 +1,6 @@
 """0.73.0 (owner 2026-12-04): the Inbox menu entry shows how many emails wait
 to be sorted, as a yellow count chip like My items: hidden at 0, "99+" past
-99, "N emails waiting" for screen readers, only for those who read the Inbox,
+99, "N waiting" for screen readers (D179: questions and email), only for those who read the Inbox,
 and never part of My items' own total."""
 
 from __future__ import annotations
@@ -70,7 +70,7 @@ def test_count_matches_waiting_emails_and_skips_sorted_ones(client):
         InboxAction.objects.create(
             email=filed, kind=InboxActionKind.FILE, actor=board, state=InboxState.FILED
         )
-    assert _chip(client, board) == ("2", "emails waiting")
+    assert _chip(client, board) == ("2", "waiting")  # D179: questions and email
     assert my_items.inbox_waiting(board) == 2
 
 
