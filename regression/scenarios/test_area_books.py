@@ -1246,19 +1246,27 @@ def test_a_board_member_never_writes_off_their_own_home(world, as_, books, effec
     from ledger import services as ledger
     from ledger.models_writeoff import WriteOff
 
-    # Setup as SYSTEM: a fine on the board member's own home.
-    ledger.post_charge(
+    # Setup as SYSTEM: an unpaid fine on the board member's own home, the
+    # one charge chosen, so the own-home rule is the only reason to refuse.
+    fee = ledger.post_charge(
         lot=world.lots[who],
         kind="other_charge",
         amount_cents=12_000,
         description="Pond fine (persona)",
         actor=SYSTEM,
     )
-    response = _propose_writeoff(as_, world, who, lot_name=who)
+    effects.mark()
+    response = as_(who).post(
+        reverse("writeoff_new", args=[world.lots[who].pk]),
+        {"charge": [fee.pk], "reason": "small", "citation": "Persona", "lien": "none"},
+    )
     assert response.status_code == 400
-    assert "own home" in response.content.decode()
     assert _count(WriteOff) == 0
-    assert effects.audit("policy.own_matter_refused")
+    refused = effects.audit("policy.own_matter_refused")
+    assert [(e.actor_id, e.metadata.get("action")) for e in refused] == [
+        (world.user(who).pk, "propose")
+    ]
+    assert _balance(world.lots[who]) == 12_000
 
 
 @pytest.mark.scenario("books.writeoff")
