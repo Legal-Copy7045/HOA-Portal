@@ -163,6 +163,23 @@ NOT_APPLICABLE["paper.prefer_email"] = {
         "short link is walked for both",
     ),
 }
+NOT_APPLICABLE["paper.statement_period"] = {
+    **_NO_PAGE,
+    **_rest(
+        "paper.statement_period",
+        "refused like the walked persona of the same kind: another home's owner (two_lots, "
+        "404), the home's own owner or contact (sole_owner, tenant, 403), staff without "
+        "statements.send (auditor 403, sysadmin 404)",
+    ),
+}
+NOT_APPLICABLE["transfer.former_owner_account"] = {
+    **_NO_PAGE,
+    **_rest(
+        "transfer.former_owner_account",
+        "no part in a former owner's dormant account: refused Collections like sole_owner "
+        "(walked); board members act like the president (walked)",
+    ),
+}
 NOT_APPLICABLE["mail.hold_area"] = {
     k: "the hold itself is walked for every role in mail.prelaunch_hold; here only where "
     "this area sends (an owner's thread email, a board member's, a live mailing)"
@@ -3268,3 +3285,167 @@ def test_a_home_with_no_email_owner_keeps_its_paper_statement_under_the_rule(wor
     _statement_rules(world, one_owner=True)
     lots, _covered = _statement_lots()
     assert world["paper_no_login"].lot.pk in lots
+
+
+# --- paper.statement_period (Send a "Statement for..." period) ----------------------------------
+
+
+def _statement_sends():
+    from ledger.models import StatementSend
+
+    with _sys():
+        return list(StatementSend.objects.all())
+
+
+@pytest.mark.scenario("paper.statement_period")
+@pytest.mark.parametrize("who", ("president", "treasurer", "manager"))
+def test_board_and_manager_send_a_years_statement_by_email_from_the_account_page(
+    world, as_, effects, who
+):
+    """Nothing is sent by looking; the confirm page, then the sole owner's
+    email with the statement PDF for the year; recorded with its period."""
+    year = timezone.localdate().year
+    lot = world["sole_owner"].lot
+    url = reverse("lot_statement_send", args=[lot.pk])
+    assert 'data-testid="period-statement-send"' in page(
+        as_(who), reverse("lot_ledger", args=[lot.pk])
+    )
+    confirm = page(as_(who), url, {"period": f"y{year}", "channel": "email"})
+    assert 'data-testid="statement-send-confirm"' in confirm
+    assert _statement_sends() == [] and not effects.emails
+    assert as_(who).post(url, {"channel": "email", "period": f"y{year}"}).status_code == 302
+    (msg,) = effects.emailed("sole_owner")
+    _name, data, mimetype = msg.attachments[0]
+    assert mimetype == "application/pdf" and "Summary for the period" in " ".join(pdf_pages(data))
+    for key in ("tenant", "two_lots", "joint_a"):
+        assert not effects.emailed(key), key
+    (row,) = _statement_sends()
+    assert row.period == f"y{year}" and row.lot_id == lot.pk
+
+
+@pytest.mark.scenario("paper.statement_period")
+@pytest.mark.parametrize("who", ("sole_owner", "tenant", "auditor", "two_lots", "sysadmin"))
+def test_owners_contacts_and_read_only_staff_cannot_send_a_homes_statement(
+    world, as_, effects, who
+):
+    """The home's own owner and contact may not send it (403), the auditor
+    neither; another home's owner and the sysadmin cannot see the home (404)."""
+    year = str(timezone.localdate().year)
+    url = reverse("lot_statement_send", args=[world["sole_owner"].lot.pk])
+    expected = 404 if who in ("two_lots", "sysadmin") else 403
+    assert as_(who).post(url, {"channel": "email", "period": f"y{year}"}).status_code == expected
+    assert _statement_sends() == [] and not effects.emails
+
+
+@pytest.mark.scenario("paper.statement_period", persona="anonymous")
+def test_nobody_signed_in_is_sent_to_sign_in_from_the_statement_send(world, as_):
+    url = reverse("lot_statement_send", args=[world["sole_owner"].lot.pk])
+    assert to_sign_in(as_("anonymous").post(url, {"channel": "email"}))
+    assert _statement_sends() == []
+
+
+# --- transfer.former_owner_account (a dormant account still owing) -------------------------------
+
+
+@pytest.fixture
+def dormant(world):
+    """Set-up: an unpaid charge on the former owner's closed account (the
+    sold home), as a charge posted before the sale would leave it."""
+    from community.models import Account
+    from core.policy import SYSTEM
+    from ledger import services as ledger
+    from ledger.models import EntryKind
+
+    lot = world.lots["sold"]
+    with _sys():
+        closed = Account.objects.get(lot=lot, closed_on__isnull=False)
+    ledger.post_charge(
+        lot=lot,
+        kind=EntryKind.OTHER_CHARGE,
+        amount_cents=20_000,
+        description="Unpaid charge before the sale (persona)",
+        posted_on=timezone.localdate() - datetime.timedelta(days=60),
+        account_id=closed.pk,
+        actor=SYSTEM,
+    )
+    return closed
+
+
+@pytest.mark.scenario("transfer.former_owner_account", persona="former_owner")
+def test_the_former_owner_on_email_gets_the_monthly_statement_once_the_buyer_nothing(
+    world, effects, dormant
+):
+    """The monthly statements run (the worker's task; no page): one email to
+    the former owner with what is still due and the PDF; never the buyer."""
+    from ledger import former_owners, statement_email
+
+    assert dormant in former_owners.due_accounts()
+    today = timezone.localdate()
+    effects.mark()
+    statement_email.send_monthly_statements(year=today.year, month=today.month)
+    (msg,) = [
+        m for m in effects.emailed("former_owner") if "Statement of your account for" in m.subject
+    ]
+    assert msg.to == [world["former_owner"].email]
+    assert "still due" in msg.body and msg.attachments[0][2] == "application/pdf"
+    assert not [
+        m
+        for m in effects.emailed("buyer")
+        if "Statement of your account for" in m.subject and dormant.number in m.body
+    ]
+    (event,) = effects.audit("ledger.former_owner_statement_emailed")
+    assert event.metadata == {
+        "account_id": dormant.pk,
+        "period": today.strftime("%Y-%m"),
+        "recipients": 1,
+    }
+    effects.mark()
+    statement_email.send_monthly_statements(year=today.year, month=today.month)
+    assert not [
+        m for m in effects.emailed("former_owner") if "Statement of your account" in m.subject
+    ]
+    assert not effects.audit("ledger.former_owner_statement_emailed")  # once a month
+
+
+@pytest.mark.scenario("transfer.former_owner_account")
+@pytest.mark.parametrize("who", ("president", "manager"))
+def test_board_and_manager_post_the_paper_statement_to_the_former_owners_kept_address(
+    world, as_, effects, dormant, who
+):
+    """Without notice consent: one click on Collections sends the paper
+    statement to the address kept for them, never the sold home."""
+    from community.models import ContactProfile
+
+    with _sys():
+        ContactProfile.objects.update_or_create(
+            person=world["former_owner"].person,
+            defaults={
+                "electronic_notice_consent": False,
+                "consent_changed_at": timezone.now(),
+                "mail_to_home": False,
+                "mail_street": "5 New Place",
+                "mail_city": "Exampletown",
+                "mail_state": "PA",
+                "mail_zip": "19001",
+            },
+        )
+    response = as_(who).post(reverse("former_owner_step", args=[dormant.pk]), {"step": "statement"})
+    assert response.status_code == 302
+    (mailing,) = effects.letters_for("former_owner")
+    from comms import papermail
+
+    (letter,) = papermail.letters(mailing)
+    assert (
+        "5 New Place" in letter["address"] and street(world.lots["sold"]) not in letter["address"]
+    )
+    assert not effects.letters_for("buyer")
+
+
+@pytest.mark.scenario("transfer.former_owner_account")
+@pytest.mark.parametrize("who", ("former_owner", "buyer", "sole_owner", "auditor"))
+def test_owners_and_the_auditor_cannot_take_a_former_owners_collection_step(
+    world, as_, effects, dormant, who
+):
+    response = as_(who).post(reverse("former_owner_step", args=[dormant.pk]), {"step": "statement"})
+    assert response.status_code == 403
+    assert not effects.mailings and not effects.emails
