@@ -18,15 +18,44 @@ def test_every_palette_passes_contrast_in_light_and_dark(palette):
     assert palettes.failures(palette) == []
 
 
-def test_the_set_is_the_community_default_plus_five():
+def test_the_set_is_oak_green_plus_the_named_schemes():
     keys = [p.key for p in palettes.PALETTES]
-    assert keys[0] == palettes.DEFAULT_SCHEME == "community"
-    assert len(keys) == 6 and "contrast" in keys
+    assert keys == ["oak", "creek", "slate", "teal", "walnut", "rose", "contrast"]
+    assert palettes.DEFAULT_SCHEME == "oak"
+    accents = {p.key: p.swatch for p in palettes.PALETTES}
+    assert accents["oak"] == "#1f5a43" and accents["creek"] == "#1d4f91"
+    assert accents["slate"] == "#334155" and accents["teal"] == "#0f5e63"
+    assert accents["walnut"] == "#6b4423" and accents["rose"] == "#8c3b5a"
 
 
-def test_environment_bar_colours_are_readable():
-    for key, (_name, background, foreground) in palettes.BAR_COLORS.items():
-        assert palettes.contrast(foreground, background) >= 4.5, key
+def test_oak_green_is_todays_green_unchanged():
+    css = palettes.SITE_CSS.read_text()
+    light = palettes.BY_KEY["oak"].light
+    for token, value in {
+        "--green-900": "#12392b",
+        "--green-700": "#1f5a43",
+        "--green-100": "#e3efe8",
+        "--bg": "#f6f5f1",
+    }.items():
+        assert light[token] == value and f"{token}: {value}" in css
+
+
+def test_site_defaults_production_oak_and_the_test_sites_blue():
+    assert palettes.SITE_DEFAULTS == {"production": "oak", "development": "creek", "test": "creek"}
+
+
+def test_no_accent_is_red_orange_amber_or_purple():
+    for p in palettes.PALETTES:
+        h, _s, v = colorsys.rgb_to_hsv(*(x / 255 for x in palettes._rgb(p.swatch)))
+        hue = h * 360
+        assert not (hue < 15 or hue > 350), p.key  # red
+        if 15 <= hue <= 55:
+            assert v < 0.5, p.key  # only a dark brown (Walnut), never orange or amber
+        assert not (255 <= hue <= 310), p.key  # Board Mode's purple
+    # Rose stays clear of the danger red.
+    rose = colorsys.rgb_to_hsv(*(x / 255 for x in palettes._rgb("#8c3b5a")))[0] * 360
+    danger = colorsys.rgb_to_hsv(*(x / 255 for x in palettes._rgb("#b42318")))[0] * 360
+    assert abs(rose - danger) > 15 and abs(rose - 258) > 40
 
 
 def test_the_generated_stylesheet_is_current():
@@ -76,7 +105,7 @@ def test_the_palettes_are_not_all_the_same():
 
 
 def test_valid_scheme_falls_back_to_the_default():
-    assert palettes.valid_scheme("blue") == "blue"
-    assert palettes.valid_scheme("nonsense") == "community"
-    assert palettes.valid_scheme("") == "community"
+    assert palettes.valid_scheme("creek") == "creek"
+    assert palettes.valid_scheme("nonsense") == "oak"
+    assert palettes.valid_scheme("") == "oak"
     assert not re.search(r"[^a-z]", "".join(palettes.SCHEME_KEYS))

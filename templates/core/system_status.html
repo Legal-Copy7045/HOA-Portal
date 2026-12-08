@@ -20,7 +20,7 @@
     <dl class="kv"><dt>Security level</dt><dd>{{ security.label }}{% if security.pending %} · <span class="status tone-warning">{{ security.pending.summary }}: waiting</span>{% endif %}</dd>
       <dt>Initial setup mode</dt><dd>{% if security.setup_mode.on %}<span class="status tone-warning">On</span> one person can approve everything; live payment keys are refused{% else %}Off{% endif %} · <a href="{% url 'setup_mode' %}">Details</a></dd></dl></section>
   <section class="card" id="environment" data-testid="environment"><h2>Environment</h2>
-    <p class="small"><a href="{% url 'environment_colors' %}" data-testid="environment-colors-link">Environment colors</a>: the bar, tab color and tab icon that tell this site apart.</p>
+    <p class="small"><a href="{% url 'site_scheme' %}" data-testid="site-scheme-link">Site color scheme</a>: the scheme people here see until they pick their own.</p>
     <dl class="kv">
       <dt>This portal is</dt><dd>{% if environment.test %}<span class="status tone-danger">{{ environment.label }}</span> (ENVIRONMENT=test, a masked copy of production){% elif environment.dev %}<span class="status tone-warning">{{ environment.label }}</span> (demo data allowed; email, texts and push go only to the people on the Testers list; never the live portal){% else %}{{ environment.label }} (the live portal){% endif %}</dd>
       {% if environment.test %}

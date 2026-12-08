@@ -157,11 +157,11 @@ class FeatureSetting(models.Model):
 
 
 class EnvironmentAppearance(models.Model):
-    """The colour bar and label of one environment (D182): the production
-    site, the development site or the test box.
+    """The default color scheme of one site: the live portal, the development
+    site or the test box (D182).
 
     A copy of production's database or a backup restore must never carry
-    production's colour into the test box, so a row is read only where its
+    production's choice into the test box, so a row is read only where its
     ``instance`` matches this running server (``core.env_appearance.
     fingerprint``: a keyed hash of the server's own secret and its
     environment). A row that came in with a copy belongs to another server and
@@ -169,15 +169,14 @@ class EnvironmentAppearance(models.Model):
 
     instance = models.CharField(max_length=16, unique=True)
     environment = models.CharField(max_length=12)
-    color = models.CharField(max_length=10, blank=True, default="")  # "" = the default
-    label = models.CharField(max_length=24, blank=True, default="")
+    scheme = models.CharField(max_length=20, blank=True, default="")  # "" = the site's usual
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     updated_at = models.DateTimeField(default=timezone.now)
 
     def __str__(self) -> str:
-        return f"{self.environment}: {self.color or 'default'}"
+        return f"{self.environment}: {self.scheme or 'default'}"
 
 
 class BackupSchedule(models.Model):

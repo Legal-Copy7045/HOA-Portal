@@ -365,7 +365,7 @@ def _context(request, person, profile, forms) -> dict:
         "appearance_palettes": palettes.PALETTES,
         "appearance_mode": user.theme_mode if user.theme_mode in palettes.MODE_KEYS else "system",
         "appearance_scheme": user.color_scheme if user.color_scheme in palettes.BY_KEY else "",
-        "appearance_default": appearance.community_default(),
+        "appearance_default": appearance.site_default(),
     }
 
 

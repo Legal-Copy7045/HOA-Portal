@@ -287,12 +287,11 @@ def test_the_mail_hold_is_on_the_notices_step(client, board):
     assert reverse("mail_hold") in _page(client, "notices")
 
 
-def test_the_colors_and_environment_colors_are_in_the_wizard(client, board):
-    """D182: the Branding step names the community default color scheme and
-    the sysadmin's environment colors (no script or command, D117)."""
+def test_the_color_schemes_and_the_site_default_are_in_the_wizard(client, board):
+    """D182: the Branding step names the personal choice and each site's
+    default scheme (no script or command, D117)."""
     page = _page(client, "branding")
-    assert "Colors" in page and "My profile, Appearance" in page
-    assert "community default color scheme" in page
-    assert "Environment colors" in page and "test box" in page
+    assert "My profile, Appearance" in page
+    assert "Oak Green on the live portal" in page and "Creek Blue" in page
+    assert "Site color scheme" in page
     assert "sudo" not in page and "infra/poc" not in page
-    assert reverse("color_settings") in page

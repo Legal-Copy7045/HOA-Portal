@@ -1,5 +1,5 @@
-"""Colour schemes (D182): a person's own mode and scheme, the community
-default, the environment bar and its copy/restore safety."""
+"""Colour schemes (D182): a person's own mode and scheme, the site's default
+scheme, the tab tint, and copy/restore safety."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 
 from audit.models import AuditEvent
-from community.models import CommunityProfile, Role
+from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import appearance, env_appearance, palettes
 
@@ -57,19 +57,19 @@ def test_each_role_sets_and_sees_its_own_choice_and_never_anothers(client, kind)
     assert page.status_code == 200
     assert 'data-testid="appearance-card"' in page.content.decode()
     r = client.post(
-        reverse("appearance_save"), {"theme_mode": "dark", "color_scheme": "plum"}, follow=True
+        reverse("appearance_save"), {"theme_mode": "dark", "color_scheme": "rose"}, follow=True
     )
     assert r.status_code == 200
     me.refresh_from_db(), other.refresh_from_db()
-    assert (me.theme_mode, me.color_scheme) == ("dark", "plum")
+    assert (me.theme_mode, me.color_scheme) == ("dark", "rose")
     assert (other.theme_mode, other.color_scheme) == ("system", "")
     # The server draws it: no flash.
     tag = _html_tag(client.get(reverse("home"), follow=True))
-    assert 'data-theme="dark"' in tag and 'data-scheme="plum"' in tag
-    # Another login sees its own.
+    assert 'data-theme="dark"' in tag and 'data-scheme="rose"' in tag
+    # Another login sees its own (production's default is Oak Green).
     client.force_login(other)
     tag = _html_tag(client.get(reverse("my_profile")))
-    assert "data-theme" not in tag and 'data-scheme="community"' in tag
+    assert "data-theme" not in tag and 'data-scheme="oak"' in tag
     page = client.get(reverse("my_profile")).content.decode()
     assert 'value="system" data-preview-mode="system" checked' in page
 
@@ -77,7 +77,7 @@ def test_each_role_sets_and_sees_its_own_choice_and_never_anothers(client, kind)
 def test_a_bad_choice_is_refused_and_changes_nothing(client):
     me = _member("owner")
     client.force_login(me)
-    client.post(reverse("appearance_save"), {"theme_mode": "neon", "color_scheme": "plum"})
+    client.post(reverse("appearance_save"), {"theme_mode": "neon", "color_scheme": "rose"})
     client.post(reverse("appearance_save"), {"theme_mode": "light", "color_scheme": "nope"})
     me.refresh_from_db()
     assert (me.theme_mode, me.color_scheme) == ("system", "")
@@ -93,190 +93,156 @@ def test_system_mode_writes_no_theme_and_light_and_dark_do(client):
     me = _member("owner")
     client.force_login(me)
     assert "data-theme" not in _html_tag(client.get(reverse("my_profile")))
-    appearance.set_personal(me, mode="light", scheme="blue")
+    appearance.set_personal(me, mode="light", scheme="creek")
     assert 'data-theme="light"' in _html_tag(client.get(reverse("my_profile")))
 
 
-# --- Community default ----------------------------------------------------------------
+def test_every_scheme_can_be_chosen(client):
+    me = _member("owner")
+    client.force_login(me)
+    for key in palettes.SCHEME_KEYS:
+        client.post(reverse("appearance_save"), {"theme_mode": "system", "color_scheme": key})
+        assert f'data-scheme="{key}"' in _html_tag(client.get(reverse("my_profile")))
 
 
-def test_the_community_default_applies_to_unset_logins_and_sign_in_pages(client):
-    board = _member("board")
-    client.force_login(board)
-    r = client.post(reverse("color_settings"), {"color_scheme": "teal"})
-    assert r.status_code == 302
-    assert CommunityProfile.get().default_color_scheme == "teal"
-    # An unset login follows the default; one with its own choice keeps it.
+# --- The site's default ---------------------------------------------------------------
+
+
+def test_the_default_is_oak_green_on_production_and_blue_elsewhere(client, settings, monkeypatch):
+    assert env_appearance.site_default() == "oak"
+    assert 'data-scheme="oak"' in _html_tag(client.get(reverse("account_login")))
+    monkeypatch.setattr("comms.testmail.active", lambda: True)
+    env_appearance.clear_cache()
+    assert env_appearance.site_default() == "creek"
+    monkeypatch.undo()
+    settings.ENVIRONMENT = "test"
+    env_appearance.clear_cache()
+    tag = _html_tag(client.get(reverse("account_login")))
+    assert 'data-scheme="creek"' in tag and "data-theme" not in tag
+
+
+def test_a_person_with_no_choice_sees_the_site_default_and_one_with_a_choice_keeps_it(
+    client, testbox
+):
     owner = _member("owner")
     client.force_login(owner)
-    assert 'data-scheme="teal"' in _html_tag(client.get(reverse("my_profile")))
-    appearance.set_personal(owner, mode="system", scheme="blue")
-    assert 'data-scheme="blue"' in _html_tag(client.get(reverse("my_profile")))
-    # The sign-in page: the community default, whatever anyone chose.
-    client.logout()
-    tag = _html_tag(client.get(reverse("account_login")))
-    assert 'data-scheme="teal"' in tag and "data-theme" not in tag
+    assert 'data-scheme="creek"' in _html_tag(client.get(reverse("my_profile")))
+    appearance.set_personal(owner, mode="system", scheme="slate")
+    assert 'data-scheme="slate"' in _html_tag(client.get(reverse("my_profile")))
 
 
-def test_the_default_is_audited_by_setting_name_with_no_personal_data(client):
-    board = _member("board")
-    client.force_login(board)
-    client.post(reverse("color_settings"), {"color_scheme": "slate"})
-    event = AuditEvent.objects.filter(action="community.color_scheme_default_changed").get()
-    assert event.metadata == {"setting": "default_color_scheme", "scheme": "slate"}
-    assert board.email not in str(event.metadata)
-    client.post(reverse("color_settings"), {"color_scheme": "slate"})  # unchanged: no new row
-    assert AuditEvent.objects.filter(action="community.color_scheme_default_changed").count() == 1
-
-
-@pytest.mark.parametrize("kind", ["owner", "manager", "arc", "auditor", "sysadmin"])
-def test_only_a_board_member_sets_the_default(client, kind):
-    client.force_login(_member(kind))
-    assert client.get(reverse("color_settings")).status_code in (403, 404)
-    client.post(reverse("color_settings"), {"color_scheme": "plum"})
-    assert CommunityProfile.get().default_color_scheme == ""
-    with pytest.raises(PermissionDenied):
-        appearance.set_community_default(scheme="plum", actor=_member(kind))
-
-
-def test_an_unknown_default_is_refused(client):
-    client.force_login(_member("board"))
-    client.post(reverse("color_settings"), {"color_scheme": "nope"})
-    assert CommunityProfile.get().default_color_scheme == ""
-
-
-# --- The environment bar --------------------------------------------------------------
-
-
-def test_production_has_no_bar_by_default(client):
-    client.force_login(_member("owner"))
-    page = client.get(reverse("my_profile")).content.decode()
-    assert "site-bar" not in page and 'data-testid="test-env-banner"' not in page
-
-
-def test_the_development_site_shows_an_amber_bar(client, dev):
-    client.force_login(_member("owner"))
-    page = client.get(reverse("my_profile")).content.decode()
-    assert 'data-testid="env-bar"' in page and "bar-amber" in page
-    assert "Development site" in page
-
-
-def test_the_test_box_keeps_its_red_banner_and_text(client, testbox):
-    page = client.get(reverse("account_login")).content.decode()
-    assert 'data-testid="test-env-banner"' in page and "bar-red" in page
-    assert "TEST — not the live portal" in page
-    assert "Masked copy of production" in page
-
-
-@pytest.mark.parametrize("env", ["dev", "test"])
-@pytest.mark.parametrize(
-    "scheme,mode", [("contrast", "dark"), ("plum", "light"), ("blue", "system")]
-)
-def test_a_personal_choice_never_hides_the_environment_bar(
-    client, settings, monkeypatch, env, scheme, mode
-):
-    if env == "dev":
-        monkeypatch.setattr("comms.testmail.active", lambda: True)
-    else:
-        settings.ENVIRONMENT = "test"
-    me = _member("owner")
-    appearance.set_personal(me, mode=mode, scheme=scheme)
-    client.force_login(me)
-    page = client.get(reverse("my_profile")).content.decode()
-    assert "site-bar" in page
-    assert f'data-scheme="{scheme}"' in page
-
-
-def test_the_tab_colour_and_icon_follow_the_bar(client, dev):
-    me = _member("owner")
-    client.force_login(me)
-    page = client.get(reverse("my_profile")).content.decode()
-    amber = palettes.BAR_COLORS["amber"][1]
-    assert f'content="{amber}" media="(prefers-color-scheme: light)"' in page
-    assert reverse("environment_favicon") in page
-    icon = client.get(reverse("environment_favicon"))
-    assert icon.status_code == 200 and icon["Content-Type"] == "image/svg+xml"
-    assert amber in icon.content.decode()
-
-
-def test_no_environment_icon_where_there_is_no_bar(client):
-    assert client.get(reverse("environment_favicon")).status_code == 404
-
-
-def test_a_sysadmin_changes_this_sites_colour_and_label_audited(client, dev):
+def test_a_sysadmin_changes_this_sites_default_audited_by_name(client):
     admin = _member("sysadmin")
     client.force_login(admin)
-    assert client.get(reverse("environment_colors")).status_code == 200
-    r = client.post(reverse("environment_colors"), {"color": "purple", "label": "Staging"})
+    assert client.get(reverse("site_scheme")).status_code == 200
+    r = client.post(reverse("site_scheme"), {"color_scheme": "walnut"})
     assert r.status_code == 302
-    bar = env_appearance.bar()
-    assert bar.color == "purple" and bar.text == "Staging"
-    events = AuditEvent.objects.filter(action="core.environment_appearance_changed")
-    assert {e.metadata["setting"] for e in events} == {"environment_color", "environment_label"}
-    assert "Staging" not in str([e.metadata for e in events])  # a label's text is not logged
-    page = client.get(reverse("home"), follow=True).content.decode()
-    assert "bar-purple" in page and "Staging" in page
+    assert env_appearance.site_default() == "walnut"
+    event = AuditEvent.objects.filter(action="core.site_scheme_changed").get()
+    assert event.metadata == {
+        "setting": "site_default_scheme",
+        "environment": "production",
+        "scheme": "walnut",
+    }
+    assert admin.email not in str(event.metadata)
+    client.post(reverse("site_scheme"), {"color_scheme": "walnut"})  # unchanged: no new row
+    assert AuditEvent.objects.filter(action="core.site_scheme_changed").count() == 1
+    from django.test import Client
+
+    assert 'data-scheme="walnut"' in _html_tag(Client().get(reverse("account_login")))
+    # Back to the usual choice stores nothing special.
+    client.post(reverse("site_scheme"), {"color_scheme": "oak"})
+    assert env_appearance.settings_view()["is_default"]
 
 
-def test_production_can_turn_a_bar_on_and_off(client):
+def test_an_unknown_site_default_is_refused(client):
     client.force_login(_member("sysadmin"))
-    client.post(reverse("environment_colors"), {"color": "blue", "label": "Prod"})
-    assert env_appearance.bar().color == "blue"
-    client.post(reverse("environment_colors"), {"color": "none", "label": ""})
-    assert env_appearance.bar() is None
-
-
-def test_the_test_box_cannot_lose_its_bar(client, testbox):
-    client.force_login(_member("sysadmin"))
-    client.post(reverse("environment_colors"), {"color": "none", "label": ""})
-    assert env_appearance.bar().color == "red"
-    client.post(reverse("environment_colors"), {"color": "blue", "label": "QA"})
-    bar = env_appearance.bar()
-    assert bar.color == "blue" and bar.text == "TEST — not the live portal" and bar.label == "QA"
-
-
-def test_a_bad_label_is_refused(client, dev):
-    client.force_login(_member("sysadmin"))
-    client.post(reverse("environment_colors"), {"color": "amber", "label": "<script>"})
-    assert env_appearance.bar().text == "Development site"
+    client.post(reverse("site_scheme"), {"color_scheme": "nope"})
+    assert env_appearance.site_default() == "oak"
 
 
 @pytest.mark.parametrize("kind", ["owner", "board", "manager", "arc", "auditor"])
-def test_only_a_sysadmin_changes_environment_colours(client, kind):
+def test_only_a_sysadmin_changes_the_site_default(client, kind):
     client.force_login(_member(kind))
-    assert client.get(reverse("environment_colors")).status_code in (403, 404)
-    client.post(reverse("environment_colors"), {"color": "blue", "label": "x"})
-    assert env_appearance.bar() is None
+    assert client.get(reverse("site_scheme")).status_code in (403, 404)
+    client.post(reverse("site_scheme"), {"color_scheme": "rose"})
+    assert env_appearance.site_default() == "oak"
+    with pytest.raises(PermissionDenied):
+        env_appearance.save(scheme="rose", actor=_member(kind))
 
 
-# --- Copies and restores keep the target's colour -------------------------------------
+# --- The tab tint and the test banner -------------------------------------------------
 
 
-def test_a_copied_or_restored_database_keeps_the_target_environments_colour(client, settings):
-    """Production's row (its fingerprint) rides along in a database copy or a
-    backup restore; the test box never reads it and keeps its own default."""
+def test_production_has_no_tint_and_no_banner(client):
+    client.force_login(_member("owner"))
+    page = client.get(reverse("my_profile")).content.decode()
+    assert 'data-testid="test-env-banner"' not in page and "site-bar" not in page
+    assert env_appearance.tint() == ""
+    assert palettes.BY_KEY["oak"].swatch in page  # the toolbar follows the scheme
+
+
+def test_the_development_site_tints_its_tab_amber(client, dev):
+    me = _member("owner")
+    appearance.set_personal(me, mode="system", scheme="rose")
+    client.force_login(me)
+    page = client.get(reverse("my_profile")).content.decode()
+    amber = palettes.TAB_TINTS["development"]
+    assert f'content="{amber}" media="(prefers-color-scheme: light)"' in page
+    assert "site-bar" not in page  # no bar: nothing moves on the page
+    assert reverse("scheme_favicon") + "?s=rose" in page
+    icon = client.get(reverse("scheme_favicon"), {"s": "rose"}).content.decode()
+    assert amber in icon and palettes.BY_KEY["rose"].swatch in icon
+
+
+def test_the_test_box_keeps_its_red_banner_exactly_and_tints_its_tab(client, testbox):
+    page = client.get(reverse("account_login")).content.decode()
+    assert (
+        '<div class="test-env-banner" role="status" data-testid="test-env-banner">'
+        "<strong>TEST — not the live portal</strong> <span>Masked copy of production: every "
+        "person here is fictional, email goes to the test inbox and nothing is charged."
+        "</span></div>" in page
+    )
+    assert "site-bar" not in page
+    assert palettes.TAB_TINTS["test"] in page
+
+
+@pytest.mark.parametrize("scheme", palettes.SCHEME_KEYS)
+def test_a_personal_choice_never_hides_the_tab_tint(client, testbox, scheme):
+    me = _member("owner")
+    appearance.set_personal(me, mode="dark", scheme=scheme)
+    client.force_login(me)
+    page = client.get(reverse("my_profile")).content.decode()
+    assert palettes.TAB_TINTS["test"] in page and "TEST — not the live portal" in page
+
+
+# --- Copies and restores keep the target's choice -------------------------------------
+
+
+def test_a_copied_or_restored_database_keeps_the_target_sites_default(client, settings):
+    """Production's row rides along in a database copy or a backup restore;
+    the test box never reads it and keeps its own default."""
     from core.models import EnvironmentAppearance
 
-    # On production: the sysadmin picks purple for the live site.
     settings.SECRET_KEY = "production-server-secret"  # nosec B105 (a fictional test value)
     client.force_login(_member("sysadmin"))
-    client.post(reverse("environment_colors"), {"color": "purple", "label": "Prod"})
-    assert env_appearance.bar().color == "purple"
+    client.post(reverse("site_scheme"), {"color_scheme": "walnut"})
+    assert env_appearance.site_default() == "walnut"
     production_rows = list(EnvironmentAppearance.objects.values())
     assert production_rows
-    # The database is copied or restored onto the test box: same rows, another
-    # server (its own secret) and environment.
+    # The database is copied or restored onto the test box: the same rows, but
+    # another server (its own secret) and environment.
     settings.ENVIRONMENT = "test"
     settings.SECRET_KEY = "test-box-server-secret"  # nosec B105 (a fictional test value)
-    from core import request_cache
-
-    request_cache.forget("env.bar")
+    env_appearance.clear_cache()
     assert list(EnvironmentAppearance.objects.values()) == production_rows
-    bar = env_appearance.bar()
-    assert bar.color == "red" and bar.text == "TEST — not the live portal"
-    assert "Prod" not in (bar.label, bar.text)
-    # Settings page on the test box shows its own default, not the copied row.
-    assert env_appearance.settings_view()["color"] == "red"
+    assert env_appearance.site_default() == "creek"
+    assert env_appearance.settings_view()["current"] == "creek"
+    # The same server restored in place keeps its own choice.
+    settings.ENVIRONMENT = "production"
+    settings.SECRET_KEY = "production-server-secret"  # nosec B105 (a fictional test value)
+    env_appearance.clear_cache()
+    assert env_appearance.site_default() == "walnut"
 
 
 def test_the_test_boxs_own_row_is_not_changed_by_a_copy_of_production_rows(settings):
@@ -284,12 +250,12 @@ def test_the_test_boxs_own_row_is_not_changed_by_a_copy_of_production_rows(setti
 
     settings.ENVIRONMENT = "test"
     settings.SECRET_KEY = "test-box-server-secret"  # nosec B105 (a fictional test value)
-    admin = _member("sysadmin")
-    env_appearance.save(color="teal", label="QA", actor=admin)
+    env_appearance.save(scheme="teal", actor=_member("sysadmin"))
     EnvironmentAppearance.objects.create(
-        instance="0123456789abcdef", environment="production", color="purple", label="Prod"
+        instance="0123456789abcdef", environment="production", scheme="rose"
     )
-    assert env_appearance.bar().color == "teal"
+    env_appearance.clear_cache()
+    assert env_appearance.site_default() == "teal"
 
 
 def test_the_masker_drops_the_environment_rows():

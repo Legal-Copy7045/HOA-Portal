@@ -1,8 +1,9 @@
 """Color schemes (D182): a few named, accessible palettes, each in a light
 and a dark form, and the stylesheet that applies them.
 
-A person's choice (My profile -> Appearance) and the community default
-(Settings -> Look and features) pick one palette by key; the server writes
+A person's choice (My profile -> Appearance) and the site's default scheme
+(core/env_appearance.py: production Oak Green, the test box and the
+development site Creek Blue) pick one palette by key; the server writes
 it on ``<html data-scheme="...">`` and the person's mode on
 ``data-theme="light|dark"`` (System writes no theme, and the stylesheet
 follows the device). ``static/css/schemes.css`` is generated from this file
@@ -11,8 +12,8 @@ computes the contrast of every pair below, so a new palette cannot regress).
 
 A palette sets the accent family and the page surfaces. The status colors
 (info, success, warning, danger) and the Board purple keep their meaning in
-every palette: one set for light, one for dark (``STATUS``). The environment
-bar (core/env_appearance.py) is drawn on top and is not a palette.
+every palette: one set for light, one for dark (``STATUS``). Accents are never
+red, orange, amber or purple.
 
 Contrast (WCAG 2.1 AA): text 4.5:1, interface parts 3:1. Nothing here is a
 credential or personal data.
@@ -24,7 +25,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-DEFAULT_SCHEME = "community"
+DEFAULT_SCHEME = "oak"
 MODES = (("system", "System"), ("light", "Light"), ("dark", "Dark"))
 MODE_KEYS = tuple(k for k, _ in MODES)
 
@@ -131,7 +132,7 @@ class Palette:
     blurb: str
     light: dict
     dark: dict
-    swatch: str  # the accent shown on the chooser
+    swatch: str  # the accent shown on the chooser and used for the icons
     contrast_status: bool = False
 
     def tokens(self, mode: str) -> dict:
@@ -223,11 +224,71 @@ def _dark(
     }
 
 
+# --- Deriving a palette from one accent -----------------------------------------------
+
+
+def _rgb(h: str) -> tuple[int, int, int]:
+    h = h.lstrip("#")
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def mix(a: str, b: str, t: float) -> str:
+    """``a`` moved ``t`` of the way to ``b`` (both #rrggbb)."""
+    ra, rb = _rgb(a), _rgb(b)
+    return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(ra, rb, strict=True))
+
+
+def _lighten_until(color: str, background: str, need: float) -> str:
+    for step in range(0, 101):
+        c = mix(color, "#ffffff", step / 100)
+        if contrast(c, background) >= need:
+            return c
+    return "#ffffff"
+
+
+def derive(key: str, name: str, blurb: str, accent: str) -> Palette:
+    """A full light and dark palette from one accent (AA is checked by the
+    test, not assumed): tints by mixing with white, shades with black; dark
+    surfaces tinted by the accent; the dark fill lightened just enough to
+    stand off the page (3:1) while white text on it stays AA."""
+    light = _light(
+        mix(accent, "#000000", 0.45),
+        mix(accent, "#000000", 0.25),
+        accent,
+        mix(accent, "#ffffff", 0.1),
+        mix(accent, "#ffffff", 0.88),
+        mix(accent, "#ffffff", 0.94),
+        bg=mix("#f6f5f1", accent, 0.03),
+        surface2=mix("#faf9f6", accent, 0.02),
+        muted="#5d6964",
+    )
+    base = "#0c0f0e"
+    bg, surface, surface2 = (mix(base, accent, t) for t in (0.1, 0.16, 0.2))
+    fill = _lighten_until(accent, surface, 3.1)
+    text = _lighten_until(accent, surface2, 7.0)
+    dark = _dark(
+        mix(accent, "#000000", 0.62),
+        mix(fill, "#000000", 0.4),
+        fill,
+        mix(fill, "#000000", 0.08),
+        mix(surface, fill, 0.3),
+        mix(surface, fill, 0.2),
+        text,
+        mix(text, "#ffffff", 0.25),
+        bg=bg,
+        surface=surface,
+        surface2=surface2,
+        line=mix("#2a2f2d", accent, 0.12),
+        line2=mix("#222725", accent, 0.1),
+    )
+    return Palette(key, name, blurb, light, dark, accent)
+
+
 PALETTES: tuple[Palette, ...] = (
     Palette(
-        "community",
-        "Community green",
-        "The association's own colors.",
+        "oak",
+        "Oak Green",
+        "The association's own green.",
         light=_light("#12392b", "#184a38", "#1f5a43", "#2a6f53", "#e3efe8", "#f1f7f3"),
         dark=_dark(
             "#0b2118",
@@ -244,139 +305,11 @@ PALETTES: tuple[Palette, ...] = (
         ),
         swatch="#1f5a43",
     ),
-    Palette(
-        "blue",
-        "Blue",
-        "Cool and calm.",
-        light=_light(
-            "#0f2f5c",
-            "#153f77",
-            "#1b4f94",
-            "#2563b0",
-            "#e2ecf9",
-            "#f0f5fc",
-            bg="#f4f6fa",
-            surface2="#f8f9fc",
-            line="#dde2ea",
-            line2="#e8ecf2",
-        ),
-        dark=_dark(
-            "#0a1c38",
-            "#122c52",
-            "#2c66bd",
-            "#2a5fb0",
-            "#18294a",
-            "#121f3a",
-            "#9cc2ff",
-            "#b3d1ff",
-            bg="#0e131b",
-            surface="#161d29",
-            surface2="#1b2331",
-            line="#2b3648",
-            line2="#222c3b",
-        ),
-        swatch="#1b4f94",
-    ),
-    Palette(
-        "slate",
-        "Slate",
-        "Quiet grey, little color.",
-        light=_light(
-            "#1f2933",
-            "#2b3744",
-            "#364454",
-            "#4a5b6e",
-            "#e6eaee",
-            "#f2f4f6",
-            bg="#f4f5f7",
-            surface2="#f8f9fa",
-            ink="#1a1f24",
-            line="#dfe2e6",
-            line2="#e9ebee",
-        ),
-        dark=_dark(
-            "#12171d",
-            "#1d2630",
-            "#607890",
-            "#566e86",
-            "#232d38",
-            "#1b232c",
-            "#b4c3d4",
-            "#c9d6e4",
-            bg="#101317",
-            surface="#181c22",
-            surface2="#1d2229",
-            line="#2c333c",
-            line2="#242a32",
-        ),
-        swatch="#364454",
-    ),
-    Palette(
-        "plum",
-        "Plum",
-        "Warm purple.",
-        light=_light(
-            "#3a1736",
-            "#4d1f48",
-            "#66285f",
-            "#7f3577",
-            "#f3e6f1",
-            "#faf3f9",
-            bg="#f8f5f7",
-            surface2="#fbf8fa",
-            line="#e6dfe4",
-            line2="#eee8ec",
-        ),
-        dark=_dark(
-            "#26102a",
-            "#3a1a40",
-            "#8d48a3",
-            "#80409a",
-            "#331c3a",
-            "#2a1630",
-            "#e0b0ee",
-            "#ecc6f6",
-            bg="#150f17",
-            surface="#1e1621",
-            surface2="#241a28",
-            line="#3a2c3f",
-            line2="#2e2333",
-        ),
-        swatch="#66285f",
-    ),
-    Palette(
-        "teal",
-        "Teal",
-        "Fresh blue-green.",
-        light=_light(
-            "#0b3a3d",
-            "#0f4d51",
-            "#146066",
-            "#1a7880",
-            "#dff1f2",
-            "#eff8f8",
-            bg="#f2f6f6",
-            surface2="#f7fafa",
-            line="#dae2e2",
-            line2="#e6ecec",
-        ),
-        dark=_dark(
-            "#082527",
-            "#0f3a3d",
-            "#20808a",
-            "#1c747d",
-            "#143a3d",
-            "#102c2f",
-            "#7fdbe3",
-            "#9ae6ed",
-            bg="#0d1516",
-            surface="#151f20",
-            surface2="#1a2627",
-            line="#2a3b3c",
-            line2="#223031",
-        ),
-        swatch="#146066",
-    ),
+    derive("creek", "Creek Blue", "Cool and calm.", "#1d4f91"),
+    derive("slate", "Slate", "Quiet gray, little color.", "#334155"),
+    derive("teal", "Teal", "Fresh blue-green.", "#0f5e63"),
+    derive("walnut", "Walnut", "Warm wood brown.", "#6b4423"),
+    derive("rose", "Rose", "A deep dusty rose.", "#8c3b5a"),
     Palette(
         "contrast",
         "High contrast",
@@ -425,6 +358,12 @@ PALETTES: tuple[Palette, ...] = (
 BY_KEY = {p.key: p for p in PALETTES}
 SCHEME_KEYS = tuple(BY_KEY)
 CHOICES = tuple((p.key, p.name) for p in PALETTES)
+# The scheme a site shows until a person picks their own (the site's sysadmin
+# can change it: core/env_appearance.py). The test box and the development
+# site look different from the live portal.
+SITE_DEFAULTS = {"production": "oak", "development": "creek", "test": "creek"}
+# The tab tint of a site that is not the live portal (core/env_appearance.py).
+TAB_TINTS = {"development": "#f2b400", "test": "#b3261e"}
 
 
 def valid_scheme(key: str | None) -> str:
@@ -499,20 +438,6 @@ def failures(palette: Palette) -> list[str]:
     return out
 
 
-# --- The environment bar colors (core/env_appearance.py) -------------------------------
-# key: (name, background, text). Text on each passes 4.5:1 (checked by the same test).
-BAR_COLORS = {
-    "red": ("Red", "#b3261e", "#ffffff"),
-    "amber": ("Amber", "#f2b400", "#2b1d00"),
-    "orange": ("Orange", "#b84a00", "#ffffff"),
-    "blue": ("Blue", "#1f4fa3", "#ffffff"),
-    "purple": ("Purple", "#5b3fa0", "#ffffff"),
-    "teal": ("Teal", "#0f6b70", "#ffffff"),
-    "pink": ("Pink", "#a81d6d", "#ffffff"),
-}
-BAR_CHOICES = tuple((k, v[0]) for k, v in BAR_COLORS.items())
-
-
 # --- The stylesheet ---------------------------------------------------------------------
 
 SITE_CSS = Path(__file__).resolve().parent.parent / "static" / "css" / "site.css"
@@ -580,7 +505,7 @@ def render_css(site_css: str | None = None) -> str:
     out = [
         "/* GENERATED by core/palettes.py (D182): do not edit by hand. */",
         "/* Every palette in light mode, then every dark form, after site.css (whose :root is",
-        "   the community green). System mode follows the device (prefers-color-scheme);",
+        "   Oak Green). System mode follows the device (prefers-color-scheme);",
         "   data-theme=light|dark is the person's choice. */",
         ":root { color-scheme: light dark; }",
         'html[data-theme="light"] { color-scheme: light; }',
@@ -603,21 +528,6 @@ def render_css(site_css: str | None = None) -> str:
     out.append(
         "/* Light: the focus ring follows the palette. */\n"
         ":focus-visible { outline-color: var(--focus, var(--green-700)); }"
-    )
-    out.append(
-        "/* The environment bar: the same in every scheme and mode (D182). */\n"
-        ".site-bar { position: sticky; top: 0; z-index: 1000; padding: .45rem 1rem; "
-        "text-align: center; font-size: .95rem; background: #b3261e; color: #fff; }\n"
-        ".site-bar strong { letter-spacing: .02em; margin-right: .4rem; }\n"
-        ".site-bar .bar-label { display: inline-block; padding: 0 .5rem; border-radius: 99px; "
-        "border: 1px solid currentColor; font-size: .85rem; margin-right: .4rem; }"
-    )
-    for key, (_name, background, foreground) in BAR_COLORS.items():
-        out.append(f".site-bar.bar-{key} {{ background: {background}; color: {foreground}; }}")
-        out.append(f".site-bar-chip.bar-{key} {{ background: {background}; }}")
-    out.append(
-        ".site-bar-chip { display: inline-block; width: 2.4rem; height: 1rem; border-radius: 4px; "
-        "border: 1px solid var(--line); vertical-align: middle; }"
     )
     out.append("/* The scheme chooser's swatches (My profile, Settings). */")
     for p in PALETTES:

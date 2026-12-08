@@ -97,7 +97,7 @@ SKIP = {
     "login_background_image",
     "branding_logo",
     "branding_icon",
-    "environment_favicon",
+    "scheme_favicon",
 }
 
 

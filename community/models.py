@@ -588,9 +588,6 @@ class CommunityProfile(models.Model):
         choices=[("strict", "Strict"), ("wording", "Show the portal's own wording")],
         default="strict",
     )
-    # D182: the colour scheme new and unset logins see (core/palettes.py key;
-    # empty = the community green).
-    default_color_scheme = models.CharField(max_length=20, blank=True, default="")
     updated_at = models.DateTimeField(auto_now=True)
     history = HistoricalRecords()
 

@@ -309,7 +309,6 @@ FIELDS: dict[str, dict[str, str]] = {
     "community.RoleAssignment": {"role": K, "appointed_by": TEXT, "citation": K},
     "community.SysadminNomination": {"outcome": K},
     "community.CommunityProfile": {
-        "default_color_scheme": K,  # D182
         "short_name": K,
         "management_company_name": ORG,
         "time_zone": K,

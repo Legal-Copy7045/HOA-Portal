@@ -140,13 +140,6 @@ HUBS = {
             "Logo and sign-in page picture.",
         ),
         (
-            "Colors",
-            "color_settings",
-            "sliders",
-            "appearance.manage",
-            "The color scheme new logins and the sign-in pages use; people can pick their own.",
-        ),
-        (
             "Features",
             "feature_settings",
             "sliders",
@@ -247,7 +240,7 @@ SETTINGS_GROUPS = (
     ("Letters and mail", ("letters_settings", "paper_mail_settings", "mail_hold")),
     ("Places and bookings", ("reservation_settings",)),
     ("Records and privacy", ("records_retention", "retention", "site_use", "clarity_settings")),
-    ("Look and features", ("branding_settings", "color_settings", "feature_settings")),
+    ("Look and features", ("branding_settings", "feature_settings")),
     ("Board rules and backup", ("board_permissions", "config_export", "demo_data")),
 )
 
@@ -369,7 +362,7 @@ SUBPAGES = {
     # The incident timeline opens from System status (D74).
     # A sysadmin re-sends and revokes invitations from System status (0.69.0:
     # no menu entry of its own, it was empty most of the time).
-    "system_status": ["ops_timeline", "system_restart", "invitations", "environment_colors"],
+    "system_status": ["ops_timeline", "system_restart", "invitations", "site_scheme"],
     "error_reports": ["error_reports_export"],
     # The board reads server task history on the Sysadmin activity log
     # (WT-007); sysadmins, who cannot open that page, keep Server tasks in the
