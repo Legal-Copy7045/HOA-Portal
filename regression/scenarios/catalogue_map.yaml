@@ -8,8 +8,12 @@
 #   deployment; what only a person can check is regression/manual.yaml).
 # baseline_b083: role-facing features that existed when the suite was built and are not
 #   yet walked by a persona scenario. Frozen: the guard fails if it grows; remove a line
-#   when a FUNCTIONS entry maps the file.
+#   when a FUNCTIONS entry maps the file. 0.84.1: four 0.84.0 features (neighbors import,
+#   production switch, sole board member, welcome invitation) wait here for their walk.
 not_persona:
+  server_menu_084.yaml: layout_or_wording
+  server_secrets_rollback_0841.yaml: server_or_deployment
+  setup_polish_084.yaml: layout_or_wording
   clamav_reload.yaml: server_or_deployment
   install_progress_b083.yaml: server_or_deployment
   persona_suite_084.yaml: tooling
@@ -114,6 +118,7 @@ baseline_b083:
   - accrual_basis.yaml
   - arc_affected_acknowledgements_062.yaml
   - arc_multiple_choices_071.yaml
+  - arc_neighbor_import_084.yaml
   - arc_paper_inbox_071.yaml
   - arc_two_votes_056.yaml
   - board_actions_068.yaml
@@ -134,7 +139,12 @@ baseline_b083:
   - journal_chargebacks_054.yaml
   - meeting_workspace_069.yaml
   - nominations_060.yaml
+  - production_switch_178.yaml
   - query_budget_054.yaml
   - reserves.yaml
   - resolutions_read_060.yaml
+  - signing_capacity_142.yaml
+  - sole_board_084.yaml
+  - streamline-finance.yaml
+  - welcome_invite_084.yaml
   - writeoffs_payables_055.yaml
