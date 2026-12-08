@@ -151,6 +151,11 @@ host_task_command() {
       TASK_MINUTES=28; TASK_NEEDS_APPROVAL=1; TASK_CMD=(bash "$APP_DIR/infra/poc/send-test-copy.sh") ;;
     refresh_test_copy)
       TASK_MINUTES=28; TASK_CMD=(bash "$APP_DIR/infra/poc/refresh-test-copy.sh") ;;
+    # D178: the one-way switch of a POC install to the production stage. A
+    # fixed script, no arguments; it changes only its own .env keys and puts
+    # them back when the portal does not come up healthy.
+    make_production)
+      TASK_MINUTES=10; TASK_IDLE=1; TASK_CMD=(bash "$APP_DIR/infra/poc/make-production.sh") ;;
     *)
       return 1 ;;
   esac

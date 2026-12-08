@@ -475,7 +475,16 @@ board members can sign in to each, with MFA):
 
 **Production settings** (the portal refuses to start without most of them):
 
-- [ ] `DEPLOYMENT_STAGE=production`.
+- [ ] `DEPLOYMENT_STAGE=production`. A server put in by the one-command
+      install starts as the test system ("Development site"): a sysadmin
+      switches it once in the portal, Server tasks → Make this the
+      production site (D178; demo data must be gone first; the pre-launch
+      mail hold goes on first; it also sets `SEED_DEMO_ALLOWED=false`,
+      `EMAIL_REDIRECT_ALL_TO` empty, `BOARD_SEAT_SECOND_APPROVAL=true`,
+      `ADMIN_ENABLED=false` and removes a short `SECURE_HSTS_SECONDS`).
+- [ ] When the register is checked, a board member opens mail to the
+      community (Settings → Pre-launch mail hold) and decides which held
+      messages to send: none, all or some (D178).
 - [ ] Malware scanning: `DOCUMENT_SCANNER=clamd`,
       `DOCUMENT_CLAMD_ADDRESS=clamav:3310`, `DOCUMENT_REQUIRE_CLEAN_SCAN=true`
       (set by the tunnel overlay; enforced), and no file left under System

@@ -646,3 +646,51 @@ def _backup_now_page(request):
             "agent_warning": _agent_warning(status),
         },
     )
+
+
+# --- Make this the production site (D178) ----------------------------------------------
+
+
+@login_required
+def make_production_page(request):
+    """Server tasks -> Make this the production site: what changes, what
+    blocks it, PRODUCTION typed, a fresh passkey or authenticator check.
+    Sysadmins only; offered only on a POC install that is not the test box
+    (404 elsewhere, and once the switch is done)."""
+    from core import make_production
+
+    policy.require(request.user, "system.run_task")
+    if not make_production.offered():
+        raise Http404
+    if not fresh_mfa.is_fresh(request):
+        return fresh_mfa.ask(request)
+    spec = browser_ops.GUARDED[Kind.MAKE_PRODUCTION]
+    if request.method == "POST":
+        try:
+            task = make_production.request_switch(
+                request.user,
+                request=request,
+                confirmation=request.POST.get("confirm", "").strip(),
+            )
+        except host_tasks.HostTaskRefused as exc:
+            messages.error(request, str(exc))
+            return redirect("make_production")
+        messages.success(
+            request,
+            "Requested: the pre-launch mail hold is on and the server starts the switch within "
+            "a minute. This page shows the result; the board was told.",
+        )
+        return redirect("host_task_detail", pk=task.pk)
+    status = host_tasks.current()
+    return render(
+        request,
+        "core/make_production.html",
+        {
+            "spec": spec,
+            "word": make_production.CONFIRM_WORD,
+            "checks": make_production.checks(),
+            "problem": make_production.preflight_problem(),
+            "history": _rows(Kind.MAKE_PRODUCTION),
+            "agent_warning": _agent_warning(status),
+        },
+    )

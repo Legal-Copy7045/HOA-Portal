@@ -1,15 +1,25 @@
 """The pre-launch mail hold's pages (D173, comms/mailhold.py): the settings
 page (board and staff see it; a board member or a sysadmin switches the hold
-back on) and "Open mail to the community" (a board member only, after a
-confirm page)."""
+back on) and "Open mail to the community" (a board member only): since D178
+a review of what waits to be sent, Send none, all or selected, then a
+confirmation (``comms/mailhold_release.py``)."""
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.http import Http404
 from django.shortcuts import redirect, render
-from django.urls import reverse
 
-from comms import mailhold
-from core import fresh_mfa, policy, setup_mode
+from comms import mailhold, mailhold_release
+from core import fresh_mfa, policy
+
+
+def _panel(request):
+    """The latest decision's sending, for the board (counts only)."""
+    release = mailhold_release.latest()
+    if release is None:
+        return None
+    return mailhold_release.progress(release)
 
 
 @login_required
@@ -34,40 +44,94 @@ def mail_hold(request):
             "hold": mailhold.status(),
             "can_open": policy.can(request.user, mailhold.OPEN),
             "can_close": policy.can(request.user, mailhold.CLOSE),
+            "sending": _panel(request),
         },
     )
 
 
 @login_required
-def mail_hold_open(request):
-    """Open mail to the community: the confirm page, then the switch."""
+def mail_hold_release_status(request):
+    """The sending panel alone, polled while the worker sends."""
+    policy.require(request.user, mailhold.VIEW)
+    sending = _panel(request)
+    if sending is None:
+        raise Http404
+    return render(request, "comms/_held_release.html", {"sending": sending})
+
+
+def _board_member(request) -> None:
     policy.require(request.user, mailhold.OPEN)
+    if not policy.roles_for(request.user).has(policy.BOARD):
+        raise PermissionDenied(mailhold.OPEN)
+
+
+@login_required
+def mail_hold_open(request):
+    """Open mail to the community: what waits, grouped by area and kind;
+    Send none, all or selected; then a confirmation. A board member with a
+    fresh passkey or authenticator check (the page names recipients)."""
+    _board_member(request)
     hold = mailhold.status()
     if not hold["on"]:
         messages.info(request, "Mail to the community is already open.")
         return redirect("mail_hold")
-    fresh_needed = mailhold.fresh_needed(request.user, request)
+    if not fresh_mfa.is_fresh(request):
+        return fresh_mfa.ask(request)
+    review = mailhold_release.review()
     if request.method == "POST":
+        choice = request.POST.get("choice", "")
+        selected = request.POST.getlist("held")
+        # "Select all in this group" works without JavaScript too.
+        groups = set(request.POST.getlist("group"))
+        for g in review["groups"]:
+            if g.key in groups:
+                selected += [str(i.id) for i in g.items if i.kept]
+        if request.POST.get("step") != "confirm":
+            # The confirmation: what will happen, by count.
+            ids = {i.id for g in review["groups"] for i in g.items if i.kept}
+            picked = [int(v) for v in selected if v.isdigit() and int(v) in ids]
+            if choice == "all":
+                picked = sorted(ids)
+            elif choice != "selected":
+                picked = []
+            if choice not in ("none", "all", "selected"):
+                messages.error(request, "Choose Send none, Send all or Send selected.")
+                return redirect("mail_hold_open")
+            if choice == "selected" and not picked:
+                messages.error(request, "Check at least one message to send, or choose Send none.")
+                return redirect("mail_hold_open")
+            return render(
+                request,
+                "comms/mail_hold_confirm.html",
+                {
+                    "hold": hold,
+                    "choice": choice,
+                    "picked": picked,
+                    "send": len(picked),
+                    "discard": review["total"] - len(picked),
+                    "review": review,
+                },
+            )
         try:
-            held = mailhold.switch_off(actor=request.user, request=request)
-        except mailhold.MailHoldError as exc:
+            release = mailhold_release.decide(
+                actor=request.user, request=request, choice=choice, selected=selected
+            )
+        except mailhold_release.ReleaseError as exc:
             messages.error(request, str(exc))
             return redirect("mail_hold_open")
-        messages.success(
-            request,
-            f"Mail to the community is open. {held} held message"
-            f"{' was' if held == 1 else 's were'} not sent. The board has been told by email.",
-        )
+        if release.chosen:
+            words = (
+                f"Mail to the community is open. {release.chosen} held message"
+                f"{' is' if release.chosen == 1 else 's are'} being sent after each recipient "
+                f"is checked again; {release.discarded} will not be sent. The board has been "
+                "told by email."
+            )
+        else:
+            words = (
+                f"Mail to the community is open. {release.discarded} held message"
+                f"{' was' if release.discarded == 1 else 's were'} not sent. The board has been "
+                "told by email."
+            )
+        messages.success(request, words)
         return redirect("mail_hold")
-    return render(
-        request,
-        "comms/mail_hold_open.html",
-        {
-            "hold": hold,
-            "fresh_needed": fresh_needed,
-            "fresh_words": setup_mode.fresh_needed_words() if fresh_needed else "",
-            "fresh_url": fresh_mfa.prompt_url(request, reverse("mail_hold_open"))
-            if fresh_needed
-            else "",
-        },
-    )
+    return render(request, "comms/mail_hold_open.html", {"hold": hold, "review": review})

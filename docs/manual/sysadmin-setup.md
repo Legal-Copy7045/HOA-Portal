@@ -147,19 +147,21 @@ It **ends by itself** when every work step of the Setup guide is **completed** (
 
 **Where to see it:** Server → System status → the "Security level and setup mode" card → **Details**. The page is titled "Initial setup mode: on" (or "off") and keeps a history of every start and end.
 
-### 4.3 The pre-launch mail hold (D173)
+### 4.3 The pre-launch mail hold (D173, D178)
+
+**Making the server the production site.** The one-time install sets a server up as the test system, so System status says "Development site". When it is the one the community will use, a sysadmin goes to Server tasks → **Make this the production site** (with a fresh passkey or authenticator check). The page lists what changes and what must be fixed first: demo data must be gone (replace it with the Blank dataset on Settings → Demo data); Stripe test keys stop working; the Testers list is cleared afterwards. Type PRODUCTION to confirm. The mail hold below is switched on first, the server changes its own settings and restarts the portal (about a minute), and if the portal does not come back it puts the earlier settings back. The board is emailed before and after. There is no way back from the portal. When it is done, the task's page leads to **Open mail to the community**.
 
 A production portal also starts with the **pre-launch mail hold** on, so you can load the real register and finish setup without any message reaching the community. A banner on every board, staff and sysadmin page says: "Pre-launch mail hold is on: only the board and sysadmins receive messages. N messages held." Owners never see it.
 
 While it is on:
 
 - **Board members and sysadmins** get their own email, texts and phone notifications as usual: sign-in, invitations, recovery and board mail.
-- **Everything else is held and never sent, not even later**: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only. Each held message is counted (by kind and area, never who) and its delivery shows "Held (pre-launch)".
+- **Everything else is held**: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only. Each held message is counted (by kind and area, never who) and its delivery shows "Held (pre-launch)". Its content is kept, encrypted, until a board member opens mail and decides whether to send it (D178); sign-in codes and links are never kept, because they expire.
 - **Live paper letters are refused** (PostGrid live, Click2Mail production, DocuPost). You can still save live keys and test them on Keys and connections, and test mode mails nothing.
 
 **Where to see it:** Board Mode → Settings → **Pre-launch mail hold** (the banner links there), the "Pre-launch mail hold" box on System status, and the Setup guide's Review step.
 
-**Opening mail:** only a **board member** can switch it off, with **Open mail to the community** and a confirm page (no fresh check, except in initial setup mode, where a fresh passkey or authenticator check is needed). A sysadmin who is not on the board cannot, nor can the manager. A board member or a sysadmin can switch it back on. Each change is recorded in the audit log and every board member is emailed. Do it last, after the register's email addresses are checked (section 11).
+**Opening mail:** only a **board member** can switch it off, with **Open mail to the community** and a fresh passkey or authenticator check. The page shows what is waiting to be sent, grouped by kind, with who it is for, when it was held and a warning when it is old or no longer fits (a later statement waits too, a notice was withdrawn). Choose **Send none**, **Send all** or **Send selected** (check the ones to send), then confirm. Each chosen message goes out only after its recipient is checked again (still an owner or contact, the address or number still theirs, their agreement to email notices or texts); the rest are not sent. The page then shows the sending and the board is emailed how many were sent, skipped and not sent. A sysadmin who is not on the board cannot, nor can the manager. A board member or a sysadmin can switch it back on. Each change is recorded in the audit log and every board member is emailed. Do it last, after the register's email addresses are checked (section 11).
 
 ### 4.2 The security level (D111)
 
@@ -863,10 +865,10 @@ Work through it with the board before real owners, real data or live payments.
 
 **Server and settings:**
 
-- [ ] `DEPLOYMENT_STAGE=production` and fresh production secrets (never reuse a test portal's).
+- [ ] `DEPLOYMENT_STAGE=production` (Server tasks → Make this the production site, section 4.3) and fresh production secrets (never reuse a test portal's).
 - [ ] Malware scanning on and enforced; nothing waiting for a scan.
 - [ ] `EMAIL_REDIRECT_ALL_TO` empty; HSTS at least a year; `SEED_DEMO_ALLOWED=false`; Django admin off.
-- [ ] Last, once the register's email addresses are checked: a board member switches off the mail hold (Settings → Pre-launch mail hold → **Open mail to the community**, section 4.3).
+- [ ] Last, once the register's email addresses are checked: a board member switches off the mail hold (Settings → Pre-launch mail hold → **Open mail to the community**, section 4.3) and chooses which held messages to send: none, all or some.
 - [ ] System status all green, including Outbound firewall, Tunnel network and Server restart.
 - [ ] A test email delivered with SPF, DKIM and DMARC passing; **Send a test alert** received.
 

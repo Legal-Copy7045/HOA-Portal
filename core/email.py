@@ -183,6 +183,9 @@ def tag(message):
     tagged.portal_kind = kind
     tagged.portal_about = _about.get()
     tagged.portal_intended = list(message.recipients())
+    # D178: what the caller built, before its HTML and bounce token, so a
+    # message the pre-launch mail hold keeps can be sent again as it was.
+    tagged.portal_original = message
     return tagged
 
 

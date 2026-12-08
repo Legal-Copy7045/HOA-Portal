@@ -500,6 +500,44 @@ def send(
             "The board chose to print paper mail itself (Print and mail service): print this "
             "mailing."
         )
+    from comms import mailhold
+
+    # D178: a letter the pre-launch mail hold refuses is kept by its mailing
+    # and options, so the board can send it once mail opens.
+    with mailhold.paper_context(
+        mailing.pk,
+        category_id=getattr(category, "pk", None),
+        receipt=receipt,
+        double_sided=double_sided,
+    ):
+        result = _send_by_provider(
+            mailing,
+            actor=actor,
+            category=category,
+            receipt=receipt,
+            double_sided=double_sided,
+            quoted_cents=quoted_cents,
+            request=request,
+            job=job,
+        )
+    try:
+        result.skipped = skipped_letters(mailing)
+    except Exception:  # the letters went and are recorded; the list is a convenience (F6)
+        logger.warning("comms.skipped_letters_failed")
+    return result
+
+
+def _send_by_provider(
+    mailing: Mailing,
+    *,
+    actor,
+    category=None,
+    receipt: bool = True,
+    double_sided: bool = False,
+    quoted_cents: int | None = None,
+    request=None,
+    job=None,
+) -> Result:
     if provider() == DOCUPOST:
         result = _send_docupost(
             mailing,
@@ -531,10 +569,6 @@ def send(
             request=request,
             job=job,
         )
-    try:
-        result.skipped = skipped_letters(mailing)
-    except Exception:  # the letters went and are recorded; the list is a convenience (F6)
-        logger.warning("comms.skipped_letters_failed")
     return result
 
 
