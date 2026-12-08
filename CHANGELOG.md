@@ -24,6 +24,10 @@ Owners' questions and the association's email now share one Inbox, letters use f
 - New: when codes by phone are not offered to someone, the board sees why on the person's page and on Invitations (switched off, not connected, a board or staff role in the last 30 days, or the pre-launch mail hold). Before go-live, the option reads "available after go-live" and sends nothing.
 - New: the test phone for texts and sign-in codes on a test system can be set on Server tasks, Testers (sysadmin only; shown only as its last four digits). It is never used on the live portal.
 - Changed: emails, texts and push messages are reworded to be warmer and plainer, without the portal's internal terms. When checks are the only way to pay, letters and emails now say "To pay, mail a check." Legal and official notices (votes, elections, meetings, budgets, statements, collection, transfer and violation notices) are reworded in tone only, approved by the owner; every fact, deadline, amount and right is unchanged.
+- Changed: approve and decline buttons sit on one aligned row with the reason box, the same size, on the home page's "Changes requested by the owners" card and the capital contribution, payment plan, write-off, reimbursement, Stripe difference and reversal cards; an owner's reason shows once.
+- Changed: "Kind" is "Type" everywhere you read it (labels, filters, columns, emails, PDFs and the manuals), for example "Project type" and "Work type".
+- Changed: on Server tasks, "Start…" is "Set up" and "Start" is "Run", both the same size; buttons lose their trailing "…".
+- Fixed: long choices (the homes to ask, how to mail a collections letter) no longer widen the page on a phone, and date fields are easier to tap.
 
 ## 0.85.0 — 2026-12-08
 

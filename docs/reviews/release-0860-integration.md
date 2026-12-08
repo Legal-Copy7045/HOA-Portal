@@ -1,6 +1,6 @@
 # Release 0.86.0 integration
 
-Integration branch `claude/integ-0860`, from `main` at 0.85.0 (`7a295137`). Six builder
+Integration branch `claude/integ-0860`, from `main` at 0.85.0 (`7a295137`). Seven builder
 branches merged one at a time, each followed by `python3 regression/run.py gate`. The first four
 were cut from 0.83.0 (`3b2126a`), so each merge also brought them up to 0.85.0; the fifth,
 `claude/b085-color-schemes`, was added by the coordinator once its builder had merged 0.85.0 into it.
@@ -158,6 +158,29 @@ The handback's placeholder check IDs (`FW-*`) were not issued. Its tests got `UN
   2. A contact who agreed to email and later owns a home has already consented to notices by email (counsel's D44 wording review applies).
   - The coordinator says a small follow-up may come on the branch.
 
+## Fix found while integrating: query budget (color schemes × test phone)
+
+- **What failed.** After the color schemes merged, every page cost 20 more queries, so `core/tests/test_query_budget.py` and `core/tests/test_board_activity.py` failed.
+- **Why.** `core.env_appearance.key()` called `environment.summary()`, which since the phone branch also reads `comms.TestPhone`, and the color scheme code calls it many times per page.
+- **Fix.** `key()` now reads the same two flags directly (`environment.is_test()`, `testmail.active()`). Bisected: the tree before the color schemes merge passed; the head failed.
+
+## 7. UI wording and standards (`claude/b086-ui-wording`, Sonnet)
+
+- **What it does.**
+  - Approve, the reason box and Decline sit on one aligned row (`.decide-row`) on the home page card and on six detail cards.
+  - "Kind" becomes "Type" in display text across about 80 files. The US English check now reports "kind" in display text and never rewrites it. Kept on purpose, marked: SQL column names, the AI prompt format, the historic CSV column, and two `arc/models.py` help texts that need a migration.
+  - Server tasks: "Set up" and "Run" are the same size, with no ellipses.
+  - Long selects fill their field, and date and month fields are 44 px tall.
+- **Merge notes.**
+  - The branch was cut from this branch's 0.85.0 + five-branch head (`b3d9b5d`) and merged cleanly after delivery choice.
+  - `core/tests/test_us_english.py` passes on the merged tree, including delivery choice's new text.
+  - `regression/manual.yaml`'s backup check now says "Back up now" (no ellipsis).
+- **IDs.**
+  - UNIT-19063..19073 (11): the stiff-word tests, and the board card test in `test_owner_name_change.py`.
+  - The range also includes UNIT-19064, for `test_the_production_switch_is_on_the_server_step`, a 0.85.0 test that had no ID.
+  - MAN-720..723, the branch's own block.
+- **Left by the builder.** UI standards page priorities 1, 3, 5 and 6 and sections 1, 2 and 7-11 had no demonstrated defect without a browser walk.
+
 ## Regression IDs
 
 ### Unit IDs
@@ -193,17 +216,18 @@ The branches' MAN-638..642 numbers collided with `main`'s, so they were renumber
 | Phone codes | MAN-640 | MAN-694 | board sees why phone codes are not offered |
 | Phone codes | MAN-641 | MAN-695 | phone codes read available after go-live under the mail hold |
 | Phone codes | MAN-642 | MAN-696 | test phone on Testers survives a refresh of the test box |
+| UI wording | MAN-720..723 (its own block) | MAN-720..723 | approve and decline cards; Server tasks Set up and Run; no 'kind' on screens; collections How to mail it |
 | Delivery choice | MAN-670, MAN-671 (its own block) | MAN-670, MAN-671 | one delivery choice; same as my home for two homes |
 | Color schemes | (none) | MAN-697 | color schemes on a phone and a desktop |
 | Color schemes | (none) | MAN-698 | tell production and test apart |
 | Color schemes | (none) | MAN-699 | site default survives a copy and a restore |
 
-The manual IDs file's "highest issued" is now MAN-699, the end of the 690s block; the next integration starts at MAN-720. MAN-651..689 stay reserved for other builders.
+The manual IDs file's "highest issued" is now MAN-723 (UI wording's block, MAN-720..729). MAN-651..689 stay reserved for other builders.
 
 ### Decisions and catalogue
 
 - **Decisions.** No two branches used the same D number: D179 is the Inbox, D180 the compact PDFs, D182 the color schemes, D183 the one delivery choice (renumbered from its D179), and the phone branch added addenda to D163 and D164 (D181, the Approval rules page, is referenced but belongs to another branch).
-- **New catalogue files.** `one_inbox_086.yaml`, `phone_codes_086.yaml`, `friendly_wording_086.yaml`, `color_schemes_086.yaml`, the branch's own `delivery_choice_086.yaml`, plus the renamed `compact_pdfs_086.yaml`.
+- **New catalogue files.** `one_inbox_086.yaml`, `phone_codes_086.yaml`, `friendly_wording_086.yaml`, `color_schemes_086.yaml`, `ui_wording_086.yaml`, the branch's own `delivery_choice_086.yaml`, plus the renamed `compact_pdfs_086.yaml`.
 - **Updated catalogue file.** `phone_signin_057.yaml`'s first feature now says "logins without an elevated role".
 
 ## Test results

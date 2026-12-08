@@ -1,0 +1,13 @@
+# UI wording and standards pass (0.86.0). `match` runs over "<stage>:<check>".
+- feature: "Approve, the reason box and Decline on one aligned row with equal buttons (.decide-row) on the home page card and the capital-contribution, payment-plan, write-off, reimbursement, Stripe-difference and reversal cards; an owner's reason shown once"
+  since: "0.86.0"
+  docs: docs/reviews/release-0860-integration.md
+  match: ["^unit:community/tests/test_owner_name_change.py::test_the_boards_card_shows_the_reason_once_and_lines_up_approve_and_decline$", "^manual:approve and decline cards line up on a phone and a desktop$"]
+- feature: "Kind is Type wherever a person reads it; the US English check reports kind or kinds in display text and never rewrites names, URLs or marked lines"
+  since: "0.86.0"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_us_english.py::test_the_stiff_word_", "^manual:no 'kind' in screens, emails and PDFs$"]
+- feature: "Server tasks: Set up and Run the same size, no ellipsis on Back up now, Restart, Open and Key and test; long choices fill their field and never widen the page; 44 px date and month fields"
+  since: "0.86.0"
+  docs: docs/reviews/release-0860-integration.md
+  match: ["^unit:core/tests/test_host_tasks.py::", "^manual:(Server tasks: Set up and Run look the same size|collections case: How to mail it does not widen the page)$"]

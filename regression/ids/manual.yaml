@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-699
+# highest issued: MAN-723
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -435,3 +435,7 @@ MAN-696: "test phone on Testers survives a refresh of the test box"
 MAN-697: "color schemes on a phone and a desktop"
 MAN-698: "tell production and test apart"
 MAN-699: "site default survives a copy and a restore"
+MAN-720: "approve and decline cards line up on a phone and a desktop"
+MAN-721: "Server tasks: Set up and Run look the same size"
+MAN-722: "no 'kind' in screens, emails and PDFs"
+MAN-723: "collections case: How to mail it does not widen the page"
