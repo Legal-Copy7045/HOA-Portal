@@ -221,9 +221,11 @@ def test_letters_one_per_group_with_duplex_padding(w):
     assert pages == 1
     text = pdf_text(data)
     assert "Dear Pat Alpha and Sam Alpha:" in text and "9 Faraway Road" in text
-    long = _mailing(w, body="\n\n".join(["A long paragraph of words " * 40] * 6))
+    long = _mailing(w, body="\n\n".join(["A long paragraph of words " * 40] * 7))
+    _data, single = papermail.letters_pdf(long, duplex=False)
     data, pages = papermail.letters_pdf(long, duplex=True)
-    assert pages % 2 == 0 and pages > 8
+    assert single > 4  # the long letters run onto a second page (compact style, D180)
+    assert pages % 2 == 0 and pages >= single
 
 
 def test_recipient_block_position_is_configurable(w):

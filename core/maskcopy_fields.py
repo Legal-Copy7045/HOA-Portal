@@ -395,7 +395,13 @@ FIELDS: dict[str, dict[str, str]] = {
     "comms.BringItem": {"item": TEXT, "note": TEXT, "assignment": KEEP},
     # Items the committee wants brought (0.73.0): its own words.
     "comms.BringWant": {"item": TEXT},
-    "comms.PaperMailSettings": {"window": K, "mailer_id": K, "barcode_id": K, "service_type": K},
+    "comms.PaperMailSettings": {
+        "window": K,
+        "mailer_id": K,
+        "barcode_id": K,
+        "service_type": K,
+        "address_placement": K,
+    },
     "comms.Mailing": {
         "kind": K,
         "subject": TEXT,

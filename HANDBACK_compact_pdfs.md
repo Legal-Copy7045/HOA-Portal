@@ -44,7 +44,7 @@ This lives in `core/pdf.py` and applies to every generator.
 
 ### 4. Double-sided printing
 - "Print on both sides" is now on by default. The migration switches it on only where no person ever saved the Paper mail settings row.
-- The send form's box is ticked by default and can be unticked for one mailing.
+- The send form's box is ticked by default and can be unchecked for one mailing.
 - `send`, `quote` and `service_send.queue` default to the setting.
 - The setting is linked from the setup wizard's "Statements and notices" step and described in the manual.
 
