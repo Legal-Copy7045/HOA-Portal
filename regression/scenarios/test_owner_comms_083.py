@@ -601,6 +601,44 @@ def test_sign_in_mail_is_counted_but_never_kept_or_sent_later(world, as_, effect
     assert not effects.emailed("sole_owner")
 
 
+@pytest.mark.scenario("mail.prelaunch_hold", persona="president")
+def test_a_message_held_over_sixty_days_is_discarded_and_never_sent(
+    world, as_, effects, production
+):
+    """Review 0.85.0 L3 (owner 2026-12-08): a hold left on keeps no message
+    longer than 60 days. The maintenance job discards it (an append-only
+    outcome "expired", its kept copy cleared, audited by count); the
+    president's review shows the oldest age and the limit; opening mail
+    with Send all sends only the younger one."""
+    from django.utils import timezone
+
+    from comms import mailhold_release
+    from comms.models import HeldMessage, HeldOutcome, HeldPayload, MailHold
+    from comms.tasks import resume_held_mail
+
+    _send(world["sole_owner"].email)
+    _send(world["sole_owner"].email)
+    old, young = HeldMessage.objects.order_by("id")
+    now = timezone.now()
+    MailHold.objects.filter(pk=1).update(since=now - timezone.timedelta(days=70))
+    HeldMessage.objects.filter(pk=old.pk).update(held_at=now - timezone.timedelta(days=61))
+    HeldMessage.objects.filter(pk=young.pk).update(held_at=now - timezone.timedelta(days=10))
+    page = as_("president").get(reverse("mail_hold_open")).content.decode()
+    assert "held 61 days ago" in page and "over 60 days old are discarded automatically" in page
+    effects.mark()
+    assert resume_held_mail(timestamp=0) == 1
+    assert HeldOutcome.objects.get(held=old).outcome == "expired"
+    assert not HeldPayload.objects.filter(held=old).exists(), "the kept copy is cleared"
+    assert HeldPayload.objects.filter(held=young).exists(), "the younger one is kept"
+    expired = effects.audit("comms.held_mail_expired")
+    assert expired and expired[-1].metadata == {"expired": 1, "days": 60}
+    assert world["sole_owner"].email not in str(expired[-1].metadata)
+    assert mailhold_release.review()["oldest_days"] == 10
+    _open_mail(as_, "president", "all", effects=effects)
+    assert len(effects.emailed("sole_owner")) == 1, "only the younger message is sent"
+    assert HeldOutcome.objects.get(held=young).outcome == "released"
+
+
 @pytest.mark.scenario("mail.prelaunch_hold")
 @pytest.mark.parametrize("who", ["sysadmin", "secretary", "manager", "sole_owner"])
 def test_a_board_member_or_the_sysadmin_switches_the_hold_back_on(

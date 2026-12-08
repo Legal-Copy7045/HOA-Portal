@@ -2792,6 +2792,14 @@ _SPECS = [
         "skipped",
         "discarded",
     ),
+    # Review 0.85.0 L3 (owner 2026-12-08): held messages over 60 days old
+    # discarded by the maintenance job (a count and the limit only).
+    _spec(
+        "comms.held_mail_expired",
+        "Held messages over the age limit discarded automatically",
+        "expired",
+        "days",
+    ),
     # D178: Make this the production site (the server settings by name).
     _spec(
         "system.production_requested",

@@ -45,6 +45,7 @@ def mail_hold(request):
             "can_open": policy.can(request.user, mailhold.OPEN),
             "can_close": policy.can(request.user, mailhold.CLOSE),
             "sending": _panel(request),
+            "expire_days": mailhold_release.EXPIRE_DAYS,
         },
     )
 

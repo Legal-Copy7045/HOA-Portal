@@ -57,6 +57,11 @@ BODY_NAME = "HELD_MESSAGE"  # the sealed content's binding name (with the row id
 SUMMARY_NAME = "HELD_MESSAGE_SUMMARY"
 MAX_BYTES = 8 * 1024 * 1024  # larger content is not kept ("large")
 OLD_DAYS = 14  # older than this: a warning on the review page
+# Held longer than this: discarded by the maintenance job, an append-only
+# HeldOutcome "expired" (owner 2026-12-08, review 0.85.0 L3: a hold left on
+# for months must not keep personal data in the database and its backups).
+EXPIRE_DAYS = 60
+EXPIRED_REASON = "age"
 SIGNIN, KEYS, LARGE, UNKNOWN = "signin", "keys", "large", "unknown"
 
 # Why a chosen message was skipped (counted; never an address).
@@ -82,6 +87,7 @@ DISCARD_REASONS = {
     LARGE: "not kept (too large)",
     UNKNOWN: "not kept",
     "before": "held before kept copies existed",
+    EXPIRED_REASON: f"held over {EXPIRE_DAYS} days (discarded automatically)",
 }
 CHANNEL_WORDS = {
     "email": "Email",
@@ -503,6 +509,7 @@ def review() -> dict:
     ordered = sorted(groups.values(), key=lambda g: g.label)
     sendable = sum(g.sendable for g in ordered)
     ids = sorted(r.pk for r in rows)
+    oldest = min((r.held_at for r in rows), default=None)
     return {
         "groups": ordered,
         "signin": signin,
@@ -514,6 +521,9 @@ def review() -> dict:
         "ids": ids,
         "shown": shown_value(ids),
         "not_kept": sum(1 for g in ordered for i in g.items if not i.kept),
+        # The oldest waiting message's age, and the automatic discard (L3).
+        "oldest_days": max(0, (now - oldest).days) if oldest is not None else None,
+        "expire_days": EXPIRE_DAYS,
     }
 
 
@@ -962,6 +972,72 @@ def _tell_board_done(release_id: int) -> None:
         )
     except Exception as exc:  # the decision stands; only the notice failed
         logger.warning("mailhold.board_not_told", extra={"exc_type": type(exc).__name__})
+
+
+def _busy_ids(now) -> set[int]:
+    """Held messages a board member chose to send that the worker may still
+    be sending (a release young enough for ``resume_stalled``): the worker
+    gives them their outcome, never the expiry."""
+    from comms.models import HeldRelease
+
+    busy: set[int] = set()
+    for ids in HeldRelease.objects.filter(
+        decided_at__gt=now - datetime.timedelta(days=7), chosen__gt=0
+    ).values_list("chosen_ids", flat=True):
+        busy.update(int(i) for i in ids or [])
+    return busy
+
+
+def expire_old(now=None) -> int:
+    """Discard held messages kept longer than ``EXPIRE_DAYS`` (owner
+    2026-12-08, review 0.85.0 L3). Each gets an append-only ``HeldOutcome``
+    "expired" and its payload is cleared, as ``decide`` does for what was
+    not chosen; audited by count only. Under the ``MailHold`` row lock that
+    ``decide`` takes, so it never races a board member's decision; the held
+    rows are locked as the worker locks them (``skip_locked``), and messages
+    chosen in a recent release are left to the worker. Running it again
+    finds nothing new. Returns how many expired."""
+    from audit.models import Channel
+    from audit.services import record_event
+    from comms.models import HeldMessage, HeldOutcome, HeldPayload, MailHold
+    from core import request_cache
+
+    now = now or timezone.now()
+    cutoff = now - datetime.timedelta(days=EXPIRE_DAYS)
+    with transaction.atomic():
+        hold = MailHold.objects.select_for_update().get(pk=MailHold.get().pk)
+        rows = list(
+            HeldMessage.objects.select_for_update(skip_locked=True, of=("self",))
+            .filter(held_at__lt=cutoff, outcome__isnull=True)
+            .exclude(pk__in=_busy_ids(now))
+            .order_by("id")
+        )
+        if not rows:
+            return 0
+        HeldOutcome.objects.bulk_create(
+            [
+                HeldOutcome(
+                    held=r,
+                    release=None,
+                    outcome=HeldOutcome.Outcome.EXPIRED,
+                    reason=EXPIRED_REASON,
+                    decided_by=None,
+                    at=now,
+                )
+                for r in rows
+            ]
+        )
+        HeldPayload.objects.filter(held_id__in=[r.pk for r in rows]).delete()
+        request_cache.forget("mailhold.")
+        record_event(
+            "comms.held_mail_expired",
+            actor=None,
+            channel=Channel.WORKER,
+            target=hold,
+            metadata={"expired": len(rows), "days": EXPIRE_DAYS},
+        )
+    logger.info("mailhold.expired", extra={"count": len(rows)})
+    return len(rows)
 
 
 def resume_stalled(now=None) -> int:
