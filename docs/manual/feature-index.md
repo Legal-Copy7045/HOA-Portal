@@ -137,6 +137,9 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Annual Board Letter | Finance overview → Year end and tax → Annual Board Letter | core | board | [board](board.md#presidents-letter-d128) |
 | Resale certificates | Finance overview → Resale certificates | Resale certificates | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
 | System status | BM → Server → System status | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#9-system-status-and-the-health-checks) |
+| Appearance (mode and color scheme, your own) | My profile → Appearance | core | everyone signed in | [owners](owners.md#my-profile-and-notices) |
+| Colors (the community default color scheme) | BM → Settings → Look and features → Colors | core | board | [board](board.md#colors-d182) |
+| Environment colors (a colored bar, tab color and icon per site, optional label) | System status → Environment colors | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#9-system-status-and-the-health-checks) |
 | Keys and connections (email, Stripe, SimpleFIN, Gemini key and AI model, off-site backups and read-only key, seal certificate, and the rest) | System status → Keys and connections | core | sysadmins; board approves where the rule says | [sysadmin-setup](sysadmin-setup.md#5-keys-and-connections-service-by-service) |
 | Allow live payments | System status → Keys and connections → Allow live payments | core | one sysadmin (production, never in setup mode) | [sysadmin-setup](sysadmin-setup.md#514-allow-live-payments) |
 | Updates and release notes | System status → Check now → Install now / Install tonight | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#88-updates-and-release-notes-d25-d38-d141) |

@@ -138,6 +138,10 @@ DROPPED: frozenset[str] = frozenset(
         # 0.78.0: search words (a searched name may be a person's): never
         # copied to the test box.
         "analytics.SearchWord",
+        # D182: each site keeps its own environment colour; production's rows
+        # never reach the test box (and a row is only read where its
+        # fingerprint matches the running server).
+        "core.EnvironmentAppearance",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -172,6 +176,7 @@ DROP_ORDER: tuple[str, ...] = (
     "core.ChainAnchor",
     "core.ChainVerification",
     "analytics.SearchWord",
+    "core.EnvironmentAppearance",
 )
 
 K = KEEP
@@ -259,7 +264,12 @@ FIELDS: dict[str, dict[str, str]] = {
         "heartbeat_version": K,
     },
     # --- accounts ------------------------------------------------------------------------
-    "accounts.User": {"password": PASSWORD, "email": EMAIL},
+    "accounts.User": {
+        "password": PASSWORD,
+        "email": EMAIL,
+        "theme_mode": K,  # D182: a display choice
+        "color_scheme": K,
+    },
     "accounts.Invitation": {"email": EMAIL, "token_hash": HASH},
     "accounts.MfaReset": {"verification_method": K, "code_hash": HASH},
     "accounts.AccountRecovery": {"cancel_reason": K},
@@ -299,6 +309,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "community.RoleAssignment": {"role": K, "appointed_by": TEXT, "citation": K},
     "community.SysadminNomination": {"outcome": K},
     "community.CommunityProfile": {
+        "default_color_scheme": K,  # D182
         "short_name": K,
         "management_company_name": ORG,
         "time_zone": K,

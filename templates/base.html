@@ -1,20 +1,24 @@
 {% load static portal %}<!doctype html>
-<html lang="en">
+<html lang="en"{% if ui_theme %} data-theme="{{ ui_theme }}"{% endif %} data-scheme="{{ ui_scheme|default:'community' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="max-upload-bytes" content="{% max_upload_bytes %}">
-  <title>{% if test_environment_banner %}TEST · {% endif %}{% if nav.mode == "board" %}{{ nav.mode_label }} · {% endif %}{% block title %}{{ SHORT_NAME }}{% endblock %}</title>
+  <title>{% if env_bar.is_test %}TEST · {% elif env_bar %}{{ env_bar.text|truncatechars:24 }} · {% endif %}{% if nav.mode == "board" %}{{ nav.mode_label }} · {% endif %}{% block title %}{{ SHORT_NAME }}{% endblock %}</title>
   <link rel="icon" href="{{ brand.favicon_url }}" type="{{ brand.favicon_type }}">
   <link rel="stylesheet" href="{% static 'css/site.css' %}">
+  <link rel="stylesheet" href="{% static 'css/schemes.css' %}">
+  {# D182: the browser's tab/toolbar colour: the environment bar's colour when this site has one, else the scheme's. #}
+  <meta name="theme-color" content="{{ theme_color_light|default:'#1f5a43' }}" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="{{ theme_color_dark|default:'#12392b' }}" media="(prefers-color-scheme: dark)">
   {% if user.is_authenticated %}<link rel="manifest" href="{% url 'pwa_manifest' %}" crossorigin="use-credentials">
-  <link rel="apple-touch-icon" href="{{ brand.touch_icon_url }}">
-  <meta name="theme-color" content="#1f5a43">{% endif %}
+  <link rel="apple-touch-icon" href="{{ brand.touch_icon_url }}">{% endif %}
   {% block extra_head %}{% endblock %}
 </head>
 {% clarity_project as clarity_id %}<body{% if clarity_id %} data-clarity-mask="True"{% endif %}{% if user.is_authenticated %} data-sw="{% url 'pwa_service_worker' %}"{% endif %}{% if nav.mode %} data-ui-mode="{{ nav.mode }}"{% endif %}>
   <a class="skip-link" href="#main"{% clarity_unmask %}>Skip to content</a>
-  {% if test_environment_banner %}<div class="test-env-banner" role="status" data-testid="test-env-banner"><strong>{{ test_environment_banner }}</strong> <span>Masked copy of production: every person here is fictional, email goes to the test inbox and nothing is charged.</span></div>{% endif %}
+  {# D182: the environment bar sits above every page and every scheme: a personal choice never hides which environment this is. The test box keeps its banner (D132). #}
+  {% if env_bar %}<div class="site-bar bar-{{ env_bar.color }}{% if env_bar.is_test %} test-env-banner{% endif %}" role="status" data-testid="{% if env_bar.is_test %}test-env-banner{% else %}env-bar{% endif %}" data-environment="{{ env_bar.environment }}"><strong>{{ env_bar.text }}</strong>{% if env_bar.label %} <span class="bar-label">{{ env_bar.label }}</span>{% endif %}{% if env_bar.note %} <span>{{ env_bar.note }}</span>{% endif %}</div>{% endif %}
 {% if user.is_authenticated and nav %}
   <div class="shell">
     <aside class="sidebar" id="sidebar" aria-label="Main navigation">

@@ -5,6 +5,17 @@ import pytest
 from django.db import connection
 
 
+@pytest.fixture(autouse=True)
+def _forget_environment_color():
+    """The environment bar's per-process read (core.env_appearance) must not
+    outlive a test's rolled-back database."""
+    from core import env_appearance
+
+    env_appearance.clear_cache()
+    yield
+    env_appearance.clear_cache()
+
+
 @pytest.fixture
 def app_role_connection(settings):
     """A raw connection to the *test* database as the runtime app role.

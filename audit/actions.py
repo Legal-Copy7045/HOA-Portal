@@ -1214,6 +1214,21 @@ _SPECS = [
         "enabled",
         "masking",
     ),
+    # Color schemes (D182): the setting's name and the palette or bar color
+    # key chosen; never a label's text.
+    _spec(
+        "community.color_scheme_default_changed",
+        "Community default color scheme changed",
+        "setting",
+        "scheme",
+    ),
+    _spec(
+        "core.environment_appearance_changed",
+        "Environment color or label changed",
+        "setting",
+        "environment",
+        "color",
+    ),
     # Site use (built-in analytics, owner 2026-12-05): counts only.
     _spec("analytics.exported", "Site use counts exported as CSV", "days"),
     _spec("analytics.pruned", "Old site use counts deleted", "rows", "keep_months"),
