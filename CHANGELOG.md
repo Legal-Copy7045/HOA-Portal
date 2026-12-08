@@ -15,6 +15,8 @@ A board of one can do everything, invitations are now a warm welcome, homes' nei
 - New: Import home neighbors from a spreadsheet (left, right and also-affected homes), with a check page, differences shown side by side, and a download of the current list in the same format.
 - Changed: the board menu runs work sections, then Community, Settings and Server; it is more compact on a computer, and "Manage" is gone from the Publish and decide labels.
 - Fixed: during sign-up the logo and background were missing; the second step is now "Add a second check" and fits on the screen; setting up codes by phone ended on an error page instead of finishing; its button now says "Confirm the code".
+- New: whenever the board approves a sign-in reset, the person whose sign-in it is gets an email straight away (no code in it), so a reset they didn't ask for never goes unnoticed.
+- Release review: a sole board member can only add themselves to a home with no owner (or their own home from the register) and only become a contact on a home they own; ending a colleague's seat with a future date no longer shortens the 90-day wait.
 - Fixed: meeting notices read "notice of the annual owners' meeting" (was "a annual").
 
 ## 0.83.0 — 2026-12-07
