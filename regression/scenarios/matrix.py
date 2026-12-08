@@ -806,7 +806,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "0.56.0: two matching votes decide; too few reviewers -> board meeting; send back; appeals",
         ("arc_two_votes_056.yaml",),
     ),
-    # --- B084 area governance, part B (regression/scenarios/test_area_governance_b.py) ----------
+    # --- B084 area governance, part B (regression/scenarios/test_area_governance.py) ----------
     # Every persona with a login is walked (allowed or refused with the exact status), plus
     # "anonymous"; the personas without a login (sole_no_login, paper_no_login,
     # household_no_login, vendor) reach no page: see DECISIONS na. The no-login owners are
@@ -867,8 +867,8 @@ FUNCTIONS: tuple[Function, ...] = (
         ("board_actions_068.yaml",),
         (*SIGNED_IN, "anonymous"),
     ),
-    # --- Governance part C (B084): regression/scenarios/test_area_governance.py (from
-    # test_area_governance_c.py). Every persona is covered by each function below (allowed,
+    # --- Governance part C (B084): regression/scenarios/test_area_governance.py.
+    # Every persona is covered by each function below (allowed,
     # refused with the exact status and nothing recorded, or sent to sign-in); esign.seal
     # leaves the five personas without a session as N/A (see HANDBACK notes).
     # Variants: esign switch: on, off | security level: high, medium, low (seal certificate) |
@@ -930,7 +930,7 @@ FUNCTIONS: tuple[Function, ...] = (
         # variants: Gemini key absent/present
         ALL,
     ),
-    # Governance area, part D (B084): regression/scenarios/test_area_governance_d.py.
+    # Governance area, part D (B084): regression/scenarios/test_area_governance.py.
     #
     # election.nominations variants: feature elections: on, off; nominations close date: set,
     #   not set; mail hold (production stage): on (owner held, board delivered), off (default).
@@ -1099,7 +1099,7 @@ VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
     ),
     "arc.two_votes": (
         # 1 is a loosening (core.rule_guard: a second board member or a 24-hour notice);
-        # its state after agreement is walked by a local scenario in test_area_governance_a.
+        # its state after agreement is walked by a local scenario in test_area_governance.py.
         (A("rule:arc.approvals_required", ("2", "3"), why="matching votes to decide"),),
         (A("rule:arc.appeal_approvals_required", ("2", "3"), why="board votes on an appeal"),),
         (A("rule:arc.clock_on_resubmission", why="the review clock restarts or continues"),),
