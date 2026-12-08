@@ -526,6 +526,10 @@ def _check_person(actor, request) -> None:
         raise ReleaseError(fresh_mfa.refusal(request))
 
 
+# approval-rule: mail_hold.open — one board member (never the manager or a
+# sysadmin alone), a fresh passkey or authenticator check, a confirmation by
+# count; no second person; the board is emailed when mail opens and with the
+# summary (D178).
 def decide(*, actor, request=None, choice: str = "none", selected=()):
     """Open mail to the community with none, all or the selected held
     messages sent (D178). Returns the ``HeldRelease``."""

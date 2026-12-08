@@ -232,6 +232,9 @@ def preflight_problem() -> str:
     return ""
 
 
+# approval-rule: system.make_production — one sysadmin, a fresh passkey or
+# authenticator check, PRODUCTION typed; no second person; the board is
+# emailed before and after (D178).
 def request_switch(actor, *, request=None, confirmation: str = "") -> HostTask:
     """A sysadmin asks the server to become the production site.
     ``browser_ops.request`` checks the role, the fresh second factor, the

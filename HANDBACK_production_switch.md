@@ -82,6 +82,22 @@ checks: `HANDBACK_production_switch_ids.yaml`.
 - Results: see the report in the session (ci stage and pytest for comms,
   core, community).
 
+## Approval rules (for the 0.86.0 Approval rules page, D181)
+
+Each elevated step is one function marked `# approval-rule: <key>`:
+
+- `system.make_production`: `core/make_production.py:request_switch`; one
+  sysadmin, fresh passkey/authenticator check, PRODUCTION typed, no second
+  person, board emailed before and after. (Its fresh check is enforced through
+  `core.browser_ops._check_person` with the guarded spec `fresh=True,
+  approval=False`, and on the page `core.browser_ops_views:make_production_page`.)
+- `mail_hold.open`: `comms/mailhold_release.py:decide` (also reached via
+  `comms.mailhold.switch_off`); one board member, fresh check (in
+  `_check_person` via `mailhold.fresh_needed`, and on the page
+  `comms.mailhold_views:mail_hold_open`), confirmation by count, no second
+  person, board emailed. Switching the hold back on (`mail_hold.close`, board or
+  sysadmin, no fresh check) is unchanged from D173.
+
 ## Notes for integration
 
 - Migrations: `comms 0045_held_mail_release`, `core 0038_make_production`
