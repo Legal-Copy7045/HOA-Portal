@@ -223,3 +223,19 @@ def test_manager_may_send(w):
     manager = make_member(roles=[Role.MANAGER])
     wos.send_to_vendor(w["wo"], actor=manager)
     assert WorkOrderSend.objects.get().sent_by_role == "manager"
+
+
+def test_with_work_orders_switched_off_the_send_pdf_and_files_answer_404(client, w):
+    """Persona suite (B084): a switched-off feature's pages answer 404 for
+    everyone; the send, its PDF preview and the files were outside the gate."""
+    from core import features
+    from core.policy import SYSTEM
+
+    features.set_feature("work_orders", False, actor=SYSTEM)
+    client.force_login(w["board"])
+    assert client.post(reverse("work_order_send", args=[w["wo"].pk])).status_code == 404
+    assert client.get(reverse("work_order_pdf", args=[w["wo"].pk])).status_code == 404
+    assert client.get(reverse("work_order_file", args=[w["wo"].pk, 1])).status_code == 404
+    assert not mail.outbox and not WorkOrderSend.objects.exists()
+    features.set_feature("work_orders", True, actor=SYSTEM)
+    assert client.get(reverse("work_order_pdf", args=[w["wo"].pk])).status_code == 200

@@ -146,7 +146,7 @@ BUDGETS = {
     ("manager", "board_agenda"): 103,  # new budget in 0.56.0: 96
     ("manager", "work_orders"): 74,  # new budget in 0.56.0: 67
     # Go-live (D169): new budgets in 0.59.0.
-    ("board", "collections"): 183,
+    ("board", "collections"): 184,  # 182 alone; 0.85.0 +1 (order-dependent)
     ("board", "opening_statements"): 196,  # 0.64.1 +1, 0.65.0 +1, 0.83.0 +1 (order-dependent)
     ("board", "double_payments"): 178,  # 0.78.0 +1 (Settings, Server and Committees menus)
     ("manager", "opening_statements"): 71,  # refused (403), the menu still drawn

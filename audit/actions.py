@@ -53,7 +53,7 @@ _SPECS = [
     _spec(
         "seat.recorded", "Board seat recorded", "person_id", "seat_type", "term_start", "term_end"
     ),
-    _spec("seat.ended", "Board seat ended", "person_id", "ended_on", "reason"),
+    _spec("seat.ended", "Board seat ended", "person_id", "ended_on", "reason", "kept_by"),
     _spec("office.recorded", "Office holding recorded", "person_id", "office", "start_date"),
     _spec("office.ended", "Office holding ended", "person_id", "office", "end_date"),
     _spec(
@@ -777,7 +777,7 @@ _SPECS = [
     _spec("arc.neighbors_file_downloaded", "Home neighbors file downloaded", "kind"),
     _spec("arc.neighbors_file_removed", "Home neighbors file removed", "reason"),
     _spec("arc.signoffs_prepared", "Neighbor sign-offs prepared", "count"),
-    _spec("arc.signoff_added", "Sign-off added", "kind"),
+    _spec("arc.signoff_added", "Sign-off added", "kind", "by", "taken_over"),
     _spec("arc.signoff_withdrawn", "Sign-off withdrawn", "reason"),
     _spec("arc.signoffs_sent", "Sign-off requests sent", "portal", "link", "no_contact", "recent"),
     _spec("arc.signoff_answered", "Neighbor sign-off answered", "position", "channel", "late"),
@@ -2775,6 +2775,43 @@ _SPECS = [
         "on",
         "held",
         "setup_mode",
+    ),
+    # D178: opening mail with the held messages reviewed (counts only), and
+    # the background sending's result (counts only).
+    _spec(
+        "comms.held_mail_decided",
+        "Held messages decided when mail to the community was opened",
+        "choice",
+        "chosen",
+        "discarded",
+    ),
+    _spec(
+        "comms.held_mail_released",
+        "Held messages sent after the recipients were checked again",
+        "released",
+        "skipped",
+        "discarded",
+    ),
+    # Review 0.85.0 L3 (owner 2026-12-08): held messages over 60 days old
+    # discarded by the maintenance job (a count and the limit only).
+    _spec(
+        "comms.held_mail_expired",
+        "Held messages over the age limit discarded automatically",
+        "expired",
+        "days",
+    ),
+    # D178: Make this the production site (the server settings by name).
+    _spec(
+        "system.production_requested",
+        "Asked for this server to become the production site",
+        "settings",
+        "mail_hold_switched_on",
+    ),
+    _spec(
+        "system.production_switched",
+        "This server became the production site",
+        "settings",
+        "testers_removed",
     ),
     _spec("system.paused_job_run", "Paused scheduled job run by hand on the test box", "job"),
     _spec("testcopy.loaded", "Masked production copy loaded on the test box", "stamp", "release"),

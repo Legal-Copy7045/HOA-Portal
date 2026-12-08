@@ -1,0 +1,1057 @@
+"""Held messages kept for the board's review, and opening mail with them
+(D178, owner 2026-12-08: "it should show what's waiting to be sent, and
+give options to not send any/all/some items waiting to be sent").
+
+Keeping (``keep_*``, called by ``comms.mailhold`` where it holds):
+
+* one ``HeldPayload`` per held message (one recipient, one ``HeldMessage``
+  count row): email (the message as the caller built it: subject, text,
+  HTML, attachments, kind and the record it is about), a text, a push, or
+  live paper mail (the mailing and its options, to queue the same send again
+  through the print service);
+* the content sealed to the background worker (``credentials.seal_for_worker``,
+  "SP1": web seals but cannot open it) and a short summary (subject or first
+  words) sealed under web's key (``credentials.seal_web``) for the review
+  page: the portal's own sealing for stored sensitive values (D93, D-KEYS),
+  bound to the held row's id. Without those keys nothing is kept ("keys"):
+  never stored in the clear;
+* sign-in mail (``core.email.signin_mail``: codes, links, recovery,
+  invitations) and phone sign-in codes are counted but never kept ("signin"):
+  they expire. The review says "invite again from People if needed".
+
+Deciding (``decide``, the review page; a board member, a fresh passkey or
+authenticator check): Send none, Send all or Send selected. Mail opens (the
+hold goes off); what was not chosen, and what was never kept, gets an
+append-only ``HeldOutcome`` "discarded" at once and its payload is cleared;
+the chosen ones are queued for the worker (``run``). Audited by count only;
+the board is emailed.
+
+Sending (``run``, the worker): each chosen message goes out through its
+normal channel after its recipient is checked again now (still an owner,
+contact, board member or staff; the address or number still theirs and not
+bouncing; consent for official notices, statements and texts); otherwise it
+is skipped with a counted reason. Each gets its ``HeldOutcome`` and its
+payload is cleared. When all are done the board is emailed a summary by
+count. The page follows the job (``progress``). If the hold is switched on
+again meanwhile, the rest are skipped ("hold_on"): the hold still holds.
+"""
+
+from __future__ import annotations
+
+import base64
+import datetime
+import json
+import logging
+from dataclasses import dataclass, field
+
+from django.db import transaction
+from django.utils import timezone
+
+from comms.mailhold import MailHoldError
+from core import policy
+from core.scoping import system_access
+
+logger = logging.getLogger(__name__)
+
+BODY_NAME = "HELD_MESSAGE"  # the sealed content's binding name (with the row id)
+SUMMARY_NAME = "HELD_MESSAGE_SUMMARY"
+MAX_BYTES = 8 * 1024 * 1024  # larger content is not kept ("large")
+OLD_DAYS = 14  # older than this: a warning on the review page
+# Held longer than this: discarded by the maintenance job, an append-only
+# HeldOutcome "expired" (owner 2026-12-08, review 0.85.0 L3: a hold left on
+# for months must not keep personal data in the database and its backups).
+EXPIRE_DAYS = 60
+EXPIRED_REASON = "age"
+SIGNIN, KEYS, LARGE, UNKNOWN = "signin", "keys", "large", "unknown"
+
+# Why a chosen message was skipped (counted; never an address).
+REASONS = {
+    "not_on_register": "not on the register now",
+    "not_current": "no longer an owner, contact, board member or staff",
+    "address_changed": "the address is no longer theirs",
+    "bouncing": "the address is bouncing",
+    "no_consent": "they did not agree to this by email or text",
+    "number_changed": "the number is no longer theirs",
+    "no_device": "no device signed up for notifications now",
+    "paper_refused": "the paper mailing could not be sent again",
+    "not_sent": "the channel did not send it",
+    "unreadable": "the kept copy could not be opened",
+    "hold_on": "the mail hold was switched on again",
+    "gone": "nothing was kept",
+}
+# Why a message was not sent at all (discarded).
+DISCARD_REASONS = {
+    "not_chosen": "not chosen",
+    SIGNIN: "sign-in message (expires)",
+    KEYS: "not kept (the server's keys were missing)",
+    LARGE: "not kept (too large)",
+    UNKNOWN: "not kept",
+    "before": "held before kept copies existed",
+    EXPIRED_REASON: f"held over {EXPIRE_DAYS} days (discarded automatically)",
+}
+CHANNEL_WORDS = {
+    "email": "Email",
+    "text": "Text",
+    "push": "Phone notification",
+    "paper": "Paper letter",
+    "code": "Sign-in code by phone",
+}
+
+
+class ReleaseError(MailHoldError):
+    """Shown to the person as is."""
+
+
+# --- Sealing --------------------------------------------------------------------------------
+
+
+def _seal(row_id: int, content: dict, summary: dict) -> tuple[bytes, bytes]:
+    from core import credentials
+
+    body = json.dumps(content, separators=(",", ":"))
+    if len(body) > MAX_BYTES:
+        raise ValueError(LARGE)
+    try:
+        sealed = credentials.seal_for_worker(body, BODY_NAME, row_id)
+        shown = credentials.seal_web(json.dumps(summary), SUMMARY_NAME, row_id)
+    except credentials.CredentialError as exc:
+        raise ValueError(KEYS) from exc
+    return bytes(sealed), bytes(shown)
+
+
+def open_body(payload) -> dict:
+    """The kept content (the worker: only its root key opens it)."""
+    from core import credentials
+
+    text = credentials.unseal(bytes(payload.body), BODY_NAME, payload.held_id, use_web=False)
+    return json.loads(text)
+
+
+def open_summary(payload) -> dict:
+    from core import credentials
+
+    try:
+        return json.loads(credentials.unseal(bytes(payload.summary), SUMMARY_NAME, payload.held_id))
+    except Exception:  # shown as "(not readable here)"
+        return {}
+
+
+def _store(row, *, content: dict, summary: dict, person=None, user_id=None, source: str = ""):
+    from comms.models import HeldPayload
+
+    try:
+        body, shown = _seal(row.pk, content, summary)
+    except ValueError as exc:
+        reason = str(exc) if str(exc) in (KEYS, LARGE) else UNKNOWN
+        HeldPayload.objects.create(held=row, kept=False, reason=reason, source=source[:40])
+        return
+    HeldPayload.objects.create(
+        held=row,
+        person_id=getattr(person, "pk", person),
+        user_id=user_id,
+        source=source[:40],
+        summary=shown,
+        body=body,
+    )
+
+
+# --- Keeping (called by comms.mailhold) ----------------------------------------------------
+
+
+def keep_none(rows, *, reason: str = SIGNIN) -> None:
+    from comms.models import HeldPayload
+
+    for row in rows:
+        HeldPayload.objects.create(held=row, kept=False, reason=reason)
+
+
+def _people_by_address() -> dict:
+    from comms import bounces
+
+    return bounces._known_addresses()
+
+
+def _attachments(message) -> list[dict]:
+    from email.mime.base import MIMEBase
+
+    out = []
+    for item in getattr(message, "attachments", None) or []:
+        if isinstance(item, MIMEBase):
+            name = item.get_filename() or "attachment"
+            content = item.get_payload(decode=True) or b""
+            mimetype = item.get_content_type()
+        else:
+            name, content, mimetype = [*list(item), None, None, None][:3]
+            if isinstance(content, str):
+                content = content.encode()
+        out.append(
+            {
+                "name": str(name or "attachment")[:200],
+                "data": base64.b64encode(content or b"").decode(),
+                "mimetype": mimetype or "application/octet-stream",
+            }
+        )
+    return out
+
+
+def _email_content(message) -> dict:
+    from core.email import KIND_HEADER, REF_HEADER
+
+    original = getattr(message, "portal_original", message)
+    skip = {"message-id", REF_HEADER.lower(), KIND_HEADER.lower(), "from"}
+    headers = {
+        str(k): str(v)
+        for k, v in (getattr(original, "extra_headers", None) or {}).items()
+        if str(k).lower() not in skip
+    }
+    alternatives = [
+        [content, mimetype]
+        for content, mimetype in getattr(original, "alternatives", None) or []
+        if isinstance(content, str)
+    ]
+    from_email = getattr(original, "from_email", "") or ""
+    return {
+        "v": 1,
+        "subject": str(original.subject or ""),
+        "body": str(original.body or ""),
+        "subtype": getattr(original, "content_subtype", "plain"),
+        "from": from_email,
+        "reply_to": list(getattr(original, "reply_to", None) or []),
+        "headers": headers,
+        "alternatives": alternatives,
+        "attachments": _attachments(original),
+        "kind": getattr(message, "portal_kind", "") or "other",
+        "about": getattr(message, "portal_about", "") or "",
+    }
+
+
+def keep_email(message, removed, rows, *, signin: bool = False) -> None:
+    """One payload per held recipient (``rows`` from ``note_held``)."""
+    if signin:
+        keep_none(rows, reason=SIGNIN)
+        return
+    from comms import bounces
+
+    content = _email_content(message)
+    known = _people_by_address()
+    for row, address in zip(rows, removed, strict=False):
+        found = known.get(bounces.address_hash(address))
+        _store(
+            row,
+            content={**content, "to": address},
+            summary={"subject": content["subject"][:200], "address": address},
+            person=found[0] if found else None,
+            source=content["about"],
+        )
+
+
+def _person_for_number(number: str):
+    from comms.sms import normalize_number
+    from community.models import ContactProfile
+
+    with system_access("held text: whose number"):
+        for person_id, raw in ContactProfile.objects.exclude(sms_number="").values_list(
+            "person_id", "sms_number"
+        ):
+            if _normalized(normalize_number, raw) == number:
+                return person_id
+    return None
+
+
+def _normalized(normalize, raw: str) -> str:
+    try:
+        return normalize(raw)
+    except Exception:  # a malformed number matches nothing
+        return ""
+
+
+def keep_text(to: str, body: str, rows, *, signin: bool = False, about: str = "") -> None:
+    if signin:
+        keep_none(rows, reason=SIGNIN)
+        return
+    for row in rows:
+        _store(
+            row,
+            content={"v": 1, "to": to, "body": body},
+            summary={"subject": body[:160], "address": f"…{to[-4:]}" if to else ""},
+            person=_person_for_number(to),
+            source=about,
+        )
+
+
+def keep_push(user_ids, rows, *, title: str, path: str) -> None:
+    from community.models import Person
+
+    with system_access("held push: whose login"):
+        people = dict(
+            Person.objects.filter(user_id__in=list(user_ids)).values_list("user_id", "pk")
+        )
+    for row, user_id in zip(rows, user_ids, strict=False):
+        _store(
+            row,
+            content={"v": 1, "user_id": int(user_id), "title": title, "path": path},
+            summary={"subject": title[:200]},
+            person=people.get(int(user_id)),
+            user_id=int(user_id),
+        )
+
+
+def keep_paper(rows, context: dict | None) -> None:
+    if not context:  # a letter sent outside a mailing: nothing to send again
+        keep_none(rows, reason=UNKNOWN)
+        return
+    for row in rows:
+        _store(
+            row,
+            content={"v": 1, **context},
+            summary={"subject": f"Paper mailing #{context['mailing_id']}"},
+            source=f"mailing:{context['mailing_id']}",
+        )
+
+
+# --- The review ---------------------------------------------------------------------------
+
+
+def _pending_qs():
+    from comms import mailhold
+    from comms.models import HeldMessage
+
+    return (
+        HeldMessage.objects.filter(held_at__gte=mailhold.state().since, outcome__isnull=True)
+        .select_related("payload", "payload__person")
+        .order_by("held_at", "id")
+    )
+
+
+def _role_words(person_ids: set[int]) -> dict[int, str]:
+    from community.models import (
+        AccountContact,
+        BoardSeat,
+        Ownership,
+        RoleAssignment,
+    )
+
+    words: dict[int, list[str]] = {pk: [] for pk in person_ids}
+    with system_access("held mail review: roles"):
+        for pk in (
+            BoardSeat.objects.active()
+            .filter(person_id__in=person_ids)
+            .values_list("person_id", flat=True)
+        ):
+            words[pk].append("board member")
+        for pk in (
+            Ownership.objects.active()
+            .filter(person_id__in=person_ids)
+            .values_list("person_id", flat=True)
+        ):
+            if "owner" not in words[pk]:
+                words[pk].append("owner")
+        for pk in (
+            AccountContact.objects.active()
+            .filter(person_id__in=person_ids)
+            .values_list("person_id", flat=True)
+        ):
+            if "contact" not in words[pk]:
+                words[pk].append("contact")
+        for pk, role in (
+            RoleAssignment.objects.active()
+            .filter(person_id__in=person_ids)
+            .values_list("person_id", "role")
+        ):
+            label = str(role).replace("_", " ")
+            if label not in words[pk]:
+                words[pk].append(label)
+    return {pk: ", ".join(w) if w else "not current" for pk, w in words.items()}
+
+
+@dataclass
+class Item:
+    id: int
+    held_at: datetime.datetime
+    channel: str
+    channel_words: str
+    kind: str
+    area: str
+    kept: bool
+    reason: str = ""
+    name: str = ""
+    role: str = ""
+    subject: str = ""
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def age_days(self) -> int:
+        return max(0, (timezone.now() - self.held_at).days)
+
+
+@dataclass
+class Group:
+    key: str
+    label: str
+    items: list[Item] = field(default_factory=list)
+
+    @property
+    def sendable(self) -> int:
+        return sum(1 for i in self.items if i.kept)
+
+
+def _label(area: str, kind: str) -> str:
+    area_words = (area or "general").replace("_", " ").strip().capitalize()
+    return f"{area_words} · {kind.replace('_', ' ')}" if kind else area_words
+
+
+def _source_changed(source: str, held_at) -> str:
+    """Words when the record a message is about changed after it was held
+    (a notice withdrawn or canceled, a record gone or edited), else ""."""
+    area, _, pk = (source or "").partition(":")
+    if not pk.isdigit():
+        return ""
+    pk = int(pk)
+    try:
+        if area == "owner_comm":
+            from comms.models import CommunicationDecision, CommunicationDecisionKind
+
+            if CommunicationDecision.objects.filter(
+                communication_id=pk,
+                kind__in=[CommunicationDecisionKind.WITHDRAW, CommunicationDecisionKind.CANCEL],
+                decided_at__gt=held_at,
+            ).exists():
+                return "The notice it carries was withdrawn or canceled since."
+            return ""
+        if area == "mailing":
+            from comms import papermail
+            from comms.models import Mailing
+
+            mailing = Mailing.objects.filter(pk=pk).first()
+            if mailing is None:
+                return "Its mailing is gone."
+            if papermail.closing_event(mailing) is not None:
+                return "Its mailing was marked as mailed or not sent since."
+            return ""
+        from django.apps import apps
+
+        from comms.testmail import ABOUT_ITEMS
+
+        if area not in ABOUT_ITEMS:
+            return ""
+        model = apps.get_model(ABOUT_ITEMS[area][0])
+        manager = getattr(model, "objects", None)
+        if hasattr(manager, "unscoped"):
+            manager = manager.unscoped("held mail review: source")
+        row = manager.filter(pk=pk).first()
+        if row is None:
+            return "What it is about no longer exists."
+        for name in ("updated_at", "changed_at", "modified_at", "withdrawn_at", "canceled_at"):
+            when = getattr(row, name, None)
+            if isinstance(when, datetime.datetime) and when > held_at:
+                return "What it is about changed after it was held."
+    except Exception:  # a warning, never a failure of the page
+        return ""
+    return ""
+
+
+def review() -> dict:
+    """What waits, grouped by area and kind, for the board's review page
+    (board only: it names recipients)."""
+    rows = list(_pending_qs())
+    person_ids = {
+        r.payload.person_id
+        for r in rows
+        if hasattr(r, "payload") and r.payload is not None and r.payload.person_id
+    }
+    roles = _role_words(person_ids) if person_ids else {}
+    groups: dict[str, Group] = {}
+    signin = 0
+    latest: dict[tuple, datetime.datetime] = {}
+    for r in rows:
+        payload = getattr(r, "payload", None)
+        if payload is not None and payload.person_id:
+            key = (payload.person_id, r.channel, r.kind, r.area)
+            latest[key] = max(latest.get(key, r.held_at), r.held_at)
+    now = timezone.now()
+    for r in rows:
+        payload = getattr(r, "payload", None)
+        if r.channel == "code" or (payload is not None and payload.reason == SIGNIN):
+            signin += 1
+            continue
+        item = Item(
+            id=r.pk,
+            held_at=r.held_at,
+            channel=r.channel,
+            channel_words=CHANNEL_WORDS.get(r.channel, r.channel),
+            kind=r.kind,
+            area=r.area,
+            kept=bool(payload is not None and payload.kept),
+            reason=(payload.reason if payload is not None else "before") or "",
+        )
+        if payload is not None and payload.kept:
+            summary = open_summary(payload)
+            item.subject = summary.get("subject", "") or "(not readable here)"
+            if payload.person_id and payload.person is not None:
+                item.name = payload.person.display_name
+                item.role = roles.get(payload.person_id, "")
+            else:
+                item.name = summary.get("address", "") or "Not on the register"
+                item.role = "not on the register"
+            if now - r.held_at > datetime.timedelta(days=OLD_DAYS):
+                item.warnings.append(f"Held {item.age_days} days ago: it may be out of date.")
+            changed = _source_changed(payload.source, r.held_at)
+            if changed:
+                item.warnings.append(changed)
+            key = (payload.person_id, r.channel, r.kind, r.area)
+            if payload.person_id and latest.get(key, r.held_at) > r.held_at:
+                item.warnings.append("A later message like this one to them is waiting too.")
+            if item.role == "not current":
+                item.warnings.append("No longer an owner or contact: it would be skipped.")
+        key = f"{r.area}|{r.kind}"
+        group = groups.setdefault(key, Group(key=key, label=_label(r.area, r.kind)))
+        group.items.append(item)
+    ordered = sorted(groups.values(), key=lambda g: g.label)
+    sendable = sum(g.sendable for g in ordered)
+    ids = sorted(r.pk for r in rows)
+    oldest = min((r.held_at for r in rows), default=None)
+    return {
+        "groups": ordered,
+        "signin": signin,
+        "sendable": sendable,
+        "total": len(rows),
+        # Every waiting message the page shows (sign-in ones included): the
+        # page posts them back, so the decision is about exactly these
+        # (review 0.85.0 finding 4).
+        "ids": ids,
+        "shown": shown_value(ids),
+        "not_kept": sum(1 for g in ordered for i in g.items if not i.kept),
+        # The oldest waiting message's age, and the automatic discard (L3).
+        "oldest_days": max(0, (now - oldest).days) if oldest is not None else None,
+        "expire_days": EXPIRE_DAYS,
+    }
+
+
+# --- Deciding -----------------------------------------------------------------------------
+
+CHANGED = "More messages arrived: review again."
+
+
+def shown_value(ids) -> str:
+    """The waiting messages a review showed, as the page posts them back."""
+    return ",".join(str(i) for i in sorted(ids))
+
+
+def parse_shown(value) -> set[int]:
+    """The ids a review page posted back (``shown_value``); anything else
+    is ignored, so a tampered list reads as a changed one."""
+    out = set()
+    for part in str(value or "").split(","):
+        part = part.strip()
+        if part.isdigit():
+            out.add(int(part))
+    return out
+
+
+def _check_person(actor, request) -> None:
+    from comms import mailhold
+    from core import demo_mode, fresh_mfa
+
+    demo_mode.refuse_switched(request, error=ReleaseError)
+    policy.require(actor, mailhold.OPEN)
+    if not policy.roles_for(actor).has(policy.BOARD):  # never the sysadmin alone
+        raise ReleaseError("Only a board member can open mail to the community.")
+    if mailhold.fresh_needed(actor, request):
+        raise ReleaseError(fresh_mfa.refusal(request))
+
+
+# approval-rule: mail_hold.open — one board member (never the manager or a
+# sysadmin alone), a fresh passkey or authenticator check, a confirmation by
+# count; no second person; the board is emailed when mail opens and with the
+# summary (D178).
+def decide(*, actor, request=None, choice: str = "none", selected=(), shown=None):
+    """Open mail to the community with none, all or the selected held
+    messages sent (D178). Returns the ``HeldRelease``.
+
+    ``shown``: the ids of the waiting messages the board member reviewed
+    (the review page posts them back). When the waiting set is not exactly
+    those (a message was held after the review loaded), nothing changes and
+    it refuses: "More messages arrived: review again." Send all sends only
+    messages that were shown (review 0.85.0 finding 4)."""
+    from audit.services import record_event
+    from comms import mailhold
+    from comms.models import HeldOutcome, HeldPayload, HeldRelease, MailHold
+    from core import request_cache, setup_mode
+
+    _check_person(actor, request)
+    if choice not in HeldRelease.Choice.values:
+        raise ReleaseError("Choose Send none, Send all or Send selected.")
+    wanted = set()
+    for value in selected or ():
+        try:
+            wanted.add(int(value))
+        except (TypeError, ValueError):
+            continue
+    alone = setup_mode.on()
+    with transaction.atomic():
+        row = MailHold.objects.select_for_update().get(pk=MailHold.get().pk)
+        if not row.on:
+            raise ReleaseError("Mail to the community is already open.")
+        pending = list(_pending_qs())
+        if shown is not None and {r.pk for r in pending} != {int(i) for i in shown}:
+            raise ReleaseError(CHANGED)
+        kept = {
+            r.pk
+            for r in pending
+            if getattr(r, "payload", None) is not None and r.payload.kept and r.channel != "code"
+        }
+        if choice == HeldRelease.Choice.ALL:
+            chosen = sorted(kept if shown is None else kept & {int(i) for i in shown})
+        elif choice == HeldRelease.Choice.SELECTED:
+            chosen = sorted(kept & wanted)
+            if not chosen:
+                raise ReleaseError("Check at least one message to send, or choose Send none.")
+        else:
+            chosen = []
+        now = timezone.now()
+        row.on = False
+        row.changed_at = now
+        row.changed_by = actor
+        row.save(update_fields=["on", "changed_at", "changed_by"])
+        release = HeldRelease.objects.create(
+            choice=choice,
+            chosen=len(chosen),
+            chosen_ids=chosen,
+            discarded=len(pending) - len(chosen),
+            decided_by=actor,
+            decided_at=now,
+        )
+        chosen_set = set(chosen)
+        outcomes = []
+        for r in pending:
+            if r.pk in chosen_set:
+                continue
+            payload = getattr(r, "payload", None)
+            if payload is None:
+                reason = "before"
+            elif not payload.kept:
+                reason = payload.reason or UNKNOWN
+            else:
+                reason = "not_chosen"
+            outcomes.append(
+                HeldOutcome(
+                    held=r,
+                    release=release,
+                    outcome=HeldOutcome.Outcome.DISCARDED,
+                    reason=reason,
+                    decided_by=actor,
+                    at=now,
+                )
+            )
+        HeldOutcome.objects.bulk_create(outcomes)
+        HeldPayload.objects.filter(held_id__in=[o.held_id for o in outcomes]).delete()
+        request_cache.forget("mailhold.")
+        mailhold._audit(actor, request, on=False, held=len(pending), alone=alone)
+        record_event(
+            "comms.held_mail_decided",
+            actor=actor,
+            request=request,
+            target=release,
+            metadata={
+                "choice": choice,
+                "chosen": len(chosen),
+                "discarded": len(pending) - len(chosen),
+            },
+        )
+        mailhold._tell_board("mail_hold_off")
+        release_id = release.pk
+        if chosen:
+            transaction.on_commit(lambda: _queue(release_id))
+        else:
+            transaction.on_commit(lambda: _tell_board_done(release_id))
+    return release
+
+
+def _queue(release_id: int) -> None:
+    from comms.tasks import release_held_mail
+
+    release_held_mail.defer(release_id=release_id)
+
+
+# --- Sending (the worker) -------------------------------------------------------------------
+
+
+def _current(person) -> bool:
+    from community.models import AccountContact, BoardSeat, Ownership, RoleAssignment
+
+    if person is None or person.merged_into_id:
+        return False
+    with system_access("held mail: still current"):
+        return (
+            Ownership.objects.active().filter(person=person).exists()
+            or AccountContact.objects.active().filter(person=person).exists()
+            or BoardSeat.objects.active().filter(person=person).exists()
+            or RoleAssignment.objects.active().filter(person=person).exists()
+        )
+
+
+def _person(payload):
+    from community.models import Person
+
+    if not payload.person_id:
+        return None
+    with system_access("held mail: recipient"):
+        return Person.objects.filter(pk=payload.person_id).select_related("user").first()
+
+
+def _contact(person):
+    from community.models import ContactProfile
+
+    with system_access("held mail: consent"):
+        return ContactProfile.objects.filter(person=person).first()
+
+
+def _email_problem(person, address: str, kind: str) -> str:
+    from comms import bounces
+    from core.email import NOTICE, STATEMENT
+
+    if person is None:
+        return "not_on_register"
+    if not _current(person):
+        return "not_current"
+    addresses = [a.lower() for a in bounces._person_addresses(person)]
+    if address.lower() not in addresses:
+        return "address_changed"
+    if address.lower() in [b["address"].lower() for b in bounces.bouncing(person)]:
+        return "bouncing"
+    contact = _contact(person)
+    if kind == NOTICE and not (contact and contact.electronic_notice_consent):
+        return "no_consent"
+    if kind == STATEMENT and contact is not None and not contact.statement_emails:
+        return "no_consent"
+    return ""
+
+
+def _send_email(content: dict) -> bool:
+    from django.core.mail import EmailMultiAlternatives
+
+    from core import email as core_email
+
+    message = EmailMultiAlternatives(
+        content.get("subject", ""),
+        content.get("body", ""),
+        content.get("from") or None,
+        [content["to"]],
+        reply_to=content.get("reply_to") or None,
+        headers={**(content.get("headers") or {}), core_email.KIND_HEADER: content["kind"]},
+    )
+    message.content_subtype = content.get("subtype") or "plain"
+    for body, mimetype in content.get("alternatives") or []:
+        message.attach_alternative(body, mimetype)
+    for item in content.get("attachments") or []:
+        message.attach(item["name"], base64.b64decode(item["data"]), item["mimetype"])
+    about = content.get("about") or ""
+    area, _, pk = about.partition(":")
+    with core_email.mail_kind(content["kind"]):
+        if area and pk:
+            with core_email.mail_about(area, pk):
+                return bool(message.send())
+        return bool(message.send())
+
+
+def _release_one(release, held, payload) -> tuple[str, str]:
+    """(outcome, reason) for one chosen message: sent, or skipped."""
+    from comms import mailhold
+
+    if mailhold.applies() and mailhold.setting_on():
+        return "skipped", "hold_on"
+    if payload is None or not payload.kept:
+        return "skipped", "gone"
+    try:
+        content = open_body(payload)
+    except Exception:
+        return "skipped", "unreadable"
+    person = _person(payload)
+    if held.channel == "email":
+        problem = _email_problem(person, content["to"], content.get("kind", ""))
+        if problem:
+            return "skipped", problem
+        return ("released", "") if _send_email(content) else ("skipped", "not_sent")
+    if held.channel == "text":
+        from comms import sms
+
+        if person is None:
+            return "skipped", "not_on_register"
+        if not _current(person):
+            return "skipped", "not_current"
+        contact = _contact(person)
+        if contact is None or not contact.sms_opt_in:
+            return "skipped", "no_consent"
+        try:
+            same = sms.normalize_number(contact.sms_number) == content["to"]
+        except Exception:
+            same = False
+        if not same:
+            return "skipped", "number_changed"
+        result = sms.provider().send(content["to"], content["body"])
+        return ("released", "") if result.ok else ("skipped", "not_sent")
+    if held.channel == "push":
+        from comms import push
+        from comms.models import PushSubscription
+
+        if person is not None and not _current(person):
+            return "skipped", "not_current"
+        user_id = content["user_id"]
+        if (
+            not PushSubscription.objects.unscoped("held push: devices")
+            .filter(user_id=user_id, user__is_active=True)
+            .exists()
+        ):
+            return "skipped", "no_device"
+        counts = push.deliver([user_id], title=content["title"], path=content["path"])
+        return ("released", "") if counts.get("sent") else ("skipped", "not_sent")
+    if held.channel == "paper":
+        return _release_paper(release, content)
+    return "skipped", "gone"
+
+
+def _release_paper(release, content: dict) -> tuple[str, str]:
+    """Queue the same mailing's send again through the print service (its
+    own page then follows it; the service's plan reads the addresses now)."""
+    from django.core.exceptions import PermissionDenied
+
+    from comms import service_send
+    from comms.models import Mailing
+    from comms.print_mail import PrintMailError
+
+    with system_access("held paper: mailing"):
+        mailing = Mailing.objects.filter(pk=content["mailing_id"]).first()
+    if mailing is None:
+        return "skipped", "paper_refused"
+    category = None
+    if content.get("category_id"):
+        from operations.models import ExpenseCategory
+
+        category = ExpenseCategory.objects.filter(pk=content["category_id"]).first()
+    try:
+        service_send.queue(
+            mailing,
+            actor=release.decided_by,
+            category=category,
+            receipt=content.get("receipt", True),
+            double_sided=content.get("double_sided", False),
+        )
+    except (PrintMailError, PermissionDenied):
+        return "skipped", "paper_refused"
+    return "released", ""
+
+
+def run(release_id: int) -> dict:
+    """The worker: send each chosen message not yet decided. Each in its own
+    transaction, its payload row locked (two workers never send the same
+    one); its outcome recorded and its payload cleared after the send."""
+    from comms.models import HeldMessage, HeldOutcome, HeldPayload, HeldRelease
+
+    release = HeldRelease.objects.select_related("decided_by").filter(pk=release_id).first()
+    if release is None:
+        return {}
+    for held_id in list(release.chosen_ids or []):
+        with transaction.atomic():
+            held = (
+                HeldMessage.objects.select_for_update(skip_locked=True).filter(pk=held_id).first()
+            )
+            if held is None or HeldOutcome.objects.filter(held_id=held_id).exists():
+                continue
+            payload = HeldPayload.objects.filter(held_id=held_id).first()
+            try:
+                outcome, reason = _release_one(release, held, payload)
+            except Exception as exc:  # one message never stops the others
+                logger.warning("mailhold.release_failed", extra={"exc_type": type(exc).__name__})
+                outcome, reason = "skipped", "not_sent"
+            HeldOutcome.objects.create(
+                held=held,
+                release=release,
+                outcome=outcome,
+                reason=reason,
+                decided_by=release.decided_by,
+            )
+            HeldPayload.objects.filter(held_id=held_id).delete()
+    state = progress(release)
+    if state["finished"]:
+        _finish(release, state)
+    return {k: state[k] for k in ("released", "skipped", "discarded")}
+
+
+def progress(release) -> dict:
+    from django.db.models import Count
+
+    from comms.models import HeldOutcome
+
+    counts = dict.fromkeys(HeldOutcome.Outcome.values, 0)
+    for row in (
+        HeldOutcome.objects.filter(release=release).values("outcome").annotate(n=Count("id"))
+    ):
+        counts[row["outcome"]] = row["n"]
+    reasons: dict[str, int] = {}
+    for row in (
+        HeldOutcome.objects.filter(release=release, outcome=HeldOutcome.Outcome.SKIPPED)
+        .values("reason")
+        .annotate(n=Count("id"))
+    ):
+        reasons[REASONS.get(row["reason"], row["reason"])] = row["n"]
+    done = counts["released"] + counts["skipped"]
+    return {
+        "release": release,
+        "total": release.chosen,
+        "done": done,
+        "released": counts["released"],
+        "skipped": counts["skipped"],
+        "discarded": counts["discarded"],
+        "skip_reasons": sorted(reasons.items()),
+        "finished": done >= release.chosen,
+    }
+
+
+def latest():
+    from comms.models import HeldRelease
+
+    return HeldRelease.objects.select_related("decided_by").first()
+
+
+def _finish(release, state: dict) -> None:
+    """Once per release: audited by count, the board emailed by count."""
+    from audit.models import AuditEvent, Channel
+    from audit.services import record_event
+
+    with transaction.atomic():
+        from core import locks
+
+        locks.lock("comms_heldrelease", release.pk)
+        if AuditEvent.objects.filter(
+            action="comms.held_mail_released",
+            target_type=release._meta.label_lower,
+            target_id=str(release.pk),
+        ).exists():
+            return
+        record_event(
+            "comms.held_mail_released",
+            actor=None,
+            channel=Channel.WORKER,
+            target=release,
+            metadata={
+                "released": state["released"],
+                "skipped": state["skipped"],
+                "discarded": state["discarded"],
+            },
+        )
+    _tell_board_done(release.pk)
+
+
+def _tell_board_done(release_id: int) -> None:
+    from django.conf import settings
+    from django.urls import reverse
+
+    from comms.models import HeldRelease
+    from comms.notify import mail_board
+    from community.services import board_emails
+
+    release = HeldRelease.objects.filter(pk=release_id).first()
+    if release is None:
+        return
+    state = progress(release)
+    lines = [
+        "Mail to the community is open. Of the messages held before:",
+        f"- sent: {state['released']}",
+        f"- skipped after checking the recipient again: {state['skipped']}",
+        f"- not sent (not chosen, or sign-in messages that expire): {state['discarded']}",
+    ]
+    for words, n in state["skip_reasons"]:
+        lines.append(f"  - {n} skipped: {words}")
+    lines += ["", f"See it: {settings.PORTAL_BASE_URL}{reverse('mail_hold')}"]
+    try:
+        mail_board(
+            board_emails(),
+            subject="Held messages: what was sent",
+            body="\n".join(lines),
+            urgent=True,
+        )
+    except Exception as exc:  # the decision stands; only the notice failed
+        logger.warning("mailhold.board_not_told", extra={"exc_type": type(exc).__name__})
+
+
+def _busy_ids(now) -> set[int]:
+    """Held messages a board member chose to send that the worker may still
+    be sending (a release young enough for ``resume_stalled``): the worker
+    gives them their outcome, never the expiry."""
+    from comms.models import HeldRelease
+
+    busy: set[int] = set()
+    for ids in HeldRelease.objects.filter(
+        decided_at__gt=now - datetime.timedelta(days=7), chosen__gt=0
+    ).values_list("chosen_ids", flat=True):
+        busy.update(int(i) for i in ids or [])
+    return busy
+
+
+def expire_old(now=None) -> int:
+    """Discard held messages kept longer than ``EXPIRE_DAYS`` (owner
+    2026-12-08, review 0.85.0 L3). Each gets an append-only ``HeldOutcome``
+    "expired" and its payload is cleared, as ``decide`` does for what was
+    not chosen; audited by count only. Under the ``MailHold`` row lock that
+    ``decide`` takes, so it never races a board member's decision; the held
+    rows are locked as the worker locks them (``skip_locked``), and messages
+    chosen in a recent release are left to the worker. Running it again
+    finds nothing new. Returns how many expired."""
+    from audit.models import Channel
+    from audit.services import record_event
+    from comms.models import HeldMessage, HeldOutcome, HeldPayload, MailHold
+    from core import request_cache
+
+    now = now or timezone.now()
+    cutoff = now - datetime.timedelta(days=EXPIRE_DAYS)
+    with transaction.atomic():
+        hold = MailHold.objects.select_for_update().get(pk=MailHold.get().pk)
+        rows = list(
+            HeldMessage.objects.select_for_update(skip_locked=True, of=("self",))
+            .filter(held_at__lt=cutoff, outcome__isnull=True)
+            .exclude(pk__in=_busy_ids(now))
+            .order_by("id")
+        )
+        if not rows:
+            return 0
+        HeldOutcome.objects.bulk_create(
+            [
+                HeldOutcome(
+                    held=r,
+                    release=None,
+                    outcome=HeldOutcome.Outcome.EXPIRED,
+                    reason=EXPIRED_REASON,
+                    decided_by=None,
+                    at=now,
+                )
+                for r in rows
+            ]
+        )
+        HeldPayload.objects.filter(held_id__in=[r.pk for r in rows]).delete()
+        request_cache.forget("mailhold.")
+        record_event(
+            "comms.held_mail_expired",
+            actor=None,
+            channel=Channel.WORKER,
+            target=hold,
+            metadata={"expired": len(rows), "days": EXPIRE_DAYS},
+        )
+    logger.info("mailhold.expired", extra={"count": len(rows)})
+    return len(rows)
+
+
+def resume_stalled(now=None) -> int:
+    """Queue again a release a stopped worker left unfinished."""
+    from comms.models import HeldRelease
+
+    now = now or timezone.now()
+    queued = 0
+    for release in HeldRelease.objects.filter(
+        decided_at__lt=now - datetime.timedelta(minutes=10),
+        decided_at__gt=now - datetime.timedelta(days=7),
+        chosen__gt=0,
+    ):
+        if not progress(release)["finished"]:
+            _queue(release.pk)
+            queued += 1
+    return queued

@@ -15,7 +15,10 @@ sends may reach anyone but the people setting it up:
   sign-in codes by phone to anyone else, and live paper mail of any kind
   (PostGrid live, Click2Mail production, DocuPost), as on a test system
   (``core.environment.mail_live_refused``). Test-mode paper mail still
-  works: it mails nothing. Held items are never sent later.
+  works: it mails nothing. Since D178 (owner 2026-12-08) a held message
+  is kept, sealed, until a board member opens mail and chooses to send
+  none, all or some of what waited (``comms/mailhold_release.py``);
+  sign-in mail and phone sign-in codes are never kept (they expire).
 * **By recipient**: an email to a board member and an owner goes to the
   board member only; the owner's copy is held.
 * **One exception**: the association inbox's connection test, which goes to
@@ -45,8 +48,8 @@ test mail, the test box D132.
 It is a setting in the database (``comms.MailHold``), on for a fresh install
 and on upgrade. A board member switches it off ("Open mail to the
 community", ``mail_hold.open``: never the manager, never a sysadmin who is
-not on the board), with no fresh check except in initial setup mode (D168,
-D112); a board member or a sysadmin switches it back on
+not on the board) after reviewing what waits, with a fresh passkey or
+authenticator check (D178); a board member or a sysadmin switches it back on
 (``mail_hold.close``). Each change is audited by setting name and the board
 is emailed.
 """
@@ -233,15 +236,17 @@ def _area(about: str) -> str:
     return (about or "").split(":", 1)[0][:40] or "general"
 
 
-def note_held(channel: str, *, kind: str = "", area: str = "", count: int = 1) -> None:
-    """Count what was held: channel, kind and area only. Never fails a send."""
+def note_held(channel: str, *, kind: str = "", area: str = "", count: int = 1) -> list:
+    """Count what was held: channel, kind and area only. Never fails a send.
+    Returns the rows made (their content is kept by ``mailhold_release``)."""
     if count <= 0:
-        return
+        return []
+    rows: list = []
     try:
         from comms.models import HeldMessage
 
         now = timezone.now()
-        HeldMessage.objects.bulk_create(
+        rows = HeldMessage.objects.bulk_create(
             [
                 HeldMessage(
                     channel=channel, kind=(kind or "")[:20], area=(area or "")[:40], held_at=now
@@ -256,6 +261,18 @@ def note_held(channel: str, *, kind: str = "", area: str = "", count: int = 1) -
         extra={"channel": channel, "kind": kind[:20], "area": area[:40], "count": count},
     )
     request_cache.forget("mailhold.count")
+    return list(rows)
+
+
+def _keep(what: str, *args, **kwargs) -> None:
+    """Keep a held message's content for the board's review (D178). Never
+    fails a send, and never stores anything in the clear."""
+    try:
+        from comms import mailhold_release
+
+        getattr(mailhold_release, what)(*args, **kwargs)
+    except Exception as exc:
+        logger.warning("mailhold.not_kept", extra={"exc_type": type(exc).__name__})
 
 
 def held_count() -> int:
@@ -339,10 +356,14 @@ def hold_emails(messages) -> list:
             intended = getattr(message, "portal_intended", None) or everyone
             message.portal_intended = [a for a in intended if address_allowed(a)] or (to + cc + bcc)
         out.append(message)
+    from core.email import is_signin_mail
+
+    signin = is_signin_mail()
     for message, removed in held:
         kind = getattr(message, "portal_kind", "") or "other"
         area = _area(getattr(message, "portal_about", ""))
-        note_held(EMAIL, kind=kind, area=area, count=len(removed))
+        rows = note_held(EMAIL, kind=kind, area=area, count=len(removed))
+        _keep("keep_email", message, removed, rows, signin=signin)
         _record_held(message, removed)
     return out
 
@@ -391,9 +412,13 @@ def wrap_sms(inner):
 
         def send(self, to: str, body: str) -> SendResult:
             if active() and not number_allowed(to):
-                from core.email import _about
+                from core.email import _about, is_signin_mail
 
-                note_held(TEXT, kind="text", area=_area(_about.get()) if _about.get() else "text")
+                about = _about.get()
+                rows = note_held(TEXT, kind="text", area=_area(about) if about else "text")
+                # A code to confirm a number (for_login) is sign-in: never kept.
+                signin = _for_login.get() is not None or is_signin_mail()
+                _keep("keep_text", to, body, rows, signin=signin, about=about or "")
                 return SendResult(ok=False)
             return self.inner.send(to, body)
 
@@ -405,15 +430,18 @@ def _push_area(path: str) -> str:
     return (parts[0] if parts else "general")[:40]
 
 
-def hold_push(user_ids, *, path: str = "") -> list[int]:
-    """The logins a push may reach: the board's and sysadmins' only."""
+def hold_push(user_ids, *, path: str = "", title: str = "") -> list[int]:
+    """The logins a push may reach: the board's and sysadmins' only. What
+    is held is kept per login for the board's review (D178)."""
     wanted = sorted({int(u) for u in user_ids})
     if not active():
         return wanted
     ok = allowed_user_ids()
     kept = [u for u in wanted if u in ok]
     if len(kept) < len(wanted):
-        note_held(PUSH, kind="push", area=_push_area(path), count=len(wanted) - len(kept))
+        held = [u for u in wanted if u not in ok]
+        rows = note_held(PUSH, kind="push", area=_push_area(path), count=len(held))
+        _keep("keep_push", held, rows, title=title, path=path)
     return kept
 
 
@@ -421,7 +449,8 @@ def holds_code(user) -> bool:
     """A sign-in code by phone for this login is held (counted)."""
     if not active() or user_allowed(user):
         return False
-    note_held(CODE, kind="signin_code", area="phone_signin")
+    rows = note_held(CODE, kind="signin_code", area="phone_signin")
+    _keep("keep_none", rows, reason="signin")  # a code expires: never kept
     return True
 
 
@@ -430,8 +459,32 @@ def refuse_paper(*, live: bool, service: str, error=None) -> None:
     nothing and still works). Counted. ``error()`` makes the exception
     raised (default MailHoldError with the plain words)."""
     if live and active():
-        note_held(PAPER, kind="paper", area=service)
+        rows = note_held(PAPER, kind="paper", area=service)
+        # The mailing being sent (print_mail.send's paper_context), to send it
+        # again through the service if the board chooses to (D178).
+        _keep("keep_paper", rows, _paper.get())
         raise error() if error is not None else MailHoldError(PAPER_REFUSED)
+
+
+_paper: ContextVar[dict | None] = ContextVar("mailhold_paper", default=None)
+
+
+@contextlib.contextmanager
+def paper_context(mailing_id: int, *, category_id=None, receipt=True, double_sided=False):
+    """The mailing a paper send inside the block is for (``print_mail.send``):
+    ids and options only, enough to queue the same send again (D178)."""
+    token = _paper.set(
+        {
+            "mailing_id": int(mailing_id),
+            "category_id": int(category_id) if category_id else None,
+            "receipt": bool(receipt),
+            "double_sided": bool(double_sided),
+        }
+    )
+    try:
+        yield
+    finally:
+        _paper.reset(token)
 
 
 def paper_refused(live: bool = True) -> bool:
@@ -499,40 +552,38 @@ def _tell_board(kind: str) -> None:
 
 
 def fresh_needed(actor, request) -> bool:
-    """Opening mail asks for a fresh check only in initial setup mode
-    (D168: not otherwise; D112: in setup mode one board member acts alone
-    with a fresh second factor, ``setup_mode.may_act_alone``)."""
-    from core import setup_mode
+    """Opening mail asks for a fresh passkey or authenticator check (D178:
+    it may send what waited to the whole community)."""
+    from core import fresh_mfa
 
-    return setup_mode.on() and not setup_mode.may_act_alone(actor, request)
+    return request is None or not fresh_mfa.is_fresh(request)
 
 
-def switch_off(*, actor, request=None) -> int:
-    """Open mail to the community: a board member only. Held messages are
-    not sent. Returns how many were held."""
+def switch_off(*, actor, request=None, choice: str = "none", selected=(), shown=None) -> int:
+    """Open mail to the community: a board member only, after the review of
+    what waits (D178): ``choice`` none, all or selected (``selected``: held
+    message ids). The rest is discarded. Returns how many were held. See
+    ``mailhold_release.decide``."""
+    from comms import mailhold_release
+
+    release = mailhold_release.decide(
+        actor=actor, request=request, choice=choice, selected=selected, shown=shown
+    )
+    return release.chosen + release.discarded
+
+
+def ensure_on(*, actor, request=None) -> bool:
+    """Switch the hold on if it is off (Make this the production site,
+    D178). Returns whether it changed. Audited and the board told, as
+    ``switch_on``."""
     from comms.models import MailHold
-    from core import demo_mode, setup_mode
 
-    demo_mode.refuse_switched(request, error=MailHoldError)
-    policy.require(actor, OPEN)
-    if not policy.roles_for(actor).has(policy.BOARD):  # never the sysadmin alone
-        raise MailHoldError("Only a board member can open mail to the community.")
-    alone = setup_mode.on()
-    if alone and fresh_needed(actor, request):
-        raise MailHoldError(setup_mode.fresh_needed_words())
     with transaction.atomic():
         row = MailHold.objects.select_for_update().get(pk=MailHold.get().pk)
-        if not row.on:
-            raise MailHoldError("Mail to the community is already open.")
-        held = held_count()
-        row.on = False
-        row.changed_at = timezone.now()
-        row.changed_by = actor
-        row.save(update_fields=["on", "changed_at", "changed_by"])
-        request_cache.forget("mailhold.")
-        _audit(actor, request, on=False, held=held, alone=alone)
-        _tell_board("mail_hold_off")
-    return held
+        if row.on:
+            return False
+    switch_on(actor=actor, request=request)
+    return True
 
 
 def switch_on(*, actor, request=None) -> None:

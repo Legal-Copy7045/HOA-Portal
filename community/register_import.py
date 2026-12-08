@@ -1264,7 +1264,9 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
             for number, carried in sorted(result.stages.items()):
                 with system_access("register import: lot"):
                     lot = Lot.objects.get(number=number)
-                if conflicts.own_matter(actor, lot):
+                if conflicts.own_matter(
+                    actor, lot, record=True, area="register import", action="carried_stage"
+                ):
                     # Became the importer's home since the check: left for
                     # another board member, never a failed import (BUG-002).
                     left.append(number)

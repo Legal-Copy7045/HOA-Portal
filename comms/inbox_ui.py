@@ -378,6 +378,9 @@ def save_address(email: InboundEmail, person, actor, *, request=None) -> InboxAc
         raise InboxUIError(
             "This is your own household's address: another board member or the manager saves it."
         )
+    conflicts.record_own_step(
+        actor, person, area="Inbox", action="save_address", request=request, household=True
+    )
     before = known_addresses(person)
     if address in before:
         raise InboxUIError("That address is already one of theirs.")

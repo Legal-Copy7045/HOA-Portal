@@ -113,15 +113,18 @@ class Workflow:
             return t.guard(obj, actor)
         return None
 
-    @staticmethod
-    def _own_matter(obj, t: Transition, actor) -> str | None:
+    def _own_matter(self, obj, t: Transition, actor, *, record: bool = False) -> str | None:
         """Own matters (D65): a staff-only step on the actor's own home's
-        matter (or one they raised) is another board member's to take."""
+        matter (or one they raised) is another board member's to take.
+        ``record``: the step is being taken now (``apply``), so the sole
+        board member's step is recorded as approved alone (D177)."""
         from core import conflicts
 
         if actor is SYSTEM or not conflicts.staff_permission(t.permission):
             return None
-        if conflicts.own_matter(actor, obj):
+        if conflicts.own_matter(
+            actor, obj, record=record, area=self.name, action=f"{self.name}.{t.action}"
+        ):
             return conflicts.OwnMatter(conflicts.note_for(obj, actor))
         return None
 
@@ -156,7 +159,13 @@ class Workflow:
             raise WorkflowError("Unknown action.")
         if actor is not SYSTEM:
             require(actor, t.permission, matter=obj, since=waiting_since(obj), request=request)
-        own = self._own_matter(obj, t, actor)
+        from core import sole_board
+
+        # The request this step was sent with, for the sole board member's
+        # fresh check (D177) when no page request is being served.
+        serving = request if sole_board.current_request() is None else None
+        with sole_board.serving(serving):
+            own = self._own_matter(obj, t, actor)
         if own:
             # Audited before the step's transaction, so the record stays (D65).
             from core import conflicts
@@ -169,7 +178,12 @@ class Workflow:
 
         with transaction.atomic():
             obj = type(obj)._base_manager.select_for_update().get(pk=obj.pk)
-            problem = self._check(obj, t, actor)
+            # The step is taken now: the sole board member's own matter is
+            # recorded as approved alone (D177), in the step's transaction.
+            with sole_board.serving(serving):
+                problem = self._check(obj, t, actor)
+                if not problem:
+                    self._own_matter(obj, t, actor, record=True)
             if problem:
                 raise WorkflowError(problem)
             old = obj.state

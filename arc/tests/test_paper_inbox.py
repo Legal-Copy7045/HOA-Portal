@@ -631,6 +631,72 @@ def test_staff_print_a_blank_application_and_owners_cannot(client, w):
     assert AuditEvent.objects.filter(action="arc.paper_application_printed").exists()
 
 
+def test_an_arc_reviewers_blank_application_is_truly_blank(client, w):
+    """Owner 2026-12-08: naming the owner reads the register (lot.view_all), so an
+    ARC reviewer gets no owner picker and no register data; a person posted anyway
+    is never printed or recorded."""
+    client.force_login(w["reviewer"])
+    page = client.get(reverse("arc_paper_application")).content.decode()
+    assert 'name="person"' not in page
+    assert 'data-testid="paper-application-blank-owner"' in page
+    assert w["outsider"].person.display_name not in page
+    response = client.post(
+        reverse("arc_paper_application"),
+        {"lot": w["far_lot"].label, "person": str(w["outsider"].person.pk)},
+    )
+    assert response.status_code == 200 and response["Content-Type"] == "application/pdf"
+    with system_access("t"):
+        ref = ArcPaperReference.objects.get(kind=PaperFormKind.APPLICATION)
+    assert ref.lot == w["far_lot"] and ref.person is None
+    assert w["outsider"].person.display_name not in pdf_text(response.content)
+    event = AuditEvent.objects.get(action="arc.paper_application_printed")
+    assert event.actor_id == w["reviewer"].pk and event.metadata["person_named"] is False
+
+
+@pytest.mark.parametrize("who", ["board", "manager"])
+def test_the_board_and_manager_still_name_the_owner_on_a_blank_application(client, w, who):
+    client.force_login(w[who])
+    page = client.get(reverse("arc_paper_application")).content.decode()
+    assert 'name="person"' in page and w["outsider"].person.display_name in page
+
+
+def _blank_application_text(client, user, lot):
+    client.force_login(user)
+    response = client.post(reverse("arc_paper_application"), {"lot": lot.label})
+    assert response.status_code == 200 and response["Content-Type"] == "application/pdf"
+    return pdf_text(response.content)
+
+
+def test_an_arc_reviewers_blank_application_leaves_the_neighbors_names_blank(client, w):
+    """Review 0.85.0 finding 5: the reviewer's form gives the neighbors' homes by
+    address only; no owner name comes from the register."""
+    with system_access("t"):
+        lot = w["req"].lot
+        left_lot = w["left"].lot
+        right_lot = w["right"].lot
+    text = _blank_application_text(client, w["reviewer"], lot)
+    assert left_lot.legal_label in text and right_lot.legal_label in text
+    assert w["left_owner"].person.display_name not in text
+    assert "Pat Paper" not in text
+
+
+@pytest.mark.parametrize("who", ["board", "manager"])
+def test_the_board_and_managers_blank_application_still_names_the_neighbors(client, w, who):
+    with system_access("t"):
+        lot = w["req"].lot
+    text = _blank_application_text(client, w[who], lot)
+    assert w["left_owner"].person.display_name in text and "Pat Paper" in text
+
+
+def test_the_service_refuses_an_arc_reviewer_naming_an_owner(w):
+    with pytest.raises(PermissionDenied):
+        paper.issue_application_reference(w["far_lot"], w["outsider"].person, w["reviewer"])
+    with system_access("t"):
+        assert not ArcPaperReference.objects.filter(kind=PaperFormKind.APPLICATION).exists()
+    ref = paper.issue_application_reference(w["far_lot"], None, w["reviewer"])
+    assert ref.person is None
+
+
 def test_a_blank_application_only_names_an_owner_of_that_home(w):
     with pytest.raises(paper.PaperError):
         paper.issue_application_reference(w["far_lot"], w["applicant"].person, w["manager"])
