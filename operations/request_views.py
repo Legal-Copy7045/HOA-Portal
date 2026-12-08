@@ -15,7 +15,6 @@ from community.services import staff_people
 from community.terms import term_text
 from core import conflicts, policy
 from core.lists import paginate
-from core.people import display_name
 from core.workflow import WorkflowError
 from documents import attachments
 from operations import services
@@ -114,6 +113,9 @@ def requests_list(request):
     qs, tools = filter_list(request, qs, date_field="created_at")
     tools["has_states"] = False  # the Open/Closed/All tabs above do this
     if wants_csv(request) and staff and not mine:
+        # Who asked: "" while a thread is in Anonymous mode (release review B6).
+        rows = list(qs)
+        asked_by = services.asker_names(rows)
         return csv_response(
             request,
             "owner-requests",
@@ -131,7 +133,7 @@ def requests_list(request):
             (
                 [
                     r.lot.label,
-                    display_name(r.requested_by),
+                    asked_by.get(r.pk, ""),
                     r.pk,
                     r.subject,
                     r.get_request_type_display(),
@@ -140,7 +142,7 @@ def requests_list(request):
                     timezone.localdate(r.first_response_at) if r.first_response_at else "",
                     r.get_state_display(),
                 ]
-                for r in qs
+                for r in rows
             ),
             audit_kind="requests",
         )

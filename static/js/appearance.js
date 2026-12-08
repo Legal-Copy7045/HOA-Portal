@@ -24,7 +24,8 @@
     // Leaving the page unsaved returns to the saved look on the next load: the server draws it.
     form.addEventListener("reset", function () {
       if (start.theme) { root.setAttribute("data-theme", start.theme); } else { root.removeAttribute("data-theme"); }
-      root.setAttribute("data-scheme", start.scheme || "community");
+      // Back to the saved scheme, else the site's default (release review B9).
+      root.setAttribute("data-scheme", start.scheme || root.getAttribute("data-site-scheme") || "oak");
     });
   });
 })();

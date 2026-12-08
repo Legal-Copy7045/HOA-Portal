@@ -11,8 +11,8 @@ On the board's home account page, "Send statement" (``lot_statement_send``):
 * **Who**: exactly the people the monthly runs reach, so the two never
   differ. Email goes to ``statement_email.recipients`` (owners on the deed
   and authorized or view-only contacts with an active login whose one
-  delivery choice is not mail while statements are mailed, D183). Mail goes to the owners on the deed, one
-  letter per postal address: everyone on the deed for *Mail*
+  delivery choice is not mail while statements are mailed, D183). Mail goes
+  to the owners on the deed, one letter per postal address: everyone on the deed for *Mail*
   (``paper_mail_groups(everyone=True)``), and for *As each owner chose* only
   those the paper statement batch picks (``paper_statement_groups``: no
   statement email: no login, or mail chosen for notices, statements and

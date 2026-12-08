@@ -595,3 +595,27 @@ def test_nobody_starts_an_ownership_change_for_a_home_that_is_not_theirs(client)
     page = client.get(reverse("my_lot")).content.decode()
     assert 'data-testid="ownership-change-prefilled"' not in page
     assert "Mark Twain" not in page
+
+
+def test_a_mail_choice_stays_mail_while_a_new_owner_is_asked_again():
+    """0.86.0 release review (B7): someone who chose mail as a household member
+    keeps mail (notices and statements by mail) when they become an owner, and
+    is still asked again; never moved from mail to email without choosing."""
+    from core import my_items
+
+    home = LotFactory()
+    make_member(lots=[home])
+    member = _contact("authorized", home)
+    services.record_notice_choice(user=member, consent=False)
+    person = _person(member)
+    services.record_ownership(person=person, lot=LotFactory(), start_date=days_ago(1), actor=SYSTEM)
+    profile = _profile(person)
+    assert services.delivery_choice(profile) == "post" and profile.delivery_reset_at
+    assert services.notice_choice_due(member) and services.delivery_reset_due(member)
+    titles = [i.title for i in my_items.items_for(member)]
+    assert "Choose how to get notices, statements and letters" in titles
+    event = AuditEvent.objects.filter(action="profile.delivery_reset").latest("id")
+    assert event.metadata == {"person_id": person.pk, "had": "post"}
+    services.record_notice_choice(user=member, consent=False)
+    profile = _profile(person)
+    assert profile.delivery_reset_at is None and not services.notice_choice_due(member)

@@ -524,3 +524,38 @@ def test_an_answered_held_reply_is_not_marked_as_waiting():
     from comms.models import InboundEmail
 
     assert inbox_staff_reply.waited_for(InboundEmail(hold=InboxHold.NONE)) == ""
+
+
+def test_an_arc_reviewer_never_sees_an_arc_email_that_became_a_request_note(w):
+    """0.86.0 release review (C1): the ARC reviewer's Inbox scope applies the
+    board side's filters: email to the ARC topic whose words became an internal
+    note on an owner request (which a reviewer may not read) is hidden."""
+    from django.utils import timezone
+
+    from comms.models import InboundEmail, InboxTopicKind
+
+    reviewer = make_member(roles=[Role.ARC_REVIEWER])
+    with system_access("test"):
+        email = InboundEmail.objects.create(
+            dedupe="dedupe-arc-note",
+            message_id="<arc-note@mail.example>",
+            sender_address="neighbor@mail.example",
+            sender_name="",
+            sender_hash="h-arc-note",
+            to_address=f"arc@{DOMAIN}",
+            text="About the fence",
+            received_at=timezone.now(),
+            topic_kind=InboxTopicKind.ARC,
+        )
+    assert InboundEmail.objects.for_user(reviewer).filter(pk=email.pk).exists()
+    with system_access("test"):
+        ThreadMessage.objects.create(
+            subject_kind="request",
+            subject_id=w["req"].pk,
+            author=w["board"],
+            body="Note from the email",
+            internal=True,
+            inbound_email=email,
+        )
+    assert not InboundEmail.objects.for_user(reviewer).filter(pk=email.pk).exists()
+    assert InboundEmail.objects.for_user(w["board2"]).filter(pk=email.pk).exists()

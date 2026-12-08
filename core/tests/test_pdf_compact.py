@@ -203,3 +203,19 @@ def test_user_text_beside_the_window_is_escaped(house):
         .decode("latin-1")
     )
     assert "(Ref \\(x\\) \\\\ \\) Tj BT) Tj" in content
+
+
+def test_a_money_cell_is_never_shortened():
+    """0.86.0 release review (B4): $1,234,567.89 (and its negative) fits its
+    column whole; a figure longer than its column is printed whole, never cut."""
+    from core import pdf
+
+    cols = [(pdf.FLEX, "<"), (pdf.MONEY_W, ">"), (pdf.MONEY_W, ">")]
+    line = pdf.grid(["Special assessment, roof", "$1,234,567.89", "-$1,234,567.89"], cols)
+    assert line.endswith("$1,234,567.89  -$1,234,567.89")
+    assert pdf.ELLIPSIS not in line
+    assert len(line) == pdf.ROW_CHARS  # still on the grid
+    huge = pdf.grid(["x", "$123,456,789,012.34", ""], cols)
+    assert "$123,456,789,012.34" in huge and pdf.ELLIPSIS not in huge
+    rows = pdf.grid_rows(["A long description " * 8, "$1,234,567.89", "$0.00"], cols)
+    assert rows[0].rstrip().endswith("$1,234,567.89           $0.00")

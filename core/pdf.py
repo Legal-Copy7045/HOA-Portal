@@ -77,9 +77,11 @@ _CAPTION_SIZE, _CAPTION_LEADING = 9.5, 11.5
 # amounts of two tables on one document end at the same x; one FLEX column
 # (the description) takes what is left. Text longer than its column wraps
 # (``grid_rows``) or ends with an ellipsis (``grid``), never into the next
-# column.
+# column. A money cell is never shortened (0.86.0 release review, B4): its
+# column fits "-$1,234,567.89", and a right-aligned cell longer than its
+# column is printed whole, pushing into the gap before it, never cut.
 FLEX = None
-MONEY_W, COL_GAP = 12, 2
+MONEY_W, COL_GAP = 14, 2
 ELLIPSIS = "\u2026"
 _ROW_SIZE = 8.5  # Courier: every fixed-width style is this size
 
@@ -120,8 +122,11 @@ def _grid_widths(cols, chars: int) -> list[int]:
 def _grid_line(cells, cols, widths) -> str:
     parts = []
     for (_w, align), width, cell in zip(cols, widths, cells, strict=True):
-        text = fit_cell(cell, width)
-        parts.append(text.rjust(width) if align == ">" else text.ljust(width))
+        if align == ">":
+            # Amounts and other right-aligned figures: never cut (B4).
+            parts.append(" ".join(str(cell or "").split()).rjust(width))
+            continue
+        parts.append(fit_cell(cell, width).ljust(width))
     return (" " * COL_GAP).join(parts).rstrip()
 
 

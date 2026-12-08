@@ -137,3 +137,52 @@ def test_anonymous_mode_still_hides_owners_from_each_other(w, client):
     mail.outbox.clear()
     threads.post("request", req, body="Owner again", actor=w["owner"])
     assert all(RAISER not in m.body for m in mail.outbox)
+
+
+def test_anonymous_mode_hides_who_asked_in_my_items_the_csv_and_the_inbox(w, client):
+    """0.86.0 release review (B6): every board-side list routes the name through
+    ``asker_name``: while the thread is in Anonymous mode none names the raiser."""
+    from comms import inbox_one, thread_anonymity
+
+    req = _ask(w)
+    other = services.submit_request(
+        lot=w["lot"],
+        request_type="general",
+        subject="Fence",
+        description="Details",
+        actor=w["co_owner"],
+    )
+    thread_anonymity.turn_on("request", req, actor=w["board"])
+    lines = {i.title for i in my_items.items_for(w["board"]) if i.area == "Owner requests"}
+    mine = next(t for t in lines if t.startswith(f"#{req.pk} "))
+    assert RAISER not in mine and "7 Wren Lane" in mine
+    assert any(CO_OWNER in t for t in lines if t.startswith(f"#{other.pk} "))
+    client.force_login(w["board"])
+    csv = client.get(reverse("requests") + "?export=csv", follow=True)
+    body = (b"".join(csv.streaming_content) if csv.streaming else csv.content).decode()
+    assert RAISER not in body and CO_OWNER in body
+    rows = {r.pk: r for r in inbox_one.request_rows(w["board"])}
+    assert rows[req.pk].who == "" and rows[other.pk].who == CO_OWNER
+
+
+def test_the_closed_list_keeps_the_newest(w, monkeypatch):
+    """0.86.0 release review (B5): past the list's limit the newest closed
+    questions are kept, not the oldest."""
+    from comms import inbox_one
+    from operations.models import OwnerRequest
+
+    made = []
+    for n in range(3):
+        req = services.submit_request(
+            lot=w["lot"],
+            request_type="general",
+            subject=f"Closed {n}",
+            description="Details",
+            actor=w["owner"],
+        )
+        made.append(req.pk)
+    with system_access("test"):
+        OwnerRequest.objects.filter(pk__in=made).update(state="closed")
+    monkeypatch.setattr(inbox_one, "LIST_MAX", 2)
+    kept = [r.pk for r in inbox_one.request_rows(w["board"], closed=True)]
+    assert kept == made[1:]  # the two newest, oldest first
