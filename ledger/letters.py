@@ -245,7 +245,7 @@ def _no_check_how_to_pay(profile) -> str:
 
     if online_payments_enabled():
         return (
-            f"**Pay online:** sign in to the owner portal at {pdf.portal_address()} and open "
+            f"**Pay online:** go to {pdf.portal_address()}, sign in and open "
             f"My account. Pay {ONLINE_METHODS}."
         )
     contact = (profile.letter_contact or "").strip()
@@ -540,7 +540,7 @@ def statement_paragraphs(
         paras.append(
             (
                 "note",
-                "Questions about this statement? Sign in to the owner portal at "
+                "Questions about this statement? Sign in at "
                 f"{pdf.portal_address()} and use Ask the board.",
             )
         )
@@ -895,7 +895,7 @@ def period_statement_paragraphs(
         paras.append(
             (
                 "normal",
-                "Questions about this balance? Sign in to the owner portal at "
+                "Questions about this balance? Sign in at "
                 f"{pdf.portal_address()} and use Ask the board.",
             )
         )
@@ -1002,7 +1002,7 @@ def payment_plan_pdf(plan) -> bytes:
     letter += [
         (
             "para",
-            "You can also record your agreement on My account in the owner portal at "
+            "You can also record your agreement on My account at "
             f"{pdf.portal_address()}. If you "
             "have questions, please contact us.",
         ),
