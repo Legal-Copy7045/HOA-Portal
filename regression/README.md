@@ -434,6 +434,18 @@ make sure system activities such as mailings being queued up happen too").
   reason (`not_persona`); the `baseline_b083` list of older role-facing files not yet
   walked is frozen and only shrinks.
 
+- **Emails and PDFs to browse** (`PERSONA_OUTPUTS`, off by default, so CI is unchanged): with
+  `PERSONA_OUTPUTS=<dir>` set, every scenario saves the emails it sent (subject, recipients as
+  `persona:<key>` or the fictional address, the text, the HTML part, every attachment) and every PDF
+  a page returned, in `<dir>/<file area>__<test>__<persona>/` with `meta.json`
+  (`scenarios/outputs.py`); `python3 -m regression.scenarios.outputs_index <dir>` writes
+  `<dir>/index.html`, grouped by area and function, then persona, then scenario, with counts:
+
+  ```bash
+  PERSONA_OUTPUTS=regression/out/persona-outputs pytest -n 3 regression/scenarios
+  python3 -m regression.scenarios.outputs_index regression/out/persona-outputs
+  ```
+
 ### How to add a scenario for a new feature
 
 1. Add a function to `FUNCTIONS` in `scenarios/matrix.py`: a stable key, the area, a
