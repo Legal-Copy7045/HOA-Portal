@@ -1808,8 +1808,8 @@ DECISIONS: dict[str, Decision] = {
     ),
     "paper.statement_period": D(
         ("sole_owner", "tenant", "auditor", "two_lots", "sysadmin", "anonymous"),
-        "Refused like the walked persona of the same kind (another home's owner 404, the home's "
-        "owner or contact 403, staff without statements.send); " + _B084_NO_PAGE,
+        "Refused like the walked persona of the same kind (another home's owner or the home's "
+        "tenant 404, the home's owner 403, staff without statements.send); " + _B084_NO_PAGE,
         ("statements.send",),
     ),
     "paper.click2mail": D(

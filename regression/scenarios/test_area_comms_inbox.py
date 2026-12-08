@@ -3170,7 +3170,7 @@ def test_board_and_manager_send_a_years_statement_by_email_from_the_account_page
     for key in ("tenant", "two_lots", "joint_a"):
         assert not effects.emailed(key), key
     (row,) = _statement_sends()
-    assert row.period == f"y{year}" and row.lot_id == lot.pk
+    assert row.period == f"y{year}" and row.account.lot_id == lot.pk
 
 
 @pytest.mark.scenario("paper.statement_period")
@@ -3178,11 +3178,12 @@ def test_board_and_manager_send_a_years_statement_by_email_from_the_account_page
 def test_owners_contacts_and_read_only_staff_cannot_send_a_homes_statement(
     world, as_, effects, who
 ):
-    """The home's own owner and contact may not send it (403), the auditor
-    neither; another home's owner and the sysadmin cannot see the home (404)."""
+    """The home's own owner may not send it (403), nor the auditor; the
+    home's tenant, another home's owner and the sysadmin cannot open the
+    home's account at all (404)."""
     year = str(timezone.localdate().year)
     url = reverse("lot_statement_send", args=[world["sole_owner"].lot.pk])
-    expected = 404 if who in ("two_lots", "sysadmin") else 403
+    expected = 404 if who in ("tenant", "two_lots", "sysadmin") else 403
     assert as_(who).post(url, {"channel": "email", "period": f"y{year}"}).status_code == expected
     assert _statement_sends() == [] and not effects.emails
 
