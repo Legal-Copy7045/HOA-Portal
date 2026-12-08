@@ -2191,9 +2191,10 @@ class MailHold(models.Model):
 
 
 class HeldMessage(models.Model):
-    """One message the pre-launch mail hold kept back (never sent later):
-    the channel, the kind and the area only. No address, number, name,
-    subject or text (``comms/mailhold.py``)."""
+    """One message the pre-launch mail hold kept back: the channel, the
+    kind and the area only. No address, number, name, subject or text
+    (``comms/mailhold.py``). Since D178 its content waits, sealed, in a
+    ``HeldPayload`` until the board decides (``HeldOutcome``)."""
 
     class Channel(models.TextChoices):
         EMAIL = "email", "Email"
@@ -2212,6 +2213,98 @@ class HeldMessage(models.Model):
 
     def __str__(self) -> str:
         return f"Held message #{self.pk}"
+
+
+class HeldPayload(models.Model):
+    """What a held message needs to be released later (D178, owner
+    2026-12-08: "give options to not send any/all/some items waiting to be
+    sent"). One per ``HeldMessage`` (one recipient): the full message sealed
+    to the background worker (``body``: web can seal but never open it, the
+    worker sends it), and the subject or summary sealed under web's key
+    (``summary``) for the board's review page. Both use the portal's own
+    sealing for stored sensitive values (``core.credentials``, D-KEYS).
+
+    Sign-in mail and phone sign-in codes are never kept (``kept`` false,
+    ``reason`` "signin"): they expire. Cleared (deleted) once the board has
+    decided and the message was sent, skipped or discarded; the count row
+    and its ``HeldOutcome`` stay (``comms/mailhold_release.py``)."""
+
+    held = models.OneToOneField(HeldMessage, on_delete=models.CASCADE, related_name="payload")
+    kept = models.BooleanField(default=True)
+    # Why it was not kept: "signin" (sign-in mail, a phone code), "keys"
+    # (the server's sealing keys were missing), "large" (over MAX_BYTES).
+    reason = models.CharField(max_length=12, blank=True)
+    person = models.ForeignKey(
+        "community.Person", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    # The record it is about (core.email.mail_about: "area:pk"), for the
+    # review's "changed since" warning; never a name or address.
+    source = models.CharField(max_length=40, blank=True)
+    summary = models.BinaryField(blank=True, default=b"")
+    body = models.BinaryField(blank=True, default=b"")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"Held payload #{self.pk}"
+
+
+class HeldRelease(AppendOnlyModel):
+    """The board's decision on the messages held while the mail hold was on
+    (D178): opening mail to the community with none, all or some of them
+    sent. Append-only; what became of each message is its ``HeldOutcome``,
+    and the sending (a background job) is followed by counting those."""
+
+    class Choice(models.TextChoices):
+        NONE = "none", "Send none"
+        ALL = "all", "Send all"
+        SELECTED = "selected", "Send selected"
+
+    choice = models.CharField(max_length=10, choices=Choice.choices)
+    chosen = models.PositiveIntegerField(default=0)  # to send (re-checked first)
+    # The held messages chosen to send (``HeldMessage`` ids): what the
+    # background job works through.
+    chosen_ids = models.JSONField(default=list, blank=True)
+    discarded = models.PositiveIntegerField(default=0)  # not chosen, or not kept
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    decided_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-decided_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Held mail decision #{self.pk}"
+
+
+class HeldOutcome(AppendOnlyModel):
+    """What became of one held message (D178), once: released (sent
+    through its normal channel), discarded (not chosen, or never kept) or
+    skipped (chosen, but the recipient re-check refused it; ``reason`` is a
+    code, never an address). Append-only."""
+
+    class Outcome(models.TextChoices):
+        RELEASED = "released", "Sent"
+        DISCARDED = "discarded", "Not sent"
+        SKIPPED = "skipped", "Skipped"
+
+    held = models.OneToOneField(HeldMessage, on_delete=models.PROTECT, related_name="outcome")
+    release = models.ForeignKey(HeldRelease, on_delete=models.PROTECT, related_name="outcomes")
+    outcome = models.CharField(max_length=10, choices=Outcome.choices)
+    reason = models.CharField(max_length=20, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return f"Held outcome #{self.pk}"
 
 
 # Replies to several people on a thread (0.73.0, D-MULTI-REPLY).

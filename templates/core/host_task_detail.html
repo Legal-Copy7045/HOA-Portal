@@ -11,6 +11,10 @@
     {% if row.summary %}<p class="small"><strong>Result:</strong> {{ row.summary }}</p>{% endif %}
     {% if row.tail %}<details><summary>Last lines of output</summary><pre class="small task-output">{{ row.tail }}</pre></details>{% endif %}
   </section>
+  {% if task.kind == "make_production" and task.state == "succeeded" %}<section class="card" data-testid="production-next"><h2>{% icon "mail" %} Next: open mail to the community</h2>
+    <p>This is the production site now. The pre-launch mail hold is on: only the board and the sysadmins get messages. When the register is checked, a board member opens mail to the community and decides which of the messages waiting to be sent go out: none, all or some.</p>
+    <div class="form-actions"><a class="btn" href="{% url 'mail_hold_open' %}" data-testid="production-next-open">Open mail to the community</a><a class="btn secondary" href="{% url 'mail_hold' %}">Pre-launch mail hold</a></div></section>
+  {% elif task.kind == "make_production" and task.state == "failed" %}<p class="alert warning" data-testid="production-failed">The server put its earlier settings back, so this is still the test system. Check the result above, fix what it says and ask again.</p>{% endif %}
   {% if replaces %}<section class="card" data-testid="kit-replaces"><h2>What it would replace</h2>
     <p class="small">The ids are one-way fingerprints of the keys, never the keys. The server checks that the kit's keys match the ids it states before it uses them.</p>
     <div class="table-wrap"><table class="stack-sm"><thead><tr><th scope="col">On this server</th><th scope="col">Now</th><th scope="col">From the kit</th></tr></thead><tbody>

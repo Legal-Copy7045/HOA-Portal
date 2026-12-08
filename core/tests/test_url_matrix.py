@@ -480,6 +480,9 @@ PROTECTED = {
     "dr_test": ("POST", None),
     # 0.52.0: Back up now (sysadmins; then a fresh second factor).
     "backup_now": ("POST", None),
+    # D178: Make this the production site (sysadmins; a POC install only,
+    # 404 elsewhere; then a fresh second factor; core/tests/test_make_production.py).
+    "make_production": ("POST", None),
     # D74: the incident timeline (sysadmins); bounced email actions (board,
     # and board or manager for the paper copy).
     "ops_timeline": ("GET", None),
@@ -948,6 +951,8 @@ PROTECTED = {
     # test_mailhold.py). Owners are refused.
     "mail_hold": ("GET", None),
     "mail_hold_open": ("GET", None),
+    # D178: the held messages' sending (counts only; board and staff).
+    "mail_hold_release_status": ("GET", None),
     # Electronic signatures (D121): board pages and the signer's own slot;
     # everyone else gets 404 before any record is looked up.
     "signatures": ("GET", None),

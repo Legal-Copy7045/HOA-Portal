@@ -170,7 +170,7 @@ def queue_for_users(user_ids, *, title: str, link: str) -> None:
     from comms import mailhold
 
     # The pre-launch mail hold (D173): the board's and sysadmins' devices only.
-    user_ids = mailhold.hold_push(user_ids, path=path or "")
+    user_ids = mailhold.hold_push(user_ids, path=path or "", title=title[:TITLE_MAX])
     if not path or not user_ids:
         return
     with_devices = sorted(
@@ -225,7 +225,8 @@ def deliver(user_ids, *, title: str, path: str) -> dict[str, int]:
         user_ids = testmail.only_testers(user_ids)
     from comms import mailhold
 
-    user_ids = mailhold.hold_push(user_ids, path=path)  # D173: the worker's last check
+    # D173: the worker's last check (a held push is kept for review, D178).
+    user_ids = mailhold.hold_push(user_ids, path=path, title=title[:TITLE_MAX])
     payload = json.dumps({"title": title[:TITLE_MAX], "url": path}).encode()
     subs = list(
         PushSubscription.objects.unscoped("push: deliver")

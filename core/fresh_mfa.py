@@ -293,6 +293,13 @@ REGISTRY: dict[str, str] = {
     "core.recovery_kit:take": "Download a recovery kit",
     "core.server_task_views:_backup_restore": "Restore the live portal from a backup",
     "core.host_tasks:check_restore": "Restore the live portal from a backup",
+    # D178 (owner 2026-12-08): the production switch, and opening mail with
+    # the held messages reviewed.
+    "core.browser_ops_views:make_production_page": "Make this the production site",
+    "comms.mailhold:fresh_needed": "Open mail to the community and decide which held "
+    "messages are sent",
+    "comms.mailhold_views:mail_hold_open": "Open mail to the community (the review of held "
+    "messages)",
     # Disposing of records.
     "documents.retention:_require_fresh": "Propose or confirm a disposal of records",
     "documents.retention_views:disposal_propose": "Propose a disposal of records",

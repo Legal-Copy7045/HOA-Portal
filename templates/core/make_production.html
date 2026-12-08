@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Make this the production site · Server tasks · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Make this the production site</div>
+  <div class="page-head"><div><h1>Make this the production site</h1>
+    <p class="subtitle">This server was installed as the test system, so it says “Development site”. When it is the one the community will use, switch it here once. There is no way back from the portal.</p></div></div>
+  {% if agent_warning %}{% include "core/partials/agent_down.html" %}{% endif %}
+  <section class="card" id="production-checks" data-testid="production-checks"><h2>What changes, and what to fix first</h2>
+    <ul class="list">
+      {% for c in checks %}<li data-check="{{ c.key }}" data-state="{{ c.state }}"><div class="grow"><div class="title">{{ c.title }}</div><div class="small muted">{{ c.words }}{% if c.fix %} <strong>Fix:</strong> {{ c.fix }}{% endif %}</div></div><span class="status tone-{% if c.state == "block" %}danger{% elif c.state == "warn" %}warning{% elif c.state == "change" %}info{% else %}success{% endif %}">{% if c.state == "block" %}Blocks the switch{% elif c.state == "warn" %}Check{% elif c.state == "change" %}Changes{% else %}OK{% endif %}</span></li>{% endfor %}
+    </ul>
+  </section>
+  <section class="card" id="confirm"><h2>Confirm</h2>
+    {% if problem %}<div class="alert warning" role="status" data-testid="production-problem">{% icon "alert" %}<span>{{ problem }}</span></div>{% endif %}
+    <div class="alert info" role="note">{% icon "info" %}<span>{{ spec.effect }} The board is emailed before and after. Afterwards a board member opens mail to the community and decides which held messages to send.</span></div>
+    <form method="post" data-testid="production-form">{% csrf_token %}
+      <div class="field"><label for="id_confirm">Type {{ word }} to confirm</label><input id="id_confirm" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" required></div>
+      <div class="inline-form"><button type="submit"{% if problem or agent_warning %} disabled{% endif %}>Make this the production site</button><a class="btn secondary" href="{% url 'server_tasks' %}">Cancel</a></div>
+    </form>
+  </section>
+  <section class="card" id="production-history"><h2>Earlier requests</h2>{% include "core/partials/task_rows.html" with rows=history empty="Not asked for yet." %}</section>
+{% endblock %}

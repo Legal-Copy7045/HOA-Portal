@@ -37,8 +37,9 @@ NOTICES = {
     "portal (Strict, or Show the portal's own wording). Open Microsoft Clarity under "
     "Settings to see it.",
     "mail_hold_off": "Mail to the community was opened in the portal: the pre-launch mail "
-    "hold is off. From now on owners get email, texts and paper mail. Messages held before "
-    "were not sent. Open Pre-launch mail hold under Settings to see it.",
+    "hold is off. From now on owners get email, texts and paper mail. The board member "
+    "who opened it chose which of the held messages to send (none, all or some); a "
+    "summary by count follows. Open Pre-launch mail hold under Settings to see it.",
     "mail_hold_on": "The pre-launch mail hold was switched back on in the portal: only the "
     "board and the sysadmins get email, texts and push until a board member opens mail "
     "again. Open Pre-launch mail hold under Settings to see it.",

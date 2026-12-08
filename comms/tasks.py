@@ -227,6 +227,23 @@ def send_print_mail(context, send_id: int) -> dict:
     return service_send.run(send_id, attempt=context.job.attempts)
 
 
+# D178: the held messages a board member chose to send when opening mail.
+@app.task(queue="email", queueing_lock="release_held_mail", retry=2)
+def release_held_mail(release_id: int) -> dict:
+    """Send the chosen held messages, each after its recipient is checked again."""
+    from comms import mailhold_release
+
+    return mailhold_release.run(release_id)
+
+
+@app.periodic(cron="*/10 * * * *")  # a release a stopped worker left unfinished
+@app.task(queue="maintenance", queueing_lock="resume_held_mail")
+def resume_held_mail(timestamp: int) -> int:
+    from comms import mailhold_release
+
+    return mailhold_release.resume_stalled()
+
+
 @app.periodic(cron="*/5 * * * *")  # every 5 minutes: a send a stopped worker left
 @app.task(queue="maintenance", queueing_lock="resume_print_mail_sends")
 def resume_print_mail_sends(timestamp: int) -> int:
