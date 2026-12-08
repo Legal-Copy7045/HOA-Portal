@@ -24,3 +24,12 @@ with
 - An own-matter step recorded in a POST that later fails in a separate transaction leaves a record naming the attempted step.
 
 IDs and manual checks: `HANDBACK_sole_board_ids.yaml`.
+
+## For the Approval rules page (D181)
+The rule is one function: `core.sole_board.may_act_alone(actor, request=None)` (beside `core.setup_mode.may_act_alone`, which calls it first), recording through `core.sole_board.record(actor, request, action, obj, area=...)`. Call sites touched:
+- `core/setup_mode.py`: `may_act_alone` (asks `sole_board.may_act_alone` first: every existing two-person/delayed/Keys site reaches it), `record_alone` (basis `sole_board`), `refusal`, `alone_words`, `solo_history` (setup-mode rows only).
+- `core/conflicts.py`: `own_matter` (via `sole_board.own_matter_override`), new `is_own`, `shares_a_home`, `refuse` (and so `refuse_any`), `note_for`.
+- `community/services.py`: `_refuse_self_grant` (ownership, account contact, office), `record_board_seat` (`sole_board.seat_recorded`).
+- `community/register_import.py`: `check` and `_compare` (`sole_alone` for homes listing the importer).
+- `core/my_items.py` (handover item), `core/security_views.py` (`sole_board_page`), `core/context_processors.py` (banner), `core/settings/base.py` (`CurrentRequestMiddleware`), `core/fresh_mfa.py` (registry), `core/policy.py` / `core/role_map.py` (`sole_board.view`, `.acknowledge`), `audit/actions.py`.
+- Wording only: `core/templatetags/portal.py` (`alone_words`), `ledger/books/views_journal.py`, `payments/views.py`, and four templates showing "approved alone".
