@@ -141,7 +141,28 @@ The exceptions are named:
 permissions>` ran 64 mutants (a grant and a revoke per permission). The 3 variant functions name
 no permission.
 
-MUTATION_RESULTS
+**First run: 76.6%** (49 killed, 15 survived). The survivors were of two kinds:
+
+- **Gate before the permission.** Thirteen mutants granted a permission to `arc_reviewer`, the
+  default choice, on pages that refuse that persona at an earlier gate (`bank_feed.view`,
+  `books.view`, `capital_contribution.view`, `budget.draft`) before the permission under test is
+  read. `TARGETS` in `decisions_bank_payments.py` now grants to a refused persona who passes the
+  gate (the auditor or the manager). It also revokes from the persona who actually takes the step,
+  e.g. the manager for `bank_feed.request_reversal`, and the auditor for `lot_ledger`, which also
+  accepts `ledger.manage`.
+- **Weak scenarios, now fixed:**
+  - The My account wording scenario passed on a 403 page. It now asserts the page opens on the
+    persona's own homes.
+  - The SimpleFIN refusal never tried to sync. It now posts Sync on a linked account and checks
+    nothing is queued.
+- **Equivalent by design (2):** `grant:tax.view:arc_reviewer` and `revoke:tax.view:president`.
+  The Finance overview picks its cards by the reader's role groups, not through `policy._check`,
+  so a one-person mutant never reaches the tax card. The group rule itself is checked by the
+  manager's "no tax card" scenario.
+
+**Rerun of the 11 affected functions:** 28 mutants, 26 killed, 2 equivalent, 0 survived.
+
+**Overall for the area:** 64 mutants, 62 killed, 2 equivalent; score 100%.
 
 ## Not walked, and why
 
@@ -160,6 +181,6 @@ MUTATION_RESULTS
 
 ## For the integrator
 
-- Proposed IDs: `HANDBACK_area_bank_payments_ids.yaml`, numbered after the suite's highest.
-  Renumber on merge.
+- Proposed IDs: `HANDBACK_area_bank_payments_ids.yaml`, SCN-1253 to SCN-2065, numbered after the
+  suite's highest (SCN-1252). Other area builders number from the same point, so renumber on merge.
 - `BASELINE_MAX` is untouched; lower it once every area has merged.
