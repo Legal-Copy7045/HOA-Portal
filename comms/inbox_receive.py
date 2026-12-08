@@ -797,6 +797,7 @@ def _cutoff_for(months: int, now=None) -> datetime.datetime:
 
 
 PURGE_KIND = "inbox_purge"  # core.delayed
+PURGE_RULE = "inbox.purge"  # its approval rule (D181, core.approval_rules)
 PURGE_EXPIRES_HOURS = 7 * 24  # a purge nobody agreed to within 7 days lapses
 
 
@@ -807,18 +808,23 @@ def purge_originals(months, actor, *, request=None) -> InboxAction:
     their My items, it lapses after 7 days; the action returned is then the
     proposal); in initial setup mode one board member completes it alone
     (D112). What the portal shows is never touched."""
-    from core import delayed, fresh_mfa, security_level, setup_mode
+    from core import approval_rules, fresh_mfa
 
     policy.require(actor, "inbox.purge")
-    fresh_mfa.require(request, error=inbox.InboxError)
+    if approval_rules.fresh_on(PURGE_RULE):
+        fresh_mfa.require(
+            request, error=inbox.InboxError, seconds=approval_rules.fresh_seconds(PURGE_RULE)
+        )
     months = _check_months(months)
-    alone = setup_mode.may_act_alone(actor, request)
-    if security_level.is_high() and not alone:
+    # Its approval rule (D181): by default a second board member at High.
+    alone = approval_rules.fallback(PURGE_RULE, actor, request)
+    if approval_rules.needs_second(PURGE_RULE) and not alone:
         with transaction.atomic(), system_access("inbox purge proposal"):
             proposal = InboxAction.objects.create(
                 kind=InboxActionKind.PURGE_PROPOSE, actor=actor, months=months
             )
-            pending = delayed.propose(
+            pending = approval_rules.propose(
+                PURGE_RULE,
                 PURGE_KIND,
                 actor=actor,
                 request=request,
@@ -835,7 +841,10 @@ def purge_originals(months, actor, *, request=None) -> InboxAction:
             metadata={"action_id": proposal.pk, "months": months, "delayed_id": pending.pk},
         )
         return proposal
-    return _purge(months, actor, request=request, alone=alone)
+    done = _purge(months, actor, request=request, alone=bool(alone))
+    if alone:
+        approval_rules.record_alone(PURGE_RULE, actor, request, "inbox.purge", done, basis=alone)
+    return done
 
 
 def purge_pending_for(proposal: InboxAction):
@@ -852,10 +861,13 @@ def approve_purge(proposal: InboxAction, actor, *, request=None) -> InboxAction:
     """A second board member agrees to a purge proposed at High (never the
     proposer), with a fresh second factor; a proposal is answered once, and
     one that lapsed can no longer be agreed to."""
-    from core import delayed, fresh_mfa
+    from core import approval_rules, delayed, fresh_mfa
 
     policy.require(actor, "inbox.purge_approve")
-    fresh_mfa.require(request, error=inbox.InboxError)
+    if approval_rules.fresh_on(PURGE_RULE):
+        fresh_mfa.require(
+            request, error=inbox.InboxError, seconds=approval_rules.fresh_seconds(PURGE_RULE)
+        )
     with system_access("inbox purge approval"):
         proposal = InboxAction.objects.filter(
             pk=proposal.pk, kind=InboxActionKind.PURGE_PROPOSE
@@ -924,6 +936,7 @@ def register_delayed() -> None:
             area="Inbox",
             agree_needs_fresh=True,
             expires_hours=PURGE_EXPIRES_HOURS,
+            rule_key=PURGE_RULE,
         ),
     )
 

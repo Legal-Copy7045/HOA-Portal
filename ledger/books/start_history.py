@@ -146,6 +146,9 @@ class Plan:
         return f"{getattr(self.batch, 'pk', '')}|{self.last_month}|{closings}|{self.old_start}"
 
 
+RULE = "books.start_history"  # its approval rule (D181, core.approval_rules)
+
+
 def _last_history() -> tuple[datetime.date | None, dict[str, int | None], object | None]:
     """The last historic month with bank balances, each fund's closing then
     (the current versions of the committed rows) and the batch holding them."""
@@ -358,11 +361,14 @@ def ask(
     reopening a closed month: it moves figures the lock had fixed); in
     initial setup mode the asker completes it alone, recorded as approved
     alone (D112)."""
-    from core import setup_mode
+    from core import approval_rules
     from core.delayed import name, tell_board
 
     require(actor, ACTION)
-    alone = setup_mode.may_act_alone(actor, request)
+    # D181 (the inventory's finding): the fresh check its comment promised,
+    # now its approval rule's setting.
+    approval_rules.require_fresh(RULE, request, error=BooksError)
+    alone = approval_rules.alone(RULE, actor, request)
     with transaction.atomic():
         _lock_books()
         if pending() is not None:
@@ -402,12 +408,12 @@ def ask(
                 "batch_id": view.batch.pk,
                 "last_month": f"{view.last_month:%Y-%m}",
                 "accounts": len(view.accounts),
-                "alone": alone,
+                "alone": bool(alone),
             },
         )
         if alone:
             _apply(req, view, actor=actor, request=request, how="alone")
-            setup_mode.record_alone(actor, request, ACTION, req)
+            approval_rules.record_alone(RULE, actor, request, ACTION, req, basis=alone)
         else:
             from django.urls import reverse
 
@@ -425,16 +431,19 @@ def confirm(req: BooksStartRequest, *, actor, request=None) -> BooksStartFromHis
     """A board member who did not ask confirms; every refusal is checked
     again now. In setup mode the asker may complete their own request
     alone."""
-    from core import setup_mode
+    from core import approval_rules
 
     require(actor, ACTION)
-    alone = False
+    approval_rules.require_fresh(RULE, request, error=BooksError)
+    alone = ""
     if req.requested_by_id == getattr(actor, "pk", None):
-        if not setup_mode.may_act_alone(actor, request):
+        alone = approval_rules.alone(RULE, actor, request)
+        if not alone:
             raise BooksError(
-                setup_mode.refusal("Another board member must confirm a request you made.")
+                approval_rules.refusal(
+                    RULE, "Another board member must confirm a request you made."
+                )
             )
-        alone = True
     with transaction.atomic():
         _lock_books()
         # An advisory lock, not a row lock: the request is append-only (0.51.0 bug).
@@ -451,7 +460,7 @@ def confirm(req: BooksStartRequest, *, actor, request=None) -> BooksStartFromHis
         )
         record = _apply(req, view, actor=actor, request=request, how="alone" if alone else "agreed")
         if alone:
-            setup_mode.record_alone(actor, request, ACTION, req)
+            approval_rules.record_alone(RULE, actor, request, ACTION, req, basis=alone)
     return record
 
 

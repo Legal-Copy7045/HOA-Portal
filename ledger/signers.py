@@ -310,10 +310,20 @@ def two_signatures_rule() -> tuple[int | None, str]:
     return (int(value) if value is not None else None), citation
 
 
+RULE = "checks.two_signatures"  # its approval rule (D181, core.approval_rules)
+
+
 def needs_two(amount_cents: int, threshold: int | None = None) -> bool:
+    """Two signatures: its approval rule (D181; by default two at or above
+    rule checks.two_signatures_cents, none set by default). ``threshold``
+    is the amount the caller already read (the same governing rule)."""
+    from core import approval_rules
+
     if threshold is None:
         threshold, _ = two_signatures_rule()
-    return threshold is not None and amount_cents >= threshold
+    if threshold is not None and amount_cents >= threshold:
+        return approval_rules.value(RULE, approval_rules.APPROVERS_OVER) == approval_rules.TWO
+    return approval_rules.value(RULE, approval_rules.APPROVERS) == approval_rules.TWO
 
 
 def check_account_id() -> int | None:

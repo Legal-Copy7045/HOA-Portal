@@ -940,6 +940,11 @@ PROTECTED = {
     "setup_mode_reenter": ("POST", None),
     # Board permissions (D170): the board's alone (core/tests/test_board_matrix.py).
     "board_permissions": ("POST", None),
+    # Approval rules (D181): the board and the sysadmin see and change them
+    # (core/tests/test_approval_rules.py); owners, the manager, ARC
+    # reviewers and auditors are refused.
+    "approval_rules": ("POST", None),
+    "server_approval_rules": ("POST", None),
     # Testers (D163): test systems only (404 elsewhere), sysadmins with
     # a fresh second factor (comms/tests/test_testmail.py).
     "testers": ("POST", None),
@@ -2178,6 +2183,8 @@ def test_owner_sees_own_lot_detail(client, world):
                 "approvals",
                 "board_permissions",
                 "suspended_logins",
+                "approval_rules",
+                "server_approval_rules",
             ],
         ),
         (
@@ -2191,6 +2198,8 @@ def test_owner_sees_own_lot_detail(client, world):
                 "system_repair",
                 "suspended_logins",
                 "error_reports",
+                "approval_rules",
+                "server_approval_rules",
             ],
             [
                 "lot_list",
@@ -2227,6 +2236,8 @@ def test_owner_sees_own_lot_detail(client, world):
                 "suspended_logins",
                 "config_export",
                 "setup_import",
+                "approval_rules",
+                "server_approval_rules",
             ],
         ),
     ],
@@ -2261,6 +2272,8 @@ def test_board_pages_load(client, world):
         "backup_schedule",
         "board_permissions",
         "suspended_logins",
+        "approval_rules",
+        "server_approval_rules",
     ):
         assert client.get(reverse(name)).status_code == 200, name
     for key, name in (("person", "person_detail"), ("lot", "lot_detail")):

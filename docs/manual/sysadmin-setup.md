@@ -174,19 +174,19 @@ Three presets of the two-person rules: **High**, **Medium** (the default) and **
 | Reimbursements needing a second approval | $500 | $1,000 | $2,500 |
 | Capital projects and insurance settlements needing two approvals | $5,000 | $10,000 | $25,000 |
 | Automatic payments reviewed by the board above | $500 | $1,000 | $2,500 |
-| Activating a vendor | two board members | one board member (never the inviter or anyone in the conflict disclosure) | as Medium |
+| Activating a vendor (never the board member who sent the link, nor anyone in the conflict disclosure) | two other board members | one other board member | as Medium |
 | Disposing of W-9s and records past retention | two board members | one board member, after 7 days' notice any board member may cancel | as Medium |
 | Month-end close: a money difference explained | a different board member agrees | the closer's own note | as Medium |
-| Email, Gemini and seal certificate key changes | a second board member within 48 hours | take effect after 24 hours' notice to the board; any board member may refuse | as Medium |
+| Other service key changes (email, AI, e-sign seal, paper mail, texts, phone codes, off-site backup, file store, Livepatch, test box, the inbox after its first connection) | a second board member within 48 hours | take effect after 24 hours' notice to the board; any board member may refuse | as Medium |
 | A fresh passkey or app check lasts | 5 minutes | 15 minutes | 15 minutes |
 
-The money amounts are governing rules: the preset applies until the board records its own value on Community settings, which then shows "differs from the Medium preset".
+The money amounts are governing rules: the preset applies until the board records its own value (Approval rules or Community settings), which then shows "differs from the Medium preset".
 
-**Always two people, at every level** (code floors, never settings): granting sysadmin; seating a board member outside an election; resetting another person's two-step sign-in and any board-shortened account recovery; SimpleFIN key changes, a change of Stripe keys already in use, moving a pinned payment account (72-hour wait); any payment that benefits a board member or their home; reopening a closed accounting period; changing the official reporting basis; starting the books where the history ends; lowering the security level; keeping fewer backups than the defaults.
+**Approval rules (D181).** Every action that needs more than one person or a wait has its own rule on **Server → Approval rules** (the board's Settings → Approval rules is the same page): who approves (one board member, one who did not start it, or two), any wait or notice, the fallbacks (initial setup mode, the sole board member, the one who started it after a number of days) and the fresh check with its window. The level above is the preset each rule follows until a value is recorded. You may make a rule stricter at once. You may propose a looser one, but a board member must agree to it (by default a second board member, both with a fresh check, then 7 days' notice any board member may cancel). The rules that were "always two people" before (granting sysadmin, a seat outside an election, resetting someone's sign-in, a board-shortened recovery, bank and Stripe key changes, moving a pinned account and its 72-hour wait, reopening a closed month, the reporting basis, starting the books from history, lowering the level, keeping fewer backups and the others marked "Was always two") keep that unless changed, and the page warns when one is loosened. The one rule nobody can change: nobody approves their own matter, payment or reset.
 
 **Never changed by the level:** own matters, the manager never decides, the account recovery waits, restore from a backup, the Declaration's owners' vote.
 
-**Changing it:** raising is one board member, at once. Lowering needs the proposer and a different board member, both with a fresh check, then a 7-day notice any board member may cancel (in setup mode, at once).
+**Changing it:** raising is one board member, at once. Lowering follows its approval rule: by default the proposer and a different board member, both with a fresh check, then a 7-day notice any board member may cancel (in setup mode, at once).
 
 **What to choose.** Medium suits a small, volunteer board. Choose High if the board is large enough that a second approver is always available within a day, or if the association handles large sums. The passkey or app check window applies to every step that asks for it (keys, server secrets, restoring a backup, granting a role, lowering the level); there is no shorter separate limit.
 

@@ -19,7 +19,7 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
-from core import delayed, demo_mode, fresh_mfa, policy, security_level, setup_mode
+from core import approval_rules, delayed, demo_mode, fresh_mfa, policy, security_level, setup_mode
 
 
 @login_required
@@ -61,7 +61,7 @@ def security_level_page(request):
             "label": security_level.label(level),
             "levels": [(k, security_level.LABELS[k]) for k in security_level.LEVELS],
             "presets": security_level.PRESET_WORDS,
-            "always_two": security_level.ALWAYS_TWO,
+            "rules": approval_rules.summary(),
             "unchanged": security_level.UNCHANGED,
             "history": security_level.history(),
             "notices": delayed.recent(),

@@ -78,6 +78,8 @@ CHOICES = {
 }
 EXECUTIVE_LINE = agenda.EXECUTIVE_LINE
 
+DISPUTE_RULE = "live.dispute"  # its approval rule (D181, core.approval_rules)
+
 
 class LiveMeetingError(agenda.AgendaError):
     pass
@@ -890,7 +892,10 @@ def disputes_waiting(user) -> list[PhoneVoteAnswer]:
 def resolve_dispute(answer_id, *, outcome: str, note: str = "", actor, request=None):
     """Another board member records how a disputed phone vote was settled:
     the minutes corrected, or a new vote at the next meeting."""
+    from core import approval_rules
+
     require(actor, "agenda.decide", request=request)
+    approval_rules.require_fresh(DISPUTE_RULE, request, error=LiveMeetingError)
     if outcome not in DisputeOutcome.values:
         raise LiveMeetingError("Choose how it was settled.")
     me = agenda._person(actor)

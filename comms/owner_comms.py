@@ -398,10 +398,13 @@ def paper_state(mailing_id: int | None) -> str:
     return PAPER_OPEN
 
 
-def status(comm: OwnerCommunication) -> Status:
-    from core import security_level
+RULE = "owner_comms.approve"  # its approval rule (D181, core.approval_rules)
 
-    need = security_level.communication_approvals_needed()
+
+def status(comm: OwnerCommunication) -> Status:
+    from core import approval_rules
+
+    need = approval_rules.approvals_needed(RULE)
     with system_access("owner communication"):
         decisions = list(
             CommunicationDecision.objects.filter(communication=comm).order_by("decided_at", "id")
@@ -461,8 +464,10 @@ def _alone_needed(st: Status, actor) -> bool:
     """Whether this approval completes only through setup mode's one person:
     the actor drafted it, approved already, or the level needs more
     approvals than this one makes."""
+    from core import approval_rules
+
     return (
-        st.comm.drafted_by_id == actor.pk
+        (st.comm.drafted_by_id == actor.pk and approval_rules.needs_second(RULE))
         or actor.pk in st.approvers
         or len(st.approvers | {actor.pk}) < st.need
     )
@@ -470,7 +475,7 @@ def _alone_needed(st: Status, actor) -> bool:
 
 def approval_refusal(comm: OwnerCommunication, actor, request=None) -> str | None:
     """Why ``actor`` may not approve now (shown before any button), or None."""
-    from core import conflicts, setup_mode
+    from core import approval_rules, conflicts
 
     if not policy.can(actor, APPROVE):
         return "Only board members approve owner notices; the manager drafts and prints them."
@@ -479,13 +484,14 @@ def approval_refusal(comm: OwnerCommunication, actor, request=None) -> str | Non
         return f"This notice is {st.words}."
     if conflicts.own_matter(actor, comm):
         return conflicts.NOTE
-    alone = setup_mode.may_act_alone(actor, request)
-    if comm.drafted_by_id == actor.pk and not alone:
+    alone = approval_rules.fallback(RULE, actor, request, started_at=comm.drafted_at)
+    if comm.drafted_by_id == actor.pk and approval_rules.needs_second(RULE) and not alone:
         who = "two other board members approve" if st.need > 1 else "another board member approves"
-        return setup_mode.refusal(f"You drafted this notice; {who} it.")
+        return approval_rules.refusal(RULE, f"You drafted this notice; {who} it.")
     if actor.pk in st.approvers and not alone:
-        return setup_mode.refusal(
-            "You have approved this notice; a different board member gives the second approval."
+        return approval_rules.refusal(
+            RULE,
+            "You have approved this notice; a different board member gives the second approval.",
         )
     return None
 
@@ -494,7 +500,7 @@ def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) ->
     """A board member approves. Once the security level's number of board
     members approved (or one alone in setup mode), it goes out at once:
     :func:`_release`, in the same transaction."""
-    from core import conflicts, locks, setup_mode
+    from core import approval_rules, conflicts, locks
 
     before = status(comm)
     require(
@@ -514,12 +520,14 @@ def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) ->
         if problem:
             raise CommunicationError(problem)
         st = status(comm)
-        alone = _alone_needed(st, actor) and setup_mode.may_act_alone(actor, request)
+        alone = _alone_needed(st, actor) and approval_rules.fallback(
+            RULE, actor, request, started_at=comm.drafted_at
+        )
         CommunicationDecision.objects.create(
             communication=comm,
             kind=CommunicationDecisionKind.APPROVE,
             note=(note or "").strip()[:500],
-            alone=alone,
+            alone=bool(alone),
             decided_by=actor,
         )
         after = status(comm)
@@ -535,11 +543,11 @@ def approve(comm: OwnerCommunication, *, actor, note: str = "", request=None) ->
                 "have": len(after.approvers),
                 "need": after.need,
                 "complete": complete,
-                "alone": alone,
+                "alone": bool(alone),
             },
         )
         if alone:
-            setup_mode.record_alone(actor, request, APPROVE, comm)
+            approval_rules.record_alone(RULE, actor, request, APPROVE, comm, basis=alone)
         if complete:
             _release(comm, actor=actor, request=request)
     return status(comm)

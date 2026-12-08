@@ -276,3 +276,14 @@ def test_the_mail_hold_is_on_the_notices_step(client, board):
     links = {name for _label, name, _perm in setup.BY_KEY["notices"].links}
     assert "mail_hold" in links
     assert reverse("mail_hold") in _page(client, "notices")
+
+
+def test_approval_rules_are_on_the_security_step(client, board):
+    """D181: every approval rule is a setting, so the Setup guide's security
+    step names the Approval rules page and links to it."""
+    links = {name for _label, name, _perm in setup.BY_KEY["security"].links}
+    assert "approval_rules" in links
+    page = _page(client, "security")
+    assert reverse("approval_rules") in page
+    assert "Approval rules" in page
+    assert 'data-testid="setup-approval-rules"' in page

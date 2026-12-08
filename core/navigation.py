@@ -169,6 +169,14 @@ HUBS = {
             "Former owners' contact details cleared after the retention period.",
         ),
         (
+            "Approval rules",
+            "approval_rules",
+            "lock",
+            "approval_rules.view",
+            "Who must approve each action that needs more than one person, waits and "
+            "fallbacks; stricter at once, looser after a second board member and a notice.",
+        ),
+        (
             "Board permissions",
             "board_permissions",
             "users",
@@ -218,6 +226,8 @@ TILE_GROUPS = {
     "config_export": frozenset({policy.BOARD}),
     # D173: the board's and the sysadmin's Settings; staff reach it from the banner.
     "mail_hold": frozenset({policy.BOARD, policy.SYSADMIN}),
+    # D181: the sysadmin opens Approval rules from Server instead.
+    "approval_rules": frozenset({policy.BOARD}),
 }
 
 # Pages the board's Settings front (the Community setup steps, WT-004) already
@@ -241,7 +251,10 @@ SETTINGS_GROUPS = (
     ("Places and bookings", ("reservation_settings",)),
     ("Records and privacy", ("records_retention", "retention", "site_use", "clarity_settings")),
     ("Look and features", ("branding_settings", "feature_settings")),
-    ("Board rules and backup", ("board_permissions", "config_export", "demo_data")),
+    (
+        "Board rules and backup",
+        ("approval_rules", "board_permissions", "config_export", "demo_data"),
+    ),
 )
 
 # Hub pages that exist only on some deployments: listed only while the check
@@ -893,6 +906,10 @@ SECTIONS = [
             # and system.run_task are sysadmins' own; the board keeps Incidents
             # under the Sysadmin activity log (SUBPAGES) and never sees Keys.
             ("Keys and connections", "keys_connections", "key", "system.manage_keys"),
+            # D181: the same page as the board's Settings > Approval rules;
+            # system.run_task is a sysadmin's own, so the board's menu keeps
+            # its Settings entry only.
+            ("Approval rules", "server_approval_rules", "lock", "system.run_task"),
             ("Incidents", "incidents", "alert", "system.run_task"),
             # Error reports (0.82.0, owner 2026-12-07): the last week of
             # problems and an export for support.

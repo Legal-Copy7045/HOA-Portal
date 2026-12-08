@@ -90,6 +90,8 @@ MAX_OPEN_TOPIC_REQUESTS = 3
 OWNERS_FOLDER = "Board meeting agendas and minutes"
 BOARD_FOLDER = "Executive session minutes (board)"
 
+REPLY_RULE = "agenda.reply"  # its approval rule (D181, core.approval_rules)
+
 
 class AgendaError(ValueError):
     pass
@@ -752,12 +754,20 @@ def pending_reply(item):
 def agree_reply(reply, *, actor, request=None):
     """A second board member agrees the reply: the topic is closed and the
     owner gets the reply (never the board's comments)."""
+    from core import approval_rules
     from governance.models import AgendaReplyAgreement
 
     require(actor, "agenda.decide")
+    approval_rules.require_fresh(REPLY_RULE, request, error=AgendaError)
     item = reply.item
+    alone = ""
     if reply.proposed_by_id == actor.pk:
-        raise AgendaError("A second board member must agree the reply.")
+        # Its approval rule (D181): by default a second board member.
+        alone = approval_rules.alone(REPLY_RULE, actor, request)
+        if not alone:
+            raise AgendaError(
+                approval_rules.refusal(REPLY_RULE, "A second board member must agree the reply.")
+            )
     _refuse_own(actor, item, "reply", request)
     req = topic_request_for_item(item)
     with transaction.atomic():
@@ -767,6 +777,10 @@ def agree_reply(reply, *, actor, request=None):
         if AgendaReplyAgreement.objects.filter(reply=reply).exists():
             raise AgendaError("This reply has already been agreed.")
         AgendaReplyAgreement.objects.create(reply=reply, agreed_by=actor)
+        if alone:
+            approval_rules.record_alone(
+                REPLY_RULE, actor, request, "agenda.reply", reply, basis=alone
+            )
         TopicRequest.objects.unscoped("answer").filter(pk=req.pk).update(
             state=TopicRequestState.ANSWERED,
             board_reply=reply.text,

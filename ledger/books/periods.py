@@ -28,6 +28,8 @@ from ledger.books.models import (
     PeriodReopenRequest,
 )
 
+RULE = "books.reopen"  # its approval rule (D181, core.approval_rules)
+
 
 class PeriodError(ValueError):
     """A refusal with a message safe to show."""
@@ -276,16 +278,18 @@ def decide_reopen(
     """A board member other than the one who asked approves or declines.
     Always two people at every security level (D111); in initial setup mode
     (D112) the one who asked, with a fresh second factor."""
-    from core import setup_mode
+    from core import approval_rules
 
     require(actor, "books.reopen_approve")
-    alone = False
+    alone = ""
     if req.requested_by_id == actor.pk:
-        if not (approve and setup_mode.may_act_alone(actor, request)):
+        alone = approve and approval_rules.alone(RULE, actor, request, started_at=req.requested_at)
+        if not alone:
             raise PeriodError(
-                setup_mode.refusal("Another board member must decide a reopen you asked for.")
+                approval_rules.refusal(
+                    RULE, "Another board member must decide a reopen you asked for."
+                )
             )
-        alone = True
     note = (note or "").strip()
     if not approve and len(note) < 3:
         raise PeriodError("Say why the reopen is declined.")
@@ -299,7 +303,9 @@ def decide_reopen(
             request=req, approved=bool(approve), note=note[:2000], decided_by=actor
         )
         if alone:
-            setup_mode.record_alone(actor, request, "books.reopen_approve", req)
+            approval_rules.record_alone(
+                RULE, actor, request, "books.reopen_approve", req, basis=alone
+            )
     record_event(
         "books.reopen_approved" if approve else "books.reopen_declined",
         actor=actor,

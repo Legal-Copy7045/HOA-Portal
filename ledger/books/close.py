@@ -45,6 +45,8 @@ from ledger.books.models import (
     PeriodKind,
 )
 
+RULE = "books.close_note"  # its approval rule (D181, core.approval_rules)
+
 
 def _user(actor):
     return None if actor is SYSTEM else actor
@@ -230,10 +232,12 @@ def record_note(
         _refuse_own_lot(actor, item, request)
     else:
         require(actor, "books.difference")
-    from core import security_level
+    from core import approval_rules
 
     money = amount_cents != 0
-    needs = (money and security_level.close_note_needs_agreement()) or not can(
+    # Its approval rule (D181): by default a second board member at High, the
+    # closer's own note at Medium and Low; a manager's note always.
+    needs = (money and approval_rules.needs_second(RULE)) or not can(
         actor, "books.difference_agree"
     )
     if check_key == "late_fees":
@@ -267,16 +271,18 @@ def record_note(
 def agree(note: ExceptionNote, *, actor, request=None) -> ExceptionAgreement:
     """A board member other than the one who noted it agrees (in initial
     setup mode, D112, the one who noted it with a fresh second factor)."""
-    from core import setup_mode
+    from core import approval_rules
 
     require(actor, "books.difference_agree")
-    alone = False
+    alone = ""
     if note.recorded_by_id == actor.pk:
-        if not setup_mode.may_act_alone(actor, request):
+        alone = approval_rules.alone(RULE, actor, request)
+        if not alone:
             raise BooksError(
-                setup_mode.refusal("Another board member must agree with a difference you noted.")
+                approval_rules.refusal(
+                    RULE, "Another board member must agree with a difference you noted."
+                )
             )
-        alone = True
     if not note.needs_agreement:
         raise BooksError("This note needs no agreement.")
     with transaction.atomic():
@@ -287,7 +293,9 @@ def agree(note: ExceptionNote, *, actor, request=None) -> ExceptionAgreement:
             raise BooksError("Already agreed.")
         agreement = ExceptionAgreement.objects.create(note=note, agreed_by=actor)
         if alone:
-            setup_mode.record_alone(actor, request, "books.difference_agree", note)
+            approval_rules.record_alone(
+                RULE, actor, request, "books.difference_agree", note, basis=alone
+            )
     record_event(
         "books.exception_agreed",
         actor=actor,

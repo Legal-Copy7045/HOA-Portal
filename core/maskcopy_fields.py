@@ -1089,6 +1089,14 @@ FIELDS: dict[str, dict[str, str]] = {
     "core.IncidentEntry": {"kind": K, "severity": K, "text": TEXT},
     "core.ProviderCheck": {"code": K, "provider": K, "words": K},
     "core.SecurityLevelChange": {"level": K, "previous": K},
+    "core.ApprovalRuleChange": {"how": K, "key": K, "previous": K, "setting": K, "value": K},
+    "core.ApprovalRuleUse": {
+        "action": K,
+        "basis": K,
+        "key": K,
+        "target_id": K,
+        "target_type": K,
+    },
     "core.SetupModeEvent": {"kind": K, "reason": TEXT},
     "core.SoloApproval": {"action": K, "target_id": K, "target_type": K},
     "documents.DisposalCertificate": {

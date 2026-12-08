@@ -109,13 +109,15 @@ def test_the_owner_approved_table(level, invoice, disbursement, capital):
     ],
 )
 def test_the_other_presets(level, vendor, two_disposal, close, cred, mfa):
-    at(level)
+    """Since D181 the approval rules' defaults at each level."""
+    from core import approval_rules
     from operations import vendor_onboarding
 
+    at(level)
     assert vendor_onboarding.approvals_needed() == vendor
-    assert security_level.disposal_two_people() is two_disposal
-    assert security_level.close_note_needs_agreement() is close
-    assert security_level.credential_needs_second() is cred
+    assert approval_rules.needs_second("records.dispose") is two_disposal
+    assert approval_rules.needs_second("books.close_note") is close
+    assert approval_rules.needs_second("keys.service_change") is cred
     assert fresh_mfa.window_seconds() == mfa
 
 
@@ -445,7 +447,7 @@ def test_email_keys_follow_the_level(level, b1, b2):
     if level == "high":
         assert terms[:2] == (1, 0)
     else:
-        assert terms[:2] == (0, security_level.CREDENTIAL_DELAY_HOURS)
+        assert terms[:2] == (0, 24)
 
 
 @pytest.mark.parametrize("level", LEVELS)

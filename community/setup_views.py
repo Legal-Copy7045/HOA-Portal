@@ -1141,7 +1141,7 @@ def _render_step(
 def _security_status() -> dict:
     """D111/D112: the level in force, its presets, a lowering waiting, and
     initial setup mode."""
-    from core import security_level, setup_mode
+    from core import approval_rules, security_level, setup_mode
 
     level = security_level.current()
     return {
@@ -1149,7 +1149,7 @@ def _security_status() -> dict:
         "label": security_level.label(level),
         "levels": [(k, security_level.LABELS[k]) for k in security_level.LEVELS],
         "presets": security_level.PRESET_WORDS,
-        "always_two": security_level.ALWAYS_TWO,
+        "rules": approval_rules.summary(),
         "pending": security_level.pending_lowering(),
         "setup_mode": setup_mode.status(),
     }

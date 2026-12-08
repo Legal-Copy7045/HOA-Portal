@@ -109,6 +109,9 @@ def turn_on(kind: str, obj, *, actor, request=None) -> ThreadAnonymity:
     return row
 
 
+RULE = "thread.anonymity_off"  # its approval rule (D181, core.approval_rules)
+
+
 def pending_off(kind: str, subject_id: int):
     """The open ``core.delayed`` proposal to switch it off, else None."""
     from core import delayed
@@ -124,19 +127,23 @@ def turn_off(kind: str, obj, *, actor, request=None):
     """Returns the new row, or the ``core.delayed`` proposal at High (a
     second board member agrees from My items)."""
     from comms.threads import ThreadError
-    from core import delayed, security_level, setup_mode
+    from core import approval_rules
 
     _check(kind, obj, actor, request)
     if not rows_for(kind, obj.pk).on:
         raise ThreadError("Anonymous mode is already off.")
-    alone = setup_mode.may_act_alone(actor, request)
-    if security_level.is_high() and not alone:
+    # Its approval rule (D181): by default a second board member at High,
+    # one board member at Medium and Low; a fresh check (agreeing too).
+    approval_rules.require_fresh(RULE, request, error=ThreadError)
+    alone = approval_rules.fallback(RULE, actor, request)
+    if approval_rules.needs_second(RULE) and not alone:
         if pending_off(kind, obj.pk) is not None:
             raise ThreadError("Switching it off already waits for a second board member.")
         from comms.threads import describe
 
         name, _details = describe(kind, obj)
-        proposal = delayed.propose(
+        proposal = approval_rules.propose(
+            RULE,
             OFF_KIND,
             actor=actor,
             request=request,
@@ -154,7 +161,9 @@ def turn_off(kind: str, obj, *, actor, request=None):
             metadata={"kind": kind, "object_id": obj.pk, "delayed_id": proposal.pk},
         )
         return proposal
-    return _off(kind, obj, actor, alone=alone, request=request)
+    if alone:
+        approval_rules.record_alone(RULE, actor, request, "thread.anonymous_off", obj, basis=alone)
+    return _off(kind, obj, actor, alone=bool(alone), request=request)
 
 
 def _off(kind, obj, actor, *, agreed_by=None, alone=False, request=None) -> ThreadAnonymity:
@@ -234,5 +243,7 @@ def register_delayed() -> None:
             url=_off_url,
             area="Requests and discussions",
             expires_hours=OFF_EXPIRES_HOURS,
+            agree_needs_fresh=True,
+            rule_key=RULE,
         ),
     )

@@ -599,23 +599,30 @@ ALWAYS_SECOND = {
     "initial setup mode)",
 }
 
-# Disposing of W-9s and records follows the security level (D111): two board
-# members at High; at Medium and Low one board member, taking effect after a
-# 7-day notice to the board (any board member may cancel).
+# Disposing of W-9s and records follows its approval rule (D181; by default
+# two board members at High; at Medium and Low one board member, taking
+# effect after a 7-day notice to the board, any board member may cancel).
 DISPOSAL_ACTIONS = {
     "records_retention.manage": "records",
     "vendor.w9_dispose": "W-9s",
 }
 
 
-def disposal_words(level: str | None = None) -> str:
-    from core import security_level
+def disposal_words() -> str:
+    """The records disposal approval rule in force (D181), in words."""
+    from core import approval_rules
 
-    if security_level.disposal_two_people(level):
-        return "two board members dispose of {what} (High security level)"
+    key = "records.dispose"
+    if approval_rules.needs_second(key):
+        return "two board members dispose of {what} (Approval rules)"
+    wait = approval_rules.show_value(
+        approval_rules.REGISTRY[key], approval_rules.WAIT, approval_rules.wait_hours(key)
+    )
+    if wait == "none":
+        return "one board member disposes of {what} (Approval rules)"
     return (
-        "one board member disposes of {what}, taking effect after 7 days' notice to the board "
-        "(any board member may cancel; two board members at High)"
+        "one board member disposes of {what}, taking effect after " + wait + " of notice to the "
+        "board (any board member may cancel; Approval rules)"
     )
 
 

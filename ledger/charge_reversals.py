@@ -64,6 +64,8 @@ APPROVE = "ledger.reverse_charge"
 PROPOSE_CREDIT = "ledger.propose_credit"
 APPROVE_CREDIT = "ledger.credit_owner"
 
+RULE = "ledger.charge_reversal"  # its approval rule (D181, core.approval_rules)
+
 
 class ReversalError(LedgerError):
     """A refusal with a message safe to show."""
@@ -238,7 +240,7 @@ def _decide(req, outcome, *, note, actor, request, how="", reversal=None, alone=
         request=req,
         outcome=outcome,
         note=(note or "").strip()[:500],
-        alone=alone,
+        alone=bool(alone),
         reversal=reversal,
         decided_by=actor,
     )
@@ -265,7 +267,7 @@ def approve(
     """A board member other than the proposer posts the reversal (or the
     credit); never on their own home. In setup mode a board member's own
     proposal alone."""
-    from core import setup_mode
+    from core import approval_rules
     from ledger import services as ledger_services
 
     permission = _approve_permission(req)
@@ -273,20 +275,23 @@ def approve(
     # Own matters: the home and the account the proposal is about (the
     # proposer field is checked just below, so it is left out here).
     _refuse_own_matter(actor, req, "reversal_approve", request)
-    alone = req.proposed_by_id == actor.pk
-    if alone and not setup_mode.may_act_alone(actor, request):
-        what = "credit" if req.is_credit else "reversal"
-        raise ReversalError(
-            setup_mode.refusal(
-                f"You proposed this {what}; a different board member approves it (two people)."
+    alone = ""
+    if req.proposed_by_id == actor.pk:
+        alone = approval_rules.alone(RULE, actor, request)
+        if not alone:
+            what = "credit" if req.is_credit else "reversal"
+            raise ReversalError(
+                approval_rules.refusal(
+                    RULE,
+                    f"You proposed this {what}; a different board member approves it (two people).",
+                )
             )
-        )
     with transaction.atomic():
         lock(ChargeReversalRequest, req.pk)
         if ChargeReversalDecision.objects.filter(request_id=req.pk).exists():
             raise ReversalError("This proposal is already decided.")
         if alone:
-            setup_mode.record_alone(actor, request, permission, req)
+            approval_rules.record_alone(RULE, actor, request, permission, req, basis=alone)
         try:
             if req.is_credit:
                 with system_access("credit proposal: the home"):

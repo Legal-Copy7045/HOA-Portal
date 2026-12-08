@@ -11,7 +11,7 @@ already issued stay as they were.
 Changing it: a board member proposes, with a citation, for the **next**
 fiscal year only (never a year under way or closed); a different board
 member agrees. Both need a fresh second factor (``core.fresh_mfa``). Two
-people at every security level (``core.security_level.ALWAYS_TWO``); in
+people at every security level (its approval rule, ``core.approval_rules``, D181; by default); in
 initial setup mode one board member with a fresh second factor completes it
 alone, recorded as approved alone (D112). Every step is audited.
 """
@@ -46,6 +46,8 @@ DESCRIPTIONS = {
     ),
     MODIFIED_CASH: ("Owner charges are income when charged; expenses are recorded when paid."),
 }
+
+RULE = "books.basis"  # its approval rule (D181, core.approval_rules)
 
 
 class BasisError(ValueError):
@@ -161,7 +163,7 @@ def _refuse_year(fiscal_year: int) -> None:
 def propose(
     *, fiscal_year: int, basis: str, citation: str, note: str = "", actor, request=None
 ) -> ReportingBasisChange:
-    from core import setup_mode
+    from core import approval_rules
 
     require(actor, "books.basis_change")
     if basis not in BASES:
@@ -174,7 +176,7 @@ def propose(
     _refuse_year(fiscal_year)
     if basis == official_basis(fiscal_year):
         raise BasisError(f"Fiscal year {fiscal_year} is already on the {LABELS[basis].lower()}.")
-    alone = setup_mode.may_act_alone(actor, request)
+    alone = approval_rules.alone(RULE, actor, request)
     with transaction.atomic():
         from ledger.models import AccountingSetup
 
@@ -198,7 +200,9 @@ def propose(
         )
         if alone:
             ReportingBasisDecision.objects.create(change=change, agreed=True, decided_by=actor)
-            setup_mode.record_alone(actor, request, "books.basis_change", change)
+            approval_rules.record_alone(
+                RULE, actor, request, "books.basis_change", change, basis=alone
+            )
             record_event(
                 "books.basis_changed",
                 actor=actor,

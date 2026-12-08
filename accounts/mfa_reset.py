@@ -22,6 +22,9 @@ from core.scoping import system_access
 _ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
 
+RULE = "accounts.mfa_reset"  # its approval rule (D181, core.approval_rules)
+
+
 class MfaResetError(ValueError):
     """Safe to show."""
 
@@ -67,10 +70,11 @@ def open_reset_for(user: User) -> MfaReset | None:
 def _require_fresh(request) -> None:
     """Starting and approving a reset of someone's sign-in methods need a
     fresh passkey or authenticator check (D168), asked here so every
-    route asks."""
-    from core import fresh_mfa
+    route asks. Its approval rule (D181) may switch it off or shorten it."""
+    from core import approval_rules, fresh_mfa
 
-    fresh_mfa.require(request, error=MfaResetError)
+    if approval_rules.fresh_on(RULE):
+        fresh_mfa.require(request, error=MfaResetError, seconds=approval_rules.fresh_seconds(RULE))
 
 
 def start_reset(*, subject: User, verification_method: str, actor, request=None) -> MfaReset:
@@ -115,17 +119,19 @@ def approve_reset(reset: MfaReset, *, actor, request=None) -> str:
         reset = MfaReset.objects.select_for_update().get(pk=reset.pk)
         if reset.status != "awaiting_approval":
             raise MfaResetError("This reset is not waiting for approval.")
-        alone = False
+        alone = ""
         if actor.pk == reset.started_by_id:
-            # Always two people at every security level (D111); in initial
-            # setup mode (D112) one board member with a fresh second factor.
-            from core import setup_mode
+            # Its approval rule (D181; by default a different board member,
+            # alone only in initial setup mode or as the sole board member).
+            from core import approval_rules
 
-            if not setup_mode.may_act_alone(actor, request):
+            alone = approval_rules.alone(RULE, actor, request, started_at=reset.started_at)
+            if not alone:
                 raise MfaResetError(
-                    setup_mode.refusal("A different board member must approve a reset you started.")
+                    approval_rules.refusal(
+                        RULE, "A different board member must approve a reset you started."
+                    )
                 )
-            alone = True
         if actor.pk == reset.subject_id:
             raise MfaResetError("You cannot approve a reset of your own account.")
         _require_fresh(request)
@@ -145,9 +151,11 @@ def approve_reset(reset: MfaReset, *, actor, request=None) -> str:
         )
         reset.save(update_fields=["approved_by", "approved_at", "code_hash", "code_expires_at"])
         if alone:
-            from core import setup_mode
+            from core import approval_rules
 
-            setup_mode.record_alone(actor, request, "mfa_reset.approve", reset)
+            approval_rules.record_alone(
+                RULE, actor, request, "mfa_reset.approve", reset, basis=alone
+            )
         record_event(
             "mfa_reset.approved",
             actor=actor,

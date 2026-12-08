@@ -175,7 +175,7 @@ Owners see the reserve summary on Budget and money.
 **Where:** Finance → Accounting → **Loans between funds** (board, manager and auditor read; board proposes and approves).
 
 - A board member proposes a loan: lent by (usually the reserve) and to (usually operating), the amount, what it is for, the board resolution, the first repayment date and the number of equal monthly repayments.
-- A **different board member approves** it (always two; alone in initial setup mode with a fresh check). The proposer may withdraw it; a refusal needs a reason. Nothing is edited or deleted.
+- A **different board member approves** it (by default, Settings → Approval rules; alone in initial setup mode with a fresh check). The proposer may withdraw it; a refusal needs a reason. Nothing is edited or deleted.
 - Make the transfer at the bank, import or sync both accounts, then on the loan choose **the line in each account** (the advance: out of the reserve account, into operating). Both lines are coded to the loan: 1950 Loans to other funds in the reserve, 2950 Loans from other funds in operating, so neither fund balance changes and the balance sheet shows what is owed. Repayments are the reverse transfer, recorded the same way. Undoing either coding on the close takes that transfer out of the loan.
 - The financial statements (page, PDF and CSV) say "The reserve fund is owed $X by the operating fund (loan L1, resolution; next repayment ...)". Each repayment is a My item 14 days before it is due and while overdue.
 
@@ -207,7 +207,7 @@ Owners see the reserve summary on Budget and money.
 ## Statements, reporting basis and year end
 
 - **Financial statements** (feature on): balance sheet by fund, income and expenses against budget, reserve activity, aging, annual accounting; PDF and CSV, each stating its basis.
-- **Reporting basis** (D138): **accrual is the official basis**; modified cash is a labeled supplementary view. Finance overview → Reporting basis: a change only for the next fiscal year, proposed and agreed by two board members with fresh checks (always two).
+- **Reporting basis** (D138): **accrual is the official basis**; modified cash is a labeled supplementary view. Finance overview → Reporting basis: a change only for the next fiscal year, proposed and agreed by two board members with fresh checks (by default; Settings → Approval rules).
 - **Year-end package** (board and auditor): statements, journal, reconciliations and more, with a signed manifest (`BOOKS_PACKAGE_KEY` on the server).
 - **Audit export** (D105, board and auditor): any fiscal year or dates up to three years, built in the background, every download audited.
 - **Tax worksheet** (board and auditor): Form 1120-H with the 60% and 90% tests, the 1099 IRIS CSV and recipient copies (no TINs ever stored). Nothing is filed by the portal.
@@ -224,7 +224,7 @@ Owners see the reserve summary on Budget and money.
 4. **Map categories** (board): each source code to a chart account, remembered.
 5. **Import** (board). Re-importing adds only new rows; a changed row is a correction the board accepts or rejects. The board may **note** a remaining difference (for example rounding) without changing a figure.
 
-**Start the books where the history ends** (Finance overview, or the wizard's Bring in history step; owner decision 2026-11-29): sets the books' start to the last historic month's last day and each account's opening balance from that month's per-fund closing (split adjustable; funds must add up). One board member asks, a **different** board member confirms, each with a fresh check (always two; alone only in setup mode). Refused once a month is closed, an opening correction exists, or posted money would fall before the new start.
+**Start the books where the history ends** (Finance overview, or the wizard's Bring in history step; owner decision 2026-11-29): sets the books' start to the last historic month's last day and each account's opening balance from that month's per-fund closing (split adjustable; funds must add up). One board member asks, a **different** board member confirms, each with a fresh check (by default; Settings → Approval rules; alone only in setup mode). Refused once a month is closed, an opening correction exists, or posted money would fall before the new start.
 
 ## Finance insights (D130)
 

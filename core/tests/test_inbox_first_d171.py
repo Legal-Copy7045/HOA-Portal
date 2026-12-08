@@ -229,7 +229,7 @@ def test_the_rule_words_follow_the_level(level, words, admin, board):
     security_level.set_initial(level)
     text = credentials.inbox_rule_words(admin)
     assert text.startswith("First connection: live once the test passes; the board is told.")
-    assert words in text and security_level.label(level) in text
+    assert words in text and "Approval rules" in text
 
 
 def test_the_setup_wizard_step_says_both_rules(client, admin, board):

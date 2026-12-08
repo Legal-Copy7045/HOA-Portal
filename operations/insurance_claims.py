@@ -154,9 +154,9 @@ def offer_status(offer: SettlementOffer) -> str:
     if count >= offer.required_approvals:
         return "accepted"
     if count:
-        from core import setup_mode
+        from core import approval_rules
 
-        if setup_mode.approved_alone(offer, "insurance.accept"):
+        if approval_rules.approved_alone(offer, "insurance.accept"):
             return "accepted"  # initial setup mode (D112)
     return "pending"
 
@@ -343,9 +343,16 @@ def available_steps(claim: InsuranceClaim, user) -> list[tuple[str, str, bool]]:
     ]
 
 
+RULE = "insurance.settlement"  # its approval rule (D181, core.approval_rules)
+
+
 def approvals_needed(amount_cents: int) -> int:
+    """Its approval rule (D181): by default one, two at or above the amount
+    (no amount recorded, or 0: one)."""
+    from core import approval_rules
+
     threshold = rule("insurance.second_approval_cents") or 0
-    return 2 if threshold and amount_cents >= threshold else 1
+    return approval_rules.approvals_needed(RULE, amount_cents if threshold else None)
 
 
 def record_offer(
@@ -392,19 +399,34 @@ def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
             raise ClaimError("This claim is not waiting on a settlement.")
         if offer.claim.offers.order_by("-created_at", "-id").first().pk != offer.pk:
             raise ClaimError("A newer offer was recorded; decide that one.")
-        from core import setup_mode
+        from core import approval_rules
 
+        threshold = rule("insurance.second_approval_cents") or 0
+        # D181 (the inventory's finding): the one who recorded the offer no
+        # longer accepts it alone, unless its approval rule is set to one.
+        recorder = offer.recorded_by_id == actor.pk and approval_rules.needs_second(
+            RULE, offer.amount_cents if threshold else None
+        )
+        fallback = approval_rules.fallback(RULE, actor, request, started_at=offer.created_at)
+        if recorder and not fallback:
+            raise ClaimError(
+                approval_rules.refusal(
+                    RULE, "You recorded this offer; a different board member accepts it."
+                )
+            )
         try:
             with transaction.atomic():
                 SettlementApproval.objects.create(offer=offer, approver=actor)
         except IntegrityError as exc:
             raise ClaimError(
-                setup_mode.refusal("You have already approved accepting this offer.")
+                approval_rules.refusal(RULE, "You have already approved accepting this offer.")
             ) from exc
         count = offer.approvals.count()
-        alone = count < offer.required_approvals and setup_mode.may_act_alone(actor, request)
+        alone = (count < offer.required_approvals or recorder) and fallback
         if alone:
-            setup_mode.record_alone(actor, request, "insurance.accept", offer)
+            approval_rules.record_alone(
+                RULE, actor, request, "insurance.accept", offer, basis=alone
+            )
         if count >= offer.required_approvals or alone:
             InsuranceClaim.objects.filter(pk=claim.pk).update(
                 state=ClaimState.APPROVED, state_changed_at=timezone.now()

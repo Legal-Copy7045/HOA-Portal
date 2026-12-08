@@ -60,6 +60,8 @@ DEFAULT_RULE = "payment_plan.default_days"
 MAX_INSTALLMENTS = 60
 PLAN_STATES = ("open", "reminder_sent", "second_reminder", "final_notice")
 
+RULE = "ledger.payment_plan"  # its approval rule (D181, core.approval_rules)
+
 
 class PaymentPlanError(ValueError):
     """A step the service refuses (shown on the page)."""
@@ -337,19 +339,23 @@ def approve(plan: PaymentPlan, *, note: str = "", actor, request=None) -> Paymen
     from ledger import services
 
     require(actor, "payment_plan.approve")
-    from core import setup_mode
+    from core import approval_rules
 
     _refuse_own(actor, plan, "approve", request)
-    alone = plan.prepared_by_id == actor.pk
-    if alone and not setup_mode.may_act_alone(actor, request):
-        raise PaymentPlanError(
-            setup_mode.refusal(
-                "You prepared this plan; another board member approves it (two people)."
+    alone = ""
+    if plan.prepared_by_id == actor.pk:
+        alone = approval_rules.alone(RULE, actor, request)
+        if not alone:
+            raise PaymentPlanError(
+                approval_rules.refusal(
+                    RULE, "You prepared this plan; another board member approves it (two people)."
+                )
             )
-        )
     with transaction.atomic():
         if alone:
-            setup_mode.record_alone(actor, request, "payment_plan.approve", plan)
+            approval_rules.record_alone(
+                RULE, actor, request, "payment_plan.approve", plan, basis=alone
+            )
         CollectionCase.objects.unscoped("plan approval").select_for_update().get(pk=plan.case_id)
         if status(plan) != "proposed":
             raise PaymentPlanError("Only a plan waiting for approval can be approved.")

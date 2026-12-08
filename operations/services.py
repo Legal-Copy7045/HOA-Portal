@@ -48,7 +48,6 @@ import re  # noqa: E402
 from django.db import IntegrityError, transaction  # noqa: E402
 from django.db.models import Sum  # noqa: E402
 
-from community.rules import rule  # noqa: E402
 from core.policy import SYSTEM  # noqa: E402
 from core.workflow import (  # noqa: E402
     NotForYou,
@@ -285,9 +284,20 @@ def set_work_order_vendor(wo: WorkOrder, vendor: Vendor, *, actor, request=None)
 # above it (rule invoice.dual_approval_cents, default $500).
 
 
+INVOICE_RULE = "invoice.approve"  # approval rules (D181, core.approval_rules)
+CONTRACT_RULE = "contract.approve"
+
+
 def _approvals_by_rule(invoice: Invoice) -> int:
-    threshold = rule("invoice.dual_approval_cents")
-    return 2 if threshold is not None and invoice.amount_cents >= threshold else 1
+    from core import approval_rules
+
+    return approval_rules.approvals_needed(INVOICE_RULE, invoice.amount_cents)
+
+
+def _starter_may_approve(key: str, amount_cents) -> bool:
+    from core import approval_rules
+
+    return approval_rules.starter_may_approve(key, amount_cents)
 
 
 def approvals_required(invoice: Invoice) -> int:
@@ -366,14 +376,20 @@ def approvers(invoice: Invoice) -> set[int]:
 
 
 def _alone(obj, action: str) -> bool:
-    """Approved by one board member alone in initial setup mode (D112)."""
-    from core import setup_mode
+    """Approved by one board member alone: in initial setup mode (D112), as
+    the sole board member, or as its approval rule allows (D181)."""
+    from core import approval_rules
 
-    return setup_mode.approved_alone(obj, action)
+    return approval_rules.approved_alone(obj, action)
 
 
 def _not_entrant(obj, actor):
-    if actor is not SYSTEM and obj.entered_by_id == actor.pk and not _alone(obj, "invoice.approve"):
+    if (
+        actor is not SYSTEM
+        and obj.entered_by_id == actor.pk
+        and not _starter_may_approve(INVOICE_RULE, obj.amount_cents)
+        and not _alone(obj, "invoice.approve")
+    ):
         return "You entered this invoice; other board members must approve it."
     return None
 
@@ -745,26 +761,33 @@ def approve(invoice: Invoice, *, note: str = "", actor, request=None) -> Invoice
     if problem:
         raise OperationsError(problem)
     with transaction.atomic():
-        from core import setup_mode
+        from core import approval_rules
 
         invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
         if invoice.state != "pending_approval":
             raise OperationsError("Only invoices awaiting approval can be approved.")
-        entrant = invoice.entered_by_id == actor.pk
+        entrant = invoice.entered_by_id == actor.pk and not _starter_may_approve(
+            INVOICE_RULE, invoice.amount_cents
+        )
         short = entrant or len(approvers(invoice)) + 1 < approvals_required(invoice)
-        alone = short and setup_mode.may_act_alone(actor, request)
+        alone = short and approval_rules.fallback(
+            INVOICE_RULE, actor, request, started_at=invoice.created_at
+        )
         problem = None if alone else _not_entrant(invoice, actor)
         if problem:
-            raise OperationsError(setup_mode.refusal(problem))
+            raise OperationsError(approval_rules.refusal(INVOICE_RULE, problem))
         if actor.pk in approvers(invoice):
             raise OperationsError(
-                setup_mode.refusal(
+                approval_rules.refusal(
+                    INVOICE_RULE,
                     "You have already approved this invoice; a different board "
-                    "member must give the second approval."
+                    "member must give the second approval.",
                 )
             )
         if alone:
-            setup_mode.record_alone(actor, request, "invoice.approve", invoice)
+            approval_rules.record_alone(
+                INVOICE_RULE, actor, request, "invoice.approve", invoice, basis=alone
+            )
         InvoiceApproval.objects.create(
             invoice=invoice,
             approver=actor,
@@ -1372,10 +1395,12 @@ from operations.models import Contract, ContractApproval, Schedule  # noqa: E402
 
 
 def _contract_approvals_by_rule(cap_cents: int) -> int:
-    """The invoice rule applied to a contract's cap: two different board
-    approvals at or above invoice.dual_approval_cents, otherwise one."""
-    threshold = rule("invoice.dual_approval_cents")
-    return 2 if threshold is not None and cap_cents >= threshold else 1
+    """The invoice amount applied to a contract's cap: its approval rule
+    (D181; by default two different board approvals at or above
+    invoice.dual_approval_cents, otherwise one)."""
+    from core import approval_rules
+
+    return approval_rules.approvals_needed(CONTRACT_RULE, cap_cents)
 
 
 def contract_approvals_required(contract) -> int:
@@ -1385,18 +1410,19 @@ def contract_approvals_required(contract) -> int:
 
 
 def contract_approvers(contract) -> set[int]:
-    """Board members who approved it, never counting the person who entered it."""
-    return set(
-        ContractApproval.objects.filter(contract=contract)
-        .exclude(approver_id=contract.entered_by_id)
-        .values_list("approver_id", flat=True)
-    )
+    """Board members who approved it, never counting the person who entered
+    it (unless its approval rule lets the one who entered it approve)."""
+    rows = ContractApproval.objects.filter(contract=contract)
+    if not _starter_may_approve(CONTRACT_RULE, contract.amount_cap_cents):
+        rows = rows.exclude(approver_id=contract.entered_by_id)
+    return set(rows.values_list("approver_id", flat=True))
 
 
 def _not_contract_entrant(obj, actor):
     if (
         actor is not SYSTEM
         and obj.entered_by_id == actor.pk
+        and not _starter_may_approve(CONTRACT_RULE, obj.amount_cap_cents)
         and not _alone(obj, "contract.approve")
     ):
         return "You entered this contract; another board member must approve it."
@@ -1451,28 +1477,35 @@ def approve_contract(contract: Contract, *, note: str, actor, request=None) -> C
     if not note.strip():
         raise OperationsError("Please add a note: the minutes or resolution that approve it.")
     with transaction.atomic():
-        from core import setup_mode
+        from core import approval_rules
 
         contract = Contract.objects.select_for_update().get(pk=contract.pk)
         if contract.state != "draft":
             raise OperationsError("Only a contract waiting for approval can be approved.")
-        entrant = contract.entered_by_id == actor.pk
+        entrant = contract.entered_by_id == actor.pk and not _starter_may_approve(
+            CONTRACT_RULE, contract.amount_cap_cents
+        )
         short = entrant or len(contract_approvers(contract)) + 1 < contract_approvals_required(
             contract
         )
-        alone = short and setup_mode.may_act_alone(actor, request)
+        alone = short and approval_rules.fallback(
+            CONTRACT_RULE, actor, request, started_at=contract.created_at
+        )
         problem = None if alone else _not_contract_entrant(contract, actor)
         if problem:
-            raise OperationsError(setup_mode.refusal(problem))
+            raise OperationsError(approval_rules.refusal(CONTRACT_RULE, problem))
         if actor.pk in contract_approvers(contract):
             raise OperationsError(
-                setup_mode.refusal(
+                approval_rules.refusal(
+                    CONTRACT_RULE,
                     "You have already approved this contract; a different board "
-                    "member must give the second approval."
+                    "member must give the second approval.",
                 )
             )
         if alone:
-            setup_mode.record_alone(actor, request, "contract.approve", contract)
+            approval_rules.record_alone(
+                CONTRACT_RULE, actor, request, "contract.approve", contract, basis=alone
+            )
         ContractApproval.objects.create(
             contract=contract,
             approver=actor,

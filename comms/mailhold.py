@@ -501,10 +501,10 @@ def _tell_board(kind: str) -> None:
 def fresh_needed(actor, request) -> bool:
     """Opening mail asks for a fresh check only in initial setup mode
     (D168: not otherwise; D112: in setup mode one board member acts alone
-    with a fresh second factor, ``setup_mode.may_act_alone``)."""
-    from core import setup_mode
+    with a fresh second factor, ``approval_rules.fallback_setup_only``)."""
+    from core import approval_rules, setup_mode
 
-    return setup_mode.on() and not setup_mode.may_act_alone(actor, request)
+    return setup_mode.on() and not approval_rules.fallback_setup_only(actor, request)
 
 
 def switch_off(*, actor, request=None) -> int:

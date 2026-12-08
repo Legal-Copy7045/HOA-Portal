@@ -376,6 +376,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "security.view": frozenset({BOARD, MANAGER, AUDITOR, SYSADMIN}),
     "security.change_level": frozenset({BOARD}),
     "delayed.cancel": frozenset({BOARD}),
+    # Approval rules (D181): see every rule; tighten at once or propose a
+    # loosening (a board member must agree to a sysadmin's).
+    "approval_rules.view": frozenset({BOARD, SYSADMIN}),
+    "approval_rules.change": frozenset({BOARD, SYSADMIN}),
     # Board permissions (D170): every board member reads which offices
     # may take each board action; one proposes a change and a second agrees
     # (both with a fresh second-factor check, core.board_matrix).

@@ -706,6 +706,56 @@ class SecurityLevelChange(AppendOnlyModel):
         return f"{self.previous} -> {self.level}"
 
 
+class ApprovalRuleChange(AppendOnlyModel):
+    """A setting of an approval rule changed (D181, ``core.approval_rules``):
+    the newest row per (key, setting) is the value in force; none means the
+    security level's default. A tightening is recorded at once; a loosening
+    when its notice ends (``delayed`` names that action). ``value`` and
+    ``previous`` are JSON (a choice, a number, true or false, or null)."""
+
+    key = models.CharField(max_length=60)
+    setting = models.CharField(max_length=30)
+    value = models.CharField(max_length=60)
+    previous = models.CharField(max_length=60, blank=True)
+    how = models.CharField(max_length=20)
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+    delayed = models.ForeignKey(
+        "DelayedAction", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["at", "id"]
+        indexes = [models.Index(fields=["key", "setting"], name="core_apprule_key")]
+
+    def __str__(self) -> str:
+        return f"{self.key}.{self.setting}"
+
+
+class ApprovalRuleUse(AppendOnlyModel):
+    """A step completed by one person because its approval rule allows it
+    (D181): the rule is set to one board member (``basis`` "rule") or its
+    escalation wait passed (``basis`` "after"). Setup mode and the sole
+    board member keep ``SoloApproval``."""
+
+    key = models.CharField(max_length=60)
+    basis = models.CharField(max_length=12)
+    action = models.CharField(max_length=60)
+    target_type = models.CharField(max_length=60)
+    target_id = models.CharField(max_length=32)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "id"]
+        indexes = [models.Index(fields=["target_type", "target_id"], name="core_ruleuse_target")]
+
+    def __str__(self) -> str:
+        return f"{self.key} {self.target_type}#{self.target_id}"
+
+
 class DelayedAction(AppendOnlyModel):
     """An action that takes effect after a notice period unless another board
     member cancels it (D111: "delayed with notice"). ``approvals_needed``

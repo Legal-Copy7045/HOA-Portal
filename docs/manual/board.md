@@ -150,6 +150,21 @@ PDFs are made on demand and never stored; the audit log keeps counts only.
 
 **Standing acknowledgments**: library PDFs every newly seated board member is sent when the seat starts, due in 30 days (for example a conflict-of-interest disclosure).
 
+## Approval rules (D181)
+
+**Where:** Settings → Approval rules (a sysadmin opens the same page from Server).
+
+Every action that needs more than one person or a waiting period is listed by area, with what it guards against. For each you see today's value, whether it is the security level's preset or the board's own, "differs from Medium" (or your level), and a warning when it is looser than the preset or than the rule that applied before.
+
+- **Who approves:** one board member (the one who started it may finish it), one board member who did not start it, or two board members. For money, a second setting applies at or above an amount.
+- **Wait or notice:** hours during which any board member may cancel, or a wait before the step (moving a pinned account, a new sign-in method, the lock after a recovery).
+- **Fallbacks:** in initial setup mode, as the sole board member, or "the one who started it may finish it after N days" (off unless you set it).
+- **Fresh check:** whether a fresh passkey or app check is asked, and for how long it lasts.
+
+**Making a rule stricter** takes effect at once. **Making one looser** is proposed: by default a different board member agrees (both with a fresh check), then 7 days' notice during which any board member may cancel it ("Loosen an approval rule" is itself a rule). A sysadmin may propose a looser rule; a board member must agree. **Apply a preset** sets every rule to High, Medium or Low the same way.
+
+The one rule that cannot change: nobody approves their own matter, payment or reset (the sole board member excepted).
+
 ## People, seats and roles
 
 **Where:** Board Mode → Association → **People** and **Homes and owners**. Board only.

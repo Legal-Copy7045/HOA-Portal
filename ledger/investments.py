@@ -5,7 +5,8 @@ holdings, each in one fund (models in ``ledger/models_investments.py``, all
 append-only).
 
 * A board member records a purchase (``record_purchase``). Buying with
-  reserve money is always two people (``core.security_level.ALWAYS_TWO``): a
+  reserve money is two people by default (its approval rule,
+  ``core.approval_rules``, D181): a
   different board member approves it (``decide_purchase``); in initial setup
   mode (D112) the one who recorded it may, with a fresh second factor. An
   operating purchase needs a second board member at or above the
@@ -93,6 +94,8 @@ STATUS_LABELS = {
     REVERSED: "Reversed",
 }
 
+RULE = "ledger.investment"  # its approval rule (D181, core.approval_rules)
+
 
 class InvestmentError(ValueError):
     """A refusal with a message safe to show."""
@@ -178,14 +181,18 @@ def is_open(inv: Investment) -> bool:
 
 
 def needs_second(fund: str, cents: int) -> bool:
-    """Reserve money: always (D111 floor). Operating: at or above the
-    disbursement second-approval amount."""
-    if fund == Fund.RESERVE:
-        return True
-    from community.rules import rule
+    """Its approval rule (D181). Reserve money: "Who approves" (by default
+    always a second board member, the old D111 floor). Operating: at or above
+    the disbursement second-approval amount, the setting beside the amount;
+    below it the recorder's entry stands."""
+    from core import approval_rules
 
-    threshold = rule("disbursement.second_approval_cents")
-    return threshold is not None and cents >= int(threshold)
+    if fund == Fund.RESERVE:
+        return approval_rules.needs_second(RULE)
+    threshold = approval_rules.threshold(RULE)
+    if threshold is not None and cents >= int(threshold):
+        return approval_rules.value(RULE, approval_rules.APPROVERS_OVER) != approval_rules.ONE
+    return False
 
 
 def totals(as_of: datetime.date | None = None) -> dict[str, int]:
@@ -553,7 +560,7 @@ def _approve(inv: Investment, *, note: str, actor, request, alone: bool) -> Inve
             "investment_id": inv.pk,
             "fund": inv.fund,
             "amount_cents": inv.principal_cents,
-            "alone": alone,
+            "alone": bool(alone),
         },
     )
     return decision
@@ -566,16 +573,18 @@ def decide_purchase(
     declines a purchase. Approving posts it. Reserve money is always two
     people at every security level (D111); in initial setup mode (D112) the
     recorder may approve alone with a fresh second factor."""
-    from core import setup_mode
+    from core import approval_rules
 
     require(actor, "investments.approve")
-    alone = False
+    alone = ""
     if inv.recorded_by_id == getattr(actor, "pk", None):
-        if not (approve and setup_mode.may_act_alone(actor, request)):
+        alone = approve and approval_rules.alone(RULE, actor, request, started_at=inv.recorded_at)
+        if not alone:
             raise InvestmentError(
-                setup_mode.refusal("Another board member must approve a purchase you recorded.")
+                approval_rules.refusal(
+                    RULE, "Another board member must approve a purchase you recorded."
+                )
             )
-        alone = True
     note = _clean_text(note, "note", required=False, limit=500)
     if not approve and len(note) < 3:
         raise InvestmentError("Say why the purchase is declined.")
@@ -589,7 +598,9 @@ def decide_purchase(
         if approve:
             decision = _approve(inv, note=note, actor=actor, request=request, alone=alone)
             if alone:
-                setup_mode.record_alone(actor, request, "investments.approve", inv)
+                approval_rules.record_alone(
+                    RULE, actor, request, "investments.approve", inv, basis=alone
+                )
         else:
             decision = InvestmentDecision.objects.create(
                 investment=inv, approved=False, note=note[:500], decided_by=_user(actor)

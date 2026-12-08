@@ -32,6 +32,7 @@ from core import policy
 
 UP, DOWN = "up", "down"
 KIND = "rules.loosen"
+RULE_KEY = "rules.loosen"  # its approval rule (D181)
 NOTICE_HOURS = 24
 
 GUARDED: dict[str, str] = {
@@ -213,6 +214,15 @@ def check(*, key: str, value: str, citation: str, notes: str, actor, request=Non
 
     if key not in GUARDED or actor is policy.SYSTEM:
         return None
+    from core import approval_rules
+
+    if key in approval_rules.THRESHOLD_ENTRY:
+        # Approval amounts are approval rules (D181): their loosening goes the
+        # way of "Loosen an approval rule".
+        try:
+            return approval_rules.guard_threshold(key, value, actor=actor, request=request)
+        except approval_rules.ApprovalRuleError as exc:
+            raise RuleGuardError(str(exc)) from exc
     if key == WINDOW_KEY:
         if security_level.window_needs_agreement(value):
             try:
@@ -249,19 +259,24 @@ def propose(*, key: str, value: str, citation: str = "", notes: str = "", actor,
     member may cancel at Medium and Low (alone at once in setup mode)."""
     from audit.services import record_event
     from community.rules import REGISTRY
-    from core import delayed, fresh_mfa, security_level
+    from core import approval_rules, fresh_mfa, security_level
 
     policy.require(actor, "community.manage_rules")
     # Like lowering the security level (0.60.0 review BUG-005): a fresh
-    # passkey or app check to propose, and to agree at High.
-    fresh_mfa.require(request, error=RuleGuardError)
+    # passkey or app check to propose, and to agree at High (D181: the row
+    # "rules.loosen" says).
+    if approval_rules.fresh_on(RULE_KEY):
+        fresh_mfa.require(
+            request, error=RuleGuardError, seconds=approval_rules.fresh_seconds(RULE_KEY)
+        )
     if pending(key) is not None:
         raise RuleGuardError(
             f"{REGISTRY[key].shown_label}: a loosening is already waiting; cancel it first."
         )
-    high = security_level.is_high()
+    high = approval_rules.needs_second(RULE_KEY)
     shown = value if value not in (None, "") else "the default"
-    action = delayed.propose(
+    action = approval_rules.propose(
+        RULE_KEY,
         KIND,
         actor=actor,
         request=request,
@@ -272,8 +287,6 @@ def propose(*, key: str, value: str, citation: str = "", notes: str = "", actor,
             "notes": (notes or "")[:500],
         },
         summary=f"Loosen a control: {REGISTRY[key].shown_label} to {shown}",
-        delay_hours=0 if high else NOTICE_HOURS,
-        approvals_needed=1 if high else 0,
     )
     record_event(
         "rules.loosening_proposed",
@@ -283,7 +296,7 @@ def propose(*, key: str, value: str, citation: str = "", notes: str = "", actor,
             "key": key,
             "delayed_id": action.pk,
             "level": security_level.current(),
-            "how": "second_board_member" if high else "notice_24h",
+            "how": "second_board_member" if high else f"notice_{action.delay_hours}h",
         },
     )
     return action
@@ -296,6 +309,10 @@ def proposal_words(action) -> str:
     st = delayed.state(action)
     if st.state == delayed.APPLIED:
         return f"Done alone in initial setup mode: {action.summary}."
+    if action.kind == "approval_rules.loosen":
+        from core import approval_rules
+
+        return approval_rules.proposal_words(action)
     if action.kind != KIND:
         return (
             "Proposed: a check window above the security level's preset needs a second board "
@@ -304,11 +321,12 @@ def proposal_words(action) -> str:
         )
     if action.approvals_needed:
         return (
-            f"Proposed: {action.summary}. At the High security level a second board member "
-            "must agree before it takes effect; the board has been told."
+            f"Proposed: {action.summary}. A second board member must agree before it takes "
+            "effect; the board has been told."
         )
     return (
-        f"Proposed: {action.summary}. It takes effect after 24 hours' notice to the board, "
+        f"Proposed: {action.summary}. It takes effect after {action.delay_hours} hours' notice "
+        "to the board, "
         "unless a board member cancels it."
     )
 
@@ -340,5 +358,8 @@ def register() -> None:
     from core import delayed
 
     delayed.register(
-        KIND, delayed.Handler(apply=_apply, url=_url, area="Security", agree_needs_fresh=True)
+        KIND,
+        delayed.Handler(
+            apply=_apply, url=_url, area="Security", agree_needs_fresh=True, rule_key=RULE_KEY
+        ),
     )

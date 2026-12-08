@@ -74,6 +74,8 @@ FUND_WORDS = {"reserve": "reserve fund", "operating": "operating fund"}
 _REFERENCE = re.compile(r"^[A-Za-z0-9 #./-]{1,40}$")
 _LONG_DIGITS = re.compile(r"[0-9]{9,}")
 
+RULE = "ledger.capital_contribution"  # its approval rule (D181, core.approval_rules)
+
 
 def _spec(name: str, description: str, *fields: str) -> None:
     audit_actions.register(audit_actions.ActionSpec(name, description, frozenset(fields)))
@@ -347,27 +349,32 @@ def decide(
 ) -> CapitalContributionDecision:
     """A board member other than the one who recorded the transfer approves
     the exemption (nothing is charged) or declines it (the charge posts)."""
-    from core import setup_mode
+    from core import approval_rules
 
     require(actor, "capital_contribution.decide")
     _refuse_own(actor, c, "decide", request)
     note = " ".join((note or "").split())[:300]
     if not approve and not note:
         raise ContributionError("Say why the exemption is declined.")
-    alone = c.recorded_by_id == actor.pk
-    if alone and not setup_mode.may_act_alone(actor, request):
-        raise ContributionError(
-            setup_mode.refusal(
-                "You recorded this transfer; another board member decides the exemption "
-                "(two people)."
+    alone = ""
+    if c.recorded_by_id == actor.pk:
+        alone = approval_rules.alone(RULE, actor, request)
+        if not alone:
+            raise ContributionError(
+                approval_rules.refusal(
+                    RULE,
+                    "You recorded this transfer; another board member decides the exemption "
+                    "(two people).",
+                )
             )
-        )
     with transaction.atomic():
         locks.lock(CapitalContribution, c.pk)
         if c.method != ContributionMethod.EXEMPT or status(c) != "awaiting":
             raise ContributionError("Only an exemption waiting for a decision can be decided.")
         if alone:
-            setup_mode.record_alone(actor, request, "capital_contribution.decide", c)
+            approval_rules.record_alone(
+                RULE, actor, request, "capital_contribution.decide", c, basis=alone
+            )
         decision = CapitalContributionDecision.objects.create(
             contribution=c, approve=bool(approve), note=note, decided_by=actor
         )
@@ -378,7 +385,7 @@ def decide(
             actor=actor,
             request=request,
             target=c,
-            metadata={"lot_id": c.lot_id, "approved": bool(approve), "alone": alone},
+            metadata={"lot_id": c.lot_id, "approved": bool(approve), "alone": bool(alone)},
         )
     return decision
 

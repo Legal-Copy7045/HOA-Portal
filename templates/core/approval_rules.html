@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Approval rules · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% if server %}Server › {% else %}{% hub_crumb "settings_hub" %}{% endif %}Approval rules</nav>
+  <div class="page-head"><div><h1>Approval rules</h1>
+    <p class="subtitle">Every action that needs more than one person or a waiting period, and how many people it needs here. Each rule starts at the {{ level_label }} security level's preset; a value the board records replaces it and is marked "differs from {{ level_label }}". <a href="{% url 'security_level' %}">Security level</a></p></div></div>
+
+  <div class="alert info" data-testid="approval-rules-fixed">{% icon "lock" %}<span><strong>Always:</strong> {{ own_matter }} This rule cannot be changed here.</span></div>
+
+  <div class="alert info" data-testid="approval-rules-how">{% icon "info" %}<span>Making a rule stricter takes effect at once (any board member or sysadmin). Making one looser is proposed: {{ loosen_words }} The board is emailed about every change.{% if can_change and not fresh %} <a href="{{ fresh_url }}">Confirm it's you</a> before proposing a looser rule (the check lasts {{ window_minutes }} minutes).{% endif %}</span></div>
+
+  {% if setup_mode.on %}<div class="alert warning" role="status">{% icon "alert" %}<span>Initial setup mode is on: rules with "Alone in initial setup mode" on can be completed by one board member with a fresh passkey or app check.</span></div>{% endif %}
+
+  {% if warnings %}<div class="alert warning" data-testid="approval-rules-warnings">{% icon "alert" %}<span>{{ warnings }} rule{{ warnings|pluralize }} {{ warnings|pluralize:"is,are" }} looser than the security level's preset or the rule that applied before. Each is marked below with the risk it guards against.</span></div>{% endif %}
+
+  {% if pending %}<section class="card" id="waiting" data-testid="approval-rules-waiting"><h2>Waiting</h2>
+    <ul class="list">{% for p in pending %}<li><div class="grow"><div class="title">{{ p.action.summary }}</div>
+      <div class="small muted">Proposed by {% actor_label p.action.proposed_by %} on {{ p.action.proposed_at|date:"M j, Y g:i A" }} · {{ p.state.words }}{% if p.state.effective_at %} · {{ p.state.effective_at|date:"M j, Y g:i A" }}{% endif %}</div></div>
+      {% if can_agree %}<div class="actions">
+        {% if p.state.state == "waiting_agreement" and p.action.proposed_by_id != user.pk %}<form method="post" action="{% url 'delayed_action' p.action.pk 'agree' %}" class="inline">{% csrf_token %}<button type="submit" class="small" data-testid="approval-rules-agree">Agree</button></form>{% endif %}
+        <form method="post" action="{% url 'delayed_action' p.action.pk 'cancel' %}" class="inline" data-confirm="Cancel this? Nothing is changed.">{% csrf_token %}<button type="submit" class="small secondary">Cancel it</button></form>
+      </div>{% endif %}</li>{% endfor %}</ul>
+  </section>{% endif %}
+
+  {% if can_change %}<section class="card" data-testid="approval-rules-presets"><h2>Apply a preset to every rule</h2>
+    <p class="small">Sets every rule below to a security level's values. Rules that get stricter change at once; rules that get looser are proposed together, as above.</p>
+    <form method="post" class="inline-form">{% csrf_token %}
+      {% for key, name in levels %}<button type="submit" name="preset" value="{{ key }}" class="secondary" data-confirm="Set every rule to the {{ name }} preset?">{{ name }}</button> {% endfor %}
+    </form>
+  </section>{% endif %}
+
+  {% for g in groups %}<details class="card collapsible" data-testid="approval-rules-area" data-collapse-narrow open><summary><h2>{{ g.area }}</h2><span class="small muted">{{ g.rows|length }} rule{{ g.rows|length|pluralize }}</span></summary>
+    {% for r in g.rows %}<article class="panel" id="rule-{{ r.e.key }}" data-testid="approval-rule" data-key="{{ r.e.key }}"><div class="panel-body">
+      <h3>{{ r.e.name }}{% if r.e.was_always_two %} <span class="status tone-info" data-testid="was-always-two">Was always two</span>{% endif %}</h3>
+      <p class="small">Guards against: {{ r.e.guards }}{% if r.e.note %} {{ r.e.note }}{% endif %}</p>
+      {% if r.row.warning %}<p class="alert warning small" data-testid="approval-rule-warning">{% icon "alert" %}<span>{{ r.row.warning }}</span></p>{% endif %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="key" value="{{ r.e.key }}">
+      <table class="table stack-sm"><thead><tr><th scope="col">Setting</th><th scope="col">Today</th><th scope="col">{{ level_label }} preset</th>{% if can_change %}<th scope="col">Change to</th>{% endif %}</tr></thead><tbody>
+        {% for x in r.settings %}<tr><td data-label="Setting">{{ x.s.words }}</td>
+          <td data-label="Today">{{ x.s.shown }}{% if x.s.differs %} <span class="status tone-warning" data-testid="differs">differs from {{ level_label }}</span>{% endif %}{% if x.s.below_floor %} <span class="status tone-danger" data-testid="below-floor">below the old rule</span>{% elif x.s.below_preset %} <span class="status tone-warning" data-testid="below-preset">looser than the preset</span>{% endif %}<div class="small muted">{% if x.s.recorded %}Recorded by the board{% else %}From the {{ level_label }} preset{% endif %}</div></td>
+          <td data-label="{{ level_label }} preset">{{ x.s.preset_shown }}</td>
+          {% if can_change %}<td data-label="Change to">
+            {% if x.choices %}<label class="sr-only" for="{{ x.name }}">{{ x.s.words }}</label><select id="{{ x.name }}" name="{{ x.name }}">{% for v, words in x.choices %}<option value="{{ v }}"{% if v == x.s.value %} selected{% endif %}>{{ words }}</option>{% endfor %}</select>
+            {% elif x.s.setting == "fallback_setup" or x.s.setting == "fallback_sole" or x.s.setting == "fresh" %}<input type="hidden" name="has__{{ x.name }}" value="1"><label class="choice" for="{{ x.name }}"><input type="checkbox" id="{{ x.name }}" name="{{ x.name }}"{% if x.s.value %} checked{% endif %}> On</label>
+            {% elif x.s.setting == "threshold" %}<label class="sr-only" for="{{ x.name }}">{{ x.s.words }} (dollars)</label><input type="text" inputmode="decimal" id="{{ x.name }}" name="{{ x.name }}" value="{{ x.input }}" size="10" placeholder="the preset">
+            {% else %}<label class="sr-only" for="{{ x.name }}">{{ x.s.words }}</label><input type="number" min="0" id="{{ x.name }}" name="{{ x.name }}" value="{{ x.input }}" size="6" placeholder="{% if x.s.setting == 'wait_hours' %}hours{% elif x.s.setting == 'escalate_days' %}days, or blank{% else %}blank: the community's{% endif %}">
+            {% endif %}</td>{% endif %}</tr>{% endfor %}
+      </tbody></table>
+      {% if can_change %}<div class="form-actions"><button type="submit" class="small">Save this rule</button></div>{% endif %}
+      </form>
+    </div></article>{% endfor %}
+  </details>{% endfor %}
+
+  <section class="card"><h2>History</h2>
+    {% if history %}<ul class="list" data-testid="approval-rules-history">{% for h in history %}<li><div class="grow">{{ names|get_item:h.key|default:h.key }}: {{ words|get_item:h.setting|default:h.setting }} ({{ h.how }})</div><div class="small muted">{{ h.at|date:"M j, Y g:i A" }}{% if h.by %} · {% actor_label h.by %}{% endif %}</div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">No rule has been changed: every rule follows the {{ level_label }} preset.</p>{% endif %}
+  </section>
+{% endblock %}

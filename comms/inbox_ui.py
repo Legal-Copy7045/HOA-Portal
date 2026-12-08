@@ -57,6 +57,7 @@ from core import policy
 from core.scoping import system_access
 
 SAVE_ADDRESS_KIND = "inbox_save_address"
+SAVE_ADDRESS_RULE = "inbox.address"  # its approval rule (D181, core.approval_rules)
 PURGE_MONTHS_MIN, PURGE_MONTHS_MAX = 1, 120  # part 1 checks the same
 PAGE_SIZE = 50
 FIRST_LINE_CHARS = 140
@@ -469,7 +470,7 @@ def propose_save_address(email: InboundEmail, person, actor, *, request=None) ->
     member agrees first (``core.delayed``; never the proposer; in initial
     setup mode one board member with a fresh second factor completes it)."""
     from comms.inbox import address_hash, known_addresses, normalize_address
-    from core import delayed
+    from core import approval_rules, delayed
 
     policy.require(actor, "inbox.save_address_propose")
     address = normalize_address(email.sender_address)
@@ -487,7 +488,8 @@ def propose_save_address(email: InboundEmail, person, actor, *, request=None) ->
         proposal = InboxAction.objects.create(
             email=email, kind=InboxActionKind.SAVE_ADDRESS_PROPOSE, actor=actor, person=person
         )
-        delayed.propose(
+        approval_rules.propose(
+            SAVE_ADDRESS_RULE,
             SAVE_ADDRESS_KIND,
             actor=actor,
             request=request,
@@ -495,7 +497,6 @@ def propose_save_address(email: InboundEmail, person, actor, *, request=None) ->
             payload={"person_id": person.pk, "proposal_id": proposal.pk},
             summary=f"Save an emailed address for {person.display_name} (Inbox email #{email.pk})",
             delay_hours=0,
-            approvals_needed=1,
         )
         record_event(
             "inbox.save_address_proposed",
@@ -1372,7 +1373,11 @@ def register_delayed() -> None:
     delayed.register(
         SAVE_ADDRESS_KIND,
         delayed.Handler(
-            apply=_apply_save_address, url=_url_email, area="Inbox", agree_needs_fresh=True
+            apply=_apply_save_address,
+            url=_url_email,
+            area="Inbox",
+            agree_needs_fresh=True,
+            rule_key=SAVE_ADDRESS_RULE,
         ),
     )
     from comms import inbox_receive
