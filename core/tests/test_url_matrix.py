@@ -47,6 +47,8 @@ PUBLIC = {
     "login_background_image",
     "branding_logo",
     "branding_icon",
+    # D182: the tab icon tinted with the environment's colour (a colour only).
+    "environment_favicon",
     # Can't sign in? (D62): the guided help and its steps are sign-in steps.
     # They show no portal data and nothing about any account (tested below);
     # the setup-link form answers every address the same way.
@@ -132,6 +134,8 @@ OWN_ACCOUNT = {
     # signed-in login's own display choice, POST only, no id in the URL
     # (ledger/tests/test_finance_words.py).
     "explain_terms",
+    # D182: this login's own mode and colour scheme (no id in the URL).
+    "appearance_save",
 }
 # Text from board-only or other-lot fixtures that must never reach owner A.
 BOARD_ONLY_MARKERS = (
@@ -382,6 +386,10 @@ PROTECTED = {
     "branding_settings": ("GET", None),
     # Microsoft Clarity (board or sysadmin) and Site use (board): owner 2026-12-05.
     "clarity_settings": ("GET", None),
+    # D182: the board's community colour default and a sysadmin's environment
+    # colours; a person's own appearance is a POST on their own login only.
+    "color_settings": ("GET", None),
+    "environment_colors": ("GET", None),
     "site_use": ("GET", None),
     "site_use_export": ("GET", None),
     "feature_settings": ("GET", None),

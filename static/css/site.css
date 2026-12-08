@@ -1033,9 +1033,7 @@ details.row-more > p { margin: .4rem 0 .2rem; }
 .nav-work-heading { font-size: .74rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--board-nav); padding: 0 .55rem .1rem; }
 .nav-work details.nav-group:not(.panel) { margin-top: .5rem; }
 .board-note { border-left: 4px solid var(--board); background: var(--board-bg); color: var(--board-ink); padding: .4rem .7rem; border-radius: var(--radius-sm); font-size: .87rem; }
-@media (prefers-color-scheme: dark) {
-  :root { --board-ink: #e7defd; --board-bg: #2e2350; }
-}
+/* Dark board tokens: core/palettes.py (D182). */
 @media print { .board-strip, .board-badge-head { display: none; } .board-page { border-top: 0; } }
 /* My items: the groups as one line of jump links (WT-011). */
 .jump-links { margin: 0 0 1rem; color: var(--muted); }
@@ -1247,7 +1245,6 @@ body[data-ui-mode="home"] .board-panel, body[data-ui-mode="home"] [data-board-on
   .board-strip { padding: .25rem .6rem; font-size: .82rem; row-gap: 0; }
   .board-strip .cross-notice-inline button.link { min-height: 44px; }
 }
-@media (prefers-color-scheme: dark) { .board-strip .cross-notice-inline { color: #ffb4ab; } }
 .cross-notice button.link { min-height: 44px; color: inherit; font-weight: 700; }
 
 /* The dashboard's two zones (D116): Board (the board purple) and Your home (green), each with its band. */
@@ -2085,9 +2082,6 @@ details.rollout-recipients { margin-top: .75rem; }
 .explain-switch[aria-checked="true"] .explain-switch-track { background: var(--green-700); }
 .explain-switch[aria-checked="true"] .explain-switch-track::after { left: 21px; }
 .explain-toggle-note { color: var(--ink-2); font-size: .94rem; }
-@media (prefers-color-scheme: dark) {
-  .explain-term:hover, .explain-term:focus-visible, .explain.is-open .explain-term { color: inherit; background: rgba(255, 255, 255, .12); }
-}
 @media (prefers-reduced-motion: reduce) { .explain-switch-track, .explain-switch-track::after { transition: none; } }
 /* ---------- end Finance words explained ---------- */
 /* Community setup review (owner 2026-12-02): one card per step in order,
@@ -2452,3 +2446,15 @@ details.bring-change .change-body form { margin: 0; }
   table.bring tr.remaining td[colspan] { order: 1; }
   details.bring-change { display: block; }
 }
+
+/* ---------- Colour scheme chooser (D182) ---------- */
+.scheme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .6rem; margin: .25rem 0 .75rem; }
+.scheme-opt, label.scheme-opt:has(> input[type=radio]) { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; padding: .55rem .7rem; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
+.scheme-opt:has(input:checked) { border-color: var(--accent-text, var(--green-700)); box-shadow: 0 0 0 2px var(--accent-text, var(--green-700)); }
+.scheme-opt input { margin: 0; flex: none; }
+.scheme-name { display: block; flex: 1 1 0; min-width: 0; font-weight: 600; }
+.scheme-name small { display: block; font-weight: 400; color: var(--muted); font-size: .8rem; }
+.scheme-swatch { flex: 0 0 100%; order: 3; display: flex; height: 26px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); }
+.scheme-swatch i, .scheme-swatch b { flex: 1; display: block; }
+.scheme-swatch i { background: linear-gradient(90deg, var(--sw-bg) 60%, var(--sw-accent) 60%); }
+.scheme-swatch b { background: linear-gradient(90deg, var(--sw-dbg) 60%, var(--sw-daccent) 60%); }

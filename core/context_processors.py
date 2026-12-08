@@ -26,11 +26,23 @@ def branding(request):
     version = lg.url.partition("?")[2]
     suffix = f"?{version}" if version else ""
     custom_icons = brand.has_custom_icons()
+    favicon_url = static("img/favicon.svg") if lg.is_default else lg.url
+    favicon_type = "image/svg+xml" if lg.is_default else lg.content_type
+    # D182: the tab icon carries the environment's tint (never hidden by a scheme).
+    try:
+        from core import env_appearance
+
+        env = env_appearance.bar()
+    except Exception:  # the icon never breaks a page
+        env = None
+    if env is not None:
+        favicon_url = reverse("environment_favicon") + f"?c={env.color}"
+        favicon_type = "image/svg+xml"
     return {
         "site_logo": lg,
         "brand": {
-            "favicon_url": static("img/favicon.svg") if lg.is_default else lg.url,
-            "favicon_type": "image/svg+xml" if lg.is_default else lg.content_type,
+            "favicon_url": favicon_url,
+            "favicon_type": favicon_type,
             "touch_icon_url": (
                 reverse("branding_icon", args=[180]) + suffix
                 if custom_icons and not lg.is_default
@@ -38,6 +50,17 @@ def branding(request):
             ),
         },
     }
+
+
+def appearance(request):
+    """The person's colour mode and scheme and the environment bar (D182),
+    for every page, signed in or not."""
+    from core import appearance as appearance_module
+
+    try:
+        return appearance_module.context(request)
+    except Exception:  # appearance never breaks a page
+        return {"ui_scheme": "community", "ui_theme": ""}
 
 
 def navigation(request):

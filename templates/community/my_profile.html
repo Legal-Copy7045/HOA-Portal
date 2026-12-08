@@ -157,8 +157,22 @@
     <aside id="app-data" aria-labelledby="app-data-h" data-testid="app-data">
       <h2 id="app-data-h" class="aside-head">App and data</h2>
       {% app_alerts_panel %}
+      <section class="card" id="appearance" data-testid="appearance-card"><h3>Appearance</h3>
+        <p class="small muted">Choose how the portal looks for you, on every device. This changes colors only, never what you can do.</p>
+        <form method="post" action="{% url 'appearance_save' %}" data-appearance-form>{% csrf_token %}
+          <fieldset class="choices"><legend>Mode</legend>
+            {% for value, words in appearance_modes %}<label class="choice" for="theme-mode-{{ value }}"><input id="theme-mode-{{ value }}" type="radio" name="theme_mode" value="{{ value }}" data-preview-mode="{{ value }}"{% if value == appearance_mode %} checked{% endif %}> {{ words }}{% if value == "system" %} <span class="muted small">(follows your device)</span>{% endif %}</label>
+            {% endfor %}
+          </fieldset>
+          <fieldset class="choices"><legend>Color scheme</legend>
+            {% include "partials/scheme_picker.html" with palettes=appearance_palettes selected=appearance_scheme name="color_scheme" default_choice=True default_scheme=appearance_default %}
+          </fieldset>
+          <p class="small muted" data-testid="appearance-preview-note">The page changes as you choose; Save keeps it.</p>
+          <div class="form-actions"><button type="submit">Save appearance</button></div>
+        </form>
+      </section>
       {% if show_finance_words %}<section class="card" id="explain-words" data-testid="explain-words-card"><h3>Finance words</h3><p class="small muted">Words like "reconciled" or "reserve fund" on the finance pages are explained when you point at them or tap them.</p>{% explain_toggle always=True %}</section>{% endif %}
       <section class="card"><h3>Your data</h3><p class="small muted">A file with everything the portal holds about you (for your records).</p><a class="btn secondary" href="{% url 'export_my_data' %}">{% icon "download" %} Download my data</a></section></aside>
   </div>
 {% endblock %}
-{% block extra_body %}<script src="{% static 'js/forms.js' %}"></script>{% endblock %}
+{% block extra_body %}<script src="{% static 'js/forms.js' %}"></script><script src="{% static 'js/appearance.js' %}"></script>{% endblock %}

@@ -173,9 +173,18 @@ STEPS: list[Step] = [
         "branding",
         "Branding",
         "The logo (a default leaf is used until you upload one) and the picture behind the "
-        "sign-in page. They are uploaded on the Branding page; this step only shows what is set.",
+        "sign-in page. They are uploaded on the Branding page; this step only shows what is set. "
+        "Colors: each person can choose a light or dark mode and a color scheme under My "
+        "profile, Appearance. The community default color scheme, the one new logins and the "
+        "sign-in pages use, is set on the Colors page (one board member). The sysadmin gives "
+        "the live site, the development site and the test box each their own colored bar, so "
+        "no one mistakes one for another (Environment colors on System status).",
         kind=BRANDING,
-        links=(("Open Branding", "branding_settings", "branding.manage"),),
+        links=(
+            ("Open Branding", "branding_settings", "branding.manage"),
+            ("Community colors", "color_settings", "appearance.manage"),
+            ("Environment colors", "environment_colors", "environment.colors"),
+        ),
     ),
     Step(
         "features",

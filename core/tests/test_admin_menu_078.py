@@ -281,7 +281,11 @@ def test_settings_page_groups(client, w):
     setup = page.context["groups"][0]
     assert [link["name"] for link in setup["links"]] == ["community_settings"]
     looks = next(g for g in page.context["groups"] if g["title"] == "Look and features")
-    assert [link["name"] for link in looks["links"]] == ["branding_settings", "feature_settings"]
+    assert [link["name"] for link in looks["links"]] == [
+        "branding_settings",
+        "color_settings",
+        "feature_settings",
+    ]
 
 
 def test_every_settings_page_is_in_exactly_one_group():

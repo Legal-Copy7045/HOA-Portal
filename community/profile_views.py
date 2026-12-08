@@ -16,7 +16,7 @@ from community.models import (
     Person,
     PhoneType,
 )
-from core import phones, policy
+from core import appearance, palettes, phones, policy
 
 
 def _described(field_name: str) -> dict:
@@ -360,6 +360,12 @@ def _context(request, person, profile, forms) -> dict:
         or policy.can(user, "finance.view"),
         # Arrived by the short link on a mailed letter (owner 2026-12-02).
         "from_letter": request.GET.get("from") == FROM_LETTER,
+        # Appearance (D182): this login's own choice, drawn by the server.
+        "appearance_modes": palettes.MODES,
+        "appearance_palettes": palettes.PALETTES,
+        "appearance_mode": user.theme_mode if user.theme_mode in palettes.MODE_KEYS else "system",
+        "appearance_scheme": user.color_scheme if user.color_scheme in palettes.BY_KEY else "",
+        "appearance_default": appearance.community_default(),
     }
 
 
