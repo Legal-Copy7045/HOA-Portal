@@ -10,6 +10,15 @@ Start here when picking up the project in a new conversation: what is queued, th
 - Opus only for one diff-scoped security review per release (record it in `regression/RUNS.md`, CI-014) and the merge decision. Squash-merge when `ci-result` is green; the tag follows.
 - Times for the owner in Eastern Time, plain US English.
 
+### Credits (owner 2026-12-08: 21% of the week's credits in one day)
+
+- No new builders until 0.84.0 and 0.84.1 ship; the running ones finish. After that, a few more than four builders at a time at most, queued per release, and **only two releases in flight**.
+- Model: Sonnet where quality holds (wording, docs, layout/CSS, menus, test bookkeeping, persona scenarios that follow an existing pattern); Opus for sign-in, permissions, money, governance and votes, mail and the per-release security review. Owner: "I don't want to be doing a lot of rework because we've dropped models": if a Sonnet branch needs real rework, say so and move that kind of work back to Opus.
+- Builders test only the areas they changed (plus the old tests that mention what they changed); Bruce runs the whole suite. If quality dips, review with the owner.
+- Small owner fixes are batched into one builder per release, or done by the coordinator directly.
+- Mutation checks run on Bruce (manual workflow), never in builder sessions.
+- A fresh coordinator session every couple of releases, handed over with a written note in this file.
+
 ### Fewer failed runs (owner 2026-12-04)
 
 - Manual IDs: each builder's brief gives it its own block of `MAN-` numbers; builders never pick their own.
