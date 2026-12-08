@@ -1720,6 +1720,18 @@ def test_a_board_member_posts_this_months_interest_once_and_never_on_their_own_h
         posted_on=_today().replace(day=1) - datetime.timedelta(days=20),
         actor=SYSTEM,
     )
+    from ledger import interest
+
+    today = _today()
+    with _sys():
+        due_own = [
+            r
+            for r in interest.candidates(
+                year=today.year, month=today.month, policy=interest.current_policy()
+            )
+            if r.lot.pk in {lot.pk for lot in world[who].lots}
+        ]
+    assert due_own, "the poster's own home owes interest this month (setup)"
     as_(who).post(reverse("interest"), {"do": "post"})
     with _sys():
         rows = list(LedgerEntry.objects.filter(kind=EntryKind.INTEREST))
@@ -1740,7 +1752,7 @@ def test_a_board_member_posts_this_months_interest_once_and_never_on_their_own_h
         assert r.amount_cents == (principal + 50) // 100, (r.description, r.amount_cents)
     posted = effects.audit("ledger.interest_posted")
     assert [e.actor_id for e in posted] == [world.user(who).pk]
-    assert posted[0].metadata["skipped_own"] == len(own)
+    assert posted[0].metadata["skipped_own"] == len(due_own)
     as_(who).post(reverse("interest"), {"do": "post"})
     assert _count(LedgerEntry, kind=EntryKind.INTEREST) == len(rows), "posted twice"
 
