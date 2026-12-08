@@ -15,7 +15,7 @@
   since: "0.60"
   docs: docs/claude/governance.md
   match: ["^unit:governance/tests/test_nominations\\.py::test_(the_close_date_must|the_create_form_requires|close_date_in_email|voting_cannot_open_before|the_board_moves_the_close|the_database_refuses|a_candidate_cannot_move)", "^unit:governance/tests/test_streamline\\.py::test_board_creates_an_election_from_voting"]
-- feature: "Paper voting notices: opening a formal vote or an election prepares one Paper mail batch (kind voting, once per opening) with one house-style letter per home that no ballot email reaches (no current owner with an active login and email), to all its owners; My items asks the board to send it until marked mailed; audit counts only; no batch when every home is reached"
+- feature: "Paper voting notices: opening a formal vote or an election prepares one Paper mail batch (kind voting, once per opening) with one house-style letter per home that no ballot email reaches (no current owner with an active login and email), to all its owners; My items asks those who print and mail Paper mail (the board and the manager, mail.print) to send it until marked mailed; audit counts only; no batch when every home is reached"
   since: "0.60"
   docs: docs/claude/comms.md
   match: ["^unit:governance/tests/test_voting_notices\\.py::test_(opening_a_formal_vote_prepares|an_election_gets_its_own_batch|no_letter_when_every_home|the_voting_notice_prints)"]

@@ -20,6 +20,12 @@ urlpatterns = [
     # opens mail to the community, a board member or a sysadmin holds it again.
     path("board/mail-hold/", mailhold_views.mail_hold, name="mail_hold"),
     path("board/mail-hold/open/", mailhold_views.mail_hold_open, name="mail_hold_open"),
+    # D178: the held messages' sending, followed by the mail hold page.
+    path(
+        "board/mail-hold/sending/",
+        mailhold_views.mail_hold_release_status,
+        name="mail_hold_release_status",
+    ),
     # Testers (D163): test systems only (404 elsewhere), sysadmins with a
     # fresh second factor. Under /ops/, so refused while demo-switched.
     path("ops/tasks/testers/", testmail_views.testers_page, name="testers"),

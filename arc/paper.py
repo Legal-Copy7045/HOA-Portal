@@ -120,6 +120,9 @@ def issue_application_reference(lot, person, actor, *, request=None) -> ArcPaper
     (and, when chosen, one of its owners). Staff only (``arc.intake``)."""
     policy.require(actor, "arc.intake")
     if person is not None:
+        # Naming an owner reads the register: the board and the manager only
+        # (owner 2026-12-08); an ARC reviewer's form is truly blank.
+        policy.require(actor, "lot.view_all")
         from arc.services import roles_for_person
 
         if lot.pk not in roles_for_person(person).owned_lot_ids:

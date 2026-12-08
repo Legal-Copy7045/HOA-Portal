@@ -182,6 +182,11 @@ FEATURES: list[Feature] = [
             "work_orders",
             "work_order_detail",
             "work_order_action",
+            # The send, its PDF preview and the work order's files (persona suite, B084:
+            # they still answered with the feature off).
+            "work_order_send",
+            "work_order_pdf",
+            "work_order_file",
             "vendors",
             "vendor_detail",
             "request_work_order",

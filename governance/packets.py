@@ -39,7 +39,15 @@ from core import pdf
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
 from core.scoping import system_access
-from documents.models import Category, Document, DocumentVersion, Folder, ScanResult, Visibility
+from documents.models import (
+    Category,
+    Document,
+    DocumentVersion,
+    Folder,
+    ScanResult,
+    Visibility,
+    executive_session_document_ids,
+)
 from governance.models import (
     Meeting,
     MeetingKind,
@@ -55,7 +63,10 @@ ZIP_MAX_BYTES = 150 * 1024 * 1024
 FOLDER_NAMES = {
     PacketVariant.OWNER: ("Meeting packets", Visibility.OWNERS),
     PacketVariant.BOARD: ("Meeting packets (board)", Visibility.BOARD),
+    PacketVariant.AUDITOR: ("Meeting packets (board)", Visibility.BOARD),
 }
+# The variants a person builds; the auditor's copy is built with the board's.
+BUILT_BY_HAND = (PacketVariant.BOARD, PacketVariant.OWNER)
 CONFIDENTIAL = "Confidential \u2013 board only"
 
 
@@ -78,7 +89,7 @@ def _visibilities(variant: str) -> list[str]:
 
 def _packet_folders():
     return Folder.objects.filter(
-        parent__isnull=True, name__in=[name for name, _ in FOLDER_NAMES.values()]
+        parent__isnull=True, name__in={name for name, _ in FOLDER_NAMES.values()}
     )
 
 
@@ -316,7 +327,9 @@ def render_packet(
 ) -> bytes:
     from community.models import CommunityProfile
 
-    board = variant == PacketVariant.BOARD
+    # The auditor's copy is a board packet without the executive session.
+    board = variant in (PacketVariant.BOARD, PacketVariant.AUDITOR)
+    private = variant == PacketVariant.BOARD
     name = "Board packet" if board else "Owner packet"
     when = timezone.localtime(meeting.starts_at)
     p: list[tuple[str, str]] = [
@@ -350,7 +363,7 @@ def render_packet(
     # lists only public items and one generic line for private business.
     from governance.agenda import packet_agenda_lines, text_agenda
 
-    lines = packet_agenda_lines(meeting, board=board)
+    lines = packet_agenda_lines(meeting, board=board, private=private)
     # A typed list agenda is numbered with the items (WD-BOARD-022); prose
     # stays above them as typed.
     intro, _typed = text_agenda(meeting.agenda)
@@ -519,10 +532,9 @@ def build_packet(
 ) -> MeetingPacket:
     """Build the PDF, save it as a new document version and record the build.
     ``meeting`` must have been fetched through ``Meeting.objects.for_user``."""
-    from documents import services as documents
 
     require(actor, "meeting.packet_build")
-    if variant not in PacketVariant.values:
+    if variant not in BUILT_BY_HAND:
         raise PacketError("Choose a board packet or an owner packet.")
     if meeting.status == MeetingStatus.CANCELLED:
         raise PacketError("This meeting was canceled.")
@@ -558,73 +570,119 @@ def build_packet(
             }
         )
     board = variant == PacketVariant.BOARD
-    data = render_packet(
-        meeting,
-        variant,
-        items,
-        minutes_note=_minutes_note(meeting, variant, minutes_doc),
-        finance=financial_summary(_as_of(meeting), board=board),
-        counts=open_items() if board else None,
-    )
+    finance = financial_summary(_as_of(meeting), board=board)
+    counts = open_items() if board else None
+    note = _minutes_note(meeting, variant, minutes_doc)
+    data = render_packet(meeting, variant, items, minutes_note=note, finance=finance, counts=counts)
+    with transaction.atomic():
+        Meeting.objects.select_for_update().filter(pk=meeting.pk).exists()
+        packet = _save(meeting, variant, data, items, actor=actor, request=request)
+        if board and _needs_auditor_copy(meeting, items):
+            # 0.85.0 review: the same packet without the executive session, for
+            # people without meeting.view_executive (the auditor).
+            hidden = set(executive_session_document_ids())
+            kept = [
+                {**item, "position": position}
+                for position, item in enumerate(
+                    (i for i in items if i["document"].pk not in hidden), start=1
+                )
+            ]
+            copy = render_packet(
+                meeting,
+                PacketVariant.AUDITOR,
+                kept,
+                minutes_note=note
+                if minutes_doc is None or minutes_doc.pk not in hidden
+                else "No draft minutes were chosen for approval.",
+                finance=finance,
+                counts=counts,
+            )
+            _save(meeting, PacketVariant.AUDITOR, copy, kept, actor=actor, request=request)
+    return packet
+
+
+def _needs_auditor_copy(meeting, items) -> bool:
+    """A board packet of an open meeting needs a copy without the executive
+    session when it lists a private item or attaches a document that belongs
+    to the executive session, or when an earlier copy exists (kept current)."""
+    from governance.agenda import meeting_items
+
+    if meeting.kind == MeetingKind.EXECUTIVE:
+        return False  # the whole meeting is hidden from the auditor
+    if MeetingPacket.objects.filter(meeting=meeting, variant=PacketVariant.AUDITOR).exists():
+        return True
+    if any(item.private for item in meeting_items(meeting)):
+        return True
+    hidden = set(executive_session_document_ids())
+    return any(i["document"].pk in hidden for i in items)
+
+
+def _save(meeting, variant, data, items, *, actor, request) -> MeetingPacket:
+    """File the PDF as a new version of the meeting's document of this variant
+    and record the build (inside the caller's transaction)."""
+    from documents import services as documents
+
     when = timezone.localdate(meeting.starts_at)
     upload = SimpleUploadedFile(
         f"{variant}-packet-{when:%Y-%m-%d}.pdf", data, content_type="application/pdf"
     )
-    label = "Board packet" if board else "Owner packet"
-    with transaction.atomic():
-        Meeting.objects.select_for_update().filter(pk=meeting.pk).exists()
-        earlier = MeetingPacket.objects.filter(meeting=meeting, variant=variant).first()
-        try:
-            if earlier is not None:
-                version = documents.add_version(
-                    earlier.document, file=upload, note="Rebuilt", actor=actor, request=request
-                )
-                document = earlier.document
-            else:
-                document = documents.create_document(
-                    title=f"{label}: {meeting.title} ({when:%b} {when.day}, {when.year})"[:200],
-                    category=Category.OTHER,
-                    visibility=FOLDER_NAMES[variant][1],
-                    folder=_folder(variant),
-                    file=upload,
-                    actor=actor,
-                    request=request,
-                )
-                version = document.current_version
-        except documents.DocumentError as exc:
-            raise PacketError(str(exc)) from exc
-        packet = MeetingPacket.objects.create(
-            meeting=meeting,
-            variant=variant,
-            document=document,
-            version=version,
-            built_by=_user(actor),
-        )
-        MeetingPacketItem.objects.bulk_create(
-            MeetingPacketItem(
-                packet=packet,
-                position=i["position"],
-                document=i["document"],
-                version=i["version"],
-                role=i["role"],
-                included=i["included"],
-                skipped_reason=i["skipped_reason"],
+    label = {
+        PacketVariant.BOARD: "Board packet",
+        PacketVariant.OWNER: "Owner packet",
+        PacketVariant.AUDITOR: "Board packet (without the executive session)",
+    }[variant]
+    earlier = MeetingPacket.objects.filter(meeting=meeting, variant=variant).first()
+    try:
+        if earlier is not None:
+            version = documents.add_version(
+                earlier.document, file=upload, note="Rebuilt", actor=actor, request=request
             )
-            for i in items
+            document = earlier.document
+        else:
+            document = documents.create_document(
+                title=f"{label}: {meeting.title} ({when:%b} {when.day}, {when.year})"[:200],
+                category=Category.OTHER,
+                visibility=FOLDER_NAMES[variant][1],
+                folder=_folder(variant),
+                file=upload,
+                actor=actor,
+                request=request,
+            )
+            version = document.current_version
+    except documents.DocumentError as exc:
+        raise PacketError(str(exc)) from exc
+    packet = MeetingPacket.objects.create(
+        meeting=meeting,
+        variant=variant,
+        document=document,
+        version=version,
+        built_by=_user(actor),
+    )
+    MeetingPacketItem.objects.bulk_create(
+        MeetingPacketItem(
+            packet=packet,
+            position=i["position"],
+            document=i["document"],
+            version=i["version"],
+            role=i["role"],
+            included=i["included"],
+            skipped_reason=i["skipped_reason"],
         )
-        record_event(
-            "meeting.packet_built",
-            actor=_user(actor),
-            request=request,
-            target=meeting,
-            metadata={
-                "variant": variant,
-                "document_id": document.pk,
-                "version": version.number,
-                "attachments": len(items),
-                "skipped": sum(1 for i in items if not i["included"]),
-            },
-        )
+        for i in items
+    )
+    record_event(
+        "meeting.packet_built",
+        actor=_user(actor),
+        request=request,
+        target=meeting,
+        metadata={
+            "variant": variant,
+            "document_id": document.pk,
+            "version": version.number,
+            "attachments": len(items),
+            "skipped": sum(1 for i in items if not i["included"]),
+        },
+    )
     return packet
 
 
@@ -632,15 +690,26 @@ def build_packet(
 
 
 def visible_packets(user, meeting: Meeting) -> dict[str, MeetingPacket]:
-    """The latest packet of each variant whose document this person may open."""
+    """The latest packet of each variant whose document this person may open.
+    Someone who may not see the executive session (the auditor) gets the
+    board packet's copy without it, shown as the board packet (0.85.0
+    review)."""
     out = {}
-    for variant in PacketVariant.values:
-        packet = (
-            MeetingPacket.objects.filter(meeting=meeting, variant=variant)
-            .select_related("document", "version")
-            .first()
-        )
-        if packet and Document.objects.for_user(user).filter(pk=packet.document_id).exists():
+    visible = Document.objects.for_user(user)
+    for variant in BUILT_BY_HAND:
+        latest = MeetingPacket.objects.filter(meeting=meeting, variant=variant)
+        packet = latest.select_related("document", "version").first()
+        if packet is not None and not visible.filter(pk=packet.document_id).exists():
+            packet = None
+        if packet is None and variant == PacketVariant.BOARD:
+            packet = (
+                MeetingPacket.objects.filter(meeting=meeting, variant=PacketVariant.AUDITOR)
+                .select_related("document", "version")
+                .first()
+            )
+            if packet is not None and not visible.filter(pk=packet.document_id).exists():
+                packet = None
+        if packet is not None:
             packet.not_in_zip = _not_in_zip(packet)
             out[variant] = packet
     return out

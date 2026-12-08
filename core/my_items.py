@@ -1241,6 +1241,24 @@ def items_for(user) -> list[Item]:
                     "warning",
                 )
             )
+        # D177: what a sole board member completed alone, once, for the
+        # next board member to read and acknowledge.
+        from core import sole_board
+
+        done_alone = sole_board.unacknowledged(user)
+        if done_alone:
+            out.append(
+                Item(
+                    "Security",
+                    "Done alone by the sole board member",
+                    f"{len(done_alone)} step{'s' if len(done_alone) != 1 else ''} completed "
+                    "alone before a second board member was seated: read and acknowledge.",
+                    reverse("sole_board"),
+                    "warning",
+                    action_label="Read the list",
+                    action_url=reverse("sole_board"),
+                )
+            )
         # WD-BOARD-009 (0.68.0): "fewer than two people can act" is a
         # condition, not a task: the board dashboard's Association health card
         # (core.dashboard_zones.association_health), never an item here.

@@ -293,6 +293,13 @@ REGISTRY: dict[str, str] = {
     "core.recovery_kit:take": "Download a recovery kit",
     "core.server_task_views:_backup_restore": "Restore the live portal from a backup",
     "core.host_tasks:check_restore": "Restore the live portal from a backup",
+    # D178 (owner 2026-12-08): the production switch, and opening mail with
+    # the held messages reviewed.
+    "core.browser_ops_views:make_production_page": "Make this the production site",
+    "comms.mailhold:fresh_needed": "Open mail to the community and decide which held "
+    "messages are sent",
+    "comms.mailhold_views:mail_hold_open": "Open mail to the community (the review of held "
+    "messages)",
     # Disposing of records.
     "documents.retention:_require_fresh": "Propose or confirm a disposal of records",
     "documents.retention_views:disposal_propose": "Propose a disposal of records",
@@ -317,6 +324,7 @@ REGISTRY: dict[str, str] = {
         "Transfer to new owner: keep a seller's forwarding address (asked at Confirm)"
     ),
     "core.setup_mode:reenter": "Enter initial setup mode again (test server only)",
+    "core.sole_board:may_act_alone": "Complete a board step alone as the sole board member (D177)",
     "core.setup_mode:may_act_alone": "Complete a two-person step alone in initial setup mode "
     "(the check stands in for the second person)",
     "core.features:needs_fresh_check": "Switch phone sign-in codes on or off",
@@ -389,4 +397,5 @@ DISPLAY_ONLY: dict[str, str] = {
     "core.security_views:setup_mode_page": "Setup mode page (the link)",
     "core.board_matrix_views:board_permissions_page": "Board permissions page (the link)",
     "core.setup_mode:banner": "The setup-mode banner",
+    "core.sole_board:banner": "The sole board member banner",
 }

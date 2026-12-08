@@ -6,6 +6,40 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.85.0 — 2026-12-08
+
+The portal can be switched to production from the browser, with held mail reviewed before it goes out; every role is now tested against every feature; and owners' own matters and executive sessions are guarded more tightly.
+
+- New: Server tasks → Make this the production site (a sysadmin, after a fresh passkey or app check, types PRODUCTION). It checks first for demo data and test keys, keeps the pre-launch mail hold on, and emails the board before and after. If the portal does not come back healthy, the earlier settings are put back.
+- New: opening mail to the community now shows what the mail hold kept back (grouped, with recipient, age and subject). A board member ticks what to send after a fresh check; the rest is discarded. Sign-in codes and links are never kept, because they expire. The board gets a summary by count.
+- New: a fictional community of 33 people in every role and household shape now walks nearly every feature in the test suite, about 6,000 scenarios. Deliberately breaking a rule makes them fail, which shows they really check it.
+- Changed: the auditor no longer sees executive-session meeting pages, minutes, packets or resolutions; other board records stay visible to them.
+- Changed: people from a home the committee or the board put on an ARC request's acknowledgement list, including one they added by hand, step back from reviewing that request. Board and staff can't add their own home to the list.
+- Changed: an ARC reviewer's printed blank application is truly blank. Only the board and the manager can print one with the owner's name.
+- Changed: refusing someone a step on their own home is now recorded in the audit log in two more places: signing a written consent, and adding their home to an ARC request's Affected homes.
+- Fixed: the board could not save the offices' duties, the 1099 categories or the tax accounts that don't count toward exempt income (a check meant for charge names refused them). The duties link on Who can do what now opens the right Setup guide step.
+- Fixed: with Work orders switched off, sending a work order and its PDF and files still worked. They are now off too.
+- Fixed: a sale recorded by the portal itself (demo data, an import) failed when a capital contribution rule was set.
+- Fixed: rotating the server's secret key now puts the old key back if the portal does not start.
+- Release review (0.84.0): a sole board member's step is refused if a second member was seated a moment before. A board seat ended by merging duplicate people is now recorded like any other seat end. Phone-code setup finishes only with a usable second check.
+- Release review (0.85.0): the auditor no longer reaches the private part of an open meeting either (its executive-session minutes, private items' attachments, and a board packet copy without them); a sole board member's solo steps are recorded only when a step is actually taken; opening held mail refuses if more arrived after the review ("review again"); an ARC reviewer's blank form shows neighbors by address only; free-text rules refuse invisible and line-breaking characters; the portal itself cannot record an exemption from a capital contribution.
+- Release review (0.85.0), M2 fixed per the owner: a home the applicant adds to their own ARC acknowledgement list is still asked, but no longer takes a reviewer or board member off the request (only homes the committee or the board add do). An applicant can add at most 20 homes, and can't remove one the committee or the board added.
+- Release review (0.85.0, L3, owner's choice): messages the mail hold keeps are discarded automatically after 60 days, so personal details in them aren't kept for months; opening mail shows how old the oldest waiting message is.
+- Faster checks: the test database now runs in memory, and every test run lists its 25 slowest tests.
+
+## 0.84.0 — 2026-12-08
+
+A board of one can do everything, invitations are now a warm welcome, homes' neighbors can be uploaded, and the sign-up pages are fixed.
+
+- New: when there is only one board member, they can complete every board step alone, including steps about their own home and steps that normally need a second board member. Each one needs a fresh passkey or app check, is recorded, and is listed for the next board member, who confirms they have read the list. A banner reminds the sole member. Removing a colleague's seat does not make you the sole member for 90 days.
+- New: invitations are the welcome letter. An owner gets the board's welcome letter with their home and dues and a "Create your Account" button; household members and tenants get a new "Welcome letter for household members" (no dues), which the board can edit on Letters and certificates; anyone without a home gets a short, friendly invitation from the board. Every invitation and reminder says how to check it is real.
+- New: Import home neighbors from a spreadsheet (left, right and also-affected homes), with a check page, differences shown side by side, and a download of the current list in the same format.
+- Changed: the board menu runs work sections, then Community, Settings and Server; it is more compact on a computer, and "Manage" is gone from the Publish and decide labels.
+- Fixed: during sign-up the logo and background were missing; the second step is now "Add a second check" and fits on the screen; setting up codes by phone ended on an error page instead of finishing; its button now says "Confirm the code".
+- New: whenever the board approves a sign-in reset, the person whose sign-in it is gets an email straight away (no code in it), so a reset they didn't ask for never goes unnoticed.
+- Release review: a sole board member can only add themselves to a home with no owner (or their own home from the register) and only become a contact on a home they own; ending a colleague's seat with a future date no longer shortens the 90-day wait.
+- Fixed: meeting notices read "notice of the annual owners' meeting" (was "a annual").
+
 ## 0.83.0 — 2026-12-07
 
 One approval for every owner communication, with email and paper as delivery methods; a pre-launch mail hold for the live portal; a homes and owners upload that handles real registers; and a Setup guide in a logical order.

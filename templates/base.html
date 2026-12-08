@@ -36,6 +36,7 @@
         </div>
         {% endif %}
         {% if nav.work_first and nav.own_sections %}<div class="nav-own" data-testid="nav-own">{% for section in nav.own_sections %}{% include "partials/nav_section.html" %}{% endfor %}</div>{% endif %}
+        {% if nav.tail_sections %}<div class="nav-work nav-work-tail{% if nav.mode == 'board' %} nav-work-only{% endif %}" role="group" aria-label="Settings and Server" data-testid="nav-tail">{% for section in nav.tail_sections %}{% include "partials/nav_section.html" %}{% endfor %}</div>{% endif %}
       </nav>
       <div class="sidebar-foot">
         <div class="who">{{ nav.display_name }}</div>
@@ -69,6 +70,7 @@
         {% endif %}
         {% if demo_banner %}{% include "partials/demo_banner.html" %}{% endif %}
         {% if setup_mode_banner %}{% include "partials/setup_mode_banner.html" %}{% endif %}
+        {% if sole_board_banner %}{% include "partials/sole_board_banner.html" %}{% endif %}
         {% if mail_hold_banner %}{% include "partials/mail_hold_banner.html" %}{% endif %}
 {% else %}
   <main id="main" class="auth{% if login_background_url %} has-bg{% endif %}">

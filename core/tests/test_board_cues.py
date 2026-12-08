@@ -92,8 +92,9 @@ def test_work_sections_sit_under_one_board_heading(client, board):
         "Publish and decide",
         "Property and vendors",
         "Finance",
-        "Settings",
     ]
+    # 0.84.0: Settings follows Community for the board (tail_sections).
+    assert [s["title"] for s in nav["tail_sections"]] == ["Settings"]
     # Board Mode draws no personal sections but the lead (D116).
     assert [s["title"] for s in nav["personal_sections"]] == [""]
     html = response.content.decode()
@@ -105,7 +106,7 @@ def test_work_sections_sit_under_one_board_heading(client, board):
         "Publish and decide",
         "Property and vendors",
         "Finance",
-        "Settings",
+        "Settings",  # the tail group follows in the same menu
     ):
         assert f"<span>{title}</span>" in work
     assert "<span>My home</span>" not in html.split('id="sidebar"')[1].split("</aside>")[0]

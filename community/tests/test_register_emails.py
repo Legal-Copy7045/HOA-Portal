@@ -439,6 +439,7 @@ def test_a_household_members_email_is_left_for_another_board_member(client):
     ours = LotFactory(number=30, street_address="130 Fictional Lane")
     theirs = LotFactory(number=12, street_address="112 Fictional Lane")
     importer = make_member(board=True, lots=[ours])
+    make_member(board=True)  # two board members: not the sole board member (D177)
     lee = _owner(ours, "Lee Imaginary")
     services.record_ownership(person=lee, lot=theirs, start_date=days_ago(300), actor=SYSTEM)
     _fresh(client, importer)

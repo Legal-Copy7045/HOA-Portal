@@ -23,6 +23,7 @@ from core.security_views import (
     security_level_page,
     setup_mode_page,
     setup_mode_reenter,
+    sole_board_page,
 )
 from core.server_task_views import (
     backup_restore,
@@ -100,6 +101,8 @@ urlpatterns = [
     path("ops/tasks/dr-test/", ops_views.dr_test_page, name="dr_test"),
     # 0.52.0: Back up now (the scheduled backup, started by a sysadmin).
     path("ops/tasks/back-up-now/", ops_views.backup_now_page, name="backup_now"),
+    # D178: Make this the production site (POC installs only).
+    path("ops/tasks/make-production/", ops_views.make_production_page, name="make_production"),
     # The test box (D132): the masked copy, and paused jobs run by hand.
     path("ops/tasks/test-box/", test_copy, name="test_copy"),
     path("ops/tasks/paused-jobs/", paused_job_run, name="paused_job_run"),
@@ -115,6 +118,7 @@ urlpatterns = [
         name="delayed_action",
     ),
     path("settings/setup-mode/", setup_mode_page, name="setup_mode"),
+    path("settings/sole-board/", sole_board_page, name="sole_board"),
     # Board permissions (D170): which offices may take each board action.
     path("settings/board-permissions/", board_permissions_page, name="board_permissions"),
     path("ops/setup-mode/reenter/", setup_mode_reenter, name="setup_mode_reenter"),

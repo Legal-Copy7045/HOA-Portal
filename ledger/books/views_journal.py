@@ -14,7 +14,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
-from core import policy
+from core import policy, setup_mode
 from core.money import parse_cents
 from ledger.books import adjustments
 from ledger.books.models import Fund
@@ -127,7 +127,7 @@ def journal_entries(request):
         messages.error(request, str(exc))
         return _page(request, rows=rows, typed=typed, status=400)
     if adjustments.status(entry) == Outcome.APPROVED:
-        messages.success(request, "Entry approved alone in setup mode and posted to the books.")
+        messages.success(request, f"Entry {setup_mode.alone_words(entry)} and posted to the books.")
     else:
         messages.success(request, "Entry saved: a second board member must approve it.")
     return redirect("journal_entry", pk=entry.pk)

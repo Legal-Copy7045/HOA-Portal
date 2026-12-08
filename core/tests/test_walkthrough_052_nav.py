@@ -134,11 +134,11 @@ def test_board_tools_say_manage_and_the_headings_match(client):
     page owners also read says "Manage …" again, in the menu and the
     heading; the owners' page keeps its own name."""
     labels = {name: label for _t, items in navigation.SECTIONS for label, name, _i, _p in items}
-    assert labels["announcements?manage=1"] == "Manage announcements"
-    assert labels["calendar?manage=1"] == "Manage calendar"
-    assert labels["documents?manage=1"] == "Manage documents"
-    assert labels["resolutions?manage=1"] == "Manage resolutions and policies"
-    assert labels["voting_manage"] == "Manage votes and surveys"  # D-MENUS
+    assert labels["announcements?manage=1"] == "Announcements"
+    assert labels["calendar?manage=1"] == "Calendar"
+    assert labels["documents?manage=1"] == "Documents"
+    assert labels["resolutions?manage=1"] == "Resolutions and policies"
+    assert labels["voting_manage"] == "Votes and surveys"  # D-MENUS
     board = make_member(board=True)
     for name, heading in (
         ("announcements", "Announcements"),

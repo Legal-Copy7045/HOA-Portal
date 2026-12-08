@@ -18,7 +18,7 @@
 
   {% if notices %}<section class="card" id="notices" data-testid="delayed-notices"><h2>Waiting and recent notices</h2>
     <ul class="list">{% for n in notices %}<li><div class="grow"><div class="title">{{ n.action.summary }}</div>
-      <div class="small muted">Proposed by {% actor_label n.action.proposed_by %} on {{ n.action.proposed_at|date:"M j, Y g:i A" }} · {{ n.words }}{% if n.effective_at %} · {{ n.effective_at|date:"M j, Y g:i A" }}{% endif %}{% if n.alone %} · approved alone in setup mode{% endif %}</div></div>
+      <div class="small muted">Proposed by {% actor_label n.action.proposed_by %} on {{ n.action.proposed_at|date:"M j, Y g:i A" }} · {{ n.words }}{% if n.effective_at %} · {{ n.effective_at|date:"M j, Y g:i A" }}{% endif %}{% if n.alone %} · {% alone_words n.action %}{% endif %}</div></div>
       {% if can_cancel and n.is_open %}<div class="actions">
         {% if n.state == "waiting_agreement" and n.action.proposed_by_id != user.pk or n.state == "waiting_agreement" and setup_mode.on %}<form method="post" action="{% url 'delayed_action' n.action.pk 'agree' %}" class="inline">{% csrf_token %}<button type="submit" class="small">Agree</button></form>{% endif %}
         <form method="post" action="{% url 'delayed_action' n.action.pk 'cancel' %}" class="inline" data-confirm="Cancel this? Nothing is changed.">{% csrf_token %}<button type="submit" class="small secondary">Cancel it</button></form>

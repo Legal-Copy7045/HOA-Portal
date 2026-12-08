@@ -19,6 +19,8 @@ ignore = ["RUF012"]
 "conftest.py" = ["S101"]
 # Local test tooling: runs fixed commands and parses its own pytest output.
 "regression/**" = ["S603", "S607", "S314", "S310", "E501"]
+# The persona suite (B083) is tests: plain asserts and fictional passwords.
+"regression/scenarios/**" = ["S101", "S105", "S106", "S603", "S607", "S314", "S310", "E501"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "core.settings.test"
@@ -37,4 +39,4 @@ exclude_dirs = [".venv", "staticfiles", ".claude", "regression/standard.py", ".g
 skips = []
 
 [tool.bandit.assert_used]
-skips = ["*/tests/*", "*/test_*.py"]
+skips = ["*/tests/*", "*/test_*.py", "*/regression/scenarios/*"]

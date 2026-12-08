@@ -420,8 +420,17 @@ def test_own_home_abstains_and_is_not_counted(board):
     decision = agenda.send(item, path="consent", actor=board[0])
     me = agenda._person(board[2])
     assert me.pk in decision.excluded and me.pk not in decision.eligible
+    refused_before = AuditEvent.objects.filter(action="policy.own_matter_refused").count()
     with pytest.raises(agenda.AgendaError, match="own matter"):
         agenda.sign(decision, approve=True, fresh=True, actor=board[2])
+    # Owner 2026-12-08: the refused own-home signature is audited (D65), ids only.
+    refusal = AuditEvent.objects.filter(action="policy.own_matter_refused").order_by("-id")
+    assert refusal.count() == refused_before + 1
+    row = refusal.first()
+    assert row.actor_id == board[2].pk and row.outcome == "denied"
+    assert row.metadata["area"] == "agenda" and row.metadata["action"] == "sign"
+    assert "Alpha" not in str(row.metadata)
+    assert not BoardVote.objects.filter(decision=decision, person=me).exists()
     _sign_all(decision, board[:2])
     item.refresh_from_db()
     case.refresh_from_db()

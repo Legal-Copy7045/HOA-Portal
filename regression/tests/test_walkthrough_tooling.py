@@ -25,7 +25,8 @@ HERE = Path(__file__).resolve().parent.parent
 
 def test_default_run_is_the_regression_stages_only():
     chosen = run.chosen_stages([])
-    assert chosen == ["ci", "unit", "page", "manual"]
+    # B083: the persona suite's scenarios stage runs with every regression.
+    assert chosen == ["ci", "unit", "scenarios", "page", "manual"]
     assert "walkthrough" not in chosen
     assert "live" not in chosen
 
@@ -34,6 +35,7 @@ def test_with_walkthrough_adds_the_walkthrough_to_the_regression_stages():
     assert run.chosen_stages(["--with-walkthrough"]) == [
         "ci",
         "unit",
+        "scenarios",
         "page",
         "manual",
         "walkthrough",

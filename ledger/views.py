@@ -1946,7 +1946,7 @@ def letters_settings(request):
     if request.method == "POST":
         section = request.POST.get("section")
         try:
-            if section == "welcome":
+            if section in ("welcome", "welcome_household"):
                 from community import welcome_letter
 
                 try:
@@ -1955,6 +1955,11 @@ def letters_settings(request):
                         body=request.POST.get("body", ""),
                         actor=request.user,
                         request=request,
+                        kind=(
+                            welcome_letter.HOUSEHOLD
+                            if section == "welcome_household"
+                            else welcome_letter.OWNER
+                        ),
                     )
                 except welcome_letter.WelcomeLetterError as exc:
                     raise services.LedgerError(str(exc)) from exc
@@ -2006,11 +2011,16 @@ def _welcome_context() -> dict:
     from community.terms import term_text
 
     subject, body, version = welcome_letter.current()
+    h_subject, h_body, h_version = welcome_letter.current(welcome_letter.HOUSEHOLD)
     return {
         "welcome_subject": subject,
         "welcome_body": body,
         "welcome_version": version,
         "welcome_history": welcome_letter.history(),
+        "household_subject": h_subject,
+        "household_body": h_body,
+        "household_version": h_version,
+        "household_history": welcome_letter.history(kind=welcome_letter.HOUSEHOLD),
         "welcome_placeholders": {k: term_text(v) for k, v in welcome_letter.PLACEHOLDERS.items()},
         "welcome_after_sale": welcome_letter.after_sale_enabled(),
     }
@@ -2022,7 +2032,14 @@ def welcome_letter_preview(request):
     from community import welcome_letter
 
     policy.require(request.user, "letters.manage")
-    response = pdf_response(welcome_letter.preview_pdf(request.user), "welcome-letter-sample.pdf")
+    kind = (
+        welcome_letter.HOUSEHOLD
+        if request.GET.get("kind") == welcome_letter.HOUSEHOLD
+        else welcome_letter.OWNER
+    )
+    response = pdf_response(
+        welcome_letter.preview_pdf(request.user, kind), "welcome-letter-sample.pdf"
+    )
     response["Content-Disposition"] = 'inline; filename="welcome-letter-sample.pdf"'
     return response
 

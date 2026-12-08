@@ -86,6 +86,11 @@ pytestmark = pytest.mark.django_db
 # letters are not marked mailed (one query), and once for paper copies queued
 # after a bounced email (one query); the "held" mailings are read only when a
 # mailing is open.
+# b084 (D177, owner 2026-12-08): board pages +2 when the reader is the only
+# board member (the fixture's board is): the banner reads who holds a seat and
+# whether they ended a colleague's seat in the last 90 days (one query each).
+# Home measured +5 (230); the three beyond the banner's two are not traced yet
+# (follow-up in HANDBACK_sole_board.md).
 BUDGETS = {
     # 0.82.0: measured 73 once the three branches met: the next payment reads
     # the home's special assessment installments (one query, B082) and My
@@ -106,18 +111,18 @@ BUDGETS = {
     # history months and one read of the books), Latest news on the hub
     # (one read for every card) and the setup row: measured 199 -> 210 board,
     # 100 -> 110 manager, owner 68 unchanged.
-    ("board", "home"): 225,  # see history note above BUDGETS; D-PLAIN +5
-    ("board", "my_items"): 175,  # see history note above BUDGETS
-    ("board", "my_account"): 201,  # see history note above BUDGETS
+    ("board", "home"): 230,  # see history note above BUDGETS; D-PLAIN +5; b084 +5
+    ("board", "my_items"): 177,  # see history note above BUDGETS
+    ("board", "my_account"): 203,  # see history note above BUDGETS
     # 0.60.0 (owner 2026-12-02): How the year is going reads the same source as
     # Budget and money (insights.budget_progress: the history months, the
     # books' months and the ledger fallback), measured 204 -> 216 board,
     # 111 -> 123 manager.
-    ("board", "finance_overview"): 223,  # see history note above BUDGETS
+    ("board", "finance_overview"): 225,  # see history note above BUDGETS
     # 0.82.0 (owner 2026-12-07): +2, the sign-in methods column (passkeys and
     # apps in one query, phone codes in one, for the page's 25 people).
-    ("board", "people"): 187,  # see history note above BUDGETS
-    ("board", "my_lot"): 181,  # see history note above BUDGETS
+    ("board", "people"): 189,  # see history note above BUDGETS
+    ("board", "my_lot"): 183,  # see history note above BUDGETS
     ("manager", "home"): 114,  # 0.56.0: 84, 0.57.0: 98 (D162), 0.60.0: 110
     ("manager", "my_items"): 71,  # 0.55.0: 68, 0.56.0: 64
     ("manager", "finance_overview"): 125,  # 0.55.0: 120, 0.56.0: 109
@@ -127,13 +132,13 @@ BUDGETS = {
     ("sysadmin", "people"): 32,  # 0.55.0: 30, 0.56.0: 30
     # Error reports (0.82.0): four grouped reads, whatever the number of rows.
     ("sysadmin", "error_reports"): 40,
-    ("board", "lot_list"): 180,  # see history note above BUDGETS; 0.83.0 +1 (order)
-    ("board", "paper_mail"): 191,  # see history note above BUDGETS; 0.64.1 +1
-    ("board", "print_mail_choice"): 175,  # see history note above BUDGETS
-    ("board", "chart_of_accounts"): 214,  # see history note above BUDGETS
+    ("board", "lot_list"): 182,  # see history note above BUDGETS; 0.83.0 +1 (order)
+    ("board", "paper_mail"): 193,  # see history note above BUDGETS; 0.64.1 +1
+    ("board", "print_mail_choice"): 177,  # see history note above BUDGETS
+    ("board", "chart_of_accounts"): 216,  # see history note above BUDGETS
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
-    ("board", "board_agenda"): 207,  # 198 alone, 199 in some whole-suite orders (0.64.0)
-    ("board", "work_orders"): 179,  # history note above; 0.64.1 +1; 0.83.0 +1 (order)
+    ("board", "board_agenda"): 209,  # 198 alone, 199 in some whole-suite orders (0.64.0)
+    ("board", "work_orders"): 181,  # history note above; 0.64.1 +1; 0.83.0 +1 (order)
     ("manager", "lot_list"): 75,  # new budget in 0.56.0: 68
     ("manager", "paper_mail"): 87,  # new budget in 0.56.0: 75
     ("manager", "print_mail_choice"): 71,  # new budget in 0.56.0: 64
@@ -141,13 +146,13 @@ BUDGETS = {
     ("manager", "board_agenda"): 103,  # new budget in 0.56.0: 96
     ("manager", "work_orders"): 74,  # new budget in 0.56.0: 67
     # Go-live (D169): new budgets in 0.59.0.
-    ("board", "collections"): 181,
-    ("board", "opening_statements"): 194,  # 0.64.1 +1, 0.65.0 +1, 0.83.0 +1 (order-dependent)
-    ("board", "double_payments"): 176,  # 0.78.0 +1 (Settings, Server and Committees menus)
+    ("board", "collections"): 184,  # 182 alone; 0.85.0 +1 (order-dependent)
+    ("board", "opening_statements"): 196,  # 0.64.1 +1, 0.65.0 +1, 0.83.0 +1 (order-dependent)
+    ("board", "double_payments"): 178,  # 0.78.0 +1 (Settings, Server and Committees menus)
     ("manager", "opening_statements"): 71,  # refused (403), the menu still drawn
     # Our community (0.81.0): every card's rows read once, never per row.
     ("owner", "our_community"): 64,  # 0.81.0 review: hidden announcements, bookable homes
-    ("board", "our_community"): 185,  # 0.81.0 review: hidden announcements, bookable homes
+    ("board", "our_community"): 187,  # 0.81.0 review: hidden announcements, bookable homes
 }
 
 

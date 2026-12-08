@@ -299,6 +299,15 @@ PROTECTED = {
     "arc_paper_file": ("GET", "arc_b"),
     "arc_paper_application": ("GET", None),
     "arc_neighbors": ("GET", None),
+    # D176: Import home neighbors (board only, arc.configure).
+    "arc_neighbor_import": ("GET", None),
+    "arc_neighbor_template": ("GET", None),
+    "arc_neighbor_export": ("GET", None),
+    "arc_neighbor_import_detail": ("GET", None),
+    "arc_neighbor_import_run": ("POST", None),
+    "arc_neighbor_import_rescan": ("POST", None),
+    "arc_neighbor_import_remove": ("POST", None),
+    "arc_neighbor_import_file": ("GET", None),
     "signoff_detail": ("GET", "signoff_b"),
     "signoff_file": ("GET", "signoff_b"),
     "seat_nomination_decide": ("POST", "seat_proposal"),
@@ -480,6 +489,9 @@ PROTECTED = {
     "dr_test": ("POST", None),
     # 0.52.0: Back up now (sysadmins; then a fresh second factor).
     "backup_now": ("POST", None),
+    # D178: Make this the production site (sysadmins; a POC install only,
+    # 404 elsewhere; then a fresh second factor; core/tests/test_make_production.py).
+    "make_production": ("POST", None),
     # D74: the incident timeline (sysadmins); bounced email actions (board,
     # and board or manager for the paper copy).
     "ops_timeline": ("GET", None),
@@ -937,6 +949,8 @@ PROTECTED = {
     "security_level": ("POST", None),
     "delayed_action": ("POST", None),
     "setup_mode": ("POST", None),
+    # The sole board member (D177): board only; the next member acknowledges.
+    "sole_board": ("GET", None),
     "setup_mode_reenter": ("POST", None),
     # Board permissions (D170): the board's alone (core/tests/test_board_matrix.py).
     "board_permissions": ("POST", None),
@@ -948,6 +962,8 @@ PROTECTED = {
     # test_mailhold.py). Owners are refused.
     "mail_hold": ("GET", None),
     "mail_hold_open": ("GET", None),
+    # D178: the held messages' sending (counts only; board and staff).
+    "mail_hold_release_status": ("GET", None),
     # Electronic signatures (D121): board pages and the signer's own slot;
     # everyone else gets 404 before any record is looked up.
     "signatures": ("GET", None),
@@ -2031,7 +2047,13 @@ def _url(name, key, targets):
         kwargs["file_id"] = targets["claim_b_file"]
     elif name == "vendor_check_action":
         kwargs["action"] = "void"
-    elif name in ("register_template", "historic_template", "register_export"):
+    elif name in (
+        "register_template",
+        "historic_template",
+        "register_export",
+        "arc_neighbor_template",
+        "arc_neighbor_export",
+    ):
         kwargs["fmt"] = "xlsx"
     elif name == "presidents_letter_action":
         kwargs = {"pk": 1, "action": "draft"}
@@ -2042,6 +2064,7 @@ def _url(name, key, targets):
     elif (
         name in ("host_task_detail", "recovery_kit_download")
         or name.startswith("register_import_")
+        or name.startswith("arc_neighbor_import_")
         or name in PK_ONE
     ):
         kwargs["pk"] = 1
@@ -2244,6 +2267,24 @@ def test_role_page_access(client, world, who, allowed, denied):
         assert client.get(reverse(name)).status_code == 200, name
     for name in denied:
         assert client.get(reverse(name)).status_code == 403, name
+
+
+EXECUTIVE_PAGES = sorted(
+    name
+    for name, (method, key) in PROTECTED.items()
+    if key == "executive_meeting" and method == "GET"
+)
+
+
+@pytest.mark.parametrize("name", EXECUTIVE_PAGES)
+def test_the_auditor_never_reaches_an_executive_session(client, world, name):
+    """Owner 2026-12-08: executive sessions are the board's and the manager's
+    (meeting.view_executive); the auditor gets 404 (or the page's own 403 where
+    the step is not theirs on any meeting) and never the session's content."""
+    client.force_login(make_member(roles=[Role.AUDITOR]))
+    response = client.get(_url(name, "executive_meeting", world["targets"]))
+    assert response.status_code in (403, 404), f"{name} -> {response.status_code}"
+    assert b"Board executive session" not in response.content
 
 
 def test_board_pages_load(client, world):
