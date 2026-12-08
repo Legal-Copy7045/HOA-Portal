@@ -172,13 +172,17 @@ The handback's placeholder check IDs (`FW-*`) were not issued. Its tests got `UN
   - Server tasks: "Set up" and "Run" are the same size, with no ellipses.
   - Long selects fill their field, and date and month fields are 44 px tall.
 - **Merge notes.**
-  - The branch was cut from this branch's 0.85.0 + five-branch head (`b3d9b5d`) and merged cleanly after delivery choice.
+  - The branch was cut from this branch's 0.85.0 + five-branch head (`b3d9b5d`) and merged cleanly after delivery choice; its later head `79fab3c2` (sidebar section spacing, CSS only, owner's request) is merged too.
   - `core/tests/test_us_english.py` passes on the merged tree, including delivery choice's new text.
   - `regression/manual.yaml`'s backup check now says "Back up now" (no ellipsis).
 - **IDs.**
   - UNIT-19063..19073 (11): the stiff-word tests, and the board card test in `test_owner_name_change.py`.
   - The range also includes UNIT-19064, for `test_the_production_switch_is_on_the_server_step`, a 0.85.0 test that had no ID.
   - MAN-720..723, the branch's own block.
+- **Flaky test fixed.** `core/tests/test_phone_layout.py::test_find_a_home_by_number_address_or_owner` searched for an owner named by the factory sequence. The search matches part of a name, so "Test Person 1" also found "Test Person 1x" on the other home when the sequence ran that way. The test now names the owner uniquely; the product is unchanged. Rerun 5 times under `-n 4`: results in the handback.
+- **Board sidebar after the spacing change** (head `79fab3c2`, demo data, a board member who is also an owner):
+  - Desktop, 1366 px: ![Board sidebar on a desktop](release-0860/board-sidebar-desktop.png)
+  - Phone, menu open: ![Board sidebar on a phone](release-0860/board-sidebar-phone.png)
 - **Left by the builder.** UI standards page priorities 1, 3, 5 and 6 and sections 1, 2 and 7-11 had no demonstrated defect without a browser walk.
 
 ## Regression IDs
