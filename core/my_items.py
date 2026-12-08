@@ -158,8 +158,6 @@ AREA_NAV = {
     "Review moderation": "vendor_review_moderation",
     "Committees": "committees_manage",
     "Incidents": "sysadmin_activity",
-    # 0.87.0: the email usage counter's warning (System status); counted only in My items.
-    "Email": "",
     # Not in the sidebar: counted only in My items' own total.
     "Keys and connections": "",
     "Security": "security_level",
@@ -893,10 +891,6 @@ def items_for(user) -> list[Item]:
     from core import incidents
 
     out.extend(incidents.my_items(user))
-    # The email usage counter (0.87.0): sysadmins, while use is at 80% or more.
-    from comms import usage as email_usage
-
-    out.extend(email_usage.my_items(user))
     # Vendor onboarding (D79): reviews, expired links, older vendors to complete.
     from operations.vendor_onboarding import my_items as vendor_onboarding_items
 

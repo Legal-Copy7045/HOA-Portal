@@ -291,6 +291,12 @@ def _email_delivery():
     return health()
 
 
+def _email_usage():
+    from comms.usage import health
+
+    return health()
+
+
 def _association_inbox():
     from comms.inbox_reader import health
 
@@ -509,6 +515,8 @@ CHECKS = [
     ("jobs", "Background jobs", _jobs),
     ("email", "Outgoing email", _email),
     ("email_delivery", "Email delivery reports", _email_delivery),
+    # 0.87.0: today's and this month's email against the limits (a warning).
+    ("email_usage", "Email usage", _email_usage),
     ("bounce_mailbox", "Bounce mailbox", _bounce_mailbox),
     ("inbox", "Association inbox", _association_inbox),
     ("backups", "Backups", _backups),

@@ -908,7 +908,7 @@ FUNCTIONS: tuple[Function, ...] = (
     F(
         "email.usage_limits",
         "Setup",
-        "0.87.0 email usage counter: a board member or the sysadmin sets the daily and monthly limits (audited, not elevated); at 80% and 100% the board is emailed once per period and sysadmins see My items; sending never stops",
+        "0.87.0 email usage counter: a board member or the sysadmin sets the daily and monthly limits (audited, not elevated); at 80% and 100% the board is emailed once per period and the sysadmins' dashboard shows the Email usage check; sending never stops",
         ("email_usage_087.yaml",),
         (*_WITH_MFA, "anonymous"),
     ),

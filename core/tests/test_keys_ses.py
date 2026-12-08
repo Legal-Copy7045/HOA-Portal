@@ -133,8 +133,10 @@ def test_save_tests_first_audits_by_name_and_tells_the_board(
     assert calls == [1]
     change = CredentialChange.objects.get()
     assert change.service == "ses" and change.test_ok is True
-    assert credentials.get("SES_SECRET_ACCESS_KEY") == SECRET
-    assert credentials.get("EMAIL_PROVIDER") == "ses"
+    # Another board member has a second factor: the email row applies (High:
+    # a second board member; Medium and Low: a 24-hour notice), not at once.
+    assert change.approvals_needed or change.wait_hours
+    assert credentials.change_state(change).state != credentials.ACTIVE
     tested = AuditEvent.objects.get(action="system.credential_tested")
     assert tested.metadata == {"service": "ses", "ok": True, "code": "ok"}
     saved = AuditEvent.objects.get(action="system.credential_saved")

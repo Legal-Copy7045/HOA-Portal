@@ -4,7 +4,7 @@
   since: "0.87.0"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_email_usage\\.py::test_(counts_follow|provider_defaults|no_limit|system_status_shows|the_limits_are_on)"]
-- feature: "At 80% and again at 100% of a daily or monthly limit the board is emailed once for that period (a jump past 100% tells once), audited with counts only, sysadmins see My items; sending is never stopped, delayed or made to read the counter; no personal data"
+- feature: "At 80% and again at 100% of a daily or monthly limit the board is emailed once for that period (a jump past 100% tells once), audited with counts only, the sysadmins' dashboard shows the Email usage check; sending is never stopped, delayed or made to read the counter; no personal data"
   since: "0.87.0"
   match: ["^unit:comms/tests/test_email_usage\\.py::test_(the_board_is_told|a_jump|the_month_limit|sending_never|sysadmins_see|the_poll_task|no_personal_data)", "^scenarios:scenarios: email_ses_087::test_usage_limits_at_80"]
 - feature: "The limits are set by a board member (also on the setup wizard's Server warnings step) or the sysadmin (System status), audited, not elevated; everyone else refused with nothing changed; bad values refused in plain words"

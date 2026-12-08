@@ -21,7 +21,6 @@ from comms.models import EmailProviderState, EmailUsageNotice, OutgoingEmail
 from community import site_time
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
-from core import my_items
 from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
@@ -183,17 +182,31 @@ def test_sending_never_waits_for_or_reads_the_counter(board, settings, monkeypat
     assert send_mail("S", "B", None, ["someone@example.com"], connection=connection) == 1
 
 
-def test_sysadmins_see_a_my_items_line_while_it_lasts(new_york, board):
+def test_sysadmins_see_a_failing_email_usage_check_while_it_lasts(new_york, board, client):
+    """A sysadmin has no My items: the warning is the health check "Email
+    usage" on their dashboard and System status."""
     from django.utils import timezone
 
+    from core import dashboard
+
     now = timezone.now()
+    ok, detail = usage.health(now)
+    assert ok and "today 0 of 200 (0%)" in detail
     _sent(now, recipients=170)
-    usage.check(now)
+    ok, detail = usage.health(now)
+    assert not ok and "today 170 of 200 (85%)" in detail and "Nothing is stopped" in detail
     admin = make_member(roles=[Role.SYSADMIN])
-    items = [i for i in my_items.items_for(admin) if i.area == "Email"]
-    assert len(items) == 1 and "80%" in items[0].title and "#email" in items[0].url
-    owner = make_member(lots=[LotFactory()])
-    assert not [i for i in my_items.items_for(owner) if i.area == "Email"]
+    client.force_login(admin)
+    panel = dashboard.system_panel()
+    (row,) = [(r, a) for r, a in panel["failing"] if r.key == "email_usage"]
+    assert row[1]["url"].endswith("#email")
+    page = client.get(reverse("home")).content.decode()
+    assert "Email usage" in page
+
+
+def test_no_limit_hides_the_check(settings):
+    settings.EMAIL_PROVIDER = "smtp"
+    assert usage.health() is None
 
 
 def test_the_poll_task_runs_the_check_with_any_provider(new_york, board, settings):

@@ -750,6 +750,7 @@ _CHECK_SECTION = {
     "jobs": "jobs",
     "email": "email",
     "email_delivery": "email",
+    "email_usage": "email",
     "bounce_mailbox": "email",
     "dr_test": "dr-test",
     "record_chain": "record-chain",

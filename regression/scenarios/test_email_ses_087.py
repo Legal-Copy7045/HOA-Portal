@@ -14,7 +14,8 @@ sandbox state and the count to the sysadmin, never an address.
 
 ``email.usage_limits``: a board member or the sysadmin sets the daily and
 monthly limits (audited); everyone else is refused with nothing changed; at
-80% the board is emailed once and the sysadmin sees My items; email still
+80% the board is emailed once and the sysadmin's dashboard shows the Email
+usage check; email still
 goes. Fictional data only; no network.
 """
 
@@ -351,8 +352,8 @@ def test_usage_limits_at_80_percent_the_board_is_told_once_and_email_still_goes(
     assert {world[k].email for k in P.BOARD} <= {a for m in told for a in m.to}
     assert world["sole_owner"].email not in {a for m in told for a in m.to}
     assert usage.check() == []  # once per day
-    items = as_("sysadmin").get(reverse("my_items")).content.decode()
-    assert "Email use reached 80% of the daily limit" in items
+    home = as_("sysadmin").get(reverse("home")).content.decode()
+    assert "Email usage" in home  # the sysadmin's dashboard: the failing check
     effects.mark()
     assert send_mail("Still goes", "Body", None, [world["sole_owner"].email]) == 1
     assert effects.emailed("sole_owner")

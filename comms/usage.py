@@ -15,8 +15,9 @@ warnings step; a board member or a sysadmin also sets them on System status
 (``set_limits``: audited, not an elevated action).
 
 When a day or a month reaches 80% of its limit, and again at 100%, the board
-is emailed once for that period and threshold (``EmailUsageNotice``, unique)
-and sysadmins see a My items line while it lasts. The warning never stops or
+is emailed once for that period and threshold (``EmailUsageNotice``, unique);
+sysadmins see the health check "Email usage" failing on their dashboard and
+System status while it lasts (a sysadmin has no My items). The warning never stops or
 delays any email: sending does not read this module; the check runs in the
 worker every five minutes (comms.tasks.poll_email_activity).
 """
@@ -219,41 +220,31 @@ def _tell_board(notice) -> None:
     )
 
 
-def my_items(user) -> list:
-    """Sysadmins: a My items line while today's or this month's use is at or
-    over 80% of its limit (the notice for the current period)."""
-    from django.urls import reverse
-
-    from comms.models import EmailUsageNotice
-    from core import policy
-    from core.my_items import Item
-
-    if not policy.can(user, "system.view_status"):
-        return []
-    p = periods()
-    out = []
-    for period in ("day", "month"):
-        notice = (
-            EmailUsageNotice.objects.filter(period=period, period_start=p[period][0])
-            .order_by("-percent")
-            .first()
-        )
-        if notice is None:
+def health(now=None):
+    """core.health "Email usage" (sysadmins' dashboard and System status):
+    hidden when there is no limit; failing while today's or this month's use
+    is at 80% or more of its limit (a warning: nothing is stopped)."""
+    view = overview(now)
+    parts, near = [], []
+    for name, count, limit, pct in (
+        ("today", view["today"], view["daily_limit"], view["daily_percent"]),
+        ("this month", view["month"], view["monthly_limit"], view["monthly_percent"]),
+    ):
+        if not limit:
             continue
-        subject, _body = _words(notice)
-        out.append(
-            Item(
-                "Email",
-                subject,
-                f"{notice.count:,} of {notice.limit:,}; sending is not stopped. Check the "
-                "provider's plan or the limit on System status",
-                reverse("system_status") + "#email",
-                "danger" if notice.percent >= 100 else "warning",
-                nav="",
-                icon="mail",
-            )
+        parts.append(f"{name} {count:,} of {limit:,} ({pct}%)")
+        if pct >= THRESHOLDS[0]:
+            near.append(name)
+    if not parts:
+        return None
+    if near:
+        return False, (
+            f"Email use is near or over its limit {' and '.join(near)}: "
+            + "; ".join(parts)
+            + ". Nothing is stopped; the board was told. Check the email provider's plan or "
+            "the limits on System status (Email)"
         )
-    return out
+    return True, "Sent " + "; ".join(parts)
 
 
 def set_limits(*, daily, monthly, actor, request=None) -> None:
