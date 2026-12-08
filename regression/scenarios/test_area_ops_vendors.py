@@ -493,7 +493,7 @@ def test_an_email_on_record_is_never_replaced_from_the_send_form(
 @pytest.mark.scenario("ops.work_order_send")
 @pytest.mark.parametrize("who", ["president"])
 def test_a_work_order_send_record_cannot_be_changed_or_deleted(world, as_, work_order, who):
-    from django.db import connection
+    from django.db import connection, transaction
 
     from core.append_only import AppendOnlyError
 
@@ -502,7 +502,11 @@ def test_a_work_order_send_record_cannot_be_changed_or_deleted(world, as_, work_
     (sent,) = _sends()
     with pytest.raises(AppendOnlyError):
         sent.delete()
-    with pytest.raises(Exception), connection.cursor() as cur:  # noqa: B017 - the DB trigger
+    with (
+        pytest.raises(Exception),  # noqa: B017 - the DB trigger
+        transaction.atomic(),  # a savepoint, so the refused update leaves the test usable
+        connection.cursor() as cur,
+    ):
         cur.execute("UPDATE operations_workordersend SET message_id = 'x'")
     (still,) = _sends()
     assert (still.pk, still.message_id) == (sent.pk, sent.message_id)  # unchanged
@@ -1547,14 +1551,18 @@ def test_for_you_to_do_never_shows_another_homes_request(world, as_, who):
 
 @pytest.mark.scenario("dashboards.activity")
 @pytest.mark.parametrize("who", allowed("dashboards.activity"))
-def test_what_happened_shows_each_role_what_it_may_see(world, as_, who):
+def test_what_happened_shows_each_role_what_it_may_see(world, as_, sole_owner_request, who):
     from core import activity
 
     response = as_(who).get(reverse("board_activity") + "?range=all")
     assert response.status_code == 200 and "<h1>What happened</h1>" in response.content.decode()
     rows = activity.feed(world.user(who))
+    kinds = {r.kind for r in rows}
+    # The world's payments (finance.view) and the sole owner's new request (request.manage).
+    assert ("money" in kinds) is (who in (*BOARD, "manager", "auditor")), kinds
+    assert ("requests" in kinds) is (who in (*BOARD, "manager")), kinds
     if who == "arc_reviewer":
-        assert not {r.kind for r in rows} & {"money", "requests", "people"}
+        assert not kinds & {"money", "requests", "people"}
     for row in rows:  # payments only as daily totals, never per home
         if row.kind == "money" and "payment" in row.text.lower():
             assert "Persona Lane" not in row.text
@@ -1862,15 +1870,17 @@ def test_the_vendor_onboarding_switch_decides_how_a_missing_w9_is_handled(
     effects.mark()
     client = as_("manager")
     response = client.post(reverse("vendor_onboarding_w9", args=[older_vendor.pk]), _w9_form())
-    (item,) = [i for i in items_for(world.user("manager")) if i.title.startswith("Request W-9")]
+    items = [i for i in items_for(world.user("manager")) if i.title.startswith("Request W-9")]
     with _sys():
         rounds = list(OnboardingRound.objects.filter(vendor=older_vendor))
     if variant.on("feature:vendor_onboarding"):
-        assert response.status_code == 302 and len(rounds) == 1
+        # Recorded for the board to approve, so the Request W-9 item is done.
+        assert response.status_code == 302 and len(rounds) == 1 and items == []
         assert effects.audit("vendor.w9_recorded")
     else:
         # The W-9 pages are gone; the item opens the vendor's own record instead.
         assert response.status_code == 404 and rounds == []
+        (item,) = items
         assert item.url == reverse("vendor_detail", args=[older_vendor.pk])
         assert effects.nothing_changed(), effects.changes()
 

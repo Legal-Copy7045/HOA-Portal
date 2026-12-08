@@ -1722,6 +1722,12 @@ DECISIONS.update(
             ),
             _OPS_ALL_WALKED,
             ("vendor.w9_view",),
+            targets=(
+                # The manager works the vendor pages and is refused only by vendor.w9_view;
+                # the ARC reviewer (the default pick) is refused earlier by the vendor pages.
+                ("grant", "vendor.w9_view", "manager"),
+                ("revoke", "vendor.w9_view", "president"),
+            ),
         ),
         "vendors.1099_list": D(
             (
@@ -1965,6 +1971,14 @@ DECISIONS.update(
             ),
             _OPS_ALL_WALKED,
             ("incident.view", "incident.manage"),
+            targets=(
+                # The auditor reads incidents and is refused only by incident.manage; the ARC
+                # reviewer (the default pick) lacks incident.view, so manage alone opens nothing.
+                ("grant", "incident.view", "arc_reviewer"),
+                ("revoke", "incident.view", "president"),
+                ("grant", "incident.manage", "auditor"),
+                ("revoke", "incident.manage", "president"),
+            ),
         ),
         "ops.home_history": D(
             (
@@ -2113,6 +2127,14 @@ DECISIONS.update(
             ),
             _OPS_ALL_WALKED,
             ("lot.view_all", "finance.view", "request.manage", "arc.view_all"),
+            equivalent=(
+                (
+                    "revoke:arc.view_all:president",
+                    "the page opens on any of four permissions and the president keeps three; "
+                    "the persona world has no submitted ARC request, so no ARC row to lose "
+                    "(ARC rows are checked in core/tests/test_board_activity.py)",
+                ),
+            ),
         ),
         "dashboards.board_digest": D(
             (

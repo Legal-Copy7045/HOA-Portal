@@ -1,130 +1,134 @@
 # Handback: persona suite, area ops/vendors (B084)
 
-Branch **`claude/b084-area-ops-vendors-v2`**, built on `claude/b083-persona-suite` at 0522820
-(0.83.0 with output capture) with only this area's files on top. The first branch,
-`claude/b084-area-ops-vendors`, merged the pre-rebase base and is superseded; it was not
-force-pushed.
+Branch **`claude/b084-area-ops-vendors-v2`**, rebased onto `claude/b083-persona-suite` at
+02b8eb3 (0.83.0, with the matrix decisions, the quality lint, the mutation check and the settings
+variants). Only this area's files are on top, plus one product fix.
 
-New file `regression/scenarios/test_area_ops_vendors.py`: **773 scenarios** for **21 functions**,
-written to the owner's quality bar of 2026-12-08.
+The first branch, `claude/b084-area-ops-vendors`, merged the pre-rebase base and is superseded.
 
-## How the file meets the bar
+## In numbers
 
-- **Every persona decided.** `DECISIONS` gives each of the 33 personas, for each function:
-  - `allowed`
-  - `refused 403` (no permission) or `refused 404` (out of scope)
-  - `refused away` (no signed-in session: sent to sign in or to finish enrolling)
-  - `refused hidden` (the page opens without that part)
-  - `n/a: <reason>`
-  
-  The allowed and refused scenarios are parametrized from it.
-  `test_every_persona_is_decided_for_every_function` checks it is complete and that each
-  `matrix.py` entry expects all 33 personas.
-- **Exact refusals, and nothing happened.** The codes come from a probe of every persona on
-  every page. Each refusal asserts the exact answer, plus no record, email, task or audit row.
-  The own-matter refusal (D65) is asserted with its audit row and actor.
-- **Real outcomes.** Allowed cases assert the outcome:
-  - records and their fields, with money in integer cents
-  - state changes
-  - the audit row: event name, actor, no typed words, addresses or digits
-  - emails by persona and recipient, with their facts (WO number, amount, status word, link)
-  - PDFs by their content (WO number, request, amount "not to exceed", quote reference, no owner name)
-- **Real pages.** Each persona signs in with a second factor and acts through the views:
-  - write and decide reviews
-  - record and approve W-9s
-  - enter and approve quotes
-  - send work orders
-  - declare, work and close incidents
-  - restart and restore
-  - switch features on the Features page
-  - choose the digest in My profile
-  
-  Services are called only for set-up or where no page exists (the worker's jobs, the board's
-  outgoing mail, the rules service). Each such call says so in a comment.
-- **Variants.** `VARIANTS` lists the settings that change a function; `@variant` marks each
-  scenario that walks a state, and `test_every_variant_state_is_walked` checks that every
-  declared state has one:
-  - feature switches on and off: `work_orders`, `vendor_onboarding`, `vendor_reviews`, `owner_help`
-  - Board vs Homeowner Mode
-  - digest frequency: Immediately, daily, weekly
-  - 1099 threshold: the default ($2,000.00: one cent under is not listed) and lowered
-  
-  This is a local stand-in; it moves to the suite-wide variants mechanism when that lands.
-- **Repeatable.**
-  - Dates are relative to the world's day: the 1099 year is last year and the package is this
-    year. The restore point is a listed name, not a date the test depends on.
-  - No network.
-  - Passes under `-n 4`, under `-n 3` in reversed order (a local plugin that reverses collection
-    order), and alone. Alone, `test_after_a_board_member_approves_the_quote_the_authorized_work_order_is_sent[treasurer]`
-    passed; the other three (digest weekly, reviews off for the manager, 1099 refused to the
-    vendor) are being run alone at handback; results go to the coordinator.
+- **New files**
+  - `regression/scenarios/test_area_ops_vendors.py`: 783 scenarios, 21 functions.
+  - `regression/scenarios/test_found_bugs_ops_vendors.py`: 2 found-bug scenarios (strict
+    expected failures).
+- **Matrix:** 21 `FUNCTIONS`, each walked for all 33 personas. Each has a `DECISIONS` entry with
+  refused personas, permissions and mutation targets. There are `VARIANTS`, `MODULES` and
+  `NOT_VARIANTS` entries for the five functions that read settings.
+- **Mutation check:** 100%. 42 killed, 1 equivalent with its reason, 0 survived, of 43 mutants.
+- **Runs**
+  - My files with the guards, under seeds `SCENARIO_SHUFFLE=17` and `90210`: green.
+  - The whole persona suite under seed 8421: 2029 passed and 2 xfailed. Four failed:
+    - two of mine, now fixed;
+    - two in `test_people_governance_more.py`, which pass alone (see "Base flakiness" below).
+- **Checks:** ruff is clean. The quality lint, the catalogue guard and the variants guard pass.
 
-## Mutation checks (rules broken on purpose, then restored)
+## How the bar is met
 
-| Rule broken | Scenario that went red |
-|---|---|
-| `vendor.w9_view` given to the manager (`core/policy.py`) | `test_everyone_else_is_refused_the_w9_and_its_number[manager]` |
-| `vendor_review.moderate` given to the manager | `test_everyone_else_is_refused_deciding_a_review[manager]` |
-| `system.run_task` given to the board | `test_everyone_else_is_refused_restarting_or_restoring[president]` |
-| Own-matter refusal removed from `send_to_vendor` (`operations/work_order_send.py`) | `test_a_board_member_is_refused_sending_their_own_homes_work_order[president]` |
-| The feature gate below, before the fix | `test_with_work_orders_switched_off_no_work_order_page_answers` |
+- **Every persona decided.**
+  - `OUTCOMES` in the test file gives every persona an outcome for every function:
+    - `allowed`
+    - `refused 403` (no permission)
+    - `refused 404` (out of scope)
+    - `refused away` (no signed-in session: sent to sign in or to finish enrolling)
+    - `refused hidden` (the page opens without that part)
+    - `n/a: <reason>`
+  - `matrix.DECISIONS` is generated from it.
+  - `test_every_persona_is_decided_for_every_function` checks that the two agree and that each
+    `who` is all 33.
+- **Exact refusal, and nothing happened.**
+  - The codes come from a probe of every persona on every page.
+  - Each refusal also asserts no record, email, task or audit row, using `effects` or a
+    database read.
+  - The own-matter refusal (D65) is asserted with its audit row and actor.
+- **Outcomes, not only codes.**
+  - Records and their fields, with money in integer cents.
+  - State changes.
+  - The audit row: event, actor, and no typed words, addresses or digits.
+  - Emails by recipient persona and their facts: WO number, amount, status word, link. No
+    tone wording.
+  - PDF content: the WO number, the request, the amount "not to exceed", the quote reference,
+    and no owner name.
+- **Real pages.**
+  - Personas act through the views, signed in with a second factor.
+  - Services are used only for set-up, the worker's jobs and the board's outgoing mail.
+    Each such call is commented.
+- **Variants.**
+  - `variants.cases` walks: the switches for work orders, vendor onboarding, vendor reviews,
+    help and texts; online payments with autopay; the notice consent rule; the 1099 threshold;
+    the security level (W-9 approvals: 2 at High, 1 otherwise); and setup mode (the recorder
+    approves alone, D112).
+  - The mode (Board/Homeowner) and the digest frequency are a person's own choices, not
+    portal settings, so they are walked with a local `@walks` helper and its own guard.
+  - Settings read on these paths that are not variants have a reason in `NOT_VARIANTS`.
 
-All four went red together in one targeted run, and the code was restored with `git checkout`.
+## Mutation check
 
-## Functions and catalogue files
+- **Default run:** 43 mutants, 86%. All six survivors were real gaps, now fixed or
+  explained:
+  - **The W-9 view and incident management grants** went to the ARC reviewer, who is
+    refused earlier by another permission. They are now targeted at the real boundary: the
+    manager gains `vendor.w9_view`, the auditor gains `incident.manage`. Both are killed.
+  - **"What happened" revokes:** the scenario now asserts the money and request rows by
+    role. `finance.view`, `request.manage` and `lot.view_all` revokes are killed.
+- **The one equivalent:** `revoke:arc.view_all:president`. The page opens on any of four
+  permissions, and the persona world has no submitted ARC request, so there is no ARC row to
+  lose. ARC rows are covered in `core/tests/test_board_activity.py`.
+- **Hand checks:** an earlier hand-made run also killed the own-matter mutant (refusal removed
+  from `send_to_vendor`) and the `system.run_task` grant to the board.
 
-| Function | Catalogue files |
-|---|---|
-| `ops.work_order_send` | work_order_send, workorders_060 |
-| `vendors.w9_record`, `vendors.w9_view`, `vendors.1099_list` | vendor_tax_forms |
-| `vendors.reviews_write`, `vendors.reviews_read`, `vendors.reviews_decide` | vendor_reviews |
-| `ops.background_runs` | background_work |
-| `ops.server_tasks` | ops_043, ops_045 |
-| `ops.provider_tests`, `ops.incidents`, `ops.home_history`, `ops.vendor_history` | ops_050 |
-| `dashboards.modes`, `dashboards.homeowner_home`, `dashboards.activity` | dashboards_069, dashboard_hub_057, dashboard_plain, owner_home_todos_0642 |
-| `dashboards.board_digest` | dashboard_digest_effort_049 |
-| `help.getting_started`, `help.board_text`, `help.ask_board` | owner_help |
-| `people.profile_home_address` | ops_0650 |
+## Bug fixed
 
-All 15 files are removed from `baseline_b083`; the catalogue guard passes. `BASELINE_MAX`
-stays at the base's 86 so that parallel area branches merge cleanly.
+- **Problem:** with Work orders switched off, Send Work Order, its PDF preview and the work
+  order's files still answered, and the send still emailed the vendor.
+- **Fix:** `core/features.py` now gates `work_order_send`, `work_order_pdf` and
+  `work_order_file`. This only tightens access.
+- **Tests:** a unit test in `operations/tests/test_work_order_send.py` and the
+  `feature:work_orders` variant. The feature, work-order and URL matrix tests pass (1374).
 
-## Bug found and fixed
+## Bug found, not fixed (owner's call)
 
-- **Problem:** with the Work orders feature switched off, Send Work Order (`work_order_send`),
-  its PDF preview (`work_order_pdf`) and the work order's files (`work_order_file`) still
-  answered, and the send still emailed the vendor. They were missing from the feature's page
-  list. The rule is that a switched-off feature's pages answer 404 for everyone.
-- **Fix:** the three names are added to the `work_orders` feature in `core/features.py`. It
-  only tightens access; no rule changes.
-- **Tests:** a unit test in `operations/tests/test_work_order_send.py`, plus the persona variant.
-- `core/tests/test_features.py`, both work-order test files and `core/tests/test_url_matrix.py`
-  pass (1374 tests).
+- **What:** the board cannot save a governing rule that holds codes. Two are affected:
+  - `tax.1099_misc_categories`, e.g. `5100`;
+  - `tax.nonqualifying_accounts`, even its own default `6400 6900`.
+- **Probably also:** the office duty texts (`office.*_duties`) go through the same check
+  (from the code, not walked).
+- **Cause:** `community.rules.validate_value` applies the charge-name check ("one or two plain
+  words, letters only", `community/terms.py:VALID`) to every free-text rule without choices.
+- **Why not fixed here:** the fix loosens what the board may enter for governing rules.
+- **Recorded as:** two `found_bug` scenarios, strict expected failures, in
+  `test_found_bugs_ops_vendors.py`. The 1099-MISC variant waits for the fix (`NOT_VARIANTS`
+  says so).
 
-No xfails.
+## Base flakiness (for the persona-suite builder)
+
+These two failed in the shuffled whole-suite run (seed 8421) and pass alone:
+
+- `test_people_governance_more.py::test_owners_and_tenants_request_a_booking_and_a_board_member_confirms[sole_owner-sole_owner]`
+- `test_people_governance_more.py::test_the_board_and_manager_report_and_notice_a_violation[manager]`
+
+They are not in this area's files, and I didn't touch them.
 
 ## Observations (not changed)
 
-- An owner of two homes is offered only their first home as "Same as my home's address"
-  (`community/profile_views.py:_home_address`).
-- The Board emails (digest) choice is offered to the manager, the auditor, ARC reviewers and
-  the sysadmin as well as the board (`has_board_work`). The catalogue line says "per board
-  member"; the scenarios follow the code.
-- A former owner gets 404 on their sold home's history. The history doc speaks of an owner's
-  "own era"; today's behavior is recorded, with no rule change.
+- An owner of two homes is offered only their first home in My profile's "Same as my home's
+  address".
+- The Board emails (digest) choice is offered to staff as well as the board (`has_board_work`);
+  the catalogue says "per board member".
+- A former owner gets 404 on their sold home's history.
 - The persona world has no online payments, so the arrears owner's money step leads to How to
-  pay; no persona walks Pay now.
+  pay.
 
 ## Not walked, and why
 
-- **The committee member's reviews-first dashboard:** it needs an ARC request submitted through
-  the ARC workflow, so it is left to the ARC area. The ARC reviewer's two modes are walked.
-- **Review photos, merging businesses, reports:** they are board pages with no persona
-  difference beyond the decide scenarios. Unit tests cover them.
+- **The committee member's reviews-first dashboard:** needs a submitted ARC request, so it is
+  left to the ARC area. The ARC reviewer's two modes are walked.
+- **Review photos, merging businesses, review reports:** board pages with no persona
+  difference beyond the decide scenarios.
 - **Server-script parts** (compose files, the restore and update scripts, the watcher, the
   board-effort walkthrough): tooling with no persona.
 
 ## IDs
 
-`HANDBACK_area_ops_vendors_ids.yaml`: 773 proposed IDs, SCN-1072 to SCN-1844, numbered after
-the base's SCN-1071. The integrator renumbers them across areas.
+`HANDBACK_area_ops_vendors_ids.yaml` proposes 785 IDs, SCN-1253 to SCN-2037, numbered after the
+base's SCN-1252. The integrator renumbers them across areas.
