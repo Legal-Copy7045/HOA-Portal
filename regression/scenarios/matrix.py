@@ -59,6 +59,8 @@ _EMAIL_OWNERS = EMAIL_OWNERS
 _PAPER = PAPER_OWNERS
 _NOT_DEED = ("tenant", "authorized", "view_only", "household_no_login", "former_owner")
 _WITH_MFA = tuple(k for k in LOGINS if k != "unenrolled")
+# The books area walks every login and the visitor (refused ones included).
+_BOOKS_WALKED = (*LOGINS, "anonymous")
 FUNCTIONS: tuple[Function, ...] = (
     # Sign-in and access
     F(
@@ -764,140 +766,140 @@ FUNCTIONS: tuple[Function, ...] = (
         ("alerts.yaml", "mfa_debug_082.yaml"),
         ("sysadmin", "president", "manager", "auditor", "sole_owner", "phone_only"),
     ),
-    # Books and finance controls (B084, regression/scenarios/test_area_books.py): every
-    # persona is decided there (allowed, refused, or not applicable with the reason).
+    # Books and finance controls (B084, regression/scenarios/test_area_books.py): who is
+    # allowed and refused is in DECISIONS; the personas with no login are not applicable.
     F(
         "books.pages",
         "Books",
         "Books and finance pages: board/manager/auditor as the policy says; everyone else refused",
         ("books.yaml", "financial_controls_055.yaml"),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "books.close",
         "Books",
         "Month close: closed month refuses postings, two board members reopen; manager codes, board makes rules",
         ("books.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "books.basis",
         "Books",
         "Official reporting basis: next year only, two board members, nobody else",
         ("accrual_basis.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "books.accrual",
         "Books",
         "Approved invoice accrues; a board member voids it (board emailed); never the manager or its entrant",
         ("accrual_basis.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "books.chart",
         "Books",
         "Chart of accounts: board changes, manager/auditor read; general ledger CSV audited",
         ("chart_of_accounts_054.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "books.config_export",
         "Books",
         "Configuration export carries the books only for a login that may view them; fresh check; import refused when in use",
         ("config_books_066.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "books.journal",
         "Books",
         "Journal entry: board/manager enter, another board member approves; closed month refused; reversal not edit",
         ("journal_chargebacks_054.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "books.chargeback",
         "Books",
         "Charge-back: board proposes, another approves, the home's owners and authorized contact emailed; never own home",
         ("journal_chargebacks_054.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "books.writeoff",
         "Books",
         "Write-off: board/manager propose, another board member approves, case closed; never own home",
         ("writeoffs_payables_055.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "books.payables",
         "Books",
         "What the association owes and vendor statements: board, manager, auditor only",
         ("writeoffs_payables_055.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "finance.reserves",
         "Finance",
         "Reserve plan: board plans and adopts (append-only); owners see the summary without notes",
         ("reserves.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "finance.investments",
         "Finance",
         "Investments: reserve purchase waits for a second board member; last four only",
         ("investments_054.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "finance.controls",
         "Finance",
         "Bank signers (board, with a resolution), duties page (board, auditor), increase cap",
         ("financial_controls_055.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "finance.options",
         "Finance",
         "Finance options 404 while off; interest posted by the board once a month; capital project two approvals",
         ("finance_options.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "finance.audit_export",
         "Finance",
         "Audit export: board or auditor, signed zip verified, downloads audited",
         ("finance_049.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "finance.anomalies",
         "Finance",
         "Anomaly findings: staff see, only the board decides, never on one's own action",
         ("finance_049.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "finance.budgets",
         "Finance",
         "Budget: manager drafts, balance to zero, only the board adopts",
         ("finance_049.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "finance.streamline",
         "Finance",
         "Open collection case once from the home; reprint from the case; Record checks quick action",
         ("streamline-finance.yaml",),
-        ALL,
+        _BOOKS_WALKED,
     ),
     F(
         "finance.query_budget",
         "Finance",
         "Pages do not grow with the number of homes; settings read once per page",
         ("query_budget_054.yaml",),
-        ALL,
+        _WITH_MFA,
     ),
 )
 BY_KEY = {f.key: f for f in FUNCTIONS}
@@ -935,6 +937,41 @@ _LEVEL = A("security_level", why="D111: approvals needed follow the level")
 _HOLD = A("mail_hold", why="D173: the pre-launch hold on the production stage")
 
 VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
+    # Books and finance controls (B084)
+    "books.close": ((_LEVEL,), (_SETUP,)),
+    "books.basis": ((_LEVEL,), (_SETUP,)),
+    "books.journal": ((_LEVEL,), (_SETUP,)),
+    "books.chargeback": ((_SETUP,),),
+    "finance.investments": (
+        (_SETUP,),
+        (
+            A(
+                "rule:disbursement.second_approval_cents",
+                ("500000", "1000000"),
+                "operating money at or above it waits for a second board member",
+            ),
+        ),
+    ),
+    "finance.controls": (
+        (A("rule:checks.two_signatures_cents", ("", "25000"), "the check says two signatures"),),
+        (A("rule:assessment.max_increase_bp", ("", "1000"), "the Declaration's yearly cap"),),
+    ),
+    "finance.options": (
+        (A("feature:overdue_interest"),),
+        (A("feature:cashflow_forecast"),),
+        (A("feature:capital_projects"),),
+        (A("feature:insurance_claims"),),
+        (
+            A(
+                "rule:capital.second_approval_cents",
+                ("500000", "5000000"),
+                "two board members at or above it",
+            ),
+        ),
+        (_SETUP,),
+    ),
+    "finance.reserves": ((A("feature:reserves"),),),
+    "finance.anomalies": ((A("feature:anomaly_checks"),),),
     # Finance and statements
     "statements.send": ((_CHECKS, _ONLINE), (_ONLINE_ON, _AUTOPAY), (_DELIVERY,)),
     "statements.monthly_paper": (
@@ -963,6 +1000,16 @@ VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
 
 # The product modules on each declared function's path (the undeclared-setting check).
 MODULES: dict[str, tuple[str, ...]] = {
+    # Books and finance controls (B084)
+    "books.close": ("ledger/books/periods.py",),
+    "books.basis": ("ledger/books/basis.py",),
+    "books.journal": ("ledger/books/adjustments.py",),
+    "books.chargeback": ("ledger/chargebacks.py",),
+    "finance.investments": ("ledger/investments.py",),
+    "finance.controls": ("ledger/signers.py", "ledger/dues_cap.py"),
+    "finance.options": ("ledger/interest.py", "operations/capital_projects.py"),
+    "finance.reserves": ("ledger/reserve_plan.py",),
+    "finance.anomalies": ("ledger/anomalies.py",),
     "statements.send": ("ledger/statement_send.py", "ledger/letters.py"),
     "statements.monthly_paper": ("comms/paper_statements.py",),
     "collections.letter": ("ledger/letters.py",),
@@ -981,6 +1028,55 @@ _DUE_DAY = "a date printed on the statement, not a branch in what it does"
 _APPROVAL = "how the notice is approved: walked under comms.approval"
 _ONE_OWNER_ELSEWHERE = "who gets a letter: walked under notice.one_owner_rule"
 NOT_VARIANTS: dict[str, dict[str, str]] = {
+    # Books and finance controls (B084)
+    "finance.investments": {
+        "rule:govcal.investment_maturities_days": "how early the maturity reminder shows on "
+        "My items (a date window), not who may buy or approve",
+    },
+    "finance.options": {
+        "feature:special_assessments": "whether installments earn interest: special "
+        "assessments are walked under special_assessment.*",
+        **{
+            f"rule:interest.{k}": "a parameter of the interest amount (rate, dates, minimum), set by the scenario's fixture and checked in its arithmetic; each branch is walked in ledger/tests/test_finance_options.py"
+            for k in (
+                "annual_rate_bp",
+                "grace_days",
+                "include_fees",
+                "max_annual_rate_bp",
+                "min_balance_cents",
+                "posting_day",
+                "suspend_on_payment_plan",
+            )
+        },
+    },
+    "finance.anomalies": {
+        **{
+            f"rule:anomaly.{k}": "a threshold or window of one anomaly rule (each rule is walked in ledger/tests/test_anomalies.py); the scenario's $400.00 credit is above the default owner-credit threshold"
+            for k in (
+                "business_hours_end",
+                "business_hours_start",
+                "check_gap_max",
+                "duplicate_window_days",
+                "history_min_count",
+                "history_multiple",
+                "just_under_percent",
+                "large_min_cents",
+                "lookback_days",
+                "new_vendor_days",
+                "owner_credit_cents",
+                "payee_change_days",
+                "reversal_cluster_count",
+                "reversal_cluster_days",
+                "round_amount_cents",
+                "split_window_days",
+                "unusual_actor_days",
+            )
+        },
+        "rule:anomaly.email_summary": "whether the board gets the summary email after a run, "
+        "not what is found or who decides",
+        "rule:invoice.dual_approval_cents": "a threshold or window of one anomaly rule (each rule is walked in ledger/tests/test_anomalies.py); the scenario's $400.00 credit is above the default owner-credit threshold",
+        "rule:reimbursement.second_approval_cents": "a threshold or window of one anomaly rule (each rule is walked in ledger/tests/test_anomalies.py); the scenario's $400.00 credit is above the default owner-credit threshold",
+    },
     "statements.send": {
         "rule:dues.due_day": _DUE_DAY,
         "rule:collections.notice_days": "collection notices only: walked under collections.letter",
@@ -1064,6 +1160,19 @@ _NON_OWNERS = (
     "auditor",
     "sysadmin",
 )
+
+
+_B = frozenset(("president", "treasurer", "secretary", "director"))
+_BMA = _B | {"manager", "auditor"}
+_BOOKS_NA = (
+    "No login of their own (sole_no_login, paper_no_login, household_no_login) or the vendor "
+    "(onboarding form only): nothing to sign in with"
+)
+
+
+def _books_refused(allowed) -> tuple[str, ...]:
+    """The books area's walked personas outside ``allowed``."""
+    return tuple(k for k in _BOOKS_WALKED if k not in allowed)
 
 
 D = Decision
@@ -1585,6 +1694,55 @@ DECISIONS: dict[str, Decision] = {
         ("president", "manager", "auditor", "sole_owner", "phone_only"),
         _NOT_WALKED,
         ("system.view_status",),
+    ),
+    # Books and finance controls (B084): refused = the walked personas the policy refuses.
+    "books.pages": D(
+        _books_refused(_BMA | {"sysadmin"}),
+        _BOOKS_NA,
+        (
+            "books.view",
+            "finance.view",
+            "controls.view",
+            "books.audit_export",
+            "config.export",
+            "books.start_from_history",
+        ),
+    ),
+    "books.close": D(
+        _books_refused(_B), _BOOKS_NA, ("books.reopen_request", "books.reopen_approve")
+    ),
+    "books.basis": D(_books_refused(_B), _BOOKS_NA, ("books.basis_change",)),
+    "books.accrual": D(_books_refused(_B), _BOOKS_NA, ("invoice.approve",)),
+    "books.chart": D(_books_refused(_B), _BOOKS_NA, ("books.manage",)),
+    "books.config_export": D(_books_refused(_B | {"sysadmin"}), _BOOKS_NA, ("config.export",)),
+    "books.journal": D(
+        _books_refused(_B | {"manager"}),
+        _BOOKS_NA,
+        ("books.journal_enter", "books.journal_approve"),
+    ),
+    "books.chargeback": D(
+        _books_refused(_B), _BOOKS_NA, ("chargeback.propose", "chargeback.approve")
+    ),
+    "books.writeoff": D(
+        _books_refused(_B | {"manager"}), _BOOKS_NA, ("writeoff.propose", "writeoff.approve")
+    ),
+    "books.payables": D(_books_refused(_BMA), _BOOKS_NA, ("finance.view",)),
+    "finance.reserves": D(_books_refused(_B), _BOOKS_NA, ("reserves.manage",)),
+    "finance.investments": D(
+        _books_refused(_B), _BOOKS_NA, ("investments.manage", "investments.approve")
+    ),
+    "finance.controls": D(_books_refused(_B), _BOOKS_NA, ("signers.manage",)),
+    "finance.options": D(
+        _books_refused(_B), _BOOKS_NA, ("interest.post", "capital_project.approve")
+    ),
+    "finance.audit_export": D(_books_refused(_B | {"auditor"}), _BOOKS_NA, ("books.audit_export",)),
+    "finance.anomalies": D(_books_refused(_B), _BOOKS_NA, ("anomaly.decide",)),
+    "finance.budgets": D(_books_refused(_B), _BOOKS_NA, ("budget.adopt",)),
+    "finance.streamline": D(_books_refused(_B | {"manager"}), _BOOKS_NA, ("collections.manage",)),
+    "finance.query_budget": D(
+        (),
+        _BOOKS_NA + "; query budgets are measured on signed-in pages, "
+        "and a login without a second factor reaches only enrollment (unenrolled, anonymous)",
     ),
 }
 

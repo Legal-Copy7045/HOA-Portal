@@ -10,36 +10,32 @@ budgets per persona.
 
 How the walk is built (owner, 2026-12-08: "No quick and dirty on this"):
 
-* Every function in ``DECISIONS`` decides every persona: allowed (walked to
-  its outcome), refused (the exact status, and nothing changed), or not
-  applicable with the reason. ``test_every_persona_is_decided_for_every_function``
-  guards it, and the not-applicable cells are recorded as skips that carry
-  their reason, so the coverage report shows them.
+* ``matrix.DECISIONS`` decides every persona for every function: allowed
+  (walked to its outcome), refused (the exact status, and nothing changed),
+  or not applicable (no login), with the reason; the suite's guard holds it.
 * Steps go through the pages as the signed-in persona (password and
   authenticator code). A service is called directly only to set a scenario
   up (as SYSTEM, the way the register import and the worker would) or where
   no page exists; each such call says so.
-* The settings that change a function's behavior are walked state by state
-  (``VARIANTS``; ``variant()`` records which scenario covers which state and
-  ``test_every_declared_variant_state_has_a_scenario`` guards it). This is
-  the local form of the suite's variants mechanism and moves to it when that
-  lands.
+* The settings that change a function's behavior (``matrix.VARIANTS``:
+  security level, setup mode, rules, features) are walked state by state with
+  ``variants.cases``; states of the data (a month open or closed, the fund,
+  the lien, the basis) are walked as scenarios of their own.
 * Dates are built from ``timezone.localdate()`` when the test runs, so
   ``pytest --now ...`` pins them; nothing depends on test order.
 """
 
 from __future__ import annotations
 
-import ast
 import datetime
 import re
-from pathlib import Path
 
 import pytest
 from django.contrib.messages import get_messages
 from django.urls import reverse
 from django.utils import timezone
 
+from regression.scenarios import matrix, variants
 from regression.scenarios import personas as P
 
 pytestmark = pytest.mark.django_db
@@ -51,99 +47,18 @@ B = frozenset(BOARD)
 BMA = B | {"manager", "auditor"}
 
 
-# --- Who is decided how, per function -----------------------------------------------------
-
-_NO_LOGIN = {
-    k: "no login: a paper or household record only, nothing to sign in with"
-    for k in P.KEYS
-    if not P.BY_KEY[k].login and k not in ("anonymous", "vendor")
-}
-_NO_LOGIN["vendor"] = "the vendor has only the onboarding form, never a login"
+# --- Who is decided how, per function (matrix.DECISIONS) ----------------------------------
 
 
-def _decide(allowed, *, na=None):
-    na = {**_NO_LOGIN, **(na or {})}
-    allowed = frozenset(allowed)
-    refused = tuple(k for k in P.KEYS if k not in allowed and k not in na)
-    return {"allowed": allowed, "refused": refused, "na": na}
+def allowed(function: str) -> list[str]:
+    """The personas walked for ``function`` that the matrix allows."""
+    d = matrix.DECISIONS[function]
+    return [k for k in matrix.BY_KEY[function].who if k not in d.refused]
 
 
-DECISIONS = {
-    "books.pages": _decide(BMA | {"sysadmin"}),
-    "books.close": _decide(B),
-    "books.basis": _decide(B),
-    "books.accrual": _decide(B),
-    "books.chart": _decide(B),
-    "books.config_export": _decide(B | {"sysadmin"}),
-    "books.journal": _decide(B | {"manager"}),
-    "books.chargeback": _decide(B),
-    "books.writeoff": _decide(B | {"manager"}),
-    "books.payables": _decide(BMA),
-    "finance.reserves": _decide(B),
-    "finance.investments": _decide(B),
-    "finance.controls": _decide(B),
-    "finance.options": _decide(B),
-    "finance.audit_export": _decide(B | {"auditor"}),
-    "finance.anomalies": _decide(B),
-    "finance.budgets": _decide(B),
-    "finance.streamline": _decide(B | {"manager"}),
-    "finance.query_budget": _decide(
-        WITH_MFA,
-        na={
-            "anonymous": "query budgets are measured on signed-in pages",
-            "unenrolled": "a login without a second factor reaches only enrollment",
-        },
-    ),
-}
-
-
-# Settings that change what a function does, and their states (owner,
-# 2026-12-08). Every state has a scenario (guarded below).
-VARIANTS = {
-    "books.close": {"period": ("open", "closed"), "security_level": ("high", "medium", "low")},
-    "books.basis": {
-        "official_basis": ("accrual", "modified_cash"),
-        "security_level": ("high", "medium", "low"),
-        "setup_mode": ("off", "on"),
-    },
-    "books.accrual": {"statement_basis": ("accrual", "modified_cash")},
-    "books.journal": {
-        "setup_mode": ("off", "on"),
-        "security_level": ("high", "medium", "low"),
-        "period": ("open", "closed"),
-    },
-    "books.chargeback": {"setup_mode": ("off", "on")},
-    "books.writeoff": {"lien": ("none", "kept")},
-    "finance.reserves": {"feature.reserves": ("on", "off")},
-    "finance.investments": {
-        "fund": ("reserve", "operating_below_rule", "operating_at_rule"),
-        "setup_mode": ("off", "on"),
-    },
-    "finance.controls": {
-        "rule.checks.two_signatures_cents": ("unset", "set"),
-        "rule.assessment.max_increase_bp": ("unset", "set"),
-    },
-    "finance.options": {
-        "feature.overdue_interest": ("off", "on"),
-        "feature.cashflow_forecast": ("off", "on"),
-        "feature.capital_projects": ("off", "on"),
-        "feature.insurance_claims": ("off", "on"),
-        "rule.capital.second_approval_cents": ("below", "at_or_above"),
-    },
-    "finance.anomalies": {"feature.anomaly_checks": ("on", "off")},
-}
-_VARIANT_COVERED: set[tuple[str, str, str]] = set()
-
-
-def variant(function: str, setting: str, *states: str):
-    """Record that the decorated scenario walks ``setting`` in ``states``."""
-
-    def mark(fn):
-        for state in states:
-            _VARIANT_COVERED.add((function, setting, state))
-        return fn
-
-    return mark
+def refused(function: str) -> tuple[str, ...]:
+    """The personas walked for ``function`` that the policy refuses."""
+    return matrix.DECISIONS[function].refused
 
 
 # --- Shared helpers ---------------------------------------------------------------------------
@@ -194,23 +109,6 @@ def _balance(lot):
 
     with _sys():
         return ledger.balance(lot.pk)
-
-
-@pytest.fixture
-def setup_mode_on(world):
-    """Initial setup mode (D112): one board member with a fresh second factor
-    completes two-person steps alone (never their own matters)."""
-    from core import setup_mode
-
-    assert setup_mode.start(reason="persona: fresh install") is not None
-    assert setup_mode.on()
-
-
-def _level(level):
-    from core import security_level
-
-    security_level.set_initial(level)  # trusted set-up, as the demo datasets do
-    assert security_level.current() == level
 
 
 # --- The books, set up for a scenario --------------------------------------------------
@@ -318,49 +216,6 @@ def _approved_invoice(world, vb, cents=20_000, number="PB-1", by="manager"):
     return inv
 
 
-# --- Every persona decided; every variant walked --------------------------------------------
-
-
-def test_every_persona_is_decided_for_every_function():
-    from regression.scenarios import matrix
-
-    for function, d in DECISIONS.items():
-        cells = set(d["allowed"]) | set(d["refused"]) | set(d["na"])
-        assert cells == set(P.KEYS), (function, sorted(set(P.KEYS) - cells))
-        assert not set(d["allowed"]) & set(d["na"]), function
-        assert all(len(reason) > 10 for reason in d["na"].values()), function
-        assert matrix.BY_KEY[function].who == P.KEYS, f"{function}: who must be every persona"
-
-
-def test_every_declared_variant_state_has_a_scenario():
-    declared = {
-        (f, s, st) for f, settings in VARIANTS.items() for s, sts in settings.items() for st in sts
-    }
-    # The decorators ran at import; also read them from the source, so the
-    # guard holds when it runs alone.
-    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
-    found = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "variant":
-            args = [a.value for a in node.args if isinstance(a, ast.Constant)]
-            found |= {(args[0], args[1], st) for st in args[2:]}
-    assert found == _VARIANT_COVERED or found >= _VARIANT_COVERED
-    assert sorted(declared - found) == [], "variant states without a scenario"
-
-
-def _na_cells():
-    return [
-        pytest.param(r, id=f"{f}-{k}", marks=pytest.mark.scenario(f, persona=k))
-        for f, d in DECISIONS.items()
-        for k, r in d["na"].items()
-    ]
-
-
-@pytest.mark.parametrize("reason", _na_cells())
-def test_not_applicable_cells_carry_their_reason(reason):
-    pytest.skip(f"not applicable: {reason}")
-
-
 # --- books.pages: every books page by role ------------------------------------------------
 
 # page -> the personas that open it; everyone else is refused with 403.
@@ -395,28 +250,31 @@ PAGES = {
 
 
 @pytest.mark.scenario("books.pages")
-@pytest.mark.parametrize("who", sorted(DECISIONS["books.pages"]["allowed"]))
-def test_staff_open_exactly_the_books_pages_their_role_reads(world, as_, who):
+@pytest.mark.parametrize("who", allowed("books.pages"))
+def test_staff_open_exactly_the_books_pages_their_role_reads(world, as_, effects, who):
     client = as_(who)
+    effects.mark()
     opened = {name for name in PAGES if client.get(reverse(name)).status_code == 200}
     refused = {name: client.get(reverse(name)).status_code for name in PAGES if name not in opened}
     assert opened == {n for n, allowed in PAGES.items() if who in allowed}, who
     assert set(refused.values()) <= {403}, f"{who}: {refused}"
+    assert effects.nothing_changed(), effects.changes()  # reading changes nothing
 
 
 @pytest.mark.scenario("books.pages")
-@pytest.mark.parametrize("who", DECISIONS["books.pages"]["refused"])
-def test_everyone_else_is_refused_every_books_page(world, as_, who):
+@pytest.mark.parametrize("who", refused("books.pages"))
+def test_everyone_else_is_refused_every_books_page(world, as_, effects, who):
     client = as_(who)
+    effects.mark()
     for name in PAGES:
         _assert_refused(client.get(reverse(name)), who)
+    assert effects.nothing_changed(), effects.changes()
 
 
 # --- books.close: closed months and reopening (D70) ------------------------------------------
 
 
 @pytest.mark.scenario("books.close")
-@variant("books.close", "period", "closed")
 @pytest.mark.parametrize("who", ["treasurer", "manager"])
 def test_a_check_dated_in_a_closed_month_is_refused_and_posts_nothing(
     world, as_, closed_month, effects, who
@@ -443,7 +301,6 @@ def test_a_check_dated_in_a_closed_month_is_refused_and_posts_nothing(
 
 
 @pytest.mark.scenario("books.close", persona="treasurer")
-@variant("books.close", "period", "open")
 def test_a_check_dated_in_an_open_month_posts_to_the_home(world, books, effects):
     from ledger import services as ledger
 
@@ -472,16 +329,14 @@ def _reopen_request(as_, close, who):
 
 
 @pytest.mark.scenario("books.close")
-@variant("books.close", "security_level", "high", "medium", "low")
-@pytest.mark.parametrize("level", ["high", "medium", "low"])
+@variants.cases("books.close")
 @pytest.mark.parametrize("who", BOARD)
 def test_a_board_member_asks_to_reopen_and_only_another_board_member_reopens_at_every_level(
-    world, as_, closed_month, effects, who, level
+    world, as_, closed_month, effects, who, variant
 ):
     from ledger.books import periods
     from ledger.books.models import PeriodReopenRequest
 
-    _level(level)
     day, _end = periods.month_bounds(_closed_key())
     assert _reopen_request(as_, closed_month, who).status_code == 302
     req = PeriodReopenRequest.objects.get(close=closed_month)
@@ -498,8 +353,29 @@ def test_a_board_member_asks_to_reopen_and_only_another_board_member_reopens_at_
     assert approved[0].metadata == {"period": _closed_key(), "kind": "month"}
 
 
+@pytest.mark.scenario("books.close", persona="treasurer")
+@variants.cases("books.close", group=1)
+def test_only_in_setup_mode_the_board_member_who_asked_reopens_a_month_alone(
+    world, as_, closed_month, effects, variant
+):
+    from core.models import SoloApproval
+    from ledger.books import periods
+    from ledger.books.models import PeriodReopenRequest
+
+    day, _end = periods.month_bounds(_closed_key())
+    _reopen_request(as_, closed_month, "treasurer")
+    req = PeriodReopenRequest.objects.get(close=closed_month)
+    as_("treasurer").post(
+        reverse("books_action"), {"action": "reopen_approve", "request_id": req.pk}
+    )
+    alone = variant.on("setup_mode")
+    assert periods.is_closed(day) is not alone
+    assert _count(SoloApproval, action="books.reopen_approve") == (1 if alone else 0)
+    assert len(effects.audit("books.reopen_approved")) == (1 if alone else 0)
+
+
 @pytest.mark.scenario("books.close")
-@pytest.mark.parametrize("who", DECISIONS["books.close"]["refused"])
+@pytest.mark.parametrize("who", refused("books.close"))
 def test_off_the_board_a_reopen_request_is_refused_and_the_month_stays_closed(
     world, as_, closed_month, effects, who
 ):
@@ -534,18 +410,15 @@ def _propose_basis(as_, who, basis="modified_cash", year=None):
 
 
 @pytest.mark.scenario("books.basis")
-@variant("books.basis", "security_level", "high", "medium", "low")
-@variant("books.basis", "setup_mode", "off")
-@pytest.mark.parametrize("level", ["high", "medium", "low"])
+@variants.cases("books.basis", group=0)
 @pytest.mark.parametrize("who", BOARD)
 def test_a_basis_change_for_next_year_takes_a_second_board_member_at_every_level(
-    world, as_, books, effects, who, level
+    world, as_, books, effects, who, variant
 ):
     from core.my_items import items_for
     from ledger.books import basis
     from ledger.books.models import ReportingBasisChange
 
-    _level(level)
     assert _propose_basis(as_, who).status_code == 302
     change = ReportingBasisChange.objects.get()
     assert (change.fiscal_year, change.basis, change.proposed_by_id) == (
@@ -566,17 +439,21 @@ def test_a_basis_change_for_next_year_takes_a_second_board_member_at_every_level
 
 
 @pytest.mark.scenario("books.basis", persona="president")
-@variant("books.basis", "setup_mode", "on")
-def test_in_setup_mode_one_board_member_with_a_fresh_factor_changes_the_basis_alone(
-    world, as_, books, setup_mode_on, effects
+@variants.cases("books.basis", group=1)
+def test_only_in_setup_mode_one_board_member_with_a_fresh_factor_changes_the_basis_alone(
+    world, as_, books, effects, variant
 ):
     from core.models import SoloApproval
     from ledger.books import basis
 
     assert _propose_basis(as_, "president").status_code == 302
-    assert basis.official_basis(_next_fy()) == basis.MODIFIED_CASH
-    assert effects.audit("books.basis_changed")[0].metadata["how"] == "alone"
-    assert _count(SoloApproval, action="books.basis_change") == 1
+    alone = variant.on("setup_mode")
+    want = basis.MODIFIED_CASH if alone else basis.ACCRUAL
+    assert basis.official_basis(_next_fy()) == want
+    assert [e.metadata["how"] for e in effects.audit("books.basis_changed")] == (
+        ["alone"] if alone else []
+    )
+    assert _count(SoloApproval, action="books.basis_change") == (1 if alone else 0)
 
 
 @pytest.mark.scenario("books.basis", persona="treasurer")
@@ -590,7 +467,7 @@ def test_the_basis_of_the_year_under_way_never_changes(world, as_, books, effect
 
 
 @pytest.mark.scenario("books.basis")
-@pytest.mark.parametrize("who", DECISIONS["books.basis"]["refused"])
+@pytest.mark.parametrize("who", refused("books.basis"))
 def test_off_the_board_a_basis_change_is_refused_and_nothing_is_proposed(
     world, as_, books, effects, who
 ):
@@ -602,7 +479,6 @@ def test_off_the_board_a_basis_change_is_refused_and_nothing_is_proposed(
 
 
 @pytest.mark.scenario("books.basis")
-@variant("books.basis", "official_basis", "accrual", "modified_cash")
 @pytest.mark.parametrize("official", ["accrual", "modified_cash"])
 @pytest.mark.parametrize("who", ["president", "manager", "auditor"])
 def test_the_statements_label_the_official_basis_and_the_other_as_supplementary(
@@ -693,7 +569,7 @@ def test_the_board_member_who_entered_an_invoice_never_voids_it_and_the_refusal_
 
 
 @pytest.mark.scenario("books.accrual")
-@pytest.mark.parametrize("who", DECISIONS["books.accrual"]["refused"])
+@pytest.mark.parametrize("who", refused("books.accrual"))
 def test_off_the_board_voiding_an_approved_invoice_is_refused_and_nothing_changes(
     world, as_, books, vendor_bits, effects, who
 ):
@@ -715,7 +591,6 @@ _INVOICE_REFUSAL: dict[str, int] = {}
 
 
 @pytest.mark.scenario("books.accrual", persona="treasurer")
-@variant("books.accrual", "statement_basis", "accrual", "modified_cash")
 def test_an_approved_unpaid_invoice_is_an_expense_on_the_accrual_basis_only(
     world, books, vendor_bits
 ):
@@ -771,7 +646,7 @@ def test_no_two_accounts_ever_share_a_number(world, as_, books, effects):
 
 
 @pytest.mark.scenario("books.chart")
-@pytest.mark.parametrize("who", DECISIONS["books.chart"]["refused"])
+@pytest.mark.parametrize("who", refused("books.chart"))
 def test_off_the_board_changing_the_chart_is_refused_and_no_account_is_made(
     world, as_, books, effects, who
 ):
@@ -806,7 +681,7 @@ def _export(as_, who):
 
 
 @pytest.mark.scenario("books.config_export")
-@pytest.mark.parametrize("who", sorted(DECISIONS["books.config_export"]["allowed"]))
+@pytest.mark.parametrize("who", allowed("books.config_export"))
 def test_an_export_carries_the_books_only_for_a_board_member_and_the_board_is_told(
     world, as_, books, effects, who
 ):
@@ -858,7 +733,7 @@ def test_an_export_without_a_fresh_second_factor_is_sent_to_confirm_first(
 
 
 @pytest.mark.scenario("books.config_export")
-@pytest.mark.parametrize("who", DECISIONS["books.config_export"]["refused"])
+@pytest.mark.parametrize("who", refused("books.config_export"))
 def test_nobody_else_exports_the_configuration_and_nothing_is_sent(world, as_, books, effects, who):
     _assert_refused(_export(as_, who), who)
     assert effects.audit("config.exported") == []
@@ -894,19 +769,15 @@ def _enter(as_, who, day=None, **amounts):
 
 
 @pytest.mark.scenario("books.journal")
-@variant("books.journal", "setup_mode", "off")
-@variant("books.journal", "security_level", "high", "medium", "low")
-@variant("books.journal", "period", "open")
-@pytest.mark.parametrize("level", ["high", "medium", "low"])
-@pytest.mark.parametrize("who", sorted(DECISIONS["books.journal"]["allowed"]))
+@variants.cases("books.journal", group=0)
+@pytest.mark.parametrize("who", allowed("books.journal"))
 def test_an_entry_waits_and_only_another_board_member_approves_it_at_every_level(
-    world, as_, books, effects, who, level
+    world, as_, books, effects, who, variant
 ):
     from core.my_items import items_for
     from ledger.books import adjustments, journal
     from ledger.models_adjustments import JournalEntry
 
-    _level(level)
     response = _enter(as_, who)
     assert response.status_code == 302
     entry = JournalEntry.objects.get()
@@ -948,9 +819,9 @@ def test_the_manager_never_approves_a_journal_entry(world, as_, books, effects):
 
 
 @pytest.mark.scenario("books.journal", persona="secretary")
-@variant("books.journal", "setup_mode", "on")
-def test_in_setup_mode_a_board_member_with_a_fresh_factor_posts_an_entry_alone(
-    world, as_, books, setup_mode_on, effects
+@variants.cases("books.journal", group=1)
+def test_only_in_setup_mode_a_board_member_with_a_fresh_factor_posts_an_entry_alone(
+    world, as_, books, effects, variant
 ):
     from core.models import SoloApproval
     from ledger.books import adjustments
@@ -958,15 +829,17 @@ def test_in_setup_mode_a_board_member_with_a_fresh_factor_posts_an_entry_alone(
 
     assert _enter(as_, "secretary").status_code == 302
     entry = JournalEntry.objects.get()
-    assert adjustments.status(entry) == "approved"
-    assert entry.decision.alone is True
-    assert _count(SoloApproval, action="books.journal_approve") == 1
+    alone = variant.on("setup_mode")
+    assert adjustments.status(entry) == ("approved" if alone else "waiting")
+    if alone:
+        assert entry.decision.alone is True
+    assert _count(SoloApproval, action="books.journal_approve") == (1 if alone else 0)
 
 
 @pytest.mark.scenario("books.journal", persona="manager")
-@variant("books.journal", "setup_mode", "on")
+@variants.cases("books.journal", group=1, where={"setup_mode": ("on",)})
 def test_in_setup_mode_the_managers_entry_still_waits_for_a_board_member(
-    world, as_, books, setup_mode_on
+    world, as_, books, variant
 ):
     from ledger.books import adjustments
     from ledger.models_adjustments import JournalEntry
@@ -976,7 +849,6 @@ def test_in_setup_mode_the_managers_entry_still_waits_for_a_board_member(
 
 
 @pytest.mark.scenario("books.journal", persona="treasurer")
-@variant("books.journal", "period", "closed")
 def test_an_entry_dated_in_a_closed_month_is_refused_and_nothing_is_saved(
     world, as_, closed_month, effects
 ):
@@ -1024,7 +896,7 @@ def test_an_approved_entry_is_corrected_by_a_reversing_entry_never_an_edit(
 
 
 @pytest.mark.scenario("books.journal")
-@pytest.mark.parametrize("who", DECISIONS["books.journal"]["refused"])
+@pytest.mark.parametrize("who", refused("books.journal"))
 def test_entering_a_journal_entry_is_refused_to_everyone_else_and_nothing_is_saved(
     world, as_, books, effects, who
 ):
@@ -1055,7 +927,6 @@ def _chargeback_notices(effects):
 
 
 @pytest.mark.scenario("books.chargeback")
-@variant("books.chargeback", "setup_mode", "off")
 @pytest.mark.parametrize("who", BOARD)
 def test_a_charge_back_is_posted_once_another_board_member_approves_and_the_home_is_told(
     world, as_, books, effects, who
@@ -1095,19 +966,21 @@ def test_a_charge_back_is_posted_once_another_board_member_approves_and_the_home
 
 
 @pytest.mark.scenario("books.chargeback", persona="treasurer")
-@variant("books.chargeback", "setup_mode", "on")
-def test_in_setup_mode_a_board_member_charges_back_alone_with_a_fresh_factor(
-    world, as_, books, setup_mode_on, effects
+@variants.cases("books.chargeback")
+def test_only_in_setup_mode_a_board_member_charges_back_alone_with_a_fresh_factor(
+    world, as_, books, effects, variant
 ):
     from core.models import SoloApproval
 
     lot = world.lots["sole_owner"]
     before = _balance(lot)
     _propose_chargeback(as_, "treasurer", lot)
-    assert _balance(lot) == before + 12_500
-    assert _count(SoloApproval, action="chargeback.approve") == 1
+    alone = variant.on("setup_mode")
+    assert _balance(lot) == before + (12_500 if alone else 0)
+    assert _count(SoloApproval, action="chargeback.approve") == (1 if alone else 0)
     told = {a for m in _chargeback_notices(effects) for a in m.to}
-    assert told == {world["sole_owner"].email}, "a tenant is never sent the charge"
+    # Alone, the owner is told at once; a tenant is never sent the charge.
+    assert told == ({world["sole_owner"].email} if alone else set())
 
 
 @pytest.mark.scenario("books.chargeback")
@@ -1126,7 +999,7 @@ def test_a_board_member_never_charges_back_to_their_own_home_and_the_refusal_is_
 
 
 @pytest.mark.scenario("books.chargeback")
-@pytest.mark.parametrize("who", DECISIONS["books.chargeback"]["refused"])
+@pytest.mark.parametrize("who", refused("books.chargeback"))
 def test_proposing_a_charge_back_is_refused_to_everyone_else_and_nothing_is_charged(
     world, as_, books, effects, who
 ):
@@ -1182,8 +1055,7 @@ def _propose_writeoff(as_, world, who, lien="none", lot_name="arrears_owner"):
 
 
 @pytest.mark.scenario("books.writeoff")
-@variant("books.writeoff", "lien", "none")
-@pytest.mark.parametrize("who", sorted(DECISIONS["books.writeoff"]["allowed"]))
+@pytest.mark.parametrize("who", allowed("books.writeoff"))
 def test_a_write_off_is_approved_by_another_board_member_and_the_case_closes(
     world, as_, books, effects, who
 ):
@@ -1212,7 +1084,6 @@ def test_a_write_off_is_approved_by_another_board_member_and_the_case_closes(
 
 
 @pytest.mark.scenario("books.writeoff", persona="president")
-@variant("books.writeoff", "lien", "kept")
 def test_a_write_off_that_keeps_the_lien_keeps_it_until_the_debt_is_recovered(world, as_, books):
     from ledger import writeoffs
     from ledger.models_writeoff import WriteOff
@@ -1270,7 +1141,7 @@ def test_a_board_member_never_writes_off_their_own_home(world, as_, books, effec
 
 
 @pytest.mark.scenario("books.writeoff")
-@pytest.mark.parametrize("who", DECISIONS["books.writeoff"]["refused"])
+@pytest.mark.parametrize("who", refused("books.writeoff"))
 def test_proposing_a_write_off_is_refused_to_everyone_else_and_the_debt_stays(
     world, as_, books, effects, who
 ):
@@ -1283,7 +1154,7 @@ def test_proposing_a_write_off_is_refused_to_everyone_else_and_the_debt_stays(
 
 
 @pytest.mark.scenario("books.payables")
-@pytest.mark.parametrize("who", sorted(DECISIONS["books.payables"]["allowed"]))
+@pytest.mark.parametrize("who", allowed("books.payables"))
 def test_what_the_association_owes_and_the_vendor_statement_show_the_open_invoice(
     world, as_, books, vendor_bits, effects, who
 ):
@@ -1302,7 +1173,7 @@ def test_what_the_association_owes_and_the_vendor_statement_show_the_open_invoic
 
 
 @pytest.mark.scenario("books.payables")
-@pytest.mark.parametrize("who", DECISIONS["books.payables"]["refused"])
+@pytest.mark.parametrize("who", refused("books.payables"))
 def test_nobody_else_sees_what_the_association_owes(world, as_, books, vendor_bits, effects, who):
     inv = _approved_invoice(world, vendor_bits, 30_000, number="PAY-2")
     for name, args in (
@@ -1332,7 +1203,6 @@ def _component_form():
 
 
 @pytest.mark.scenario("finance.reserves")
-@variant("finance.reserves", "feature.reserves", "on")
 @pytest.mark.parametrize("who", BOARD)
 def test_a_board_member_adds_a_component_and_records_the_plan_as_adopted(
     world, as_, books, effects, who
@@ -1361,7 +1231,7 @@ def test_a_board_member_adds_a_component_and_records_the_plan_as_adopted(
 
 
 @pytest.mark.scenario("finance.reserves")
-@pytest.mark.parametrize("who", DECISIONS["finance.reserves"]["refused"])
+@pytest.mark.parametrize("who", refused("finance.reserves"))
 def test_changing_the_reserve_plan_is_refused_to_everyone_else_and_nothing_is_saved(
     world, as_, books, effects, who
 ):
@@ -1384,15 +1254,16 @@ def test_owners_see_the_adopted_plan_without_the_boards_notes(world, as_, books,
 
 
 @pytest.mark.scenario("finance.reserves", persona="president")
-@variant("finance.reserves", "feature.reserves", "off")
-def test_with_reserves_switched_off_every_reserve_page_is_404(world, as_, books):
-    from core import features
-    from core.policy import SYSTEM
+@variants.cases("finance.reserves")
+def test_the_reserve_pages_answer_only_while_reserves_are_switched_on(world, as_, books, variant):
+    from ledger.models import ReserveComponent
 
-    features.set_feature("reserves", False, actor=SYSTEM)
+    on = variant.on("feature:reserves")
     for name in ("reserve_plan", "reserve_export"):
-        assert as_("president").get(reverse(name)).status_code == 404, name
-    assert as_("president").post(reverse("reserve_plan"), _component_form()).status_code == 404
+        assert as_("president").get(reverse(name)).status_code == (200 if on else 404), name
+    response = as_("president").post(reverse("reserve_plan"), _component_form())
+    assert response.status_code == (302 if on else 404)
+    assert _count(ReserveComponent) == (1 if on else 0)
 
 
 # --- finance.investments ------------------------------------------------------------------------
@@ -1417,8 +1288,6 @@ def _buy(as_, books, who, fund="reserve", principal="50,000.00"):
 
 
 @pytest.mark.scenario("finance.investments")
-@variant("finance.investments", "fund", "reserve")
-@variant("finance.investments", "setup_mode", "off")
 @pytest.mark.parametrize("who", BOARD)
 def test_buying_with_reserve_money_waits_for_a_second_board_member_and_posts_nothing_until_then(
     world, as_, books, effects, who
@@ -1448,46 +1317,26 @@ def test_buying_with_reserve_money_waits_for_a_second_board_member_and_posts_not
     assert effects.audit("investments.purchase_approved")[0].actor_id == world.user(second).pk
 
 
-def _second_rule(cents):
-    from community import services as community
-    from core.policy import SYSTEM
-
-    community.set_rule(
-        key="disbursement.second_approval_cents",
-        value=str(cents),
-        citation="Board policy 3 (persona)",
-        actor=SYSTEM,
-    )
-
-
 @pytest.mark.scenario("finance.investments", persona="treasurer")
-@variant("finance.investments", "fund", "operating_below_rule")
-def test_operating_money_below_the_second_approval_amount_posts_at_once(world, as_, books):
-    from ledger import investments as inv
-    from ledger.models_investments import Investment
-
-    _second_rule(1_000_000)
-    _buy(as_, books, "treasurer", fund="operating", principal="5,000.00")
-    assert inv.status(Investment.objects.get()) == inv.ACTIVE
-
-
-@pytest.mark.scenario("finance.investments", persona="treasurer")
-@variant("finance.investments", "fund", "operating_at_rule")
-def test_operating_money_at_the_second_approval_amount_waits_for_a_second_board_member(
-    world, as_, books
+@variants.cases("finance.investments", group=1)
+def test_operating_money_waits_for_a_second_board_member_only_at_the_rules_amount(
+    world, as_, books, effects, variant
 ):
     from ledger import investments as inv
-    from ledger.models_investments import Investment
+    from ledger.models_investments import Investment, InvestmentEvent
 
-    _second_rule(500_000)
     _buy(as_, books, "treasurer", fund="operating", principal="5,000.00")
-    assert inv.status(Investment.objects.get()) == inv.AWAITING
+    holding = Investment.objects.get()
+    at_rule = int(variant["rule:disbursement.second_approval_cents"]) <= 500_000
+    assert inv.status(holding) == (inv.AWAITING if at_rule else inv.ACTIVE)
+    assert _count(InvestmentEvent, investment=holding) == (0 if at_rule else 1)
+    assert effects.audit("investments.purchase_recorded")[0].metadata["needs_second"] is at_rule
 
 
 @pytest.mark.scenario("finance.investments", persona="secretary")
-@variant("finance.investments", "setup_mode", "on")
-def test_in_setup_mode_the_board_member_who_recorded_a_reserve_purchase_approves_it_alone(
-    world, as_, books, setup_mode_on
+@variants.cases("finance.investments", group=0)
+def test_only_in_setup_mode_the_board_member_who_recorded_a_reserve_purchase_approves_it(
+    world, as_, books, variant
 ):
     from core.models import SoloApproval
     from ledger import investments as inv
@@ -1497,8 +1346,11 @@ def test_in_setup_mode_the_board_member_who_recorded_a_reserve_purchase_approves
     holding = Investment.objects.get()
     assert inv.status(holding) == inv.AWAITING
     as_("secretary").post(reverse("investment_detail", args=[holding.pk]), {"action": "approve"})
-    assert inv.status(Investment.objects.get(pk=holding.pk)) == inv.ACTIVE
-    assert _count(SoloApproval, action="investments.approve") == 1
+    alone = variant.on("setup_mode")
+    assert inv.status(Investment.objects.get(pk=holding.pk)) == (
+        inv.ACTIVE if alone else inv.AWAITING
+    )
+    assert _count(SoloApproval, action="investments.approve") == (1 if alone else 0)
 
 
 @pytest.mark.scenario("finance.investments", persona="treasurer")
@@ -1524,7 +1376,7 @@ def test_more_than_the_last_four_digits_of_an_account_is_refused(world, as_, boo
 
 
 @pytest.mark.scenario("finance.investments")
-@pytest.mark.parametrize("who", DECISIONS["finance.investments"]["refused"])
+@pytest.mark.parametrize("who", refused("finance.investments"))
 def test_buying_an_investment_is_refused_to_everyone_else_and_nothing_is_recorded(
     world, as_, books, effects, who
 ):
@@ -1577,7 +1429,7 @@ def test_a_signer_without_a_board_seat_or_a_resolution_is_refused(world, as_, bo
 
 
 @pytest.mark.scenario("finance.controls")
-@pytest.mark.parametrize("who", DECISIONS["finance.controls"]["refused"])
+@pytest.mark.parametrize("who", refused("finance.controls"))
 def test_recording_a_bank_signer_is_refused_to_everyone_else(world, as_, books, effects, who):
     from ledger.models_controls import BankSignerEvent
 
@@ -1605,81 +1457,68 @@ def _vendor_check_pdf(world, vendor_bits):
 
 
 @pytest.mark.scenario("finance.controls", persona="manager")
-@variant("finance.controls", "rule.checks.two_signatures_cents", "set")
-def test_a_check_at_the_two_signature_amount_prints_two_signatures_required(
-    world, books, vendor_bits
+@variants.cases("finance.controls", group=0)
+def test_a_check_at_the_two_signature_amount_says_two_signatures_only_when_the_rule_is_set(
+    world, books, vendor_bits, variant
 ):
-    from community import services as community
-    from core.policy import SYSTEM
-
-    community.set_rule(
-        key="checks.two_signatures_cents", value="25000", citation="R-2026-07", actor=SYSTEM
-    )
-    assert "TWO SIGNATURES REQUIRED" in _vendor_check_pdf(world, vendor_bits)
-
-
-@pytest.mark.scenario("finance.controls", persona="manager")
-@variant("finance.controls", "rule.checks.two_signatures_cents", "unset")
-def test_without_the_two_signature_rule_a_check_prints_without_the_warning(
-    world, books, vendor_bits
-):
-    assert "TWO SIGNATURES REQUIRED" not in _vendor_check_pdf(world, vendor_bits)
+    rule_set = bool(variant["rule:checks.two_signatures_cents"])
+    text = _vendor_check_pdf(world, vendor_bits)  # a $300.00 check, at or above $250.00
+    assert "Pond Pros (persona)" in text
+    assert ("TWO SIGNATURES REQUIRED" in text) is rule_set
 
 
 @pytest.mark.scenario("finance.controls", persona="treasurer")
-@variant("finance.controls", "rule.assessment.max_increase_bp", "set", "unset")
-@pytest.mark.parametrize("cap", ["unset", "set"])
-def test_the_yearly_increase_cap_applies_only_when_the_declaration_sets_one(world, cap):
-    from community import services as community
-    from core.policy import SYSTEM
+@variants.cases("finance.controls", group=1)
+def test_the_yearly_increase_cap_applies_only_when_the_declaration_sets_one(world, variant):
     from ledger import dues_cap
 
-    if cap == "set":
-        community.set_rule(
-            key="assessment.max_increase_bp", value="1000", citation="Decl. 8.4", actor=SYSTEM
-        )
-    over = dues_cap.check(M, M + 5_000)
-    assert over.over is (cap == "set")
-    if cap == "set":
-        assert over.max_cents == M + 2_500
+    cap_set = bool(variant["rule:assessment.max_increase_bp"])
+    over = dues_cap.check(M, M + 5_000)  # 20% more
+    assert over.over is cap_set
+    if cap_set:
+        assert over.max_cents == M + 2_500  # 10% of $250.00
         assert not dues_cap.check(M, M + 2_500).over
 
 
 # --- finance.options (D80-D85) -------------------------------------------------------------------
 
-OPTION_PAGES = {
-    "overdue_interest": "interest",
-    "cashflow_forecast": "cashflow",
-    "capital_projects": "capital_projects",
-    "insurance_claims": "insurance_claims",
-}
+STAFF = ["president", "manager", "auditor"]
 
 
-@pytest.mark.scenario("finance.options")
-@variant("finance.options", "feature.overdue_interest", "off")
-@variant("finance.options", "feature.cashflow_forecast", "off")
-@variant("finance.options", "feature.capital_projects", "off")
-@variant("finance.options", "feature.insurance_claims", "off")
-@pytest.mark.parametrize("who", ["president", "manager", "auditor"])
-def test_each_finance_option_is_404_for_everyone_while_it_is_off(world, as_, who):
-    for name in OPTION_PAGES.values():
-        assert as_(who).get(reverse(name)).status_code == 404, name
-
-
-@pytest.mark.scenario("finance.options")
-@variant("finance.options", "feature.overdue_interest", "on")
-@variant("finance.options", "feature.cashflow_forecast", "on")
-@variant("finance.options", "feature.capital_projects", "on")
-@variant("finance.options", "feature.insurance_claims", "on")
-@pytest.mark.parametrize("who", ["president", "manager", "auditor"])
-def test_each_finance_option_opens_for_staff_once_it_is_on(world, as_, who):
+def _option_page(as_, who, variant, feature, page):
+    status = as_(who).get(reverse(page)).status_code
+    assert status == (200 if variant.on(f"feature:{feature}") else 404), f"{who} {page}"
     from core import features
-    from core.policy import SYSTEM
 
-    for key in OPTION_PAGES:
-        features.set_feature(key, True, actor=SYSTEM)
-    for name in OPTION_PAGES.values():
-        assert as_(who).get(reverse(name)).status_code == 200, name
+    assert features.enabled(feature) is variant.on(f"feature:{feature}")
+
+
+@pytest.mark.scenario("finance.options")
+@variants.cases("finance.options", group=0)
+@pytest.mark.parametrize("who", STAFF)
+def test_the_interest_page_is_404_while_overdue_interest_is_off(world, as_, who, variant):
+    _option_page(as_, who, variant, "overdue_interest", "interest")
+
+
+@pytest.mark.scenario("finance.options")
+@variants.cases("finance.options", group=1)
+@pytest.mark.parametrize("who", STAFF)
+def test_the_cash_flow_forecast_is_404_while_it_is_off(world, as_, who, variant):
+    _option_page(as_, who, variant, "cashflow_forecast", "cashflow")
+
+
+@pytest.mark.scenario("finance.options")
+@variants.cases("finance.options", group=2)
+@pytest.mark.parametrize("who", STAFF)
+def test_capital_projects_are_404_while_they_are_off(world, as_, who, variant):
+    _option_page(as_, who, variant, "capital_projects", "capital_projects")
+
+
+@pytest.mark.scenario("finance.options")
+@variants.cases("finance.options", group=3)
+@pytest.mark.parametrize("who", STAFF)
+def test_insurance_claims_are_404_while_they_are_off(world, as_, who, variant):
+    _option_page(as_, who, variant, "insurance_claims", "insurance_claims")
 
 
 @pytest.fixture
@@ -1758,7 +1597,7 @@ def test_a_board_member_posts_this_months_interest_once_and_never_on_their_own_h
 
 
 @pytest.mark.scenario("finance.options")
-@pytest.mark.parametrize("who", DECISIONS["finance.options"]["refused"])
+@pytest.mark.parametrize("who", refused("finance.options"))
 def test_posting_interest_is_refused_to_everyone_else_and_nothing_is_charged(
     world, as_, interest_on, effects, who
 ):
@@ -1788,21 +1627,20 @@ def _capital_project(as_, who, cents="9,000.00"):
 
 
 @pytest.mark.scenario("finance.options")
-@variant("finance.options", "rule.capital.second_approval_cents", "at_or_above")
+@variants.cases("finance.options", group=4)
 @pytest.mark.parametrize("who", BOARD)
 def test_a_capital_project_at_the_threshold_takes_two_different_board_members(
-    world, as_, effects, who
+    world, as_, effects, who, variant
 ):
-    from community import services as community
-    from core.policy import SYSTEM
-
-    community.set_rule(
-        key="capital.second_approval_cents", value="500000", citation="Policy 4", actor=SYSTEM
-    )
-    p = _capital_project(as_, who)
+    p = _capital_project(as_, who)  # $9,000.00
     url = reverse("capital_project_detail", args=[p.pk])
+    two = int(variant["rule:capital.second_approval_cents"]) <= 900_000
     as_(who).post(url, {"do": "approve"})
     p.refresh_from_db()
+    if not two:
+        assert p.state == "approved", "below the threshold one board member approves"
+        assert effects.audit("capital.approved")[-1].metadata["required"] == 1
+        return
     assert p.state == "planned", "one approval is not enough at the threshold"
     as_(who).post(url, {"do": "approve"})
     p.refresh_from_db()
@@ -1814,19 +1652,19 @@ def test_a_capital_project_at_the_threshold_takes_two_different_board_members(
     assert approved[-1].metadata["approvals"] == approved[-1].metadata["required"] == 2
 
 
-@pytest.mark.scenario("finance.options", persona="treasurer")
-@variant("finance.options", "rule.capital.second_approval_cents", "below")
-def test_a_capital_project_below_the_threshold_is_approved_by_one_board_member(world, as_, effects):
-    from community import services as community
-    from core.policy import SYSTEM
+@pytest.mark.scenario("finance.options", persona="secretary")
+@variants.cases("finance.options", group=5)
+def test_only_in_setup_mode_one_board_member_approves_a_capital_project_at_the_threshold(
+    world, as_, effects, variant
+):
+    from core.models import SoloApproval
 
-    community.set_rule(
-        key="capital.second_approval_cents", value="5000000", citation="Policy 4", actor=SYSTEM
-    )
-    p = _capital_project(as_, "treasurer")
-    as_("president").post(reverse("capital_project_detail", args=[p.pk]), {"do": "approve"})
+    p = _capital_project(as_, "secretary")  # $9,000.00, at or above the default $5,000.00
+    as_("secretary").post(reverse("capital_project_detail", args=[p.pk]), {"do": "approve"})
     p.refresh_from_db()
-    assert p.state == "approved"
+    alone = variant.on("setup_mode")
+    assert p.state == ("approved" if alone else "planned")
+    assert _count(SoloApproval, action="capital.approve") == (1 if alone else 0)
 
 
 @pytest.mark.scenario("finance.options", persona="manager")
@@ -1845,7 +1683,7 @@ def test_the_manager_records_a_capital_project_but_never_approves_it(world, as_,
 
 
 @pytest.mark.scenario("finance.audit_export")
-@pytest.mark.parametrize("who", sorted(DECISIONS["finance.audit_export"]["allowed"]))
+@pytest.mark.parametrize("who", allowed("finance.audit_export"))
 def test_an_audit_export_is_built_signed_and_downloaded_with_each_step_audited(
     world, as_, books, effects, who
 ):
@@ -1873,7 +1711,7 @@ def test_an_audit_export_is_built_signed_and_downloaded_with_each_step_audited(
 
 
 @pytest.mark.scenario("finance.audit_export")
-@pytest.mark.parametrize("who", DECISIONS["finance.audit_export"]["refused"])
+@pytest.mark.parametrize("who", refused("finance.audit_export"))
 def test_asking_for_an_audit_export_is_refused_to_everyone_else(world, as_, books, effects, who):
     from ledger.models_anomalies import AuditExport
 
@@ -1922,7 +1760,6 @@ def _decide_finding(as_, who, finding):
 
 
 @pytest.mark.scenario("finance.anomalies")
-@variant("finance.anomalies", "feature.anomaly_checks", "on")
 @pytest.mark.parametrize("who", [b for b in BOARD if b != "president"])
 def test_another_board_member_dismisses_a_finding_about_the_presidents_credit(
     world, as_, credit_finding, effects, who
@@ -1951,7 +1788,7 @@ def test_the_president_never_decides_a_finding_about_their_own_credit(
 
 
 @pytest.mark.scenario("finance.anomalies")
-@pytest.mark.parametrize("who", DECISIONS["finance.anomalies"]["refused"])
+@pytest.mark.parametrize("who", refused("finance.anomalies"))
 def test_deciding_a_finding_is_refused_to_everyone_else(world, as_, credit_finding, effects, who):
     from ledger.models_anomalies import AnomalyDecision
 
@@ -1962,17 +1799,24 @@ def test_deciding_a_finding_is_refused_to_everyone_else(world, as_, credit_findi
 
 
 @pytest.mark.scenario("finance.anomalies", persona="treasurer")
-@variant("finance.anomalies", "feature.anomaly_checks", "off")
-def test_with_the_checks_switched_off_nothing_is_found_and_the_pages_are_404(world, as_):
-    from core import features
+@variants.cases("finance.anomalies")
+def test_the_checks_find_the_large_credit_only_while_they_are_switched_on(world, as_, variant):
     from core.policy import SYSTEM
     from ledger import anomalies
+    from ledger import services as ledger
     from ledger.models_anomalies import AnomalyFinding
 
-    features.set_feature("anomaly_checks", False, actor=SYSTEM)
-    assert anomalies.run(actor=SYSTEM) is None
-    assert _count(AnomalyFinding) == 0
-    assert as_("treasurer").get(reverse("anomalies")).status_code == 404
+    on = variant.on("feature:anomaly_checks")
+    ledger.post_credit(
+        lot=world.lots["sole_owner"],
+        amount_cents=40_000,
+        description="Persona goodwill",
+        actor=world.user("president"),
+    )
+    run = anomalies.run(actor=SYSTEM)  # the worker's nightly run
+    assert (run is None) is (not on)
+    assert _count(AnomalyFinding, rule="owner_credit") == (1 if on else 0)
+    assert as_("treasurer").get(reverse("anomalies")).status_code == (200 if on else 404)
 
 
 # --- finance.budgets (D115) -------------------------------------------------------------------
@@ -2033,7 +1877,7 @@ def test_a_board_member_balances_the_draft_and_sends_it_to_the_board_agenda(
 
 
 @pytest.mark.scenario("finance.budgets")
-@pytest.mark.parametrize("who", DECISIONS["finance.budgets"]["refused"])
+@pytest.mark.parametrize("who", refused("finance.budgets"))
 def test_sending_a_budget_for_adoption_is_refused_to_everyone_else(
     world, as_, draft_budget, effects, who
 ):
@@ -2057,7 +1901,7 @@ def _open_case(as_, world, who):
 
 
 @pytest.mark.scenario("finance.streamline")
-@pytest.mark.parametrize("who", sorted(DECISIONS["finance.streamline"]["allowed"]))
+@pytest.mark.parametrize("who", allowed("finance.streamline"))
 def test_open_collection_case_opens_one_case_and_goes_to_it(world, as_, effects, who):
     from ledger.models import CollectionCase
 
@@ -2070,7 +1914,7 @@ def test_open_collection_case_opens_one_case_and_goes_to_it(world, as_, effects,
 
 
 @pytest.mark.scenario("finance.streamline")
-@pytest.mark.parametrize("who", DECISIONS["finance.streamline"]["refused"])
+@pytest.mark.parametrize("who", refused("finance.streamline"))
 def test_opening_a_collection_case_is_refused_to_everyone_else(world, as_, effects, who):
     from ledger.models import CollectionCase
 
@@ -2084,7 +1928,7 @@ _CASE_REFUSAL: dict[str, int] = {}
 
 
 @pytest.mark.scenario("finance.streamline")
-@pytest.mark.parametrize("who", sorted(DECISIONS["finance.streamline"]["allowed"]))
+@pytest.mark.parametrize("who", allowed("finance.streamline"))
 def test_a_reprinted_notice_comes_from_the_case_as_a_pdf_and_is_audited(world, as_, effects, who):
     from core.tests.pdftext import pdf_text
     from ledger.models import CollectionCase
