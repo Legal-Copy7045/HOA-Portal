@@ -2499,8 +2499,9 @@ def set_rule(
         raise CommunityError("Unknown rule.")
     if key in FRESH_CHECK_RULES:
         # D184 follow-up: who sees a household's private requests is a
-        # privacy setting: a fresh passkey or app check, and the board told.
-        _require_fresh(actor, request)
+        # privacy setting: a fresh passkey or app check (as its approval rule
+        # "requests.household_private" says, D181), and the board told.
+        _require_fresh(actor, request, "requests.household_private")
     try:
         value = validate_value(key, value)
     except ValueError as exc:

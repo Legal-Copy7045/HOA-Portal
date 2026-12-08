@@ -61,7 +61,10 @@ unit:
   UNIT-19356: "core/tests/test_approval_rules_start.py::test_alone_by_rule_needs_the_notice_and_the_fresh_check"
   UNIT-19357: "core/tests/test_approval_rules_start.py::test_a_step_done_alone_is_recorded_by_name_and_emailed_to_the_board"
   UNIT-19358: "core/tests/test_approval_rules_start.py::test_the_starting_values_stay_adjustable_on_the_page"
-  UNIT-19359: "regression/scenarios/test_area_people_setup.py::test_the_proposer_approves_their_own_shorter_wait_only_as_its_rule_allows"
+  UNIT-19359: "regression/scenarios/test_area_people_setup.py::test_with_its_starting_value_the_proposer_finishes_a_shorter_wait"
+  UNIT-19360: "core/tests/test_approval_rules_start.py::test_the_high_preset_restores_two_people_on_money_keys_and_server_rows"
+  UNIT-19361: "core/tests/test_approval_rules_start.py::test_a_recorded_value_survives_a_level_change"
+  UNIT-19362: "regression/scenarios/test_area_people_setup.py::test_with_its_starting_value_the_proposer_completes_the_merge"
 manual:
   MAN-730: "approval rules page on desktop and phone (board and sysadmin)"
   MAN-731: "loosening an approval rule with its 7-day notice"

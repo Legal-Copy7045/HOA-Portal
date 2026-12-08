@@ -132,7 +132,54 @@ def test_the_owners_table_has_57_rows_each_mapped():
     assert len(re.findall(r"^\| (\d+) \|", text, re.M)) == 57
     keys = [k for _n, k, *_ in OWNER if k]
     assert len(keys) == len(set(keys)) == 56
-    assert set(keys) | {ar.LOOSEN_KEY, "accounts.recovery_lock"} == set(ar.REGISTRY)
+    # Beyond the table: the loosening row, the recovery lock and the 0.86.0
+    # privacy setting (D184 follow-up).
+    extra = {ar.LOOSEN_KEY, "accounts.recovery_lock", "requests.household_private"}
+    assert set(keys) | extra == set(ar.REGISTRY)
+
+
+# Owner 2026-12-08 (second answer): the starting values are Medium's and
+# Low's; at High these rows keep two people (money, keys, server secrets).
+HIGH_BEFORE = {
+    "accounts.mfa_reset",  # 1
+    "accounts.recovery_shorten",  # 2
+    "community.person_merge",  # 9
+    "keys.bank_connection",  # 12
+    "keys.stripe_change",  # 13
+    "keys.pin_move",  # 14
+    "keys.service_change",  # 15
+    "server.guarded_task",  # 16
+    "server.backups_fewer",  # 17
+    "books.reopen",  # 36
+    "books.basis",  # 38
+    "books.start_history",  # 39
+    "books.opening_correction",  # 40
+    "ledger.interfund",  # 43
+}
+
+
+def test_the_high_preset_restores_two_people_on_money_keys_and_server_rows():
+    rows = {k for k, e in ar.REGISTRY.items() if ar.HIGH not in e.start_levels}
+    assert rows == HIGH_BEFORE
+    for key in HIGH_BEFORE:
+        assert ar.preset(key, ar.APPROVERS, ar.HIGH) in (OTHER, TWO), key
+        assert ar.preset(key, ar.APPROVERS, ar.MEDIUM) == ONE, key
+
+
+def test_a_recorded_value_survives_a_level_change(w):
+    """As before 0.87.0: switching the level changes only the rules nobody
+    recorded; a value the board set on the page stays until changed there."""
+    security_level.set_initial(ar.MEDIUM)
+    ar.forget()
+    set_now("books.reopen", ar.APPROVERS, OTHER)  # a board override
+    security_level.set_initial(ar.HIGH)
+    ar.forget()
+    assert ar.value("books.reopen", ar.APPROVERS) == OTHER
+    assert ar.value("keys.stripe_change", ar.APPROVERS) == OTHER  # High's preset
+    security_level.set_initial(ar.LOW)
+    ar.forget()
+    assert ar.value("books.reopen", ar.APPROVERS) == OTHER  # still the override
+    assert ar.value("keys.stripe_change", ar.APPROVERS) == ONE  # the starting value
 
 
 @pytest.mark.parametrize("level", ar.LEVELS)
@@ -147,6 +194,12 @@ def test_each_row_starts_at_the_owners_value_at_every_level(level):
         if approvers is None:
             assert ar.APPROVERS not in e.started, (n, key)
             assert ar.value(key, ar.APPROVERS) == e.before[level][ar.APPROVERS], (n, key)
+            continue
+        if level == ar.HIGH and key in HIGH_BEFORE:
+            # The High preset restores what applied before on rows touching
+            # money, keys or server secrets (owner 2026-12-08).
+            assert ar.value(key, ar.APPROVERS) == e.before[level][ar.APPROVERS], (n, key)
+            assert ar.value(key, ar.APPROVERS) != ONE, (n, key)
             continue
         assert ar.value(key, ar.APPROVERS) == approvers, (n, key, level)
         if notice is not None:
@@ -172,7 +225,7 @@ def test_each_row_starts_at_the_owners_value_at_every_level(level):
 def test_former_floors_now_looser_carry_a_warning_not_a_refusal():
     """Owner: "The application shouldn't restrict, maybe warn about the
     risk, but not restrict"."""
-    rows = {r.entry.key: r for r in ar.rows()}
+    rows = {r.entry.key: r for r in ar.rows()}  # Medium, the default level
     for key in ("accounts.mfa_reset", "keys.stripe_change", "books.reopen", "security.lower"):
         assert rows[key].warning.startswith("Below the rule that applied before"), key
         assert any(s.starting for s in rows[key].settings), key

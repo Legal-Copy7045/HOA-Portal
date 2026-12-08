@@ -5,10 +5,10 @@
 variants:
   accounts.mfa_reset:
     persona: "board member"
-    variant: "Reset someone's two-step sign-in (lost every factor): set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Reset someone's two-step sign-in (lost every factor): set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   accounts.recovery_shorten:
     persona: "board member"
-    variant: "Shorten an account recovery's wait: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Shorten an account recovery's wait: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   accounts.recovery_lock:
     persona: "board member"
     variant: "Lock after a self-service recovery: set Wait or notice to 1 hour; the wait is one hour."
@@ -23,7 +23,7 @@ variants:
     variant: "Lift a board or staff suspension: set Who approves to 'one board member who did not start it'; the one who started it is refused."
   accounts.login_remove:
     persona: "board member"
-    variant: "Remove a login for good: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Remove a login for good: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   community.sysadmin_grant:
     persona: "board member"
     variant: "Grant the sysadmin role: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
@@ -32,7 +32,7 @@ variants:
     variant: "Seat a board member outside an election: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
   community.person_merge:
     persona: "board member"
-    variant: "Merge a person record with a sign-in or history (or undo it): set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Merge a person record with a sign-in or history (or undo it): set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   community.account_change:
     persona: "board member"
     variant: "Decide an owner or account change request (deed or contacts): set Who approves to 'one board member'; the one who started it completes it alone, recorded."
@@ -41,22 +41,22 @@ variants:
     variant: "Change the board permissions: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
   keys.bank_connection:
     persona: "sysadmin"
-    variant: "Change a bank connection's key (SimpleFIN and others): set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Change a bank connection's key (SimpleFIN and others): set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   keys.stripe_change:
     persona: "sysadmin"
-    variant: "Change Stripe keys already in use: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Change Stripe keys already in use: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   keys.pin_move:
     persona: "sysadmin"
-    variant: "Move the pinned payment account or bank login: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Move the pinned payment account or bank login: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   keys.service_change:
     persona: "sysadmin"
-    variant: "Change other service keys (email, AI, seal, paper mail, texts, backups, file store): set Who approves to 'one board member who did not start it'; the one who started it is refused."
+    variant: "Change other service keys (email, AI, seal, paper mail, texts, backups, file store): set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   server.guarded_task:
     persona: "sysadmin"
-    variant: "Server tasks on secrets, the recovery kit, Ubuntu Pro or removing local file copies: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Server tasks on secrets, the recovery kit, Ubuntu Pro or removing local file copies: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   server.backups_fewer:
     persona: "sysadmin"
-    variant: "Keep fewer backups than the defaults: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Keep fewer backups than the defaults: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   records.dispose:
     persona: "board member"
     variant: "Dispose of records past retention: set Who approves to 'one board member who did not start it'; the one who started it is refused."
@@ -101,19 +101,19 @@ variants:
     variant: "Activate a vendor (onboarding): set Who approves to 'one board member'; the one who started it completes it alone, recorded."
   books.reopen:
     persona: "board member"
-    variant: "Reopen a closed month: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Reopen a closed month: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   books.close_note:
     persona: "board member"
     variant: "Month-end close: explain a money difference: set Who approves to 'one board member who did not start it'; the one who started it is refused."
   books.basis:
     persona: "board member"
-    variant: "Change the official reporting basis: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Change the official reporting basis: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   books.start_history:
     persona: "board member"
-    variant: "Start the books where the historic import ends: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Start the books where the historic import ends: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   books.opening_correction:
     persona: "board member"
-    variant: "Correct an opening balance after the lock: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Correct an opening balance after the lock: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   books.adjustment:
     persona: "board member"
     variant: "Approve an adjusting journal entry or its reversal: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
@@ -122,7 +122,7 @@ variants:
     variant: "Charge an association cost to an owner (charge-back): set Who approves to 'one board member'; the one who started it completes it alone, recorded."
   ledger.interfund:
     persona: "board member"
-    variant: "Loan between funds: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Loan between funds: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   ledger.investment:
     persona: "board member"
     variant: "Buy an investment: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
@@ -152,13 +152,13 @@ variants:
     variant: "Turn off Anonymous mode on a thread: set Who approves to 'one board member who did not start it'; the one who started it is refused."
   inbox.address:
     persona: "board member"
-    variant: "Save an emailed address for a person (proposals from before 0.71.0): set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Save an emailed address for a person (proposals from before 0.71.0): set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   committee.sender_name:
     persona: "board member"
     variant: "Approve a committee's sender name: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
   agenda.reply:
     persona: "board member"
-    variant: "Close an owner's agenda topic with a reply: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Close an owner's agenda topic with a reply: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   board_letter.approve:
     persona: "board member"
     variant: "Approve the Annual Board Letter: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
@@ -167,13 +167,16 @@ variants:
     variant: "Settle a disputed phone vote: switch the fresh check off; the step no longer asks for a passkey or app check."
   security.lower:
     persona: "board member"
-    variant: "Lower the security level: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Lower the security level: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   security.window_longer:
     persona: "board member"
-    variant: "Keep a fresh check valid longer than the level's preset: set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Keep a fresh check valid longer than the level's preset: set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
   rules.loosen:
     persona: "board member"
     variant: "Loosen a control threshold (ARC votes, anomaly checks, recovery waits): set Who approves to 'one board member who did not start it'; the one who started it is refused."
   approval_rules.loosen:
     persona: "board member"
-    variant: "Loosen an approval rule (this page): set Who approves to 'one board member'; the one who started it completes it alone, recorded."
+    variant: "Loosen an approval rule (this page): set Who approves to 'one board member who did not start it' (stricter than its starting value, at once); the one who started it is refused and another board member completes it."
+  requests.household_private:
+    persona: "board member"
+    variant: "Change whether board members and staff see their own household's private requests: set Wait or notice to 24 hours; switching the Community settings rule waits 24 hours, any board member may cancel."

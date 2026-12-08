@@ -1,6 +1,14 @@
 # Handback: b086 Approval rules (D181), release 0.87.0
 
-## 0.87.0 update (this pass, 2026-12-08)
+## Round 2 (owner answers, 2026-12-08 evening)
+
+- **Merged** the updated origin/claude/integ-0860 (now with D184-D186). No new migrations; conflicts only in docs (decisions order D183-D186 then D181; sysadmin manual bank step).
+- **Answer 1 (waits kept)**: rows 3 (24 h), 14 (72 h), 15 (24 h notice) and 19 (7-day notice) keep today's wait or notice as starting values (as built).
+- **Answer 2 (High restores two people)**: the starting values are Medium's and Low's. At High, these rows keep what applied before 0.87.0 (`_entry(..., high_before=True)`, `Entry.start_levels`): 1 accounts.mfa_reset, 2 accounts.recovery_shorten, 9 community.person_merge, 12 keys.bank_connection, 13 keys.stripe_change, 14 keys.pin_move, 15 keys.service_change, 16 server.guarded_task, 17 server.backups_fewer, 36 books.reopen, 38 books.basis, 39 books.start_history, 40 books.opening_correction, 43 ledger.interfund. All were two-person before. At High their notices from 0.87.0 are off (none before). Rows 6, 18, 19, 53, 55 and the loosening row keep the owner's values at every level (they touch no money, keys or server secrets).
+- **Overrides and level changes** (unchanged from before 0.87.0): the value in force is the newest value the board recorded on Approval rules; with none, the current level's preset. Switching the level changes every setting the board has not recorded; a recorded override stays until changed on the page (or by "Apply a preset", which records the preset's values with the same tighten/loosen rule). Test: `test_a_recorded_value_survives_a_level_change`.
+- **0.86.0 privacy setting registered**: row `requests.household_private` ("Change whether board members and staff see their own household's private requests", Communications), default one board member, no wait, fresh check on, at every level. Enforced in `community.set_rule` (fresh via the row) and `core.rule_guard._check_privacy`: with "one who did not start it" or a notice it goes through delayed kind `rules.household_private` (Handler names the row); either direction counts as a change. Persona variant added. No other new elevated action in integ-0860.
+
+## 0.87.0 update (first pass, 2026-12-08)
 
 **Base.** origin/main (0.85.0) merged, then origin/claude/integ-0860 (0.86.0 integration, not yet released). Core migration renumbered `0038_approval_rules` -> `0041_approval_rules`, depending on `core/0040_environmentappearance`; no other app migrations. D181 kept (integ-0860 reserves it for this branch; its D182/D183 untouched). Conflicts resolved: mail hold (main's D178 always-fresh open kept), fresh-check registry (both), Setup guide guard tests (both), docs (both; D177's authorization bullet now says the sole-board fallback is the row's `fallback_sole`). Old helpers used by 0.85.0's persona suite (`security_level.credential_needs_second`, `2 if threshold`) re-pointed to the registry.
 
@@ -53,9 +61,9 @@ Row 27 (write, void or clear a disbursement check) is an own-matter rule only (D
 - Older tests that walk the two-person path now pin the rows they walk to the pre-0.87 defaults (`core/tests/approval_before.py`, monkeypatched registry, no DB rows); persona scenario names and parameters kept for stable IDs, new scenarios added for the "one" value.
 
 **Not done / open questions for the owner.**
-1. Rows 3, 14, 15, 19: the owner wrote only "one board member"; today's wait/notice (24 h, 72 h, 24 h, 7 days) is kept. Say if any should be 0.
-2. Starting values apply at every level, so the High preset no longer restores two people on those rows; the board restores any one with a single tightening. Alternative: starting values at Medium/Low only.
-3. The 0.86.0 inbox-privacy setting ("board members living at the home see a co-owner's private request", `claude/b086-inbox-privacy`) is not in integ-0860, so it is not registered; when it lands, add a row (the guard tests will name its file if it compares a starter with the actor). No other new elevated action found in integ-0860 (color schemes, compact PDFs, delivery choice, phone codes, one inbox: none needs a second person).
+1. (Answered: waits kept.)
+2. (Answered: High restores two people on the 14 rows above.)
+3. (Done in round 2.) The 0.86.0 inbox-privacy setting ("board members living at the home see a co-owner's private request", `claude/b086-inbox-privacy`) is not in integ-0860, so it is not registered; when it lands, add a row (the guard tests will name its file if it compares a starter with the actor). No other new elevated action found in integ-0860 (color schemes, compact PDFs, delivery choice, phone codes, one inbox: none needs a second person).
 4. Catalogue entries still need IDs (proposed in `HANDBACK_approval_rules_ids.yaml`: UNIT-19300.., MAN-730..734).
 5. `community/tests/test_config_transfer.py:32` fails ruff E501 on integ-0860 itself (not this branch).
 

@@ -129,6 +129,7 @@ class Entry:
     was_always_two: bool = False  # a code floor before D181 ("always two")
     before: dict = field(default_factory=dict)  # level -> {setting: value} before 0.87.0
     started: tuple = ()  # settings whose default is the owner's starting value
+    start_levels: tuple = ("high", "medium", "low")  # the levels it applies at
     notice_from_start: bool = False  # the wait runs from the start of the matter
     decision: str = ""
     role: str = "board member"  # who the approvers are
@@ -165,12 +166,15 @@ def _entry(
     fresh=False,
     allowed=(ONE, OTHER),
     start=None,
+    high_before=False,
     **extra,
 ) -> Entry:
     """``start``: the owner's starting values (2026-12-08,
     docs/reviews/approval-rules-owner-choices-2026-12-08.md), the default
-    at every level; what applied before is kept in ``before`` for the
-    warnings."""
+    at every level, or at Medium and Low only with ``high_before`` (owner
+    2026-12-08: the High preset restores two people on the rows that touch
+    money, keys or server secrets); what applied before is kept in
+    ``before`` for the warnings."""
     per = {}
     if approvers is not None:
         per[APPROVERS] = _vals(approvers)
@@ -189,14 +193,24 @@ def _entry(
         per[FRESH] = _vals(fresh)
         per[FRESH_MINUTES] = _vals(None)
     before = {lvl: {s: per[s][lvl] for s in SETTINGS if s in per} for lvl in LEVELS}
+    start_levels = (MEDIUM, LOW) if high_before else LEVELS
     for setting, v in (start or {}).items():
-        per[setting] = _vals(v)
+        old = per.get(setting)
+        # A fresh check switched on is never dropped at High (stricter there).
+        keep = setting == FRESH and v is True
+        per[setting] = {
+            lvl: (v if lvl in start_levels or old is None or keep else old[lvl]) for lvl in LEVELS
+        }
+        if high_before and old is None:
+            # A setting the row did not have before (a notice): none at High.
+            per[setting][HIGH] = 0 if setting == WAIT else (False if setting == FRESH else v)
         if setting == FRESH:
             per.setdefault(FRESH_MINUTES, _vals(None))
     defaults = {lvl: {s: per[s][lvl] for s in SETTINGS if s in per} for lvl in LEVELS}
     return Entry(
         before=before,
         started=tuple(s for s in SETTINGS if s in (start or {})),
+        start_levels=start_levels,
         key=key,
         area=area,
         name=name,
@@ -230,6 +244,7 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=OTHER,
         fresh=True,
         was_always_two=True,
+        high_before=True,
         start={APPROVERS: ONE},
         decision="D5, D111",
     ),
@@ -243,6 +258,7 @@ _ENTRIES: tuple[Entry, ...] = (
         setup=False,
         fresh=True,
         was_always_two=True,
+        high_before=True,
         start={APPROVERS: ONE},
         decision="D58, D104",
     ),
@@ -345,6 +361,7 @@ _ENTRIES: tuple[Entry, ...] = (
         fresh=True,
         escalate=False,
         was_always_two=True,
+        high_before=True,
         start={APPROVERS: ONE},
         decision="D-MERGE",
     ),
@@ -381,6 +398,7 @@ _ENTRIES: tuple[Entry, ...] = (
         allowed=(ONE, OTHER, TWO),
         escalate=False,
         was_always_two=True,
+        high_before=True,
         start={APPROVERS: ONE},
         decision="D93, D148",
         note="With no other board member able to approve, it completes alone (as Stripe).",
@@ -396,6 +414,7 @@ _ENTRIES: tuple[Entry, ...] = (
         allowed=(ONE, OTHER, TWO),
         escalate=False,
         was_always_two=True,
+        high_before=True,
         start={APPROVERS: ONE},
         decision="D135",
         note="The second board member confirms in person. The first keys and switching live "
@@ -413,6 +432,7 @@ _ENTRIES: tuple[Entry, ...] = (
         allowed=(ONE, OTHER, TWO),
         wait_words="wait",
         was_always_two=True,
+        high_before=True,
         start={APPROVERS: ONE},
         decision="D93, D135, D148",
     ),
@@ -426,6 +446,7 @@ _ENTRIES: tuple[Entry, ...] = (
         fresh=None,
         allowed=(ONE, OTHER, TWO),
         escalate=False,
+        high_before=True,
         start={APPROVERS: ONE, WAIT: 24},
         decision="D93, D111, D171",
         note="'One board member' here means the sysadmin's change takes effect after the "
@@ -440,6 +461,7 @@ _ENTRIES: tuple[Entry, ...] = (
         fresh=None,
         allowed=(ONE, OTHER),
         escalate=False,
+        high_before=True,
         start={APPROVERS: ONE},
         decision="D136",
     ),
@@ -453,6 +475,7 @@ _ENTRIES: tuple[Entry, ...] = (
         fresh=True,
         escalate=False,
         was_always_two=True,
+        high_before=True,
         start={APPROVERS: ONE, WAIT: 168},
         decision="D118",
     ),
@@ -628,6 +651,7 @@ _ENTRIES: tuple[Entry, ...] = (
         "Rewriting closed books.",
         approvers=OTHER,
         was_always_two=True,
+        high_before=True,
         start={APPROVERS: ONE, WAIT: 24, FRESH: True},
         notice_from_start=True,
         decision="D70, D111",
@@ -650,6 +674,7 @@ _ENTRIES: tuple[Entry, ...] = (
         escalate=False,
         approvers=OTHER,
         was_always_two=True,
+        high_before=True,
         start={APPROVERS: ONE, WAIT: 168, FRESH: True},
         notice_from_start=True,
         decision="D138",
@@ -662,6 +687,7 @@ _ENTRIES: tuple[Entry, ...] = (
         approvers=OTHER,
         fresh=True,
         was_always_two=True,
+        high_before=True,
         start={APPROVERS: ONE},
         decision="D123",
     ),
@@ -672,6 +698,7 @@ _ENTRIES: tuple[Entry, ...] = (
         "Changing opening balances alone.",
         approvers=OTHER,
         setup=False,
+        high_before=True,
         start={APPROVERS: ONE, WAIT: 24, FRESH: True},
         notice_from_start=True,
         decision="D123",
@@ -704,6 +731,7 @@ _ENTRIES: tuple[Entry, ...] = (
         escalate=False,
         approvers=OTHER,
         was_always_two=True,
+        high_before=True,
         start={APPROVERS: ONE, WAIT: 24, FRESH: True},
         notice_from_start=True,
         decision="0.55.0",
@@ -811,6 +839,20 @@ _ENTRIES: tuple[Entry, ...] = (
         decision="D-INBOX-ADDRESS",
         note="Today one board member or the manager saves an address with a fresh check; "
         "this row governs the older waiting proposals.",
+    ),
+    _entry(
+        "requests.household_private",
+        A_COMMS,
+        "Change whether board members and staff see their own household's private requests",
+        "A board or staff member quietly reading a co-owner's private requests, or hiding "
+        "them from themselves without the board knowing.",
+        approvers=ONE,
+        wait=0,
+        fresh=True,
+        escalate=False,
+        decision="D184 follow-up (0.86.0)",
+        note='The rule "Board members and staff see their own household\'s private requests" '
+        "on Community settings; either direction is a change of who sees private requests.",
     ),
     # --- Vendors and operations ------------------------------------------------------------
     _entry(
@@ -1802,7 +1844,9 @@ def rows() -> list[Row]:
                         and setting not in (FRESH_MINUTES,)
                         and looser_than(e.key, setting, v, floor)
                     ),
-                    starting=setting in e.started and not recorded(e.key, setting),
+                    starting=setting in e.started
+                    and level in e.start_levels
+                    and not recorded(e.key, setting),
                     below_preset=looser_than(e.key, setting, v, p),
                     choices=tuple(e.allowed) if setting in (APPROVERS, APPROVERS_OVER) else (),
                 )

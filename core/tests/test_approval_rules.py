@@ -169,7 +169,8 @@ def test_the_registry_covers_every_inventory_action():
     extra = set(ar.REGISTRY) - set(INVENTORY.values())
     # Beyond the inventory: the loosening row itself and the post-recovery
     # lock the owner asked to make adjustable (2026-12-08).
-    assert extra == {ar.LOOSEN_KEY, "accounts.recovery_lock"}
+    # and the 0.86.0 privacy setting (D184 follow-up).
+    assert extra == {ar.LOOSEN_KEY, "accounts.recovery_lock", "requests.household_private"}
 
 
 def test_every_row_is_complete():
@@ -388,6 +389,8 @@ OLD = {
     "board_letter.approve": [(OTHER, None, None, False, False)] * 3,
     "live.dispute": [(OTHER, None, None, False, False)] * 3,
     ar.LOOSEN_KEY: [(OTHER, None, 168, True, True)] * 3,  # today's lowering path
+    # 0.86.0 (D184 follow-up): one board member with a fresh check, the board told.
+    "requests.household_private": [(ONE, None, 0, True, True)] * 3,
 }
 # The inventory's inconsistencies the owner asked to fix (D181), and nothing else.
 FIXES = {
@@ -436,6 +439,25 @@ START = {
     ("agenda.reply", ar.FRESH): True,
     (ar.LOOSEN_KEY, ar.APPROVERS): ONE,  # loosening guarded like row 18
 }
+# Owner 2026-12-08 (second answer): at High the rows that touch money, keys or
+# server secrets keep what applied before (two people); the starting values
+# are Medium's and Low's.
+HIGH_BEFORE = {
+    "accounts.mfa_reset",
+    "accounts.recovery_shorten",
+    "community.person_merge",
+    "keys.bank_connection",
+    "keys.stripe_change",
+    "keys.pin_move",
+    "keys.service_change",
+    "server.guarded_task",
+    "server.backups_fewer",
+    "books.reopen",
+    "books.basis",
+    "books.start_history",
+    "books.opening_correction",
+    "ledger.interfund",
+}
 
 
 @pytest.mark.parametrize("level", ar.LEVELS)
@@ -462,8 +484,20 @@ def test_defaults_equal_the_old_behaviour(level):
             if old is not None:
                 assert e.before[level][setting] == FIXES.get((key, setting), old), (key, setting)
             want = START.get((key, setting), FIXES.get((key, setting), old))
+            if (
+                level == H
+                and key in HIGH_BEFORE
+                and (key, setting) in START
+                and setting != ar.FRESH  # a fresh check stays on at High
+            ):
+                # The High preset keeps what applied before (no notice, no
+                # fresh check where there was none).
+                want = FIXES.get((key, setting), old)
+                if old is None:
+                    want = 0 if setting == ar.WAIT else False
             assert ar.value(key, setting) == want, (key, setting, level)
         assert set(e.started) == {s for k, s in START if k == key}, key
+        assert (key in HIGH_BEFORE) is (H not in e.start_levels), key
         # No escalation and the community's own confirm window by default.
         if ar.ESCALATE in e.settings:
             assert ar.value(key, ar.ESCALATE) is None
@@ -482,7 +516,7 @@ def test_thresholds_are_the_governing_rules_as_before(level):
 @pytest.mark.parametrize(
     ("level", "vendor", "comms", "close", "terms", "disposal_notice"),
     [
-        (H, 2, 2, True, (0, 24), False),  # keys: the owner's starting value (row 15)
+        (H, 2, 2, True, (1, 0), False),  # High keeps two people on keys (owner 2026-12-08)
         (M, 1, 1, False, (0, 24), True),
         (L, 1, 1, False, (0, 24), True),
     ],
@@ -501,10 +535,8 @@ def test_the_old_level_helpers_give_the_same_answers(
     assert credentials.board_terms(credentials.BY_KEY["smtp2go"], admin)[:2] == terms
     assert ar.starter_may_approve("records.dispose") is disposal_notice
     assert ar.starter_may_approve("vendor.w9_dispose") is disposal_notice
-    assert credentials.board_terms(credentials.BY_KEY["stripe"], admin, pin_change=True)[:2] == (
-        0,
-        72,
-    )
+    pin = (2, 72) if level == H else (0, 72)  # rows 14: High keeps two board members
+    assert credentials.board_terms(credentials.BY_KEY["stripe"], admin, pin_change=True)[:2] == pin
 
 
 def test_was_always_two_rows_are_the_old_floor():
@@ -536,7 +568,7 @@ def test_was_always_two_rows_are_the_old_floor():
     }
     for key in flagged:
         e = ar.REGISTRY[key]
-        assert e.defaults[H] == e.defaults[M] == e.defaults[L], key
+        assert e.before[H] == e.before[M] == e.before[L], key
 
 
 # --- Each setting enforced ----------------------------------------------------------------
