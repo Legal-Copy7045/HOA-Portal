@@ -1626,19 +1626,24 @@ def test_d_the_boards_recorded_threshold_overrides_the_security_levels_preset(
     world, as_, effects, d_category, variant
 ):
     """Variant: the governing rule reimbursement.second_approval_cents recorded
-    by the board: $50 (a $60 claim needs two approvals, under the Medium
-    preset of $1,000 it would need one) and $2,500 (a $1,200 claim needs one,
-    under the preset it would need two)."""
-    low = variant["rule:reimbursement.second_approval_cents"] == "5000"
-    dollars, cents = ("60.00", 6_000) if low else ("1200.00", 120_000)
-    response = as_("committee_chair").post(
-        reverse("reimbursement_new"), _d_claim_form(d_category, dollars)
-    )
-    assert response.status_code == 302
-    [claim] = _d_claims()
-    assert (claim.amount_cents, claim.required_approvals) == (cents, 2 if low else 1)
-    [event] = effects.audit("reimbursement.submitted")
-    assert event.metadata["need"] == (2 if low else 1)
+    by the board below the Medium preset of $1,000: at $50 a $60 claim needs
+    two approvals, at $500 it needs one; a $600 claim needs two either way
+    (under the preset alone it would need one). Raising the threshold above
+    the preset is a waiting proposal (its own two-person flow), not walked here."""
+    threshold = int(variant["rule:reimbursement.second_approval_cents"])
+    client = as_("committee_chair")
+    for dollars in ("60.00", "600.00"):
+        assert (
+            client.post(
+                reverse("reimbursement_new"), _d_claim_form(d_category, dollars)
+            ).status_code
+            == 302
+        )
+    small, large = _d_claims()
+    assert (small.amount_cents, small.required_approvals) == (6_000, 2 if threshold <= 6_000 else 1)
+    assert (large.amount_cents, large.required_approvals) == (60_000, 2)
+    needs = [e.metadata["need"] for e in effects.audit("reimbursement.submitted")]
+    assert needs == [small.required_approvals, 2]
 
 
 @pytest.mark.scenario("reimbursement.claim")

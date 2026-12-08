@@ -1170,8 +1170,9 @@ VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
         (
             A(
                 "rule:reimbursement.second_approval_cents",
-                ("5000", "250000"),
-                why="the board's recorded threshold overrides the preset",
+                ("5000", "50000"),
+                why="the board's recorded threshold overrides the preset (stricter values: "
+                "raising it above the preset is a waiting proposal, its own flow)",
             ),
         ),
         (A("feature:reimbursements", why="the claim pages"),),
@@ -2099,9 +2100,15 @@ DECISIONS_B = {
             "anonymous",
         ),
         na=_B_NO_LOGIN_NA + "; the manager sets a policy aside (renewals.record) but not a "
-        "contract term (renewals.decide) and has no Decisions page (agenda.view)",
-        permissions=("renewals.record", "renewals.decide", "agenda.view"),
+        "contract term (renewals.decide) and has no Decisions page (agenda.decide)",
+        permissions=("renewals.record", "renewals.decide", "agenda.decide"),
         equivalent=(),
+        # renewals.decide matters only with renewals.record (a contract term): the manager
+        # holds record and is refused decide; the board member who snoozes a term loses it.
+        targets=(
+            ("grant", "renewals.decide", "manager"),
+            ("revoke", "renewals.decide", "director"),
+        ),
     ),
 }
 
