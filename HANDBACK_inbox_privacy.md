@@ -70,6 +70,7 @@ Decisions recorded: **D180**, **D181**, **D182** (`docs/decisions.md`). Roadmap:
   - audit carries no personal data
 - Updated: `operations/tests/test_requests.py` (three tests now share explicitly), `comms/tests/test_inbox_receiving.py` (a staff email reply is public), `core/tests/test_url_matrix.py` (two new pages).
 - Persona scenarios: `regression/scenarios/test_governance.py` (private and shared, per household persona), `test_area_comms_inbox.py` (staff replies per staff persona, a look-alike, and household email on private versus shared).
+- Merge follow-ups: three 0.85.0 persona scenarios predated D179, which keeps the Inbox list open for the board and the manager with the feature off (email pages 404). They were updated in `test_area_comms_inbox.py`: `test_with_the_inbox_switched_off_every_inbox_page_is_404` and `test_the_president_has_the_inbox_only_while_the_feature_is_on`. The co-owner reply scenario now uses a shared request, with a new private-request counterpart.
 - Results: see the coordinator message.
 
 ## Open questions for the coordinator / owner

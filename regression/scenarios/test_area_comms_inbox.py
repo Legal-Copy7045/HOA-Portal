@@ -369,7 +369,15 @@ def test_with_the_inbox_switched_off_every_inbox_page_is_404(world, as_, effects
     features.set_feature("inbox", False, actor=SYSTEM)
     effects.mark()
     client = as_(who)
-    assert client.get(reverse("inbox")).status_code == 404
+    # D179: the Inbox list is also the board's list of owner questions, so it
+    # stays open for the board and the manager (no email folders); every
+    # email page is 404 for everyone.
+    response = client.get(reverse("inbox"))
+    if who in ("president", "manager"):
+        assert response.status_code == 200
+        assert 'data-testid="inbox-tabs"' not in response.content.decode()
+    else:
+        assert response.status_code == 404
     assert client.get(reverse("inbox_email", args=[three_mails["arc"].pk])).status_code == 404
     assert effects.nothing_changed(), effects.changes()
 
@@ -896,8 +904,9 @@ def test_the_board_reply_email_goes_to_the_requester_and_the_co_owner_reads_it_o
     world, as_, effects, inbox_on, who
 ):
     """comms.threads: a request's owner-side email goes to the person who
-    raised it; the other joint owner reads the reply on the request page."""
-    req = request_for(world, "joint_a")
+    raised it; on a request shared with the household (D180) the other joint
+    owner follows it too: the email and the reply on the page."""
+    req = request_for(world, "joint_a", shared=True)
     effects.mark()
     as_("president").post(
         reverse("thread_post", args=["request", req.pk]), {"body": "On it Onitmarkerword."}
@@ -908,8 +917,24 @@ def test_the_board_reply_email_goes_to_the_requester_and_the_co_owner_reads_it_o
         assert f"has replied to your request #{req.pk}" in msg.subject
         assert msg.reply_to == [reply_address(world, who, req)]
     else:
-        assert got == []
+        (msg,) = got
+        assert f"#{req.pk}" in msg.subject and "Onitmarkerword" not in all_text(msg)
         assert "On it Onitmarkerword." in page(as_(who), reverse("request_detail", args=[req.pk]))
+
+
+@pytest.mark.scenario("inbox.board_voice", persona="joint_b")
+def test_a_private_requests_reply_reaches_only_its_raiser(world, as_, effects, inbox_on):
+    """D180: joint_a's private request: joint_b is neither emailed nor can
+    open it."""
+    req = request_for(world, "joint_a")
+    effects.mark()
+    as_("president").post(
+        reverse("thread_post", args=["request", req.pk]), {"body": "On it Onitmarkerword."}
+    )
+    assert effects.emailed("joint_b") == [] and effects.emailed("joint_a")
+    response = as_("joint_b").get(reverse("request_detail", args=[req.pk]))
+    assert response.status_code == 404
+    assert "Onitmarkerword" not in response.content.decode()
 
 
 @pytest.mark.scenario("inbox.board_voice")
@@ -3443,10 +3468,13 @@ def test_owners_and_the_auditor_cannot_take_a_former_owners_collection_step(
 @pytest.mark.scenario("inbox.access", persona="president")
 @variants.cases("inbox.access")
 def test_the_president_has_the_inbox_only_while_the_feature_is_on(world, as_, effects, variant):
+    """D179: the one Inbox is also the owner questions list, so the board
+    keeps it with the feature off; the email folders come only with it on."""
     on = variant.on("feature:inbox")
     response = as_("president").get(reverse("inbox"))
-    assert response.status_code == (200 if on else 404)
-    assert (f'href="{reverse("inbox")}"' in page(as_("president"), reverse("home"))) is on
+    assert response.status_code == 200
+    assert ('data-testid="inbox-tabs"' in response.content.decode()) is on
+    assert f'href="{reverse("inbox")}"' in page(as_("president"), reverse("home"))
     assert effects.nothing_changed(), effects.changes()
 
 
