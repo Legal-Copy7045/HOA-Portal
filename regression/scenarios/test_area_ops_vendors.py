@@ -8,7 +8,7 @@ home address.
 
 How this file is built (the owner's quality bar, 2026-12-08):
 
-* ``DECISIONS`` decides every persona for every function this file adds:
+* ``OUTCOMES`` decides every persona for every function this file adds:
   allowed, refused with the exact answer (403 for a role without the
   permission, 404 for data out of scope, "away" for someone with no
   signed-in session: sent to sign in, or to finish enrolling a second
@@ -19,9 +19,10 @@ How this file is built (the owner's quality bar, 2026-12-08):
   integer cents, state, the audit row with its actor and no personal data,
   the emails by recipient with their facts, the PDFs by their content).
   Refused scenarios assert the exact answer and that nothing happened.
-* ``VARIANTS`` names the settings that change a function (feature switches,
-  the mode, the digest frequency, the 1099 threshold); every state has a
-  scenario (``@variant``), checked by ``test_every_variant_state_is_walked``.
+* Settings that change a function (the feature switches, the 1099 threshold)
+  are declared in ``matrix.VARIANTS`` and walked with ``variants.cases``; a
+  person's own choices (the mode, the digest frequency) are ``LOCAL_VARIANTS``,
+  walked with ``@walks`` and checked by ``test_every_local_variant_state_is_walked``.
 * Everyone acts through the real pages, signed in with a second factor
   (``as_``). Services are called only to set up a scene or where no page
   exists (the worker's jobs, the board's outgoing mail); each such call says
@@ -43,7 +44,7 @@ from django.core.management import call_command
 from django.urls import reverse
 from django.utils import timezone
 
-from regression.scenarios import matrix
+from regression.scenarios import matrix, variants
 from regression.scenarios import personas as P
 
 pytestmark = pytest.mark.django_db
@@ -98,7 +99,7 @@ def _decide(
 
 _LANDING = dict.fromkeys(NO_SESSION, "no signed-in session: the public landing page (asserted)")
 
-DECISIONS: dict[str, dict[str, str]] = {
+OUTCOMES: dict[str, dict[str, str]] = {
     # The board and the manager send; the auditor reads the work order (finance.view) but
     # the send and the PDF preview are workorder.manage: 403.
     "ops.work_order_send": _decide((*BOARD, "manager")),
@@ -162,12 +163,12 @@ DECISIONS: dict[str, dict[str, str]] = {
 }
 _REFUSED = {
     f: {k: d.split(" ", 1)[1] for k, d in v.items() if d.startswith("refused")}
-    for f, v in DECISIONS.items()
+    for f, v in OUTCOMES.items()
 }
 
 
 def allowed(function: str) -> list[str]:
-    return [k for k, d in DECISIONS[function].items() if d == "allowed"]
+    return [k for k, d in OUTCOMES[function].items() if d == "allowed"]
 
 
 def refused(function: str) -> list[str]:
@@ -175,11 +176,11 @@ def refused(function: str) -> list[str]:
 
 
 def not_applicable(function: str) -> list[str]:
-    return [k for k, d in DECISIONS[function].items() if d.startswith("n/a")]
+    return [k for k, d in OUTCOMES[function].items() if d.startswith("n/a")]
 
 
 def expect_refused(response, function: str, who: str) -> None:
-    """The exact refusal DECISIONS names for this persona on this function."""
+    """The exact refusal OUTCOMES names for this persona on this function."""
     want = _REFUSED[function][who]
     if want == AWAY:
         assert response.status_code == 302, (who, response.status_code)
@@ -193,22 +194,20 @@ def expect_refused(response, function: str, who: str) -> None:
 # --- Variants: the settings that change a function -----------------------------------------
 
 
-VARIANTS: dict[str, dict[str, tuple[str, ...]]] = {
-    "ops.work_order_send": {"feature work_orders": ("on", "off")},
-    "vendors.w9_record": {"feature vendor_onboarding": ("on", "off")},
-    "vendors.reviews_write": {"feature vendor_reviews": ("on", "off")},
-    "vendors.1099_list": {"rule accounting.1099_threshold_cents": ("default", "lowered")},
+# Settings in the suite's variants mechanism (feature switches, the 1099 threshold) are
+# declared in matrix.VARIANTS and walked with variants.cases below. These two are not
+# portal settings but a person's own choices, so they are walked here with ``walks``:
+# the mode (presentation only, D116) and a board member's digest frequency (D133).
+LOCAL_VARIANTS: dict[str, dict[str, tuple[str, ...]]] = {
     "dashboards.modes": {"mode": ("board", "home")},
     "dashboards.board_digest": {"board_email_mode": ("now", "daily", "weekly")},
-    "help.getting_started": {"feature owner_help": ("on", "off")},
 }
 _WALKED: set[tuple[str, str, str]] = set()
 
 
-def variant(function: str, setting: str, state: str) -> Callable:
-    """Marks a scenario as walking one state of a declared setting (a local
-    stand-in until the suite-wide variants mechanism lands)."""
-    assert state in VARIANTS[function][setting], (function, setting, state)
+def walks(function: str, setting: str, state: str) -> Callable:
+    """Marks a scenario as walking one state of a person's own choice."""
+    assert state in LOCAL_VARIANTS[function][setting], (function, setting, state)
     _WALKED.add((function, setting, state))
     return lambda test: test
 
@@ -318,7 +317,6 @@ def _approvals():
         return list(WorkOrderEstimateApproval.objects.order_by("id"))
 
 
-@variant("ops.work_order_send", "feature work_orders", "on")
 @pytest.mark.scenario("ops.work_order_send")
 @pytest.mark.parametrize("who", allowed("ops.work_order_send"))
 def test_board_member_or_manager_sends_a_request_for_quote_pdf_to_the_vendor(
@@ -506,25 +504,8 @@ def test_a_work_order_send_record_cannot_be_changed_or_deleted(world, as_, work_
         sent.delete()
     with pytest.raises(Exception), connection.cursor() as cur:  # noqa: B017 - the DB trigger
         cur.execute("UPDATE operations_workordersend SET message_id = 'x'")
-
-
-@variant("ops.work_order_send", "feature work_orders", "off")
-@pytest.mark.scenario("ops.work_order_send")
-@pytest.mark.parametrize("who", ["president", "manager"])
-def test_with_work_orders_switched_off_no_work_order_page_answers(
-    world, as_, effects, work_order, switch_feature, who
-):
-    wo, _vendor = work_order
-    switch_feature("work_orders", False)
-    effects.mark()
-    client = as_(who)
-    for name in ("work_order_detail", "work_order_pdf"):
-        assert client.get(reverse(name, args=[wo.pk])).status_code == 404, name
-    assert client.post(reverse("work_order_send", args=[wo.pk])).status_code == 404
-    assert not effects.emails and _sends() == []
-    # Switched back on, the same work order is there unchanged.
-    switch_feature("work_orders", True)
-    assert client.get(reverse("work_order_detail", args=[wo.pk])).status_code == 200
+    (still,) = _sends()
+    assert (still.pk, still.message_id) == (sent.pk, sent.message_id)  # unchanged
 
 
 # --- Vendor tax forms: W-9 (vendor_tax_forms.yaml) -----------------------------------------
@@ -588,7 +569,6 @@ def _approve_on_the_page(as_, rnd, *, skip: str) -> list[str]:
     return approvers
 
 
-@variant("vendors.w9_record", "feature vendor_onboarding", "on")
 @pytest.mark.scenario("vendors.w9_record")
 @pytest.mark.parametrize("who", allowed("vendors.w9_record"))
 def test_board_member_or_manager_records_a_w9_that_other_board_members_approve(
@@ -659,29 +639,6 @@ def _invoice(world, vendor, state="approved", cents=50_000):
             entered_by=world.user("manager"),
             state=state,
         )
-
-
-@variant("vendors.w9_record", "feature vendor_onboarding", "off")
-@pytest.mark.scenario("vendors.w9_record")
-@pytest.mark.parametrize("who", ["treasurer", "manager"])
-def test_with_vendor_onboarding_off_the_w9_pages_are_404_and_the_item_opens_the_vendor(
-    world, as_, effects, older_vendor, switch_feature, who
-):
-    from core.my_items import items_for
-    from operations.models import OnboardingRound
-
-    switch_feature("vendor_onboarding", False)
-    _invoice(world, older_vendor, state="approved")
-    client = as_(who)
-    response = client.post(reverse("vendor_onboarding_w9", args=[older_vendor.pk]), _w9_form())
-    assert response.status_code == 404
-    page = client.get(reverse("vendor_onboarding_vendor", args=[older_vendor.pk]))
-    assert page.status_code == 404
-    with _sys():
-        assert not OnboardingRound.objects.exists()
-    # The missing-W-9 item now opens the vendor's own record instead of the form link.
-    (item,) = [i for i in items_for(world.user(who)) if i.title.startswith("Request W-9")]
-    assert item.url == reverse("vendor_detail", args=[older_vendor.pk])
 
 
 @pytest.mark.scenario("vendors.w9_record")
@@ -828,7 +785,6 @@ def _filing_rows(client, year) -> list[dict]:
     return [dict(zip(rows[0], row, strict=True)) for row in rows[1:]]
 
 
-@variant("vendors.1099_list", "rule accounting.1099_threshold_cents", "default")
 @pytest.mark.scenario("vendors.1099_list")
 @pytest.mark.parametrize("who", allowed("vendors.1099_list"))
 def test_board_member_or_auditor_reads_the_1099_list_and_filing_csv(world, as_, effects, who):
@@ -854,28 +810,6 @@ def test_board_member_or_auditor_reads_the_1099_list_and_filing_csv(world, as_, 
     assert event.actor_id == world.user(who).pk
     assert event.metadata["format"] == "1099_csv" and event.metadata["count"] == 1
     assert "Mowing" not in str(event.metadata)
-
-
-@variant("vendors.1099_list", "rule accounting.1099_threshold_cents", "lowered")
-@pytest.mark.scenario("vendors.1099_list")
-@pytest.mark.parametrize("who", ["treasurer"])
-def test_a_lowered_1099_threshold_lists_the_smaller_vendor_too(world, as_, who):
-    from community import services as community
-
-    _paid_vendor(world, 200_000)
-    _paid_vendor(world, 60_000, name="Small Job (fictional)")
-    year = timezone.localdate().year - 1
-    names = [r["Recipient Name"] for r in _filing_rows(as_(who), year)]
-    assert names == ["Mowing Crew (fictional) LLC"]
-    # Set-up through the rules service (the governing rules step sets it the same way).
-    community.set_rule(
-        key="accounting.1099_threshold_cents",
-        value="60000",
-        citation="IRS instructions for Forms 1099-NEC (fictional citation)",
-        actor=world.user(who),
-    )
-    names = [r["Recipient Name"] for r in _filing_rows(as_(who), year)]
-    assert sorted(names) == ["Mowing Crew (fictional) LLC", "Small Job (fictional) LLC"]
 
 
 @pytest.mark.scenario("vendors.1099_list")
@@ -947,7 +881,6 @@ def _reviews():
         return list(VendorReview.objects.order_by("id"))
 
 
-@variant("vendors.reviews_write", "feature vendor_reviews", "on")
 @pytest.mark.scenario("vendors.reviews_write")
 @pytest.mark.parametrize("who", allowed("vendors.reviews_write"))
 def test_resident_writes_a_review_that_waits_for_the_board_and_then_shows(
@@ -991,31 +924,6 @@ def test_everyone_else_is_refused_writing_a_review(world, as_, effects, reviews_
     with _sys():
         assert not CommunityVendor.objects.exists()
     assert _reviews() == [] and not effects.audit("vendor_review.submitted")
-
-
-@variant("vendors.reviews_write", "feature vendor_reviews", "off")
-@pytest.mark.scenario("vendors.reviews_write")
-@pytest.mark.parametrize("who", ["sole_owner", "president", "manager"])
-def test_with_vendor_reviews_off_every_review_page_is_404_and_out_of_the_menu(
-    world, as_, effects, reviews_on, switch_feature, who
-):
-    review = _write_review_on_the_page(world, as_, "joint_a")
-    switch_feature("vendor_reviews", False)
-    client = as_(who)
-    for url in (
-        reverse("vendor_reviews"),
-        reverse("vendor_review_write"),
-        reverse("vendor_review_mine"),
-        reverse("vendor_review_moderation"),
-        reverse("vendor_review_vendor", args=[review.vendor_id]),
-    ):
-        assert client.get(url).status_code == 404, url
-    effects.mark()
-    decide = client.post(reverse("vendor_review_decide", args=[review.pk, "approve"]))
-    assert decide.status_code == 404
-    review.refresh_from_db()
-    assert review.state == "pending" and not effects.emails
-    assert f'href="{reverse("vendor_reviews")}"' not in client.get(reverse("home")).content.decode()
 
 
 @pytest.mark.scenario("vendors.reviews_read")
@@ -1345,7 +1253,8 @@ def test_a_finished_restore_emails_its_result_once_without_log_lines(world, effe
 @pytest.mark.parametrize("who", allowed("ops.provider_tests"))
 def test_sysadmin_reads_the_provider_test_history(world, as_, who):
     page = as_(who).get(reverse("provider_checks"))
-    assert page.status_code == 200 and page["Content-Type"].startswith("text/html")
+    assert page.status_code == 200
+    assert "<h1>Provider tests</h1>" in page.content.decode()
 
 
 @pytest.mark.scenario("ops.provider_tests")
@@ -1487,7 +1396,9 @@ def test_everyone_else_gets_404_for_the_sole_owners_home_history(
 @pytest.mark.parametrize("who", [*OWNER_LOGINS, "authorized", "view_only"])
 def test_each_owner_and_contact_reads_their_own_homes_history(world, as_, who):
     for lot in world[who].lots:
-        assert as_(who).get(reverse("timeline_lot", args=[lot.pk])).status_code == 200, lot
+        page = as_(who).get(reverse("timeline_lot", args=[lot.pk]))
+        assert page.status_code == 200, lot
+        assert lot.street_address in page.content.decode(), lot
 
 
 @pytest.mark.scenario("ops.home_history")
@@ -1507,7 +1418,8 @@ def test_a_board_members_own_home_history_reads_as_the_homeowners(world, who):
 def test_board_manager_and_auditor_read_a_vendors_history(world, as_, work_order, who):
     _wo, vendor = work_order
     page = as_(who).get(reverse("timeline_vendor", args=[vendor.pk]))
-    assert page.status_code == 200 and vendor.name in page.content.decode()
+    assert page.status_code == 200
+    assert vendor.name in page.content.decode()
 
 
 @pytest.mark.scenario("ops.vendor_history")
@@ -1531,7 +1443,7 @@ def _dashboard(client, mode=None) -> str:
     return response.content.decode()
 
 
-@variant("dashboards.modes", "mode", "board")
+@walks("dashboards.modes", "mode", "board")
 @pytest.mark.scenario("dashboards.modes")
 @pytest.mark.parametrize("who", allowed("dashboards.modes"))
 def test_board_mode_draws_only_the_board_block(world, as_, who):
@@ -1542,7 +1454,7 @@ def test_board_mode_draws_only_the_board_block(world, as_, who):
     assert ('data-testid="money-glance"' in html) is (who in BOARD)
 
 
-@variant("dashboards.modes", "mode", "home")
+@walks("dashboards.modes", "mode", "home")
 @pytest.mark.scenario("dashboards.modes")
 @pytest.mark.parametrize("who", allowed("dashboards.modes"))
 def test_homeowner_mode_draws_only_their_own_home_and_takes_no_page_away(world, as_, who):
@@ -1693,7 +1605,7 @@ def _held(world, who) -> int:
         return BoardDigestItem.objects.filter(user=world.user(who)).count()
 
 
-@variant("dashboards.board_digest", "board_email_mode", "now")
+@walks("dashboards.board_digest", "board_email_mode", "now")
 @pytest.mark.scenario("dashboards.board_digest")
 @pytest.mark.parametrize("who", allowed("dashboards.board_digest"))
 def test_on_immediately_board_mail_is_sent_at_once(world, as_, effects, who):
@@ -1708,8 +1620,8 @@ def test_on_immediately_board_mail_is_sent_at_once(world, as_, effects, who):
     assert _held(world, who) == 0
 
 
-@variant("dashboards.board_digest", "board_email_mode", "daily")
-@variant("dashboards.board_digest", "board_email_mode", "weekly")
+@walks("dashboards.board_digest", "board_email_mode", "daily")
+@walks("dashboards.board_digest", "board_email_mode", "weekly")
 @pytest.mark.scenario("dashboards.board_digest")
 @pytest.mark.parametrize(
     ("who", "mode"),
@@ -1763,7 +1675,6 @@ def test_everyone_else_has_no_digest_choice_and_a_forged_one_changes_nothing(wor
 # --- Owner help (owner_help.yaml) ----------------------------------------------------------
 
 
-@variant("help.getting_started", "feature owner_help", "on")
 @pytest.mark.scenario("help.getting_started")
 @pytest.mark.parametrize("who", allowed("help.getting_started"))
 def test_getting_started_lists_the_steps_for_the_persons_role(world, as_, who):
@@ -1791,20 +1702,6 @@ def test_people_without_a_home_are_refused_getting_started(world, as_, who):
     expect_refused(as_(who).get(reverse("getting_started")), "help.getting_started", who)
 
 
-@variant("help.getting_started", "feature owner_help", "off")
-@pytest.mark.scenario("help.getting_started")
-@pytest.mark.parametrize("who", ["sole_owner", "tenant", "president"])
-def test_with_help_switched_off_help_pages_are_404_and_ask_the_board_stays(
-    world, as_, switch_feature, who
-):
-    switch_feature("owner_help", False)
-    client = as_(who)
-    for name, args in (("help", []), ("getting_started", []), ("help_topic", ["paying"])):
-        assert client.get(reverse(name, args=args)).status_code == 404, name
-    assert 'data-testid="checklist-links"' not in _dashboard(client)
-    assert client.get(reverse("ask_board")).status_code == 302  # it opens a request
-
-
 @pytest.mark.scenario("help.board_text")
 @pytest.mark.parametrize("who", allowed("help.board_text"))
 def test_board_member_saves_the_boards_words_on_a_help_page(world, as_, effects, who):
@@ -1824,6 +1721,8 @@ def test_board_member_saves_the_boards_words_on_a_help_page(world, as_, effects,
         assert "<strong>first</strong>" in page and "<script>alert(1)" not in page, reader
     with _sys(), pytest.raises(Exception):  # noqa: B017 - AppendOnlyError
         HelpText.objects.filter(topic="paying").update(body="changed")
+    with _sys():
+        assert HelpText.objects.get(pk=saved.pk).body == body  # unchanged
 
 
 @pytest.mark.scenario("help.board_text")
@@ -1924,11 +1823,201 @@ def test_my_profile_sends_signed_out_visitors_away(world, as_, who):
     expect_refused(as_(who).get(reverse("my_profile")), "people.profile_home_address", who)
 
 
+# --- Settings variants (matrix.VARIANTS, walked with variants.cases) ----------------------
+
+
+@pytest.mark.scenario("ops.work_order_send", persona="president")
+@variants.cases("ops.work_order_send", group=0)
+def test_the_work_orders_switch_decides_whether_a_work_order_can_be_sent(
+    world, as_, effects, work_order, variant
+):
+    wo, _vendor = work_order
+    effects.mark()
+    client = as_("president")
+    response = client.post(reverse("work_order_send", args=[wo.pk]))
+    if variant.on("feature:work_orders"):
+        assert response.status_code == 302
+        (sent,) = _sends()
+        assert sent.work_order_id == wo.pk
+        assert [m.to for m in effects.emails] == [[VENDOR_EMAIL]]
+        assert client.get(reverse("work_order_pdf", args=[wo.pk])).status_code == 200
+    else:
+        # Every page of a switched-off feature answers 404 (B084 fix: the send, the PDF
+        # preview and the files were outside the switch).
+        assert response.status_code == 404
+        for name in ("work_order_detail", "work_order_pdf"):
+            assert client.get(reverse(name, args=[wo.pk])).status_code == 404, name
+        assert _sends() == [] and effects.nothing_changed(), effects.changes()
+
+
+@pytest.mark.scenario("vendors.w9_record", persona="manager")
+@variants.cases("vendors.w9_record", group=0)
+def test_the_vendor_onboarding_switch_decides_how_a_missing_w9_is_handled(
+    world, as_, effects, older_vendor, variant
+):
+    from core.my_items import items_for
+    from operations.models import OnboardingRound
+
+    _invoice(world, older_vendor, state="approved")
+    effects.mark()
+    client = as_("manager")
+    response = client.post(reverse("vendor_onboarding_w9", args=[older_vendor.pk]), _w9_form())
+    (item,) = [i for i in items_for(world.user("manager")) if i.title.startswith("Request W-9")]
+    with _sys():
+        rounds = list(OnboardingRound.objects.filter(vendor=older_vendor))
+    if variant.on("feature:vendor_onboarding"):
+        assert response.status_code == 302 and len(rounds) == 1
+        assert effects.audit("vendor.w9_recorded")
+    else:
+        # The W-9 pages are gone; the item opens the vendor's own record instead.
+        assert response.status_code == 404 and rounds == []
+        assert item.url == reverse("vendor_detail", args=[older_vendor.pk])
+        assert effects.nothing_changed(), effects.changes()
+
+
+@pytest.mark.scenario("vendors.reviews_write", persona="sole_owner")
+@variants.cases("vendors.reviews_write")
+def test_the_vendor_reviews_switch_decides_whether_reviews_exist_at_all(
+    world, as_, effects, variant
+):
+    from community import vendor_reviews as svc
+
+    svc.ensure_default_trades()  # a migrated test database may lack the seeded rows
+    effects.mark()
+    client = as_("sole_owner")
+    home = client.get(reverse("home")).content.decode()
+    if variant.on("feature:vendor_reviews"):
+        review = _write_review_on_the_page(world, as_, "sole_owner")
+        assert review.state == "pending" and effects.audit("vendor_review.submitted")
+        assert client.get(reverse("vendor_reviews")).status_code == 200
+    else:
+        for name in ("vendor_reviews", "vendor_review_write", "vendor_review_mine"):
+            assert client.get(reverse(name)).status_code == 404, name
+        assert as_("president").get(reverse("vendor_review_moderation")).status_code == 404
+        posted = client.post(reverse("vendor_review_write"), {"new": "1", "name": "X"})
+        assert posted.status_code == 404
+        assert f'href="{reverse("vendor_reviews")}"' not in home
+        assert _reviews() == [] and effects.nothing_changed(), effects.changes()
+
+
+@pytest.mark.scenario("vendors.1099_list", persona="treasurer")
+@variants.cases("vendors.1099_list", group=0)
+def test_the_1099_threshold_rule_decides_which_vendors_are_listed(world, as_, effects, variant):
+    _paid_vendor(world, 200_000)
+    _paid_vendor(world, 60_000, name="Small Job (fictional)")
+    year = timezone.localdate().year - 1
+    names = sorted(r["Recipient Name"] for r in _filing_rows(as_("treasurer"), year))
+    if variant["rule:accounting.1099_threshold_cents"] == "60000":
+        assert names == ["Mowing Crew (fictional) LLC", "Small Job (fictional) LLC"]
+    else:
+        assert names == ["Mowing Crew (fictional) LLC"]
+
+
+@pytest.mark.scenario("help.getting_started", persona="sole_owner")
+@variants.cases("help.getting_started", group=0)
+def test_the_help_switch_decides_whether_help_pages_exist_and_ask_the_board_stays(
+    world, as_, effects, variant
+):
+    client = as_("sole_owner")
+    effects.mark()
+    pages = [
+        client.get(reverse(name, args=args)).status_code
+        for name, args in (("help", []), ("getting_started", []), ("help_topic", ["paying"]))
+    ]
+    if variant.on("feature:owner_help"):
+        assert pages == [200, 200, 200]
+    else:
+        assert pages == [404, 404, 404]
+        assert 'data-testid="checklist-links"' not in _dashboard(client)
+    # Ask the board is not a help page: it opens a new request either way.
+    ask = client.get(reverse("ask_board"))
+    assert ask.status_code == 302 and ask["Location"].startswith(reverse("requests"))
+    assert effects.nothing_changed(), effects.changes()
+
+
+@pytest.mark.scenario("vendors.w9_record", persona="president")
+@variants.cases("vendors.w9_record", group=1)
+def test_the_security_level_decides_how_many_board_members_approve_a_w9(
+    world, as_, effects, older_vendor, variant
+):
+    from operations import vendor_onboarding as vo
+    from operations.models import OnboardingRound
+
+    as_("manager").post(reverse("vendor_onboarding_w9", args=[older_vendor.pk]), _w9_form())
+    with _sys():
+        rnd = OnboardingRound.objects.get(vendor=older_vendor)
+    effects.mark()
+    approvers = _approve_on_the_page(as_, rnd, skip="manager")
+    want = 2 if variant["security_level"] == "high" else 1  # D111
+    assert vo.approvals_needed() == want and len(approvers) == want, approvers
+    assert vo.w9_on_file(older_vendor)
+    decided = effects.audit("vendor.onboarding_decided")
+    assert [e.actor_id for e in decided] == [world.user(k).pk for k in approvers]
+
+
+@pytest.mark.scenario("vendors.w9_record", persona="president")
+@variants.cases("vendors.w9_record", group=2)
+def test_in_setup_mode_the_board_member_who_recorded_a_w9_may_approve_it_alone(
+    world, as_, effects, older_vendor, variant
+):
+    from operations import vendor_onboarding as vo
+    from operations.models import OnboardingRound, RoundStatus
+
+    as_("president").post(reverse("vendor_onboarding_w9", args=[older_vendor.pk]), _w9_form())
+    with _sys():
+        rnd = OnboardingRound.objects.get(vendor=older_vendor)
+    effects.mark()
+    as_("president").post(reverse("vendor_onboarding_action", args=[rnd.pk, "approve"]))
+    rnd.refresh_from_db()
+    if variant.on("setup_mode"):
+        # D112: one board member with a fresh second factor completes it, recorded as alone.
+        assert rnd.status == RoundStatus.APPROVED and vo.w9_on_file(older_vendor)
+        (decided,) = effects.audit("vendor.onboarding_decided")
+        assert decided.actor_id == world.user("president").pk
+    else:
+        assert rnd.status == RoundStatus.SUBMITTED and not vo.w9_on_file(older_vendor)
+        assert not effects.audit("vendor.onboarding_decided")
+        assert effects.nothing_changed(), effects.changes()
+
+
+def _steps(world, who) -> list[str]:
+    from community import checklist
+
+    return [s.key for s in checklist.steps(world.user(who))]
+
+
+@pytest.mark.scenario("help.getting_started", persona="sole_owner")
+@variants.cases("help.getting_started", group=1)
+def test_the_texts_switch_decides_the_optional_texts_step(world, as_, variant):
+    page = as_("sole_owner").get(reverse("getting_started"))
+    assert page.status_code == 200
+    assert ("texts" in _steps(world, "sole_owner")) is variant.on("feature:sms")
+    assert "texts" not in _steps(world, "tenant")  # texts are for owners
+
+
+@pytest.mark.scenario("help.getting_started", persona="sole_owner")
+@variants.cases("help.getting_started", group=2)
+def test_the_autopay_switch_decides_the_optional_autopay_step(world, as_, variant):
+    page = as_("sole_owner").get(reverse("getting_started"))
+    assert page.status_code == 200
+    assert ("autopay" in _steps(world, "sole_owner")) is variant.on("feature:autopay")
+    assert "autopay" not in _steps(world, "view_only")  # cannot pay
+
+
+@pytest.mark.scenario("help.getting_started", persona="sole_owner")
+@variants.cases("help.getting_started", group=3)
+def test_the_consent_rule_decides_the_notices_step(world, as_, variant):
+    page = as_("sole_owner").get(reverse("getting_started"))
+    assert page.status_code == 200
+    required = variant["rule:notices.electronic_consent_required"] == "true"
+    assert ("notices" in _steps(world, "sole_owner")) is required
+
+
 # --- Guards: every persona decided, every variant state walked ------------------------------
 
 
 def test_every_persona_is_decided_for_every_function():
-    for function, decisions in DECISIONS.items():
+    for function, decisions in OUTCOMES.items():
         assert set(decisions) == set(P.KEYS), function
         for key, decision in decisions.items():
             ok = decision == "allowed" or decision.startswith("n/a: ")
@@ -1938,15 +2027,18 @@ def test_every_persona_is_decided_for_every_function():
                 key,
                 decision,
             )
-        # The coverage matrix expects every persona for these functions.
+        # The coverage matrix walks every persona for these functions, and its decision
+        # refuses exactly the personas this file refuses (or reaches nothing for).
         assert function in matrix.BY_KEY, function
         assert set(matrix.BY_KEY[function].who) == set(P.KEYS), function
+        not_allowed = {k for k, d in decisions.items() if d != "allowed"}
+        assert set(matrix.DECISIONS[function].refused) == not_allowed, function
 
 
-def test_every_variant_state_is_walked():
+def test_every_local_variant_state_is_walked():
     declared = {
         (function, setting, state)
-        for function, settings in VARIANTS.items()
+        for function, settings in LOCAL_VARIANTS.items()
         for setting, states in settings.items()
         for state in states
     }
