@@ -131,4 +131,9 @@ def test_anonymous_mode_still_hides_owners_from_each_other(w, client):
     page = client.get(reverse("request_detail", args=[req.pk])).content.decode()
     assert "From the raiser" in page and RAISER not in page
     client.force_login(w["board"])
-    assert RAISER in client.get(reverse("request_detail", args=[req.pk])).content.decode()
+    board_page = client.get(reverse("request_detail", args=[req.pk])).content.decode()
+    assert RAISER in board_page  # the board side's thread still names the writer
+    assert "Asked by" not in board_page and "Replying to" not in board_page
+    mail.outbox.clear()
+    threads.post("request", req, body="Owner again", actor=w["owner"])
+    assert all(RAISER not in m.body for m in mail.outbox)

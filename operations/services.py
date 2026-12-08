@@ -1048,6 +1048,18 @@ def _may_share(actor, lot_id: int) -> bool:
     return lot_id in (roles.owned_lot_ids | roles.authorized_lot_ids)
 
 
+def asker_name(req: OwnerRequest) -> str:
+    """Who asked, for the board side (owner 2026-12-08), or "" while the
+    request's thread is in Anonymous mode: then the new places (staff
+    emails, the page header, the reply box) show what they showed before."""
+    from comms import thread_anonymity
+    from core.people import display_name
+
+    if thread_anonymity.is_on("request", req.pk):
+        return ""
+    return display_name(req.requested_by)
+
+
 def may_change_sharing(actor, req: OwnerRequest) -> bool:
     """D180 follow-up (owner 2026-12-08): the person who raised it, while they
     are still an owner or household member of that home, and nobody else

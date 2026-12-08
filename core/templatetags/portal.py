@@ -502,9 +502,11 @@ def thread_panel(context, kind, obj, reply_hint=""):
 def _replying_to(kind, obj, acc) -> str:
     if kind != "request" or not acc.post_internal:
         return ""
-    from core.people import display_name
+    from operations.services import asker_name
 
-    name = display_name(obj.requested_by)
+    name = asker_name(obj)
+    if not name:
+        return ""
     if obj.shared_with_household:
         return f"{name} (their household follows it too)"
     return name

@@ -436,10 +436,12 @@ def test_thread_emails_to_staff_say_a_reply_is_seen_by_everyone(
     assert owner_mail and threads.STAFF_REPLY_NOTE not in owner_mail[0].body
 
 
-def test_request_state_untouched_by_an_emailed_reply(w):
+def test_an_emailed_staff_reply_moves_the_request_to_in_progress(w):
+    """Owner 2026-12-08: a staff reply, typed or emailed, moves it on; the
+    email itself decides nothing else."""
     _reply(w)
     with system_access("test"):
-        assert OwnerRequest.objects.get(pk=w["req"].pk).state == "submitted"
+        assert OwnerRequest.objects.get(pk=w["req"].pk).state == "in_progress"
 
 
 # --- Security review follow-ups (0.86.0) ------------------------------------------------------

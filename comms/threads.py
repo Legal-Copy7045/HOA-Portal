@@ -658,10 +658,12 @@ def describe(kind: str, obj, *, yours: bool = False, board: bool = False) -> tup
     details = f"{LABELS[kind].capitalize()} {number}: {what}{where}."
     if board and kind == "request":
         # Owner 2026-12-08: the board side sees who asked, so replies are
-        # addressed to the person, not only the home.
-        from core.people import display_name
+        # addressed to the person, not only the home (never in Anonymous mode).
+        from operations.services import asker_name
 
-        details += f" Asked by {display_name(obj.requested_by)}."
+        asker = asker_name(obj)
+        if asker:
+            details += f" Asked by {asker}."
     if status:
         details += f" Status: {status}."
     return name, details

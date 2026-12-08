@@ -104,7 +104,7 @@ Migrations: the "one place for messages" item adds operations 0024 (`waiting` re
 - The message box says "Replying to <name>", adding "(their household follows it too)" when the request is shared.
 - Each owner-side email of a request goes to one person and greets them by name ("Hello <name>,").
 - Followers of a shared request are told "You get this because it was shared with your household." and are never given the raiser's name.
-- Anonymous mode is unchanged (tested).
+- Anonymous mode: while a request's thread is anonymous, the new places (staff emails, the page header, the reply box) show no name, as before (`operations.services.asker_name`). My items lines and the CSV are board-only lists and still name the person. Tested.
 - **Not done**: the Inbox's daily email keeps its earlier owner rule (counts only, no subject or names), and the dashboard tile is a count. I did not reverse those without asking.
 
 ## One place for messages (owner item, 2026-12-08)
@@ -122,6 +122,13 @@ Migrations: the "one place for messages" item adds operations 0024 (`waiting` re
 - Recused board members see Mark as resolved disabled with the own-matter note, as before.
 - The manager can reply and resolve, as before.
 - Tests: `operations/tests/test_request_one_thread_086.py`, plus updated request UX, request, own-matter, dashboard and Inbox tests, and a persona scenario.
+
+## Final checks (head of this handback)
+
+- Gate (`regression/run.py gate`) with comms/tests, operations/tests, community/tests, the core scoping, search, own-matters, dashboard, board, timeline and mode-switch tests, and the governance, comms-inbox, ops-vendors, catalogue-guard and quality scenarios, on a fresh database: lint, migrations and secrets PASS; tests 8689 passed, 2 failed.
+- Both failures were fixed afterwards and pass (100 passed on rerun):
+  - one of my own staff-reply tests, which now expects In progress;
+  - an Anonymous-mode leak of "Asked by" into staff emails.
 
 ## Open questions for the coordinator / owner
 

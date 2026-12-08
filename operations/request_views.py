@@ -301,7 +301,7 @@ def request_detail(request, pk):
             # D180 follow-up: only its raiser changes who sees it.
             "may_share": services.may_change_sharing(request.user, req),
             # Owner 2026-12-08: the board side sees who asked (never owners).
-            "asked_by": display_name(req.requested_by) if staff else "",
+            "asked_by": services.asker_name(req) if staff else "",
             # D179: where the conversation came from (portal form, email).
             "sources": _sources(req) if staff else [],
         },

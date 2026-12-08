@@ -46,7 +46,7 @@ unit:
   UNIT-19034: "comms/tests/test_inbox_staff_replies_086.py::test_confirm_refused_once_no_longer_staff"
   UNIT-19035: "comms/tests/test_inbox_staff_replies_086.py::test_staff_inbox_add_never_writes_in_a_staff_members_name"
   UNIT-19036: "comms/tests/test_inbox_staff_replies_086.py::test_thread_emails_to_staff_say_a_reply_is_seen_by_everyone"
-  UNIT-19037: "comms/tests/test_inbox_staff_replies_086.py::test_request_state_untouched_by_an_emailed_reply"
+  UNIT-19037: "comms/tests/test_inbox_staff_replies_086.py::test_an_emailed_staff_reply_moves_the_request_to_in_progress"
   UNIT-19038: "comms/tests/test_inbox_topic_move_086.py::test_unknown_sender_to_a_topic_stays_in_other_email_only"
   UNIT-19039: "comms/tests/test_inbox_topic_move_086.py::test_one_click_moves_it_to_the_topic_it_was_sent_to"
   UNIT-19040: "comms/tests/test_inbox_topic_move_086.py::test_a_cc_counts_and_any_topic_in_to_or_cc_is_offered"
