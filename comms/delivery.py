@@ -1,7 +1,8 @@
-"""Whether email reached people: the outgoing record and SMTP2Go's delivery
-reports (0.43.0). Pull only, like every integration (D24, D74): the worker
-asks SMTP2Go's activity API every five minutes; SMTP2Go never calls the
-portal.
+"""Whether email reached people: the outgoing record and the API provider's
+delivery reports (SMTP2Go 0.43.0, Brevo 0.87.0). Pull only, like every
+integration (D24, D74): the worker asks the provider's API every five
+minutes; the provider never calls the portal. After a switch of provider the
+previous one's reports are still read for a week (``providers_to_read``).
 
 * ``record_sent`` (called by core.email after the relay accepted a message)
   writes an append-only ``OutgoingEmail``: the bounce token, the relay and
@@ -60,7 +61,7 @@ def record_sent(messages, *, all_sent: bool, provider: str, now=None) -> int:
     """One OutgoingEmail per message the relay accepted. A message carries
     ``portal_ref`` etc. from core.email.tag; SMTP2Go's backend adds
     ``provider_message_id``. Returns how many were recorded."""
-    from comms import bounces
+    from comms import bounces, email_api
     from comms.models import EmailProviderState, OutgoingEmail
 
     now = now or timezone.now()
@@ -69,7 +70,9 @@ def record_sent(messages, *, all_sent: bool, provider: str, now=None) -> int:
         ref = getattr(message, "portal_ref", "")
         if not ref:
             continue
-        accepted = hasattr(message, "provider_message_id") or (all_sent and provider != "smtp2go")
+        accepted = hasattr(message, "provider_message_id") or (
+            all_sent and not email_api.is_api(provider)
+        )
         if not accepted:
             continue
         intended = getattr(message, "portal_intended", None) or message.recipients()
@@ -123,29 +126,60 @@ def note_send_failure(code: str, now=None) -> None:
         state.save(update_fields=["last_send_failure_at", "last_send_failure"])
 
 
-# --- Reading SMTP2Go's activity ---------------------------------------------------------
+# --- Reading the API provider's reports (SMTP2Go, Brevo) ---------------------------------
 
 
 def active() -> bool:
-    from comms import smtp2go
+    """Whether there are reports to read: the chosen API provider has a key,
+    or a previous one is still in its tail after a switch."""
+    return bool(providers_to_read())
 
-    return smtp2go.selected() and smtp2go.config().configured
+
+def _sent_recently(provider: str, now) -> bool:
+    from comms import email_api
+    from comms.models import OutgoingEmail
+
+    since = now - datetime.timedelta(days=email_api.TAIL_DAYS)
+    with system_access("delivery reports"):
+        return OutgoingEmail.objects.filter(provider=provider, sent_at__gte=since).exists()
 
 
-def _dedupe(event, address_hash: str) -> str:
-    key = f"smtp2go|{event.email_id}|{event.kind}|{address_hash}|{event.at.isoformat()}"
+def providers_to_read(now=None) -> list[str]:
+    """The API providers whose reports the worker reads, the chosen one
+    first. A provider the portal switched away from is still read for
+    ``email_api.TAIL_DAYS`` after the last message sent through it (its
+    reports keep arriving), as long as its key is still saved."""
+    from comms import email_api
+
+    now = now or timezone.now()
+    chosen = email_api.selected()
+    out = []
+    if chosen is not None and chosen.config().configured:
+        out.append(chosen.PROVIDER)
+    for name in email_api.PROVIDERS:
+        if name in out or (chosen is not None and name == chosen.PROVIDER):
+            continue
+        mod = email_api.module(name)
+        if mod.config().configured and _sent_recently(name, now):
+            out.append(name)
+    return out
+
+
+def _dedupe(event, address_hash: str, provider: str = "smtp2go") -> str:
+    key = f"{provider}|{event.email_id}|{event.kind}|{address_hash}|{event.at.isoformat()}"
     return hashlib.sha256(key.encode()).hexdigest()
 
 
-def ingest(events, *, now=None) -> dict:
+def ingest(events, *, now=None, provider: str = "smtp2go") -> dict:
     """Store each event once and feed bounces into comms.bounces. Returns
     counts. Reading the same events again changes nothing.
 
     Trusted only as far as the portal's own records go (BUG-002 / EXP-001):
-    the events come from SMTP2Go's API, fetched by the portal over https
-    with its key, and each counts only when its email id is one the portal
-    recorded for a message it sent through SMTP2Go, and its recipient (when
-    named) was one of that message's recipients. Anything else is skipped."""
+    the events come from the provider's API, fetched by the portal over https
+    with its key, and each counts only when its message id is one the portal
+    recorded for a message it sent through that same provider, and its
+    recipient (when named) was one of that message's recipients. Anything
+    else is skipped."""
     from comms import bounces
     from comms.models import EmailDelivery, OutgoingEmail
 
@@ -159,19 +193,19 @@ def ingest(events, *, now=None) -> dict:
             with system_access("delivery reports"):
                 by_id[event.email_id] = (
                     OutgoingEmail.objects.filter(
-                        provider="smtp2go", provider_message_id=event.email_id
+                        provider=provider, provider_message_id=event.email_id
                     )
                     .order_by("sent_at")
                     .first()
                 )
         outgoing = by_id[event.email_id]
         if outgoing is None:
-            skipped += 1  # not a message the portal sent (or sent before 0.43.0)
+            skipped += 1  # not a message the portal sent through this provider
             continue
         if address_hash and address_hash not in (outgoing.address_hashes or "").split():
             skipped += 1  # not one of that message's recipients
             continue
-        dedupe = _dedupe(event, address_hash)
+        dedupe = _dedupe(event, address_hash, provider)
         try:
             with transaction.atomic():
                 EmailDelivery.objects.create(
@@ -206,55 +240,92 @@ def ingest(events, *, now=None) -> dict:
     return {"stored": stored, "bounces": new_bounces, "hard": hard, "skipped": skipped}
 
 
+_CURSOR_FIELDS = {"smtp2go": "cursor_at", "brevo": "brevo_cursor_at"}
+
+
 def pull(*, now=None) -> dict:
-    """Read SMTP2Go's activity since the cursor (the periodic task)."""
-    from comms import smtp2go
+    """Read the chosen provider's reports since its cursor (the periodic
+    task), and a previous provider's during its tail after a switch."""
+    now = now or timezone.now()
+    names = providers_to_read(now)
+    if not names:
+        return {"state": "not_configured"}
+    from comms import email_api
+
+    chosen = email_api.selected()
+    result = None
+    tails = {}
+    for name in names:
+        main = chosen is not None and name == chosen.PROVIDER
+        outcome = _pull_one(name, main=main, now=now)
+        if main:
+            result = outcome
+        else:
+            tails[name] = outcome
+    if result is None:  # only a previous provider's tail (plain SMTP chosen now)
+        result = {"state": "ok", "events": 0, "pages": 0}
+    if tails:
+        result = {**result, "tail": tails}
+    return result
+
+
+def _pull_one(provider: str, *, main: bool, now) -> dict:
+    """One provider's read. ``main``: the chosen provider, whose outcome the
+    health check and System status show; a tail read's failure is logged."""
+    from comms import email_api
     from comms.models import EmailProviderState
 
-    if not active():
-        return {"state": "not_configured"}
-    now = now or timezone.now()
+    api = email_api.module(provider)
     state = EmailProviderState.get()
-    state.last_pull_attempt_at = now
+    cursor_field = _CURSOR_FIELDS[provider]
+    cursor = getattr(state, cursor_field)
+    if main:
+        state.last_pull_attempt_at = now
+    if cursor is not None and cursor < now - datetime.timedelta(days=email_api.TAIL_DAYS + 1):
+        cursor = None  # not read for over a week (another provider was chosen): start fresh
     start = (
-        state.cursor_at - datetime.timedelta(minutes=OVERLAP_MINUTES)
-        if state.cursor_at
+        cursor - datetime.timedelta(minutes=OVERLAP_MINUTES)
+        if cursor
         else now - datetime.timedelta(hours=FIRST_PULL_HOURS)
     )
     end = min(now, start + datetime.timedelta(hours=WINDOW_HOURS))
     events, token, pages = [], "", 0
     try:
         while True:
-            page, token = smtp2go.search_activity(start, end, continue_token=token, now=now)
+            page, token = api.search_activity(start, end, continue_token=token, now=now)
             events.extend(page)
             pages += 1
             if not token or pages >= MAX_PAGES:
                 break
-    except smtp2go.Smtp2goError as exc:
-        state.last_pull_failure_at = now
-        state.last_pull_failure = exc.code[:20]
-        state.save()
-        logger.warning("delivery.pull_failed", extra={"code": exc.code})
+    except email_api.EmailApiError as exc:
+        if main:
+            state.last_pull_failure_at = now
+            state.last_pull_failure = exc.code[:20]
+            state.save()
+        logger.warning(
+            "delivery.pull_failed", extra={"code": exc.code, "provider": provider, "main": main}
+        )
         return {"state": "failed", "code": exc.code}
-    counts = ingest(events, now=now)
-    state.last_pull_success_at = now
-    state.last_pull_failure = ""
-    state.last_pulled = len(events)
+    counts = ingest(events, now=now, provider=provider)
+    if main:
+        state.last_pull_success_at = now
+        state.last_pull_failure = ""
+        state.last_pulled = len(events)
     last = max((e.at for e in events), default=None)
-    if token and last is not None and (state.cursor_at is None or last > state.cursor_at):
+    if token and last is not None and (cursor is None or last > cursor):
         # Pages left unread (MAX_PAGES): the next pull starts at the last event
         # read, not past the rest of the window (review BUG-009, 0.44.0); the
         # overlap and the dedupe make a re-read harmless. It always moves on.
-        state.cursor_at = min(end, last)
+        setattr(state, cursor_field, min(end, last))
     else:
-        state.cursor_at = end
+        setattr(state, cursor_field, end)
     state.save()
     if counts["hard"] >= BURST:
         from core import ops_timeline
 
         ops_timeline.record(
             "email",
-            f"{counts['hard']} hard bounces reported by SMTP2Go in one read (addresses that "
+            f"{counts['hard']} hard bounces reported by {api.LABEL} in one read (addresses that "
             "do not accept mail): see People and My items",
             key="bounces",
             state="problem",
@@ -269,6 +340,7 @@ def pull(*, now=None) -> dict:
             actor=None,
             channel=Channel.WORKER,
             metadata={
+                "provider": provider,
                 "events": len(events),
                 "stored": counts["stored"],
                 "bounces": counts["bounces"],
@@ -299,6 +371,7 @@ def status_for(about: str) -> list[dict]:
     """Each email about one record, oldest first: when it went, its status
     and when that was reported. No addresses. The caller has checked that
     the viewer may see the record."""
+    from comms import email_api
     from comms.models import EmailDelivery, OutgoingEmail
 
     with system_access("delivery status"):
@@ -318,7 +391,7 @@ def status_for(about: str) -> list[dict]:
                 "tone": STATUS_TONES[status],
                 "at": mine[-1].occurred_at if mine else None,
                 "soft": any(d.kind == "soft" for d in mine) and status == PENDING,
-                "tracked": row.provider == "smtp2go",
+                "tracked": email_api.is_api(row.provider),
             }
         )
     return out
@@ -366,31 +439,35 @@ def bounce_counts(now=None) -> dict:
 def overview(now=None) -> dict:
     """System status's Email card: provider, last successful send, last
     successful activity read, bounces in the last 7 days. No addresses."""
-    from comms import smtp2go
+    from comms import email_api, smtp2go
     from comms.models import EmailProviderState
 
     now = now or timezone.now()
     state = EmailProviderState.objects.filter(pk=1).first()
-    cfg = smtp2go.config()
+    api = email_api.selected()
+    cfg = api.config() if api is not None else None
+    words = api.FAILURE_WORDS if api is not None else smtp2go.FAILURE_WORDS
     send_problem = ""
     if (
         state
         and state.last_send_failure
         and (state.last_send_at is None or state.last_send_failure_at >= state.last_send_at)
     ):
-        send_problem = smtp2go.FAILURE_WORDS.get(
+        send_problem = words.get(
             state.last_send_failure,
             f"the mail server refused or did not answer ({state.last_send_failure}): check "
             "the EMAIL_ settings",
         )
     pull_problem = ""
     if state and state.last_pull_failure:
-        pull_problem = smtp2go.FAILURE_WORDS.get(state.last_pull_failure, "reading failed")
+        pull_problem = words.get(state.last_pull_failure, "reading failed")
     return {
-        "provider": smtp2go.provider_label(),
+        "provider": api.provider_label() if api is not None else "SMTP server",
+        "api": api is not None,
+        "api_label": api.LABEL if api is not None else "",
         "smtp2go": smtp2go.selected(),
-        "configured": cfg.configured if smtp2go.selected() else True,
-        "config_problem": cfg.problem if smtp2go.selected() and not cfg.configured else "",
+        "configured": cfg.configured if cfg is not None else True,
+        "config_problem": cfg.problem if cfg is not None and not cfg.configured else "",
         "last_send_at": state.last_send_at if state else None,
         "send_problem": send_problem,
         "send_problem_at": state.last_send_failure_at if send_problem else None,
@@ -401,19 +478,23 @@ def overview(now=None) -> dict:
 
 
 def health():
-    """core.health "Email delivery reports": hidden unless SMTP2Go is chosen."""
-    from comms import smtp2go
+    """core.health "Email delivery reports": hidden unless SMTP2Go or Brevo is
+    chosen."""
+    from comms import email_api
     from comms.models import EmailProviderState
 
-    if not smtp2go.selected():
+    api = email_api.selected()
+    if api is None:
         return None
-    cfg = smtp2go.config()
+    cfg = api.config()
     if not cfg.configured:
         return False, cfg.problem
     now = timezone.now()
     state = EmailProviderState.objects.filter(pk=1).first()
     if state is None or state.last_pull_attempt_at is None:
-        return True, f"Set up; the first read of SMTP2Go's reports runs within {PULL_MINUTES} min"
+        return True, (
+            f"Set up; the first read of {api.LABEL}'s reports runs within {PULL_MINUTES} min"
+        )
     failing = state.last_pull_failure and (
         state.last_pull_success_at is None
         or state.last_pull_failure_at >= state.last_pull_success_at
@@ -425,7 +506,7 @@ def health():
         since = state.last_pull_success_at
         return False, (
             "Delivery and bounce reports are not being read: "
-            f"{smtp2go.FAILURE_WORDS.get(state.last_pull_failure, 'reading failed')} "
+            f"{api.FAILURE_WORDS.get(state.last_pull_failure, 'reading failed')} "
             f"(last read {_ago(since, now) if since else 'never'}). A sysadmin can test "
             "the key on System status, Keys and connections"
         )
@@ -439,21 +520,22 @@ def health():
 
 def setup_status() -> dict:
     """For the set-up wizard's server step: never the key."""
-    from comms import smtp2go
+    from comms import email_api
 
-    if not smtp2go.selected():
+    api = email_api.selected()
+    if api is None:
         return {
             "state": "not_set_up",
             "provider": "smtp",
             "text": "Email goes through the SMTP server on Keys and connections. To use "
-            "SMTP2Go (delivery and bounce reports without a bounce mailbox), a sysadmin "
-            "chooses it there.",
+            "SMTP2Go or Brevo (delivery and bounce reports without a bounce mailbox), a "
+            "sysadmin chooses one there.",
         }
-    cfg = smtp2go.config()
+    cfg = api.config()
     if not cfg.configured:
         return {
             "state": "failing",
-            "provider": "smtp2go",
+            "provider": api.PROVIDER,
             "text": f"Not configured: {cfg.problem}.",
         }
     try:
@@ -461,12 +543,12 @@ def setup_status() -> dict:
     except Exception as exc:  # shown like a failed check
         return {
             "state": "failing",
-            "provider": "smtp2go",
+            "provider": api.PROVIDER,
             "text": f"Check failed ({type(exc).__name__})",
         }
     ok, detail = result if result else (True, "Set up")
     return {
         "state": "set_up" if ok else "failing",
-        "provider": "smtp2go",
-        "text": f"Configured: SMTP2Go ({cfg.host}). {detail}.",
+        "provider": api.PROVIDER,
+        "text": f"Configured: {api.LABEL} ({cfg.host}). {detail}.",
     }

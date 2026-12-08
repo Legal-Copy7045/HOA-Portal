@@ -582,6 +582,8 @@ def _server_status():
         "canary": bool(settings.PROVIDER_CANARY_EMAIL),
         "egress": egress,
         "relay": relay,
+        # SMTP2Go or Brevo (0.87.0): the one-line comparison, no prices.
+        "email_api_comparison": _email_api_comparison(),
         "email_ok": email_ok,
         "email_detail": email_detail,
         "email_redirect": bool(settings.EMAIL_REDIRECT_ALL_TO),
@@ -1856,3 +1858,9 @@ def _proposal_error(request, s, run, states, proposal, message):
         area_form,
         proposal_errors={proposal.pk: message},
     )
+
+
+def _email_api_comparison() -> str:
+    from core import credentials
+
+    return credentials.EMAIL_API_COMPARISON

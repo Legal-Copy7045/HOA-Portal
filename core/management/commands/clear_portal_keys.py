@@ -17,7 +17,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
-            "service", help="e.g. smtp2go, smtp, stripe, simplefin, usps, bounce, ai"
+            "service", help="e.g. smtp2go, brevo, smtp, stripe, simplefin, usps, bounce, ai"
         )
 
     def handle(self, *args, **options):

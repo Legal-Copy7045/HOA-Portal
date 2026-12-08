@@ -11,7 +11,8 @@ refuses and records any outside lookup or connection while the fakes are in).
   (``ledger.bankfeeds.simplefin.transport``): GET /accounts with its date
   window, account filter and balances-only, amounts as decimal strings and
   the balance at the end of yesterday.
-* Email: ``FakeSmtp2go`` answers SMTP2Go's send and activity API; every
+* Email: ``FakeSmtp2go`` answers SMTP2Go's send and activity API
+  (``FakeBrevo`` Brevo's, with SIM_EMAIL_PROVIDER=brevo); every
   accepted message is delivered except to the addresses the scenario marked
   as bouncing (hard bounce), so the portal's delivery reports, bounce records
   and paper-copy items run as in production.
@@ -261,6 +262,61 @@ class FakeSmtp2go:
         self.events = [e for e in self.events if e["_at"] >= before]
 
 
+class FakeBrevo:
+    """Brevo's v3 API (0.87.0): send, transactional events, account. Delivered
+    unless bouncing; the simulation uses it with SIM_EMAIL_PROVIDER=brevo."""
+
+    def __init__(self):
+        self.sent: list[dict] = []
+        self.events: list[dict] = []
+        self.bouncing: set[str] = set()
+        self._ids = itertools.count(1)
+        self.searches = 0
+
+    def __call__(self, url, data, headers, timeout, method="POST"):
+        path, _, query = url.split("/v3/", 1)[1].partition("?")
+        if path == "smtp/email" and method == "POST":
+            body = json.loads(data)
+            message_id = f"<{next(self._ids):07d}.sim@smtp-relay.example.invalid>"
+            at = timezone.now()
+            recipients = [r["email"].strip().lower() for r in body.get("to", [])]
+            self.sent.append(
+                {"message_id": message_id, "to": recipients, "subject": body.get("subject", "")}
+            )
+            for address in recipients:
+                bounced = address in self.bouncing
+                self.events.append(
+                    {
+                        "messageId": message_id,
+                        "event": "hardBounces" if bounced else "delivered",
+                        "email": address,
+                        "date": (at + datetime.timedelta(minutes=2)).isoformat(),
+                        "reason": "550 5.1.1 no such user" if bounced else "",
+                        "_at": at + datetime.timedelta(minutes=2),
+                    }
+                )
+            return 201, json.dumps({"messageId": message_id}).encode()
+        if path == "smtp/statistics/events" and method == "GET":
+            self.searches += 1
+            params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
+            first = datetime.date.fromisoformat(params["startDate"])
+            last = datetime.date.fromisoformat(params["endDate"])
+            rows = [
+                {k: v for k, v in e.items() if not k.startswith("_")}
+                for e in self.events
+                if first <= e["_at"].astimezone(datetime.UTC).date() <= last
+            ]
+            limit = int(params.get("limit") or 2500)
+            offset = int(params.get("offset") or 0)
+            return 200, json.dumps({"events": rows[offset : offset + limit]}).encode()
+        if path == "account" and method == "GET":
+            return 200, json.dumps({"plan": [{"type": "free"}]}).encode()
+        return 404, b"{}"
+
+    def prune(self, before: datetime.datetime) -> None:
+        self.events = [e for e in self.events if e["_at"] >= before]
+
+
 # --- AI --------------------------------------------------------------------------------------
 
 
@@ -315,6 +371,7 @@ class Fakes:
         self.stripe = SimStripe()
         self.bank = FakeBank(opening_operating, opening_reserve)
         self.smtp2go = FakeSmtp2go()
+        self.brevo = FakeBrevo()
         self.usps = RefusingUsps()
         self.guard = None
         self._undo: list[tuple[object, str, object]] = []
@@ -324,13 +381,14 @@ class Fakes:
         setattr(module, name, value)
 
     def install(self) -> None:
-        from comms import smtp2go
+        from comms import brevo, smtp2go
         from core import ai
         from ledger.bankfeeds import simplefin
         from payments import stripe_api
 
         self._patch(stripe_api, "transport", self.stripe)
         self._patch(smtp2go, "transport", self.smtp2go)
+        self._patch(brevo, "transport", self.brevo)
         self._patch(simplefin, "transport", self.bank)
         from documents import scanning
         from documents.models import ScanResult

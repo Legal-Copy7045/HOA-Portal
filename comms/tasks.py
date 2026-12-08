@@ -181,11 +181,12 @@ def inbox_digest_daily(timestamp: int) -> int:
     return inbox_speed.send_daily()
 
 
-@app.periodic(cron="2-59/5 * * * *")  # every 5 minutes; only with EMAIL_PROVIDER=smtp2go and a key
+@app.periodic(cron="2-59/5 * * * *")  # every 5 minutes; only with SMTP2Go or Brevo and a key
 @app.task(queue="maintenance", queueing_lock="poll_email_activity")
 def poll_email_activity(timestamp: int) -> dict:
-    """Read SMTP2Go's delivery, bounce, spam-complaint and unsubscribe
-    reports since the last cursor (0.43.0): pull only, no webhook."""
+    """Read SMTP2Go's or Brevo's delivery, bounce, spam-complaint and
+    unsubscribe reports since the last cursor (0.43.0, Brevo 0.87.0; a
+    previous provider's for a week after a switch): pull only, no webhook."""
     from comms import delivery
 
     if not delivery.active():

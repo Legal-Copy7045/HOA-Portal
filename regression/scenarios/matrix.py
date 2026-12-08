@@ -892,6 +892,20 @@ FUNCTIONS: tuple[Function, ...] = (
         (*_WITH_MFA, "anonymous"),
     ),
     F(
+        "email.brevo_key",
+        "Setup",
+        "0.87.0 Brevo as the email provider: only a sysadmin with a fresh check enters its key on Keys and connections, tested first; the email row of the approval rules (High: another board member approves); the board told; audited by name",
+        ("email_brevo_087.yaml",),
+        (*_WITH_MFA, "anonymous"),
+    ),
+    F(
+        "email.brevo_delivery",
+        "Notices",
+        "0.87.0 Brevo's delivery reports: a hard bounce Brevo reports for the portal's own notice marks that owner's address on their My profile only; a forged report for another message or recipient changes nothing; System status shows Brevo and the count",
+        ("email_brevo_087.yaml",),
+        ("sole_owner", "two_lots", "sysadmin"),
+    ),
+    F(
         "thread.several_people",
         "Inbox",
         "Reply to several people: board and manager; neighbors get the notice, outside addresses the text and their own code; conversation page; Anonymous mode the board's",
@@ -3081,6 +3095,23 @@ DECISIONS: dict[str, Decision] = {
     ),
     "inbox.first_connection": D(
         _B084_PAGES_REFUSED("sysadmin"), _B084_NO_PAGE, ("system.manage_keys",)
+    ),
+    "email.brevo_key": D(
+        _B084_PAGES_REFUSED("sysadmin"),
+        _B084_NO_PAGE,
+        ("system.manage_keys", "system.approve_keys"),
+        targets=(
+            ("revoke", "system.manage_keys", "sysadmin"),
+            ("grant", "system.manage_keys", "president"),
+            ("revoke", "system.approve_keys", "president"),
+        ),
+    ),
+    "email.brevo_delivery": D(
+        ("two_lots",),
+        "The reports are read by the worker, not a person; what a person sees is their own "
+        "My profile (walked: the bouncing owner, and another owner who sees nothing of it) and "
+        "System status's counts (walked: the sysadmin, the only role with it)",
+        ("system.view_status",),
     ),
     "thread.several_people": D(
         _B084_PAGES_REFUSED(*_B084_STAFF_SIDE, "two_lots"),

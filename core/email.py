@@ -12,9 +12,10 @@ Every message also gets a bounce token (D74, comms/bounces.py): an
 comes from an ``X-Portal-Kind`` header the caller sets (removed before
 sending) or from ``with mail_kind("notice"):`` around the send.
 
-The relay is the SMTP server in the EMAIL_* settings, or SMTP2Go's HTTP API
-with ``EMAIL_PROVIDER=smtp2go`` (comms/smtp2go.py; no VERP sender then:
-SMTP2Go handles bounces itself and reports them through its activity API).
+The relay is the SMTP server in the EMAIL_* settings, or SMTP2Go's or Brevo's
+HTTP API with ``EMAIL_PROVIDER=smtp2go`` / ``brevo`` (comms/smtp2go.py,
+comms/brevo.py; no VERP sender then: the provider handles bounces itself and
+reports them through its API).
 Every message handed to the relay is recorded as an ``OutgoingEmail`` (the
 token, the relay's message id, the kind, ``with mail_about("arc_decision",
 pk):`` and the recipient's keyed hash; never the address or text), so its
@@ -91,21 +92,29 @@ def mail_about(area: str, pk):
         _about.reset(token)
 
 
-def transport_backend() -> str:
-    """The real relay's backend: SMTP2Go's API when chosen, else the
-    configured one (SMTP; tests use locmem)."""
-    from comms import smtp2go
+_API_BACKENDS = {
+    "smtp2go": "comms.smtp2go.Smtp2goBackend",
+    "brevo": "comms.brevo.BrevoBackend",
+}
 
-    if smtp2go.selected():
-        return "comms.smtp2go.Smtp2goBackend"
+
+def transport_backend() -> str:
+    """The real relay's backend: SMTP2Go's or Brevo's API when chosen, else
+    the configured one (SMTP; tests use locmem)."""
+    from comms import email_api
+
+    api = email_api.selected()
+    if api is not None:
+        return _API_BACKENDS[api.PROVIDER]
     return settings.EMAIL_TRANSPORT_BACKEND
 
 
 def provider_name() -> str:
-    from comms import smtp2go
+    from comms import email_api
 
-    if smtp2go.selected():
-        return smtp2go.PROVIDER
+    api = email_api.selected()
+    if api is not None:
+        return api.PROVIDER
     backend = settings.EMAIL_TRANSPORT_BACKEND
     return "smtp" if backend.endswith("smtp.EmailBackend") else "other"
 
@@ -158,11 +167,12 @@ def tag(message):
     headers[REF_HEADER] = ref
     if "message-id" not in names:
         headers["Message-ID"] = make_msgid(idstring=ref, domain=DNS_NAME)
-    from comms import smtp2go
+    from comms import email_api
 
-    # SMTP2Go sets its own return path to read bounces; a VERP sender would
-    # only be refused there (and by most authenticated SMTP relays too).
-    envelope = "" if smtp2go.selected() else bounces.return_path(ref)
+    # SMTP2Go and Brevo set their own return path to read bounces; a VERP
+    # sender would only be refused there (and by most authenticated SMTP
+    # relays too).
+    envelope = "" if email_api.selected() is not None else bounces.return_path(ref)
     if envelope:
         if "from" not in names:
             headers["From"] = tagged.from_email or default_from()
@@ -328,11 +338,11 @@ class RedirectingBackend(BaseEmailBackend):
         return self._inner.close()
 
     def send_messages(self, email_messages):
-        from comms.smtp2go import Smtp2goError
+        from comms.email_api import EmailApiError
 
         try:
             sent = self._send(email_messages)
-        except (OSError, smtplib.SMTPException, Smtp2goError) as exc:
+        except (OSError, smtplib.SMTPException, EmailApiError) as exc:
             _note_failure(exc)
             if self.fail_silently:
                 return 0
@@ -412,10 +422,10 @@ def send_failure_words(exc) -> str:
     kind of SMTP failure. Never the exception text (it can carry addresses)."""
     import smtplib
 
-    from comms import smtp2go
+    from comms.email_api import EmailApiError
 
-    if isinstance(exc, smtp2go.Smtp2goError):
-        return "SMTP2Go: " + exc.words
+    if isinstance(exc, EmailApiError):
+        return f"{exc.NAME}: {exc.words}"
     if isinstance(exc, smtplib.SMTPAuthenticationError):
         return "the SMTP server refused the user name or password"
     if isinstance(exc, smtplib.SMTPSenderRefused):

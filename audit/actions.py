@@ -1127,10 +1127,11 @@ _SPECS = [
         "unmatched",
         "skipped",
     ),
-    # SMTP2Go delivery reports (0.43.0): counts only.
+    # SMTP2Go delivery reports (0.43.0), Brevo's (0.87.0): counts and the provider only.
     _spec(
         "comms.delivery_read",
-        "Email delivery reports read from SMTP2Go",
+        "Email delivery reports read from SMTP2Go or Brevo",
+        "provider",
         "events",
         "stored",
         "bounces",

@@ -130,10 +130,21 @@ def test_every_secret_script_edits_env_only_through_the_helper():
         assert _written_keys(text), script.name
 
 
+# The two email providers' scripts (0.87.0) are alternatives: each chooses its
+# provider and sets the sender, nothing else of the other's.
+SHARED = {
+    "EMAIL_PROVIDER": {"set-smtp2go.sh", "set-brevo.sh"},
+    "DEFAULT_FROM_EMAIL": {"set-smtp2go.sh", "set-brevo.sh"},
+}
+
+
 def test_no_script_writes_a_key_another_script_owns():
     owners: dict[str, str] = {}
     for script in _scripts():
         for key in _written_keys(script.read_text()):
+            if key in SHARED:
+                assert script.name in SHARED[key], f"{key}: {script.name}"
+                continue
             assert key not in owners, f"{key}: {owners.get(key)} and {script.name}"
             owners[key] = script.name
     # The bounce-mailbox script never touches outgoing email settings.
@@ -143,6 +154,11 @@ def test_no_script_writes_a_key_another_script_owns():
         "EMAIL_PROVIDER",
         "SMTP2GO_API_KEY",
         "SMTP2GO_REGION",
+        "DEFAULT_FROM_EMAIL",
+    }
+    assert _written_keys((POC / "set-brevo.sh").read_text()) == {
+        "EMAIL_PROVIDER",
+        "BREVO_API_KEY",
         "DEFAULT_FROM_EMAIL",
     }
 
@@ -289,3 +305,18 @@ def test_every_app_service_runs_with_production_settings_on_the_server():
         assert len(block) == 2, f"{name} missing from the tunnel overlay"
         own = re.split(r"\n  [a-z][a-z-]*:\n", block[1], maxsplit=1)[0]
         assert "environment: *production-env" in own, name
+
+
+def test_brevo_script_never_puts_the_key_on_a_command_line():
+    """0.87.0: as SMTP2Go's script: hidden prompt, the key on curl's stdin, a
+    harmless check before anything changes, https only, no redirects."""
+    text = (POC / "set-brevo.sh").read_text()
+    assert 'read -r -s -p "Brevo API key (hidden' in text
+    assert "--config -" in text and 'printf \'header = "api-key: %s"' in text
+    assert "https://${API_HOST}/v3/account" in text and "API_HOST=api.brevo.com" in text
+    assert "--max-redirs 0" in text and "--proto '=https'" in text
+    assert '-H "api-key' not in text and '$KEY" https' not in text
+    assert 'if [[ "$KEY" == xsmtpsib-* ]]' in text
+    assert text.index("/v3/account") < text.rindex("env_backup .env brevo)")
+    assert "exec -T worker python manage.py check_brevo --server" in text
+    assert text.index("check_brevo") < text.index('test-email.sh"')

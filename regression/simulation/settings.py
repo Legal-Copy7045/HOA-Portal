@@ -40,9 +40,12 @@ PORTAL_BASE_URL = "https://portal.example.org"
 # messages also land in django.core.mail.outbox through locmem.
 EMAIL_BACKEND = "core.email.RedirectingBackend"
 EMAIL_TRANSPORT_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
-EMAIL_PROVIDER = "smtp2go"
+# SIM_EMAIL_PROVIDER=brevo runs it through Brevo's fake instead (0.87.0).
+EMAIL_PROVIDER = os.environ.get("SIM_EMAIL_PROVIDER", "smtp2go").strip().lower()
 SMTP2GO_API_KEY = "api-SIMONLY0123456789ABCDEFnotreal"  # nosec B105 - fake relay only, not-a-secret
 SMTP2GO_REGION = "global"
+# Assembled so it is never a literal key-shaped string; fake Brevo only.
+BREVO_API_KEY = "xkeysib-" + "SIMONLY-notreal-" * 2  # nosec B105 - not-a-secret
 EMAIL_REDIRECT_ALL_TO = ""
 # Stripe in test mode, answered by payments/tests/fake_stripe.py. The key is
 # assembled so it is never a literal key-shaped string.

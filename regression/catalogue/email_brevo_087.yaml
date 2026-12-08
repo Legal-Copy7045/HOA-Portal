@@ -1,0 +1,22 @@
+# Brevo as a third email provider (0.87.0, owner 2026-12-08), at parity with
+# SMTP2Go (docs/claude/comms.md "Brevo"). IDs are assigned at integration
+# (HANDBACK_brevo_ids.yaml); `match` runs over "<stage>:<check>".
+- feature: "Brevo as the email relay (EMAIL_PROVIDER=brevo): v3 smtp/email with the key in api-key, only api.brevo.com over https with no redirects and a timeout, every failure a short code with plain words (auth, ip_blocked, credits, sender, rejected, too_large, rate_limited, server, network, protocol), transient ones retried like SMTP2Go; reply-to, cc, bcc, attachments, mail-kind tags; the logo by its absolute address; Brevo's messageId on the append-only OutgoingEmail; the key, bodies and addresses never logged; check_brevo"
+  since: "0.87.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_brevo\\.py::test_(send|html|the_inline|no_verp|every_refused|rate_limits|network_failure|too_large|the_key_bodies|only_api|no_key|check_key|the_keys_page|email_api_selects)"]
+- feature: "Brevo delivery reports, pull only: transactional events by day window and offset pages, kept within the cursor window, each stored once; delivered, hard and soft bounces, blocked, invalid, spam complaints and unsubscribes into the bounce handling; only events for the portal's own Brevo message ids and their recipients; health check, System status, set-up wizard; no bounce mailbox needed"
+  since: "0.87.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_brevo\\.py::test_(event_names|malformed|pull_reads|a_hard_bounce|complaints|a_soft_bounce|forged_events|an_smtp2go_message_id|a_failed_pull|health_before|bounce_mailbox|the_pull_task|the_read_is_audited|system_status|setup_wizard)", "^scenarios:scenarios: email_brevo_087::test_brevo_delivery"]
+- feature: "Switching between SMTP2Go and Brevo keeps the delivery reports: the previous provider's reports are read for 7 days after its last message while its key is saved; a failing tail read does not fail the chosen provider's health"
+  since: "0.87.0"
+  match: ["^unit:comms/tests/test_brevo\\.py::test_(after_a_switch|a_failing_tail)"]
+- feature: "Brevo's key on Keys and connections: sysadmins only with a fresh second factor, tested first with a harmless call, a wrong kind of key refused before any call, write-only, audited by name, the board told; the email row of the approval rules at every security level; the provider in use keeps its key until another is chosen; the one-line SMTP2Go/Brevo comparison; config export, page search"
+  since: "0.87.0"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_keys_brevo\\.py::test_", "^unit:core/tests/test_security_level\\.py::test_email_keys_follow_the_level", "^scenarios:scenarios: email_brevo_087::test_brevo_key"]
+- feature: "set-brevo.sh (the guided server fallback, as set-smtp2go.sh): hidden prompt, the key on curl's stdin, a harmless check before anything changes, only its own .env keys, check_brevo then a test email"
+  since: "0.87.0"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_env_helper\\.py::test_brevo_script", "^unit:core/tests/test_setup_scripts\\.py::test_secret_scripts_remove"]

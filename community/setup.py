@@ -197,7 +197,7 @@ STEPS: list[Step] = [
     Step(
         "server",
         "Server and email",
-        "Outgoing email and its provider (SMTP server or SMTP2Go), the bounce mailbox, "
+        "Outgoing email and its provider (SMTP server, SMTP2Go or Brevo), the bounce mailbox, "
         "backups, the off-site copy, the payment and bank keys, the vendor document key "
         "and the USPS tracking login. A sysadmin enters the keys on System status, Keys "
         "and connections, the off-site copy's keys included; backups themselves run on "
@@ -770,6 +770,7 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
     "inbox": ("inbox",),
     "server": (
         "smtp2go",
+        "brevo",
         "smtp",
         "bounce",
         # The association inbox (0.70.0); part 3 adds its own wizard step.

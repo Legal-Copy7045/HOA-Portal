@@ -562,8 +562,8 @@ EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
 EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=20)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="portal@example.com")
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
-# Which relay sends the mail (comms/smtp2go.py): "smtp" (the EMAIL_HOST settings
-# above, the default) or "smtp2go" (SMTP2Go's HTTP API; delivery and bounces
+# Which relay sends the mail (comms/smtp2go.py, comms/brevo.py): "smtp" (the EMAIL_HOST settings
+# above, the default), "brevo" (below) or "smtp2go" (SMTP2Go's HTTP API; delivery and bounces
 # are then read back from SMTP2Go's activity API, pull only, no webhook, and
 # no bounce mailbox is needed). SMTP2GO_API_KEY goes into the server's .env
 # only through infra/poc/set-smtp2go.sh. SMTP2GO_REGION: global, us, eu or au
@@ -572,6 +572,12 @@ EMAIL_PROVIDER = env("EMAIL_PROVIDER", default="smtp").strip().lower()
 SMTP2GO_API_KEY = env("SMTP2GO_API_KEY", default="")
 SMTP2GO_REGION = env("SMTP2GO_REGION", default="global").strip().lower()
 SMTP2GO_TIMEOUT = env.int("SMTP2GO_TIMEOUT", default=15)
+# Brevo (0.87.0, comms/brevo.py): EMAIL_PROVIDER=brevo, the alternative to
+# SMTP2Go the same way (pull-only delivery reports, no bounce mailbox). Only
+# api.brevo.com is ever contacted. The key is entered on Keys and connections
+# (D93); BREVO_API_KEY in the server's .env is the guided script's fallback.
+BREVO_API_KEY = env("BREVO_API_KEY", default="")
+BREVO_TIMEOUT = env.int("BREVO_TIMEOUT", default=15)
 # The print-and-mail service (D155, comms/postgrid.py). The key is
 # entered on Keys and connections; this is only the fallback, empty by default.
 POSTGRID_API_KEY = env("POSTGRID_API_KEY", default="")

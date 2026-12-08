@@ -158,6 +158,39 @@ bounce mailbox is needed). In the SMTP2Go dashboard, once:
    back. Back to plain SMTP: `sudo bash infra/poc/set-smtp2go.sh --off`.
 4. Settings → Features (board) → Bounced email on, so addresses that bounce are flagged.
 
+## Email through Brevo
+
+The alternative to SMTP2Go (0.87.0), the same way: the portal sends through
+Brevo's HTTP API (only `api.brevo.com`) and reads delivery and bounce reports
+back every five minutes (pull only: no webhook, no bounce mailbox). In Brevo,
+once:
+
+1. **Senders, Domains and Dedicated IPs -> Domains -> Add a domain**, then
+   **Authenticate**. Add the records exactly as Brevo shows them; generically:
+
+   | Purpose | Type | Name | Value |
+   |---|---|---|---|
+   | Brevo code | TXT | `@` (the domain) | `brevo-code:<code>` |
+   | DKIM | as shown (CNAMEs such as `brevo1._domainkey`, `brevo2._domainkey`, or a TXT `mail._domainkey`) | as shown | as shown |
+   | DMARC | TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:dmarc@<your domain>` (one DMARC record per domain) |
+
+   Wait for "Authenticated"; leave open and click tracking off.
+2. **SMTP & API -> API Keys -> Generate a new API key** (`xkeysib-...`; an
+   SMTP key, `xsmtpsib-...`, does not work). If the account restricts the API
+   to **Authorized IPs**, add the VM's public address.
+3. A sysadmin enters it on System status -> Keys and connections -> Email
+   through Brevo. Fallback when the portal is down, on the VM:
+
+   ```bash
+   sudo bash infra/poc/set-brevo.sh
+   ```
+
+   It asks for the sender and the key (hidden), checks the key with
+   `GET /v3/account` (no email is sent), changes only `EMAIL_PROVIDER`,
+   `BREVO_API_KEY` and `DEFAULT_FROM_EMAIL` in `.env`, restarts web and worker,
+   runs `manage.py check_brevo --server` and sends a test email; a failure puts
+   back only those keys. Back to plain SMTP: `sudo bash infra/poc/set-brevo.sh --off`.
+
 Every set-*.sh script (the fallback for Keys and connections) edits `.env` through `lib.sh` (`env_update`): only
 its own keys change, every other line is kept, the file stays mode 600, and
 the `.env.before-*` copy is shredded when the script ends.

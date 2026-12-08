@@ -6,10 +6,10 @@ harmless tests behind Keys and connections (``core.credential_checks``: a
 key or sign-in check, nothing sent, charged or read) on the values in use
 now, plus a few of their own:
 
-* outgoing mail: the SMTP2Go API key, or the SMTP relay's sign-in; and,
+* outgoing mail: the SMTP2Go or Brevo API key, or the SMTP relay's sign-in; and,
   only when ``PROVIDER_CANARY_EMAIL`` is set on the server, one short email
   a day to that address (never to a person's address on file);
-* delivery and bounce reports: the SMTP2Go report pull's last success, and
+* delivery and bounce reports: the SMTP2Go or Brevo report pull's last success, and
   the bounce mailbox's IMAP sign-in;
 * Stripe: the key (account and balance read) and the age of the last daily
   reconciliation; the portal is pull-only (D74), it has no webhook endpoint;
@@ -86,10 +86,11 @@ def bad(code: str, words: str) -> Outcome:
 # --- Which providers are set up ---------------------------------------------------------
 
 
-def _smtp2go_on() -> bool:
-    from comms import smtp2go
+def _email_api_on() -> bool:
+    """SMTP2Go or Brevo is the chosen email provider."""
+    from comms import email_api
 
-    return smtp2go.selected()
+    return email_api.selected() is not None
 
 
 def _smtp_on() -> bool:
@@ -99,7 +100,7 @@ def _smtp_on() -> bool:
     from core.credential_checks import host_problem
     from core.email import smtp_options
 
-    if _smtp2go_on():
+    if _email_api_on():
         return False
     host = smtp_options()["host"] or ""
     return bool(host) and not host_problem(host)
@@ -186,7 +187,10 @@ def _from_test(key: str) -> Outcome:
 
 
 def _mail() -> Outcome:
-    key = "smtp2go" if _smtp2go_on() else "smtp"
+    from comms import email_api
+
+    api = email_api.selected()
+    key = api.PROVIDER if api is not None else "smtp"
     result = _from_test(key)
     if not result.ok:
         return result
@@ -226,7 +230,7 @@ def _canary() -> Outcome | None:
 
 
 def _delivery_reports() -> Outcome:
-    """SMTP2Go's delivery and bounce report pull (comms.delivery)."""
+    """SMTP2Go's or Brevo's delivery and bounce report pull (comms.delivery)."""
     from comms import delivery
 
     result = delivery.health()
@@ -359,8 +363,8 @@ class Provider:
 
 
 PROVIDERS = [
-    Provider("mail", "Outgoing mail", lambda: _smtp2go_on() or _smtp_on(), _mail),
-    Provider("delivery", "Delivery reports", _smtp2go_on, _delivery_reports),
+    Provider("mail", "Outgoing mail", lambda: _email_api_on() or _smtp_on(), _mail),
+    Provider("delivery", "Delivery reports", _email_api_on, _delivery_reports),
     Provider("bounce", "Bounce mailbox", _bounce_on, lambda: _from_test("bounce")),
     Provider("stripe", "Stripe", _stripe_on, _stripe),
     Provider("bank_feed", "Bank feed", _bank_feed_on, _bank_feed),

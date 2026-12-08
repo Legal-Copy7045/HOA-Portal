@@ -1,7 +1,8 @@
 """Bounced email (D74): pull only, from a bounce mailbox over IMAP over TLS.
 
-With SMTP2Go as the relay (EMAIL_PROVIDER=smtp2go, 0.43.0) bounces, spam
-complaints and unsubscribes come from SMTP2Go's activity API instead
+With SMTP2Go or Brevo as the relay (EMAIL_PROVIDER=smtp2go 0.43.0, brevo
+0.87.0) bounces, spam complaints and unsubscribes come from the provider's
+reports instead
 (comms/delivery.py feeds them into ``record`` below) and no bounce mailbox
 is needed; the mailbox stays an optional fallback for plain SMTP.
 
@@ -744,9 +745,17 @@ def _ago(at, now) -> str:
 
 
 def _smtp2go() -> bool:
-    from comms import smtp2go
+    """SMTP2Go or Brevo is the relay: it reports bounces (name kept from 0.43.0)."""
+    from comms import email_api
 
-    return smtp2go.selected()
+    return email_api.selected() is not None
+
+
+def _api_label() -> str:
+    from comms import email_api
+
+    api = email_api.selected()
+    return api.LABEL if api is not None else "SMTP2Go"
 
 
 def health():
@@ -758,12 +767,12 @@ def health():
     on = feature_on()
     if not cfg.configured:
         if _smtp2go():
-            return None  # SMTP2Go reports bounces: no mailbox needed
+            return None  # SMTP2Go or Brevo reports bounces: no mailbox needed
         if on:
             return False, (
                 "Bounce tracking is switched on but no bounce mailbox is set up: a sysadmin "
                 "enters it on System status, Keys and connections (or switches email to "
-                "SMTP2Go there, which needs no mailbox)"
+                "SMTP2Go or Brevo there, which need no mailbox)"
             )
         return None
     if not on:
@@ -801,8 +810,8 @@ def setup_status() -> dict:
     if not cfg.configured and _smtp2go():
         return {
             "state": "not_needed",
-            "text": "Not needed: SMTP2Go reports bounces, spam complaints and unsubscribes "
-            "to the portal (Email delivery reports).",
+            "text": f"Not needed: {_api_label()} reports bounces, spam complaints and "
+            "unsubscribes to the portal (Email delivery reports).",
         }
     if not cfg.configured:
         return {

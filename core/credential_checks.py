@@ -245,6 +245,17 @@ def validate(service_key: str, values: dict, *, merged: dict) -> list[str]:
 
         if not KEY_RE.match(key):
             problems.append("That is not an SMTP2Go API key (api- and letters/digits).")
+    brevo_key = values.get("BREVO_API_KEY")
+    if brevo_key:
+        from comms import brevo
+
+        if brevo_key.startswith(brevo.SMTP_KEY_PREFIX):
+            problems.append(
+                "That is a Brevo SMTP key (xsmtpsib-...). Make an API key in Brevo (SMTP & API, "
+                "API Keys); it starts with xkeysib-."
+            )
+        elif not brevo.KEY_RE.match(brevo_key):
+            problems.append("That is not a Brevo API key (xkeysib-...).")
     if values.get("DEFAULT_FROM_EMAIL") and not _SENDER.match(values["DEFAULT_FROM_EMAIL"]):
         problems.append('The sender must look like "Name <address@domain>".')
     for name in ("EMAIL_HOST", "BOUNCE_IMAP_HOST"):
@@ -358,6 +369,19 @@ def _smtp2go() -> TestResult:
     except smtp2go.Smtp2goError as exc:
         return failed(exc.code, f"SMTP2Go: {exc.words}.")
     return passed(f"SMTP2Go ({cfg.host}) accepted the key; no email was sent.")
+
+
+def _brevo() -> TestResult:
+    from comms import brevo
+
+    cfg = brevo.config()
+    if not cfg.configured:
+        return failed(cfg.code or "not_configured", cfg.problem)
+    try:
+        brevo.check_key()
+    except brevo.BrevoError as exc:
+        return failed(exc.code, f"Brevo: {exc.words}.")
+    return passed(f"Brevo ({cfg.host}) accepted the key; no email was sent.")
 
 
 def _docupost() -> TestResult:
@@ -1272,6 +1296,7 @@ TESTERS = {
     "push": _push,
     "payments_live": _payments_live,
     "smtp2go": _smtp2go,
+    "brevo": _brevo,
     "postgrid": _postgrid,
     "docupost": _docupost,
     "click2mail": _click2mail,

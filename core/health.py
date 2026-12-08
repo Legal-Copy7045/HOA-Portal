@@ -163,17 +163,18 @@ def _errors():
 def _email():
     from django.core.cache import cache
 
-    from comms import smtp2go
+    from comms import email_api
     from core.email import FAILURE_CACHE_KEY
 
-    if smtp2go.selected() and not smtp2go.config().configured:
-        return False, smtp2go.config().problem
-    via = " (through SMTP2Go)" if smtp2go.selected() else ""
+    api = email_api.selected()
+    if api is not None and not api.config().configured:
+        return False, api.config().problem
+    via = f" (through {api.LABEL})" if api is not None else ""
     failed = cache.get(FAILURE_CACHE_KEY)
     if not failed:
         return True, f"No send failures in the last day{via}"
     when, kind = failed
-    words = smtp2go.FAILURE_WORDS.get(kind) if smtp2go.selected() else ""
+    words = api.FAILURE_WORDS.get(kind) if api is not None else ""
     return (
         False,
         f"Sending failed at {when[:16].replace('T', ' ')} UTC: "

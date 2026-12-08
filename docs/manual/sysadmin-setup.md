@@ -50,7 +50,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 **Accounts the association should own** (never a volunteer's personal account; at least two board members can sign in to each, with two-step sign-in):
 
 - **Cloudflare**: the domain's DNS, a tunnel for the portal, and (for a test portal) Zero Trust Access.
-- **An email sender**: SMTP2Go (recommended) or any mail provider with an SMTP login.
+- **An email sender**: SMTP2Go or Brevo (recommended) or any mail provider with an SMTP login.
 - Optional, when you use the feature: **Stripe** (online payments), **SimpleFIN Bridge** (bank feed), **Google AI Studio** (Gemini, for reading documents), **USPS Business Customer Gateway** (mail tracking), **Twilio** (texts), **Cloudflare R2** (off-site backups and, optionally, file storage), **Ubuntu Pro** (Livepatch).
 - **A password manager** for the association (the runbook calls it the HOA password manager). The recovery kit and its passphrase go there.
 
@@ -216,7 +216,7 @@ The money amounts are governing rules: the preset applies until the board record
 
 | Service | Approval |
 |---|---|
-| Email (SMTP2Go, SMTP), Gemini key, AI model, document seal certificate, Twilio, file store (R2), off-site backups, Ubuntu Pro | High: a board member who did not make the change, within 48 hours. Medium and Low: takes effect after a 24-hour notice any board member may refuse. At once while no other board member has a second factor, or in setup mode. |
+| Email (SMTP2Go, Brevo, SMTP), Gemini key, AI model, document seal certificate, Twilio, file store (R2), off-site backups, Ubuntu Pro | High: a board member who did not make the change, within 48 hours. Medium and Low: takes effect after a 24-hour notice any board member may refuse. At once while no other board member has a second factor, or in setup mode. |
 | Stripe | First keys and switching from test keys to live: one sysadmin, the board told. Changing keys already in use: one other board member confirms in person within 48 hours (every board member is emailed at once). The Stripe account is pinned. |
 | SimpleFIN | Always a board member who did not make it, within 48 hours. The bank login is pinned. |
 | Moving a pin (another Stripe account, another bank login) | Two board members (not the requester) within 7 days, taking effect 72 hours after the request at the earliest. |
@@ -228,7 +228,7 @@ Open and recent changes show on System status and on the board's My items ("Keys
 
 **What stays on the server and is never typed here:** the Django secret key, `CREDENTIALS_KEK`, `AUDIT_HASH_KEY`, the database passwords, the tunnel token, `DEPLOYMENT_STAGE`. These are changed from Server tasks (section 8.6).
 
-### 5.2 Email: SMTP2Go (recommended) or an SMTP server
+### 5.2 Email: SMTP2Go or Brevo (recommended), or an SMTP server
 
 Do this first: invitations, sign-in links and every notice go by email. Until another board member has a second factor, your email change takes effect at once.
 
@@ -249,13 +249,31 @@ Do this first: invitations, sign-in links and every notice go by email. Until an
 4. **Test** checks the key against SMTP2Go's statistics (no email is sent).
 5. Check **Send the portal's email this way** (checked by default only when the method in use is not set up), then **Test and save**.
 
+**Brevo (Email through Brevo), the alternative to SMTP2Go.** It works the same way: the portal sends through Brevo's HTTP API (only `api.brevo.com` is contacted) and reads delivery and bounce reports back every five minutes (no webhook, no bounce mailbox needed). SMTP2Go is a sending-only relay; Brevo is a larger email platform whose plans suit higher monthly volumes. Compare their current plans on their own sites; choose one.
+
+1. In Brevo: **Senders, Domains and Dedicated IPs → Domains → Add a domain**, then **Authenticate** it. Add the records exactly as Brevo shows them at your DNS host. Generic shape (Brevo's own values differ per account):
+
+   | Purpose | Type | Name | Value |
+   |---|---|---|---|
+   | Brevo code (ownership) | TXT | `` (the domain) | `brevo-code:<code Brevo shows>` |
+   | DKIM | as Brevo shows it (two CNAMEs such as `brevo1._domainkey` and `brevo2._domainkey`, or one TXT `mail._domainkey`) | as shown | as shown |
+   | DMARC | TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:dmarcexample.org` (keep an existing DMARC record; one per domain) |
+
+   If Brevo also shows an SPF include, merge it into the existing SPF record (one per domain). Wait for "Authenticated". Leave open and click tracking off.
+2. **SMTP & API → API Keys → Generate a new API key**. The key starts with `xkeysib-` (an SMTP key, `xsmtpsib-`, is refused). Store it in the password manager. If the account limits API access to **Authorized IPs** (Security), add the server's public address or the portal's calls are refused.
+3. In the portal: **Keys and connections → Email through Brevo**: **Brevo API key** and **Sender** in the form `"Oak Creek Farms HOA <portalexample.org>"` (on the authenticated domain).
+4. **Test** reads the account's plan from Brevo (no email is sent).
+5. Check **Send the portal's email this way**, then **Test and save**.
+
+Switching between SMTP2Go and Brevo is an email key change (the approval rules' email row). Reports for email already sent through the previous provider keep being read for 7 days after its last message, as long as its key stays saved: remove the old key only after that week.
+
 **SMTP server (Email through an SMTP server)**: any mail provider with a login, including SMTP2Go's SMTP relay. **Server** (a public host name, e.g. `smtp.example.org`; no IP address or internal name), **Port** (587 with STARTTLS, 465 with TLS, or 2525; **never 25**, which the server's outbound firewall blocks), **User name**, **Password**, **Encryption** (STARTTLS (port 587) or TLS from the start (port 465)), **Sender**. The test connects, encrypts and signs in; nothing is sent.
 
-**Choosing the method.** Only the chosen method sends, so both can be set up. Each page says "Sending email" or "Not used for sending". On the other service's page, **Use this for sending** (check "I am changing how the association's email is sent") tests the saved settings first and is saved like a key change. The keys of the method in use can be removed only once the other method is chosen.
+**Choosing the method.** Only the chosen method sends, so all three can be set up. Each page says "Sending email" or "Not used for sending". On the other service's page, **Use this for sending** (check "I am changing how the association's email is sent") tests the saved settings first and is saved like a key change. The keys of the method in use can be removed only once another method is chosen.
 
 **Test email.** Server → System status → **Send me a test email**, or Server → Server tasks → **Send a test email** (to your own address). Check the message headers show `spf=pass`, `dkim=pass`, `dmarc=pass`. The wizard's Server and email step records the result.
 
-**Bounce mailbox (IMAP)**: only for plain SMTP (with SMTP2Go, bounces come from its reports). A dedicated mailbox such as `bouncesexample.org`: **IMAP server**, **Port** (993), **User name**, **Password or app password**, **Folder** (INBOX). The test signs in over TLS and reads nothing. Then a board member switches on **Bounced email** (Features).
+**Bounce mailbox (IMAP)**: only for plain SMTP (with SMTP2Go or Brevo, bounces come from their reports). A dedicated mailbox such as `bouncesexample.org`: **IMAP server**, **Port** (993), **User name**, **Password or app password**, **Folder** (INBOX). The test signs in over TLS and reads nothing. Then a board member switches on **Bounced email** (Features).
 
 ### 5.3 Stripe (online payments and automatic payments)
 
@@ -810,8 +828,8 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 | **Files waiting for a malware scan** | A file has waited over 30 minutes (it cannot be downloaded until scanned). | Fix the scanner, then **Scan waiting files now**. |
 | **Server errors** | 20 or more server errors in the last hour. | Read Recent server errors (plain words with the technical line); Clear once fixed. |
 | **Background jobs** | A job failed in a day, retried over 3 times, ran over 45 minutes, or waited over 20. | Read the job names; Restart the portal; Clear once fixed. |
-| **Outgoing email** | A send failed in the last day, or SMTP2Go is chosen but not set up. | Keys and connections → the email service → Test; Clear once fixed. |
-| **Email delivery reports** (SMTP2Go only) | An hour of failed reads. | The SMTP2Go key needs the Activity permission. |
+| **Outgoing email** | A send failed in the last day, or SMTP2Go or Brevo is chosen but not set up. | Keys and connections → the email service → Test; Clear once fixed. |
+| **Email delivery reports** (SMTP2Go or Brevo only) | An hour of failed reads. | SMTP2Go: the key needs the Activity permission. Brevo: the key was deleted, or the server's address is not on the account's Authorized IPs. |
 | **Bounce mailbox** | Two hours without a good read. | Keys and connections → Bounce mailbox → Test. |
 | **Backups** | No backup yet, the last over 36 hours old, or (production) no off-site copy, an off-site copy over 36 hours old, or no passed restore drill in 90 days. On a test portal the missing pieces show as "Not production-ready". | Server tasks → Back up now; set up off-site (7.5); run a Restore drill. |
 | **Disaster recovery test** | The last test failed or is overdue. | Read the result on Server tasks; fix; run it again. |
@@ -863,7 +881,7 @@ Work through it with the board before real owners, real data or live payments.
 **Accounts the association owns** (at least two board members with two-step sign-in on each):
 
 - [ ] Cloudflare (domain, DNS, tunnel; remove any test Access rule from the live hostname).
-- [ ] Email sender (SMTP2Go or other), with SPF, DKIM and DMARC passing.
+- [ ] Email sender (SMTP2Go, Brevo or other), with SPF, DKIM and DMARC passing.
 - [ ] Stripe, SimpleFIN, Twilio (with A2P registration), Gemini on no-training terms, USPS BCG, Cloudflare R2: only those you use.
 - [ ] The password manager, with the recovery kit and its passphrase as separate items.
 

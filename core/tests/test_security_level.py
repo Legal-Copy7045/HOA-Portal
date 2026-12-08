@@ -439,13 +439,15 @@ def test_stripe_key_changes_and_pin_moves_always_wait_for_the_board(level, b1):
     assert change.approvals_needed == 1
 
 
+@pytest.mark.parametrize("service", ["smtp2go", "brevo"])
 @pytest.mark.parametrize("level", LEVELS)
-def test_email_keys_follow_the_level(level, b1, b2):
+def test_email_keys_follow_the_level(level, service, b1, b2):
+    """Brevo's key (0.87.0) is on the email row, as SMTP2Go's."""
     from core import credentials
 
     at(level)
     admin = make_member(roles=[Role.SYSADMIN])
-    terms = credentials.board_terms(credentials.BY_KEY["smtp2go"], admin)
+    terms = credentials.board_terms(credentials.BY_KEY[service], admin)
     if level == "high":
         assert terms[:2] == (1, 0)
     else:

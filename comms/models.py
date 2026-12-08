@@ -1076,7 +1076,7 @@ class OutgoingEmail(ScopedAppendOnlyModel):
     scope_person_path = "person"
 
     ref = models.CharField(max_length=64, unique=True)
-    provider = models.CharField(max_length=10)  # smtp / smtp2go / other
+    provider = models.CharField(max_length=10)  # smtp / smtp2go / brevo / other
     provider_message_id = models.CharField(max_length=100, blank=True, db_index=True)
     mail_kind = models.CharField(max_length=10, choices=MailKind.choices)
     about = models.CharField(max_length=40, blank=True, db_index=True)
@@ -1154,7 +1154,10 @@ class EmailProviderState(models.Model):
     last_pull_failure_at = models.DateTimeField(null=True, blank=True)
     last_pull_failure = models.CharField(max_length=20, blank=True)
     last_pulled = models.PositiveIntegerField(default=0)
+    # Where the next read starts: SMTP2Go's reports (``cursor_at``, 0.43.0)
+    # and Brevo's (0.87.0), each its own, so a switch of provider keeps both.
     cursor_at = models.DateTimeField(null=True, blank=True)
+    brevo_cursor_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
         return "Email provider status"

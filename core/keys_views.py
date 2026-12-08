@@ -124,6 +124,7 @@ def _method_context() -> dict:
         "sending_method": method,
         "sending_label": credentials.method_label(method),
         "sending_ready": credentials.method_configured(method),
+        "email_api_comparison": credentials.EMAIL_API_COMPARISON,
     }
 
 
@@ -219,7 +220,7 @@ def _service_form(service: credentials.Service, data=None, files=None):
             label="Send the portal's email this way (the sending method)",
             required=False,
             initial=in_use == service.method or not credentials.method_configured(in_use),
-            help_text="Only the chosen method sends email; the other's keys are kept but unused.",
+            help_text="Only the chosen method sends email; the others' keys are kept but unused.",
         )
     if service.pinned:
         fields["pin_change"] = forms.BooleanField(
