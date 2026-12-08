@@ -98,6 +98,17 @@ Each elevated step is one function marked `# approval-rule: <key>`:
   person, board emailed. Switching the hold back on (`mail_hold.close`, board or
   sysadmin, no fresh check) is unchanged from D173.
 
+## Owner-approved fix: server-secrets.sh rollback (2026-12-08)
+
+`infra/poc/server-secrets.sh` `recreate_app` ended with lines that succeed, and
+every caller runs it as `if ! recreate_app` (set -e off there), so a failed
+`compose up` was hidden and the old values were never put back. It now returns
+non-zero on a failed start (as `make-production.sh`). Test:
+`core/tests/test_server_secrets_rollback.py` (the real script's secret-key
+rotation with a fake docker; fails without the fix). Catalogue
+`regression/catalogue/server_secrets_rollback_0841.yaml`; a manual check in the
+ids handback.
+
 ## Notes for integration
 
 - Migrations: `comms 0045_held_mail_release`, `core 0038_make_production`

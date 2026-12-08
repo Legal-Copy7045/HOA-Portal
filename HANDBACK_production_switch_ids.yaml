@@ -83,3 +83,17 @@ manual:
       (MAN-NEW-4, 0.84.0).
     steps: "Only with a sandbox print-service account; never real letters."
     last: "not done yet"
+  - key: server secret rotation rolls back when the portal does not start
+    check: >-
+      On a throwaway POC VM where the web server cannot come up healthy (for
+      example a deliberately broken extra setting another script owns), Server
+      tasks, Rotate the Django secret key fails, the server's .env holds the
+      old DJANGO_SECRET_KEY and fallbacks again, the portal answers again and
+      nobody is signed out (MAN-NEW-5, 0.84.1; owner-approved fix of
+      server-secrets.sh recreate_app, 2026-12-08).
+    steps: "A throwaway POC VM only; compare the server's .env before and after."
+    last: "not done yet"
+
+# Owner-approved fix (2026-12-08): infra/poc/server-secrets.sh recreate_app.
+unit_fix:
+  - "core/tests/test_server_secrets_rollback.py"  # every test (3)
