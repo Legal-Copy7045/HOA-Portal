@@ -328,6 +328,7 @@ def test_lowering_below_the_defaults_needs_a_fresh_check_and_a_board_member(
     from core import delayed
 
     board = make_member(board=True)
+    make_member(board=True)  # two board members: not the sole board member (D177)
     with pytest.raises(bs.ScheduleError, match="fresh check"):
         _lower(sysadmin, None)
     with django_capture_on_commit_callbacks(execute=True):

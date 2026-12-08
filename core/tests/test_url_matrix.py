@@ -946,6 +946,8 @@ PROTECTED = {
     "security_level": ("POST", None),
     "delayed_action": ("POST", None),
     "setup_mode": ("POST", None),
+    # The sole board member (D177): board only; the next member acknowledges.
+    "sole_board": ("GET", None),
     "setup_mode_reenter": ("POST", None),
     # Board permissions (D170): the board's alone (core/tests/test_board_matrix.py).
     "board_permissions": ("POST", None),

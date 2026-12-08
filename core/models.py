@@ -837,6 +837,16 @@ class SoloApproval(AppendOnlyModel):
     target_id = models.CharField(max_length=32)
     by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     at = models.DateTimeField(default=timezone.now)
+    # Why one person could complete it (D177): initial setup mode (D112) or
+    # the sole board member. Area and lot number for the handover list (no
+    # personal data).
+    basis = models.CharField(
+        max_length=16,
+        choices=[("setup_mode", "Initial setup mode"), ("sole_board", "Sole board member")],
+        default="setup_mode",
+    )
+    area = models.CharField(max_length=40, blank=True)
+    lot_number = models.CharField(max_length=40, blank=True)
 
     class Meta:
         ordering = ["at", "id"]
@@ -844,6 +854,21 @@ class SoloApproval(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"{self.action} {self.target_type}#{self.target_id}"
+
+
+class SoleBoardAcknowledgement(AppendOnlyModel):
+    """A board member acknowledged the steps a sole board member completed
+    alone (D177), through the SoloApproval with id ``through_id``."""
+
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    through_id = models.PositiveBigIntegerField()
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return f"acknowledged through #{self.through_id}"
 
 
 # --- Incident response (D108) ------------------------------------------------------------

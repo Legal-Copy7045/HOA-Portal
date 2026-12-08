@@ -82,6 +82,7 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("core.BoardPermissionMatrix", "security_and_setup_mode"),
     ("core.SetupModeEvent", "security_and_setup_mode"),
     ("core.SoloApproval", "security_and_setup_mode"),
+    ("core.SoleBoardAcknowledgement", "security_and_setup_mode"),
     ("core.FeatureSetting", "features"),
     ("core.BackupSchedule", "server_settings"),
     ("core.UpdateStatus", "server_settings"),

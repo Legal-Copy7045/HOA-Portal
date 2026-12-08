@@ -152,6 +152,14 @@ PDFs are made on demand and never stored; the audit log keeps counts only.
 
 **Standing acknowledgments**: library PDFs every newly seated board member is sent when the seat starts, due in 30 days (for example a conflict-of-interest disclosure).
 
+## When you are the only board member (D177)
+
+While only one person holds a board seat, that board member can complete **every board step alone**: their own home's matters (the register import fills in their own home; they can record their own ownership, account contacts and office), approvals that normally need a second board member, and changes that would wait for another board member to object. Each step needs a fresh passkey or authenticator check first; without it the page says "You are the only board member, so you can complete this alone: confirm it's you…". A banner on every page reminds you: "You are the only board member: you can complete every board step alone; each is recorded and shown to the next board member."
+
+Every step done alone is recorded (date, area, action and lot number) and audited, and pages say "approved alone (sole board member)". A board seat for yourself is still refused (seats come from elections and appointments), as are staff roles. Owners keep every vote, the manager still never decides, and setup mode's rule against real money still applies while setup mode is on.
+
+The rule does not apply for 90 days to a board member who ended another board member's seat themselves (a resignation does not count). It ends by itself as soon as a second board member is seated: the new member then sees **Done alone by the sole board member** on My items, reads the list on **Settings → Sole board member** and presses **I have read the list**.
+
 ## People, seats and roles
 
 **Where:** Board Mode → Association → **People** and **Homes and owners**. Board only.

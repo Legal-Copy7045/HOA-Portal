@@ -83,14 +83,35 @@ def _refuse_own_proposal(nominated_by_id) -> None:
     refuse_own_proposal(nominated_by_id, error=CommunityError)
 
 
-def _refuse_self_grant(actor, person: Person, what: str) -> None:
+# What the sole board member may record for themselves (D177); never a board
+# seat (seats come from elections and appointments) or a staff role.
+SOLE_BOARD_SELF = {"an ownership": "ownership", "an account contact": "account_contact",
+                   "an office": "office"}  # fmt: skip
+
+
+def _refuse_self_grant(actor, person: Person, what: str, request=None) -> None:
     if actor is SYSTEM:
         return
     _refuse_real_login(person.pk)
     with system_access("self-grant check"):
         mine = Person.objects.filter(user=actor).values_list("pk", flat=True).first()
     if mine is not None and mine == person.pk:
-        raise CommunityError(f"You cannot record {what} for yourself; ask another board member.")
+        from core import sole_board
+
+        request = request if request is not None else sole_board.current_request()
+        if what in SOLE_BOARD_SELF and sole_board.may_act_alone(actor, request):
+            sole_board.record(
+                actor,
+                request,
+                f"self_grant.{SOLE_BOARD_SELF[what]}",
+                person,
+                area="self-grant",
+            )
+            return
+        words = f"You cannot record {what} for yourself; ask another board member."
+        if what in SOLE_BOARD_SELF and sole_board.applies(actor):
+            words = f"{words} {sole_board.fresh_needed_words()}"
+        raise CommunityError(words)
 
 
 def _audit(action: str, *, actor, request, target, metadata) -> None:
@@ -257,7 +278,7 @@ def record_ownership(
     _refuse_own_account(actor, lot, "record_ownership", request)
     if ownership_type not in OwnershipType.values:
         raise CommunityError("Unknown ownership type.")
-    _refuse_self_grant(actor, person, "an ownership")
+    _refuse_self_grant(actor, person, "an ownership", request)
     try:
         with (
             transaction.atomic(),
@@ -556,7 +577,7 @@ def add_account_contact(
     _authorize(actor, "account.manage")
     if kind not in ContactKind.values:
         raise CommunityError("Choose what kind of contact this is.")
-    _refuse_self_grant(actor, person, "an account contact")
+    _refuse_self_grant(actor, person, "an account contact", request)
     _refuse_own_account(actor, account, "contact_add", request)
     if not account.is_active:
         raise CommunityError("This account is dormant; contacts go on the current account.")
@@ -1696,6 +1717,9 @@ def record_board_seat(
         raise CommunityError(
             "A new board seat needs a second board member's approval: propose it instead."
         )
+    from core import sole_board
+
+    before = sole_board.board_people_now()
     try:
         with transaction.atomic(), system_access("record_board_seat"):
             seat = BoardSeat.objects.create(
@@ -1718,6 +1742,8 @@ def record_board_seat(
                     "term_end": _iso(term_end),
                 },
             )
+            # D177: a second board member seated ends the sole-board rule.
+            sole_board.seat_recorded(before, actor=actor, request=request)
     except IntegrityError as exc:
         raise CommunityError("That person already holds a seat during that period.") from exc
     # D121: a newly seated board member is sent the standing acknowledgements
@@ -1794,7 +1820,7 @@ def record_office(
     _authorize(actor, "office.manage")
     if office not in Office.values:
         raise CommunityError("Unknown office.")
-    _refuse_self_grant(actor, person, "an office")
+    _refuse_self_grant(actor, person, "an office", request)
     _require_fresh(actor, request)
     with system_access("record_office: seat check"):
         seated = BoardSeat.objects.filter(person=person).active(start_date).exists()

@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 
 from audit.services import record_event
 from community.models import Lot
-from core import policy
+from core import policy, setup_mode
 from core.money import parse_cents
 from documents.attachments import pdf_response
 from payments import checkout as flow
@@ -348,7 +348,7 @@ def stripe_difference_propose(request):
         messages.error(request, str(exc))
     else:
         if hasattr(closure, "decision"):
-            messages.success(request, "Closed (approved alone in setup mode).")
+            messages.success(request, f"Closed ({setup_mode.alone_words(closure)}).")
         else:
             messages.success(
                 request, "Proposed. It closes once a different board member confirms it."

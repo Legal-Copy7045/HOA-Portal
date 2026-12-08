@@ -624,6 +624,9 @@ def check(sheet: Sheet, *, actor=None) -> Check:
     from core import conflicts
 
     me = _person_of(actor)
+    from core import sole_board
+
+    sole_alone = sole_board.may_act_alone(actor)
     emails = {o["email"].lower() for lot in lots.values() for o in lot["owners"] if o["email"]}
     with system_access("register import: check"):
         existing = {lot.number: lot for lot in Lot.objects.filter(number__in=list(lots))}
@@ -679,8 +682,12 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         if not lot["owners"] and not (current is not None and number in owned):
             result.empty_homes.append(number)
             continue
-        lists_me = me is not None and any(
-            known.get(o["email"].lower()) == me for o in lot["owners"] if o["email"]
+        # The sole board member with a fresh check (D177) imports their own
+        # home like any other.
+        lists_me = (
+            me is not None
+            and any(known.get(o["email"].lower()) == me for o in lot["owners"] if o["email"])
+            and not sole_alone
         )
         # One's own home (the file lists you, or the portal already records
         # it as yours, D65): its stage is left for another board member,
@@ -854,6 +861,9 @@ def _compare(result: Check, lots, existing, recorded, *, actor, me, known) -> No
         for o in lot["owners"]:
             if o["email"]:
                 given[o["email"].lower()].add(key(o["name"]))
+    from core import sole_board
+
+    sole_alone = sole_board.may_act_alone(actor)
     own_cache: dict[int, bool] = {}
     household_cache: dict[int, bool] = {}
 
@@ -867,8 +877,14 @@ def _compare(result: Check, lots, existing, recorded, *, actor, me, known) -> No
 
     def own(number: int) -> bool:
         if number not in own_cache:
-            lists_me = me is not None and any(
-                known.get(o["email"].lower()) == me for o in lots[number]["owners"] if o["email"]
+            lists_me = (
+                me is not None
+                and any(
+                    known.get(o["email"].lower()) == me
+                    for o in lots[number]["owners"]
+                    if o["email"]
+                )
+                and not sole_alone
             )
             own_cache[number] = lists_me or conflicts.own_matter(actor, existing.get(number))
         return own_cache[number]

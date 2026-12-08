@@ -183,6 +183,15 @@ def test_the_security_level_and_setup_mode_are_on_a_step(client, board):
     assert setup.step_states(setup.current_run()).get("security") == "completed"
 
 
+def test_the_sole_board_member_rule_is_on_the_security_step(client, board):
+    """D177: the Security step explains the sole board member rule and links
+    to the list of steps done alone."""
+    page = _page(client, "security")
+    assert 'data-testid="setup-sole-board"' in page
+    assert "only one person holds a board seat" in page
+    assert reverse("sole_board") in page
+
+
 def test_the_time_zone_logo_and_retention_choice_are_in_the_wizard(client, board):
     """D125-D127: the community's time zone (a searchable list), the logo and
     the keep-everything-forever choice each have a place in the wizard."""
