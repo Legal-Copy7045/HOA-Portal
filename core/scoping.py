@@ -101,7 +101,11 @@ class ScopedQuerySet(models.QuerySet):
         if roles is policy.NO_ROLES or not roles.groups:
             return clone.none()
         if policy.can(user, "lot.view_all"):
-            return clone
+            # A model may narrow the board side for one viewer (D180
+            # follow-up: a household's private requests, when the board
+            # chose so); most models have no such hook.
+            narrow = getattr(self.model, "scope_for_staff", None)
+            return narrow(clone, roles) if narrow is not None else clone
         return self.model.scope_for_owner(clone, roles)
 
     # --- every path that reaches the database --------------------------------

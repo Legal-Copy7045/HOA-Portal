@@ -1601,11 +1601,21 @@ def _inbox_scope(queryset, roles, path: str = ""):
     from core import policy
 
     if roles.has(policy.ARC_REVIEWER):
-        # The ARC topic's tab only: never "Other email" (unknown senders).
+        # The ARC topic's tab only: never "Other email" (unknown senders),
+        # unless the board or the manager moved it to an ARC topic address
+        # (D182, owner 2026-12-08): then exactly as if it had arrived there.
+        from django.db.models import Exists, OuterRef, Q
+
         kind_key = f"{path}topic_kind" if path else "topic_kind"
         hold_key = f"{path}hold" if path else "hold"
-        return queryset.filter(**{kind_key: InboxTopicKind.ARC}).exclude(
-            **{hold_key: InboxHold.OTHER}
+        moved_to_arc = InboxAction.objects.unscoped("inbox scope: moved to ARC").filter(
+            email_id=OuterRef(f"{path}pk" if path else "pk"),
+            kind=InboxActionKind.MOVE_TOPIC,
+            topic__kind=InboxTopicKind.ARC,
+        )
+        return queryset.filter(
+            (Q(**{kind_key: InboxTopicKind.ARC}) & ~Q(**{hold_key: InboxHold.OTHER}))
+            | Exists(moved_to_arc)
         )
     return queryset.none()
 

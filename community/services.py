@@ -2354,6 +2354,10 @@ def board_emails() -> list[str]:
 # --- Community definition -------------------------------------------------------
 
 
+# Rules whose change needs a fresh passkey or authenticator check (D168).
+FRESH_CHECK_RULES = frozenset({"requests.household_staff_see_private"})
+
+
 def set_rule(
     *,
     key: str,
@@ -2375,6 +2379,10 @@ def set_rule(
     _authorize(actor, "community.manage_rules")
     if key not in REGISTRY:
         raise CommunityError("Unknown rule.")
+    if key in FRESH_CHECK_RULES:
+        # D180 follow-up: who sees a household's private requests is a
+        # privacy setting: a fresh passkey or app check, and the board told.
+        _require_fresh(actor, request)
     try:
         value = validate_value(key, value)
     except ValueError as exc:
@@ -2428,6 +2436,8 @@ def set_rule(
         )
         if key == "dues.prorate_first_month" and actor is not SYSTEM:
             _board_notice("prorate_changed")  # D175 addendum: the board is told
+        if key == "requests.household_staff_see_private" and actor is not SYSTEM:
+            _board_notice("household_private_changed")  # D180 follow-up
     return row
 
 

@@ -1155,6 +1155,23 @@ REGISTRY: dict[str, RuleSpec] = {
             maximum=20,
             minimum=3,
         ),
+        # D180 follow-up (owner 2026-12-08, "make it configurable"): changed
+        # with a fresh check, audited, the board told (community.services).
+        RuleSpec(
+            "requests.household_staff_see_private",
+            "Board members and staff see their own household's private requests",
+            BOOL,
+            "true",
+            "Owner requests",
+            "Owner requests are private to the person who asked unless they share them with "
+            "their household. On (as before): a board member, the manager or another staff "
+            "member who lives at that home still sees them on the board side, as the rest of "
+            "the board does, but never acts on them (their own matter). Off: they no longer "
+            "see their own household's private requests anywhere on the board side; the rest "
+            "of the board handles them. Not applied while the board has one member: the only "
+            "board member must be able to handle every request.",
+            bool_labels=("Yes, they see them", "No, hide them from them"),
+        ),
         *[
             RuleSpec(
                 f"request.sla_days.{key}",

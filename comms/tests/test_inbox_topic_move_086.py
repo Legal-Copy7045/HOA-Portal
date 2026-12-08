@@ -141,12 +141,25 @@ def test_who_may_move(w, client):
         response = client.post(reverse("inbox_move_topic", args=[email.pk]), {"topic": arc.pk})
         assert response.status_code in ok, user
     assert not AuditEvent.objects.filter(action="inbox.moved_to_topic").exists()
-    # The manager may.
+    # Before the move an ARC reviewer never sees it (unknown sender).
+    assert email.pk not in _ids(reviewer, "t-arc")
+    client.force_login(reviewer)
+    assert client.get(reverse("inbox_email", args=[email.pk])).status_code == 404
+    # The manager may move it.
     manager = make_member(roles=[Role.MANAGER])
     inbox_topic_move.move(email, manager, arc.pk)
     assert email.pk in _ids(manager, "t-arc")
-    # An ARC reviewer's scope is unchanged: unknown senders never reach them.
-    assert email.pk not in _ids(reviewer, "t-arc")
+    # Owner 2026-12-08: after the move it reaches whoever arc@ mail reaches,
+    # ARC reviewers included, exactly as if it had arrived there.
+    assert email.pk in _ids(reviewer, "t-arc")
+    assert client.get(reverse("inbox_email", args=[email.pk])).status_code == 200
+    # A move to another topic does not reach them.
+    other = receive(
+        raw_email(to=f"finance@{DOMAIN}", sender=STRANGER, message_id="<f2@mail.example>")
+    )
+    inbox_topic_move.move(other, manager, _finance().pk)
+    assert other.pk not in _ids(reviewer, "t-arc")
+    assert client.get(reverse("inbox_email", args=[other.pk])).status_code == 404
 
 
 def test_topic_kind_list_untouched(w):

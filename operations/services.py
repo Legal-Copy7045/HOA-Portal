@@ -927,6 +927,8 @@ def submit_request(
     require(actor, "request.submit")
     if not _may_raise_for(actor, lot.pk):
         raise OperationsError("You can raise requests only for your own home.")
+    if share_with_household and not _may_share(actor, lot.pk):
+        raise OperationsError("Only owners and household members share a request with the home.")
     if request_type not in RequestType.values:
         raise OperationsError("Choose what kind of request this is.")
     subject = " ".join((subject or "").split())[:200]
@@ -1035,6 +1037,47 @@ def submit_request_for_person(
             metadata={"type": request_type, "lot_id": lot.pk},
         )
     return req
+
+
+def _may_share(actor, lot_id: int) -> bool:
+    """Only an owner or household member of the home shares with its
+    household (D180); a tenant's request stays theirs alone."""
+    from core.policy import roles_for
+
+    roles = roles_for(actor)
+    return lot_id in (roles.owned_lot_ids | roles.authorized_lot_ids)
+
+
+def may_change_sharing(actor, req: OwnerRequest) -> bool:
+    """D180 follow-up (owner 2026-12-08): the person who raised it, while they
+    are still an owner or household member of that home, and nobody else
+    (never the board, never another household member)."""
+    if actor is SYSTEM or getattr(actor, "pk", None) != req.requested_by_id:
+        return False
+    return _may_share(actor, req.lot_id)
+
+
+def set_request_sharing(req: OwnerRequest, *, shared: bool, actor, request=None) -> OwnerRequest:
+    """Turn "Share with my household" on or off after sending, for a request
+    made on the portal or from the raiser's own email. Off hides it from the
+    household again (404) from then on; their earlier replies stay on it."""
+    if not may_change_sharing(actor, req):
+        raise OperationsError("Only the person who asked can change who sees this request.")
+    shared = bool(shared)
+    with transaction.atomic():
+        row = OwnerRequest.objects.unscoped("request sharing").select_for_update().get(pk=req.pk)
+        if row.shared_with_household == shared:
+            return row
+        row.shared_with_household = shared
+        row.save(update_fields=["shared_with_household"])
+        record_event(
+            "request.sharing_changed",
+            actor=actor,
+            request=request,
+            target=row,
+            metadata={"shared": shared},
+        )
+    return row
 
 
 OPEN_STATES = (RequestState.SUBMITTED, RequestState.IN_PROGRESS, RequestState.WAITING)

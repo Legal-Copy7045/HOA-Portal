@@ -45,6 +45,9 @@ NOTICES = {
     "again. Open Pre-launch mail hold under Settings to see it.",
     "prorate_changed": 'The setting "Prorate a new home\'s first month" was changed in the '
     "portal. Open Community settings to see it.",
+    "household_private_changed": 'The setting "Board members and staff see their own '
+    "household's private requests\" was changed in the portal. Open Community settings to "
+    "see it.",
     "mfa_reset_code_locked": "A sign-in reset code was locked after too many wrong entries. "
     "Someone other than the owner may have been trying it. Contact the owner directly; "
     "start a new reset once you are sure who you are speaking to.",
@@ -117,6 +120,7 @@ NEXT = {
     ),
     "mail_hold_on": ("mail_hold", "nothing, if you expected it."),
     "prorate_changed": ("community_settings", "nothing, if you expected it."),
+    "household_private_changed": ("community_settings", "nothing, if you expected it."),
     "mfa_reset_code_locked": (
         "approvals",
         "contact the owner directly before starting a new reset.",
@@ -143,6 +147,7 @@ URGENT_KINDS = frozenset(
 # The subject of each notice, after "[Board] " (D64). As vague as the text.
 SUBJECTS = {
     "prorate_changed": "Monthly charge setting changed",
+    "household_private_changed": "Owner request privacy setting changed",
     "sysadmin_nominated": "Sysadmin nomination waiting for approval",
     "sysadmin_granted": "Sysadmin nomination approved",
     "sysadmin_revoked": "Sysadmin role ended",

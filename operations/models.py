@@ -449,6 +449,10 @@ class RequestState(models.TextChoices):
 OPEN_REQUEST_STATES = (RequestState.SUBMITTED, RequestState.IN_PROGRESS, RequestState.WAITING)
 
 
+# D180 follow-up (owner 2026-12-08): the community setting (a rule).
+HOUSEHOLD_STAFF_SEE_PRIVATE = "requests.household_staff_see_private"
+
+
 class OwnerRequest(ScopedModel):
     """A question or report from someone on an account (owner, authorized
     contact or tenant). Private to the person who raised it, "a bit like
@@ -502,6 +506,33 @@ class OwnerRequest(ScopedModel):
         filer = roles.filer_user_id
         mine = models.Q(requested_by_id=filer) if filer else models.Q(pk__in=[])
         return queryset.filter(mine | (models.Q(shared_with_household=True) & owner_era_q(roles)))
+
+    @classmethod
+    def scope_for_staff(cls, queryset, roles):
+        """The board side (``lot.view_all``) for one viewer. Unchanged by
+        default. When the board turned off
+        ``requests.household_staff_see_private`` (D180 follow-up, owner
+        2026-12-08), someone who lives at a home (owner, account contact or
+        tenant there today) no longer sees, on the board side, that home's
+        private requests raised by someone else: 404 everywhere that reads
+        through scoping (lists, pages, search, counts, My items, exports).
+        Never while the board has one member (D177): the only board member
+        must be able to handle every request."""
+        homes = roles.owned_lot_ids | roles.account_lot_ids | roles.tenant_lot_ids
+        if not homes:
+            return queryset
+        from community.rules import rule
+
+        if rule(HOUSEHOLD_STAFF_SEE_PRIVATE) is not False:
+            return queryset
+        from core import sole_board
+
+        if sole_board.holds():
+            return queryset
+        hidden = models.Q(lot_id__in=homes, shared_with_household=False) & ~models.Q(
+            requested_by_id=roles.user_id
+        )
+        return queryset.exclude(hidden)
 
     class Meta:
         ordering = ["-created_at"]

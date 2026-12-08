@@ -360,6 +360,8 @@ PROTECTED = {
     "document_move": ("POST", "board_document"),
     "request_detail": ("GET", "request_b"),
     "request_attach": ("POST", "request_b"),
+    # D180 follow-up: only its raiser changes who sees it (cross-owner: 404).
+    "request_sharing": ("POST", "request_b"),
     "request_file": ("GET", "request_b"),
     "request_action": ("POST", "request_b"),
     "request_assign": ("POST", "request_b"),

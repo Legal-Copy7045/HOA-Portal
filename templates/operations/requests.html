@@ -23,7 +23,7 @@
       {{ form.subject.as_field_group }}
       {{ form.description.as_field_group }}
       {{ form.common_area.as_field_group }}
-      <div class="field" data-testid="share-with-household"><label class="choice"><input type="checkbox" name="share_with_household" id="{{ form.share_with_household.auto_id }}" aria-describedby="rq-share-help"{% if form.share_with_household.value %} checked{% endif %}><span>Share with my household</span></label><p class="help" id="rq-share-help">{{ form.share_with_household.help_text }}</p></div>
+      {% if form.can_share %}<div class="field" data-testid="share-with-household"><label class="choice"><input type="checkbox" name="share_with_household" id="{{ form.share_with_household.auto_id }}" aria-describedby="rq-share-help"{% if form.share_with_household.value %} checked{% endif %}><span>Share with my household</span></label><p class="help" id="rq-share-help">{{ form.share_with_household.help_text }}</p></div>{% endif %}
       <div class="field"><label for="rq-photos">Photos (optional)</label><input type="file" id="rq-photos" name="photos" accept="image/*,application/pdf" multiple aria-describedby="rq-photos-help"><p class="help" id="rq-photos-help">A photo helps if you're reporting a problem. You can pick several, or take one with your phone.</p></div>
       <div class="form-actions"><button type="submit">Send to the board</button></div></form>
   </div></details>{% endif %}

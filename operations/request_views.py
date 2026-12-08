@@ -149,6 +149,8 @@ def requests_list(request):
             about = request.GET.get("about")
             initial = {"request_type": about} if about in RequestType.values else None
             form = RequestForm(request.POST or None, lots=lots, initial=initial)
+            # D180: a tenant's request stays theirs alone (no household to share with).
+            form.can_share = any(services._may_share(user, lot.pk) for lot in lots)
             if request.method == "POST" and form.is_valid():
                 try:
                     req = services.submit_request(
@@ -280,6 +282,8 @@ def request_detail(request, pk):
             "photos": _files(req),
             "can_add_photos": services.can_add_request_photos(request.user, req),
             "owner_view": not staff or req.requested_by_id == request.user.pk,
+            # D180 follow-up: only its raiser changes who sees it.
+            "may_share": services.may_change_sharing(request.user, req),
             # D179: where the conversation came from (portal form, email).
             "sources": _sources(req) if staff else [],
         },
@@ -309,6 +313,28 @@ def _files(req):
 
 def _scoped(request, pk) -> OwnerRequest:
     return get_object_or_404(OwnerRequest.objects.for_user(request.user), pk=pk)
+
+
+@login_required
+@require_POST
+def request_sharing(request, pk):
+    """D180 follow-up: the raiser turns "Share with my household" on or off."""
+    req = _scoped(request, pk)
+    if not services.may_change_sharing(request.user, req):
+        raise PermissionDenied
+    shared = request.POST.get("shared") == "1"
+    try:
+        services.set_request_sharing(req, shared=shared, actor=request.user, request=request)
+    except services.OperationsError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            "Shared with your household."
+            if shared
+            else "Only you and the board see this request now.",
+        )
+    return redirect("request_detail", pk=req.pk)
 
 
 @login_required

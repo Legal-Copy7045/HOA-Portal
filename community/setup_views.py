@@ -1320,6 +1320,13 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
 
         messages.info(request, str(features.FreshCheckNeeded()))
         return fresh_mfa.resume_prompt(request, reverse("setup_step", args=[s.key]))
+    # D180 follow-up: a privacy setting (who sees a household's private
+    # requests) needs the same fresh check before anything is saved.
+    if any(k in services.FRESH_CHECK_RULES for k in changed_rules):
+        from core import fresh_mfa
+
+        if not fresh_mfa.is_fresh(request):
+            return fresh_mfa.ask(request, reverse("setup_step", args=[s.key]))
 
     # Two-step confirmations, as on Community settings and Features.
     if request.POST.get("confirm") != "yes":

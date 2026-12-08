@@ -345,6 +345,54 @@ def test_a_shared_request_is_seen_by_the_household(world, as_, who):
     assert "Shared streetlight (persona)" in text and "Shared with the household" in text
 
 
+@pytest.mark.scenario("owner_request.submit", persona="joint_b")
+def test_the_raiser_shares_and_unshares_after_sending(world, as_, effects):
+    """D180 follow-up: from the request's page, the raiser only; audited."""
+    req = _file(world, "joint_b")
+    url = reverse("request_detail", args=[req.pk])
+    assert as_("joint_a").get(url).status_code == 404
+    assert (
+        as_("joint_a").post(reverse("request_sharing", args=[req.pk]), {"shared": "1"}).status_code
+        == 404
+    )
+    assert (
+        as_("joint_b").post(reverse("request_sharing", args=[req.pk]), {"shared": "1"}).status_code
+        == 302
+    )
+    assert as_("joint_a").get(url).status_code == 200
+    assert effects.audit("request.sharing_changed")[-1].metadata == {"shared": True}
+    as_("joint_b").post(reverse("request_sharing", args=[req.pk]), {"shared": "0"})
+    assert as_("joint_a").get(url).status_code == 404
+
+
+@pytest.mark.scenario("owner_request.submit", persona="director")
+def test_the_board_can_hide_a_households_private_requests_from_its_board_member(world, as_):
+    """D180 follow-up: with the setting off, the director (who lives at the
+    demo_join home) no longer sees a co-owner's private request on the board
+    side; the rest of the board does."""
+    from community import services as community
+    from community.tests.factories import make_member
+    from operations import services as operations
+
+    neighbor = make_member(lots=[world.lots["demo_join"]])
+    req = operations.submit_request(
+        lot=world.lots["demo_join"],
+        request_type="maintenance",
+        subject="Household private (persona)",
+        description="x",
+        actor=neighbor,
+    )
+    url = reverse("request_detail", args=[req.pk])
+    assert as_("director").get(url).status_code == 200  # the default, as before
+    community.set_rule(
+        key="requests.household_staff_see_private", value="false", actor=world.user("president")
+    )
+    response = as_("director").get(url)
+    assert response.status_code == 404
+    assert "Household private (persona)" not in response.content.decode()
+    assert as_("president").get(url).status_code == 200
+
+
 # --- Committee spaces (D114) -----------------------------------------------------------------
 
 

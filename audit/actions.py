@@ -462,6 +462,8 @@ _SPECS = [
     _spec("contact.method_changed", "Contact detail changed", "kind", "notices"),
     _spec("request.submitted", "Owner request submitted", "type", "lot_id", "shared"),
     _spec("request.assigned", "Owner request assigned", "person_id"),
+    # D180 follow-up: its raiser shared it with the household, or stopped.
+    _spec("request.sharing_changed", "Owner request sharing changed by its raiser", "shared"),
     _spec("request.work_order_created", "Work order created from a request", "work_order_id"),
     # 0.70.0: ``via_email`` (an emailed reply), ``added_from_inbox`` (added by
     # someone working the Inbox); flags only, never the text or an address.

@@ -1136,6 +1136,12 @@ def community_rule_save(request):
     back = reverse("community_settings")
     if not form.is_valid():
         return _invalid(request, form, back)
+    if form.cleaned_data.get("key") in services.FRESH_CHECK_RULES and not fresh_mfa.is_fresh(
+        request
+    ):
+        # D180 follow-up: a privacy setting; the POST is kept and finished
+        # after the check (core.fresh_resume).
+        return fresh_mfa.ask(request, back)
     starts = None
     if form.cleaned_data.get("key") == "dues.monthly_cents":
         # D149: the new amount starts next month unless the board picks this
