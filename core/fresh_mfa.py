@@ -328,6 +328,7 @@ REGISTRY: dict[str, str] = {
     "core.setup_mode:may_act_alone": "Complete a two-person step alone in initial setup mode "
     "(the check stands in for the second person)",
     "core.features:needs_fresh_check": "Switch phone sign-in codes on or off",
+    "comms.testphone:save": "Set a test system's test phone (sign-in codes go to it)",
     # Granting sysadmin or any role, seat or office.
     "community.services:_require_fresh": "Nominate or approve a sysadmin; record, propose or "
     "approve a board seat; record an office; grant a role",

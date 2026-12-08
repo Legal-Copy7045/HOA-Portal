@@ -619,3 +619,19 @@ def test_a_mail_choice_stays_mail_while_a_new_owner_is_asked_again():
     services.record_notice_choice(user=member, consent=False)
     profile = _profile(person)
     assert profile.delivery_reset_at is None and not services.notice_choice_due(member)
+
+
+def test_the_owner_prompt_never_reveals_another_persons_name_but_the_board_flag_does(client):
+    """0.86.0 release review (E3): a rename to a name someone else in the portal
+    has, that shares a name with the co-owner (a married name), goes straight
+    through for the owner (no prompt, so nothing reveals the other person);
+    the board's card still flags it."""
+    _lot, owner, co, ownership = _co_owned()
+    first = co.display_name.split()[0]
+    PersonFactory(display_name=f"{first} Someone-Else")
+    client.force_login(owner)
+    response = _post_rename(client, ownership, f"{first} Someone-Else")
+    page = response.content.decode() if response.status_code == 200 else ""
+    assert "Are you trying to change ownership?" not in page
+    [change] = _changes(ownership)
+    assert change.name_looks_different is True
