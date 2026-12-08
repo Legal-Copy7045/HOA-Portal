@@ -1241,7 +1241,8 @@ FUNCTIONS += (
     F(
         "welcome.own_letter",
         "People",
-        "D157: an owner reads the welcome letter for their own home; nobody else gets one",
+        "D157: an owner reads the welcome letter for their own home; a household member or "
+        "tenant reads the household version (0.84.0); nobody else gets one",
         ("welcome_offices_preview_056.yaml",),
         _ACTORS,
     ),

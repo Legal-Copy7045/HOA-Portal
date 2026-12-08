@@ -85,12 +85,15 @@ class DocumentQuerySet(ScopedQuerySet):
         if not policy.can(user, "document.view_owner"):
             return self._clone().unscoped("no access").none()
         scoped = super().for_user(user)
-        if policy.can(user, "document.view_board") and not policy.can(
-            user, "meeting.view_executive"
-        ):
-            # The auditor reads board documents but never an executive
-            # session's minutes or packets (owner 2026-12-08).
-            scoped = scoped.exclude(pk__in=executive_session_document_ids())
+        if policy.can(user, "document.view_board"):
+            if not policy.can(user, "meeting.view_executive"):
+                # The auditor reads board documents but never an executive
+                # session's minutes or packets (owner 2026-12-08).
+                scoped = scoped.exclude(pk__in=executive_session_document_ids())
+            else:
+                # The board and the manager read the full board packet, not
+                # the auditor's copy of it (0.85.0 review).
+                scoped = scoped.exclude(pk__in=auditor_packet_document_ids())
         return scoped
 
 
@@ -125,7 +128,28 @@ def executive_session_document_ids() -> list[int]:
             .exclude(document__visibility=Visibility.OWNERS)
             .values_list("document_id", flat=True)
         )
-        return sorted({*minutes, *packets, *private_minutes, *private_only})
+        # A board packet of an open meeting with executive-session content:
+        # the auditor gets its copy without it instead (0.85.0 review).
+        full_packets = MeetingPacket.objects.filter(
+            variant="board",
+            meeting__in=MeetingPacket.objects.filter(variant="auditor").values("meeting"),
+        ).values_list("document_id", flat=True)
+        return sorted({*minutes, *packets, *private_minutes, *private_only, *full_packets})
+
+
+def auditor_packet_document_ids() -> list[int]:
+    """The board packets' copies without the executive session (for people
+    without meeting.view_executive): left out for the board and the manager,
+    who read the full packet."""
+    from core.scoping import system_access
+    from governance.models import MeetingPacket
+
+    with system_access("auditor packet copies"):
+        return list(
+            MeetingPacket.objects.filter(variant="auditor")
+            .values_list("document_id", flat=True)
+            .distinct()
+        )
 
 
 class Document(ScopedModel):

@@ -524,26 +524,81 @@ def test_only_a_board_member_opens_mail_to_the_community(world, as_, effects, pr
     assert not effects.audit("comms.mail_hold_changed")
 
 
+def _open_mail(as_, who, choice="none", selected=(), effects=None):
+    """Open mail on the pages as a board member (D178): review, choice, confirm.
+    The worker's release run is run as the worker would, once the decision
+    commits (``effects.flush``)."""
+    from comms import mailhold_release
+    from core import request_cache
+    from regression.scenarios import variants
+
+    with mock.patch.object(mailhold_release, "_queue", side_effect=mailhold_release.run):
+        variants.open_mail(as_(who), choice=choice, selected=selected)
+        if effects is not None:
+            effects.flush()
+    request_cache.forget("mailhold.")
+
+
 @pytest.mark.scenario("mail.prelaunch_hold")
 @pytest.mark.parametrize("who", ["president", "director"])
-def test_a_board_member_opens_mail_and_held_mail_is_never_sent_later(
+def test_a_board_member_opens_mail_and_send_none_discards_what_waited(
     world, as_, effects, production, who
 ):
+    """D178: opening mail is a review; Send none discards what waited (never sent
+    later), and from then on owners get mail."""
     from comms import mailhold
-    from comms.models import MailHold
-    from core import request_cache
+    from comms.models import HeldOutcome, HeldPayload, MailHold
 
     _send(world["sole_owner"].email)
     assert not effects.emailed("sole_owner")
-    response = as_(who).post(reverse("mail_hold_open"))
-    assert response.status_code == 302
-    request_cache.forget("mailhold.")
+    assert HeldPayload.objects.count() == 1, "the held message is kept for the review"
+    _open_mail(as_, who, "none", effects=effects)
     assert MailHold.get().on is False and not mailhold.active()
     changed = effects.audit("comms.mail_hold_changed")
     assert changed and changed[-1].metadata["on"] is False and changed[-1].metadata["held"] >= 1
-    assert not effects.emailed("sole_owner"), "held mail is never sent later"
+    decided = effects.audit("comms.held_mail_decided")
+    assert decided and decided[-1].actor_id == world.user(who).pk
+    assert decided[-1].metadata == {"choice": "none", "chosen": 0, "discarded": 1}
+    assert not effects.emailed("sole_owner"), "Send none: the held message is never sent"
+    assert HeldOutcome.objects.filter(outcome="discarded").count() == 1
+    assert not HeldPayload.objects.exists(), "the kept copy is cleared"
     _send(world["sole_owner"].email)
     assert effects.emailed("sole_owner"), "after opening, owners get mail"
+
+
+@pytest.mark.scenario("mail.prelaunch_hold", persona="president")
+def test_a_board_member_sends_the_held_mail_after_review(world, as_, effects, production):
+    """D178: Send all releases what waited, each after its recipient is checked
+    again, through the normal channel; audited by count."""
+    from comms.models import HeldMessage, HeldOutcome, MailHold
+
+    _send(world["sole_owner"].email)
+    assert not effects.emailed("sole_owner")
+    _open_mail(as_, "president", "all", effects=effects)
+    assert MailHold.get().on is False
+    assert effects.emailed("sole_owner"), "the reviewed message was sent"
+    held = HeldMessage.objects.get()
+    assert HeldOutcome.objects.get(held=held).outcome == "released"
+    released = effects.audit("comms.held_mail_released")
+    assert released and "sole_owner" not in str(released[-1].metadata)
+
+
+@pytest.mark.scenario("mail.prelaunch_hold", persona="sole_owner")
+def test_sign_in_mail_is_counted_but_never_kept_or_sent_later(world, as_, effects, production):
+    """D178: sign-in mail (codes, links, invitations) expires: never kept, never
+    released, even under Send all."""
+    from django.core.mail import EmailMessage
+
+    from comms.models import HeldMessage, HeldPayload
+    from core import email as core_email
+
+    with core_email.signin_mail():
+        EmailMessage("Your sign-in link", "Body", None, [world["sole_owner"].email]).send()
+    assert HeldMessage.objects.count() == 1
+    payload = HeldPayload.objects.get()
+    assert not payload.kept and payload.reason == "signin"
+    _open_mail(as_, "president", "none", effects=effects)
+    assert not effects.emailed("sole_owner")
 
 
 @pytest.mark.scenario("mail.prelaunch_hold")
@@ -554,7 +609,7 @@ def test_a_board_member_or_the_sysadmin_switches_the_hold_back_on(
     from comms import mailhold
     from comms.models import MailHold
 
-    mailhold.switch_off(actor=world.user("president"))
+    _open_mail(as_, "president")
     client = as_(who)
     effects.mark()
     response = client.post(reverse("mail_hold"))

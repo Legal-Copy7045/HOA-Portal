@@ -40,7 +40,7 @@ Three rules apply to everything on this page:
 
 A member whose own home or matter it is abstains and is named on the record. An adopted public item becomes a **Resolution**; the source area's own service then applies it (if it refuses, the item stays Adopted with the reason and **Apply again**).
 
-**Private items (executive session).** A topic from `board.executive_session_topics`. Board-only everywhere (the board and the manager; never the auditor, owner 2026-12-08, including the executive-session minutes filed when an open meeting is published and documents attached only to private items); owners see only "Executive session" and the topic. A private decision gets a board-only number `EX-<year>-<n>`. The board may write a public outcome, which becomes a public resolution when published. Collection referrals, items about one home and owners' own-account topics are private and locked.
+**Private items (executive session).** A topic from `board.executive_session_topics`. Board-only everywhere (the board and the manager; never the auditor, owner 2026-12-08, including the executive-session minutes filed when an open meeting is published and documents attached only to private items; the auditor gets the board packet without the private items and their attachments); owners see only "Executive session" and the topic. A private decision gets a board-only number `EX-<year>-<n>`. The board may write a public outcome, which becomes a public resolution when published. Collection referrals, items about one home and owners' own-account topics are private and locked.
 
 ## Architectural requests at a meeting (owner 2026-12-01)
 

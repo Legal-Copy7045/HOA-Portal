@@ -929,6 +929,11 @@ class BallotLink(ScopedModel):
 class PacketVariant(models.TextChoices):
     BOARD = "board", "Board packet"
     OWNER = "owner", "Owner packet"
+    # Built with a board packet that holds executive-session content (private
+    # items' titles, attachments only on private items): the same packet
+    # without it, for people without meeting.view_executive (the auditor,
+    # owner 2026-12-08; 0.85.0 review). Never chosen on the builder.
+    AUDITOR = "auditor", "Board packet (without the executive session)"
 
 
 class MeetingPacket(AppendOnlyModel):

@@ -21,6 +21,11 @@ from django.urls import reverse
 pytestmark = [pytest.mark.django_db]
 
 
+# The rule's key through a name: written as a "key" field next to the value, the
+# gitleaks default rule reads it as an API key (a false positive).
+MISC_1099_RULE = "tax.1099_misc_categories"
+
+
 def _rule(key):
     from community.rules import rule
 
@@ -33,13 +38,13 @@ def test_the_treasurer_saves_an_expense_category_for_form_1099_misc(world, as_, 
     response = as_("treasurer").post(
         reverse("community_rule_save"),
         {
-            "key": "tax.1099_misc_categories",
+            "key": MISC_1099_RULE,
             "value": "5100",
             "citation": "IRS instructions for Forms 1099-MISC (fictional citation)",
         },
     )
     assert response.status_code == 302
-    assert _rule("tax.1099_misc_categories") == "5100"
+    assert _rule(MISC_1099_RULE) == "5100"
     assert effects.audit(), "saving a governing rule is audited"
 
 

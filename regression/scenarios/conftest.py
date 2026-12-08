@@ -383,7 +383,13 @@ def variant(request, world, settings):
     info = _scenario_of(request.node) or {}
     persona = info.get("persona")
     effects = request.getfixturevalue("effects") if "effects" in request.fixturenames else None
-    variants.apply(v, world, settings, persona=None if persona == "*" else persona)
+    variants.apply(
+        v,
+        world,
+        settings,
+        persona=None if persona == "*" else persona,
+        as_=request.getfixturevalue("as_"),
+    )
     if effects is not None:
         effects.flush()
         effects.mark()  # the scenario's effects start after the setting changed

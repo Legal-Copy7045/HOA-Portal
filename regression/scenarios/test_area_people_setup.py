@@ -1598,11 +1598,18 @@ def test_a_batch_invites_owners_without_a_login_and_stops_at_the_daily_cap(world
     assert batch.actor_id == world.user("secretary").pk
     assert rollout.remaining_today() == 0
     # The worker's step (no page): the invitation email to the person's own address.
+    # D157 amended (0.84.0): an owner of record's invitation is the board's welcome
+    # letter, filled for them, with the sign-up link where {signup} stands.
+    from community import welcome_letter
+
     assert accounts.send_invitation_email(invitation.pk)
     message = effects.emails[-1]
     person = _person(invitation.person_id)
     assert message.to == [person.email]
-    assert "invitation" in message.subject.lower()
+    subject, _body, _version = welcome_letter.current(welcome_letter.OWNER)
+    assert message.subject == subject
+    assert welcome_letter.SIGNUP_LEAD in message.body
+    assert "{signup}" not in message.body
     assert "/invite/" in message.body
     assert _status(person.pk) == "invited"
 
@@ -2546,15 +2553,37 @@ def test_an_owner_reads_the_welcome_letter_for_their_own_home_only(world, as_, w
     assert world[others[0]].lot.street_address not in letter
 
 
+# D157 addendum (0.84.0): a household member or tenant at a home reads the
+# household version, never the owners' letter; nobody else at no home reads one.
+AT_A_HOME_NOT_ON_THE_DEED = ("tenant", "authorized")
+
+
 @pytest.mark.scenario("welcome.own_letter")
 @pytest.mark.parametrize("who", refused_personas("welcome.own_letter"))
-def test_people_not_on_a_deed_get_no_welcome_letter(world, as_, who):
+def test_people_not_on_a_deed_never_get_the_owners_welcome_letter(world, as_, who):
+    from community import welcome_letter
+
+    president = world.user("president")
+    welcome_letter.save(subject="Welcome, owners", body="Owners of {home}.", actor=president)
+    welcome_letter.save(
+        subject="Welcome, household",
+        body="Hello at {home}.",
+        actor=president,
+        kind=welcome_letter.HOUSEHOLD,
+    )
     response = as_(who).get(reverse("getting_started"))
-    if who in NOT_ON_A_DEED:
-        assert response.status_code == 200
-        assert 'data-testid="welcome-letter"' not in response.content.decode()
-    else:
+    if who not in NOT_ON_A_DEED:
         _assert_refused(response, who)
+        return
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert "Welcome, owners" not in html and "Owners of " not in html
+    if who in AT_A_HOME_NOT_ON_THE_DEED:
+        letter = html.split('data-testid="welcome-letter"', 1)[1]
+        assert "Welcome, household" in letter
+        assert any(f"Hello at {lot.street_address}" in letter for lot in world[who].lots)
+    else:
+        assert 'data-testid="welcome-letter"' not in html
 
 
 DUTIES = "Keeps the minutes and signs certificates. Bylaws Art. V, Sec. 4 (persona)."

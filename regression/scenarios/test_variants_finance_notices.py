@@ -422,17 +422,20 @@ def test_owners_get_mail_unless_the_production_hold_is_on(world, as_, effects, v
 
 @pytest.mark.scenario("mail.prelaunch_hold", persona="president")
 @variants.cases("mail.prelaunch_hold", group=1)
-def test_opening_mail_needs_a_fresh_check_only_in_setup_mode(world, effects, variant):
-    from comms import mailhold
+def test_opening_mail_always_needs_a_fresh_check(world, as_, effects, variant):
+    """D178 (it may send what waited to the whole community): a fresh passkey or
+    authenticator check in and out of setup mode. Without one the service
+    refuses and nothing changes; on the pages, with the sign-in's check, the
+    board member opens it."""
+    from comms import mailhold, mailhold_release
     from comms.models import MailHold
 
-    if variant["setup_mode"] == "on":
-        with pytest.raises(mailhold.MailHoldError):
-            mailhold.switch_off(actor=world.user("president"))  # no request: not fresh
-        with _sys():
-            assert MailHold.get().on, "the hold opened without a fresh check"
-        assert not effects.audit("comms.mail_hold_changed")
-    else:
-        mailhold.switch_off(actor=world.user("president"))
-        with _sys():
-            assert not MailHold.get().on
+    with pytest.raises(mailhold_release.ReleaseError, match="fresh check"):
+        mailhold.switch_off(actor=world.user("president"))  # no request: not fresh
+    with _sys():
+        assert MailHold.get().on, "the hold opened without a fresh check"
+    assert not effects.audit("comms.mail_hold_changed")
+    variants.open_mail(as_("president"))
+    with _sys():
+        assert not MailHold.get().on
+    assert effects.audit("comms.mail_hold_changed")

@@ -26,7 +26,8 @@ Setting names:
 - ``delivery``: the persona's own notice choice, email/paper
   (``community.services.record_notice_choice``).
 - ``mail_hold``: not_production / held / open (D173: production stage; open
-  is ``comms.mailhold.switch_off`` by the president).
+  is the president's Open mail review, D178: a fresh check, Send none and
+  confirm, on the pages, see :func:`open_mail`).
 - ``security_level``: high/medium/low (``core.security_level.set_initial``,
   the trusted seeding service; audited).
 - ``setup_mode``: off/on (``core.setup_mode.start``).
@@ -193,9 +194,31 @@ def _forget():
     request_cache.forget("")
 
 
-def apply(variant: Variant, world, settings, persona: str | None = None) -> None:
+def open_mail(client, choice: str = "none", selected=()):
+    """Open mail to the community as a board member does (D178): the review
+    page (which asks for a fresh check; the persona's sign-in is one), the
+    choice, then the confirmation, posting back the messages the review
+    showed. Returns the confirmation's response."""
+    import re
+
+    from django.urls import reverse
+
+    page = client.get(reverse("mail_hold_open"))
+    assert page.status_code == 200, f"the review page answered {page.status_code}"
+    found = re.search(r'name="shown" value="([0-9,]*)"', page.content.decode())
+    assert found, "the review page posts back what it showed"
+    data = {"choice": choice, "shown": found.group(1), "held": [str(i) for i in selected]}
+    confirm = client.post(reverse("mail_hold_open"), data)
+    assert confirm.status_code == 200, f"the confirmation answered {confirm.status_code}"
+    done = client.post(reverse("mail_hold_open"), {**data, "step": "confirm"})
+    assert done.status_code == 302 and done["Location"] == reverse("mail_hold"), done
+    return done
+
+
+def apply(variant: Variant, world, settings, persona: str | None = None, as_=None) -> None:
     """Set each setting of ``variant`` through its service, as the president
-    (audited), and check it took."""
+    (audited), and check it took. ``as_``: the scenario's signed-in clients,
+    for a setting set on its page (mail_hold=open)."""
     actor = world.user("president")
     # Settings that need the server's configuration first.
     online = variant.get("feature:online_payments")
@@ -237,10 +260,9 @@ def apply(variant: Variant, world, settings, persona: str | None = None) -> None
                 settings.EMAIL_REDIRECT_ALL_TO = ""
                 settings.EMAIL_BACKEND = "core.email.RedirectingBackend"
             if value == "open":
-                from comms import mailhold
-
+                assert as_ is not None, "mail_hold=open is set on its page"
                 _forget()
-                mailhold.switch_off(actor=actor)
+                open_mail(as_("president"))
         elif k == "security_level":
             from core import security_level
 

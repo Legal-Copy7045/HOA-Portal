@@ -18,6 +18,7 @@ import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from audit.models import AuditEvent
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from documents import services as documents
@@ -118,9 +119,10 @@ def test_the_executive_session_documents_of_an_open_meeting_are_listed(w):
     assert w["shared_doc"].pk not in ids
     assert w["public_doc"].pk not in ids
     assert w["owners_doc"].pk not in ids
-    # The public minutes and the board packet of an open meeting stay.
+    # The public minutes stay; the full board packet (it lists the private item)
+    # is replaced by its copy without the executive session.
     assert w["pub"].document_id not in ids
-    assert w["packet"].document_id not in ids
+    assert w["packet"].document_id in ids
 
 
 def test_the_auditor_gets_404_on_the_executive_session_minutes_and_private_attachments(client, w):
@@ -149,17 +151,106 @@ def test_the_auditor_finds_nothing_in_the_library_or_search(client, w):
     assert EXEC_TITLE not in board_folder and PRIVATE_ATTACHMENT not in board_folder
 
 
-def test_the_board_packet_zip_drops_private_attachments_for_the_auditor(client, w):
+def _auditor_copy(w):
+    from governance.models import MeetingPacket
+
+    return MeetingPacket.objects.get(meeting=w["meeting"], variant="auditor")
+
+
+def _pdf_text(packet) -> str:
+    with packet.version.file.open("rb") as f:
+        return f.read().decode("latin-1")
+
+
+def test_the_auditor_gets_the_board_packet_without_the_executive_session(client, w):
+    """The board packet lists the private item and its attachment; the auditor
+    gets the same packet without either (owner 2026-12-08: executive-session
+    content is hidden from the auditor)."""
+    copy = _auditor_copy(w)
+    text = _pdf_text(copy)
+    assert PRIVATE_TITLE not in text and PRIVATE_ATTACHMENT not in text
+    assert "Repave the entrance" in text
+    assert SHARED_ATTACHMENT in text and PUBLIC_ATTACHMENT in text
+    assert "Executive session: confidential matters" in text
+    assert "CONFIDENTIAL" in text  # still the board's packet otherwise
+    full = _pdf_text(w["packet"])
+    assert PRIVATE_TITLE in full and PRIVATE_ATTACHMENT in full
+    assert {i.document_id for i in copy.items.all()} == {
+        w["shared_doc"].pk,
+        w["public_doc"].pk,
+    }
+    assert AuditEvent.objects.filter(
+        action="meeting.packet_built", metadata__variant="auditor"
+    ).exists()
+
+
+def test_the_auditor_reaches_only_the_copy(client, w):
+    from governance.packets import visible_packets
+
+    copy = _auditor_copy(w)
+    shown = visible_packets(w["auditor"], w["meeting"])
+    assert shown["board"].pk == copy.pk
     client.force_login(w["auditor"])
-    url = reverse("meeting_packet_zip", args=[w["meeting"].pk, w["packet"].pk])
+    for name in ("document_detail", "document_download"):
+        assert client.get(reverse(name, args=[w["packet"].document_id])).status_code == 404
+    full_zip = reverse("meeting_packet_zip", args=[w["meeting"].pk, w["packet"].pk])
+    assert client.get(full_zip).status_code == 404
+    page = client.get(reverse("meeting_detail", args=[w["meeting"].pk])).content.decode()
+    assert reverse("document_download", args=[copy.document_id]) in page
+    assert reverse("document_download", args=[w["packet"].document_id]) not in page
+    assert PRIVATE_TITLE not in page
+    folder = client.get(
+        reverse("documents") + f"?folder={w['packet'].document.folder_id}"
+    ).content.decode()
+    assert "Board packet (without the executive session)" in folder
+
+
+def test_the_auditors_packet_zip_leaves_out_private_attachments(client, w):
+    copy = _auditor_copy(w)
+    client.force_login(w["auditor"])
+    url = reverse("meeting_packet_zip", args=[w["meeting"].pk, copy.pk])
     response = client.get(url)
     assert response.status_code == 200
     archive = zipfile.ZipFile(io.BytesIO(b"".join(response.streaming_content)))
     names = archive.namelist()
     assert not any("history" in n for n in names), names
     assert any("memo" in n for n in names) and any("summary" in n for n in names), names
-    notice = archive.read("NOT-INCLUDED.txt").decode()
-    assert "no longer available to you" in notice
+
+
+@pytest.mark.parametrize("who", ["board", "manager"])
+def test_the_board_and_manager_get_the_full_packet_and_never_the_copy(client, w, who):
+    from governance.packets import visible_packets
+
+    user = w["board"][1] if who == "board" else w["manager"]
+    copy = _auditor_copy(w)
+    assert visible_packets(user, w["meeting"])["board"].pk == w["packet"].pk
+    client.force_login(user)
+    assert client.get(reverse("document_detail", args=[copy.document_id])).status_code == 404
+    page = client.get(reverse("meeting_detail", args=[w["meeting"].pk])).content.decode()
+    assert reverse("document_download", args=[w["packet"].document_id]) in page
+
+
+def test_a_board_packet_with_nothing_private_gets_no_copy(w):
+    from governance.models import MeetingPacket
+    from governance.packets import visible_packets
+
+    other = gov.create_meeting(
+        title="Quiet board meeting (test)",
+        kind="board",
+        location="Clubhouse",
+        starts_at=timezone.now() + datetime.timedelta(days=20),
+        actor=w["board"][0],
+    )
+    packet = packets.build_packet(
+        other, variant="board", actor=w["board"][0], attachment_ids=[w["public_doc"].pk]
+    )
+    assert not MeetingPacket.objects.filter(meeting=other, variant="auditor").exists()
+    assert visible_packets(w["auditor"], other)["board"].pk == packet.pk
+
+
+def test_the_builder_never_offers_the_copy_and_refuses_it(w):
+    with pytest.raises(packets.PacketError):
+        packets.build_packet(w["meeting"], variant="auditor", actor=w["board"][0])
 
 
 @pytest.mark.parametrize("who", ["board", "manager"])

@@ -142,7 +142,54 @@ finding 3 (held payload retention).
 - `run.py gate`: lint and migrations pass; its test phase was stopped by this environment's
   30-minute limit while it built a fresh database, so its test list was run directly (above).
 
-## Pre-existing failures (same on `origin/claude/integ-0841` unchanged; not fixed here)
+## Follow-up round (coordinator, 2026-12-08)
+
+Merged `origin/claude/integ-0841` (843cda7) first.
+
+1. Failures that also happened on integ-0841, fixed at the root:
+   - `regression/scenarios/variants.py`: new `open_mail(client, choice, selected)` opens mail the
+     D178 way on the pages (review page with the persona's fresh sign-in check, choice, confirm,
+     posting back `shown`). The `mail_hold=open` variant uses it as the president (the
+     `variant` fixture now passes `as_` to `variants.apply`). Fixes the 7 fixture errors in
+     `test_area_governance` (6) and `test_area_comms_inbox` (1).
+   - `test_owner_comms_083.py`: rewritten for D178. Send none discards what waited (audited by
+     count, outcome "discarded", kept copy cleared) and owners get mail afterwards; new: Send all
+     releases the held message after the recipient re-check (outcome "released",
+     `comms.held_mail_released`); new: sign-in mail is counted, never kept, never sent later;
+     switching the hold back on now opens mail through the pages first.
+   - `test_variants_finance_notices.py::test_opening_mail_needs_a_fresh_check_only_in_setup_mode`
+     (also D173-era, same cause) is now `test_opening_mail_always_needs_a_fresh_check`: refused
+     without a fresh check in and out of setup mode, opened on the pages with one.
+   - `test_area_people_setup.py`: the invitation test checks the D157-amended email (the owner
+     welcome letter's subject, the sign-up lead, no `{signup}` left, the `/invite/` link); the
+     welcome-letter test now says tenants and household members read the household version and
+     never the owners' letter, view-only and sysadmin none (matrix description updated).
+   - Secrets scan: the hit was the rule key `"key": "tax.1099_misc_categories"` in
+     `test_found_bugs_ops_vendors.py` (gitleaks' generic-api-key reads a "key" field). The file
+     now names it through `MISC_1099_RULE`; the working tree scans clean with main's config.
+     The older commit a772cb0 on integ-0841 still holds the line, so a scan over the commit range
+     (the gate, a PR's gitleaks job) can still report it until the squash merge; I did not add
+     an allow-list entry or rewrite shared history.
+2. The auditor's board packet: a board packet of an open meeting that lists a private item or
+   attaches executive-session documents is built with a copy without them
+   (`PacketVariant.AUDITOR`, "Board packet (without the executive session)", migration
+   `governance/0037_packet_auditor_copy` (choices only): private items left out of the agenda
+   for the generic line, their only attachments out of the index and the .zip). Once a copy
+   exists, every rebuild keeps it current. People without `meeting.view_executive` get the copy
+   (`visible_packets` shows it as the board packet; the full one joins
+   `executive_session_document_ids`); the board and manager get the full packet and never the
+   copy (`auditor_packet_document_ids`, left out of the builder's history); the builder refuses
+   the variant. Tests in `governance/tests/test_executive_auditor_open_meeting.py`. Migration
+   slot governance 0037 taken: tell me if another branch holds it.
+
+Checks this round: ruff 0.17.6 clean; ci stage 14 pass; pytest over governance/, documents/,
+community/, the mail hold tests, URL matrix, append-only coverage and the scenario files touched
+in full (owner_comms_083, area_governance, area_comms_inbox, area_people_setup,
+found_bugs_ops_vendors, variants_finance_notices, catalogue guard): 7,531 passed, 1 failed, then
+fixed (the Send all scenario ran the release before the worker mock); the mail scenarios then 29
+passed.
+
+## Earlier round: pre-existing failures (now fixed, see the follow-up round)
 - Mail hold persona scenarios still written for D173 (a bare POST or `switch_off` without a
   fresh check, which D178 refuses):
   `regression/scenarios/test_owner_comms_083.py::test_a_board_member_opens_mail_and_held_mail_is_never_sent_later[president|director]`,
