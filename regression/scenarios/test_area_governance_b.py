@@ -1608,3 +1608,399 @@ def test_b_nobody_signed_in_sets_a_renewal_aside_or_sees_decisions(world, as_, b
     assert _b_signed_out(response)
     assert _b_signed_out(as_(who).get(reverse("decisions")))
     assert _b_count(RenewalSetAside, kind="policy", object_id=policy.pk) == 0
+
+
+# --- board.agenda: one confirmation for several decisions (core/batch_decisions.py) ------------
+# Since D168 (owner, 2026-12-01) the batch asks for no fresh check: it records whether one was
+# there on each vote. The catalogue's "one fresh check ... the window expiring and asking again"
+# predates D168; the scenarios walk today's rule (see the notes).
+
+
+@pytest.fixture
+def b_three_consents(world, as_):
+    """Three policies the president sent for written consent through their pages."""
+    from governance import agenda
+
+    out = []
+    for n in range(3):
+        item = _b_item(world, title=f"Adopt policy {n} (persona)")
+        assert _b_send_for_consent(as_, "president", item).status_code == 302
+        out.append(agenda._open_consent(item))
+    return out
+
+
+def _b_batch_choices(decisions):
+    return {
+        f"choice_{decisions[0].pk}": "approve",
+        f"choice_{decisions[1].pk}": "object",
+        f"note_{decisions[1].pk}": "Too costly (persona)",
+        f"choice_{decisions[2].pk}": "skip",
+    }
+
+
+@pytest.mark.scenario("board.agenda")
+@pytest.mark.parametrize("who", ["treasurer", "secretary", "director"])
+def test_b_board_member_approves_one_objects_to_one_and_skips_one_in_one_confirmation(
+    world, as_, effects, b_three_consents, who
+):
+    from core.scoping import system_access
+    from governance import agenda
+    from governance.models import BoardVote
+
+    d = b_three_consents
+    c = as_(who)
+    page = c.get(reverse("decisions")).content.decode()
+    assert page.count('value="skip" checked') == 3  # nothing chosen by default
+    response = c.post(reverse("decisions"), {"action": "review", **_b_batch_choices(d)})
+    assert response.status_code == 302
+    summary = c.get(response["Location"]).content.decode()
+    assert "You are approving 1 and objecting to 1." in summary
+    assert _b_count(BoardVote, person=world[who].person) == 0  # nothing until confirmed
+    effects.mark()
+    assert c.post(reverse("decisions"), {"action": "confirm"}).status_code == 302
+    with system_access("persona: votes"):
+        votes = {v.decision_id: v for v in BoardVote.objects.filter(person=world[who].person)}
+    assert set(votes) == {d[0].pk, d[1].pk}
+    assert (votes[d[0].pk].choice, votes[d[1].pk].choice) == ("approve", "object")
+    assert votes[d[1].pk].note == "Too costly (persona)"
+    signed = effects.audit("agenda.vote_signed")
+    assert len(signed) == 2 and {e.actor_id for e in signed} == {world.user(who).pk}
+    assert len(effects.audit("decisions.batch_submitted")) == 1
+    assert "Too costly" not in str([e.metadata for e in effects.audit()])
+    assert [x.pk for x in agenda.awaiting_signature(world.user(who))] == [d[2].pk]
+
+
+@pytest.mark.scenario("board.agenda", persona="secretary")
+def test_b_secretary_submitting_no_choice_records_nothing(world, as_, effects, b_three_consents):
+    from governance.models import BoardVote
+
+    c = as_("secretary")
+    effects.mark()
+    assert c.post(reverse("decisions"), {"action": "review"}).status_code == 200
+    all_skip = {f"choice_{x.pk}": "skip" for x in b_three_consents}
+    response = c.post(reverse("decisions"), {"action": "review", **all_skip})
+    assert "nothing is approved by default" in response.content.decode()
+    assert _b_count(BoardVote, person=world["secretary"].person) == 0
+    assert effects.audit("agenda.vote_signed") == []
+
+
+@pytest.mark.scenario("board.agenda")
+@pytest.mark.parametrize("who", ["manager", "auditor", "sole_owner", "committee_chair"])
+def test_b_others_get_403_submitting_decisions(world, as_, effects, b_three_consents, who):
+    from governance.models import BoardVote
+
+    c = as_(who)
+    effects.mark()
+    choices = {f"choice_{x.pk}": "approve" for x in b_three_consents}
+    assert c.post(reverse("decisions"), {"action": "review", **choices}).status_code == 403
+    assert c.post(reverse("decisions"), {"action": "confirm"}).status_code == 403
+    assert _b_count(BoardVote, decision__in=b_three_consents) == 0
+    assert _b_audited(effects) == []
+
+
+@pytest.mark.scenario("board.agenda", persona="director")
+@pytest.mark.parametrize("fresh", [True, False])
+def test_b_variant_a_batch_records_whether_a_fresh_check_was_there(
+    world, as_, b_three_consents, fresh
+):
+    from core import fresh_mfa
+    from core.scoping import system_access
+    from governance.models import BoardVote
+
+    c = as_("director")
+    if not fresh:
+        session = c.session
+        session[fresh_mfa.SESSION_KEY] = []  # the sign-in's check is long past
+        session.save()
+    choices = {f"choice_{x.pk}": "approve" for x in b_three_consents}
+    c.post(reverse("decisions"), {"action": "review", **choices})
+    response = c.post(reverse("decisions"), {"action": "confirm"})
+    assert "reauthenticate" not in response["Location"]  # D168: never asked again
+    with system_access("persona: votes"):
+        flags = set(
+            BoardVote.objects.filter(person=world["director"].person).values_list(
+                "fresh_check", flat=True
+            )
+        )
+    assert _b_count(BoardVote, person=world["director"].person) == 3
+    assert flags == {fresh}
+
+
+# --- board.agenda: the budget and the reserve plan through Send for board approval ---------------
+
+B_FY = 2031  # a fiscal year no other scene uses
+
+
+def _b_budget(world):
+    """A balanced budget the treasurer prepared (scene: the finance area walks the budget pages)."""
+    from ledger import budget_versions
+    from ledger import services as ledger
+
+    treasurer = world.user("treasurer")
+    budget = ledger.create_budget(fiscal_year=B_FY, actor=treasurer)
+    ledger.add_line(
+        budget,
+        kind="income",
+        name="Assessments",
+        annual_cents=1_000_000,
+        income_source="assessments",
+        actor=treasurer,
+    )
+    budget_versions.ensure_balanced(budget, actor=treasurer)
+    return budget
+
+
+def _b_source_item(source_key):
+    """The item an area put on the board agenda (it appears when the board opens the agenda)."""
+    from core.scoping import system_access
+    from governance import agenda
+    from governance.models import AgendaItem
+
+    agenda.sync_sources()
+    with system_access("persona: source item"):
+        return AgendaItem.objects.get(source_key=source_key, state="proposed")
+
+
+def _b_sign_with_the_worker(as_, effects, item, members=P.BOARD):
+    """Each member signs on the page; what the adoption queues for the worker runs as the
+    worker would once the request commits (as the unit suite's background_worker)."""
+    from unittest import mock
+
+    from core import background
+
+    with mock.patch("core.background._defer", side_effect=background.execute):
+        for k in members:
+            _b_sign(as_, k, item)
+        effects.flush()
+
+
+@pytest.mark.scenario("board.agenda", persona="president")
+def test_b_variant_the_budget_is_an_open_meeting_item_and_never_sent_for_consent(
+    world, as_, effects
+):
+    from governance.models import BoardDecision
+
+    _b_budget(world)
+    item = _b_source_item("budget")
+    page = as_("president").get(reverse("agenda_item", args=[item.pk])).content.decode()
+    assert 'data-testid="open-meeting-only"' in page
+    effects.mark()
+    assert _b_send_for_consent(as_, "president", item).status_code == 302
+    assert _b_count(BoardDecision, item=item) == 0 and effects.emails == []
+
+
+@pytest.mark.scenario("board.agenda", persona="treasurer")
+def test_b_board_adopts_the_budget_by_written_consent_and_the_owners_notice_waits_for_approval(
+    world, as_, effects
+):
+    from comms import owner_comms
+    from ledger import services as ledger
+
+    _b_rule("board.open_meeting_items", "none")
+    budget = _b_budget(world)
+    item = _b_source_item("budget")
+    assert f"Adopt the FY{B_FY} budget" in item.title and "income $10,000.00" in item.motion_text
+    _b_send_for_consent(as_, "treasurer", item)
+    effects.mark()
+    _b_sign_with_the_worker(as_, effects, item)
+    item.refresh_from_db()
+    budget.refresh_from_db()
+    assert item.state == "recorded" and budget.status == "adopted"
+    assert item.resolution.votes_for == 4
+    assert "Unanimous written consent" in item.resolution.citation
+    # 0.83.0: the adopted-budget notice is drafted; nothing reaches owners until approved.
+    status = ledger.budget_notice_status(budget, "adopted")
+    assert status["state"] == "waiting"
+    assert [m for k in P.EMAIL_OWNERS if k not in P.BOARD for m in effects.emailed(k)] == []
+    comm = status["communication"]
+    approver = next(k for k in P.BOARD if world.user(k).pk != comm.drafted_by_id)
+    assert _b_approve(as_, approver, comm).status_code == 302
+    assert owner_comms.status(comm).state == owner_comms.SENT
+    owner_comms.deliver_now(comm)
+    for key in P.EMAIL_OWNERS:
+        [mail] = [m for m in effects.emailed(key) if m.body.startswith(comm.body)]
+        assert str(B_FY) in mail.subject, key
+    for key in P.PAPER_OWNERS:
+        assert effects.letters_for(key), key
+
+
+@pytest.mark.scenario("board.agenda", persona="secretary")
+def test_b_secretary_records_the_budget_adopted_at_the_meeting_with_one_objection(world, as_):
+    from governance import agenda
+
+    budget = _b_budget(world)
+    meeting = _b_meeting(world, started=True)
+    item = _b_source_item("budget")
+    response = as_("secretary").post(
+        reverse("agenda_item", args=[item.pk]),
+        {"action": "send", "path": "meeting", "meeting": meeting.pk},
+    )
+    assert response.status_code == 302
+    eligible, _excluded = agenda.voters(item)
+    data = {"action": "record_votes", "people": [p.pk for p in eligible]}
+    data.update({f"vote_{p.pk}": "approve" for p in eligible})
+    data[f"vote_{world['director'].person.pk}"] = "object"
+    as_("secretary").post(reverse("agenda_item", args=[item.pk]), data)
+    item.refresh_from_db()
+    budget.refresh_from_db()
+    assert item.state == "recorded" and budget.status == "adopted"
+    assert (item.resolution.votes_for, item.resolution.votes_against) == (3, 1)
+    assert item.resolution.meeting_id == meeting.pk
+    row = next(r for r in agenda.minutes_draft(meeting)["public"] if r["item"].pk == item.pk)
+    assert row["decision"]["resolution"]["number"] == item.resolution.number
+
+
+@pytest.mark.scenario("board.agenda", persona="president")
+def test_b_board_applies_the_reserve_plan_by_written_consent(world, as_, effects):
+    from core import features
+    from core.policy import SYSTEM
+    from ledger import reserve_plan
+
+    features.set_feature("reserves", True, actor=SYSTEM)
+    reserve_plan.save_component(  # scene: the treasurer's reserve study
+        name="Pond liner (persona)",
+        category="stormwater",
+        replacement_cost_cents=4_500_000,
+        useful_life_years=20,
+        remaining_life_years=3,
+        actor=world.user("treasurer"),
+    )
+    before = reserve_plan.latest_snapshot()
+    item = _b_source_item("reserve_plan")
+    _b_send_for_consent(as_, "president", item)
+    _b_sign_with_the_worker(as_, effects, item)
+    item.refresh_from_db()
+    assert item.state == "recorded" and item.resolution is not None
+    after = reserve_plan.latest_snapshot()
+    assert after is not None and after != before
+    from core.scoping import system_access
+    from governance import agenda
+    from governance.models import AgendaItem
+
+    agenda.sync_sources()
+    with system_access("persona: no new item"):
+        assert not AgendaItem.objects.filter(source_key="reserve_plan", state="proposed").exists()
+
+
+# --- board.agenda: the governance calendar and the consent reminder (dates passed in) -----------
+
+B_TODAY = datetime.date(2026, 11, 29)  # FY2027 starts Jan 1: adoption due Dec 2
+
+
+@pytest.mark.scenario("board.agenda", persona="president")
+def test_b_governance_calendar_adds_the_budget_adoption_once_per_cycle(world, as_):
+    from core.append_only import AppendOnlyError
+    from core.scoping import system_access
+    from governance import govcal
+    from governance.models import AgendaItem, GovernanceTopicCycle
+
+    assert govcal.sync(B_TODAY) >= 1  # the daily job, run for a given day
+    with system_access("persona: govcal"):
+        item = AgendaItem.objects.get(source_key="govcal:budget_adoption")
+    assert item.due_on == datetime.date(2026, 12, 2) and "FY2027" in item.title
+    assert "5302" in item.description  # the statute the topic cites
+    assert govcal.sync(B_TODAY) == 0
+    assert _b_count(GovernanceTopicCycle, topic="budget_adoption") == 1
+    with (
+        system_access("persona: append-only"),
+        pytest.raises((AppendOnlyError, PermissionError)),
+    ):
+        GovernanceTopicCycle.objects.first().delete()
+    page = as_("president").get(reverse("agenda_item", args=[item.pk])).content.decode()
+    assert "FY2027" in page
+    assert as_("sole_owner").get(reverse("agenda_item", args=[item.pk])).status_code == 404
+
+
+@pytest.mark.scenario("board.agenda", persona="president")
+@pytest.mark.parametrize("days", [None, "0"])
+def test_b_variant_a_lead_time_of_0_switches_a_governance_topic_off(world, days):
+    from governance import govcal
+    from governance.models import AgendaItem
+
+    if days is not None:
+        _b_rule("govcal.budget_adoption_days", days)
+    govcal.sync(B_TODAY)
+    added = _b_count(AgendaItem, source_key="govcal:budget_adoption")
+    assert added == (1 if days is None else 0)
+
+
+@pytest.mark.scenario("board.agenda", persona="president")
+def test_b_members_who_have_not_signed_are_reminded_two_days_before_the_deadline_once(
+    world, as_, effects
+):
+    from core.my_items import items_for
+    from governance import agenda
+
+    item = _b_item(world, title="Adopt a sign-in policy (persona)")
+    _b_send_for_consent(as_, "president", item)
+    decision = agenda._open_consent(item)
+    _b_sign(as_, "president", item)
+    effects.mark()
+    assert agenda.send_reminders(decision.closes_at - datetime.timedelta(days=6)) == 0
+    assert agenda.send_reminders(decision.closes_at - datetime.timedelta(days=1)) == 1
+    reminded = sorted(a for m in effects.emails for a in m.to)
+    assert reminded == sorted(world[k].email for k in ("treasurer", "secretary", "director"))
+    for m in effects.emails:
+        assert "Adopt a sign-in policy (persona)" in m.subject
+        assert "1 approved and 0 objected" in m.body
+        assert f"/board/agenda/{item.pk}/" in m.body
+    assert agenda.send_reminders(decision.closes_at - datetime.timedelta(hours=12)) == 0
+    titles = lambda k: [(i.area, i.title) for i in items_for(world.user(k))]  # noqa: E731
+    assert ("Board agenda", "Adopt a sign-in policy (persona)") in titles("secretary")
+    assert ("Board agenda", "Adopt a sign-in policy (persona)") not in titles("president")
+
+
+# --- board.agenda: setup-mode written consents on a test system (D112 addendum) ----------------
+
+
+@pytest.fixture
+def b_seat_without_login(world):
+    """A fifth board member seated today with no portal login (the owner without a login:
+    an invited member who has not signed up). Scene, as the board's own page records it."""
+    from community import services as community
+    from community.models import SeatType
+    from core.policy import SYSTEM
+
+    community.record_board_seat(
+        person=world["sole_no_login"].person,
+        seat_type=SeatType.OWNER_ELECTED,
+        term_start=timezone.localdate(),
+        actor=SYSTEM,
+    )
+    return world["sole_no_login"].person
+
+
+@pytest.mark.scenario("board.agenda", persona="president")
+@pytest.mark.parametrize("stage", ["local", "production"])
+def test_b_variant_setup_mode_consent_is_signed_by_the_members_with_a_login_on_a_test_system(
+    world, as_, effects, settings, b_seat_without_login, stage
+):
+    from core import setup_mode
+    from governance import agenda
+
+    for k in P.BOARD:
+        as_(k)  # signed in before the stage changes
+    settings.SEED_DEMO_ALLOWED = stage == "local"
+    settings.DEPLOYMENT_STAGE = stage
+    setup_mode.start(reason="fresh install (persona)")
+    assert setup_mode.on()
+    item = _b_item(world, title="Adopt a pond policy (persona)")
+    effects.mark()
+    _b_send_for_consent(as_, "president", item)
+    decision = agenda._open_consent(item)
+    if stage == "local":
+        assert decision.setup_seated == 5 and len(decision.eligible) == 4
+        assert b_seat_without_login.pk not in decision.eligible
+        [sent] = effects.audit("agenda.sent")
+        assert sent.metadata["setup_mode"] is True and sent.metadata["seated"] == 5
+    else:  # production setup mode changes nothing: every seated member signs
+        assert decision.setup_seated == 0 and b_seat_without_login.pk in decision.eligible
+    for k in P.BOARD:
+        _b_sign(as_, k, item)
+    item.refresh_from_db()
+    if stage == "local":
+        assert item.state == "recorded"
+        assert "in initial setup mode on a test system" in item.resolution.citation
+        assert "(4 of 5 seated)" in item.resolution.citation
+    else:
+        assert item.state == "voting" and item.resolution_id is None
