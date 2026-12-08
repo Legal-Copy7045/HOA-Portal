@@ -43,7 +43,7 @@ Migration: `comms/migrations/0050_ses_usage.py` (EmailProviderState: `ses_produc
 2. The counter counts recipients (as providers count quota), not messages. SMTP2Go's 200/1,000 defaults are its free plan as the owner described; the owner can set their own figures.
 3. The brief said "a dashboard/My items line for sysadmins": a sysadmin has no My items page (403), so the sysadmin's line is a health check, "Email usage", which fails at 80%+ of a limit and shows on the sysadmin's dashboard and System status (with the usual health alerting to sysadmins). The board is warned by email only. Say if the board should also get a dashboard line.
 4. set-ses.sh saves before checking (see above); the SMTP2Go script checks first with curl.
-5. The 7-day report tail needs the previous provider's keys to stay saved; the manual says to wait the week before removing them. Refusing the removal for 7 days was not built.
+5. The 7-day report tail needs the previous provider's keys to stay saved: the provider's Keys and connections page warns "Keep these keys until <date>" while its reports are still read (and the manual says so). Refusing the removal was not built (coordinator: OK).
 6. A Reject is shown as "Bounced" on the record's delivery status (not delivered); no address is marked.
 7. 0.87.0's Approval rules page: SES is registered exactly like SMTP2Go (`approval=True`, an email `method`), so it follows the email row as long as that change keys off `service.method` / the email services rather than a hard-coded `"smtp2go"`.
 8. Brevo-specific notes from the coordinator (restricted key, authorized IPs) no longer apply after the switch; nothing Brevo-specific is left in the code or docs.

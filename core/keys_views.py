@@ -117,6 +117,17 @@ def _server_only_rows():
     return rows
 
 
+def _reports_until(svc):
+    if not svc.method:
+        return None
+    try:
+        from comms import delivery
+
+        return delivery.tail_until(svc.method)
+    except Exception:  # never breaks the page
+        return None
+
+
 def _method_context() -> dict:
     """Which email method sends now, for the email cards (0.48.0)."""
     method = credentials.sending_method()
@@ -409,6 +420,8 @@ def _keys_service(request, svc):
                 svc.key != credentials.INBOX or credentials.inbox_step() == credentials.INBOX_CHANGE
             ),
             # D171: the first connection and the rule for later changes, said plainly.
+            # 0.87.0: the previous email provider's reports are still being read.
+            "reports_until": _reports_until(svc),
             "inbox_rule": credentials.inbox_rule_words(request.user)
             if svc.key == credentials.INBOX
             else "",

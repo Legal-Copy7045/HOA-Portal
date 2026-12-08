@@ -242,3 +242,30 @@ def test_page_search_finds_keys_and_connections_by_ses():
 
     words = page_search.KEYWORDS["keys_connections"].split()
     assert {"ses", "amazon", "aws"} <= set(words)
+
+
+def test_the_page_warns_before_removing_the_previous_providers_keys(client, admin, settings):
+    """0.87.0: after a switch away from SES, its page says to keep the keys
+    until its reports stop being read (7 days after its last send)."""
+    from django.utils import timezone
+
+    from comms.models import OutgoingEmail
+    from core.scoping import system_access
+
+    for name, value in VALUES.items():
+        setattr(settings, name, value)
+    settings.EMAIL_PROVIDER = "smtp2go"
+    settings.SMTP2GO_API_KEY = SMTP2GO_KEY
+    _mfa(client, admin)
+    url = reverse("keys_service", args=["ses"])
+    assert 'data-testid="keys-reports-tail"' not in client.get(url).content.decode()
+    with system_access("test"):
+        OutgoingEmail.objects.create(
+            ref="tail-1", provider="ses", mail_kind="notice", sent_at=timezone.now()
+        )
+    page = client.get(url).content.decode()
+    assert 'data-testid="keys-reports-tail"' in page and "Keep these keys until" in page
+    assert "Amazon SES" in page.split('data-testid="keys-reports-tail"', 1)[1][:600]
+    # The chosen provider's own page never shows it.
+    settings.EMAIL_PROVIDER = "ses"
+    assert 'data-testid="keys-reports-tail"' not in client.get(url).content.decode()

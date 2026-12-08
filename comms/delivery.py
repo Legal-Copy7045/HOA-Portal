@@ -145,6 +145,30 @@ def _sent_recently(provider: str, now) -> bool:
         return OutgoingEmail.objects.filter(provider=provider, sent_at__gte=since).exists()
 
 
+def tail_until(provider: str, now=None):
+    """Until when a provider the portal no longer sends with still has its
+    reports read (7 days after its last message), or None when it is the
+    chosen provider or has none waiting. Keys and connections warns before
+    its keys are removed in that time (0.87.0)."""
+    from comms import email_api
+    from comms.models import OutgoingEmail
+
+    now = now or timezone.now()
+    if not email_api.is_api(provider) or email_api.chosen_name() == provider:
+        return None
+    with system_access("delivery reports"):
+        last = (
+            OutgoingEmail.objects.filter(provider=provider)
+            .order_by("-sent_at")
+            .values_list("sent_at", flat=True)
+            .first()
+        )
+    if last is None:
+        return None
+    until = last + datetime.timedelta(days=email_api.TAIL_DAYS)
+    return until if until > now else None
+
+
 def providers_to_read(now=None) -> list[str]:
     """The API providers whose reports the worker reads, the chosen one
     first. A provider the portal switched away from is still read for
