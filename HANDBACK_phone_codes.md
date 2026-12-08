@@ -58,7 +58,7 @@ Enrolling phone codes is not an approval step. It is a person's own sign-in meth
   - with the hold off, it sends;
   - the audit carries no number or code.
 - `python3 regression/run.py --stage ci`: 14 pass, 0 fail.
-- `pytest accounts core comms community`: see the result below.
+- `pytest accounts core comms community audit` (final code, test phone included): 10419 passed, 6 skipped, 0 failed.
 - URL matrix: no new pages, so it is unchanged.
 
 ## For the coordinator
