@@ -832,7 +832,7 @@ _ENTRIES: tuple[Entry, ...] = (
         "security.window_longer",
         A_RULES,
         "Keep a fresh check valid longer than the level's preset",
-        "Weakening the fresh-check defence.",
+        "Weakening the fresh-check defense.",
         approvers=OTHER,
         wait=168,
         fresh=True,

@@ -44,7 +44,17 @@ The defaults test (`test_defaults_equal_the_old_behaviour`) lists exactly these 
   - tighten and loosen permissions for board, sysadmin, manager, owner, auditor and ARC reviewer; the loosening path, cancel, a tightening cancelling a loosening, the sysadmin path, the self-governing row, setup mode, presets, Community settings; append-only;
   - warnings; audit metadata; both pages for each role; POST from the page; amounts in dollars; menus; the Security level page.
 - Also: `test_setup_wizard_guard.py` (the security step links Approval rules), `test_rule_guard.py` (re-pointed to a non-approval control, plus the approval-amount case), `test_url_matrix.py` (both pages, role matrix), `test_security_level.py` and `test_inbox_first_d171.py` (removed helpers, new wording).
-- `python3 regression/run.py --stage ci`: pass (14/14). Full pytest for core, accounts, community, ledger, payments, operations, comms, governance and documents: see the result at the end of this file.
+- `python3 regression/run.py --stage ci`: pass (14/14). Full pytest for core, accounts, community, ledger, payments, operations, comms, governance and documents (`-n 4`): 13880 passed, 6 skipped, 5 failed. Of the 5:
+  - one was a British spelling in this branch, now fixed;
+  - four pass when run alone (`community/tests/test_config_transfer.py`, 3 tests: chart of accounts `DoesNotExist`; `accounts/tests/test_phone_signin.py::test_the_client_posts_to_verify_with_a_timeout_and_no_redirects`: Twilio stub "held"). They also failed in the first parallel run and touch nothing this branch changed, so they look like ordering flakiness under xdist, possibly present on main too.
+  Existing tests updated for the new behaviour:
+  - the demo data's capital project and insurance offer are approved by board members other than the one who started them;
+  - the start-from-history tests now expect its fresh check;
+  - the thread-anonymity agreement passes a fresh check;
+  - tests that patched `setup_mode.may_act_alone` patch `approval_rules._setup_alone`;
+  - ALWAYS_TWO assertions check `was_always_two`;
+  - menu lists include Server → Approval rules (after Error reports);
+  - Community settings shows a waiting approval-amount loosening on its row.
 
 ## Docs
 - D181 in `docs/decisions.md`.
