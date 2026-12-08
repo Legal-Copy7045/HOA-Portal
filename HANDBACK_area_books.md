@@ -1,18 +1,13 @@
 # Handback: persona suite, books area (B084)
 
-The branch is `claude/b084-area-books-v2`, built on `claude/b083-persona-suite` at 0522820 (0.83.0, with output capture), as the coordinator asked. The force-push of `claude/b084-area-books` was refused, so that branch still holds the earlier merge-based version.
+The branch is `claude/b084-area-books-v3`. It is rebased onto `claude/b083-persona-suite` at bb3d2a0, the version with the suite's `DECISIONS`, the variants mechanism, the quality bar and `mutate.py`.
 
-- **Scenarios:** `regression/scenarios/test_area_books.py` holds 83 tests, which expand to 760 scenarios: 682 walked and 78 not-applicable cells that skip with their reason.
-- **Functions:** 19 new `FUNCTIONS` in `matrix.py`, each with `who = ALL`.
-- **Baseline:** the 13 catalogue files are removed from `baseline_b083`, which now holds 73. `BASELINE_MAX` stays 86; set it once when the areas are integrated.
+- The force-push of the older branches was refused, so `claude/b084-area-books` (9fb14ab) and `-v2` (3a2badc) are stale. Use `-v3`.
+- Scenarios are in `regression/scenarios/test_area_books.py`: 85 tests, which parametrize to 715 scenarios.
+- There are 19 functions. `matrix.py` holds their `FUNCTIONS`, `DECISIONS` (with mutation `targets`), `VARIANTS`, `MODULES` and `NOT_VARIANTS` entries.
+- 13 catalogue files are removed from `baseline_b083`. `BASELINE_MAX` stays as the base has it; set it once at integration.
 
-## Areas and what is asserted
-
-Every function decides every persona in `DECISIONS`: allowed, refused, or not applicable with a written reason. `test_every_persona_is_decided_for_every_function` guards this. The not-applicable cells are recorded as skips, so the coverage report shows them. They are the four personas with no login (three paper or household records and the vendor), plus `anonymous` and `unenrolled` for the query budget.
-
-- **Allowed cases** walk the pages as the signed-in persona: password plus authenticator code, or a fresh factor where one is required. They assert the record and its exact fields, money in integer cents, the state change, the audit row (event, actor, and metadata with no personal data), and every email (recipients by persona, subject, amount, citation and link), PDF, CSV or zip the step produces.
-- **Refused cases** assert the exact response. A signed-in persona gets 403. A visitor is sent to sign in. A login without a second factor is sent to enrollment, to its expiry page, or back to sign in. Each also asserts that nothing happened: no row, ledger line, email or audit of the step. Own-matter refusals assert the `policy.own_matter_refused` audit with its actor and action.
-- **Direct service calls** are used only for setup (as SYSTEM, the way the register, the worker or the monthly task would), to build an export as the worker does, or where no page exists (the vendor-check PDF text, the cap check). Each one says so in a comment.
+## Areas
 
 | Catalogue file | Function(s) |
 |---|---|
@@ -30,111 +25,119 @@ Every function decides every persona in `DECISIONS`: allowed, refused, or not ap
 | streamline-finance.yaml | `finance.streamline` |
 | query_budget_054.yaml | `finance.query_budget` |
 
-## Variants (owner, 2026-12-08)
+## Who is decided how
 
-The settings that change behavior are walked state by state, using a local `VARIANTS` table and a `variant()` decorator. `test_every_declared_variant_state_has_a_scenario` guards that each state has a scenario. This moves to the suite's variants mechanism once that lands.
+Each function walks every login and the visitor, except query budgets, which cover only logins with a second factor.
 
-- **Period, open or closed.**
-  - A check dated in a closed month is refused and posts nothing; the same check in an open month posts.
-  - A journal entry is refused in a closed month.
-  - Reopening a closed month needs a second board member.
-- **Security level, High, Medium or Low.** These are always-two floors, so each is walked at all three levels with the same outcome:
+- **Allowed:** the roles the policy allows.
+- **Refused:** everyone else.
+- **Not applicable** (the `na` reason): the personas with no login (sole_no_login, paper_no_login, household_no_login) and the vendor.
+
+What the scenarios assert:
+
+- **Allowed steps** go through the pages as the signed-in persona. They assert the record and its exact fields, money in integer cents, the state change, the audit row (event, actor, and metadata with no personal data), and the emails, PDF, CSV and zip outputs.
+- **Refused steps** assert the exact response. A signed-in persona gets 403, or the page's own refusal where a decision page answers on the page. A visitor is sent to sign in. A login without a second factor is sent to enrollment, to the expired-setup page, or back to sign in. Each also asserts that nothing changed, with `effects.nothing_changed()` and database reads.
+- **Own-matter refusals** (D65) assert the audited refusal with its actor and action.
+- **Direct service calls** are used only for setup (as SYSTEM, the way the worker, the register or the monthly task would), for the worker's audit-export build, or where no page exists. Each one says so in a comment.
+
+## Settings variants (`matrix.VARIANTS`, walked with `variants.cases`)
+
+- **Security level, High, Medium and Low.** Each of these is an always-two floor, so the second board member is required at every level:
   - month reopen
   - basis change
   - journal entries
-- **Setup mode, off or on.**
-  - Off: a second board member is required.
-  - On: one board member with a fresh factor completes alone, recorded as a `SoloApproval`. This applies to:
-    - the basis change
-    - journal entries
-    - charge-backs
-    - a reserve-fund investment
-  - In setup mode a journal entry the manager enters still waits for a board member.
-- **Official basis and statement basis.**
-  - The statements label the official basis "(official)" and the other "Supplementary". This holds both when accrual is official and when a closed year kept modified cash.
-  - An approved, unpaid invoice is an expense on the accrual basis only.
-- **Write-off lien:** none or kept.
-- **Investment fund:**
-  - Reserve money always waits for a second board member.
-  - Operating money below `disbursement.second_approval_cents` posts at once.
-  - Operating money at or above it waits.
-- **Rules:**
-  - With `checks.two_signatures_cents` set, the check PDF prints "TWO SIGNATURES REQUIRED"; with it unset, it does not.
-  - `assessment.max_increase_bp` set versus unset.
-  - `capital.second_approval_cents`: below it one board member approves; at or above it, two different members.
-- **Features on and off:**
-  - `overdue_interest`, `cashflow_forecast`, `capital_projects` and `insurance_claims`: 404 for everyone while off, and open for staff when on.
-  - `reserves`: every reserve page is 404 while off.
-  - `anomaly_checks`: while off, nothing is found and the pages are 404.
+- **Setup mode, off or on.** With it on, one board member with a fresh factor completes alone, recorded as a `SoloApproval`; with it off, the step waits. This applies to:
+  - month reopen
+  - basis change
+  - journal entries
+  - charge-backs
+  - approving a reserve-fund investment
+  - capital project approval at the threshold
 
-These combinations do not apply, so they are not walked:
-- Security level for the reserve plan: one board member at every level by rule.
-- Setup mode for refusals: off-board personas are refused either way.
+  In setup mode, a journal entry the manager enters still waits for a board member.
+- **Rules.** These use the default value or a stricter one. Loosening an approval threshold goes to a waiting proposal for a second board member, so it is not a test setup.
+  - `disbursement.second_approval_cents`, $500 or $250: a $300 operating investment posts at once, or waits.
+  - `capital.second_approval_cents`, $5,000 or $1,000: a $3,000 project needs one or two board members.
+  - `checks.two_signatures_cents`, unset or $250: the check PDF does or does not say "TWO SIGNATURES REQUIRED".
+  - `assessment.max_increase_bp`, unset or 10%.
+- **Features.** Each is walked off and on:
+  - `overdue_interest`, `cashflow_forecast`, `capital_projects` and `insurance_claims`: 404 while off, open for staff when on.
+  - `reserves`: the pages and the component post answer only while on.
+  - `anomaly_checks`: the large credit is found only while on.
+
+Data states that are not settings are walked as scenarios of their own:
+- a month open or closed (for checks and journal entries)
+- the official basis (accrual, or modified cash kept by a closed year)
+- the accrual versus cash expense
+- a write-off lien kept or not
+- a reserve versus operating investment
+
+`NOT_VARIANTS` gives a reason for every other setting read in `MODULES`. These are:
+- the interest calculation's parameters (set by the scenario's fixture and checked in its arithmetic)
+- the anomaly rules' thresholds
+- the investment maturity reminder window
+- whether special assessments earn interest
+- the anomaly summary email
+
+## Mutation check
+
+`python3 -m regression.scenarios.mutate --function <each of the 19> --no-side-effects`: **58 mutants, 58 killed, 0 survived, 0 equivalent; score 100%.**
+
+- The default grants went to the ARC reviewer. The finance pages refuse the reviewer before the rule under test is reached, so those mutants would have proved nothing.
+- `DECISIONS.targets` therefore names the persona who actually reaches each step. Grants go to the manager, or to the auditor for `books.journal_enter`, `writeoff.propose` and `collections.manage`. Revokes come from the treasurer, or from the manager for its own steps.
+- New scenarios cover the manager trying to decide a month reopen, a basis change, a charge-back and an investment purchase.
+- `books.pages` and `books.payables` keep the default targets, and those mutants are killed too.
+
+Earlier, by hand, on the pre-rebase version, four product breaks each turned a scenario red. One of them, the write-off own-home rule, showed a scenario passing for the wrong reason (it posted paid charges). It was fixed to send only the unpaid fine and to assert the audited refusal.
 
 ## Repeatability
 
-- Dates are built from `timezone.localdate()` when the test runs. Nothing reads the clock at import, the network is not used, and nothing depends on test order.
-- The file ran in full twice:
-  - `-n 3`
-  - `-n 4 --dist worksteal --now 2026-12-01T15:00Z` (the first of a month)
-- Both runs pass: 682 passed and 78 skipped, the skips being the not-applicable cells.
-- Scenarios run alone by node ID pass: the journal entry at Low as the manager, the director's interest post, and the variant guard.
-- The whole persona suite passes with this branch: 1752 passed and 78 skipped (`-n 3`).
-
-## Mutation check: tests that can fail
-
-I broke each rule temporarily, confirmed that a scenario went red, and then restored the code; `git status` was clean afterwards.
-
-1. **The manager may approve journal entries** (`core/policy.py`, `books.journal_approve` plus MANAGER). `test_the_manager_never_approves_a_journal_entry` went red: the entry went from waiting to approved.
-2. **The manager may manage the reserve plan** (`reserves.manage` plus MANAGER). `test_changing_the_reserve_plan_is_refused_to_everyone_else_and_nothing_is_saved[manager]` went red: 302 instead of 403.
-3. **The charge-back notice is not sent** (`ledger/chargebacks._email_owners` returns early). `test_a_charge_back_is_posted_once_another_board_member_approves_and_the_home_is_told[president]` went red: no recipients.
-4. **The own-home rule for write-offs is removed** (`ledger/writeoffs._refuse_own`).
-   - The first break, removing only the first call, was absorbed by a second own-account check; that is defense in depth, not a gap.
-   - Breaking the shared refusal showed the scenario was passing for the wrong reason: it sent already-paid charges. It was rewritten to send only the unpaid fine and to assert the audited refusal.
-   - It then went red for the right reason: 302 instead of 400.
+- Dates are built from `timezone.localdate()` when the test runs.
+- The file passed with the clock pinned to the first of a month (`--now`), and on 3 and 4 workers.
+- Sample scenarios pass alone.
+- The full persona suite was run with `SCENARIO_SHUFFLE=84 -n 3`; the result is in the coordinator message.
 
 ## Bugs found
 
-None. Two findings that look surprising are correct behavior:
+None. Two findings looked surprising but are correct behavior:
 
-- **Interest is skipped on two homes for the director.** The director owns two homes, their own and the one they joined as a joint owner today. Every home where the poster is on the deed is left alone. The scenario now counts the skips from the month's candidates.
-- **Posting interest charges every home.** The posting day is the 1st and the payments arrived after it, so every home was past due on that day.
+- **The director is skipped twice when posting interest.** The director owns two homes, so both are left alone. The scenario counts the skips from the month's candidates.
+- **The posting is dated the 1st, so most homes are past due on that day.** The world's payments came in after the 1st.
 
 ## Not walked, and why (left for a follow-up)
 
-These are not shallow tests. Their unit tests cover them, and none changes which role may act:
+These are covered by their unit tests, and none changes which role may act:
 
 - **books.yaml**
   - Start the books from history (needs a historic import package).
-  - Year-end package and its tampering checks.
-  - Tax worksheet arithmetic and IRIS downloads.
-  - The automatic close's exception list and difference notes.
+  - Year-end package and tampering checks.
+  - Tax worksheet and IRIS downloads.
+  - The automatic close's exception list.
 - **accrual_basis.yaml**
   - Prepaid spread.
-  - The accrual balance sheet's reconciling lines.
+  - Reconciling lines.
   - The fund hint.
 - **chart_of_accounts_054.yaml:** merge and retire, and a budget made from a historic budget.
 - **config_books_066.yaml:** import into a blank install (needs a second, blank database).
 - **finance_049.yaml**
-  - Budget restatement and version comparison.
-  - Reserve minimum and surplus credits.
-  - The anomaly board email.
+  - Restatement and version comparison.
+  - Reserve minimum.
+  - The anomaly email.
 - **finance_options.yaml**
   - Liens and legal costs.
-  - Insurance claim offers.
+  - Insurance offers.
   - Cash-flow exports.
-  - The owners' finance summary.
+  - The owners' summary.
 - **financial_controls_055.yaml**
   - Issuing checks with two signers.
-  - Linking an owners' vote to lift the cap.
-  - Off-board signer My items.
-- **investments_054.yaml:** interest, redemption, rollover and maturity reminders.
+  - Linking an owners' vote to the cap.
+- **investments_054.yaml:** interest, redemption, rollover and reminders.
 - **writeoffs_payables_055.yaml:** recovery.
 - **streamline-finance.yaml**
   - The Pay shortcut (needs the Stripe fake).
-  - ARC "Save and continue" (the ARC area's walk).
+  - ARC "Save and continue".
 
 ## Files
 
-- Proposed check IDs: `HANDBACK_area_books_ids.yaml`, numbered SCN-1072 to SCN-1831. They are provisional and should be reconciled once at merge.
+- Proposed check IDs: `HANDBACK_area_books_ids.yaml`, numbered SCN-1253 to SCN-1967 (after the base's SCN-1252). They are provisional and should be reconciled once at merge.
 - Not edited: VERSION, CHANGELOG.md, CLAUDE.md, `regression/ids/*`, `regression/manual.yaml` and RUNS.md.
