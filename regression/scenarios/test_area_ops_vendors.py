@@ -1327,7 +1327,7 @@ def test_ask_the_board_from_help(world, as_, who):
         page = response.content.decode()
         assert response.status_code == 200 and "<h1>Ask the board</h1>" in page
         if who == "view_only":
-            assert "authorized contacts can ask" in page
+            assert "household members can ask" in page
         return
     assert response.status_code == 302
     assert response["Location"] == reverse("requests") + "?mine=1&new=1#new-request"
