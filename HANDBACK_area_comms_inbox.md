@@ -1,13 +1,14 @@
 # Handback: area walk, communications and the association inbox (B084)
 
-Branch `claude/b084-area-comms-inbox`, rebased onto `origin/claude/b083-persona-suite` at 0522820
-(0.83.0 with output capture), as the coordinator asked. Tests, the matrix and the catalogue map
+Branch `claude/b084-area-comms-inbox`, rebased onto `origin/claude/b083-persona-suite` at 909da16
+(0.83.0 with output capture, DECISIONS, the quality lint, the mutation tool and settings
+variants), as the coordinator asked. Tests, the matrix and the catalogue map
 only: no product code changed. VERSION, CHANGELOG.md, CLAUDE.md, regression/ids/*,
 regression/manual.yaml and RUNS.md are untouched.
 
 ## What was walked
 
-New file `regression/scenarios/test_area_comms_inbox.py`; 23 functions added to `matrix.py`. The
+New file `regression/scenarios/test_area_comms_inbox.py`; 23 functions added to `matrix.py` (with DECISIONS, and VARIANTS for six). The
 15 catalogue files of this area are mapped and removed from `baseline_b083` (`BASELINE_MAX` 86 → 71).
 
 | Function | Catalogue files | What the scenarios prove |
@@ -36,8 +37,31 @@ New file `regression/scenarios/test_area_comms_inbox.py`; 23 functions added to 
 | mail.hold_area | mail_hold_173, inbox_threads_070, send_progress_071 | D173 where this area sends: the board's reply email to an owner held, to a board member sent; a live service send refused, test mode works |
 | mail.one_owner_area | owner_comms_083 | D174 for paper statements: off, the co-owner keeps theirs; on, left out and listed as covered; a home with no email owner keeps its letter |
 
-Every persona is decided for every function: walked, or in `NOT_APPLICABLE` with a reason, checked
-by `test_every_persona_is_decided`.
+Every persona is decided for every function in `matrix.DECISIONS` (refused personas, the
+reason the others are not applicable, the policy actions exercised), checked by
+`test_catalogue_guard.py`. `test_scenario_quality.py` passes for this file: every scenario asserts an
+outcome, and every refusal also asserts `effects.nothing_changed()` or the record's state.
+
+## Settings variants
+
+Declared in `matrix.VARIANTS`, with `MODULES` and reasoned `NOT_VARIANTS`; `test_variants_guard.py`
+passes. Walked with `variants.cases`:
+
+| Function | Setting | What changes |
+| --- | --- | --- |
+| inbox.access | `feature:inbox` on/off | The Inbox and its menu entry for the president (404 off) |
+| inbox.board_voice | `feature:inbox` on/off | The board reply email's reply address (the owner's own code, or none) |
+| paper.service_send | `feature:print_mail_service` on/off | Send through PostGrid shown and queued, or refused with nothing sent; print-it-yourself always |
+| paper.prefer_email | `delivery` email/paper (the paper owner's own choice) | A letter with the Prefer-email box, or no letter |
+| mail.hold_area | `mail_hold` not production/held/open (D173) | The board's reply email to an owner sent, or held (HeldMessage) |
+| mail.one_owner_area | `rule:notices.one_owner_by_email_is_enough` false/true (D174) | The co-owner's paper statement kept, or left out and listed as covered |
+
+Not variants, with the reason: delivery "both" is not a setting the portal has (the variants'
+`delivery` axis is email or paper; an owner who also asked for paper statements is walked under
+statements.monthly_paper); there is no Prefer-email setting (the box follows the letter's kind,
+`core.pdf.PREFER_EMAIL_KINDS`, and the owner's delivery choice, both walked); the print-and-mail
+provider (PostGrid, Click2Mail, DocuPost) is walked in paper.service_send, paper.click2mail and
+paper.enclosures rather than as a crossed axis.
 
 ## Counts and runs
 
