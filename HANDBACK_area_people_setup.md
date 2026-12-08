@@ -107,9 +107,9 @@ These are covered by unit tests and are not role-specific:
 
 ## Runs
 
-- `pytest regression/scenarios/test_area_people_setup.py regression/scenarios/test_catalogue_guard.py -n 8`: RUNS_FULL
-- With `SCENARIO_SHUFFLE=<seed>`: RUNS_SHUFFLE
-- Single scenarios run alone: RUNS_ALONE
+- `pytest regression/scenarios/test_area_people_setup.py regression/scenarios/test_catalogue_guard.py -n 8`: 525 passed (518 scenarios and the guard; the last change, the Preview as owner refusal, was also re-checked by the mutation run)
+- With `SCENARIO_SHUFFLE=<seed>`: seed 8413, `-n 6`: 525 passed
+- Single scenarios run alone: 7 chosen across sections (a step state, recovery approval, proration on, setup mode ending, phone codes off, the unenrolled refusal, the variants guard): all passed one at a time
 - `test_scenario_quality.py`: no problems in this file. The guard's other failures are in other builders' files, not this one.
 - Changed areas' unit tests (setup wizard, order, values, guard, documents, the new rule-text tests, PA law, settings page, terms, config transfer, setup parts, office duties, role map): 303 passed.
 - `regression/run.py --stage ci`: clean apart from a lint finding in my file, since fixed; `ruff check . && ruff format --check .` is clean.
