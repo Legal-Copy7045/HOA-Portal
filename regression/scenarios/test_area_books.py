@@ -1212,7 +1212,13 @@ def test_overdue_interest_is_posted_by_the_board_in_cents_once_a_month(
     with _sys():
         rows = list(LedgerEntry.objects.filter(kind=EntryKind.INTEREST))
     assert rows and all(isinstance(r.amount_cents, int) and r.amount_cents > 0 for r in rows)
-    assert {r.lot_id for r in rows} == {world.lots["arrears_owner"].pk}
+    charged = {r.lot_id for r in rows}
+    # Last month's assessment was past due at its end on every home (the
+    # payments came this month); the arrears home is charged, and the board
+    # member's own home is skipped (D65), recorded in the audit.
+    assert world.lots["arrears_owner"].pk in charged
+    assert world.lots[who].pk not in charged, "own home charged by its owner"
+    assert effects.audit("ledger.interest_posted")[-1].metadata["skipped_own"]
     assert interest.post_interest(year=month.year, month=month.month, actor=world.user(who)) == 0
     assert effects.audit("ledger.interest_posted")
 
@@ -1375,11 +1381,16 @@ def test_the_manager_drafts_a_budget_and_only_the_board_adopts_it(world, effects
         income_source="assessments",
         actor=world.user(who),
     )
+    from operations.models import ExpenseCategory
+
+    with _sys():
+        grounds = ExpenseCategory.objects.create(code="5197", name="Grounds (persona)")
     ledger.add_line(
         budget,
         kind="expense",
         name="Grounds (persona)",
         annual_cents=4_000_000,
+        category=grounds,
         actor=world.user(who),
     )
     result = bv.balance_to_zero(
@@ -1454,11 +1465,11 @@ QUERY_PAGES = {
     "president": ("home", "my_items", "finance_overview"),
     "treasurer": ("home", "finance_overview"),
     "manager": ("home", "my_items", "finance_overview"),
-    "sysadmin": ("home", "my_items"),
-    "sole_owner": ("home", "my_items", "my_account"),
+    "sysadmin": ("home", "error_reports"),
+    "sole_owner": ("home", "my_account", "my_lot"),
     "two_lots": ("home", "my_account"),
     "joint_a": ("home", "my_account"),
-    "tenant": ("home", "my_items"),
+    "tenant": ("home",),
 }
 
 
