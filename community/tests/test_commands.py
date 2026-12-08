@@ -9,7 +9,6 @@ from accounts.models import User
 from audit.models import AuditEvent
 from community.models import (
     BoardSeat,
-    Lot,
     OfficeHolding,
     Ownership,
     Person,
@@ -163,29 +162,9 @@ def test_seed_demo_refuses_unless_allowed(settings):
         run("seed_demo")
 
 
-def test_seed_demo_builds_the_fictional_community(settings):
-    settings.SEED_DEMO_ALLOWED = True
-    run("seed_demo")
-    with system_access("t"):
-        assert Lot.objects.count() == 44
-        assert Ownership.objects.active().filter(lot__number=7).count() == 2
-        assert Ownership.objects.active().filter(lot__number=23).count() == 2
-        lot31 = Ownership.objects.filter(lot__number=31)
-        assert lot31.count() == 2 and lot31.active().count() == 1
-        assert BoardSeat.objects.active().count() == 5
-        assert OfficeHolding.objects.active().count() == 4
-        assert RoleAssignment.objects.filter(role=Role.ARC_REVIEWER).count() == 2
-        assert RoleAssignment.objects.filter(role=Role.AUDITOR).count() == 1
-        assert all(
-            e.endswith("@example.com") for e in Person.objects.values_list("email", flat=True)
-        )
-        # Only a few demo people get logins (authors of demo records): fictional
-        # @example.com addresses with no usable password.
-        demo_logins = User.objects.filter(person__isnull=False)
-        assert all(u.email.endswith("@example.com") for u in demo_logins)
-        assert not any(u.has_usable_password() for u in demo_logins)
-    with pytest.raises(CommandError, match="already exist"):
-        run("seed_demo")
+# test_seed_demo_builds_the_fictional_community and
+# test_seed_demo_includes_operations_and_every_page_loads: in
+# community/tests/test_demo_coverage.py, on its one seed per module (0.86.0).
 
 
 def test_seed_demo_after_bootstrap_fills_only_free_offices(settings):
@@ -257,57 +236,6 @@ def test_check_db_role_refuses_membership_in_a_powerful_role(settings, app_role_
     with app_role_connection.cursor() as cursor:
         cursor.execute(MEMBERSHIP_SQL)
         assert cursor.fetchall() == []
-
-
-def test_seed_demo_includes_operations_and_every_page_loads(client, settings):
-    """The whole demo community renders on every board and owner page."""
-    from django.urls import reverse
-
-    from ledger.models import LedgerEntry
-    from operations.models import Invoice, Vendor
-
-    settings.SEED_DEMO_ALLOWED = True
-    run("seed_demo")
-    # demo states (4) + documents/demo_renewals.py (4, D72) + the D77 demo
-    # vendor and reimbursement payee (ledger/demo_finance_gaps.py)
-    assert Vendor.objects.count() == 10
-    assert Invoice.objects.filter(state="paid").exists()
-    with system_access("t"):
-        assert LedgerEntry.objects.filter(kind="assessment").exists()
-    with pytest.raises(CommandError, match="already exists"):
-        run("seed_demo_operations")
-    client.force_login(make_member(board=True))
-    for name in (
-        "my_items",
-        "community_settings",
-        "ledger_home",
-        "collections",
-        "invoices",
-        "work_orders",
-        "vendors",
-        "budgets",
-        "reports",
-        "arc_list",
-        "violations",
-        "voting",
-        "resolutions",
-        "records_requests",
-        "announcements",
-        "calendar",
-        "documents",
-        "resales",
-        "tasks",
-    ):
-        assert client.get(reverse(name)).status_code == 200, name
-    # Meetings live on the Calendar (D49); the old address redirects there.
-    assert client.get(reverse("meetings"))["Location"] == reverse("calendar") + "?type=meetings"
-    for query in ("?type=meetings", "?type=past", "?type=events"):
-        assert client.get(reverse("calendar") + query).status_code == 200, query
-    # The annual meeting's calendar entry is made by the meeting (not twice).
-    from comms.models import Event
-
-    assert Event.objects.filter(title="Annual owners' meeting (demo)").count() == 1
-    assert client.get(reverse("voting") + "?status=past").status_code == 200
 
 
 def test_rescan_blocks_a_file_found_infected_later(client, sysadmin, settings):

@@ -14,4 +14,4 @@
   match: ["^unit:documents/tests/test_access_history\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[document_(access|compare|set_date)\\]"]
 - feature: "Renewals and retention demo data: policies, certificates and contracts current, due soon and expired; records due, waiting for a second board member, under a hold and disposed of"
   since: M5
-  match: ["^unit:documents/tests/test_demo_renewals\\.py::test_"]
+  match: ["^unit:community/tests/test_demo_coverage\\.py::test_demo_has_every_renewal_and_retention_state"]

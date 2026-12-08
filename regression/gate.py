@@ -43,6 +43,7 @@ GATE_TESTS = (
     # Row locks the runtime role is refused (0.51.0 production bug).
     "core/tests/test_no_row_locks_on_append_only.py",
     "core/tests/test_demo_review_045.py",
+    "core/tests/test_demo_review_045_walk.py",
     "core/tests/test_nav_streamline.py",
     "core/tests/test_image_pins.py",
     "core/tests/test_claude_md.py",
