@@ -277,7 +277,7 @@ def decide_sender_proposal(
     alone = ""
     if actor is not SYSTEM and proposal.proposed_by_id == actor.pk:
         # Its approval rule (D181): by default a board member who did not propose it.
-        alone = approval_rules.alone(SENDER_RULE, actor, request)
+        alone = approval_rules.alone(SENDER_RULE, actor, request, started_at=proposal.proposed_at)
         if not alone:
             raise GovernanceError(
                 approval_rules.refusal(

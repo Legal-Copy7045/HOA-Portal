@@ -276,7 +276,7 @@ def agree(note: ExceptionNote, *, actor, request=None) -> ExceptionAgreement:
     require(actor, "books.difference_agree")
     alone = ""
     if note.recorded_by_id == actor.pk:
-        alone = approval_rules.alone(RULE, actor, request)
+        alone = approval_rules.alone(RULE, actor, request, started_at=note.recorded_at)
         if not alone:
             raise BooksError(
                 approval_rules.refusal(

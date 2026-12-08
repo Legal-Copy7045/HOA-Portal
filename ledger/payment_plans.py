@@ -344,7 +344,7 @@ def approve(plan: PaymentPlan, *, note: str = "", actor, request=None) -> Paymen
     _refuse_own(actor, plan, "approve", request)
     alone = ""
     if plan.prepared_by_id == actor.pk:
-        alone = approval_rules.alone(RULE, actor, request)
+        alone = approval_rules.alone(RULE, actor, request, started_at=plan.created_at)
         if not alone:
             raise PaymentPlanError(
                 approval_rules.refusal(

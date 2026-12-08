@@ -504,7 +504,7 @@ def approve(wo: WriteOff, *, note: str = "", actor, request=None) -> list[WriteO
     _refuse_own_account(actor, wo.account_id, "approve", request)
     alone = ""
     if wo.proposed_by_id == actor.pk:
-        alone = approval_rules.alone(RULE, actor, request)
+        alone = approval_rules.alone(RULE, actor, request, started_at=wo.created_at)
         if not alone:
             raise WriteOffError(
                 approval_rules.refusal(

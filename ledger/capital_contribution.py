@@ -358,7 +358,7 @@ def decide(
         raise ContributionError("Say why the exemption is declined.")
     alone = ""
     if c.recorded_by_id == actor.pk:
-        alone = approval_rules.alone(RULE, actor, request)
+        alone = approval_rules.alone(RULE, actor, request, started_at=c.created_at)
         if not alone:
             raise ContributionError(
                 approval_rules.refusal(

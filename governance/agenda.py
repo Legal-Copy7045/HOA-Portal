@@ -763,7 +763,7 @@ def agree_reply(reply, *, actor, request=None):
     alone = ""
     if reply.proposed_by_id == actor.pk:
         # Its approval rule (D181): by default a second board member.
-        alone = approval_rules.alone(REPLY_RULE, actor, request)
+        alone = approval_rules.alone(REPLY_RULE, actor, request, started_at=reply.created_at)
         if not alone:
             raise AgendaError(
                 approval_rules.refusal(REPLY_RULE, "A second board member must agree the reply.")

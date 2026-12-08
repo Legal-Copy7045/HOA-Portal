@@ -626,7 +626,9 @@ def decide(
     alone = ""
     if actor is not SYSTEM and actor.pk == letter.sent_for_approval_by_id:
         # Its approval rule (D181): by default a board member who did not send it.
-        alone = approval_rules.alone(APPROVE_RULE, actor, request)
+        alone = approval_rules.alone(
+            APPROVE_RULE, actor, request, started_at=letter.sent_for_approval_at
+        )
         if not alone:
             raise LetterError(
                 approval_rules.refusal(

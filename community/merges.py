@@ -969,7 +969,7 @@ def decide(proposal: PersonMergeProposal, *, decision: str, actor, request=None)
         if proposal.proposed_by_id == getattr(actor, "pk", None):
             from core import approval_rules
 
-            alone = approval_rules.alone(RULE, actor, request)
+            alone = approval_rules.alone(RULE, actor, request, started_at=proposal.proposed_at)
             if not alone:
                 raise MergeError(
                     approval_rules.refusal(

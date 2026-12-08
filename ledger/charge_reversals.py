@@ -277,7 +277,7 @@ def approve(
     _refuse_own_matter(actor, req, "reversal_approve", request)
     alone = ""
     if req.proposed_by_id == actor.pk:
-        alone = approval_rules.alone(RULE, actor, request)
+        alone = approval_rules.alone(RULE, actor, request, started_at=req.proposed_at)
         if not alone:
             what = "credit" if req.is_credit else "reversal"
             raise ReversalError(

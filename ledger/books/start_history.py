@@ -437,7 +437,7 @@ def confirm(req: BooksStartRequest, *, actor, request=None) -> BooksStartFromHis
     approval_rules.require_fresh(RULE, request, error=BooksError)
     alone = ""
     if req.requested_by_id == getattr(actor, "pk", None):
-        alone = approval_rules.alone(RULE, actor, request)
+        alone = approval_rules.alone(RULE, actor, request, started_at=req.requested_at)
         if not alone:
             raise BooksError(
                 approval_rules.refusal(

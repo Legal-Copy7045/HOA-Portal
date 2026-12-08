@@ -204,6 +204,17 @@ def test_every_row_is_read_by_an_enforcement_site():
         assert f'"{key}"' in code, f"no enforcement site reads {key}"
 
 
+def test_a_row_offering_escalation_has_a_site_that_knows_when_it_started():
+    """ "The one who started it may finish it after N days" needs the start:
+    the file reading the row passes ``started_at``."""
+    files = list(_code_files())
+    for key, e in ar.REGISTRY.items():
+        if ar.ESCALATE not in e.settings:
+            continue
+        readers = [t for rel, t in files if f'"{key}"' in t and rel != "core/approval_rules.py"]
+        assert readers and any("started_at=" in t for t in readers), key
+
+
 # The old ways of deciding who must approve: only the registry (and the two
 # modules it builds on) may use them.
 BYPASS = {

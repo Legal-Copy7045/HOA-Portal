@@ -251,7 +251,9 @@ def agree(correction: OpeningCorrection, *, actor, request=None) -> OpeningCorre
     alone = ""
     if correction.recorded_by_id == getattr(actor, "pk", None):
         # Its approval rule (D181): by default a different board member.
-        alone = approval_rules.alone(OPENING_RULE, actor, request)
+        alone = approval_rules.alone(
+            OPENING_RULE, actor, request, started_at=correction.recorded_at
+        )
         if not alone:
             raise BooksError(
                 approval_rules.refusal(
