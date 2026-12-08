@@ -29,6 +29,11 @@ pytestmark = pytest.mark.django_db
 TODAY = timezone.localdate()
 
 
+# The tear-off slip's head: "Paying by check?" beside online payment, "Pay by check:"
+# when a check is the only way (friendly wording, 0.86.0).
+SLIP_HEADS = ("Paying by check?", "Pay by check:")
+
+
 @pytest.fixture
 def st(settings):
     settings.STORAGES = {
@@ -95,10 +100,11 @@ def test_every_required_element_is_still_in_the_text(st):
             "What this amount is made of",
             "Monthly dues 11",  # the newest line
             "Monthly dues 0",  # the oldest line
-            "Paying by check?",  # the slip
             "Example Management Co.",  # the footer
         ):
             assert element in text, (mailed, element)
+        # The slip's head follows online payments (friendly wording, 0.86.0).
+        assert any(head in text for head in SLIP_HEADS), mailed
 
 
 def test_the_mailed_copy_keeps_the_window_and_the_emailed_copy_is_plain(st):
@@ -213,7 +219,7 @@ def test_both_statement_tables_share_one_grid_with_short_and_long_descriptions(s
     rows = [r for r in runs if r[0] == pytest.approx(letters.STATEMENT_MARGIN)]
     for x, _y, t in rows:
         assert _end_x(x, t) <= text_right + 0.01, t
-        if t.startswith(("Paying by check?", "Send this slip")):
+        if t.startswith((*SLIP_HEADS, "Send this slip")):
             continue
         for m in money.finditer(t):
             assert m.end() in ends, (t, m.group())
@@ -233,7 +239,7 @@ def test_the_slip_keeps_labels_and_values_in_two_aligned_columns(st):
     _lines(st["lot"], 3)
     paras, _balance = letters.statement_paragraphs(st["lot"])
     slip = [t for s, t in paras if s in ("row", "rowhead")]
-    head = next(t for t in slip if t.startswith("Paying by check?"))
+    head = next(t for t in slip if t.startswith(SLIP_HEADS))
     due = next(t for t in slip if "due:" in t)
     enclosed = next(t for t in slip if "Amount enclosed:" in t)
     # The labels start in one column, the values end at the right edge.
