@@ -200,7 +200,7 @@ def meeting_notice_values(meeting: Meeting) -> dict:
     }
     subject = "Notice of {meeting_kind}: {meeting_title}"
     body = (
-        "The {association} gives notice of a {meeting_kind}.\n\n"
+        "The {association} gives notice of the {meeting_kind}.\n\n"
         "{meeting_title}\nWhen: {meeting_when}\nWhere: {meeting_where}\n\n"
         "The agenda and details are on the owners' portal (sign-in required): "
         "{agenda_link}\n\n"
@@ -832,6 +832,9 @@ def submit_records_request_for_owner(
             "This email is about your own home, so you can't make it into an item. "
             "Another board member will need to do it."
         )
+    conflicts.record_own_step(
+        actor, person, area="Inbox", action="new_item", request=request, household=True
+    )
     days = rule("records.response_days")
     due = timezone.localdate() + datetime.timedelta(days=days) if days else None
     obj = RecordsRequest.objects.create(

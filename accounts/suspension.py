@@ -256,6 +256,11 @@ def _refuse_party(actor, request, subject) -> None:
     if words:
         conflicts.audit_refusal(actor, _person(subject) or subject, area=AREA, request=request)
         raise SuspensionError(words)
+    person = _person(subject)
+    if person is not None:  # the sole board member's own household (D177)
+        conflicts.record_own_step(
+            actor, person, area=AREA, action="party", request=request, household=True
+        )
 
 
 def approvers_left(subject) -> int:

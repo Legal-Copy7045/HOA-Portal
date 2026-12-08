@@ -124,7 +124,9 @@ def test_new_invitation_replaces_the_open_one(board):
 # --- The email and the token --------------------------------------------------------
 
 
-def test_only_the_token_hash_is_stored_and_email_says_little(board):
+def test_only_the_token_hash_is_stored_and_the_email_is_the_welcome_letter(board):
+    # D157 amended (owner 2026-12-08, B084): for an owner of record the
+    # invitation email is the welcome letter, naming the owner and the home.
     person = PersonFactory(display_name="Fictional Owner Name")
     lot = LotFactory(street_address="12 Imaginary Way")
     record_ownership(person=person, lot=lot, start_date=days_ago(1), actor=SYSTEM)
@@ -132,10 +134,17 @@ def test_only_the_token_hash_is_stored_and_email_says_little(board):
     invitation.refresh_from_db()
     assert token not in invitation.token_hash
     assert len(invitation.token_hash) == 64
-    body = mail.outbox[-1].body
-    assert "Oak Creek Farms HOA" in body
-    for private in ("Fictional Owner Name", "12 Imaginary Way", f"Lot {lot.number}", "board"):
-        assert private not in body
+    message = mail.outbox[-1]
+    assert message.subject == "Welcome to the neighborhood!"
+    body = message.body
+    assert "Dear Fictional Owner Name," in body and "12 Imaginary Way" in body
+    assert "You can now set up your Homeowner Account on our portal:" in body
+    assert body.count(token) == 1
+    assert "the Welcome page" not in body
+    # Never in the audit record.
+    event = AuditEvent.objects.filter(action="invite.sent").latest("pk")
+    assert token not in str(event.metadata)
+    assert "Fictional" not in str(event.metadata)
 
 
 # --- Accepting ----------------------------------------------------------------------

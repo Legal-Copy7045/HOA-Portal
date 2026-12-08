@@ -280,6 +280,12 @@ def _refuse_party(actor, request, *people: Person, merge=None) -> None:
     if words:
         conflicts.audit_refusal(actor, people[0], area="person_merge", request=request)
         raise MergeError(words)
+    if actor is not None and actor is not SYSTEM:
+        for person in people:  # the sole board member's own household (D177)
+            conflicts.record_own_step(
+                actor, person, area="person_merge", action="party", request=request,
+                household=True,
+            )  # fmt: skip
 
 
 def _refuse(actor, request, dup, keeper, words: str, reason: str) -> None:
@@ -475,6 +481,22 @@ def _move_items(dup: Person, keeper: Person, actor) -> list[dict]:
     for s in list(_open(BoardSeat.objects.filter(person=dup), "ended_on").order_by("pk")):
         start = max(on, s.term_start)
         BoardSeat.objects.filter(pk=s.pk).update(ended_on=start, end_reason=SeatEndReason.MERGED)
+        # Review 0.84.0 L6: audited like any seat's end, so the sole board
+        # member's 90-day guard (core.sole_board) sees it; "kept_by" names the
+        # person the seat's holder is merged into (one's own duplicate is not
+        # a colleague removed).
+        _audit(
+            "seat.ended",
+            actor=by,
+            request=None,
+            target=s,
+            metadata={
+                "person_id": dup.pk,
+                "kept_by": keeper.pk,
+                "ended_on": start.isoformat(),
+                "reason": SeatEndReason.MERGED,
+            },
+        )
         new = None
         if not _open(BoardSeat.objects.filter(person=keeper), "ended_on").exists():
             new = _create(

@@ -124,6 +124,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Governance
     "meeting.view": COMMUNITY,
     "meeting.manage": frozenset({BOARD, MANAGER}),
+    # Executive sessions (their pages, minutes and packets): the board and the
+    # manager; never the auditor (owner 2026-12-08), whom the board shares a
+    # specific document with if an audit needs it.
+    "meeting.view_executive": frozenset({BOARD, MANAGER}),
     "resolution.view": COMMUNITY,
     "resolution.record": frozenset({BOARD}),
     "records_request.submit": frozenset({OWNER}),
@@ -386,6 +390,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "board_permissions.view": frozenset({BOARD}),
     "board_permissions.change": frozenset({BOARD}),
     "setup_mode.end": frozenset({BOARD}),
+    # The sole board member (D177): the list of steps done alone, and the
+    # next board member's acknowledgement of it.
+    "sole_board.view": frozenset({BOARD}),
+    "sole_board.acknowledge": frozenset({BOARD}),
     # Configuration export and import (D-CONFIG, owner 2026-12-03): one
     # person exports (a board member or the sysadmin; only the sysadmin may
     # include service keys), with a fresh second factor; the board imports,

@@ -124,7 +124,12 @@ def test_the_test_job_runs_where_the_step_said_and_the_rest_stays_on_github():
 
 def test_the_pc_job_keeps_postgres_on_loopback_and_off_the_usual_port():
     job = _ci()["jobs"]["test-shard"]
-    assert job["services"]["postgres"]["ports"] == ["127.0.0.1:55432:5432"]
+    # 0.85.0: a plain container started by the job (its data in memory), not a service.
+    assert "services" not in job
+    db = next(s for s in job["steps"] if s.get("name") == "Throwaway database in memory")
+    assert db["run"] == "bash .github/scripts/test_database.sh"
+    script = Path(".github/scripts/test_database.sh").read_text()
+    assert '-p "127.0.0.1:${PGPORT}:5432"' in script
     assert job["env"]["PGPORT"] == "55432"
     assert job["env"]["DATABASE_URL"].endswith("@localhost:55432/hoa")
     migrations = next(s for s in job["steps"] if s.get("name") == "Missing migrations")
@@ -185,6 +190,9 @@ def test_the_simulation_uses_the_pc_for_main_only():
         "package.json",
         "frontend/package-lock.json",
         ".github/workflows/ci.yml",
+        # 0.85.0 review (finding 7): the test database script picks the image.
+        ".github/scripts/test_database.sh",
+        ".github/scripts/changes.py",
     ],
 )
 def test_the_pins_group_covers_every_pinned_dependency_file(path):
@@ -285,3 +293,10 @@ def test_an_unknown_file_starts_every_slow_group_but_not_pins(tmp_path):
 def test_a_pinned_file_after_an_unknown_one_still_counts(tmp_path):
     out = _changes_for(tmp_path, ["aaa.unknownext", "requirements/base.txt"])
     assert out["pins"] == "true"
+
+
+def test_a_change_to_the_test_database_script_runs_on_githubs_runners(tmp_path):
+    """0.85.0 review (finding 7): the script picks the Postgres image and the
+    docker flags, so a pull request changing only it never runs on the PC."""
+    out = _changes_for(tmp_path, [".github/scripts/test_database.sh"])
+    assert out["pins"] == "true" and out["tests"] == "true"

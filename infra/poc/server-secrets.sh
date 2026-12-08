@@ -41,8 +41,11 @@ trap 'finish_env' EXIT
 
 # recreate_app: web and worker recreated (a restart would keep the old
 # environment), then the tunnel's network and the outbound firewall checked.
+# "|| return 1" (owner-approved fix, 2026-12-08): every caller runs it as
+# `if ! recreate_app`, where set -e is off, so without it a failed start was
+# hidden by the next lines' success and the rollback never ran.
 recreate_app() {
-  "${COMPOSE[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 240 web worker
+  "${COMPOSE[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 240 web worker || return 1
   cloudflared_edge_only
   egress_firewall_refresh
 }

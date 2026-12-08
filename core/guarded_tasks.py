@@ -28,6 +28,9 @@ class Guarded:
     # The test box (D132): offered only on production, or only on the test box.
     production_only: bool = False
     test_only: bool = False
+    # D178: offered only on a POC install (DEPLOYMENT_STAGE=poc), never on
+    # the test box; gone once the server is the production site.
+    poc_only: bool = False
 
 
 GUARDED: dict[str, Guarded] = {
@@ -247,6 +250,23 @@ GUARDED: dict[str, Guarded] = {
             test_only=True,
             fresh=False,  # D168: routine
         ),
+        # D178 (owner 2026-12-08): one way, from the POC stage the one-command
+        # installer writes to the production stage. A sysadmin with a fresh
+        # check; the board is emailed before and after (core.make_production).
+        Guarded(
+            Kind.MAKE_PRODUCTION,
+            "Make this the production site",
+            "The pre-launch mail hold is switched on first, so nothing reaches the "
+            "community. Then the server changes only its own stage settings: the production "
+            "stage, no demo data, no testers-only mail, no email redirect, a second board "
+            "member for every board seat, no admin or debug pages, and HSTS kept for a year. "
+            "The web server and the worker restart with them (about a minute without the "
+            "portal); if the portal does not come back, the earlier settings are put back. "
+            "There is no way back from the portal.",
+            word="PRODUCTION",
+            approval=False,
+            poc_only=True,
+        ),
     )
 }
 
@@ -266,6 +286,7 @@ OWN_PAGE = {
     Kind.BACKUP: "backup_now",
     Kind.SEND_TEST_COPY: "test_copy",
     Kind.REFRESH_TEST_COPY: "test_copy",
+    Kind.MAKE_PRODUCTION: "make_production",
 }
 
 

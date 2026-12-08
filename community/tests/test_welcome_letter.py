@@ -157,21 +157,61 @@ def test_printed_invitations_carry_the_letter_and_the_code(_defer, board):
     assert text.index("A printed welcome") < text.index("Your personal sign-up code")
 
 
-def test_the_emailed_invitation_points_to_the_letter_without_personal_details(board):
-    # D157 amended in 0.56.0: an invitation email names no person, home or board
-    # member (accounts test_only_the_token_hash_is_stored_and_email_says_little),
-    # so the letter waits on the Welcome page after sign-up.
-    welcome_letter.save(subject="", body="An emailed welcome for {home}.", actor=board)
+def test_the_emailed_invitation_is_the_letter_with_the_sign_up_button(board):
+    # D157 amended (owner 2026-12-08, B084): the invitation email is the
+    # welcome letter; a wording with no {signup} gets the sign-up paragraph
+    # before its last paragraph.
+    welcome_letter.save(
+        subject="", body="An emailed welcome for {home}.\n\nSee you soon.", actor=board
+    )
     person, lot = _owner("Mail Owner", "mail.owner@example.org")
     with mock.patch("accounts.tasks.send_invitation.defer"):
         invitation = accounts.create_invitation(person=person, actor=board)
     mail.outbox = []
     accounts.send_invitation_email(invitation.pk)
     body = mail.outbox[-1].body
-    assert "Mail Owner" not in body and lot.street_address not in body
-    assert "An emailed welcome" not in body
-    assert "the Welcome page has the association's welcome letter" in body
+    assert body.startswith("Dear Mail Owner,")
+    assert f"An emailed welcome for {lot.street_address}." in body
+    lead = body.index("You can now set up your Homeowner Account on our portal:")
+    assert body.index("An emailed welcome") < lead < body.index("/invite/")
+    assert body.index("/invite/") < body.index("See you soon.")
+    assert "the Welcome page" not in body
     assert "the Welcome page" not in rollout.preview(reminder=True)["body"]
+
+
+def test_signup_is_a_known_placeholder_and_is_left_out_off_the_email(board):
+    assert "signup" in welcome_letter.PLACEHOLDERS
+    assert "{signup}" in welcome_letter.DEFAULT_BODY
+    person, lot = _owner("Plain Owner", "")
+    _subject, paras = welcome_letter.rendered(person, lot)
+    text = "\n".join(paras)
+    assert "{signup}" not in text and "Homeowner Account" not in text
+    assert paras[-1] == "We look forward to meeting you. Welcome to the neighborhood!"
+    # A board's own {signup} is accepted, and left out of the printed letter.
+    welcome_letter.save(subject="Hi", body="Hello.\n\nSign up here: {signup}\n\nBye.", actor=board)
+    assert welcome_letter.rendered(person, lot)[1] == ["Hello.", "Bye."]
+
+
+@mock.patch("accounts.tasks.send_invitation.defer")
+def test_the_printed_letter_has_no_signup_text(_defer, board):
+    features.set_feature("paper_invitations", True, actor=board)
+    person, _lot = _owner("Paper Signup", "")
+    data, n = rollout.print_letters([person.pk], actor=board)
+    text = pdf_text(data)
+    assert n == 1 and "{signup}" not in text
+    assert "Homeowner Account" not in text and "Create your Account" not in text
+
+
+def test_the_board_preview_shows_where_the_button_goes(board):
+    text = pdf_text(welcome_letter.preview_pdf(board))
+    assert "Create your Account" in text and "{signup}" not in text
+
+
+def test_the_letters_page_lists_the_signup_placeholder(client, board):
+    client.force_login(board)
+    html = client.get(reverse("letters_settings")).content.decode()
+    assert "{signup}" in html
+    assert "Where the sign-up button goes in an emailed invitation" in html
 
 
 def test_the_welcome_page_shows_the_owners_own_letter(client, board):
@@ -255,3 +295,104 @@ def test_the_default_wording_is_short_and_warm_with_the_assessment(board):
     # A board's own saved wording is kept; only the default changed.
     welcome_letter.save(subject="Ours", body="Our own words.", actor=board)
     assert welcome_letter.rendered(person, lot) == ("Ours", ["Our own words."])
+
+
+# --- The household letter (owner 2026-12-08, B084) ------------------------------------
+
+
+def _household_member(name, lot, kind="authorized"):
+    from community.models import Account
+
+    person = community.record_person(display_name=name, email="", actor=SYSTEM)
+    with system_access("test"):
+        account = Account.objects.filter(lot=lot, closed_on__isnull=True).latest("opened_on")
+    community.add_account_contact(
+        account, person=person, kind=kind, start_date=days_ago(3), actor=SYSTEM
+    )
+    return person
+
+
+def test_the_household_wording_is_its_own_append_only_kind_with_its_own_audit(board):
+    from django.db import connection
+
+    assert "{dues}" not in welcome_letter.HOUSEHOLD_DEFAULT_BODY
+    for token in ("{term}", "{due_day}", "{how_to_pay}"):
+        assert token not in welcome_letter.HOUSEHOLD_DEFAULT_BODY
+    owner_row = welcome_letter.save(subject="Owners", body="For owners.", actor=board)
+    row = welcome_letter.save(
+        subject="Households", body="For {salutation} at {home}.", actor=board, kind="household"
+    )
+    assert row.kind == "household" and owner_row.kind == "owner"
+    assert welcome_letter.current()[1] == "For owners."
+    assert welcome_letter.current("household")[1] == "For {salutation} at {home}."
+    assert [v.pk for v in welcome_letter.history(kind="household")] == [row.pk]
+    event = AuditEvent.objects.get(action="welcome.household_letter_saved")
+    assert event.target_id == str(row.pk) or str(event.target_id) == str(row.pk)
+    assert AuditEvent.objects.filter(action="welcome.letter_saved").count() == 1
+    with pytest.raises(welcome_letter.WelcomeLetterError):
+        welcome_letter.save(subject="x", body="y", actor=board, kind="tenant")
+    # Append-only in the database too.
+    with pytest.raises(Exception), connection.cursor() as cursor:  # noqa: B017
+        cursor.execute(
+            "UPDATE community_welcomeletterversion SET kind = 'owner' WHERE id = %s", [row.pk]
+        )
+
+
+def test_the_household_wording_is_refused_to_an_owner(board):
+    owner = make_member(lots=[LotFactory()])
+    with pytest.raises(PermissionDenied):
+        welcome_letter.save(subject="x", body="y", actor=owner, kind="household")
+
+
+def test_the_letter_follows_the_relationship_to_the_home(board):
+    owner, lot = _owner("Olive Owner", "")
+    member = _household_member("Hugo Household", lot)
+    assert welcome_letter.home_for(owner) == ("owner", lot)
+    assert welcome_letter.home_for(member) == ("household", lot)
+    text = " ".join(welcome_letter.rendered(member, lot)[1])
+    assert "Dear Hugo Household," in text and "$" not in text and "assessment" not in text
+    assert "{signup}" not in text and "set up your account" not in text
+    viewer = _household_member("Vic Viewer", lot, kind="view_only")
+    assert welcome_letter.home_for(viewer) == (None, None)
+
+
+def test_the_welcome_page_shows_a_household_member_their_letter(client, board):
+    from community.models import Person
+
+    _owner_person, lot = _owner("Deed Owner", "")
+    user = make_member()
+    with system_access("test"):
+        person = Person.objects.get(user=user)
+    from community.models import Account
+
+    with system_access("test"):
+        account = Account.objects.filter(lot=lot, closed_on__isnull=True).latest("opened_on")
+    community.add_account_contact(
+        account, person=person, kind="authorized", start_date=days_ago(3), actor=SYSTEM
+    )
+    client.force_login(user)
+    html = client.get(reverse("getting_started")).content.decode()
+    assert 'data-testid="welcome-letter"' in html
+    assert f"welcome home to {lot.street_address}" in html
+    assert (
+        "shares news, events and meetings" in html
+        and "$" not in html.split("welcome-letter")[1][:3000]
+    )
+
+
+def test_the_letters_page_has_the_household_letter_and_saves_it(client, board):
+    client.force_login(board)
+    url = reverse("letters_settings")
+    html = client.get(url).content.decode()
+    assert 'data-testid="welcome-letter-household"' in html
+    assert "Welcome letter for household members" in html
+    client.post(
+        url,
+        {"section": "welcome_household", "subject": "Hi", "body": "Hello {salutation}."},
+    )
+    assert welcome_letter.current("household")[1] == "Hello {salutation}."
+    assert welcome_letter.current()[2] is None  # the owner letter is untouched
+    pdf = client.get(reverse("welcome_letter_preview") + "?kind=household")
+    assert pdf.status_code == 200
+    text = pdf_text(pdf.content)
+    assert "Hello Pat Example." in text and "Create your Account" in text

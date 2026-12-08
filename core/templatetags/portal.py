@@ -6,6 +6,15 @@ from core import conflicts, policy
 register = template.Library()
 
 
+@register.simple_tag
+def alone_words(obj=None) -> str:
+    """ "approved alone in setup mode" or "approved alone (sole board
+    member)" (D177), by the record behind ``obj``."""
+    from core import setup_mode
+
+    return setup_mode.alone_words(obj)
+
+
 @register.filter
 def can(user, action: str) -> bool:
     """{% if user|can:"lot.view_all" %} - the same policy the views enforce."""
@@ -167,6 +176,7 @@ _TONES = {
         "published",  # Annual Board Letter (D128)
         "passed",  # disaster recovery test (D137)
         "on_thread",  # an inbound email added to its thread (0.70.0)
+        "released",  # a held message sent when mail opened (D178)
     },
     "info": {
         "nominations",
@@ -249,6 +259,7 @@ _TONES = {
         "junk_deleted",  # junk deleted from the Inbox (0.70.0)
         "void",
         "discarded",  # statement import (D123)
+        "skipped",  # a held message whose recipient failed the re-check (D178)
         "withdrawn",
         "cancelled",
         "revoked",

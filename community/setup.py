@@ -469,13 +469,15 @@ STEPS: list[Step] = [
         "acknowledgments. Required submittals and the township permit rule (not needed, "
         "always needed, sometimes needed as advice only, or needed above a size) are set per "
         "kind of project. The approval wording owners acknowledge, and how often they are "
-        "reminded.",
+        "reminded. Each home's neighbors from the development plan: one home at a time, or "
+        "all at once from a spreadsheet (Import home neighbors, with a template).",
         groups=("Architectural review",),
         links=(
             ("ARC request types (required submittals)", "arc_project_types", "arc.configure"),
             ("Township permit rules by kind of project", "arc_project_types", "arc.configure"),
             ("ARC approval wording (owners acknowledge)", "arc_approval_wording", "arc.configure"),
             ("Home neighbors", "arc_neighbors", "arc.configure"),
+            ("Import home neighbors", "arc_neighbor_import", "arc.configure"),
         ),
     ),
     Step(

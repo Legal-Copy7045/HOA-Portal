@@ -19,7 +19,16 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
-from core import approval_rules, delayed, demo_mode, fresh_mfa, policy, security_level, setup_mode
+from core import (
+    approval_rules,
+    delayed,
+    demo_mode,
+    fresh_mfa,
+    policy,
+    security_level,
+    setup_mode,
+    sole_board,
+)
 
 
 @login_required
@@ -146,3 +155,26 @@ def setup_mode_reenter(request):
     else:
         messages.success(request, "Initial setup mode is on again.")
     return redirect("setup_mode")
+
+
+@login_required
+def sole_board_page(request):
+    """The steps a sole board member completed alone (D177): date, area,
+    action and lot number, no personal data; the next board member
+    acknowledges them here (POST)."""
+    policy.require(request.user, "sole_board.view")
+    if request.method == "POST":
+        if sole_board.acknowledge(request.user, request=request) is not None:
+            messages.success(request, "Acknowledged. The list stays here for reference.")
+        return redirect("sole_board")
+    return render(
+        request,
+        "core/sole_board.html",
+        {
+            "rows": sole_board.history(),
+            "pending": sole_board.unacknowledged(request.user),
+            "holds": sole_board.holds(),
+            "applies": sole_board.applies(request.user),
+            "banner": sole_board.BANNER,
+        },
+    )

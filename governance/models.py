@@ -45,8 +45,10 @@ class MeetingQuerySet(models.QuerySet):
 
         if not policy.can(user, "meeting.view"):
             return self.none()
-        if policy.can(user, "document.view_board"):
+        if policy.can(user, "meeting.view_executive"):
             return self
+        # Owners, committees and the auditor (owner 2026-12-08) never see an
+        # executive session.
         return self.exclude(kind=MeetingKind.EXECUTIVE)
 
 
@@ -927,6 +929,11 @@ class BallotLink(ScopedModel):
 class PacketVariant(models.TextChoices):
     BOARD = "board", "Board packet"
     OWNER = "owner", "Owner packet"
+    # Built with a board packet that holds executive-session content (private
+    # items' titles, attachments only on private items): the same packet
+    # without it, for people without meeting.view_executive (the auditor,
+    # owner 2026-12-08; 0.85.0 review). Never chosen on the builder.
+    AUDITOR = "auditor", "Board packet (without the executive session)"
 
 
 class MeetingPacket(AppendOnlyModel):

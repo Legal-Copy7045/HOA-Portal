@@ -145,6 +145,7 @@ def test_the_confirmation_method_never_varies_with_the_level(level, setup_on, b1
 
     from core import setup_mode
 
+    make_member(board=True)  # two board members: not the sole board member (D177)
     at(level)
     if setup_on:
         setup_mode.start()
@@ -364,6 +365,7 @@ def test_system_status_shows_the_level(client):
 def test_an_owner_cannot_cancel_a_notice(client, b1):
     from community.tests.factories import LotFactory
 
+    make_member(board=True)  # two board members: not the sole board member (D177)
     _, action = security_level.change(level="low", actor=b1, request=fresh(b1))
     client.force_login(make_member(lots=[LotFactory()]))
     url = reverse("delayed_action", args=[action.pk, "cancel"])
@@ -376,6 +378,7 @@ def test_an_owner_cannot_cancel_a_notice(client, b1):
 
 @pytest.mark.parametrize("level", LEVELS)
 def test_sysadmin_grant_needs_a_second_board_member(level, b1):
+    make_member(board=True)  # two board members: not the sole board member (D177)
     at(level)
     person = PersonFactory()
     nomination = community.nominate_sysadmin(person=person, actor=b1)
@@ -403,6 +406,7 @@ def test_an_mfa_reset_needs_a_second_board_member(level, b1):
     from accounts import mfa_reset
     from accounts.models import VerificationMethod
 
+    make_member(board=True)  # two board members: not the sole board member (D177)
     at(level)
     subject = make_member()
     reset = mfa_reset.start_reset(

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Home neighbors imported · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}<a href="{% url 'arc_neighbors' %}">Home neighbors</a> / <a href="{% url 'arc_neighbor_import' %}">Import</a> / Done</nav>
+  <div class="page-head"><div><h1>Home neighbors imported</h1>
+    <p class="subtitle">Imported {{ record.imported_at|short_date }} by {{ record.imported_by.email }}.</p></div></div>
+  <ol class="steps" aria-label="Importing home neighbors"><li class="done">Upload<span class="sr-only"> (done)</span></li><li class="done">Check<span class="sr-only"> (done)</span></li><li class="done current" aria-current="step">Import</li></ol>
+  <section class="card">
+    <dl class="kv" data-testid="neighbor-done">
+      <dt>Homes set</dt><dd>{{ record.counts.homes_set|default:0 }}</dd>
+      <dt>Neighbors added</dt><dd>{{ record.counts.neighbors_added|default:0 }}</dd>
+      <dt>Unchanged</dt><dd>{{ record.counts.unchanged|default:0 }}</dd>
+      {% if record.counts.changed %}<dt>Changed to the file's</dt><dd data-testid="changed-count">{{ record.counts.changed }}</dd>{% endif %}
+    </dl>
+    {% if record.counts.conflict_list %}<div class="alert warning" role="status" data-testid="neighbor-conflicts">{% icon "alert" %}<div><strong>{{ record.counts.conflict_list|length }} conflict{{ record.counts.conflict_list|length|pluralize }}:</strong> {{ record.counts.changed|default:0 }} changed to the file's, the rest kept as the portal had them.<ul class="small">{% for c in record.counts.conflict_list %}<li>Lot {{ c.0 }}, {{ c.1|lower }}: <strong>{% if c.2 == "changed" %}Changed to the file's{% else %}Kept the portal's{% endif %}</strong>.</li>{% endfor %}</ul></div></div>{% endif %}
+    {% if record.counts.open_requests %}<p class="small">Open architectural requests on {{ record.counts.open_requests }} of these home{{ record.counts.open_requests|pluralize }} keep the neighbors they were sent to.</p>{% endif %}
+    <h2>Next</h2>
+    <ul class="setup-links"><li><a href="{% url 'arc_neighbors' %}">Home neighbors</a></li></ul>
+  </section>
+  {% if record.has_file %}<section class="card"><h2>The uploaded file</h2>
+    <p>It is no longer needed. It is deleted automatically {{ keep_days }} days after upload.</p>
+    <form method="post" action="{% url 'arc_neighbor_import_remove' record.pk %}" data-confirm="Delete this file? The record of the import is kept.">{% csrf_token %}<button type="submit">Delete the file now</button></form>
+  </section>{% else %}<p class="small muted">The uploaded file has been deleted; this record of the import is kept.</p>{% endif %}
+{% endblock %}

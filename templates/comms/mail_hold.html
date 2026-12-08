@@ -22,18 +22,20 @@
       <p>The hold is <strong>off</strong>: mail to the community is open{% if hold.changed_at %} since {{ hold.changed_at|date:"M j, Y g:i A" }}{% endif %}.</p>
     {% endif %}
   </section>
+  {% if sending %}<section class="card" data-testid="mail-hold-sending"><h2>{% icon "mail" %} When mail was last opened</h2>{% include "comms/_held_release.html" %}</section>{% endif %}
   <section class="card">
     <h2>{% icon "info" %} How it works</h2>
     <ul class="list">
       <li>Board members and sysadmins ({{ hold.allowed }} login{{ hold.allowed|pluralize }} now) get their own email, texts and phone notifications as usual: sign-in, invitations, recovery and board mail.</li>
-      <li>Everything else is held and never sent, not even later: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only.</li>
+      <li>Everything else is held: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only.</li>
+      <li>A held message waits, encrypted, until a board member opens mail to the community and chooses to send none, all or some of what waited; each chosen message is sent only after its recipient is checked again. Sign-in codes and links are never kept: they expire. A held message waiting over {{ expire_days }} days is discarded automatically and never sent.</li>
       <li>Live paper letters are refused (PostGrid live, Click2Mail production, DocuPost). Test mode still works: it mails nothing.</li>
       <li>A held email's delivery shows "Held (pre-launch)" on its record, never "Delivered".</li>
-      <li>Only a board member can open mail to the community. A board member or a sysadmin can switch the hold back on. Each change is recorded in the audit log and the board is emailed.</li>
+      <li>Only a board member can open mail to the community, with a fresh passkey or authenticator check. A board member or a sysadmin can switch the hold back on. Each change is recorded in the audit log and the board is emailed.</li>
     </ul>
   </section>
   {% if hold.on and can_open %}
-    <section class="card"><h2>Open mail to the community</h2><p>When the register is checked and you are ready for owners to hear from the portal.</p><div class="form-actions"><a class="btn" href="{% url 'mail_hold_open' %}" data-testid="mail-hold-open">Open mail to the community</a></div></section>
+    <section class="card"><h2>Open mail to the community</h2><p>When the register is checked and you are ready for owners to hear from the portal. You see what waits to be sent and choose what goes out.</p><div class="form-actions"><a class="btn" href="{% url 'mail_hold_open' %}" data-testid="mail-hold-open">Open mail to the community</a></div></section>
   {% elif hold.on %}
     <p class="small muted" data-testid="mail-hold-board-only">Only a board member can open mail to the community.</p>
   {% elif can_close %}

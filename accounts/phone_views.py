@@ -21,6 +21,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
 from accounts import phone_signin
+from accounts.auth import has_second_factor
 from accounts.phone_signin import PhoneSignInError
 from accounts.phone_stage import STAGE_KEY
 from accounts.twilio_verify import CALL, SMS
@@ -75,13 +76,13 @@ def phone_authenticate(request):
     )
 
 
-def _back_url(request) -> str:
+def _in_setup(request) -> bool:
+    """The guided sign-in setup is under way and the phone is the person's
+    chosen second check (no passkey or app)."""
     from accounts import enrollment
     from accounts.auth import has_strong_authenticator
 
-    if enrollment.allowed(request) and not has_strong_authenticator(request.user):
-        return "account_setup_done"
-    return "mfa_index"
+    return enrollment.allowed(request) and not has_strong_authenticator(request.user)
 
 
 def _ask_fresh(request, next_name: str):
@@ -224,6 +225,21 @@ def phone_confirm(request):
         except PhoneSignInError as exc:
             error = str(exc)
         else:
+            if (
+                _in_setup(request)
+                and row.usable_from <= timezone.now()
+                and has_second_factor(request.user)  # review 0.84.0 L9, as account_setup_done
+            ):
+                # Step 2 of the guided setup done with a phone: there are no
+                # recovery codes for phone codes, so the setup ends here (it
+                # used to redirect to the POST-only "I've saved them" URL: 405).
+                from accounts.views import finish_setup
+
+                return finish_setup(
+                    request,
+                    "You're all set. Next time, sign in with your password and a code "
+                    "we send to this phone.",
+                )
             if row.usable_from > timezone.now():
                 messages.success(
                     request,
@@ -232,7 +248,7 @@ def phone_confirm(request):
                 )
             else:
                 messages.success(request, "Done: next time, we'll send a code to this phone.")
-            return redirect(_back_url(request))
+            return redirect("mfa_index")
     return render(request, "accounts/phone_confirm.html", {"error": error})
 
 

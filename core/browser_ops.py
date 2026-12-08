@@ -150,6 +150,10 @@ def offered_problem(kind: str) -> str:
         from core import recovery_kit
 
         return recovery_kit.restore_problem()
+    if kind == Kind.MAKE_PRODUCTION:
+        from core import make_production
+
+        return make_production.preflight_problem()
     return ""
 
 

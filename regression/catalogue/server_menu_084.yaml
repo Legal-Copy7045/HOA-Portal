@@ -1,0 +1,4 @@
+# 0.84.0: owner 2026-12-07, "Server should appear below Community for the Board members." (D100 addendum)
+- feature: "A login holding a board seat sees the Server section after Community (and My home), above My profile; in Board Mode it follows Settings; a sysadmin who is not on the board, the manager and the auditor keep their order"
+  since: "0.84.0"
+  match: ["^unit:core/tests/test_server_menu_084.py::"]

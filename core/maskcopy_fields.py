@@ -138,6 +138,8 @@ DROPPED: frozenset[str] = frozenset(
         # 0.78.0: search words (a searched name may be a person's): never
         # copied to the test box.
         "analytics.SearchWord",
+        # D178: held messages' sealed content (production's keys): never copied.
+        "comms.HeldPayload",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -172,6 +174,7 @@ DROP_ORDER: tuple[str, ...] = (
     "core.ChainAnchor",
     "core.ChainVerification",
     "analytics.SearchWord",
+    "comms.HeldPayload",
 )
 
 K = KEEP
@@ -369,7 +372,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "community.HelpText": {"topic": K, "body": K},
     # The board's welcome letter wording (D157): free text that may carry a board
     # member's name or a contact (EXP-005, 0.56.0 review): the default wording.
-    "community.WelcomeLetterVersion": {"subject": DEFAULT, "body": DEFAULT},
+    "community.WelcomeLetterVersion": {"kind": K, "subject": DEFAULT, "body": DEFAULT},
     "community.HelpMark": {"kind": K, "key": K},
     "accounts.ReminderDismissal": {"key": K},
     # --- comms ---------------------------------------------------------------------------
@@ -538,6 +541,9 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     # D173: what the pre-launch mail hold held, by channel, kind and area only.
     "comms.HeldMessage": {"channel": K, "kind": K, "area": K},
+    # D178: the board's decision and each held message's outcome (codes only).
+    "comms.HeldRelease": {"choice": K, "chosen_ids": K},
+    "comms.HeldOutcome": {"outcome": K, "reason": K},
     # --- operations ----------------------------------------------------------------------
     "operations.BoardTask": {"title": TEXT, "description": TEXT, "status": K},
     "operations.ExpenseCategory": {"code": K, "name": K},
@@ -795,6 +801,15 @@ FIELDS: dict[str, dict[str, str]] = {
         "permit_citation": K,
     },
     "arc.LotNeighbor": {"side": K},
+    "arc.NeighborImport": {
+        "file": FILE,
+        "kind": K,
+        "original_filename": FILENAME,
+        "sha256": FILE_SHA,
+        "scan_result": K,
+        "counts": K,
+    },
+    "arc.NeighborImportScan": {"result": K, "scanner": K},
     "arc.SignoffRequest": {
         "name": NAME,
         "address": STREET,
@@ -1098,7 +1113,14 @@ FIELDS: dict[str, dict[str, str]] = {
         "target_type": K,
     },
     "core.SetupModeEvent": {"kind": K, "reason": TEXT},
-    "core.SoloApproval": {"action": K, "target_id": K, "target_type": K},
+    "core.SoloApproval": {
+        "action": K,
+        "area": K,
+        "basis": K,
+        "lot_number": K,
+        "target_id": K,
+        "target_type": K,
+    },
     "documents.DisposalCertificate": {
         "by_category": K,
         "manifest": JSON_TEXT,

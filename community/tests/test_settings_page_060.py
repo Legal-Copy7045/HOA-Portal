@@ -145,6 +145,7 @@ def test_at_high_another_board_member_sees_agree(client, b1, b2, high_security_l
 def test_loosening_proposed_from_the_page_returns_to_its_row(client, b1):
     import time
 
+    make_member(board=True)  # two board members: not the sole board member (D177)
     client.force_login(b1)
     # Proposing a loosening asks a fresh check (0.60.0 review, D168 addendum).
     session = client.session

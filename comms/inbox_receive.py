@@ -386,7 +386,9 @@ def add_to_thread(
         raise inbox.InboxError("Only the board, manager or reviewers can add email to a thread.")
     from core import conflicts
 
-    if kind in ("request", "arc", "violation") and conflicts.own_matter(actor, obj):
+    if kind in ("request", "arc", "violation") and conflicts.own_matter(
+        actor, obj, record=True, area="Inbox", action="add_to_thread"
+    ):
         raise inbox.InboxError("This is your own matter: another board member adds it.")
     with system_access("inbox people"):
         rows = list(email.people.select_related("person__user"))

@@ -59,6 +59,24 @@ def _send(*to, kind="notice", about=("arc_decision", 7)):
         return EmailMessage("Subject", "Body", None, list(to)).send()
 
 
+def fresh_request(user):
+    """A request with a fresh authenticator check (D178: opening mail asks)."""
+    import time
+
+    from django.test import RequestFactory
+
+    request = RequestFactory().post("/")
+    request.user = user
+    request.session = {
+        "account_authentication_methods": [{"method": "mfa", "type": "totp", "at": time.time()}]
+    }
+    return request
+
+
+def _open(user, **kwargs):
+    return mailhold.switch_off(actor=user, request=fresh_request(user), **kwargs)
+
+
 def _sent_to() -> list[str]:
     return [a for m in mail.outbox for a in m.recipients()]
 
@@ -188,15 +206,15 @@ def test_a_former_board_member_is_held(production, people):
     assert mail.outbox == []
 
 
-def test_held_mail_is_never_sent_later(production, people):
+def test_held_mail_opened_with_send_none_is_never_sent(production, people):
     _send("owner.a@example.com")
-    mailhold.switch_off(actor=people["board"])
+    _open(people["board"])  # choice "none" by default (D178)
     _send("board.one@example.com")
     assert _sent_to() == ["board.one@example.com"]
 
 
 def test_after_opening_owners_get_mail(production, people):
-    mailhold.switch_off(actor=people["board"])
+    _open(people["board"])
     _send("owner.a@example.com")
     assert _sent_to() == ["owner.a@example.com"]
     assert _held() == 0
@@ -373,7 +391,7 @@ def test_a_board_member_opens_mail_audited_and_the_board_told(production, people
         mock.patch("community.tasks.notify_board.defer") as told,
         mock.patch("django.db.transaction.on_commit", side_effect=lambda f: f()),
     ):
-        assert mailhold.switch_off(actor=people["board"]) == 1
+        assert _open(people["board"]) == 1
     told.assert_called_once_with(kind="mail_hold_off")
     assert MailHold.get().on is False
     event = AuditEvent.objects.get(action="comms.mail_hold_changed")
@@ -390,13 +408,13 @@ def test_only_a_board_member_opens_mail(production, people, who):
 
 def test_a_sysadmin_on_the_board_may_open_mail(production, people):
     both = make_member(board=True, roles=[Role.SYSADMIN])
-    mailhold.switch_off(actor=both)
+    _open(both)
     assert MailHold.get().on is False
 
 
 @pytest.mark.parametrize("who", ["board", "sysadmin"])
 def test_a_board_member_or_a_sysadmin_switches_it_back_on(production, people, who):
-    mailhold.switch_off(actor=people["board"])
+    _open(people["board"])
     with (
         mock.patch("community.tasks.notify_board.defer") as told,
         mock.patch("django.db.transaction.on_commit", side_effect=lambda f: f()),
@@ -411,7 +429,7 @@ def test_a_board_member_or_a_sysadmin_switches_it_back_on(production, people, wh
 
 @pytest.mark.parametrize("who", ["manager", "owner"])
 def test_the_manager_and_owners_cannot_switch_it_back_on(production, people, who):
-    mailhold.switch_off(actor=people["board"])
+    _open(people["board"])
     with pytest.raises(PermissionDenied):
         mailhold.switch_on(actor=people[who])
     assert MailHold.get().on is False
@@ -419,23 +437,22 @@ def test_the_manager_and_owners_cannot_switch_it_back_on(production, people, who
 
 def test_the_count_starts_again_when_switched_back_on(production, people):
     _send("owner.a@example.com")
-    mailhold.switch_off(actor=people["board"])
+    _open(people["board"])
     mailhold.switch_on(actor=people["board"])
     assert mailhold.held_count() == 0
 
 
-def test_in_setup_mode_opening_mail_needs_a_fresh_check(production, people):
+def test_opening_mail_always_needs_a_fresh_check(production, people):
+    """D178: opening mail may send what waited, so it asks for a fresh
+    passkey or authenticator check, in setup mode or not."""
     from core import setup_mode
 
-    setup_mode.start()
-    assert setup_mode.on()
     with pytest.raises(mailhold.MailHoldError) as e:
         mailhold.switch_off(actor=people["board"], request=None)
-    assert "confirm it's you" in str(e.value)
-    from core import approval_rules
-
-    with mock.patch.object(approval_rules, "_setup_alone", return_value=True):
-        mailhold.switch_off(actor=people["board"], request=None)
+    assert "confirm it's you" in str(e.value).lower()
+    assert MailHold.get().on is True
+    setup_mode.start()
+    _open(people["board"])
     event = AuditEvent.objects.get(action="comms.mail_hold_changed")
     assert event.metadata["setup_mode"] is True
 
@@ -443,15 +460,35 @@ def test_in_setup_mode_opening_mail_needs_a_fresh_check(production, people):
 # --- Pages ---------------------------------------------------------------------------------
 
 
-def test_the_board_opens_mail_through_the_confirm_page(client, production, people):
-    client.force_login(people["board"])
+def _fresh_client(client, user):
+    import time
+
+    client.force_login(user)
+    session = client.session
+    session["account_authentication_methods"] = [
+        {"method": "mfa", "type": "totp", "at": time.time()}
+    ]
+    session.save()
+
+
+def test_the_board_opens_mail_through_the_review_and_confirm_pages(client, production, people):
+    _fresh_client(client, people["board"])
     page = client.get(reverse("mail_hold_open")).content.decode()
-    assert "Held messages are not sent" in page
+    assert "Waiting to be sent" in page
     assert "From now on owners get email, texts and paper mail" in page
     assert "Check the register's email addresses first" in page
-    response = client.post(reverse("mail_hold_open"))
+    confirm = client.post(reverse("mail_hold_open"), {"choice": "none"})
+    assert confirm.status_code == 200 and MailHold.get().on is True
+    assert 'data-testid="mail-hold-open-confirm"' in confirm.content.decode()
+    response = client.post(reverse("mail_hold_open"), {"choice": "none", "step": "confirm"})
     assert response.status_code == 302
     assert MailHold.get().on is False
+
+
+def test_the_review_page_asks_for_a_fresh_check(client, production, people):
+    client.force_login(people["board"])
+    response = client.get(reverse("mail_hold_open"))
+    assert response.status_code == 302 and MailHold.get().on is True
 
 
 @pytest.mark.parametrize("who", ["sysadmin", "manager", "owner"])
@@ -475,7 +512,7 @@ def test_the_settings_page_by_role(client, production, people):
 
 
 def test_a_sysadmin_switches_it_back_on_from_the_page(client, production, people):
-    mailhold.switch_off(actor=people["board"])
+    _open(people["board"])
     client.force_login(people["sysadmin"])
     assert client.post(reverse("mail_hold")).status_code == 302
     assert MailHold.get().on is True
@@ -499,7 +536,7 @@ def test_the_banner_by_role(client, production, people, who, shown):
 
 def test_no_banner_once_mail_is_open_or_off_production(client, production, people):
     client.force_login(people["board"])
-    mailhold.switch_off(actor=people["board"])
+    _open(people["board"])
     assert "mail-hold-banner" not in client.get(reverse("home")).content.decode()
     mailhold.switch_on(actor=people["board"])
     production.DEPLOYMENT_STAGE = "poc"
