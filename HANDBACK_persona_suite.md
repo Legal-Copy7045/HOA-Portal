@@ -7,13 +7,23 @@ CLAUDE.md, regression/ids/*, regression/manual.yaml and regression/RUNS.md are u
 
 ## Status
 
-- **1070 scenarios, all passing** on 0.83.0 (3 pytest-xdist workers, own database `hoa_b083s`:
-  2.7 min with the test databases migrated).
-- **Coverage report**: 59 functions x 33 personas: 813 cells pass, 0 fail, 0 not covered
+- **1252 scenarios, all passing** on 0.83.0 (3 pytest-xdist workers, own database: about 3.5 min).
+- **Mutation check** (`python3 -m regression.scenarios.mutate`; on Bruce: Actions → mutation → Run
+  workflow): baseline 58.1% (72 of 124 killed); after strengthening 92.5%; final full run
+  **126 mutants, 106 killed, 0 survived, 20 equivalent (each with its reason in `matrix.py`):
+  100%**, all four side-effect mutants (no audit, no mail, own-matter refusals off, scoping off)
+  killed.
+- **Repeatability**: every one of the 240 test functions alone; seeded shuffles 11, 2026, 7, 90210,
+  8421 with `-n 3`; `-n auto`: all pass. Two leaks found and fixed in the suite (roles cached on
+  shared User objects across a rollback; a calendar-day job driven across local midnight); see the
+  scenarios README, "Repeatability".
+- **Settings variants**: 12 functions declare their settings; every declared state is walked
+  (section below); guarded by `test_variants_guard.py`.
+- **Quality lint**: no status-only scenario; every refusal asserts nothing changed
+  (`test_scenario_quality.py`, clean).
+- **Coverage report**: 59 functions x 33 personas, every persona decided per function
   (`python3 -m regression.scenarios.matrix --check`).
-- **Both owner-reported bugs are caught and now fixed** by the merged 0.82.0 code: the
-  `test_found_bugs_*` scenarios failed on 0.80.0 and pass with integ-082 (details below).
-- `ruff check . && ruff format --check .` clean; bandit clean.
+- `ruff check . && ruff format --check .` clean; bandit clean; gitleaks clean on the branch.
 - Expected red until the coordinator adds `regression/ids/scenarios.yaml`:
   `regression/tests/test_ids_files.py::test_there_is_an_ids_file_per_stage`.
 
@@ -180,7 +190,7 @@ Pushed first as `909da16` (the mechanism, told to the coordinator for the area b
   paths, now declared and walked.
 - Recorded in the coverage results, the report's "Settings variants" table and `meta.json`.
 
-Variant coverage (every declared state walked, all passing; 70 variant scenarios):
+Variant coverage (every declared state walked, all passing):
 
 | Function | Settings walked |
 |---|---|
