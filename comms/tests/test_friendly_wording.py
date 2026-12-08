@@ -53,9 +53,9 @@ def _strings(tree: ast.AST):
             if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
                 docstrings.add(id(body[0].value))
     for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            if id(node) not in docstrings:
-                yield node.lineno, node.value
+        is_text = isinstance(node, ast.Constant) and isinstance(node.value, str)
+        if is_text and id(node) not in docstrings:
+            yield node.lineno, node.value
 
 
 def _problems(text: str) -> list[str]:
@@ -100,7 +100,8 @@ def test_no_internal_terms_in_email_templates():
     bad: list[str] = []
     for pattern in TEMPLATE_GLOBS:
         for path in sorted(ROOT.glob(pattern)):
-            text = re.sub(r"\{[{%#].*?[}%#]\}", "", path.read_text(), flags=re.S)
+            text = re.sub(r"\{% comment %\}.*?\{% endcomment %\}", "", path.read_text(), flags=re.S)
+            text = re.sub(r"\{[{%#].*?[}%#]\}", "", text, flags=re.S)
             for term in _problems(text):
                 bad.append(f"{path.relative_to(ROOT)}: {term!r}")
             for m in TEMPLATE_BRACKET.finditer(text):

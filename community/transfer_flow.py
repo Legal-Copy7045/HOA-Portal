@@ -1258,7 +1258,8 @@ def _board_copy(lot, paras: list[str], rows: list[dict]) -> bool:
         f"Here is a copy of the notice we sent to the previous owners of {lot.street_address} "
         f"({told['email']} by email, {post}). Their settlement statement went with the "
         "notice; it is not attached to this copy. "
-        f"See the home's page (sign in to open it): {settings.PORTAL_BASE_URL}{reverse('lot_detail', args=[lot.pk])}"
+        f"See the home's page (sign in to open it): "
+        f"{settings.PORTAL_BASE_URL}{reverse('lot_detail', args=[lot.pk])}"
     )
     body = "\n\n".join([head, "---", *paras, f"-- \n{settings.SITE_NAME}"])
     try:

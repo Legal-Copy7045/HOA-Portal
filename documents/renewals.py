@@ -483,7 +483,8 @@ def send_reminders(today: datetime.date | None = None) -> int:
     body = (
         f"These renewals need the board:\n\n{lines}\n\n"
         "What to do: renew each one (or record that it is not being renewed) before its date. "
-        f"You can do that on the Renewals page:\n{settings.PORTAL_BASE_URL}{reverse('renewals')}\n\n-- \n"
+        f"You can do that on the Renewals "
+        f"page:\n{settings.PORTAL_BASE_URL}{reverse('renewals')}\n\n-- \n"
         f"{settings.SITE_NAME}"
     )
     with transaction.atomic():

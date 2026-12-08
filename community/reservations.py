@@ -625,15 +625,18 @@ _TEXT = {
     ),
     "confirmed": (
         "Your booking is confirmed.",
-        "There is nothing to do. The area's rules are on your booking's page, and you can cancel there if your plans change.",
+        "There is nothing to do. The area's rules are on your booking's page, and you can "
+        "cancel there if your plans change.",
     ),
     "declined": (
         "Your booking request was declined.",
-        "There is nothing you need to do. You are welcome to ask for another time on the Reservations page.",
+        "There is nothing you need to do. You are welcome to ask for another time on the "
+        "Reservations page.",
     ),
     "cancelled": (
         "The board or manager canceled your booking.",
-        "There is nothing you need to do. You are welcome to book another time on the Reservations page.",
+        "There is nothing you need to do. You are welcome to book another time on the "
+        "Reservations page.",
     ),
 }
 

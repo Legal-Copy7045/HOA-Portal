@@ -642,7 +642,9 @@ def notify_writer(review: VendorReview, subject: str, line: str) -> None:
     if not user.is_active or not user.email:
         return
     link = settings.PORTAL_BASE_URL + reverse("vendor_review_mine")
-    body = f"{line}\n\nSee your reviews (sign in to open them):\n{link}\n\n-- \n{settings.SITE_NAME}"
+    body = (
+        f"{line}\n\nSee your reviews (sign in to open them):\n{link}\n\n-- \n{settings.SITE_NAME}"
+    )
     send_update({user.email}, subject=f"[{short_name()}] {subject}", body=body, link=link)
 
 
@@ -690,14 +692,16 @@ def _decide(actor, review, approve, reason, request):
         notify_writer(
             review,
             f"Your review of {name} was approved",
-            f"Good news: your review of {name} was approved. Owners can now read it.\n\nThere is nothing you need to do.",
+            f"Good news: your review of {name} was approved. Owners can now read "
+            "it.\n\nThere is nothing you need to do.",
         )
     else:
         notify_writer(
             review,
             f"Your review of {name} was declined",
             f"The board did not approve your review of {name}.\n\nTheir reason: {reason}\n\n"
-            "You do not need to do anything. If you like, you can edit the review on My reviews and send it again.",
+            "You do not need to do anything. If you like, you can edit the review on My "
+            "reviews and send it again.",
         )
     return review
 

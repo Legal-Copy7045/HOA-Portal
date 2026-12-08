@@ -6,9 +6,11 @@ from core import schedule
 
 # Deliberately vague: names stay inside the portal, behind sign-in.
 NOTICES = {
-    "sysadmin_nominated": "Someone has been nominated as a sysadmin (the person who looks after the site). A "
+    "sysadmin_nominated": "Someone has been nominated as a sysadmin (the person who looks "
+    "after the site). A "
     "different board member needs to approve or decline the nomination.",
-    "sysadmin_granted": "A sysadmin nomination was approved. The new sysadmin can now manage the site.",
+    "sysadmin_granted": "A sysadmin nomination was approved. The new sysadmin can now manage "
+    "the site.",
     "sysadmin_revoked": "A sysadmin's access was ended.",
     "mfa_reset_started": "A board member started a sign-in reset for an account. A "
     "different board member needs to approve it.",
@@ -28,7 +30,8 @@ NOTICES = {
     "old name is kept in the name history). Open the person's page under People to see it.",
     "person_merge_proposed": "A board member proposed merging two records of the same person "
     "(or undoing a merge). A different board member approves or declines it from My items.",
-    "person_merged": "Two records of the same person were merged (or a merge was undone). Open People to see it; a merge can be undone from the merged record.",
+    "person_merged": "Two records of the same person were merged (or a merge was undone). "
+    "Open People to see it; a merge can be undone from the merged record.",
     "clarity_changed": "The Microsoft Clarity setting was changed (switched on "
     "or off, or a new project ID). Open Microsoft Clarity under Settings to see it.",
     "clarity_masking_changed": "The Microsoft Clarity masking setting was changed "

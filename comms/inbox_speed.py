@@ -438,7 +438,8 @@ def _tell_taken_over(email: InboundEmail, actor, user_ids: set[int]) -> None:
         emails,
         subject="Someone took over an Inbox email you were handling",
         body=(
-            f"{delayed.name(actor)} has taken over Inbox email #{email.pk} from you and left a note. "
+            f"{delayed.name(actor)} has taken over Inbox email #{email.pk} from you and left "
+            "a note. "
             f"You can read it on the email's page (sign in first):\n{link}"
         ),
         board=True,

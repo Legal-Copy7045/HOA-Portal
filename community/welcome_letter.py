@@ -51,7 +51,8 @@ DEFAULT_BODY = (
     "of each month. It pays for upkeep, insurance and our savings for future repairs. "
     "{how_to_pay}\n\n"
     "Our governing documents ({documents}) explain how the community runs, and they are "
-    "always online, in the owner portal at {portal_address}. If you ever have a question, {contact} "
+    "always online, in the owner portal at {portal_address}. If you ever have a question, "
+    "{contact} "
     "is happy to help.\n\n"
     "We look forward to meeting you. Welcome to the neighborhood!"
 )

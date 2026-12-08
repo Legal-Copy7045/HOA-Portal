@@ -502,7 +502,8 @@ def _email_new_close(election: Election, *, old) -> int:
             body=(
                 f"Nominations for {election.title} now close "
                 f"{_when(election.nominations_close_at)}{before}.\n\n"
-                "Your nomination stays as it is. You can see the election page here (sign in first):\n\n"
+                "Your nomination stays as it is. You can see the election page here (sign in "
+                "first):\n\n"
                 f"{_election_link(election)}\n\n-- \n{settings.SITE_NAME}"
             ),
         )
