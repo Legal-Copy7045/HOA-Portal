@@ -25,6 +25,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from regression.scenarios import decisions_bank_payments as _bp
 from regression.scenarios.personas import (
     EMAIL_OWNERS,
     KEYS,
@@ -1256,6 +1257,225 @@ FUNCTIONS += (
         ("welcome_offices_preview_056.yaml",),
         _ACTORS,
     ),
+    # --- B084 area: bank and payments (test_area_bank_payments.py; personas decided in
+    # decisions_bank_payments.py) ---
+    F(
+        "dues.schedule_typed",
+        "Finance",
+        "A board member types the monthly amount; it starts next month (or this month)",
+        ("dues_schedule_055.yaml",),
+        _bp.who("dues.schedule_typed"),
+    ),
+    F(
+        "dues.schedule_cancel",
+        "Finance",
+        "A board member cancels a scheduled monthly amount before it starts (append-only)",
+        ("dues_schedule_055.yaml",),
+        _bp.who("dues.schedule_cancel"),
+    ),
+    F(
+        "dues.schedule_budget",
+        "Finance",
+        "Adopting a budget by written consent schedules its monthly amount from its first month",
+        ("dues_schedule_055.yaml",),
+        _bp.who("dues.schedule_budget"),
+    ),
+    F(
+        "dues.upcoming_installments",
+        "Finance",
+        "Upcoming charges list special assessment installments on one's own home",
+        ("dues_schedule_055.yaml",),
+        _bp.who("dues.upcoming_installments"),
+    ),
+    F(
+        "capital_contribution.charge",
+        "Finance",
+        "Recording a sale charges the buyer the capital contribution, or records it paid at closing",
+        ("capital_contribution_055.yaml",),
+        _bp.who("capital_contribution.charge"),
+    ),
+    F(
+        "capital_contribution.exemption",
+        "Finance",
+        "An exemption waits for a second board member; never the recorder or one's own sale",
+        ("capital_contribution_055.yaml",),
+        _bp.who("capital_contribution.exemption"),
+    ),
+    F(
+        "capital_contribution.seller_credit",
+        "Finance",
+        "The sold home's page names the seller's credit with a refund link",
+        ("capital_contribution_055.yaml",),
+        _bp.who("capital_contribution.seller_credit"),
+    ),
+    F(
+        "finance.overview",
+        "Finance",
+        "Finance overview: cards by permission for the board and finance staff",
+        ("finance_overview.yaml",),
+        _bp.who("finance.overview"),
+    ),
+    F(
+        "finance.bank_tiles",
+        "Finance",
+        "Bank tiles: the bank's balance, its source and date, last four only, links by permission",
+        ("bank_position_053.yaml",),
+        _bp.who("finance.bank_tiles"),
+    ),
+    F(
+        "finance.one_money",
+        "Finance",
+        "One money source on the overview; one reconciliation engine that records nothing",
+        ("one_money_055.yaml",),
+        _bp.who("finance.one_money"),
+    ),
+    F(
+        "finance.one_money_owners",
+        "Finance",
+        "Owners' Budget and money and the resale certificate read the same labelled figure",
+        ("one_money_055.yaml",),
+        _bp.who("finance.one_money_owners"),
+    ),
+    F(
+        "finance.quickfix_owner_words",
+        "Finance",
+        "My account says Charge and what the amount due is made of",
+        ("finance_quickfix_055.yaml",),
+        _bp.who("finance.quickfix_owner_words"),
+    ),
+    F(
+        "finance.quickfix_home_account",
+        "Finance",
+        "Home account: one Record payments control and the balance after each entry",
+        ("finance_quickfix_055.yaml",),
+        _bp.who("finance.quickfix_home_account"),
+    ),
+    F(
+        "finance.quickfix_deposits",
+        "Finance",
+        "Payments to deposit start unticked; nothing ticked records nothing",
+        ("finance_quickfix_055.yaml",),
+        _bp.who("finance.quickfix_deposits"),
+    ),
+    F(
+        "finance.quickfix_tax_card",
+        "Finance",
+        "The overview's tax card never shows a passed due date",
+        ("finance_quickfix_055.yaml",),
+        _bp.who("finance.quickfix_tax_card"),
+    ),
+    F(
+        "bank_feed.pages",
+        "Finance",
+        "Bank feed page: actions by role",
+        ("bankfeeds.yaml",),
+        _bp.who("bank_feed.pages"),
+    ),
+    F(
+        "bank_feed.statement_import",
+        "Finance",
+        "Statement import: preview, commit once, audit without descriptions or account numbers",
+        ("bankfeeds.yaml",),
+        _bp.who("bank_feed.statement_import"),
+    ),
+    F(
+        "bank_feed.reversal",
+        "Finance",
+        "Reversing an import: the manager asks, a board member reverses; lines voided and kept",
+        ("bankfeeds.yaml",),
+        _bp.who("bank_feed.reversal"),
+    ),
+    F(
+        "bank_feed.matching",
+        "Finance",
+        "A deposit is matched only by its reference; a match never moves a date",
+        ("bankfeeds.yaml",),
+        _bp.who("bank_feed.matching"),
+    ),
+    F(
+        "bank_feed.simplefin",
+        "Finance",
+        "SimpleFIN: the board links an account, the manager syncs; lines stored once, key never shown",
+        ("bankfeeds.yaml",),
+        _bp.who("bank_feed.simplefin"),
+    ),
+    F(
+        "bank_feed.connections",
+        "Finance",
+        "Bank connections: only the sysadmin adds or removes one; the board is told",
+        ("bank_connections_055.yaml",),
+        _bp.who("bank_feed.connections"),
+    ),
+    F(
+        "bank_feed.auto_match_checks",
+        "Finance",
+        "A transfer is never auto-matched to a check; a person codes both sides",
+        ("auto_match_checks_062.yaml",),
+        _bp.who("bank_feed.auto_match_checks"),
+    ),
+    F(
+        "payments.bank_processing",
+        "Payments",
+        "A processing bank payment shows to that account's people; failure and return emailed to the payer",
+        ("bank_payments_owner_053.yaml",),
+        _bp.who("payments.bank_processing"),
+    ),
+    F(
+        "payments.pay_panel",
+        "Payments",
+        "Autopay in words on My account; the dashboard says Pay now only while not covered",
+        ("pay_panel_077.yaml",),
+        _bp.who("payments.pay_panel"),
+    ),
+    F(
+        "payments.processing_costs",
+        "Payments",
+        "HOA processing costs: set by the board, audited by setting name",
+        ("processing_costs_b076.yaml",),
+        _bp.who("payments.processing_costs"),
+    ),
+    F(
+        "payments.cost_cards",
+        "Payments",
+        "Payment cards show HOA costs and one Cheapest badge, own home only",
+        ("processing_costs_b076.yaml",),
+        _bp.who("payments.cost_cards"),
+    ),
+    F(
+        "payments.saved_bank",
+        "Payments",
+        "Saved bank: the saver pays from it after confirming; other payers only remove; a sale ends it",
+        ("saved_bank_076.yaml", "pay_panel_077.yaml"),
+        _bp.who("payments.saved_bank"),
+    ),
+    F(
+        "payments.stripe_differences",
+        "Payments",
+        "Stripe differences: one proposes, a different board member confirms; never one's own home",
+        ("stripe_difference_close_070.yaml",),
+        _bp.who("payments.stripe_differences"),
+    ),
+    F(
+        "payments.how_to_pay_variants",
+        "Payments",
+        "Checks accepted (yes/no/auto) x online payments on/off, autopay and fee settings: what owners are told",
+        ("pay_panel_077.yaml", "processing_costs_b076.yaml"),
+        _bp.who("payments.how_to_pay_variants"),
+    ),
+    F(
+        "payments.delivery_variants",
+        "Payments",
+        "A statement goes by email or paper as each owner chose, with the pay lines of the settings",
+        ("bank_payments_owner_053.yaml",),
+        _bp.who("payments.delivery_variants"),
+    ),
+    F(
+        "finance.bank_connection_variants",
+        "Finance",
+        "Bank tiles with a feed, statements only, or no bank account at all",
+        ("bank_position_053.yaml",),
+        _bp.who("finance.bank_connection_variants"),
+    ),
 )
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
@@ -1350,6 +1570,13 @@ VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
         (_ONLINE_ON, _AUTOPAY),
         (A("rule:notices.electronic_consent_required", why="the notices step"),),
     ),
+    # B084 area: what owners are told about paying (test_area_bank_payments.py)
+    "payments.how_to_pay_variants": (
+        (_CHECKS, _ONLINE),
+        (_ONLINE_ON, _AUTOPAY),
+        (_ONLINE_ON, A("rule:payments.credit_card_surcharge_bp", ("0", "300"), why="card fee")),
+        (_ONLINE_ON, A("rule:payments.show_processing_costs", why="HOA costs on the cards")),
+    ),
 }
 
 # The product modules on each declared function's path (the undeclared-setting check).
@@ -1377,6 +1604,7 @@ MODULES: dict[str, tuple[str, ...]] = {
     "vendors.reviews_write": ("community/vendor_reviews.py",),
     "vendors.1099_list": ("ledger/books/tax.py",),
     "help.getting_started": ("community/checklist.py",),
+    "payments.how_to_pay_variants": ("payments/services.py", "payments/costs.py"),
 }
 
 _DUE_DAY = "a date printed on the statement, not a branch in what it does"
@@ -2277,6 +2505,18 @@ DECISIONS: dict[str, Decision] = {
     ),
     "offices.duties": D(_all_but(*_BOARD), _NO_LOGIN_ONLY, ("community.manage_rules",)),
     "offices.read": D(_SIGNED_OUT, _NO_LOGIN_ONLY, ("rolemap.view_simple",)),
+    # B084 area, bank and payments: every persona decided per function in
+    # decisions_bank_payments.py (403, 404, hidden or allowed, n/a with its reason).
+    **{
+        key: D(
+            _bp.refused(key),
+            _bp.na(key),
+            _bp.PERMISSIONS[key],
+            _bp.EQUIVALENT.get(key, ()),
+            _bp.TARGETS.get(key, ()),
+        )
+        for key in _bp.DECISIONS
+    },
 }
 
 # Area ops/vendors (B084): generated from test_area_ops_vendors.py's own decisions (every
