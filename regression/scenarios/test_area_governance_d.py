@@ -166,7 +166,16 @@ def test_d_the_nominee_accepts_or_declines_and_the_nominator_is_told(
 @pytest.mark.scenario("election.nominations")
 @pytest.mark.parametrize(
     "who",
-    ["two_lots", "joint_a", "tenant", "authorized", "former_owner", "manager", "auditor", "sysadmin"],
+    [
+        "two_lots",
+        "joint_a",
+        "tenant",
+        "authorized",
+        "former_owner",
+        "manager",
+        "auditor",
+        "sysadmin",
+    ],
 )
 def test_d_nobody_else_answers_or_reminds_for_a_nominee(world, as_, effects, d_election, who):
     """The nominator, another owner, a household contact, a former owner and
@@ -469,9 +478,7 @@ def test_d_a_login_that_cannot_see_resolutions_marks_nothing(world, as_, who):
 def d_summary_start(world):
     from governance.models import DailySummaryRun
 
-    DailySummaryRun.objects.create(
-        start=True, ran_at=timezone.now() - datetime.timedelta(days=1)
-    )
+    DailySummaryRun.objects.create(start=True, ran_at=timezone.now() - datetime.timedelta(days=1))
 
 
 D_SUMMARY_GETS = ["sole_owner", "joint_a", "joint_b", "paper_owner", "phone_only", "president"]
@@ -579,9 +586,7 @@ def test_d_a_board_member_with_a_fresh_check_adds_an_email_and_the_owner_is_told
         actor=world.user(who),
         request=_d_fresh_request(as_, world, who),
     )
-    told = sorted(
-        m.to[0] for m in effects.emails if "contact details were changed" in m.subject
-    )
+    told = sorted(m.to[0] for m in effects.emails if "contact details were changed" in m.subject)
     assert world["sole_owner"].email in told
     assert "second.address@persona.example.com" in told
     body = next(m.body for m in effects.emailed("sole_owner"))
@@ -661,8 +666,7 @@ def test_d_the_sellers_notice_is_an_official_notice_one_address_per_message(
     """followups_059: Transfer to new owner tells the previous owners as an
     official notice (mail_kind NOTICE), one message per address."""
     from comms import bounces
-    from community import services
-    from community import transfer_flow
+    from community import services, transfer_flow
     from core import features
     from core.policy import SYSTEM
 
@@ -787,9 +791,7 @@ def test_d_board_and_committee_members_claim_and_never_approve_their_own(
     "who",
     ["sole_owner", "joint_a", "arc_reviewer", "tenant", "former_owner", "manager", "sysadmin"],
 )
-def test_d_people_on_no_committee_and_not_on_the_board_do_not_claim(
-    world, as_, d_category, who
-):
+def test_d_people_on_no_committee_and_not_on_the_board_do_not_claim(world, as_, d_category, who):
     from django.core.exceptions import PermissionDenied
 
     from operations import reimbursements as rb
@@ -827,9 +829,10 @@ def test_d_a_claim_is_seen_by_its_claimant_and_the_board_only(world, as_, d_cate
         assert response.status_code == 200
     else:
         assert response.status_code == 404
-    assert as_("committee_member").get(
-        reverse("reimbursement_detail", args=[claim.pk])
-    ).status_code == 200
+    assert (
+        as_("committee_member").get(reverse("reimbursement_detail", args=[claim.pk])).status_code
+        == 200
+    )
 
 
 @pytest.mark.scenario("reimbursement.claim", persona="manager")

@@ -552,10 +552,16 @@ def test_a_nobody_else_checks_or_opens_the_scan(world, as_, a_paper, who):
 def test_a_a_board_member_who_owns_a_neighbor_home_is_recused_from_the_check(
     world, effects, a_paper
 ):
-    """D65: the director's own home is made a neighbor of the request."""
+    """D65/D87: the director's own home is recorded as a neighbor of the home."""
     from arc import paper, signoffs
 
-    signoffs.add_signoff_lot(a_paper["req"], world.lots["director"], actor=world.user("manager"))
+    signoffs.set_neighbors(
+        world["sole_owner"].lot,
+        left=world.lots["joint"],
+        right=world.lots["paper_no_login"],
+        others=[world.lots["director"]],
+        actor=world.user("president"),
+    )
     scan = _a_received(a_paper)
     effects.mark()
     with pytest.raises(PermissionDenied):
@@ -576,7 +582,7 @@ def test_a_a_reviewer_never_confirms_a_scan_they_emailed_themselves(world, effec
 
 
 @pytest.mark.scenario("arc.paper_inbox")
-@pytest.mark.parametrize("who", ["manager", "arc_reviewer", "president"])
+@pytest.mark.parametrize("who", ["manager", "president", "secretary"])
 def test_a_staff_print_a_blank_application_naming_an_owner_of_that_home(
     world, as_, effects, a_paper, who
 ):
@@ -596,9 +602,34 @@ def test_a_staff_print_a_blank_application_naming_an_owner_of_that_home(
     assert ref.lot_id == lot.pk and ref.person_id == world["two_lots"].person.pk
     text = pdf_text(response.content)
     assert ref.text in text and ARC_ADDR in text
+    assert world["two_lots"].person.display_name in text
     assert effects.audit("arc.paper_application_printed")
     with pytest.raises(paper.PaperError):  # only an owner of that home is named
         paper.issue_application_reference(lot, world["sole_owner"].person, world.user(who))
+
+
+@pytest.mark.scenario("arc.paper_inbox", persona="arc_reviewer")
+def test_a_an_arc_reviewer_prints_a_blank_application_for_a_home_without_reading_owners(
+    world, as_, effects, a_paper
+):
+    """An ARC reviewer does not read the owner register (no lot.view_all): the
+    application is printed for the home, and naming an owner is refused."""
+    from arc.models import ArcPaperReference, PaperFormKind
+    from core.scoping import system_access
+
+    client = as_("arc_reviewer")
+    lot = world.lots["two_lots_1"]
+    response = client.post(reverse("arc_paper_application"), {"lot": lot.label})
+    assert response["Content-Type"] == "application/pdf"
+    with system_access("persona"):
+        ref = ArcPaperReference.objects.filter(kind=PaperFormKind.APPLICATION).latest("pk")
+    assert ref.lot_id == lot.pk and ref.person_id is None
+    named = client.post(
+        reverse("arc_paper_application"),
+        {"lot": lot.label, "person": str(world["two_lots"].person.pk)},
+    )
+    assert named["Content-Type"].startswith("text/html")
+    assert b"Choose one of the home" in named.content
 
 
 @pytest.mark.scenario("arc.paper_inbox")
@@ -725,7 +756,7 @@ def test_a_a_recused_reviewer_is_refused_audited_and_never_counted(
     effects.mark()
     with pytest.raises(WorkflowError, match="recused"):
         _a_decide(world, req, "arc_reviewer")
-    assert effects.audit("policy.own_matter_refused") or effects.audit()
+    assert effects.audit("policy.own_matter_refused")
     with system_access("persona"):
         assert not DecisionVote.objects.filter(request=req).exists()
     assert world.user("arc_reviewer").pk not in arc.eligible_ids(req, arc.VoteStage.REVIEW)
