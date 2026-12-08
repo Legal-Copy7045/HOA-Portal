@@ -661,6 +661,16 @@ class WindowStyle(models.TextChoices):
     DOUBLE = "double", "Double window (our return address and the recipient)"
 
 
+class AddressPlacement(models.TextChoices):
+    """Where a print-and-mail service prints the address (D180)."""
+
+    SEPARATE_PAGE = "separate_page", "On a separate address page the service adds (default)"
+    FIRST_PAGE = (
+        "first_page",
+        "On the letter's first page (saves a sheet per letter; check a proof first)",
+    )
+
+
 class PaperMailSettings(models.Model):
     """Where the address block sits on a letter for a #10 window envelope,
     small shifts for the envelope and label printer, and the USPS
@@ -675,7 +685,17 @@ class PaperMailSettings(models.Model):
     envelope_shift_y_in = models.DecimalField(max_digits=4, decimal_places=2, default="0.00")
     label_shift_x_in = models.DecimalField(max_digits=4, decimal_places=2, default="0.00")
     label_shift_y_in = models.DecimalField(max_digits=4, decimal_places=2, default="0.00")
-    duplex = models.BooleanField(default=False)
+    # Print on both sides (D180: on by default, it saves paper): a letter
+    # printed here starts on a front side; a service prints both sides.
+    duplex = models.BooleanField(default=True)
+    # Where a print-and-mail service prints the address (D180): its own
+    # address sheet in front by default (owner 2026-12-08), our first page
+    # only when the board chooses it.
+    address_placement = models.CharField(
+        max_length=16,
+        choices=AddressPlacement.choices,
+        default=AddressPlacement.SEPARATE_PAGE,
+    )
     # Intelligent Mail barcode (USPS-B-3200): off until a Mailer ID is entered.
     imb_enabled = models.BooleanField(default=False)
     mailer_id = models.CharField(max_length=9, blank=True)
@@ -1181,6 +1201,9 @@ class ProviderMailing(ScopedAppendOnlyModel):
     live = models.BooleanField(default=False)
     certified_receipt = models.BooleanField(default=True)
     double_sided = models.BooleanField(default=False)
+    # The service printed the address on our first page, no address sheet
+    # (D180); False on mailings sent before.
+    address_on_first_page = models.BooleanField(default=False)
     pieces_count = models.PositiveIntegerField(default=0)
     estimated_cents = models.PositiveBigIntegerField(default=0)
     category = models.ForeignKey(

@@ -49,6 +49,15 @@ from ledger.books.models import PeriodKind, YearEndPackage
 FORMAT = "hoa-books-package-v1"
 MAX_DOCUMENT_BYTES = 120 * 1024 * 1024
 _DERIVE_LABEL = b"oak-creek-portal year-end package key v1"
+# Where the money is, on the shared table grid (D180).
+_CASH = [
+    (pdf.FLEX, "<"),
+    (15, "<"),
+    (7, ">"),
+    (pdf.MONEY_W, ">"),
+    (7, ">"),
+    (pdf.MONEY_W, ">"),
+]
 
 
 class PackageError(ValueError):
@@ -652,10 +661,16 @@ def handover_paragraphs(fiscal_year: int | None = None) -> list[tuple[str, str]]
         p.append(
             (
                 "row",
-                pdf.plain(
-                    f"{s.connection.label[:30]:30} {funds.FUND_LABELS[s.fund][:15]:15} "
-                    f"books {format_cents(rec.book_cents):>12}  bank "
-                    f"{format_cents(bank) if bank is not None else 'unknown':>12}"
+                pdf.grid(  # the shared table grid (D180)
+                    [
+                        pdf.plain(s.connection.label),
+                        funds.FUND_LABELS[s.fund],
+                        "books",
+                        format_cents(rec.book_cents),
+                        "bank",
+                        format_cents(bank) if bank is not None else "unknown",
+                    ],
+                    _CASH,
                 ),
             )
         )
@@ -675,9 +690,16 @@ def handover_paragraphs(fiscal_year: int | None = None) -> list[tuple[str, str]]
         p.append(
             (
                 "row",
-                pdf.plain(
-                    f"{funds.FUND_LABELS[fund]:30} cash {format_cents(pos['cash']):>12}  balance "
-                    f"{format_cents(pos['balance']):>12}"
+                pdf.grid(
+                    [
+                        funds.FUND_LABELS[fund],
+                        "",
+                        "cash",
+                        format_cents(pos["cash"]),
+                        "balance",
+                        format_cents(pos["balance"]),
+                    ],
+                    _CASH,
                 ),
             )
         )

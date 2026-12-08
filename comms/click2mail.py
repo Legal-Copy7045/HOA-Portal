@@ -108,7 +108,18 @@ MAILING_CLASSES = (FIRST_CLASS, CERTIFIED, CERTIFIED_RECEIPT)
 # --- Click2Mail's product options (job fields) ------------------------------------------
 DOCUMENT_CLASS = "Letter 8.5 x 11"
 DOCUMENT_FORMAT = "PDF"
-LAYOUT = "Address on Separate Page"
+# Where Click2Mail prints the address (D180): "Address on Separate Page" (the
+# default; our letter is then laid out plain) or "Address on First Page" (a
+# Paper mail setting: Click2Mail prints it into our first page's address
+# area, one sheet less). The
+# option word and the area are NOT VERIFIED against Click2Mail's current
+# documentation (its pages refused automated reading on 2026-12-08): the
+# area left empty is the one both windows of the #10 double-window envelope
+# show, with a margin, the same as PostGrid's. Check on staging before
+# production (manual check "print-and-mail proof").
+LAYOUT_FIRST_PAGE = "Address on First Page"
+LAYOUT_SEPARATE = "Address on Separate Page"
+LAYOUT = LAYOUT_SEPARATE  # the default (D180: the first page is a Paper mail setting)
 PRODUCTION_TIME = "Next Day"
 ENVELOPE = "#10 Double Window"
 PAPER_TYPE = "White 24#"
@@ -494,6 +505,15 @@ def create_address_list(address: Address, *, reference: str) -> str:
     return _id(root, "addressList")
 
 
+def _zone():
+    from core.pdf import ClearZone
+
+    return ClearZone(0.0, 0.0, 4.75 * 72, 3.4 * 72)
+
+
+CLEAR_ZONE = _zone()
+
+
 def job_fields(
     *,
     document_id: str,
@@ -502,14 +522,16 @@ def job_fields(
     mailing_class: str,
     double_sided: bool,
     color: bool = False,
+    address_on_first_page: bool = False,
 ) -> dict[str, str]:
     """The job's product options: a letter in a #10 double-window envelope,
-    Click2Mail's own address page, First-Class or certified."""
+    Click2Mail's own address page (or, ``address_on_first_page``, the
+    address on our first page), First-Class or certified."""
     if mailing_class not in MAILING_CLASSES:
         raise ValueError("mailing class")
     return {
         "documentClass": DOCUMENT_CLASS,
-        "layout": LAYOUT,
+        "layout": LAYOUT_FIRST_PAGE if address_on_first_page else LAYOUT_SEPARATE,
         "productionTime": PRODUCTION_TIME,
         "envelope": ENVELOPE,
         "color": COLOR[bool(color)],
@@ -586,6 +608,7 @@ def create_letter(
     mailing_class: str,
     double_sided: bool,
     reference: str,
+    address_on_first_page: bool = False,
 ) -> Order:
     """One letter from a PDF, submitted to print. ``reference`` (the piece's
     own random key) names the document and address list, so a letter can be
@@ -607,6 +630,7 @@ def create_letter(
         sender=sender,
         mailing_class=mailing_class,
         double_sided=double_sided,
+        address_on_first_page=address_on_first_page,
     )
     job_id = _once_more(create_job, fields)
     try:

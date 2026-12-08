@@ -21,7 +21,7 @@ from django.views.decorators.http import require_POST
 
 from audit.services import record_event
 from comms import paper_statements, papermail
-from comms.models import Mailing, MailingAudience, MailingKind, WindowStyle
+from comms.models import AddressPlacement, Mailing, MailingAudience, MailingKind, WindowStyle
 from community.home_picker import HomeField
 from core import policy
 from core.money import format_cents
@@ -82,7 +82,18 @@ class SettingsForm(forms.Form):
     label_shift_x_in = forms.DecimalField(label="Labels: move right by (inches)", decimal_places=2)
     label_shift_y_in = forms.DecimalField(label="Labels: move down by (inches)", decimal_places=2)
     duplex = forms.BooleanField(
-        label="Printing on both sides: start every letter on a front side", required=False
+        label="Print on both sides (saves paper)",
+        required=False,
+        help_text="A print-and-mail service prints both sides of the sheet; letters printed "
+        "here each start on a front side.",
+    )
+    address_placement = forms.ChoiceField(
+        label="Print-and-mail service: where it prints the address",
+        choices=AddressPlacement.choices,
+        widget=forms.RadioSelect,
+        help_text="By default the service adds its own address sheet in front of each "
+        "letter. Printing the address on the letter's first page saves that sheet; "
+        "check the service's test proof before choosing it.",
     )
     imb_enabled = forms.BooleanField(label="Print the tracking barcode", required=False)
     mailer_id = forms.CharField(label="USPS Mailer ID", max_length=9, required=False)
@@ -562,6 +573,7 @@ def _service_context(request, mailing, closing) -> dict | None:
         "case_letter": letter,
         # A text-only service cannot carry what goes with each letter (a
         # statement): said before anyone tries (owner 2026-12-04).
+        "address_first_page": print_mail.address_on_first_page(which),
         "refused": ""
         if sent is not None
         or print_mail.takes_enclosures(which)
@@ -574,7 +586,9 @@ def _service_context(request, mailing, closing) -> dict | None:
         # The return receipt as the sender chose it when preparing (0.71.0).
         asked = "1" if papermail.receipt_wanted(mailing) else "0"
         receipt = request.GET.get("receipt", asked) == "1"
-        double_sided = request.GET.get("double_sided") == "1"
+        # Both sides unless the board switched it off (D180).
+        both = "1" if print_mail.double_sided_default() else "0"
+        double_sided = request.GET.get("double_sided", both) == "1"
         the_plan = print_mail.plan(mailing, receipt=receipt)
         out.update(
             {

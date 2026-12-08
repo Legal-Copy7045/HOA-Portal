@@ -172,9 +172,14 @@ def test_a_letter_has_letterhead_window_address_date_subject_and_spaced_paragrap
     x, y = _position(page, "Pat Example")
     assert x == pytest.approx(win["left"])
     assert y == pytest.approx(pdf.PAGE_H - win["top"] - pdf.ADDRESS_SIZE)  # at the window
-    _dx, date_y = _position(page, "December 1, 2026")
-    assert date_y < pdf.PAGE_H - win["top"] - pdf.WINDOW_H  # below the window
-    assert "/F2 11 Tf" in page and "(Welcome) Tj" in page  # the bold subject
+    # The date beside the window (D180), the subject right below the window.
+    date_x, date_y = _position(page, "December 1, 2026")
+    assert date_x == pytest.approx(win["left"] + pdf.WINDOW_W)
+    assert pdf.PAGE_H - win["top"] - pdf.WINDOW_H < date_y < pdf.PAGE_H - win["top"]
+    assert f"/F2 {pdf._num(pdf.SIZE)} Tf" in page and "(Welcome) Tj" in page  # bold subject
+    _sx, subject_y = _position(page, "Welcome")
+    window_bottom = pdf.PAGE_H - win["top"] - pdf.WINDOW_H
+    assert window_bottom - 2 * pdf.LEADING < subject_y < window_bottom
     _x1, first = _position(page, "First paragraph.")
     _x2, second = _position(page, "Second paragraph.")
     assert first - second == pytest.approx(pdf.LEADING + pdf.PARA_SPACE)  # space between
@@ -309,7 +314,7 @@ def test_mailed_letters_put_the_owner_at_the_window(house):
     make_member(lots=[lot])
     win = _window()
     docs = {
-        "statement": letters.statement_pdf(lot),
+        "statement": letters.statement_pdf(lot, mailed=True),
         "notice": letters.notice_pdf(lot, LetterKind.FIRST),
     }
     with mock.patch("compliance.services.rule_with_citation", return_value=(14, "")):
@@ -383,14 +388,15 @@ def _every_letter_kind(lot):
     from ledger import letters
     from ledger.models import LetterKind
 
-    docs = {"statement": letters.statement_pdf(lot)}
+    docs = {"statement": letters.statement_pdf(lot, mailed=True)}
     for kind in (LetterKind.FIRST, LetterKind.SECOND, LetterKind.FINAL):
         docs[f"notice-{kind}"] = letters.notice_pdf(lot, kind)
     with system_access("test"):
         from community.models import Ownership
 
         own = Ownership.objects.filter(lot=lot).select_related("person").first()
-        docs["welcome"] = welcome_letter._owner_pdf(own.person, lot)
+        with pdf.layout(pdf.WINDOW):  # emailed copies are plain (D180)
+            docs["welcome"] = welcome_letter._owner_pdf(own.person, lot)
     with mock.patch("compliance.services.rule_with_citation", return_value=(14, "")):
         with system_access("test"):
             v = Violation(

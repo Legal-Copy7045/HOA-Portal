@@ -341,7 +341,9 @@ def _opening_on(mailing: Mailing) -> datetime.date | None:
 
 # --- The printable batch --------------------------------------------------------------
 
-_COVER = "{:>3}  {:<26}{:<30}{:>14}"
+# The cover list on the shared table grid (D180).
+_COVER = [(3, ">"), (26, "<"), (pdf.FLEX, "<"), (pdf.MONEY_W, ">")]
+_COVER_LINE = [(3, ">"), (pdf.FLEX, "<")]
 BLANK = "This page is left blank so the next statement starts on a front side."
 
 
@@ -390,23 +392,29 @@ def batch_pdf(
             "with the association; do not mail it.",
         ),
         ("gap", ""),
-        ("rowhead", _COVER.format("#", "Home", "Owners", "Amount due")),
+        ("rowhead", pdf.grid(["#", "Home", "Owners", "Amount due"], _COVER)),
     ]
     for n, (letter, _paras, amount) in enumerate(statements, start=1):
         cover.append(
             (
                 "row",
-                _COVER.format(
-                    n,
-                    _one_line(letter["lot"].street_address)[:25],
-                    letter["owner_names"][:29],
-                    format_cents(max(amount, 0)),
+                pdf.grid(
+                    [
+                        n,
+                        _one_line(letter["lot"].street_address),
+                        letter["owner_names"],
+                        format_cents(max(amount, 0)),
+                    ],
+                    _COVER,
                 ),
             )
         )
-        cover.append(("row", f"{'':<5}Mail to: {_one_line(letter['address'])[:80]}"))
+        cover += [
+            ("row", line)
+            for line in pdf.grid_rows(["", f"Mail to: {_one_line(letter['address'])}"], _COVER_LINE)
+        ]
     if not statements:
-        cover.append(("row", f"{'':<5}No statements in this batch."))
+        cover.append(("row", pdf.grid(["", "No statements in this batch."], _COVER_LINE)))
     out = list(cover)
 
     def pad(part: list) -> None:

@@ -22,7 +22,8 @@ def paragraph_text(payload) -> str:
     if isinstance(payload, pdf.Letterhead):
         return payload.name
     if isinstance(payload, pdf.AddressBlock):
-        return "\n".join(payload.lines)
+        # The address, then the lines beside it (date, account; D180).
+        return "\n".join((*payload.lines, *payload.side))
     if isinstance(payload, pdf.QrBlock):
         return "\n".join(payload.caption)
     return payload

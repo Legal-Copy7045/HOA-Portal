@@ -505,6 +505,10 @@ def my_items(user, today: datetime.date | None = None) -> list:
 PACKET_LABEL = "Legal: referral packet"
 
 
+# Notices sent, on the shared table grid (D180): date, what, amount.
+_SENT = [(12, "<"), (None, "<"), (12, ">")]
+
+
 def referral_packet_pdf(case: CollectionCase) -> bytes:
     """What counsel needs, as one PDF: a cover page (the home, the owners, the
     amount past due, the policy and the notices sent with their dates and
@@ -550,8 +554,14 @@ def referral_packet_pdf(case: CollectionCase) -> bytes:
         paras.append(
             (
                 "row",
-                f"{letter.generated_on:%Y-%m-%d}  {letter.get_kind_display():<36}"
-                f"{format_cents(letter.amount_cents):>14}",
+                pdf.grid(
+                    [
+                        f"{letter.generated_on:%Y-%m-%d}",
+                        letter.get_kind_display(),
+                        format_cents(letter.amount_cents),
+                    ],
+                    _SENT,
+                ),
             )
         )
     if not sent:
@@ -563,8 +573,14 @@ def referral_packet_pdf(case: CollectionCase) -> bytes:
         paras.append(
             (
                 "row",
-                f"{timezone.localtime(r.sent_at):%Y-%m-%d}  {'Reminder email':<36}"
-                f"{format_cents(r.amount_cents):>14}",
+                pdf.grid(
+                    [
+                        f"{timezone.localtime(r.sent_at):%Y-%m-%d}",
+                        "Reminder email",
+                        format_cents(r.amount_cents),
+                    ],
+                    _SENT,
+                ),
             )
         )
     statement, _bal = letters.statement_paragraphs(lot)
@@ -576,17 +592,17 @@ def referral_packet_pdf(case: CollectionCase) -> bytes:
     if account_id:
         entries = entries.filter(account_id=account_id)
     running = 0
-    paras.append(("rowhead", f"{'Date':<12}{'Entry':<46}{'Amount':>12}{'Balance':>12}"))
+    ledger = [(12, "<"), (pdf.FLEX, "<"), (pdf.MONEY_W, ">"), (pdf.MONEY_W, ">")]
+    paras.append(("rowhead", pdf.grid(["Date", "Entry", "Amount", "Balance"], ledger)))
     for e in entries.order_by("posted_on", "id"):
         running += e.amount_cents
-        text = pdf.plain(e.description)[:44]
-        paras.append(
-            (
-                "row",
-                f"{e.posted_on:%Y-%m-%d}  {text:<46}{format_cents(e.amount_cents):>12}"
-                f"{format_cents(running):>12}",
-            )
-        )
+        cells = [
+            f"{e.posted_on:%Y-%m-%d}",
+            pdf.plain(e.description),
+            format_cents(e.amount_cents),
+            format_cents(running),
+        ]
+        paras += [("row", line) for line in pdf.grid_rows(cells, ledger)]
     return pdf.render(paras, title=f"Referral packet {lot.legal_label}", margin=54)
 
 

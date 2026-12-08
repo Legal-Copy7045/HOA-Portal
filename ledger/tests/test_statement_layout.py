@@ -89,7 +89,7 @@ def _text(paras) -> str:
         if isinstance(t, pdf.Letterhead):  # the shared letterhead (0.52.0): its name
             t = t.name
         if isinstance(t, pdf.AddressBlock):  # the window address (house style, 0.58.0)
-            t = "\n".join(t.lines)
+            t = "\n".join((*t.lines, *t.side))  # and the lines beside it (D180)
         out += list(t.caption) if isinstance(t, pdf.QrBlock) else [t]
     return "\n".join(out).replace("**", "")
 

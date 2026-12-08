@@ -674,7 +674,13 @@ class Letters:
         private = person_id == self.req.applicant_id
         if private not in self._copies:
             try:
-                self._copies[private] = letter_pdf(self.req, self.decision, private_address=private)
+                from core import pdf
+
+                # Emailed copies: plain, no envelope window (D180).
+                with pdf.plain_layout():
+                    self._copies[private] = letter_pdf(
+                        self.req, self.decision, private_address=private
+                    )
             except Exception as exc:
                 self._copies[private] = None
                 if not self.failed:

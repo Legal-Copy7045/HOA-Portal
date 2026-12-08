@@ -1511,7 +1511,8 @@ REGISTRY.update(
                 CENTS,
                 "10",
                 PRINT_MAIL_GROUP,
-                "The service adds an address page to every letter; it counts here too.",
+                "When the service adds its own address page (Paper mail settings), it counts "
+                "here too.",
             ),
             RuleSpec(
                 "print_mail.certified_cents",
