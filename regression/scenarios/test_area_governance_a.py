@@ -1330,19 +1330,15 @@ def test_a_people_without_a_working_login_cast_no_vote(world, as_, a_review, who
 def test_a_variant_the_approvals_required_decide_when_the_committee_decides_alone(
     world, as_, effects, a_review, a_second_reviewer, variant
 ):
-    """arc.approvals_required with two ARC reviewers: 1, the first vote
-    decides; 2, the second matching vote decides; 3, more than the committee
-    has, so the request goes to the board meeting."""
+    """arc.approvals_required with two ARC reviewers: 2 (the default), the
+    second matching vote decides; 3, more than the committee has, so the
+    request goes to the board meeting after the first vote."""
     from arc import services as arc
 
     need = int(variant["rule:arc.approvals_required"])
     reviewer, chair = as_("arc_reviewer"), as_("committee_chair")
     _a_vote(reviewer, a_review)
     a_review.refresh_from_db()
-    if need == 1:
-        assert a_review.state == "approved" and not a_review.referred_stage
-        assert a_review.decisions.get().agreed_by == [world.user("arc_reviewer").pk]
-        return
     if need == 3:
         assert a_review.referred_stage == arc.VoteStage.REVIEW and a_review.state == "in_review"
         assert len(effects.audit("arc.referred_to_meeting")) == 1
@@ -1352,6 +1348,42 @@ def test_a_variant_the_approvals_required_decide_when_the_committee_decides_alon
     _a_vote(chair, a_review)
     a_review.refresh_from_db()
     assert a_review.state == "approved" and len(a_review.decisions.get().agreed_by) == 2
+
+
+@pytest.mark.scenario("arc.two_votes", persona="president")
+def test_a_lowering_the_approvals_required_to_one_waits_for_the_board(
+    world, as_, effects, a_review
+):
+    """Lowering arc.approvals_required loosens a control (core.rule_guard):
+    one board member's change is a waiting proposal and the rule stays at 2,
+    so the lone reviewer's vote still sends the request to the board."""
+    from arc import services as arc
+    from community import services as community
+    from community.rules import rule
+
+    effects.mark()
+    waiting = community.set_rule(  # the Community settings page wraps this service
+        key="arc.approvals_required", value="1", citation=CITE, actor=world.user("president")
+    )
+    assert waiting is not None and not hasattr(waiting, "key")  # a proposal, not the rule
+    assert effects.audit("rules.loosening_proposed")
+    assert effects.audit("community.rule_changed") == []
+    assert int(rule("arc.approvals_required") or 2) == 2
+    _a_vote(as_("arc_reviewer"), a_review)
+    a_review.refresh_from_db()
+    assert a_review.referred_stage == arc.VoteStage.REVIEW and a_review.state == "in_review"
+
+
+@pytest.mark.scenario("arc.two_votes", persona="arc_reviewer")
+def test_a_once_one_approval_is_agreed_the_lone_reviewer_decides(world, as_, a_review):
+    """A local variant: arc.approvals_required = 1 is reachable only after the
+    board agreed the loosening (walked above and under the rule guard), so
+    the agreed state is set directly here."""
+    _a_rule("arc.approvals_required", 1)  # setup: as SYSTEM, the state after agreement
+    _a_vote(as_("arc_reviewer"), a_review)
+    a_review.refresh_from_db()
+    assert a_review.state == "approved" and not a_review.referred_stage
+    assert a_review.decisions.get().agreed_by == [world.user("arc_reviewer").pk]
 
 
 @pytest.mark.scenario("arc.two_votes", persona="treasurer")

@@ -1098,7 +1098,9 @@ VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
         (A("feature:inbox", why="the inbox address and instructions on the printed form"),),
     ),
     "arc.two_votes": (
-        (A("rule:arc.approvals_required", ("1", "2", "3"), why="matching votes to decide"),),
+        # 1 is a loosening (core.rule_guard: a second board member or a 24-hour notice);
+        # its state after agreement is walked by a local scenario in test_area_governance_a.
+        (A("rule:arc.approvals_required", ("2", "3"), why="matching votes to decide"),),
         (A("rule:arc.appeal_approvals_required", ("2", "3"), why="board votes on an appeal"),),
         (A("rule:arc.clock_on_resubmission", why="the review clock restarts or continues"),),
         (A("rule:arc.resubmit_days", ("0", "90"), why="a request sent back closes, or waits"),),

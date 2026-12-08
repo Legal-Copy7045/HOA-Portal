@@ -743,7 +743,7 @@ def test_c_the_sysadmin_makes_the_seal_certificate_and_the_level_decides_what_fo
 
 
 @pytest.mark.scenario("esign.seal", persona="treasurer")
-@variants.cases("esign.seal", where={"security_level": ("high",)})
+@variants.cases("esign.seal", group=0, where={"security_level": ("high",)})
 def test_c_at_high_another_board_member_approves_and_signed_pdfs_are_sealed(
     world, as_, effects, c_library_doc, variant
 ):
@@ -767,7 +767,7 @@ def test_c_at_high_another_board_member_approves_and_signed_pdfs_are_sealed(
 
 
 @pytest.mark.scenario("esign.seal")
-@variants.cases("esign.seal", where={"security_level": ("high",)})
+@variants.cases("esign.seal", group=0, where={"security_level": ("high",)})
 @pytest.mark.parametrize("who", [k for k in P.LOGINS if k not in (*P.BOARD, "unenrolled")])
 def test_c_nobody_off_the_board_approves_the_seal_certificate(
     world, as_, effects, c_esign_on, variant, who
@@ -790,7 +790,7 @@ def test_c_nobody_off_the_board_approves_the_seal_certificate(
 
 
 @pytest.mark.scenario("esign.seal", persona="director")
-@variants.cases("esign.seal", where={"security_level": ("medium", "low")})
+@variants.cases("esign.seal", group=0, where={"security_level": ("medium", "low")})
 def test_c_at_medium_and_low_a_board_member_refuses_the_certificate_in_its_notice(
     world, as_, effects, c_esign_on, variant
 ):
