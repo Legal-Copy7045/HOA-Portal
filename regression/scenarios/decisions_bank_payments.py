@@ -184,3 +184,56 @@ def who(function: str) -> tuple[str, ...]:
 
 def with_outcome(function: str, outcome: str) -> list[str]:
     return [k for k, v in DECISIONS[function].items() if v == outcome]
+
+
+# The core.policy actions each function's scenarios exercise (matrix.DECISIONS'
+# ``permissions``: the mutation check grants each to a refused persona and takes it
+# from an allowed one). Variant functions walk one persona per setting and name none.
+PERMISSIONS: dict[str, tuple[str, ...]] = {
+    "dues.schedule_typed": ("community.manage_rules",),
+    "dues.schedule_cancel": ("community.manage_rules",),
+    "dues.schedule_budget": ("budget.adopt",),
+    "dues.upcoming_installments": ("ledger.view_own",),
+    "capital_contribution.charge": ("ownership.manage",),
+    "capital_contribution.exemption": ("capital_contribution.decide",),
+    "capital_contribution.seller_credit": ("disbursement.propose",),
+    "finance.overview": ("finance.view",),
+    "finance.bank_tiles": ("finance.view",),
+    "finance.one_money": ("finance.view", "accounting.manage"),
+    "finance.one_money_owners": ("budget.view_owner",),
+    "finance.quickfix_owner_words": ("ledger.view_own",),
+    "finance.quickfix_home_account": ("finance.view",),
+    "finance.quickfix_deposits": ("accounting.manage",),
+    "finance.quickfix_tax_card": ("tax.view",),
+    "bank_feed.pages": ("bank_feed.view",),
+    "bank_feed.statement_import": ("bank_feed.import",),
+    "bank_feed.reversal": ("bank_feed.reverse_import", "bank_feed.request_reversal"),
+    "bank_feed.matching": ("bank_feed.match",),
+    "bank_feed.simplefin": ("bank_feed.connect", "bank_feed.sync"),
+    "bank_feed.connections": ("bank_feed.manage_connections",),
+    "bank_feed.auto_match_checks": ("books.code",),
+    "payments.bank_processing": ("ledger.view_own",),
+    "payments.pay_panel": ("ledger.view_own",),
+    "payments.processing_costs": ("community.manage_rules",),
+    "payments.cost_cards": ("payments.pay",),
+    "payments.saved_bank": ("payments.pay",),
+    "payments.stripe_differences": ("payments.difference_propose", "payments.difference_confirm"),
+    "payments.how_to_pay_variants": (),
+    "payments.delivery_variants": (),
+    "finance.bank_connection_variants": (),
+}
+
+
+def refused(function: str) -> tuple[str, ...]:
+    """The walked personas whose outcome is a refusal or "it does not reach them"
+    (403, 404 or hidden): matrix.Decision's ``refused``."""
+    return tuple(k for k, v in DECISIONS[function].items() if v in ("403", "404", HIDDEN))
+
+
+def na(function: str) -> str:
+    """Why the personas not walked are not applicable, one line per reason."""
+    reasons: dict[str, list[str]] = {}
+    for key, outcome in DECISIONS[function].items():
+        if outcome.startswith("n/a: "):
+            reasons.setdefault(outcome[5:], []).append(key)
+    return "; ".join(f"{', '.join(keys)}: {why}" for why, keys in reasons.items())
