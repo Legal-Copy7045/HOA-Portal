@@ -110,8 +110,13 @@ Before/after images of a fictional statement (three dues lines and one long desc
   - House-style tests: the date is beside the window, and window checks use mailed copies.
   - The letterhead test is renamed from 14 mm to 11 mm.
   - The test helpers now read the side lines.
-- `python3 regression/run.py --stage ci`: 14 passed, 0 failed. Run before the table-grid change; see the final report for the re-run.
-- `pytest core comms ledger governance compliance`: see the final report.
+- `python3 regression/run.py --stage ci` (final): 14 passed, 0 failed.
+- `pytest core comms ledger governance compliance`: 10,313 passed, 6 skipped, 18 failed on the first full run. All 18 were fixed:
+  - `address_placement` was not classified in `core/maskcopy_fields.py` (14 maskcopy tests);
+  - "untick" in the manual failed the US spelling check;
+  - two assertions were written for the old layout: "partly paid" now sits in the description column, and the long Paper mail letter now spills onto page 2 sooner.
+  - Those test files were re-run after the fixes: 96 passed.
+- `pytest arc community payments accounts operations documents reports`: 4,045 passed.
 
 ## Proposals for the owner (not done)
 - Make the first-page address placement the default once a test proof confirms the clear zone. It saves a sheet and a page fee per letter.
