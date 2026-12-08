@@ -160,10 +160,11 @@ DECISIONS: dict[str, dict[str, str]] = {
         ),
     ),
     "payments.delivery_variants": decide(
-        allowed=("treasurer", "arrears_owner", "paper_owner"),
+        allowed=("arrears_owner", "paper_owner", "paper_no_login"),
         na=(
-            "n/a: the delivery choice is each owner's; an email owner and a paper owner "
-            "show both states, sent by one board member"
+            "n/a: the delivery choice is each owner's: an email owner, a paper owner without "
+            "a login and an owner on paper notices show both states; the treasurer sends "
+            "(who may send is walked in statements.send)"
         ),
     ),
     "finance.bank_connection_variants": decide(
