@@ -1981,6 +1981,8 @@ _B084_NO_PAGE = (
 def _B084_PAGES_REFUSED(*allowed: str) -> tuple[str, ...]:
     """Every login with a second factor, and nobody signed in, except ``allowed``."""
     return tuple(k for k in (*_WITH_MFA, "anonymous") if k not in allowed)
+
+
 _B = frozenset(("president", "treasurer", "secretary", "director"))
 _BMA = _B | {"manager", "auditor"}
 _BOOKS_NA = (
