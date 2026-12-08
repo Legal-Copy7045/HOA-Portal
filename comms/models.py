@@ -1609,6 +1609,9 @@ class InboxHold(models.TextChoices):
     RATE_LIMIT = "rate_limit", "More than 20 emails in an hour from this sender"
     TOPIC = "topic", "New email to a topic address"
     OTHER = "other", "Other email"
+    # D185 (0.86.0): a staff member's emailed reply that did not pass every
+    # check waits for that staff member to confirm it in the portal.
+    STAFF_CONFIRM = "staff_confirm", "A staff member's emailed reply waits for them to confirm"
 
 
 class InboxNoise(models.TextChoices):
@@ -1624,11 +1627,21 @@ def _inbox_scope(queryset, roles, path: str = ""):
     from core import policy
 
     if roles.has(policy.ARC_REVIEWER):
-        # The ARC topic's tab only: never "Other email" (unknown senders).
+        # The ARC topic's tab only: never "Other email" (unknown senders),
+        # unless the board or the manager moved it to an ARC topic address
+        # (D186, owner 2026-12-08): then exactly as if it had arrived there.
+        from django.db.models import Exists, OuterRef, Q
+
         kind_key = f"{path}topic_kind" if path else "topic_kind"
         hold_key = f"{path}hold" if path else "hold"
-        return queryset.filter(**{kind_key: InboxTopicKind.ARC}).exclude(
-            **{hold_key: InboxHold.OTHER}
+        moved_to_arc = InboxAction.objects.unscoped("inbox scope: moved to ARC").filter(
+            email_id=OuterRef(f"{path}pk" if path else "pk"),
+            kind=InboxActionKind.MOVE_TOPIC,
+            topic__kind=InboxTopicKind.ARC,
+        )
+        return queryset.filter(
+            (Q(**{kind_key: InboxTopicKind.ARC}) & ~Q(**{hold_key: InboxHold.OTHER}))
+            | Exists(moved_to_arc)
         )
     return queryset.none()
 
@@ -1812,6 +1825,48 @@ class InboundEmail(ScopedAppendOnlyModel):
     def scope_for_owner(cls, queryset, roles):
         return _inbox_scope(queryset, roles, "")
 
+    @classmethod
+    def scope_for_staff(cls, queryset, roles, user=None):
+        return _inbox_staff_scope(queryset, roles, user)
+
+
+def _inbox_staff_scope(queryset, roles, user):
+    """The board side (``lot.view_all``: board, manager, auditor) of the Inbox,
+    narrowed for one viewer (0.86.0 security review, M1):
+
+    * a staff member's emailed reply held for them to confirm (D185) is
+      theirs alone while it waits: nobody else (the auditor included) sees
+      it, its text or its files until they confirm it or say "Not from me";
+    * an email whose words became an internal note on a thread is hidden
+      from anyone who may not read that thread's internal notes (the
+      auditor never sees internal notes)."""
+    from django.db.models import Exists, OuterRef, Q
+
+    from core import policy
+
+    answered = InboxAction.objects.unscoped("inbox staff scope").filter(
+        email_id=OuterRef("pk"),
+        kind__in=[InboxActionKind.STAFF_REPLY, InboxActionKind.STAFF_NOT_MINE],
+    )
+    person_id = roles.person_id
+    mine = (
+        Q(reply_code__person_id=person_id)
+        | Q(reply_code__isnull=True, outgoing__person_id=person_id)
+        if person_id
+        else Q(pk__in=[])
+    )
+    hidden = Q(hold=InboxHold.STAFF_CONFIRM) & ~Exists(answered) & ~mine
+    from comms import threads
+
+    for kind, (read_internal, _post) in threads.STAFF.items():
+        if user is not None and policy.can(user, read_internal):
+            continue
+        noted = ThreadMessage.objects.filter(
+            inbound_email_id=OuterRef("pk"), internal=True, subject_kind=kind
+        )
+        hidden |= Exists(noted)
+    return queryset.exclude(hidden)
+
 
 class InboundEmailPerson(ScopedAppendOnlyModel):
     """A person the email's sender address matched (the email on their login
@@ -1955,6 +2010,13 @@ class InboxActionKind(models.TextChoices):
     SNOOZE_END = "snooze_end", "Back from snooze"
     FOLLOW_UP = "follow_up", "Follow-up reminder set"
     FOLLOW_UP_DONE = "follow_up_done", "Follow-up done"
+    # 0.86.0 (D185): a staff member's held emailed reply, confirmed in the
+    # portal by that staff member (posted), or "Not from me" (left in the
+    # Inbox for others to sort; never posted in their name).
+    STAFF_REPLY = "staff_reply", "Confirmed by its staff member and posted"
+    STAFF_NOT_MINE = "staff_not_mine", "Not sent by the staff member it was for"
+    # 0.86.0 (D186): Other email moved to the topic address in its To or Cc.
+    MOVE_TOPIC = "move_topic", "Moved to a topic address"
 
 
 class InboxAction(ScopedAppendOnlyModel):
@@ -1979,6 +2041,14 @@ class InboxAction(ScopedAppendOnlyModel):
     )
     thread_message = models.ForeignKey(
         ThreadMessage, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # 0.86.0 (D186): the topic address an Other email was moved to.
+    topic = models.ForeignKey(
+        "comms.InboxTopicAddress",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
     )
     # The action this one answers (a save-address or purge approval).
     answers = models.ForeignKey(

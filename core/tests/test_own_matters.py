@@ -130,7 +130,7 @@ def test_staff_permission_is_the_staff_only_side():
 
 def test_owner_request_staff_steps_refused_on_own_home(w):
     req = _request(w)
-    for action in ("start", "ask_owner", "resolve"):
+    for action in ("start", "resolve"):
         with pytest.raises(WorkflowError, match="your own home's request"):
             ops.OWNER_REQUEST.apply(req, action, actor=w["bm"], note="x")
     with pytest.raises(ops.OperationsError, match="another board member"):
@@ -174,7 +174,7 @@ def test_own_request_page_is_the_homeowner_view(client, w):
     assert reverse("request_assign", args=[req.pk]) not in page
     assert reverse("request_work_order", args=[req.pk]) not in page
     assert reverse("request_action", args=[req.pk, "start"]) not in page
-    assert "disabled" in page and "Working on it" in page  # shown, not offered
+    assert "disabled" in page and "Mark as resolved" in page  # shown, not offered
     # A crafted post is refused, and audited.
     client.post(reverse("request_action", args=[req.pk, "start"]), {"note": ""})
     req.refresh_from_db()
@@ -183,7 +183,7 @@ def test_own_request_page_is_the_homeowner_view(client, w):
     theirs = _request(w, "owner_b", "other")
     page = _page(client, reverse("request_detail", args=[theirs.pk]))
     assert BADGE in page and NOTE not in page
-    assert reverse("request_action", args=[theirs.pk, "start"]) in page
+    assert reverse("request_action", args=[theirs.pk, "resolve"]) in page
     # The other board member sees the board's page on bm's home.
     client.force_login(w["board2"])
     page = _page(client, reverse("request_detail", args=[req.pk]))

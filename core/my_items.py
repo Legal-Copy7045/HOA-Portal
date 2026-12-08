@@ -281,14 +281,15 @@ def items_for(user) -> list[Item]:
         mine = Q(assignee__isnull=True)
         if roles.person_id:
             mine |= Q(assignee_id=roles.person_id)
-        for r in (
+        open_requests = list(
             OwnerRequest.objects.for_user(user)
             .filter(state__in=OPEN_REQUEST_STATES)
             .filter(mine)
-            .exclude(state="waiting")
             .select_related("lot")
             .order_by("respond_by", "created_at")
-        ):
+        )
+        names = _names_by_user({r.requested_by_id for r in open_requests})
+        for r in open_requests:
             if own(r):
                 continue
             if r.first_response_at is None and r.respond_by:
@@ -301,7 +302,8 @@ def items_for(user) -> list[Item]:
             out.append(
                 Item(
                     "Owner requests",
-                    f"#{r.pk} {r.subject} ({r.lot.label})",
+                    # Owner 2026-12-08: who asked, and the home.
+                    f"#{r.pk} {r.subject} ({names.get(r.requested_by_id, '')}, {r.lot.label})",
                     f"{r.get_request_type_display()} · {who} · {detail}",
                     reverse("request_detail", args=[r.pk]),
                     tone,
@@ -1334,23 +1336,8 @@ def items_for(user) -> list[Item]:
                 )
             )
 
-    # Homeowner side: things waiting on them as an owner.
-    if g & policy.RESIDENTS:
-        from operations.models import OwnerRequest
-
-        for r in own_records(OwnerRequest.objects.for_user(user), user).filter(
-            state="waiting", requested_by=user
-        ):
-            out.append(
-                Item(
-                    "My home",
-                    f"#{r.pk} {r.subject}",
-                    "The board asked you for more information",
-                    reverse("request_detail", args=[r.pk]),
-                    "warning",
-                    nav="requests?mine=1",
-                )
-            )
+    # Homeowner side: "The board asked you for more information" is gone
+    # (owner 2026-12-08: the board asks in the thread; its reply email says so).
     if g & {policy.OWNER}:
         from compliance.models import Violation
 
@@ -1642,6 +1629,10 @@ def items_for(user) -> list[Item]:
     from comms import inbox_speed
 
     out.extend(inbox_speed.my_items(user))
+    # D185 (0.86.0): one's own emailed replies held for one to confirm.
+    from comms import inbox_staff_reply
+
+    out.extend(inbox_staff_reply.my_items(user))
     # Guarded server tasks waiting for a board member, and a recovery kit to
     # save (D136).
     from core import browser_ops, recovery_kit
@@ -2451,3 +2442,18 @@ def side_stats(request) -> dict[str, dict[str, int]]:
     for row in stats.values():
         row["urgent"] = row["overdue"] + row["soon"]
     return stats
+
+
+def _names_by_user(user_ids) -> dict[int, str]:
+    """Display names of these logins in one query (owner 2026-12-08: staff
+    see who asked)."""
+    if not user_ids:
+        return {}
+    from community.models import Person
+    from core.scoping import system_access
+
+    with system_access("my items: who asked"):
+        rows = Person.objects.filter(user_id__in=list(user_ids)).values_list(
+            "user_id", "display_name"
+        )
+        return dict(rows)

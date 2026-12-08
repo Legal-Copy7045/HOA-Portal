@@ -1537,12 +1537,14 @@ def test_no_owner_balance_for_people_without_a_home_on_their_account(world, as_,
 def test_for_you_to_do_never_shows_another_homes_request(world, as_, who):
     from operations import services
 
-    # Set-up: joint owner A reports something on the joint home.
+    # Set-up: joint owner A reports something on the joint home, shared with
+    # the household (D184: a private one is joint A's alone).
     services.submit_request(
         lot=world["joint_a"].lot,
         request_type="maintenance",
         subject="Joint home only (persona)",
         description="x",
+        share_with_household=True,
         actor=world.user("joint_a"),
     )
     html = _dashboard(as_(who))

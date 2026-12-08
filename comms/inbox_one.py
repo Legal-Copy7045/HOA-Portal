@@ -205,8 +205,8 @@ def request_rows(user, *, q: str = "", closed: bool = False) -> list[Row]:
                 tone=tone,
                 holder=(r.assignee.display_name if r.assignee_id else ""),
                 group="owners",
-                # "Waiting on you" is the owner's turn: not the board's to reply.
-                needs_reply=r.is_open and r.state != "waiting",
+                # Owner 2026-12-08: nothing waits on the owner any more.
+                needs_reply=r.is_open,
                 mine=bool(me and r.assignee_id == me and r.is_open),
                 own=conflicts.own_matter(user, r),
             )
