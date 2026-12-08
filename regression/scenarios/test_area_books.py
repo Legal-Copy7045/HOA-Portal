@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import ast
 import datetime
+import re
 from pathlib import Path
 
 import pytest
@@ -1718,8 +1719,14 @@ def test_a_board_member_posts_this_months_interest_once_and_never_on_their_own_h
     assert world.lots["arrears_owner"].pk in charged
     assert world.lots[who].pk not in charged, "own home charged by its owner"
     for r in rows:
-        assert isinstance(r.amount_cents, int) and r.amount_cents > 0
-        assert r.description.startswith("Interest on overdue assessments")
+        # 12% a year is 1% a month of the past-due principal the row names,
+        # in whole cents (half up).
+        found = re.search(
+            r"\(\$([\d,]+\.\d\d) past due\), 12% a year \(Decl\. 8\.6\)", r.description
+        )
+        assert found, r.description
+        principal = int(found.group(1).replace(",", "").replace(".", ""))
+        assert r.amount_cents == (principal + 50) // 100, (r.description, r.amount_cents)
     posted = effects.audit("ledger.interest_posted")
     assert [e.actor_id for e in posted] == [world.user(who).pk]
     assert posted[0].metadata["skipped_own"] == 1
