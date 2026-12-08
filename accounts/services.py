@@ -10,10 +10,8 @@ from datetime import timedelta
 from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
-from django.core.mail import send_mail
 from django.db import transaction
 from django.http import HttpRequest
-from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 
@@ -317,7 +315,7 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
     """Worker side: mint a fresh token, store its hash, email the link.
 
     The raw token exists only in memory here and in the email itself.
-    ``reminder`` sends the roll-out's shorter reminder text.
+    ``reminder`` sends the roll-out's shorter reminder.
     """
     token = secrets.token_urlsafe(32)
     with transaction.atomic(), system_access("send_invitation_email"):
@@ -331,34 +329,25 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
         invitation.send_count += 1
         invitation.save(update_fields=["token_hash", "sent_at", "send_count"])
         link = settings.PORTAL_BASE_URL + reverse("invite_landing", args=[token])
+        # The invitation (owner 2026-12-08, B084, D157 amended): the welcome
+        # letter for an owner, the household letter for someone at a home, a
+        # short invitation for anyone else; the reminder is short too. Each
+        # with a "Create your account" button and a "Not sure this is real?"
+        # line (accounts.invite_email).
+        from accounts import invite_email
         from core.email import signin_mail
 
-        if reminder:
-            context = {
-                "site_name": settings.SITE_NAME,
-                "link": link,
-                "expires_at": invitation.expires_at,
-            }
-            with signin_mail():  # EXP-005: a setup link, never to the tester who caused it
-                send_mail(
-                    subject=f"A reminder: your invitation to the {settings.SITE_NAME} portal",
-                    message=render_to_string("accounts/email/invitation_reminder.txt", context),
-                    from_email=None,
-                    recipient_list=[invitation.email],
-                )
-        else:
-            # The invitation is the board's welcome letter with a "Create your
-            # Account" button for an owner of record (owner 2026-12-08, D157
-            # amended, B084); a short neutral invitation for anyone else.
-            from accounts import invite_email
-
-            with system_access("invitation email: the invitee's record"):
-                person = Person.objects.filter(pk=invitation.person_id).first()
-            message = invite_email.message(
-                person=person, to=invitation.email, link=link, expires_at=invitation.expires_at
-            )
-            with signin_mail():  # EXP-005: a setup link, never to the tester who caused it
-                message.send()
+        with system_access("invitation email: the invitee's record"):
+            person = Person.objects.filter(pk=invitation.person_id).first()
+        message = invite_email.message(
+            person=person,
+            to=invitation.email,
+            link=link,
+            expires_at=invitation.expires_at,
+            reminder=reminder,
+        )
+        with signin_mail():  # EXP-005: a setup link, never to the tester who caused it
+            message.send()
         record_event(
             "invite.sent",
             target=invitation,

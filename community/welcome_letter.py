@@ -47,6 +47,14 @@ PLACEHOLDERS = {
 # the Welcome page) it and a lead-in line ending in ":" are left out.
 SIGNUP = "{signup}"
 SIGNUP_LEAD = "You can now set up your Homeowner Account on our portal:"
+HOUSEHOLD_SIGNUP_LEAD = "You can now set up your account on our portal:"
+
+# Two kinds of wording (owner 2026-12-08, B084): the owner letter for an owner
+# of record, and a letter for household members and tenants at a home (no
+# dues, no paying). Which one a person gets comes from their relationship to
+# the home (``kind_for``), never from a choice anyone makes.
+OWNER, HOUSEHOLD = "owner", "household"
+KINDS = (OWNER, HOUSEHOLD)
 
 # The default wording (owner 2026-12-01): short, warm, a welcome to the
 # neighborhood and the assessment; sign-up and payment details go on the
@@ -68,6 +76,25 @@ DEFAULT_BODY = (
     "We look forward to meeting you. Welcome to the neighborhood!"
 )
 
+HOUSEHOLD_DEFAULT_SUBJECT = "Welcome to the neighborhood!"
+HOUSEHOLD_DEFAULT_BODY = (
+    "Dear {salutation},\n\n"
+    "Welcome to {association}, and welcome home to {home}! We're so glad you're here, and "
+    "we hope you'll soon feel part of the neighborhood.\n\n"
+    "The owner portal is where the community shares news, events and meetings, and where "
+    "you can find our governing documents ({documents}) and the neighborhood's rules. It's "
+    "at {portal_address}. If you ever have a question, {contact} is happy to help.\n\n"
+    f"{HOUSEHOLD_SIGNUP_LEAD}\n\n"
+    "{signup}\n\n"
+    "We look forward to meeting you. Welcome to the neighborhood!"
+)
+
+_DEFAULTS = {
+    OWNER: (DEFAULT_SUBJECT, DEFAULT_BODY),
+    HOUSEHOLD: (HOUSEHOLD_DEFAULT_SUBJECT, HOUSEHOLD_DEFAULT_BODY),
+}
+_SAVED_EVENT = {OWNER: "welcome.letter_saved", HOUSEHOLD: "welcome.household_letter_saved"}
+
 _TOKEN = re.compile(r"\{([a-z_]+)\}")
 
 
@@ -75,36 +102,46 @@ class WelcomeLetterError(ValueError):
     """A refusal with a message safe to show."""
 
 
-def current():
-    """(subject, body, version or None): the board's newest wording, else the
-    default."""
+def _kind(kind: str) -> str:
+    if kind not in KINDS:
+        raise WelcomeLetterError("Choose which welcome letter to change.")
+    return kind
+
+
+def current(kind: str = OWNER):
+    """(subject, body, version or None): the board's newest wording of this
+    kind, else its default."""
     from community.models import WelcomeLetterVersion
 
+    kind = _kind(kind)
     with system_access("welcome letter wording"):
-        row = WelcomeLetterVersion.objects.order_by("-saved_at", "-id").first()
+        row = WelcomeLetterVersion.objects.filter(kind=kind).order_by("-saved_at", "-id").first()
     if row is None:
-        return DEFAULT_SUBJECT, DEFAULT_BODY, None
+        subject, body = _DEFAULTS[kind]
+        return subject, body, None
     return row.subject, row.body, row
 
 
-def history(limit: int = 10) -> list:
+def history(limit: int = 10, kind: str = OWNER) -> list:
     from community.models import WelcomeLetterVersion
 
+    kind = _kind(kind)
     with system_access("welcome letter history"):
         return list(
-            WelcomeLetterVersion.objects.select_related("saved_by").order_by("-saved_at", "-id")[
-                :limit
-            ]
+            WelcomeLetterVersion.objects.filter(kind=kind)
+            .select_related("saved_by")
+            .order_by("-saved_at", "-id")[:limit]
         )
 
 
-def save(*, subject: str, body: str, actor, request=None):
-    """A new version of the wording (board, ``letters.manage``)."""
+def save(*, subject: str, body: str, actor, request=None, kind: str = OWNER):
+    """A new version of the wording of one kind (board, ``letters.manage``)."""
     from audit.services import record_event
     from community.models import WelcomeLetterVersion
     from core.policy import require
 
     require(actor, "letters.manage")
+    kind = _kind(kind)
     subject = " ".join((subject or "").split())[:200]
     body = (body or "").replace("\r\n", "\n").strip()
     if not body:
@@ -117,8 +154,10 @@ def save(*, subject: str, body: str, actor, request=None):
             "These placeholders aren't known: " + ", ".join("{" + u + "}" for u in unknown) + "."
         )
     with system_access("welcome letter save"):
-        row = WelcomeLetterVersion.objects.create(subject=subject, body=body, saved_by=actor)
-    record_event("welcome.letter_saved", actor=actor, request=request, target=row)
+        row = WelcomeLetterVersion.objects.create(
+            kind=kind, subject=subject, body=body, saved_by=actor
+        )
+    record_event(_SAVED_EVENT[kind], actor=actor, request=request, target=row)
     return row
 
 
@@ -219,7 +258,54 @@ def pdf_portal_address() -> str:
     return portal_address()
 
 
-def _place_signup(paras: list[str], signup: str) -> list[str]:
+def kind_for(person, lot) -> str:
+    """The owner letter for an owner of record of ``lot`` (and for a sample
+    with no person), the household letter for anyone else at the home."""
+    from community.models import Ownership
+
+    if person is None or lot is None:
+        return OWNER
+    with system_access("welcome letter: owner of record?"):
+        owner = Ownership.objects.active().filter(person=person, lot=lot).exists()
+    return OWNER if owner else HOUSEHOLD
+
+
+def home_for(person):
+    """(kind, lot) for the person's own home: their first active ownership by
+    start date (the owner letter), else the first home where they are an
+    active household member or tenant (the household letter), else
+    (None, None). A view-only contact is not at the home."""
+    from community.models import AccountContact, ContactKind, Ownership
+
+    if person is None:
+        return None, None
+    with system_access("welcome letter: the person's own home"):
+        own = (
+            Ownership.objects.active()
+            .filter(person=person)
+            .select_related("lot")
+            .order_by("start_date", "pk")
+            .first()
+        )
+        if own is not None:
+            return OWNER, own.lot
+        contact = (
+            AccountContact.objects.active()
+            .filter(
+                person=person,
+                kind__in=[ContactKind.AUTHORIZED, ContactKind.TENANT],
+                account__closed_on__isnull=True,
+            )
+            .select_related("account__lot")
+            .order_by("start_date", "pk")
+            .first()
+        )
+    if contact is not None:
+        return HOUSEHOLD, contact.account.lot
+    return None, None
+
+
+def _place_signup(paras: list[str], signup: str, lead: str = SIGNUP_LEAD) -> list[str]:
     """The paragraphs with {signup} replaced by ``signup`` (a paragraph of its
     own), or, when ``signup`` is "", with it and its lead-in line left out.
     A wording without {signup} gets the sign-up paragraph before its last
@@ -242,18 +328,23 @@ def _place_signup(paras: list[str], signup: str) -> list[str]:
             out.pop()  # the lead-in ("You can now set up ... portal:")
     if signup and not found:
         at = max(len(out) - 1, 0)
-        out[at:at] = [SIGNUP_LEAD, signup]
+        out[at:at] = [lead, signup]
     return out
 
 
-def rendered(person=None, lot=None, *, signup: str = "") -> tuple[str, list[str]]:
-    """(subject, paragraphs) for one owner. ``signup`` is the paragraph that
-    takes {signup}'s place (the emailed invitation's marker); "" leaves it
-    out."""
-    subject, body, _row = current()
+def rendered(
+    person=None, lot=None, *, signup: str = "", kind: str | None = None
+) -> tuple[str, list[str]]:
+    """(subject, paragraphs) for one person at one home, in the wording of
+    their relationship to it (``kind_for``) unless ``kind`` is given (the
+    board's samples). ``signup`` is the paragraph that takes {signup}'s
+    place (the emailed invitation's marker); "" leaves it out."""
+    kind = kind or kind_for(person, lot)
+    subject, body, _row = current(kind)
     vals = values(person, lot)
     raw = [p.strip() for p in body.split("\n\n") if p.strip()]
-    paras = [fill(p, vals) for p in _place_signup(raw, signup)]
+    lead = SIGNUP_LEAD if kind == OWNER else HOUSEHOLD_SIGNUP_LEAD
+    paras = [fill(p, vals) for p in _place_signup(raw, signup, lead)]
     paras = [p for p in paras if p]
     if vals["email_topics"] and "{email_topics}" not in body:
         # 0.70.0: owners are told the topic addresses (after the body).
@@ -261,12 +352,12 @@ def rendered(person=None, lot=None, *, signup: str = "") -> tuple[str, list[str]
     return fill(subject.replace(SIGNUP, "").strip(), vals), paras
 
 
-def letter_paragraphs(person=None, lot=None, *, signup: str = "") -> list:
+def letter_paragraphs(person=None, lot=None, *, signup: str = "", kind=None) -> list:
     """The letter's body as house-style core.pdf paragraphs (no letterhead,
     address block or subject: ``letter_pdf_paragraphs`` adds those)."""
     from core import pdf
 
-    _subject, paras = rendered(person, lot, signup=signup)
+    _subject, paras = rendered(person, lot, signup=signup, kind=kind)
     return pdf.paragraphs([pdf.plain(p) for p in paras])
 
 
@@ -275,7 +366,14 @@ PREVIEW_SIGNUP = '[In the emailed invitation, the "Create your Account" button g
 
 
 def letter_pdf_paragraphs(
-    *, names: str, address_lines, salutation: str, person=None, lot=None, signup: str = ""
+    *,
+    names: str,
+    address_lines,
+    salutation: str,
+    person=None,
+    lot=None,
+    signup: str = "",
+    kind: str | None = None,
 ):
     """The whole letter in the house style (0.58.0): letterhead, the
     recipient at the envelope window, the date, the subject in bold, "Dear
@@ -285,7 +383,7 @@ def letter_pdf_paragraphs(
 
     from core import pdf
 
-    subject, paras = rendered(person, lot, signup=signup)
+    subject, paras = rendered(person, lot, signup=signup, kind=kind)
     # The wording may open with its own "Dear {salutation}," (the default does).
     own_greeting = bool(paras) and paras[0].lower().startswith("dear ")
     return [
@@ -295,22 +393,24 @@ def letter_pdf_paragraphs(
             subject=pdf.plain(subject),
             salutation="" if own_greeting else f"Dear {pdf.plain(salutation)},",
         ),
-        *letter_paragraphs(person, lot, signup=signup),
+        *letter_paragraphs(person, lot, signup=signup, kind=kind),
     ]
 
 
-def preview_pdf(actor) -> bytes:
+def preview_pdf(actor, kind: str = OWNER) -> bytes:
     """A sample letter with made-up owner details, for the board to check
     before printing (``letters.manage``)."""
     from core import pdf
     from core.policy import require
 
     require(actor, "letters.manage")
+    kind = _kind(kind)
     paras = letter_pdf_paragraphs(
         names="Pat & Sam Example",
         address_lines=["1 Example Lane", "Example Town, PA 00000"],
         salutation="Pat Example",
         signup=PREVIEW_SIGNUP,
+        kind=kind,
     )
     # Just the letter page: a printed invitation adds its "Getting started"
     # page (sign-up code, payments) after it.

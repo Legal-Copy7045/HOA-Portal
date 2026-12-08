@@ -139,27 +139,18 @@ def welcome(request):
 
 
 def _own_welcome_letter(user) -> dict | None:
-    """The board's welcome letter (D157) for the signed-in owner's own first
-    home: an owner of record only, never another person's home."""
+    """The board's welcome letter (D157) for the signed-in person's own home:
+    the owner letter for an owner of record, the household letter for a
+    household member or tenant there (B084); never another person's home."""
     from community import welcome_letter
-    from community.models import Ownership, Person
+    from community.models import Person
 
-    if not policy.roles_for(user).groups & policy.ACCOUNT_VIEWERS:
-        return None
-    with system_access("welcome letter for the signed-in owner"):
+    with system_access("welcome letter for the signed-in person"):
         person = Person.objects.filter(user=user).first()
-        own = (
-            Ownership.objects.active()
-            .filter(person=person)
-            .select_related("lot")
-            .order_by("start_date", "pk")
-            .first()
-            if person
-            else None
-        )
-    if own is None:
+    kind, lot = welcome_letter.home_for(person)
+    if lot is None:
         return None
-    subject, paras = welcome_letter.rendered(person, own.lot)
+    subject, paras = welcome_letter.rendered(person, lot, kind=kind)
     return {"subject": subject, "paragraphs": paras}
 
 

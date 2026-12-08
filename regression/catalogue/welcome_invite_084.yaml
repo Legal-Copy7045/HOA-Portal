@@ -11,3 +11,11 @@
 - feature: "The welcome letter invitation reads well and its button works on a phone mail app (a person checks)"
   since: "0.84.0"
   match: ["^manual:welcome letter invitation on a phone$"]
+- feature: "Three invitation versions by relationship to a home: owner of record (the welcome letter), household member or tenant (the board's Welcome letter for household members: no dues or paying), nobody at a home (a short branded invitation: greeting, who it is from, what the portal is for, the portal's address in plain text, the button); a view-only contact is not at the home; a former owner gets the short invitation; the household wording is its own append-only kind with its own audit, editable and previewed on Letters and certificates, and shown on a household member's Welcome page (B084)"
+  since: "0.84.0"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_invite_welcome_email\\.py::test_(a_household_member|a_tenant_gets|someone_with_no_home|a_former_owner)", "^unit:community/tests/test_welcome_letter\\.py::test_(the_household_wording|the_letter_follows|the_welcome_page_shows_a_household|the_letters_page_has_the_household)"]
+- feature: "No invitation reads like phishing: every version and the reminder carry 'Not sure this email is real?' after the button and none uses a word on the phishing list (urgent, suspended, verify your account, click here...); the reminder greets by name, says it is from the board and stays short; the printed letter's code box says how to check it is real (B084)"
+  since: "0.84.0"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_invite_welcome_email\\.py::test_(the_verify_line|no_version_uses_phishing|the_reminder_is_short)"]

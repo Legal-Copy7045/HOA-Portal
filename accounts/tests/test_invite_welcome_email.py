@@ -137,18 +137,96 @@ def test_a_board_wording_with_signup_mid_letter(board):
     assert "Homeowner Account" not in text  # the board's own lead-in is used
 
 
-def test_someone_with_no_home_gets_the_neutral_invitation(board):
+def _household(name, email, kind="authorized", lot=None):
+    from community.models import Account
+    from core.scoping import system_access
+
+    _owner_person, lot = (None, lot) if lot else _owner(f"Deed Holder {name}", "")
+    person = community.record_person(display_name=name, email=email, actor=SYSTEM)
+    with system_access("test"):
+        account = Account.objects.filter(lot=lot, closed_on__isnull=True).latest("opened_on")
+    community.add_account_contact(
+        account, person=person, kind=kind, start_date=days_ago(5), actor=SYSTEM
+    )
+    return person, lot
+
+
+def test_a_household_member_gets_the_household_letter_without_dues(board):
+    person, lot = _household("Hana Household", "hana@example.org")
+    message = _send(person, board)
+    text, html = message.body, _html(message)
+    assert message.subject == "Welcome to the neighborhood!"
+    assert text.startswith("Dear Hana Household,")
+    assert f"welcome home to {lot.street_address}!" in text
+    assert "shares news, events and meetings" in text
+    assert "You can now set up your account on our portal:" in text
+    assert "Homeowner Account" not in text
+    for part in (text, html):
+        assert "$" not in part and "40.00" not in part
+        for word in ("assessment", "dues", "autopay", "pay "):
+            assert word not in part.lower()
+    assert len(LINK_RE.findall(text)) == 1
+    assert ">Create your Account</a>" in html
+    assert text.index("/invite/") < text.index("We look forward to meeting you.")
+
+
+def test_a_tenant_gets_the_household_letter_and_a_view_only_contact_does_not(board):
+    tenant, lot = _household("Tara Tenant", "tara@example.org", kind="tenant")
+    assert f"welcome home to {lot.street_address}!" in _send(tenant, board).body
+    viewer, lot2 = _household("Vic Viewer", "vic@example.org", kind="view_only")
+    message = _send(viewer, board)
+    assert message.subject == "Your Oak Creek Farms HOA portal account"
+    assert lot2.street_address not in message.body
+
+
+def test_someone_with_no_home_gets_the_plain_invitation(board):
     person = community.record_person(
-        display_name="Resident Only", email="resident.only@example.org", actor=SYSTEM
+        display_name="Nadia Nohome", email="nadia@example.org", actor=SYSTEM
     )
     message = _send(person, board)
-    text = message.body
-    assert message.subject == "Your invitation to the Oak Creek Farms HOA portal"
-    assert "Resident Only" not in text
+    text, html = message.body, _html(message)
+    assert message.subject == "Your Oak Creek Farms HOA portal account"
+    assert text.startswith("Dear Nadia Nohome,\n\n")
+    assert (
+        "Oak Creek Farms Homeowners Association's board has set up an account for you on "
+        "the community's owner portal." in text
+    )
+    portal = welcome_letter.pdf_portal_address()
+    assert f"The portal's address is {portal}." in text
+    assert "Not sure this email is real? Don't click the button:" in text
+    assert f"or go to {portal} yourself." in text
     assert "$40.00" not in text and "Homeowner Account" not in text
-    assert "You can now set up your account on our portal:" in text
     assert len(LINK_RE.findall(text)) == 1
-    assert ">Create your Account</a>" in _html(message)
+    assert ">Create your account</a>" in html
+    assert "Not sure this email is real?" in html
+
+
+def test_the_verify_line_follows_the_button_in_every_version(board):
+    owner, _ = _owner("Vera Owner", "vera@example.org")
+    member, _ = _household("Hal Member", "hal@example.org")
+    nobody = community.record_person(display_name="Nia", email="nia@example.org", actor=SYSTEM)
+    for person in (owner, member, nobody):
+        text = _send(person, board).body
+        assert text.index("/invite/") < text.index("Not sure this email is real?")
+        assert text.count("Not sure this email is real?") == 1
+
+
+def test_no_version_uses_phishing_words(board):
+    owner, _ = _owner("Pia Owner", "pia@example.org")
+    member, _ = _household("Mo Member", "mo@example.org")
+    nobody = community.record_person(display_name="Ned", email="ned@example.org", actor=SYSTEM)
+    messages = [_send(p, board) for p in (owner, member, nobody)]
+    messages.append(_send(owner, board, reminder=True))
+    previews = [rollout.preview(version=v) for v in ("owner", "household", "no_home")] + [
+        rollout.preview(reminder=True)
+    ]
+    texts = [m.body for m in messages] + [_html(m) for m in messages]
+    texts += [p["subject"] + "\n" + p["body"] for p in previews]
+    texts += [m.subject for m in messages]
+    for text in texts:
+        low = text.lower()
+        for word in invite_email.PHISHING_WORDS:
+            assert word not in low, word
 
 
 def test_a_former_owner_is_not_sent_the_letter(board):
@@ -158,17 +236,24 @@ def test_a_former_owner_is_not_sent_the_letter(board):
 
     with system_access("test"):
         Ownership.objects.filter(person=person).update(end_date=days_ago(10))
-    text = _send(person, board).body
-    assert lot.street_address not in text and "Former Owner" not in text
+    message = _send(person, board)
+    assert lot.street_address not in message.body and "$40.00" not in message.body
+    assert message.subject == "Your Oak Creek Farms HOA portal account"
 
 
-def test_the_reminder_is_unchanged(board):
+def test_the_reminder_is_short_and_says_how_to_check_it(board):
     person, lot = _owner("Reminder Owner", "reminder.owner@example.org")
     message = _send(person, board, reminder=True)
+    text = message.body
     assert message.subject == "A reminder: your invitation to the Oak Creek Farms HOA portal"
-    assert "friendly reminder" in message.body
-    assert "Reminder Owner" not in message.body and lot.street_address not in message.body
-    assert len(LINK_RE.findall(message.body)) == 1
+    assert text.startswith("Dear Reminder Owner,")
+    assert "friendly reminder from Oak Creek Farms Homeowners Association's board" in text
+    assert "any earlier link no longer works" in text
+    assert "Not sure this email is real?" in text
+    assert lot.street_address not in text and "$40.00" not in text
+    assert len(LINK_RE.findall(text)) == 1
+    assert ">Create your account</a>" in _html(message)
+    assert len(text) < 1200
 
 
 def test_the_invite_for_one_owner_never_names_another_owners_home(board):
@@ -229,6 +314,12 @@ def test_the_rollout_preview_is_the_letter_with_sample_details():
     assert preview["body"].startswith("Dear Pat Example,")
     assert "[a personal link, made when it is sent]" in preview["body"]
     assert "You can now set up your Homeowner Account" in preview["body"]
+    household = rollout.preview(version="household")["body"]
+    assert "You can now set up your account on our portal:" in household
+    assert "$40.00" not in household
+    assert (
+        rollout.preview(version="no_home")["subject"] == "Your Oak Creek Farms HOA portal account"
+    )
 
 
 def test_note_names_the_expiry_date():

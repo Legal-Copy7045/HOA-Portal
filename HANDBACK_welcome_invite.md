@@ -1,39 +1,134 @@
-# Handback: B084, the emailed invitation is the welcome letter
+# Handback: B084, the emailed invitation is the welcome letter (three versions)
 
-Branch `claude/b084-welcome-invite` (from `main` at 3b2126a, 0.83.0). No pull request. VERSION and CHANGELOG are **not** bumped (left for the release integrator); a proposed entry is below.
+Branch `claude/b084-welcome-invite` (from `main` at 3b2126a, 0.83.0). No pull request. VERSION and CHANGELOG are **not** bumped (left for the release integrator); a proposed entry is at the end.
+
+## The versions (subject and first lines, with the default wording and fictional data)
+
+The invitee's relationship to a home decides the version (`community.welcome_letter.home_for`). An active ownership comes first, by start date. Otherwise, an active household-member or tenant contact on an open account. A view-only contact is not at the home.
+
+**1. Owner of record.** Subject: **Welcome to the neighborhood!**
+
+> Dear Test Homeowner,
+>
+> Welcome to Oak Creek Farms Homeowners Association, and welcome home to 124 Makebelieve Creek Drive! We're so glad you're here, and we hope you'll soon feel part of the neighborhood.
+>
+> The association looks after the things we all share ... a monthly assessment of $40.00, due on day 1 of each month. ... The quickest way to pay is online in the owner portal, where you can also set up autopay ...
+>
+> Our governing documents (...) ... at portal-dev.oakcreekhoa.com. If you ever have a question, board@oakcreekhoa.com is happy to help.
+>
+> You can now set up your Homeowner Account on our portal:
+>
+> [button: Create your Account]
+>
+> *This link works once and expires on December 22, 2026. You'll choose a password, then a second way to prove it's you.* (small)
+>
+> Not sure this email is real? Don't click the button: email board@oakcreekhoa.com, or go to portal-dev.oakcreekhoa.com yourself.
+>
+> We look forward to meeting you. Welcome to the neighborhood!
+
+**2. Household member or tenant at a home.** Subject: **Welcome to the neighborhood!** (the board's own wording for household members, edited separately)
+
+> Dear Hana Household,
+>
+> Welcome to Oak Creek Farms Homeowners Association, and welcome home to 124 Makebelieve Creek Drive! We're so glad you're here, and we hope you'll soon feel part of the neighborhood.
+>
+> The owner portal is where the community shares news, events and meetings, and where you can find our governing documents (...) and the neighborhood's rules. It's at portal-dev.oakcreekhoa.com. If you ever have a question, board@oakcreekhoa.com is happy to help.
+>
+> You can now set up your account on our portal:
+>
+> [button: Create your Account], then the small expiry line, then the same "Not sure this email is real?" line
+>
+> We look forward to meeting you. Welcome to the neighborhood!
+
+**3. No home (a board member with no home, a former owner, a view-only contact).** Subject: **Your Oak Creek Farms HOA portal account**
+
+> Dear Nadia Nohome,
+>
+> Oak Creek Farms Homeowners Association's board has set up an account for you on the community's owner portal. The portal is where the community shares news, events and meetings, and where you can find our governing documents.
+>
+> The portal's address is portal-dev.oakcreekhoa.com.
+>
+> You can now set up your account on our portal:
+>
+> [button: Create your account], then the small expiry line, then the "Not sure this email is real?" line
+>
+> If you weren't expecting this, you can ignore this email; nothing changes unless the button is used.
+
+**Reminder (any invitee).** Subject: **A reminder: your invitation to the Oak Creek Farms HOA portal**
+
+> Dear Test Homeowner,
+>
+> A friendly reminder from Oak Creek Farms Homeowners Association's board: your account on the community's owner portal (portal-dev.oakcreekhoa.com) is ready for you to set up whenever you have a few minutes.
+>
+> [button: Create your account]
+>
+> *This new link works once and expires on ...; any earlier link no longer works. You'll choose a password, then a second way to prove it's you.*
+>
+> Not sure this email is real? ...
+>
+> If you'd rather not, or need help, just let the board know. If you weren't expecting this, you can ignore this email.
+
+**Printed letter, page 2 (code box caption):** one line added: "Not sure this letter is real? Type the portal's address yourself rather than scanning, or ask the board." The existing line already says "nobody from the association will ask you for it".
+
+All four emails are multipart: plain text plus the portal's branded HTML layout (logo, footer), using the existing `core.email_html`. The button is the table-based one from that layout, now with a label. The "Not sure this email is real?" line reads `email <contact>` when the Letters contact is an email address, otherwise `contact <contact>`.
 
 ## What changed
 
-- **`accounts/invite_email.py`** (new): `owner_home(person)` (first active ownership by start date, `system_access` with a reason), `compose(...)` and `message(...)`. For an owner of record the email's subject and body are `welcome_letter.rendered(person, lot, signup=<marker>)`; the marker becomes the plain link plus one small line ("This link works once and expires on <date>. You'll choose a password, then a second way to prove it's you."). A wording that doesn't start with "Dear ..." gets "Dear <name>," first (same as the after-sale email). Anyone with no home of record gets the neutral `accounts/email/invitation.txt` (reworded, friendly, "your account"). Mail kind `account` (the account footer).
-- **`accounts/services.send_invitation_email`**: the first invitation sends `invite_email.message(...)` inside `signin_mail()`. The reminder path, token minting and hashing, and `invite.sent` (ids only) are unchanged. The token is never logged or audited.
-- **`core/email_html`** (the existing branded layout, logo and footer, not a new one): `render_html(..., buttons={url: label}, small=(text,))`. `add_html` reads the `portal_buttons` and `portal_small` attributes off the message. `templates/email/base.html` gives the button its label (the default is still "Open the link"), keeps the table-based button, and adds a `small` paragraph style.
-- **`community/welcome_letter`**: a new placeholder `signup` ("Where the sign-up button goes in an emailed invitation"). `DEFAULT_BODY` has "You can now set up your Homeowner Account on our portal:\n\n{signup}" before the closing paragraph. `rendered(..., signup="")` leaves `{signup}` out, and a lead-in paragraph ending in ":" just before it goes too, so the printed letter, the after-sale email and the Welcome page have neither. With `signup` set and no `{signup}` in the wording, the sign-up lead and link go before the last paragraph (before the inbox-topics line). The `{signup}` token is also dropped from the subject. The board's **Preview as PDF** shows `[In the emailed invitation, the "Create your Account" button goes here.]` in its place.
-- **Welcome page**: unchanged (it still shows the letter, without `{signup}`). The email's "the Welcome page has the letter" line is gone (`welcome_waiting` removed).
-- **Roll-out "Send invitations" preview**: shows the letter with sample details ("Dear Pat Example", "1 Example Lane"), and the note under it explains that each owner gets their own details.
-- **Letters and certificates**: `{signup}` is listed with its help (it comes from `PLACEHOLDERS`), and the intro line now says the letter is the emailed invitation itself.
-- **Docs**: a D157 amendment (2026-12-08) in `docs/decisions.md` with the trade-off; `docs/claude/security.md` (invitations, welcome letter); `docs/manual/board.md`, `finance.md`, `owners.md`.
+- **`accounts/invite_email.py`** (new): `compose()` / `message()` for the three versions and the reminder; `note()` (the small expiry line); `verify_line()`; `PHISHING_WORDS`. `accounts/services.send_invitation_email` uses it for the invitation and the reminder. Token minting and hashing, `signin_mail()` (EXP-005) and `invite.sent` (ids only) are unchanged. The token is never logged.
+- **`community/welcome_letter.py`**:
+  - a new placeholder `{signup}`, in the owner default before the closing paragraph
+  - `kind` (`owner`/`household`) on `current/history/save/rendered/preview_pdf`
+  - `HOUSEHOLD_DEFAULT_*` (no `{dues}`, `{term}`, `{due_day}` or `{how_to_pay}`)
+  - `kind_for(person, lot)` and `home_for(person)`
+  - `{signup}` and its lead-in line are left out off the email (printed letter, after-sale email, Welcome page). A wording without `{signup}` gets the sign-up part before its last paragraph: "Homeowner Account" for owners, "your account" for households.
+- **`WelcomeLetterVersion.kind`**: migration `community/0045_welcome_letter_kind` (AddField with a default; the append-only trigger is unchanged and still refuses UPDATE). A new audit action `welcome.household_letter_saved`. Masking (`core/maskcopy_fields.py`): `kind` is kept.
+- **Letters and certificates**: a new section "Welcome letter for household members" (save, Preview as PDF `?kind=household`, earlier versions, unsaved-changes warning). `{signup}` is listed with its help. The board's preview PDF marks where the button goes.
+- **Welcome page** (`help_views._own_welcome_letter`): owners see the owner letter. Household members and tenants now see the household letter; before this, only account viewers who were owners saw a letter.
+- **`core/email_html` + `templates/email/base.html`**: buttons can be named (`portal_buttons`), plus a small grey line style (`portal_small`).
+- **Removed**: `templates/accounts/email/invitation.txt` and `invitation_reminder.txt`; their text is now in `invite_email`.
+- **Roll-out preview**: `rollout.preview(version=..., reminder=...)` shows the letter with sample details.
+- **Docs**: D157 amendment and addendum (trade-off, three versions, the phishing pass) in `docs/decisions.md`; `docs/claude/security.md`; `docs/manual/board.md`, `finance.md`, `owners.md`.
 
 ## Tests run (local Postgres 16, `-n 4`)
 
-- `python3 regression/run.py --stage ci`: 14 pass, 0 fail.
-- `pytest accounts/tests/test_invite_welcome_email.py community/tests/test_welcome_letter.py community/tests/test_transfer_flow.py core/tests/test_email_html.py`: 117 passed.
-- `pytest accounts/ community/ comms/ core/tests/test_email_html.py core/tests/test_url_matrix.py`: see the result line at the end of this file.
-
-Tests updated to the new rule: `accounts/tests/test_invitations.py::test_only_the_token_hash_is_stored_and_the_email_is_the_welcome_letter` (renamed, keeps UNIT-295), `community/tests/test_welcome_letter.py::test_the_emailed_invitation_is_the_letter_with_the_sign_up_button` (renamed, keeps UNIT-8935), and the transfer-flow happy path (Avery's invitation now names Avery and the home and never the seller, and carries the button).
+- `python3 regression/run.py --stage ci`: 14 pass, 0 fail (first part; rerun result in the coordinator message).
+- `pytest accounts/tests/test_invite_welcome_email.py community/tests/test_welcome_letter.py core/tests/test_email_html.py`: 61 passed.
+- The broad run: `accounts/ community/ comms/` plus `core/tests/test_maskcopy.py test_email_html.py test_url_matrix.py test_pdf_house_style.py` and `ledger/tests/test_letters.py test_pay_online_first.py`. The result is in the message to the coordinator.
 
 ## Regression IDs (committed in `regression/ids/`)
 
-- UNIT-18776 to UNIT-18789: `accounts/tests/test_invite_welcome_email.py`. Covers name, home, dues and one link in the text; one button href in the HTML; a wording without `{signup}`; `{signup}` in the middle of a letter; a non-owner gets the neutral invitation; a former owner gets no letter; the reminder is unchanged; owner A's invitation never names owner B's home; several homes use the first by start date; `<b>` in a name is escaped in the HTML; no token or personal data in the audit or logs; the after-sale email has no link; the roll-out preview; the expiry date.
-- UNIT-18790 to UNIT-18793: `community/tests/test_welcome_letter.py`. Covers `{signup}` being known and left out off the email, the printed letter having no signup text, the board preview marking the button, and the letters page listing `{signup}`.
-- MAN-639 "welcome letter invitation on a phone" (`regression/manual.yaml`): open the email on a phone mail app and one desktop program, check the wording, tap the button.
-- Catalogue: `regression/catalogue/welcome_invite_084.yaml` (3 features, since 0.84.0).
+- UNIT-18776 to UNIT-18797 and UNIT-18799 to UNIT-18803 (UNIT-18798 was issued by mistake and dropped before commit; never reuse it). These are `accounts/tests/test_invite_welcome_email.py` and the new `community/tests/test_welcome_letter.py` tests. Covered:
+  - each version goes to the right person: owner, household member, tenant, view-only contact, no home, former owner
+  - the household letter never mentions dues or an amount
+  - the household wording is a separate append-only kind with its own audit (and the DB trigger refuses an UPDATE)
+  - the no-home version has the greeting, the association, the plain portal address and the verify line
+  - the phishing-word lint over all three versions, the reminder and the previews, text and HTML
+  - the verify line comes after the button
+  - one link per text part, one button href in the HTML
+  - a board wording without `{signup}`, and with `{signup}` in the middle
+  - cross-owner: A's invitation never names B's home
+  - HTML escaping of `<b>` in a name
+  - several homes: the first by start date
+  - nothing in the audit or logs
+  - no link in the after-sale email; no signup text in the printed letter
+  - the board preview, the Letters page and the household Welcome page
+- Renamed checks keep their IDs: UNIT-295, UNIT-8935, UNIT-18780, UNIT-18782, and the core email-html invitation check.
+- MAN-639 "welcome letter invitation on a phone" (`regression/manual.yaml`).
+- Catalogue: `regression/catalogue/welcome_invite_084.yaml` (5 features).
 
-## Notes for review
+## Notes and follow-ups for review
 
-- "The link exactly once in each part": the text part has it once. In the HTML part the button's `href` appears once, but the shared base template still prints the address as copyable text under every button ("If the button does not work, copy this address..."), as all branded emails do. I kept that for phones whose mail apps block buttons. Say if the owner wants it dropped for this email.
-- When dues aren't set, the default letter reads "a monthly assessment of set by the board" (existing `values()` behavior, not changed here).
-- A board's own wording that puts text before `{signup}` in the same paragraph keeps that text in the email. Off the email, that text is dropped when it ends with ":".
+- **The link in the HTML part.** The `href` appears once. The shared base template still prints the address as copyable text under every button ("If the button does not work, copy this address..."), as all branded emails do. I kept it.
+- **Test-box masked copy (EXP-005).** Masking replaces every `WelcomeLetterVersion` body with the owner `DEFAULT_BODY`. On a masked test copy, any saved household rows would therefore carry the owner default, which includes dues. Production is unaffected. Fixing it needs a per-row default in `core/maskcopy`; that is not done here.
+- **Configuration export/import** (`community/config_transfer.py`) still carries only the owner letter. Adding the household letter changes the export format; that is not done here.
+- **Unset dues.** When dues aren't set, the owner default reads "a monthly assessment of set by the board". This is the existing `values()` behavior, unchanged.
+- **Who gets the household letter.** Household members (`authorized`) and tenants are treated as "at the home". View-only contacts are not, so they get the no-home invitation.
 
 ## Proposed CHANGELOG entry (0.84.0, MINOR)
 
-- The emailed invitation is now the welcome letter (owner 2026-12-08, D157 amended): an owner of record gets the board's letter with their name, home and dues, and a "Create your Account" button where the new `{signup}` placeholder is (or before the last paragraph). People with no home get a short invitation. The reminder is unchanged. The printed letter, the after-sale email and the Welcome page leave `{signup}` out. The board's preview PDF shows where the button goes.
+- Invitations are now a warm welcome, in three versions (owner 2026-12-08, D157 amended):
+  - an owner of record gets the board's welcome letter with their name, home and dues and a "Create your Account" button where the new `{signup}` placeholder is
+  - household members and tenants get a new, editable "Welcome letter for household members", with no dues
+  - anyone else gets a short invitation that says who it is from and where the portal is
+- Every invitation and the reminder say how to check the email is real, and avoid words that make an email look like phishing.
+- The household letter is on Letters and certificates and on a household member's Welcome page.
