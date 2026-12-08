@@ -39,7 +39,6 @@ import contextlib
 import contextvars
 import datetime
 
-from django.db import transaction
 from django.utils import timezone
 
 from core import policy
@@ -263,13 +262,12 @@ def seat_recorded(before: set[int], *, actor=None, request=None) -> None:
     request_cache.forget("policy.people_by_group")
     after = set(policy._read_people_by_group().get(policy.BOARD, set()))
     if len(after) > 1:
-        transaction.on_commit(
-            lambda: record_event(
-                "sole_board.ended",
-                actor=None if actor is policy.SYSTEM else actor,
-                request=request,
-                metadata={"members": len(after)},
-            )
+        # Inside the seat's transaction: kept or rolled back with it.
+        record_event(
+            "sole_board.ended",
+            actor=None if actor is policy.SYSTEM else actor,
+            request=request,
+            metadata={"members": len(after)},
         )
 
 

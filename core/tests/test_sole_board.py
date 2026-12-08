@@ -304,7 +304,9 @@ def test_records_are_append_only(sole):
     row = _sole_rows().get()
     from django.db import DatabaseError, transaction
 
-    with pytest.raises(DatabaseError), transaction.atomic():
+    from core.append_only import AppendOnlyError
+
+    with pytest.raises((AppendOnlyError, DatabaseError)), transaction.atomic():
         SoloApproval.objects.filter(pk=row.pk).update(action="changed")
 
 
