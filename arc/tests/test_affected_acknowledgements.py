@@ -354,7 +354,7 @@ def test_adding_your_own_home_to_the_affected_homes_is_audited_as_an_own_matter_
         assert own_lot not in set(req.affected_lots.all())
 
 
-def test_a_home_added_by_hand_to_the_acknowledgement_list_recuses_its_owners(w):
+def test_a_home_the_board_adds_by_hand_to_the_acknowledgement_list_recuses_its_owners(w):
     req = _in_review(w)
     hand_lot = LotFactory()
     reviewer = make_member(roles=[Role.ARC_REVIEWER], lots=[hand_lot])
@@ -399,7 +399,155 @@ def test_staff_adding_their_own_home_to_the_acknowledgement_list_is_refused_and_
 
 
 def test_the_applicant_may_still_put_a_neighbor_on_their_own_list(w):
+    """Asked like any other neighbor, but (owner 2026-12-08, review 0.85.0 M2)
+    a home the applicant adds recuses nobody."""
     req = arc.create_request(lot=w["lot"], title="Shed", description="8 by 10 ft", actor=w["owner"])
     signoffs.add_signoff_lot(req, w["far_lot"], actor=w["owner"])
-    assert w["far_lot"].pk in _rows(req)
+    row = _rows(req)[w["far_lot"].pk]
+    assert row.state == SignoffState.PENDING
+    assert not row.committee_added and not row.locked
+    assert not arc.is_recused(w["far_owner"], req)
+    event = AuditEvent.objects.filter(action="arc.signoff_added").latest("pk")
+    assert event.metadata == {"kind": "lot", "by": "applicant"}
+
+
+# --- Owner 2026-12-08 (review 0.85.0 M2): only the committee's or board's homes recuse ---
+
+
+def test_an_arc_reviewer_whose_home_the_applicant_adds_still_reviews_and_decides(w):
+    """The applicant cannot choose who reviews their request."""
+    req = _in_review(w)
+    reviewer_lot = LotFactory()
+    reviewer = make_member(roles=[Role.ARC_REVIEWER], lots=[reviewer_lot])
+    make_member(roles=[Role.ARC_REVIEWER])  # two may decide, so it is not referred
+    signoffs.add_signoff_lot(req, reviewer_lot, actor=w["owner"])
+    assert reviewer_lot.pk in _rows(req)  # still asked to acknowledge
+    assert not arc.is_recused(reviewer, req)
+    arc.decide(req, outcome=ArcState.APPROVED, citation="Decl §9.3", actor=reviewer)
+    with system_access("t"):
+        assert arc.DecisionVote.objects.filter(request=req, voter=reviewer).exists()
+    assert not AuditEvent.objects.filter(
+        action="policy.own_matter_refused", actor_id=reviewer.pk
+    ).exists()
+
+
+def test_a_board_member_whose_home_the_applicant_adds_keeps_the_board_powers(w):
+    req = _in_review(w)
+    board_lot = LotFactory()
+    member = make_member(board=True, lots=[board_lot])
+    signoffs.add_signoff_lot(req, board_lot, actor=w["owner"])
+    assert not arc.is_recused(member, req)
+    assert signoffs.is_board_side(member, req)
+    # The board may still take the applicant's addition off the list.
+    signoffs.withdraw_signoff(_rows(req)[board_lot.pk], actor=member)
+    assert _rows(req)[board_lot.pk].state == SignoffState.WITHDRAWN
+
+
+def test_a_home_an_arc_reviewer_adds_recuses_its_owners(w):
+    """The committee (an ARC reviewer, not the board) adding a home recuses
+    its people, though the row is not locked."""
+    req = _in_review(w)
+    reviewer = make_member(roles=[Role.ARC_REVIEWER])
+    signoffs.add_signoff_lot(req, w["far_lot"], actor=reviewer)
+    row = _rows(req)[w["far_lot"].pk]
+    assert row.committee_added and not row.locked
     assert arc.is_recused(w["far_owner"], req)
+    event = AuditEvent.objects.filter(action="arc.signoff_added").latest("pk")
+    assert event.metadata == {"kind": "lot", "by": "committee"}
+
+
+def test_the_plan_neighbors_and_the_affected_homes_card_still_recuse(
+    w, django_capture_on_commit_callbacks
+):
+    req = _in_review(w)
+    plan_row = _rows(req)[w["side_lot"].pk]
+    assert plan_row.committee_added and plan_row.locked  # put there when the owner filed it
+    assert arc.is_recused(w["side_neighbor"], req)
+    _add(w, req, [w["far_lot"]], capture=django_capture_on_commit_callbacks)
+    assert _rows(req)[w["far_lot"].pk].committee_added
+    assert arc.is_recused(w["far_owner"], req)
+
+
+def test_the_committee_adding_a_home_the_applicant_added_makes_it_recuse(w):
+    req = _in_review(w)
+    first = signoffs.add_signoff_lot(req, w["far_lot"], actor=w["owner"])
+    assert not arc.is_recused(w["far_owner"], req)
+    again = signoffs.add_signoff_lot(req, w["far_lot"], actor=w["manager"])
+    assert again.pk == first.pk  # the same row, never a duplicate
+    assert again.committee_added and again.state == SignoffState.PENDING
+    assert arc.is_recused(w["far_owner"], req)
+    event = AuditEvent.objects.filter(action="arc.signoff_added").latest("pk")
+    assert event.metadata == {"kind": "lot", "by": "committee", "taken_over": True}
+    # Now the committee's: the applicant can neither add it again nor remove it.
+    with pytest.raises(signoffs.SignoffError, match="already on the list"):
+        signoffs.add_signoff_lot(req, w["far_lot"], actor=w["owner"])
+    with pytest.raises(signoffs.SignoffError, match="only they can remove it"):
+        signoffs.withdraw_signoff(again, actor=w["owner"])
+    assert _rows(req)[w["far_lot"].pk].state == SignoffState.PENDING
+    assert arc.is_recused(w["far_owner"], req)
+
+
+def test_a_home_the_committee_removed_and_the_applicant_adds_back_recuses_nobody(w):
+    req = _in_review(w)
+    row = signoffs.add_signoff_lot(req, w["far_lot"], actor=w["manager"])
+    signoffs.withdraw_signoff(row, actor=w["manager"])
+    signoffs.add_signoff_lot(req, w["far_lot"], actor=w["owner"])
+    row = _rows(req)[w["far_lot"].pk]
+    assert row.state == SignoffState.PENDING and not row.committee_added
+    assert not arc.is_recused(w["far_owner"], req)
+
+
+def test_the_applicant_may_add_at_most_max_extra_homes(w):
+    req = arc.create_request(lot=w["lot"], title="Shed", description="8 by 10 ft", actor=w["owner"])
+    lots = [LotFactory() for _ in range(signoffs.MAX_EXTRA + 1)]
+    for lot in lots[:-1]:
+        signoffs.add_signoff_lot(req, lot, actor=w["owner"])
+    rows_before = len(_rows(req))
+    events = AuditEvent.objects.filter(action="arc.signoff_added").count()
+    with pytest.raises(signoffs.SignoffError, match=f"up to {signoffs.MAX_EXTRA} homes"):
+        signoffs.add_signoff_lot(req, lots[-1], actor=w["owner"])
+    assert len(_rows(req)) == rows_before and lots[-1].pk not in _rows(req)
+    assert AuditEvent.objects.filter(action="arc.signoff_added").count() == events
+    # The committee's additions do not count against the applicant, and
+    # removing one the applicant added frees a place.
+    signoffs.add_signoff_lot(req, w["far_lot"], actor=w["manager"])
+    signoffs.withdraw_signoff(_rows(req)[lots[0].pk], actor=w["owner"])
+    signoffs.add_signoff_lot(req, lots[-1], actor=w["owner"])
+    assert _rows(req)[lots[-1].pk].state == SignoffState.PENDING
+
+
+def test_the_cap_refusal_shows_on_the_page_and_changes_nothing(client, w):
+    req = arc.create_request(lot=w["lot"], title="Shed", description="8 by 10 ft", actor=w["owner"])
+    for _ in range(signoffs.MAX_EXTRA):
+        signoffs.add_signoff_lot(req, LotFactory(), actor=w["owner"])
+    rows_before = len(_rows(req))
+    client.force_login(w["owner"])
+    url = reverse("arc_signoff_action", args=[req.pk, "add_lot"])
+    response = client.post(url, {"lot": w["far_lot"].label}, follow=True)
+    assert f"You can add up to {signoffs.MAX_EXTRA} homes yourself" in response.content.decode()
+    assert len(_rows(req)) == rows_before and w["far_lot"].pk not in _rows(req)
+
+
+def test_another_owner_cannot_add_homes_to_someone_elses_request(client, w):
+    """Cross-owner: out of scope is 404, the service refuses, nothing added."""
+    req = arc.create_request(lot=w["lot"], title="Shed", description="8 by 10 ft", actor=w["owner"])
+    rows_before = set(_rows(req))
+    from django.core.exceptions import PermissionDenied
+
+    with pytest.raises(PermissionDenied):
+        signoffs.add_signoff_lot(req, w["far_lot"], actor=w["unrelated"])
+    client.force_login(w["unrelated"])
+    url = reverse("arc_signoff_action", args=[req.pk, "add_lot"])
+    assert client.post(url, {"lot": w["far_lot"].label}).status_code == 404
+    assert set(_rows(req)) == rows_before
+    assert not arc.is_recused(w["far_owner"], req)
+
+
+def test_the_applicant_sees_no_remove_button_on_a_home_the_committee_added(client, w):
+    req = arc.create_request(lot=w["lot"], title="Shed", description="8 by 10 ft", actor=w["owner"])
+    committee = signoffs.add_signoff_lot(req, w["far_lot"], actor=w["manager"])
+    own = signoffs.add_signoff_lot(req, w["paper_lot"], actor=w["owner"])
+    client.force_login(w["owner"])
+    page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
+    assert f'name="signoff" value="{own.pk}"' in page
+    assert f'name="signoff" value="{committee.pk}"' not in page

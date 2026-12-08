@@ -201,7 +201,12 @@ def prepare_signoffs(req: ArcRequest, *, actor, request=None) -> int:
             try:
                 with transaction.atomic():
                     SignoffRequest.objects.create(
-                        arc_request=req, lot=lot, locked=True, created_by=_user(actor)
+                        arc_request=req,
+                        lot=lot,
+                        locked=True,
+                        # The board's plan list, whoever opened the request.
+                        committee_added=True,
+                        created_by=_user(actor),
                     )
                 created += 1
             except IntegrityError:
@@ -217,55 +222,104 @@ def prepare_signoffs(req: ArcRequest, *, actor, request=None) -> int:
     return created
 
 
+def _applicant_added_count(req: ArcRequest) -> int:
+    """Homes the applicant put on the list themselves, still asked."""
+    return (
+        SignoffRequest.objects.filter(
+            arc_request=req, lot__isnull=False, committee_added=False, locked=False
+        )
+        .exclude(state=SignoffState.WITHDRAWN)
+        .count()
+    )
+
+
 def add_signoff_lot(
     req: ArcRequest, lot: Lot, *, actor, request=None, as_affected: bool = False
 ) -> SignoffRequest:
-    """``as_affected``: asked because of the Affected homes card (BUG-004)."""
+    """``as_affected``: asked because of the Affected homes card (BUG-004).
+
+    Owner 2026-12-08 (review 0.85.0 M2): "only homes the committee or board
+    adds takes off a reviewer". A home the applicant adds is asked like any
+    other but recuses nobody (``committee_added`` stays off), and the
+    applicant may add at most ``MAX_EXTRA`` homes. A home the committee or
+    the board adds recuses its people; adding one the applicant already put
+    on the list makes it theirs (it then recuses, and only staff remove it).
+    """
     _require_arrange(actor, req)
     if lot.pk == req.lot_id:
         raise SignoffError("That is the applicant's own home.")
-    if actor is not SYSTEM and not _is_applicant(actor, req):
+    by_applicant = actor is not SYSTEM and _is_applicant(actor, req)
+    if actor is not SYSTEM and not by_applicant:
         from core import conflicts
 
         if conflicts.party_to_lots(actor, {lot.pk}, conflicts.matter_date(req)):
-            # A home on the list recuses its people (owner 2026-12-08, D87
-            # addendum): staff adding one they are part of would recuse
-            # themselves. Refused and audited as an own-matter refusal, like
-            # the Affected homes card (BUG-002).
+            # A home the committee or the board puts on the list recuses its
+            # people (owner 2026-12-08, D87 addendum): staff adding one they
+            # are part of would recuse themselves. Refused and audited as an
+            # own-matter refusal, like the Affected homes card (BUG-002).
             conflicts.audit_refusal(actor, req, area="ARC", action="signoff_add", request=request)
             raise SignoffError(
                 "You are part of that home, so adding it would recuse you from this request. "
                 "Nothing was changed: ask another committee member or the board."
             )
+    board = is_board_side(actor, req)
+    taken_over = False
     try:
         with transaction.atomic(), system_access("add signoff lot"):
+            # One at a time per request, so the applicant's cap holds.
+            ArcRequest.objects.select_for_update().get(pk=req.pk)
             existing = SignoffRequest.objects.filter(arc_request=req, lot=lot).first()
-            if existing and existing.state == SignoffState.WITHDRAWN:
-                # Asked again after being removed: back on the list.
+            if existing and existing.state != SignoffState.WITHDRAWN:
+                if by_applicant or existing.committee_added:
+                    raise SignoffError("That home is already on the list.")
+                # The committee or the board adds a home the applicant had
+                # put on the list: from now on it is theirs and recuses.
                 SignoffRequest.objects.filter(pk=existing.pk).update(
-                    state=SignoffState.PENDING,
-                    sent_at=None,
-                    locked=is_board_side(actor, req),
-                    asked_as_affected=as_affected,
+                    committee_added=True,
+                    locked=existing.locked or board,
+                    asked_as_affected=existing.asked_as_affected or as_affected,
                 )
                 existing.refresh_from_db()
                 signoff = existing
+                taken_over = True
             else:
-                signoff = SignoffRequest.objects.create(
-                    arc_request=req,
-                    lot=lot,
-                    locked=is_board_side(actor, req),
-                    asked_as_affected=as_affected,
-                    created_by=_user(actor),
-                )
+                if by_applicant and _applicant_added_count(req) >= MAX_EXTRA:
+                    raise SignoffError(
+                        f"You can add up to {MAX_EXTRA} homes yourself, and this request "
+                        "already has that many. Nothing was changed: remove one you added, "
+                        "or ask the committee to add more."
+                    )
+                if existing:
+                    # Asked again after being removed: back on the list.
+                    SignoffRequest.objects.filter(pk=existing.pk).update(
+                        state=SignoffState.PENDING,
+                        sent_at=None,
+                        locked=board,
+                        asked_as_affected=as_affected,
+                        committee_added=not by_applicant,
+                    )
+                    existing.refresh_from_db()
+                    signoff = existing
+                else:
+                    signoff = SignoffRequest.objects.create(
+                        arc_request=req,
+                        lot=lot,
+                        locked=board,
+                        asked_as_affected=as_affected,
+                        committee_added=not by_applicant,
+                        created_by=_user(actor),
+                    )
     except IntegrityError as exc:
         raise SignoffError("That home is already on the list.") from exc
+    metadata = {"kind": "lot", "by": "applicant" if by_applicant else "committee"}
+    if taken_over:
+        metadata["taken_over"] = True
     record_event(
         "arc.signoff_added",
         actor=_user(actor),
         request=request,
         target=req,
-        metadata={"kind": "lot"},
+        metadata=metadata,
     )
     return signoff
 
@@ -324,6 +378,12 @@ def withdraw_signoff(signoff: SignoffRequest, *, actor, request=None) -> None:
     _require_arrange(actor, req)
     if signoff.locked and not is_board_side(actor, req):
         raise SignoffError("Only the board can remove this neighbor.")
+    if signoff.committee_added and _is_applicant(actor, req):
+        # Owner 2026-12-08: a home the committee or the board put on the list
+        # recuses its people; the applicant cannot take that back.
+        raise SignoffError(
+            "The committee or the board put this home on the list, so only they can remove it."
+        )
     _withdraw_waiting(SignoffRequest.objects.filter(pk=signoff.pk))
     record_event("arc.signoff_withdrawn", actor=_user(actor), request=request, target=req)
     submit_if_acknowledged(req)

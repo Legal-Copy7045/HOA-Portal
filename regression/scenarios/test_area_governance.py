@@ -243,9 +243,10 @@ def _a_add_by_hand(client, req, lot):
 def test_a_a_home_the_board_adds_by_hand_to_the_list_recuses_its_owner_from_the_review(
     world, as_, effects, a_review
 ):
-    """Owner 2026-12-08 (D87 addendum): a home still asked to acknowledge, added
-    by hand included, recuses its people like an affected home: the ARC reviewer
-    who owns it can no longer decide the request, and the refusal is audited."""
+    """Owner 2026-12-08 (D87 addendum): a home the committee or the board put on
+    the list and still asked, added by hand included, recuses its people like an
+    affected home: the ARC reviewer who owns it can no longer decide the
+    request, and the refusal is audited."""
     from arc import services as arc
     from arc.models import DecisionVote
     from core.scoping import system_access
@@ -256,7 +257,10 @@ def test_a_a_home_the_board_adds_by_hand_to_the_list_recuses_its_owner_from_the_
     response = _a_add_by_hand(as_("president"), a_review, world.lots["arc_reviewer"])
     assert response.status_code == 302 and "Neighbor added" in _a_messages(response)
     assert world.lots["arc_reviewer"].pk in _a_signoffs(a_review)
-    assert [e.action for e in effects.audit("arc.signoff_added")] == ["arc.signoff_added"]
+    assert [e.metadata for e in effects.audit("arc.signoff_added")] == [
+        {"kind": "lot", "by": "committee"}
+    ]
+    assert _a_signoffs(a_review)[world.lots["arc_reviewer"].pk].committee_added
     assert arc.is_recused(reviewer, a_review)
     effects.mark()
     vote = _a_vote(as_("arc_reviewer"), a_review)
@@ -286,6 +290,75 @@ def test_a_reviewer_adding_their_own_home_to_the_list_by_hand_is_refused_and_aud
         "action": "signoff_add",
     }
     assert not arc.is_recused(world.user("arc_reviewer"), a_review)
+
+
+@pytest.mark.scenario("arc.acknowledgements", persona="sole_owner")
+def test_a_homes_the_applicant_adds_are_asked_but_take_no_reviewer_off_the_request(
+    world, as_, effects, a_review, a_second_reviewer
+):
+    """Owner 2026-12-08 (review 0.85.0 M2): "only homes the committee or board
+    adds takes off a reviewer". The applicant puts the ARC reviewer's and the
+    president's homes on the list: both are asked, neither is recused, and the
+    reviewer's decision vote counts."""
+    from arc import services as arc
+    from arc import signoffs
+
+    applicant = as_("sole_owner")
+    effects.mark()
+    for name in ("arc_reviewer", "president"):
+        response = _a_add_by_hand(applicant, a_review, world.lots[name])
+        assert response.status_code == 302 and "Neighbor added" in _a_messages(response)
+    rows = _a_signoffs(a_review)
+    for name in ("arc_reviewer", "president"):
+        row = rows[world.lots[name].pk]
+        assert row.state == "pending" and not row.committee_added and not row.locked
+    assert [e.metadata for e in effects.audit("arc.signoff_added")] == [
+        {"kind": "lot", "by": "applicant"},
+        {"kind": "lot", "by": "applicant"},
+    ]
+    assert not arc.is_recused(world.user("arc_reviewer"), a_review)
+    assert not arc.is_recused(world.user("president"), a_review)
+    assert signoffs.is_board_side(world.user("president"), a_review)
+    effects.mark()
+    vote = _a_vote(as_("arc_reviewer"), a_review)
+    assert vote.status_code == 302 and "Your vote is recorded (1 of 2)" in _a_messages(vote)
+    assert [v.voter_id for v in _a_votes(a_review)] == [world.user("arc_reviewer").pk]
+    assert effects.audit("policy.own_matter_refused") == []
+
+
+@pytest.mark.scenario("arc.acknowledgements", persona="sole_owner")
+def test_a_the_applicant_cannot_add_more_than_the_limit_and_nothing_changes(
+    world, as_, effects, a_review
+):
+    from arc import signoffs
+    from community.tests.factories import LotFactory
+
+    for _ in range(signoffs.MAX_EXTRA):
+        signoffs.add_signoff_lot(a_review, LotFactory(), actor=world.user("sole_owner"))
+    before = set(_a_signoffs(a_review))
+    effects.mark()
+    response = _a_add_by_hand(as_("sole_owner"), a_review, world.lots["arc_reviewer"])
+    assert response.status_code == 302
+    assert f"You can add up to {signoffs.MAX_EXTRA} homes yourself" in _a_messages(response)
+    assert set(_a_signoffs(a_review)) == before
+    assert effects.nothing_changed(), effects.changes()
+
+
+@pytest.mark.scenario("arc.acknowledgements", persona="sole_owner")
+def test_a_the_applicant_cannot_remove_a_home_the_committee_added(world, as_, effects, a_review):
+    from arc import services as arc
+
+    _a_add_by_hand(as_("arc_reviewer"), a_review, world.lots["joint"])
+    row = _a_signoffs(a_review)[world.lots["joint"].pk]
+    assert row.committee_added and arc.is_recused(world.user("joint_a"), a_review)
+    effects.mark()
+    response = as_("sole_owner").post(
+        reverse("arc_signoff_action", args=[a_review.pk, "withdraw"]), {"signoff": row.pk}
+    )
+    assert response.status_code == 302 and "only they can remove it" in _a_messages(response)
+    assert _a_signoffs(a_review)[world.lots["joint"].pk].state == "pending"
+    assert effects.nothing_changed(), effects.changes()
+    assert arc.is_recused(world.user("joint_a"), a_review)
 
 
 @pytest.mark.scenario("arc.acknowledgements")

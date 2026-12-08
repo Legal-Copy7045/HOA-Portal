@@ -63,7 +63,9 @@ def is_recused(user, req: ArcRequest) -> bool:
     since D65 also anyone whose own matter it is (an account contact of the
     home, or its owner when the request was made), and since D87 the same
     for every affected and neighboring home: its owners, account contacts
-    and tenants today, and whoever owned it when the request arose."""
+    and tenants today, and whoever owned it when the request arose. A home
+    on the acknowledgement list counts only if the committee or the board
+    put it there (owner 2026-12-08)."""
     if user is SYSTEM:
         return False
     person_id = _person_id(user)
@@ -85,13 +87,18 @@ def is_recused(user, req: ArcRequest) -> bool:
         lots |= set(
             LotNeighbor.objects.filter(lot_id=req.lot_id).values_list("neighbor_id", flat=True)
         )
-        # Owner 2026-12-08 (D87 addendum): a home added by hand to the
-        # acknowledgement list is affected too, while it is still asked
-        # (a withdrawn one, taken off the list, no longer recuses).
+        # Owner 2026-12-08 (D87 addendum): a home the committee or the board
+        # put on the acknowledgement list is affected too, while it is still
+        # asked (a withdrawn one, taken off the list, no longer recuses).
+        # Only theirs (owner 2026-12-08, review 0.85.0 M2): a home the
+        # applicant added is asked but recuses nobody, so an applicant cannot
+        # choose who reviews their request.
         from arc.models import SignoffRequest, SignoffState
 
         lots |= set(
-            SignoffRequest.objects.filter(arc_request_id=req.pk, lot__isnull=False)
+            SignoffRequest.objects.filter(
+                arc_request_id=req.pk, lot__isnull=False, committee_added=True
+            )
             .exclude(state=SignoffState.WITHDRAWN)
             .values_list("lot_id", flat=True)
         )

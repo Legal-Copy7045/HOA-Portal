@@ -14,7 +14,7 @@ The portal can be switched to production from the browser, with held mail review
 - New: opening mail to the community now shows what the mail hold kept back (grouped, with recipient, age and subject). A board member ticks what to send after a fresh check; the rest is discarded. Sign-in codes and links are never kept, because they expire. The board gets a summary by count.
 - New: a fictional community of 33 people in every role and household shape now walks nearly every feature in the test suite, about 6,000 scenarios. Deliberately breaking a rule makes them fail, which shows they really check it.
 - Changed: the auditor no longer sees executive-session meeting pages, minutes, packets or resolutions; other board records stay visible to them.
-- Changed: people from a home on an ARC request's acknowledgement list, including one added by hand, step back from reviewing that request. Board and staff can't add their own home to the list.
+- Changed: people from a home the committee or the board put on an ARC request's acknowledgement list, including one they added by hand, step back from reviewing that request. Board and staff can't add their own home to the list.
 - Changed: an ARC reviewer's printed blank application is truly blank. Only the board and the manager can print one with the owner's name.
 - Changed: refusing someone a step on their own home is now recorded in the audit log in two more places: signing a written consent, and adding their home to an ARC request's Affected homes.
 - Fixed: the board could not save the offices' duties, the 1099 categories or the tax accounts that don't count toward exempt income (a check meant for charge names refused them). The duties link on Who can do what now opens the right Setup guide step.
@@ -23,6 +23,7 @@ The portal can be switched to production from the browser, with held mail review
 - Fixed: rotating the server's secret key now puts the old key back if the portal does not start.
 - Release review (0.84.0): a sole board member's step is refused if a second member was seated a moment before. A board seat ended by merging duplicate people is now recorded like any other seat end. Phone-code setup finishes only with a usable second check.
 - Release review (0.85.0): the auditor no longer reaches the private part of an open meeting either (its executive-session minutes, private items' attachments, and a board packet copy without them); a sole board member's solo steps are recorded only when a step is actually taken; opening held mail refuses if more arrived after the review ("review again"); an ARC reviewer's blank form shows neighbors by address only; free-text rules refuse invisible and line-breaking characters; the portal itself cannot record an exemption from a capital contribution.
+- Release review (0.85.0), M2 fixed per the owner: a home the applicant adds to their own ARC acknowledgement list is still asked, but no longer takes a reviewer or board member off the request (only homes the committee or the board add do). An applicant can add at most 20 homes, and can't remove one the committee or the board added.
 - Faster checks: the test database now runs in memory, and every test run lists its 25 slowest tests.
 
 ## 0.84.0 — 2026-12-08

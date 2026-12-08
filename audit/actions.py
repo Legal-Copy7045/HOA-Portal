@@ -777,7 +777,7 @@ _SPECS = [
     _spec("arc.neighbors_file_downloaded", "Home neighbors file downloaded", "kind"),
     _spec("arc.neighbors_file_removed", "Home neighbors file removed", "reason"),
     _spec("arc.signoffs_prepared", "Neighbor sign-offs prepared", "count"),
-    _spec("arc.signoff_added", "Sign-off added", "kind"),
+    _spec("arc.signoff_added", "Sign-off added", "kind", "by", "taken_over"),
     _spec("arc.signoff_withdrawn", "Sign-off withdrawn", "reason"),
     _spec("arc.signoffs_sent", "Sign-off requests sent", "portal", "link", "no_contact", "recent"),
     _spec("arc.signoff_answered", "Neighbor sign-off answered", "position", "channel", "late"),

@@ -12,7 +12,7 @@ The Architectural Review Committee (ARC) decides owners' requests to change the 
 | Manager | Read and do intake steps (completeness, sending acknowledgment requests); never decides. |
 | Auditor | Read. |
 
-**Recusal.** A reviewer who is the applicant, an owner, account contact or tenant of the home (today or when the request arose), or of an affected or neighboring home or any home still asked to acknowledge the request (added by hand included, owner 2026-12-08), cannot see the deliberations or act on that request (D65, D87). Internal notes are hidden from them. Adding a home you are part of to the affected homes or the acknowledgment list is refused and recorded in the audit log. An ARC reviewer's blank paper application is truly blank: only the board and the manager may print the owner's name on it, and on a reviewer's form the neighbors' homes show their addresses only.
+**Recusal.** A reviewer who is the applicant, an owner, account contact or tenant of the home (today or when the request arose), or of an affected or neighboring home or any home the committee or the board put on the acknowledgment list and still asked (added by hand included, owner 2026-12-08), cannot see the deliberations or act on that request (D65, D87). Internal notes are hidden from them. Adding a home you are part of to the affected homes or the acknowledgment list is refused and recorded in the audit log. A home the applicant adds to their own list is asked like any other but recuses nobody, so an applicant cannot choose their reviewers; the applicant may add up to 20 homes and cannot remove one the committee or the board added (owner 2026-12-08). An ARC reviewer's blank paper application is truly blank: only the board and the manager may print the owner's name on it, and on a reviewer's form the neighbors' homes show their addresses only.
 
 ## Setting it up
 
@@ -48,7 +48,7 @@ My home → **My requests** → Start a home change request: the kind of project
 
 ### 2. Neighbor acknowledgments (D22)
 
-**Request neighbor acknowledgments** moves the draft on and emails each neighbor a review link. Plan neighbors are locked on; the board can remove one; the applicant, board or manager can add other addresses.
+**Request neighbor acknowledgments** moves the draft on and emails each neighbor a review link. Plan neighbors are locked on; the board can remove one; the applicant, board or manager can add other homes (the applicant up to 20).
 
 - Neighbors with a login answer in the portal (the link needs sign-in).
 - Everyone else uses the **printable form**: printed, signed on paper, scanned and uploaded. With Gemini set, the scan is read and a person confirms it (unless automatic confirmation is on).
