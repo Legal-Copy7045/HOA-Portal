@@ -49,6 +49,7 @@
             <p class="small">This choice covers the statement emails for the account you can see. With mail you get no statement email (household members and contacts get no paper statement); My account always has it.</p>
             {% if answered %}<p class="small"><span class="badge {% if consent %}tone-success{% else %}tone-neutral{% endif %}">{% if consent %}By email{% else %}By mail{% endif %}</span> Chosen {{ profile.consent_changed_at|date:"M j, Y" }}.</p>{% endif %}
             {% endif %}
+            {% if answered and not consent and not paper_on and has_account and has_login_email %}<p class="small" data-testid="statement-email-until-paper">Until the association mails statements, we'll keep emailing yours.</p>{% endif %}
             <form method="post" action="{% url 'my_profile' %}#notices">{% csrf_token %}<input type="hidden" name="section" value="notices">
               <fieldset class="choices"><legend class="sr-only">How to get notices, statements and letters</legend>
                 <label class="choice"><input type="radio" name="choice" value="email"{% if answered and consent %} checked{% endif %} required> {{ yes_label }}</label>

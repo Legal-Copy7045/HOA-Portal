@@ -411,6 +411,11 @@ _SPECS = [
         "via",
         "mailing",
     ),
+    # D179 (owner 2026-12-08): a choice made before owning a home does not
+    # carry over to ownership; ids and whether there was an answer only.
+    _spec(
+        "profile.delivery_reset", "Delivery choice reset on becoming an owner", "person_id", "had"
+    ),
     _spec("export.own_data", "Downloaded own data"),
     _spec("preview.owner_started", "Preview as owner started", "lot_id", "person_id"),
     # View as a person (owner 2026-11-30): the person's id only, never a name.
@@ -547,7 +552,16 @@ _SPECS = [
         "action",
     ),
     _spec("followup.set", "Follow-up date set", "kind", "object_id", "on"),
-    _spec("account.change_requested", "Account change requested", "action", "kind"),
+    _spec(
+        "account.change_requested",
+        "Account change requested",
+        "action",
+        "kind",
+        "name_looks_different",  # owner 2026-12-08: a rename that looks like another person
+    ),
+    # Owner 2026-12-08: a rename that looked like another person; what the
+    # owner chose at "Are you trying to change ownership?" (ids only).
+    _spec("account.rename_prompted", "Rename looked like another person", "choice"),
     _spec("account.change_decided", "Account change decided", "action", "decision"),
     _spec("account.change_withdrawn", "Account change withdrawn", "action"),
     # Change an owner's name (owner, 2026-12-02): ids only, never a name.

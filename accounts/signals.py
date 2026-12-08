@@ -54,6 +54,13 @@ def _logged_in(sender, request, user, **kwargs):
         target=user,
         metadata=metadata,
     )
+    if request is not None:
+        # D179 (owner 2026-12-08): a choice reset on becoming an owner is
+        # asked once at this sign-in (the dashboard opens the step).
+        from community.services import ASK_DELIVERY, delivery_reset_due
+
+        if delivery_reset_due(user) and hasattr(request, "session"):
+            request.session[ASK_DELIVERY] = True
     if request is not None and _used_authenticator(request, user):
         # D58: signing in with the existing passkey or app proves the person
         # still has it, so a pending self-service recovery is cancelled.

@@ -3,7 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.http import HttpRequest, JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
@@ -73,6 +73,12 @@ def _open_on_reviews(request) -> None:
 def home(request):
     if not request.user.is_authenticated:
         return render(request, "home.html", {})
+    # D179: a delivery choice reset on becoming an owner is asked once, at
+    # the first page after signing in ("Skip for now" comes back here).
+    from community.services import ASK_DELIVERY, delivery_reset_due
+
+    if request.session.pop(ASK_DELIVERY, False) and delivery_reset_due(request.user):
+        return redirect("notice_choice")
     from core import dashboard, navigation
 
     hour = timezone.localtime().hour

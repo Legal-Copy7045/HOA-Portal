@@ -43,6 +43,15 @@ def _paper_people(lot) -> set[int]:
     return {p for g in services.paper_statement_groups(lot_ids=[lot.pk]) for p in g["people"]}
 
 
+def _paper_on(on: bool = True):
+    services.set_rule(
+        key="statements.paper_frequency",
+        value="monthly" if on else "off",
+        citation="Board policy 1",
+        actor=SYSTEM,
+    )
+
+
 def _contact(kind, lot):
     user = make_member()
     services.add_account_contact(_account(lot), person=_person(user), kind=kind, actor=SYSTEM)
@@ -63,6 +72,7 @@ def test_delivery_choice_reads_email_post_or_never_answered():
 
 
 def test_email_means_email_for_everything_and_mail_means_paper_for_everything():
+    _paper_on()
     lot = LotFactory()
     owner = make_member(lots=[lot])
     person = _person(owner)
@@ -89,6 +99,7 @@ def test_never_answered_notices_by_mail_statement_email_to_a_login_paper_without
 
 
 def test_household_member_choice_covers_only_their_statement_email():
+    _paper_on()
     lot = LotFactory()
     make_member(lots=[lot])
     member = _contact("authorized", lot)
@@ -140,6 +151,7 @@ def test_a_household_member_may_choose_and_a_tenant_may_not(client):
 
 
 def test_one_owner_never_changes_another_owners_choice(client):
+    _paper_on()
     lot = LotFactory()
     alice = make_member(lots=[lot])
     bob = make_member(lots=[lot])
@@ -353,3 +365,233 @@ def test_a_household_member_is_offered_their_household_home(client):
     client.post(reverse("my_profile"), {"section": "mailing", "where": "home", "state": "PA"})
     address, source = services.postal_address(_person(member))
     assert address.startswith("55 Fictional Lane") and source == "home"
+
+
+# --- Owner 2026-12-08: mail choosers keep the email until statements are mailed ----------
+
+
+def test_mail_choosers_keep_the_statement_email_while_paper_statements_are_off(client):
+    lot = LotFactory()
+    owner = make_member(lots=[lot])
+    services.record_notice_choice(user=owner, consent=False)
+    person = _person(owner)
+    # Paper statements off (the default): the email continues, no paper.
+    assert owner.email in _emailed(lot) and person.pk not in _paper_people(lot)
+    assert services.notice_addresses(person.pk) == []  # notices still by mail
+    client.force_login(owner)
+    page = client.get(reverse("my_profile")).content.decode()
+    assert "Until the association mails statements, we'll keep emailing yours." in page
+    # Paper statements on: paper only.
+    _paper_on()
+    assert owner.email not in _emailed(lot) and person.pk in _paper_people(lot)
+    page = client.get(reverse("my_profile")).content.decode()
+    assert 'data-testid="statement-email-until-paper"' not in page
+
+
+def test_email_choosers_never_see_the_until_line(client):
+    owner = make_member(lots=[LotFactory()])
+    services.record_notice_choice(user=owner, consent=True)
+    client.force_login(owner)
+    page = client.get(reverse("my_profile")).content.decode()
+    assert 'data-testid="statement-email-until-paper"' not in page
+
+
+# --- Owner 2026-12-08: a choice made before owning a home does not carry over -----------
+
+
+def test_becoming_an_owner_resets_a_choice_made_as_a_household_member():
+    home = LotFactory()
+    make_member(lots=[home])
+    member = _contact("authorized", home)
+    services.record_notice_choice(user=member, consent=True)
+    person = _person(member)
+    services.record_ownership(person=person, lot=LotFactory(), start_date=days_ago(1), actor=SYSTEM)
+    profile = _profile(person)
+    assert services.delivery_choice(profile) == "" and profile.delivery_reset_at
+    assert services.notice_addresses(person.pk) == []  # notices by mail until they choose
+    event = AuditEvent.objects.get(action="profile.delivery_reset")
+    assert event.metadata == {"person_id": person.pk, "had": "email"}
+    # Answering again clears the mark.
+    services.record_notice_choice(user=member, consent=True)
+    assert _profile(person).delivery_reset_at is None
+
+
+def test_an_owner_buying_another_home_keeps_their_choice():
+    owner = make_member(lots=[LotFactory()])
+    services.record_notice_choice(user=owner, consent=True)
+    services.record_ownership(
+        person=_person(owner), lot=LotFactory(), start_date=days_ago(1), actor=SYSTEM
+    )
+    assert services.delivery_choice(_profile(owner)) == "email"
+    assert not AuditEvent.objects.filter(action="profile.delivery_reset").exists()
+
+
+def test_a_transfer_to_a_contact_resets_their_choice_and_they_are_asked_at_sign_in(client):
+    lot = LotFactory()
+    make_member(lots=[lot])
+    contact = _contact("view_only", lot)
+    services.record_notice_choice(user=contact, consent=False)
+    services.transfer_lot(lot=lot, new_owners=[_person(contact)], transfer_date=TODAY, actor=SYSTEM)
+    assert services.delivery_choice(_profile(contact)) == ""
+    # Asked once at the next sign-in, then never forced again.
+    client.force_login(contact)
+    response = client.get(reverse("home"))
+    assert response.status_code == 302 and response["Location"] == reverse("notice_choice")
+    assert client.get(reverse("home")).status_code == 200
+    # Getting started's step is open again.
+    from community import checklist
+
+    steps = {s.key: s for s in checklist.steps(contact, None)}
+    assert steps["notices"].done is False
+
+
+def test_every_ownership_is_recorded_through_the_one_service_that_resets():
+    """The reset sits in ``record_ownership``; deeds, transfers, approved
+    add-owner requests and the register import all call it."""
+    import pathlib
+    import re
+
+    root = pathlib.Path(__file__).resolve().parents[2]
+    found = []
+    for path in root.rglob("*.py"):
+        rel = path.relative_to(root).as_posix()
+        if rel.startswith((".venv/", "regression/")) or "/tests/" in rel or "/migrations/" in rel:
+            continue
+        if re.search(r"Ownership\.objects\.(create|bulk_create)\(", path.read_text()):
+            found.append(rel)
+    assert found == ["community/services.py"]
+
+
+# --- Owner 2026-12-08: a rename that looks like another person ------------------------
+
+
+def _co_owned(name="Jane Doe"):
+    lot = LotFactory()
+    owner = make_member(lots=[lot])
+    co = PersonFactory(display_name=name)
+    services.record_ownership(person=co, lot=lot, start_date=days_ago(100), actor=SYSTEM)
+    with system_access("t"):
+        from community.models import Ownership
+
+        ownership = Ownership.objects.active().get(person=co, lot=lot)
+    return lot, owner, co, ownership
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "different"),
+    [
+        ("Jon Smith", "John Smith", False),  # a spelling fix
+        ("Jane Doe", "Jane Roe", False),  # a married last name
+        ("Katherine Doe", "Catherine Doe", False),
+        ("Jane Doe", "Mark Twain", True),  # a different person
+        ("Jane Doe", "Jane", False),
+    ],
+)
+def test_the_similarity_rule(old, new, different):
+    from community import name_changes
+
+    person = PersonFactory(display_name=old)
+    assert name_changes.looks_like_another_person(person, new) is different
+
+
+def test_the_name_of_another_person_in_the_portal_looks_like_them():
+    from community import name_changes
+
+    PersonFactory(display_name="Jane Smith")
+    person = PersonFactory(display_name="Jane Doe")
+    # Same first name, so a married name, but another person already has it.
+    assert name_changes.looks_like_another_person(person, "Jane Smith") is True
+
+
+def _post_rename(client, ownership, name, **extra):
+    return client.post(
+        reverse("owner_name_change", args=[ownership.pk]),
+        {"display_name": name, "legal_name": "", "reason": "New owner", **extra},
+    )
+
+
+def _changes(ownership):
+    from community.models import AccountChangeRequest
+
+    return list(AccountChangeRequest.objects.unscoped("t").filter(ownership=ownership))
+
+
+def test_a_different_name_asks_are_you_trying_to_change_ownership(client):
+    _lot, owner, _co, ownership = _co_owned()
+    client.force_login(owner)
+    page = _post_rename(client, ownership, "Mark Twain").content.decode()
+    assert "Are you trying to change ownership?" in page
+    assert "Yes, start an ownership change" in page
+    assert "No, it's the same person with a new name" in page
+    assert _changes(ownership) == []  # nothing sent yet
+
+
+def test_yes_opens_the_deed_change_request_for_that_home_prefilled(client):
+    _lot, owner, _co, ownership = _co_owned()
+    client.force_login(owner)
+    response = _post_rename(client, ownership, "Mark Twain", different="ownership")
+    assert response.status_code == 302
+    assert response["Location"] == reverse("my_lot") + f"#deed-change-{ownership.account_id}"
+    assert _changes(ownership) == []
+    page = client.get(reverse("my_lot")).content.decode()
+    assert 'data-testid="ownership-change-prefilled"' in page
+    assert 'value="Mark Twain"' in page
+    event = AuditEvent.objects.get(action="account.rename_prompted")
+    assert event.metadata == {"choice": "ownership"} and "Twain" not in str(event.metadata)
+    # The prefill is used once.
+    page = client.get(reverse("my_lot")).content.decode()
+    assert 'data-testid="ownership-change-prefilled"' not in page
+
+
+def test_no_sends_the_rename_flagged_for_the_board(client):
+    lot, owner, _co, ownership = _co_owned()
+    client.force_login(owner)
+    response = _post_rename(client, ownership, "Mark Twain", different="same")
+    assert response.status_code == 302
+    [change] = _changes(ownership)
+    assert change.action == "rename_owner" and change.name_looks_different is True
+    assert AuditEvent.objects.filter(
+        action="account.rename_prompted", metadata__choice="rename"
+    ).exists()
+    requested = AuditEvent.objects.filter(action="account.change_requested").latest("id")
+    assert requested.metadata["name_looks_different"] is True
+    board = make_member(board=True)
+    client.force_login(board)
+    page = client.get(reverse("lot_detail", args=[lot.pk])).content.decode()
+    assert 'data-testid="name-looks-different"' in page
+    assert "Name looks like a different person" in page
+
+
+def test_a_spelling_fix_goes_straight_to_the_board_unflagged(client):
+    lot, owner, _co, ownership = _co_owned("Jon Smith")
+    client.force_login(owner)
+    response = _post_rename(client, ownership, "John Smith")
+    assert response.status_code == 302
+    [change] = _changes(ownership)
+    assert change.name_looks_different is False
+    board = make_member(board=True)
+    client.force_login(board)
+    page = client.get(reverse("lot_detail", args=[lot.pk])).content.decode()
+    assert 'data-testid="name-looks-different"' not in page
+
+
+def test_nobody_starts_an_ownership_change_for_a_home_that_is_not_theirs(client):
+    _lot, _owner, _co, ownership = _co_owned()
+    stranger = make_member(lots=[LotFactory()])
+    client.force_login(stranger)
+    response = _post_rename(client, ownership, "Mark Twain", different="ownership")
+    assert response.status_code == 404
+    assert not AuditEvent.objects.filter(action="account.rename_prompted").exists()
+    # A prefill naming someone else's account opens nothing on My home.
+    from community.name_views import OWNERSHIP_PREFILL
+
+    session = client.session
+    session[OWNERSHIP_PREFILL] = {
+        "account": ownership.account_id,
+        "name": "Mark Twain",
+        "ownership": ownership.pk,
+    }
+    session.save()
+    page = client.get(reverse("my_lot")).content.decode()
+    assert 'data-testid="ownership-change-prefilled"' not in page
+    assert "Mark Twain" not in page

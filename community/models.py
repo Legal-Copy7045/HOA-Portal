@@ -671,6 +671,10 @@ class ContactProfile(ScopedModel):
     consent_changed_at = models.DateTimeField(null=True, blank=True)
     # Which wording they agreed to (community.notices.CONSENT_VERSION).
     notice_consent_version = models.CharField(max_length=20, blank=True)
+    # When an answer given before owning a home was reset because they became
+    # an owner (D179, owner 2026-12-08); cleared once they answer again. They
+    # are asked at their next sign-in.
+    delivery_reset_at = models.DateTimeField(null=True, blank=True)
     # Mailing address for post (D44): None = never chosen, True = the home's
     # address, False = the structured address below.
     mail_to_home = models.BooleanField(null=True, blank=True)
@@ -945,6 +949,10 @@ class AccountChangeRequest(NeverDeleteMixin, ScopedModel):
     )
     invitation_sent = models.BooleanField(null=True, blank=True)
     reason = models.TextField(blank=True)
+    # For "rename_owner" (owner 2026-12-08): the new name looks like a
+    # different person (community.name_changes.looks_like_another_person);
+    # the owner said it is the same person. Shown to the board on the card.
+    name_looks_different = models.BooleanField(default=False)
     state = models.CharField(
         max_length=10, choices=AccountChangeState.choices, default=AccountChangeState.PENDING
     )

@@ -12,6 +12,7 @@
       <p class="small muted">Owners change only with the deed. A name changes with Change name: your own at once, a co-owner's once the board approves. A sale to new owners is recorded by the board.</p>
       {% if acct.can_request %}
         <details class="panel"{% if acct.open_panel == "owner_add_form" or acct.open_panel == "owner_remove_form" %} open{% endif %} id="deed-change-{{ acct.account.pk }}"><summary>Ask to change the owners on the deed</summary><div class="panel-body">
+          {% if acct.ownership_change_prefilled %}<div class="alert info" role="status" data-testid="ownership-change-prefilled">{% icon "info" %}<span>The name you entered looks like a different person. If the owners on the deed changed, ask here with the recorded deed: add the new owner and remove the one they replace. A sale to new owners is recorded by the board as a transfer. The board decides either way.</span></div>{% endif %}
           <p class="small muted">For a deed recorded with the county that adds an owner (for example a spouse or a trust) or removes one (for example after a death or a quitclaim). Attach the recorded deed: a board member checks it before approving.</p>
           <h3>Add an owner</h3>
           <form method="post" action="{% url 'account_change_request' acct.account.pk %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="add_owner">

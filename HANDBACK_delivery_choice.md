@@ -45,6 +45,36 @@ Decision: **D179** (docs/decisions.md). Migration: `community/0046_one_delivery_
    as before. The board's "home's address" and retention clear it. A household member's single
    home is now their postal address when they choose "Same as my home's address" (it was empty).
 
+## Second round (owner answers 2026-12-08)
+
+3. **Mail choosers keep the statement email while paper statements are off**
+   (`community.services.paper_statements_on`, read by `statement_by_email`,
+   `ledger.statement_email.recipients`, the D178 release re-check and Getting started). My profile
+   says "Until the association mails statements, we'll keep emailing yours." With paper statements
+   on, mail choosers get paper only. Tested both ways.
+4. **A choice made before owning a home does not carry over**: `record_ownership` (the one place
+   ownerships are created: deeds, transfers, approved add-owner requests, register import; a test
+   checks it stays the only one) resets the choice of someone who owns no home today to "never
+   answered" (`ContactProfile.delivery_reset_at`, audit `profile.delivery_reset`: person id and the
+   earlier answer's kind). They are asked once at the next sign-in (the login signal marks the
+   session; the dashboard opens the notices step once; "Skip for now" is not forced again), and
+   Getting started's step is open again. An owner buying another home keeps their choice.
+5. **Rename that looks like another person** (`community/name_changes.looks_like_another_person`:
+   the new name is already another person's in the portal, or shares neither the first nor the
+   last name, nor a spelling of them, with the current names). On My home's Change name for a
+   co-owner it asks "Are you trying to change ownership?" before anything is sent.
+   - "Yes, start an ownership change" opens My home's existing "Ask to change the owners on the
+     deed" panel for that home, with Add an owner prefilled with the new name and Remove an owner
+     with the person replaced. The prefill is carried in the session, never the URL. Nothing is
+     sent until the owner sends it with the deed, and the board decides as today.
+   - "No, it's the same person with a new name" sends the rename with
+     `AccountChangeRequest.name_looks_different`; the board's card shows "Name looks like a
+     different person".
+   - Audited: `account.rename_prompted` (the choice) and `account.change_requested` with
+     `name_looks_different`.
+   - Another home's ownership is 404, and a planted prefill for another account opens nothing.
+   - New fields `delivery_reset_at` and `name_looks_different` are in the same migration 0046.
+
 ## Data migration rule (each person's single choice)
 
 Paper wins where the old choices disagreed; nobody is moved from mail to email.
@@ -75,10 +105,14 @@ The rule is `decide()` in the migration, tested directly for every combination.
   config, statement email, statement send, carried stage, neighbor import, owner help,
   retention, register export/homes/import, how we reach you, long pages 068, walkthrough 068
   words, prefer-email box, recovery (about 950 tests).
-- Persona scenarios, all pass: `test_variants_finance_notices.py`, `test_area_bank_payments.py`,
+- Second round: `community/tests/test_delivery_choice.py` now has 43 tests, all pass; the broad
+  batch (community, comms, ledger and accounts tests plus the touched core tests) is reported in
+  the coordinator message.
+- Persona scenarios (first round), all pass: `test_variants_finance_notices.py`, `test_area_bank_payments.py`,
   `test_variants_notices_more.py` (statement, delivery, notice, variants), catalogue and variants
   guards, ID files, and the prefer-email scenarios in `test_area_comms_inbox.py`. Changed:
-  `payments.delivery_variants` (paper_owner now gets paper), `statements.send` group 2 (renamed,
+  `payments.delivery_variants` (paper_owner still gets the email: paper statements are off in
+  the world), `statements.send` group 2 (renamed,
   email vs paper), the prefer-email wording, the `delivery` axis text; the new catalogue file maps
   to `statements.send`.
 - Not run: the whole suite (CI does).
@@ -94,6 +128,12 @@ The rule is `decide()` in the migration, tested directly for every combination.
   changes it.
 - Fix: My profile's "Same as my home's address" now offers each of your homes when you own more
   than one, and post goes to the one you pick.
+- Until the association mails statements, choosing mail keeps your statement coming by email.
+- Becoming an owner asks your delivery choice again: a choice made as a household member or
+  contact does not carry over.
+- Change name: a new name that looks like a different person asks "Are you trying to change
+  ownership?" and can start the deed-change request for that home; otherwise the board sees the
+  request marked "Name looks like a different person".
 
 ## Proposed manual checks (MAN-670..MAN-689 block; for `regression/manual.yaml`)
 
@@ -101,6 +141,13 @@ The rule is `decide()` in the migration, tested directly for every combination.
   charge with paper statements on: no statement email, the home is in the paper batch; choose
   email: the next month's statement email arrives and the home is not in the batch; the board's
   person page shows the choice; on a phone the section reads well.
+- MAN-672 `rename that looks like another person`: as a demo owner, Change name for a co-owner to
+  a completely different name: the question appears; Yes opens the deed-change panel prefilled;
+  No sends it and the board's home page shows "Name looks like a different person"; a spelling
+  fix goes straight through; on a phone the two buttons fit.
+- MAN-673 `delivery choice asked again on becoming an owner`: record a household member as an
+  owner of another home; at their next sign-in they land on "How would you like to get notices,
+  statements and letters?" once; skipping does not ask again at once.
 - MAN-671 `same as my home for two homes`: as a demo owner of two homes open My profile → Mailing
   address: one option per home with its address; pick the second; a paper letter about the first
   home prints the second home's address.
@@ -114,11 +161,8 @@ Renamed (keep the IDs): UNIT-2506, UNIT-2512, UNIT-8299, SCN-1170, SCN-1171. New
 
 ## Open questions
 
-1. With paper statements switched off (`statements.paper_frequency` off, the default), an owner
-   who chose mail gets no monthly statement by email or post (My account always has it). That
-   follows "one setting" literally; the owner may prefer the statement email to continue until
-   paper statements are switched on. Not changed without a ruling.
-2. Contacts (household members, view-only) share the owners' wording, so a contact who agrees to
-   email and later owns a home has already consented to notices by email. That seemed the safe
-   reading of "one setting per person"; counsel's D44 wording review applies.
+1. The reset also applies to a former owner who buys again (they own no home at that moment),
+   so they are asked again; their earlier answer stays in the profile history.
+2. "Asked at the next sign-in" opens the step once per sign-in session after a reset; it is not
+   a blocking page (D44), and My items keeps the to-do.
 3. D179 is the next free number on `main`; renumber at integration if another branch took it.

@@ -37,6 +37,7 @@ You see only the entries that apply to you and that the board has switched on. T
 **Where:** My home → **My home**. Your home, the people on your account and changes you asked the board to make.
 
 - **Owners on the deed** and **Other people on the account** (household members, view-only contacts, tenants).
+- **Change name** beside an owner: your own name changes at once; a co-owner's goes to the board. If the new name looks like a different person (not a spelling fix or a married name), you are asked **Are you trying to change ownership?**: **Yes** opens **Ask to change the owners on the deed** for that home with the name filled in (send it with the recorded deed; the board decides); **No** sends the name change, marked for the board as looking like a different person.
 - **Ask to add someone**: a contact or tenant. Give their email, or check "They don't use email" (a record only). Once a board member approves, they get an email invitation.
 - **Ask to change the owners on the deed**: **Add an owner** or **Remove an owner** needs the deed date and the recorded deed. The account keeps at least one owner. A sale to new owners is recorded by the board as a transfer. The approver is a board member other than you, and never the person added or removed (D41).
 - **Changes you asked for**, with **Withdraw**.
@@ -135,7 +136,7 @@ Each card shows only when you may open the page it links to and the board has th
 **Where:** the account block at the bottom of the menu → **My profile**.
 
 - **How we reach you**: emails (your sign-in email changes only through the board), phones (adding a phone never signs you up for texts), mailing address.
-- **Notices, statements and letters**: one choice, email or mail, for everything the association sends you (since 0.86.0). With email, official notices, statements and letters come by email ("Also send official notices here" on an extra email); with mail, they come on paper. Until you choose, notices come by mail and your statement by email if you sign in. Household members and contacts choose too: it decides only whether they get the statement email.
+- **Notices, statements and letters**: one choice, email or mail, for everything the association sends you (since 0.86.0). With email, official notices, statements and letters come by email ("Also send official notices here" on an extra email); with mail, they come on paper. Until you choose, notices come by mail and your statement by email if you sign in. Household members and contacts choose too: it decides only whether they get the statement email. If you choose mail while the association does not mail statements, you keep getting the statement by email until it does. If you become an owner later, you are asked again: a choice made before owning a home does not carry over.
 - **Mailing address**: "Same as my home's address", or a different address. If you own more than one home, each of your homes is offered with its address: pick the one where post should go.
 - **Text alerts** (when switched on): opt in with a code texted to your phone.
 - **Push notifications** (when switched on): per device.

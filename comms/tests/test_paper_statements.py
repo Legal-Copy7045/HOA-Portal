@@ -100,6 +100,7 @@ def test_who_gets_paper_and_who_gets_email(w):
     from community.services import paper_statement_groups
     from ledger.statement_email import recipients
 
+    _rule("statements.paper_frequency", "monthly")
     lots = w["lots"]
     assert _homes(paper_statement_groups()) == {lots[0].pk, lots[2].pk, lots[4].pk}
     # The email: home 2 (never answered, has a login) and home 4 (chose email).
@@ -303,4 +304,5 @@ def test_my_profile_has_one_delivery_choice_and_no_separate_statement_boxes(w, c
     client.post(reverse("my_profile"), {"section": "notices", "choice": "post"})
     from community.services import paper_statement_groups
 
+    _rule("statements.paper_frequency", "monthly")
     assert w["lots"][1].pk in _homes(paper_statement_groups())

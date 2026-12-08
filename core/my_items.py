@@ -2128,7 +2128,7 @@ def _contact_items(user, roles) -> list[Item]:
         out.append(
             Item(
                 "My home",
-                "Choose how to get official notices",
+                "Choose how to get notices, statements and letters",
                 "By email or by mail: meeting, budget and other notices the association "
                 "must send you",
                 reverse("notice_choice"),

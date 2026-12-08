@@ -16,3 +16,15 @@
   since: "0.86.0"
   docs: docs/claude/comms.md
   match: ["^unit:community/tests/test_delivery_choice\\.py::test_(one_home_has|two_homes_each|a_former_owner_home|a_picked_home|a_household_member_is_offered)"]
+- feature: "Mail choosers keep the statement email while the association mails no statements (paper statements off), with a line on My profile; paper only once paper statements are on (owner 2026-12-08, D179)"
+  since: "0.86.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:community/tests/test_delivery_choice\\.py::test_(mail_choosers_keep|email_choosers_never_see)"]
+- feature: "A delivery choice made as a household member or contact does not carry over to ownership: becoming an owner (deed, transfer, add-owner approval, register import, all through record_ownership) resets it to never answered, audited; asked once at the next sign-in and in Getting started; an owner buying another home keeps theirs (owner 2026-12-08, D179)"
+  since: "0.86.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:community/tests/test_delivery_choice\\.py::test_(becoming_an_owner|an_owner_buying|a_transfer_to_a_contact|every_ownership_is_recorded)"]
+- feature: "Change name for a co-owner: a new name that is another person's in the portal or shares neither first nor last name asks Are you trying to change ownership?; Yes opens the home's deed-change request prefilled (nothing sent, the board decides); No sends the rename flagged Name looks like a different person on the board's card; spelling fixes and married names are plain renames; never for another home; audited (owner 2026-12-08)"
+  since: "0.86.0"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_delivery_choice\\.py::test_(the_similarity_rule|the_name_of_another|a_different_name_asks|yes_opens|no_sends|a_spelling_fix|nobody_starts)"]

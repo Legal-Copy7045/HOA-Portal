@@ -81,13 +81,21 @@ def recipients(account: Account, on: datetime.date | None = None) -> list[Recipi
             ):
                 people[person_id] = people.get(person_id, False) or kind == ContactKind.AUTHORIZED
         # Their one delivery choice (0.86.0): someone who chose mail gets no
-        # statement email (an owner gets it on paper instead).
-        opted_out = set(
-            ContactProfile.objects.filter(
-                person_id__in=list(people),
-                electronic_notice_consent=False,
-                consent_changed_at__isnull=False,
-            ).values_list("person_id", flat=True)
+        # statement email once the association mails statements (an owner
+        # gets it on paper instead); while paper statements are off they keep
+        # the email (owner 2026-12-08).
+        from community.services import paper_statements_on
+
+        opted_out = (
+            set(
+                ContactProfile.objects.filter(
+                    person_id__in=list(people),
+                    electronic_notice_consent=False,
+                    consent_changed_at__isnull=False,
+                ).values_list("person_id", flat=True)
+            )
+            if paper_statements_on()
+            else set()
         )
         from community.models import Person
 

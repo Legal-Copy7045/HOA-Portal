@@ -11,6 +11,17 @@
     {% else %}<p class="small muted" data-testid="name-change-request">A co-owner's name changes once a board member approves. You'll see the result on My home.</p>{% endif %}
     <p class="small muted">Letters, statements and the directory show the current name from now on; letters and records already made keep the name they showed.</p>
     {% if refusal %}<div class="alert warning" data-testid="name-change-refusal">{% icon "alert" %}<span>{{ refusal }}</span></div>
+    {% elif prompt %}<div data-testid="ownership-prompt">
+      <h2>Are you trying to change ownership?</h2>
+      <p>{{ form.cleaned_data.display_name }} looks like a different person from {{ person.display_name }}. A change of name is for the same person, for example after a marriage or to fix a spelling. If someone else now owns the home with you, that is a change of the owners on the deed.</p>
+      <form method="post" class="form-actions">{% csrf_token %}
+        {% for f in form %}<input type="hidden" name="{{ f.html_name }}" value="{{ f.value|default:'' }}">{% endfor %}
+        <button type="submit" name="different" value="ownership" data-testid="prompt-ownership">Yes, start an ownership change</button>
+        <button type="submit" name="different" value="same" class="secondary" data-testid="prompt-same">No, it's the same person with a new name</button>
+        <a class="btn secondary" href="{{ back }}">Cancel</a>
+      </form>
+      <p class="small muted">An ownership change goes to the board with the recorded deed; the board decides. Nothing is sent until you choose.</p>
+    </div>
     {% else %}<form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=form %}{{ form }}
       <div class="form-actions"><button type="submit">{% if board_side or mine %}Change name{% else %}Send to the board{% endif %}</button><a class="btn secondary" href="{{ back }}">Cancel</a></div>
     </form>{% endif %}
