@@ -156,12 +156,12 @@ A production portal also starts with the **pre-launch mail hold** on, so you can
 While it is on:
 
 - **Board members and sysadmins** get their own email, texts and phone notifications as usual: sign-in, invitations, recovery and board mail.
-- **Everything else is held**: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only. Each held message is counted (by kind and area, never who) and its delivery shows "Held (pre-launch)". Its content is kept, encrypted, until a board member opens mail and decides whether to send it (D178); sign-in codes and links are never kept, because they expire.
+- **Everything else is held**: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only. Each held message is counted (by type and area, never who) and its delivery shows "Held (pre-launch)". Its content is kept, encrypted, until a board member opens mail and decides whether to send it (D178); sign-in codes and links are never kept, because they expire.
 - **Live paper letters are refused** (PostGrid live, Click2Mail production, DocuPost). You can still save live keys and test them on Keys and connections, and test mode mails nothing.
 
 **Where to see it:** Board Mode → Settings → **Pre-launch mail hold** (the banner links there), the "Pre-launch mail hold" box on System status, and the Setup guide's Review step.
 
-**Opening mail:** only a **board member** can switch it off, with **Open mail to the community** and a fresh passkey or authenticator check. The page shows what is waiting to be sent, grouped by kind, with who it is for, when it was held and a warning when it is old or no longer fits (a later statement waits too, a notice was withdrawn). Choose **Send none**, **Send all** or **Send selected** (check the ones to send), then confirm. If more messages are held while you review, you are asked to review again before anything changes. Mail for people who aren't on the register (vendors, outside email addresses) can only be skipped. Each chosen message goes out only after its recipient is checked again (still an owner or contact, the address or number still theirs, their agreement to email notices or texts); the rest are not sent. The page then shows the sending and the board is emailed how many were sent, skipped and not sent. A sysadmin who is not on the board cannot, nor can the manager. A board member or a sysadmin can switch it back on. Each change is recorded in the audit log and every board member is emailed. Do it last, after the register's email addresses are checked (section 11).
+**Opening mail:** only a **board member** can switch it off, with **Open mail to the community** and a fresh passkey or authenticator check. The page shows what is waiting to be sent, grouped by type, with who it is for, when it was held and a warning when it is old or no longer fits (a later statement waits too, a notice was withdrawn). Choose **Send none**, **Send all** or **Send selected** (check the ones to send), then confirm. If more messages are held while you review, you are asked to review again before anything changes. Mail for people who aren't on the register (vendors, outside email addresses) can only be skipped. Each chosen message goes out only after its recipient is checked again (still an owner or contact, the address or number still theirs, their agreement to email notices or texts); the rest are not sent. The page then shows the sending and the board is emailed how many were sent, skipped and not sent. A sysadmin who is not on the board cannot, nor can the manager. A board member or a sysadmin can switch it back on. Each change is recorded in the audit log and every board member is emailed. Do it last, after the register's email addresses are checked (section 11).
 
 ### 4.2 The security level (D111)
 
@@ -300,7 +300,7 @@ Only a restricted key (`rk_test_...` or `rk_live_...`) is accepted; a full secre
 
 1. The association's own Stripe account, in its legal name with its EIN, the operating bank account for payouts, secured as above.
 2. **Surcharge notice:** tell the card networks (Visa, Mastercard, through Stripe's surcharging guide) **at least 30 days before** surcharging, and check state rules. Counsel approves the disclosure wording, for example: "A 3% surcharge applies to credit card payments; no surcharge on debit cards or bank payments. The surcharge is not greater than our cost of accepting credit cards." The board records the surcharge rule with its citation.
-3. A restore drill and one real end-to-end payment of each kind in test mode on a test portal with the production settings.
+3. A restore drill and one real end-to-end payment of each type in test mode on a test portal with the production settings.
 4. Keys and connections → **Allow live payments** → Live payments: **Allowed** → **Test and save** (one sysadmin with a fresh check; the board is told; refused in setup mode and outside production). If the server's `.env` sets `PAYMENTS_LIVE_ALLOWED`, that value is a hard override.
 5. Make a **live** restricted key with the same rights (in Stripe, outside Test mode) and save it on Online payments (Stripe). Switching from test to live is one sysadmin's; the board is told ("Live payments switched on"). The pin then follows the live account.
 6. Later changes of the keys in use need one other board member to confirm in person on the change's page (check "I confirmed this change in person with the sysadmin who made it" plus a fresh check).
@@ -311,9 +311,9 @@ Costs (confirm on Stripe's pricing page): cards about 2.9% + 30 cents; ACH 0.8% 
 
 Read-only: nothing is paid or moved. The portal keeps an account's name and last four digits only. Several bank connections can be set up at once, for example two SimpleFIN Bridge logins (two banks) and a Stripe financial account. Each is a named **connection** with its own key, and each follows the same rules: **another board member approves** every change of its key within 48 hours (always, at every level; alone only in setup mode), its bank login or Stripe account is **pinned**, and moving the pin needs two board members and a 72-hour wait.
 
-1. Keys and connections → **Bank connections** → **Add a bank connection**: a name ("Operating bank", "Stripe reserve") and its kind (SimpleFIN Bridge or Stripe financial account). The board is told. You land on the connection's key page.
-2. Enter its key (below for each kind), **Test**, then **Test and save**.
-3. It takes effect as its approval rule says (starting value: one board member).
+1. Keys and connections → **Bank connections** → **Add a bank connection**: a name ("Operating bank", "Stripe reserve") and its type (SimpleFIN Bridge or Stripe financial account). The board is told. You land on the connection's key page.
+2. Enter its key (below for each type), **Test**, then **Test and save**.
+3. It takes effect as its approval rule says (starting value: one board member; at High, another board member approves it).
 4. A board member: Features → **Bank feed**; then Finance overview → Bank feed → **Bank connections** (asks for your sign-in again) → for each connection, Read the account list → link each account to an association bank account (each association account has one source: one connection's account, or statement files only). Put a new account in the books with its fund on Bank accounts and funds. See [finance.md](finance.md#bank-feeds-and-statement-imports).
 
 Each connection's card on Keys and connections shows its key (set or not, never the value), the pin, the last test, how many bank accounts it feeds and its health. **Rename or remove**: a connection can be removed only once its key is removed (a board member approves that) and no association account is fed by it; its lines and matches are kept.
@@ -494,7 +494,7 @@ The association's identity and the lines printed on letters and statements.
 
 ### Step 2. Governing documents (D103)
 
-Upload the Declaration, the Bylaws, the Rules and Regulations and any amendments (PDF, Word or plain text), or pick them from the document library. Each goes into the owners' "Governing documents" folder (check "Board only for now" to keep it private). Uploading a new version of a listed kind adds a version.
+Upload the Declaration, the Bylaws, the Rules and Regulations and any amendments (PDF, Word or plain text), or pick them from the document library. Each goes into the owners' "Governing documents" folder (check "Board only for now" to keep it private). Uploading a new version of a listed type adds a version.
 
 **With the Gemini key set** (section 5.6), the portal reads them in the background and proposes values for the later steps. Each proposal shows its article, page and quote, whether the quote was found in the text, and a confidence. **A proposal is never a rule until a board member confirms it** (Confirm, edit then Confirm, or Reject). "Confirm these N" is offered only for proposals with 80+ confidence whose quote was found. The step says the documents are sent to Google Gemini. Account recovery and server warning rules are never proposed. Without the key the step says reading needs it, and you type values by hand.
 
@@ -569,7 +569,7 @@ The step shows the Act's lien rule (§ 5315, three years) and the Fair Debt Coll
 | Credit card surcharge (%) | 3% | Credit cards only, at most 3%, shown before the owner pays; bank and debit card payments never carry a fee. Record it with its citation (board resolution). See section 5.3 for the card-network notice before charging a surcharge live. |
 | Automatic payments above this wait for the board's review | preset (Medium: $1,000) | Surcharge included. |
 
-The step's keys card shows whether Stripe, the bank feed and Allow live payments are set up, and a **Bank connections** row listing each bank connection (its kind, whether its key is set, how many accounts it feeds and its health). Several bank connections can be set up at once (section 5.4): each is added and named by a sysadmin on Keys and connections with its own key. Keys are entered on Keys and connections (section 5), never here. (The step's introduction still says "a sysadmin puts them on the server"; in this release the sysadmin enters them on Keys and connections.)
+The step's keys card shows whether Stripe, the bank feed and Allow live payments are set up, and a **Bank connections** row listing each bank connection (its type, whether its key is set, how many accounts it feeds and its health). Several bank connections can be set up at once (section 5.4): each is added and named by a sysadmin on Keys and connections with its own key. Keys are entered on Keys and connections (section 5), never here. (The step's introduction still says "a sysadmin puts them on the server"; in this release the sysadmin enters them on Keys and connections.)
 
 ### Step 13. Statements and notices (features: Push notifications, Urgent text messages)
 
@@ -641,7 +641,7 @@ Add the community's common areas (optional). An area is never deleted: removing 
 
 ### Step 24. Owner requests (feature: Help and getting started)
 
-First response target per kind of request (business days; overdue requests are flagged), and how long new owners, contacts and tenants see the getting-started checklist (90 days; 0 turns it off).
+First response target per type of request (business days; overdue requests are flagged), and how long new owners, contacts and tenants see the getting-started checklist (90 days; 0 turns it off).
 
 ### Step 25. Meetings, voting, records and resale (features: Votes, Elections and proxies, Surveys)
 
@@ -653,7 +653,7 @@ Whether residents may review businesses they hired, new reviews per person per d
 
 ### Step 27. Renewals and records retention (features Renewals, Records retention)
 
-Reminders before insurance policies end (60 days), vendors' certificates expire (30) and contract notice deadlines (30); years to keep each kind of document (financial records and contracts 7, forms 3, most others forever), or **Keep every record forever** (no disposal at all). Disposal always needs a proposal and a confirmation, never under a legal hold.
+Reminders before insurance policies end (60 days), vendors' certificates expire (30) and contract notice deadlines (30); years to keep each type of document (financial records and contracts 7, forms 3, most others forever), or **Keep every record forever** (no disposal at all). Disposal always needs a proposal and a confirmation, never under a legal hold.
 
 ### Step 28. Privacy and retention
 
@@ -681,7 +681,7 @@ Tasks with their own page (marked "…") ask for a **fresh passkey or authentica
 
 | Task | What it does | Confirm |
 |---|---|---|
-| **Back up now…** | A backup straight away, the same as the nightly one: an encrypted copy of the database and every uploaded file with its row-count manifest, kept on the server and copied off-site. The site stays up. Refused while another backup, restore, drill or server task runs. Old backups are then cleaned up as the schedule says. | Fresh check, type **BACKUP** |
+| **Back up now** | A backup straight away, the same as the nightly one: an encrypted copy of the database and every uploaded file with its row-count manifest, kept on the server and copied off-site. The site stays up. Refused while another backup, restore, drill or server task runs. Old backups are then cleaned up as the schedule says. | Fresh check, type **BACKUP** |
 | **Backup schedule** | Daily time (default 02:30, community time; the page shows the server's UTC time too) or off; how many daily, weekly and monthly backups to keep on the server and off-site, separately (default 7 / 4 / 12). | Sysadmin saves |
 | **Remove old backups** | Runs by itself after each backup ("The portal's schedule"). Never the newest 7 backups, fewer than 7 daily, 4 weekly and 3 monthly, a safety backup, one made under a legal hold, or anything while a restore runs. | Confirm |
 | **Restore drill** | Loads the newest local backup into a throwaway copy and checks it; the live portal is untouched. | Confirm |

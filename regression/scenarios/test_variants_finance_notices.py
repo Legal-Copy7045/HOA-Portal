@@ -23,8 +23,17 @@ from regression.scenarios import variants
 
 pytestmark = pytest.mark.django_db
 
-CHECK_LINE = "Paying by check?"
-ONLINE_EMAIL = "Pay online, the quickest way"
+# The check line (friendly wording, 0.86.0): "Paying by check?" beside online
+# payment, "To pay, mail a check." (a slip's head "Pay by check:") when a check
+# is the only way.
+CHECK_LINES = ("Paying by check?", "To pay, mail a check.", "Pay by check:")
+ONLINE_EMAIL = "The quickest way to pay is online"
+
+
+def _has_check(text: str) -> bool:
+    return any(line in text for line in CHECK_LINES)
+
+
 AUTOPAY_WORDS = "autopay"
 
 
@@ -95,8 +104,8 @@ def test_the_statement_says_how_to_pay_by_check_and_online(world, effects, varia
     online = variant.on("feature:online_payments")
     # The amount owed is a fact on both.
     assert "Amount due now: $" in body
-    assert (CHECK_LINE in body) is checks, f"email check line, {variant}"
-    assert (CHECK_LINE in pdf) is checks, f"PDF check line, {variant}"
+    assert _has_check(body) is checks, f"email check line, {variant}"
+    assert _has_check(pdf) is checks, f"PDF check line, {variant}"
     if checks:
         from community.models import CommunityProfile
 
@@ -126,7 +135,14 @@ def test_the_statement_offers_autopay_only_while_it_is_on(world, effects, varian
 def test_the_statement_goes_once_the_way_the_owner_chose(world, effects, variant):
     """One delivery choice (D183, owner 2026-12-08: "if they select email,
     they get email for everything"): email gets the statement email only,
-    mail gets the paper letter only; never both (statement_send.py)."""
+    mail gets the paper letter only once the association mails statements
+    (paper statements on); never both (statement_send.py)."""
+    from community import services
+    from core.policy import SYSTEM
+
+    services.set_rule(
+        key="statements.paper_frequency", value="monthly", citation="Persona", actor=SYSTEM
+    )
     result = _send_statement(world)
     emails, letters = effects.emailed("arrears_owner"), effects.letters_for("arrears_owner")
     if variant["delivery"] == "email":
@@ -189,7 +205,7 @@ def test_the_paper_statement_letter_says_how_to_pay(world, variant):
 
     body = paper_statements.body()
     checks, online = _checks_expected(variant), variant.on("feature:online_payments")
-    assert (CHECK_LINE in body) is checks, f"check line, {variant}"
+    assert _has_check(body) is checks, f"check line, {variant}"
     assert ("The quickest way to pay is online" in body) is online, f"online line, {variant}"
     assert paper_statements.BODY in body
 
@@ -240,7 +256,7 @@ def _collection_letter(world, effects):
 def test_the_collection_notice_says_how_to_pay(world, effects, variant):
     text = _collection_letter(world, effects)
     checks = _checks_expected(variant)
-    assert (CHECK_LINE in text) is checks, f"check line, {variant}"
+    assert _has_check(text) is checks, f"check line, {variant}"
     online = variant.on("feature:online_payments")
     assert ("Pay online" in text or "Scan the code" in text) is online, f"online, {variant}"
     assert effects.emailed("arrears_owner"), "the email copy (D153) did not go"

@@ -78,7 +78,7 @@ def _notify(incident: Incident, what: str) -> None:
     severity = IncidentSeverity(current_severity(incident)).label
     body = (
         f"Incident #{incident.pk} {what}.\n"
-        f"Kind: {IncidentKind(incident.kind).label}. {severity}.\n\n"
+        f"Type: {IncidentKind(incident.kind).label}. {severity}.\n\n"
         "Please follow the incident response steps in the runbook. The details, "
         "the timeline and the next steps are here:\n"
         f"{settings.PORTAL_BASE_URL}{reverse('incident_detail', args=[incident.pk])}\n\n"
@@ -110,7 +110,7 @@ def declare(*, title: str, kind: str, severity: str, summary: str, actor, reques
     if not title or not summary:
         raise IncidentError("Give a short title and say what was noticed.")
     if kind not in IncidentKind.values:
-        raise IncidentError("Choose the kind of incident.")
+        raise IncidentError("Choose the type of incident.")
     if severity not in IncidentSeverity.values:
         raise IncidentError("Choose a severity.")
     with transaction.atomic():
@@ -135,7 +135,7 @@ def add_entry(incident: Incident, *, kind: str, text: str, severity: str = "", a
         raise IncidentError("This incident is closed: declare a new one if it came back.")
     text = _clean(text, 2000)
     if kind not in IncidentEntryKind.values:
-        raise IncidentError("Choose what kind of entry this is.")
+        raise IncidentError("Choose what type of entry this is.")
     if kind == IncidentEntryKind.SEVERITY:
         if severity not in IncidentSeverity.values:
             raise IncidentError("Choose the new severity.")

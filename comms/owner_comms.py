@@ -276,7 +276,7 @@ def draft(
     if actor is not SYSTEM:
         require(actor, DRAFT)
     if kind not in _SOURCES:
-        raise CommunicationError(f"Unknown kind of communication: {kind}.")
+        raise CommunicationError(f"Unknown type of communication: {kind}.")
     subject, body = clean(subject, body)
     with transaction.atomic():
         locks.lock(OwnerCommunication, f"{kind}:{source_id}:{source_key}")

@@ -13,7 +13,6 @@ from django.core.management import CommandError, call_command
 from django.db import transaction
 
 from accounts.models import User
-from audit.models import AuditEvent
 from community import demo
 from community.models import (
     BoardSeat,
@@ -121,32 +120,15 @@ class _Rollback(Exception):
     pass
 
 
-def test_default_is_oak_creek_and_its_output_is_unchanged(settings):
-    settings.SEED_DEMO_ALLOWED = True
-    out = run("seed_demo")
-    assert "Demo data created: 44 lots, joint owners on lots 7 and 23" in out
-    assert "Governing rules are cited 'DEMO - replace'" in out
-    # Demo logins are on the Person's own email, so a setup link can be sent (D59).
-    assert "Demo logins" in out and "demo001@example.com" in out
-    default = _fingerprint()
-    assert default == (OAK_CREEK_COUNTS, OAK_CREEK_PEOPLE_AND_LOTS)
-    assert DemoSeed.objects.get().dataset == "oak_creek"
-    event = AuditEvent.objects.get(action="system.demo_seeded")
-    assert event.metadata == {"dataset": "oak_creek"}
+# test_default_is_oak_creek_and_its_output_is_unchanged and the oak_creek case of the
+# neighbors test: in community/tests/test_demo_coverage.py, on its one seed (0.86.0).
 
 
-@pytest.mark.parametrize(
-    "dataset,example",
-    [("oak_creek", "120 Fictional Meadow Lane"), ("fresh_start", "120 Makebelieve Creek Drive")],
-)
-def test_demo_homes_have_the_houses_either_side_as_neighbors(settings, dataset, example):
+def check_neighbors(example: str) -> None:
     """Owner 2026-12-02: each demo home's left and right neighbors are the
     houses two numbers down and up on the same road (120 has 118 and 122);
     the ends of each road have only the one."""
     from arc import signoffs
-
-    settings.SEED_DEMO_ALLOWED = True
-    run("seed_demo", dataset=dataset)
 
     def number(lot):
         return int(lot.street_address.split()[0]) if lot else None
@@ -163,6 +145,13 @@ def test_demo_homes_have_the_houses_either_side_as_neighbors(settings, dataset, 
                 assert sides[side] == expected, (lot.street_address, side)
                 if expected:
                     assert sides[side].street_address.endswith(road)
+
+
+def test_demo_homes_have_the_houses_either_side_as_neighbors(settings):
+    """fresh_start (oak_creek: community/tests/test_demo_coverage.py)."""
+    settings.SEED_DEMO_ALLOWED = True
+    run("seed_demo", dataset="fresh_start")
+    check_neighbors("120 Makebelieve Creek Drive")
 
 
 def test_naming_oak_creek_gives_the_same_data_as_the_default(settings):

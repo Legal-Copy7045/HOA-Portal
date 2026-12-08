@@ -872,7 +872,9 @@ def create_rule(
         try:
             kind, pk = inbox_filing.parse_choice(item.strip())
             if kind not in inbox_filing.THREAD_KINDS:
-                raise inbox_filing.FilingError("not a thread kind")  # never suggested (B5)
+                raise inbox_filing.FilingError(
+                    "not a thread kind"  # us-english: keep (code error, never suggested)
+                )
             inbox_filing.item_for(kind, pk, actor)
         except (Http404, inbox_filing.FilingError) as exc:  # a bad value, or out of scope
             raise SpeedError(

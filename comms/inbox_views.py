@@ -542,6 +542,11 @@ def inbox_email(request, pk):
             "phishing_note": inbox_phishing.WARNING_ONLY,
             # D179: one step from a matched owner's email to an owner question.
             "to_question": inbox_one.question_target(email, user) if may_act else None,
+            # D186: Other email to a topic address it was sent to (To or Cc).
+            "move_topics": _move_topics(email, user) if may_act else [],
+            "moved_to": _moved_to(email),
+            # D185: a staff member's emailed reply waiting for them.
+            "staff_wait": _staff_wait(email),
         },
     )
 
@@ -1204,3 +1209,100 @@ def person_communication(request, pk):
             "may_open_person": policy.can(request.user, "person.manage"),
         },
     )
+
+
+# --- 0.86.0 (D185): one's own emailed reply, held for one to confirm ------------------------
+
+
+@login_required
+def inbox_staff_reply(request, pk):
+    """Only the staff member the thread email was sent to opens it (404 for
+    everyone else, the auditor included). GET shows the text, the item and
+    why it waits; POST ``do`` = ``reply`` | ``note`` | ``not_mine``."""
+    from comms import inbox_staff_reply as staff_reply
+
+    policy.require(request.user, "inbox.view")
+    email = staff_reply.held_email(pk, request.user)
+    found = staff_reply.thread_item(email, request.user)
+    if request.method == "POST":
+        do = request.POST.get("do", "")
+        try:
+            if do == "not_mine":
+                staff_reply.not_mine(email, request.user, request=request)
+                messages.success(
+                    request, "Marked as not from you. It stays in the Inbox for the board to sort."
+                )
+                return redirect(reverse("my_items"))
+            if do != "reply":
+                # D185 / review M1: no internal note from an email; write one
+                # in the item's own note box.
+                messages.error(request, "Choose what to do with it.")
+                return redirect(reverse("inbox_staff_reply", args=[email.pk]))
+            message = staff_reply.confirm(email, request.user, request=request)
+        except staff_reply.StaffReplyError as exc:
+            _error(request, exc)
+            return redirect(reverse("inbox_staff_reply", args=[email.pk]))
+        messages.success(request, "Posted as your reply.")
+        if found is None:
+            return redirect(reverse("my_items"))
+        return redirect(f"{_item_url(found)}#msg-{message.pk}")
+    kind_label = ""
+    if found:
+        from comms import threads
+
+        kind_label = threads.describe(found[0], found[1])[0]
+    return render(
+        request,
+        "comms/inbox_staff_reply.html",
+        {
+            "email": email,
+            "item": found[1] if found else None,
+            "item_name": kind_label,
+            "item_url": _item_url(found) if found else "",
+            "reason": staff_reply.REASON_WORDS.get(staff_reply.reason(email), ""),
+        },
+    )
+
+
+def _item_url(found) -> str:
+    from comms import threads
+
+    return reverse(threads.DETAIL_URLS[found[0]], args=[found[1].pk])
+
+
+def _move_topics(email, user) -> list:
+    from comms import inbox_topic_move
+
+    return inbox_topic_move.choices(email) if inbox_ui.sees_all(user) else []
+
+
+def _moved_to(email):
+    from comms import inbox_topic_move
+
+    return inbox_topic_move.moved_to(email) if inbox_ui.is_other(email) else None
+
+
+def _staff_wait(email) -> bool:
+    from comms import inbox_staff_reply
+
+    return inbox_staff_reply.waits_for_its_staff_member(email)
+
+
+# --- 0.86.0 (D186): Other email moved to its topic address ----------------------------------
+
+
+@login_required
+@require_POST
+def inbox_move_topic(request, pk):
+    from comms import inbox_topic_move
+
+    email = _email_post(request, pk)
+    try:
+        action = inbox_topic_move.move(
+            email, request.user, request.POST.get("topic"), request=request
+        )
+    except inbox_topic_move.TopicMoveError as exc:
+        _error(request, exc)
+        return redirect(_back(email))
+    messages.success(request, f"Moved to {action.topic.local_part}@.")
+    return redirect(reverse("inbox") + f"?tab=t-{action.topic.local_part}")

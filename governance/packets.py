@@ -503,7 +503,7 @@ def _minutes_note(meeting, variant, minutes_doc) -> str:
     if minutes_doc is None:
         if variant == PacketVariant.BOARD:
             return "No draft minutes were chosen for approval."
-        return "No approved minutes from a previous meeting of this kind are on file."
+        return "No approved minutes from a previous meeting of this type are on file."
     of = (
         f" of {pdf.plain(previous.title)} on {_day(timezone.localdate(previous.starts_at))}"
         if previous

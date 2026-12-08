@@ -60,6 +60,10 @@ def _letterhead():
 @pytest.fixture
 def w():
     _letterhead()
+    # The association mails statements, so a mail chooser gets paper only.
+    community.set_rule(
+        key="statements.paper_frequency", value="monthly", citation="t", actor=SYSTEM
+    )
     lot = LotFactory(street_address="7 Example Lane\nAnytown, PA 19380")
     other = LotFactory(street_address="9 Other Lane\nAnytown, PA 19380")
     # Emma: signs in, statement emails on, email notices -> email.

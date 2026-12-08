@@ -20,7 +20,7 @@
   {% if own_matter %}<p class="board-note" data-testid="own-home-note">This is your own claim: other board members approve and pay it.</p>{% endif %}
   {% if can_decide %}<section class="card"><h2>Decision</h2>
     {% if not clean_receipt %}<p class="alert warning">{% icon "alert" %}<span>No receipt has passed the malware scan yet; the claim can be approved once one has.</span></p>{% endif %}
-    <div class="actions">
+    <div class="actions decide-row">
       {% if clean_receipt %}<form method="post" action="{% url 'reimbursement_action' claim.pk 'approve' %}" class="inline-form" data-confirm="{% acting_confirm "Approve paying this claim?" %}">{% csrf_token %}<div><label for="approve-note">Note (optional)</label><input id="approve-note" name="note" maxlength="500"></div><button type="submit">{% icon "check" %} {% for_board "Approve" %}</button></form>{% endif %}
       <form method="post" action="{% url 'reimbursement_action' claim.pk 'decline' %}" class="inline-form" data-confirm="{% acting_confirm "Decline this claim? It will not be paid; the claimant sees the reason." %}">{% csrf_token %}<div><label for="decline-note">Reason</label><input id="decline-note" name="note" maxlength="500" required></div><button type="submit" class="secondary">{% for_board "Decline" %}</button></form>
     </div></section>{% endif %}

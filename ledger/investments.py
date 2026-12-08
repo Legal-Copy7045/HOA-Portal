@@ -474,7 +474,7 @@ def record_purchase(
     purchase posts at once."""
     require(actor, "investments.manage")
     if kind not in dict(InvestmentKind.choices):
-        raise InvestmentError("Choose what kind of investment it is.")
+        raise InvestmentError("Choose what type of investment it is.")
     if fund not in funds.FUND_LABELS:
         raise InvestmentError("Choose the fund the money belongs to.")
     if interest_paid not in dict(InterestPaid.choices):

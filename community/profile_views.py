@@ -340,6 +340,9 @@ def _context(request, person, profile, forms) -> dict:
         "is_owner": owner,
         "has_account": _has_account(user),
         "has_login_email": bool(user.is_active and user.email),
+        # Owner 2026-12-08: mail choosers keep the statement email until the
+        # association mails statements.
+        "paper_on": services.paper_statements_on(),
         "emails": [m for m in methods if m.kind == ContactMethodKind.EMAIL],
         "phones": [m for m in methods if m.kind == ContactMethodKind.PHONE],
         "old_methods": [m for m in methods if m.kind == ContactMethodKind.ADDRESS],

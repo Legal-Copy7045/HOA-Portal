@@ -15,6 +15,7 @@ from community.services import staff_people
 from community.terms import term_text
 from core import conflicts, policy
 from core.lists import paginate
+from core.people import display_name
 from core.workflow import WorkflowError
 from documents import attachments
 from operations import services
@@ -45,6 +46,15 @@ class RequestForm(forms.Form):
     )
     common_area = forms.ModelChoiceField(
         queryset=CommonArea.objects.none(), required=False, label="Common area (if any)"
+    )
+    # D184 (owner 2026-12-08): private unless ticked; off by default.
+    share_with_household = forms.BooleanField(
+        required=False,
+        label="Share with my household",
+        help_text=(
+            "Off: only you and the board see this request. On: your home's other "
+            "owners and household members can see it, reply and get its emails too."
+        ),
     )
 
     def __init__(self, *args, lots, **kwargs):
@@ -109,6 +119,7 @@ def requests_list(request):
             "owner-requests",
             [
                 "Address",
+                "Asked by",
                 "Number",
                 "Subject",
                 "Type",
@@ -120,6 +131,7 @@ def requests_list(request):
             (
                 [
                     r.lot.label,
+                    display_name(r.requested_by),
                     r.pk,
                     r.subject,
                     r.get_request_type_display(),
@@ -140,6 +152,8 @@ def requests_list(request):
             about = request.GET.get("about")
             initial = {"request_type": about} if about in RequestType.values else None
             form = RequestForm(request.POST or None, lots=lots, initial=initial)
+            # D184: a tenant's request stays theirs alone (no household to share with).
+            form.can_share = any(services._may_share(user, lot.pk) for lot in lots)
             if request.method == "POST" and form.is_valid():
                 try:
                     req = services.submit_request(
@@ -148,6 +162,7 @@ def requests_list(request):
                         subject=form.cleaned_data["subject"],
                         description=form.cleaned_data["description"],
                         common_area=form.cleaned_data["common_area"],
+                        share_with_household=form.cleaned_data["share_with_household"],
                         actor=user,
                         request=request,
                     )
@@ -239,9 +254,21 @@ def request_detail(request, pk):
     # WD-HOME-020: the requester reads what happens next in plain words, and
     # Withdraw is a quiet link at the bottom, not a red button by a note box.
     withdraw = None
+    staff_steps = []
     if not staff:
         withdraw = next((t for t in actions if t.action == "withdraw"), None)
         actions = [t for t in actions if t.action != "withdraw"]
+    else:
+        # Owner 2026-12-08: one place for messages (the thread). The board
+        # side keeps only "Mark as resolved" (and Close once resolved).
+        staff_steps = [t for t in actions if t.action in ("resolve", "close")]
+        actions = []
+    if own.get("blocked_steps"):
+        # On one's own matter the board steps shown disabled are the same
+        # ones (no "start": a reply does that).
+        own["blocked_steps"] = [
+            (t, why) for t, why in own["blocked_steps"] if t.action in ("resolve", "close")
+        ]
     return render(
         request,
         "operations/request_detail.html",
@@ -250,6 +277,7 @@ def request_detail(request, pk):
             "obj": req,
             "staff": staff,
             "actions": actions,
+            "staff_steps": staff_steps,
             "withdraw": withdraw,
             "requester_next": "" if staff else services.requester_next(req),
             "owner_status": "" if staff else services.owner_statuses([req])[req.pk],
@@ -270,6 +298,10 @@ def request_detail(request, pk):
             "photos": _files(req),
             "can_add_photos": services.can_add_request_photos(request.user, req),
             "owner_view": not staff or req.requested_by_id == request.user.pk,
+            # D184 follow-up: only its raiser changes who sees it.
+            "may_share": services.may_change_sharing(request.user, req),
+            # Owner 2026-12-08: the board side sees who asked (never owners).
+            "asked_by": services.asker_name(req) if staff else "",
             # D179: where the conversation came from (portal form, email).
             "sources": _sources(req) if staff else [],
         },
@@ -303,6 +335,28 @@ def _scoped(request, pk) -> OwnerRequest:
 
 @login_required
 @require_POST
+def request_sharing(request, pk):
+    """D184 follow-up: the raiser turns "Share with my household" on or off."""
+    req = _scoped(request, pk)
+    if not services.may_change_sharing(request.user, req):
+        raise PermissionDenied
+    shared = request.POST.get("shared") == "1"
+    try:
+        services.set_request_sharing(req, shared=shared, actor=request.user, request=request)
+    except services.OperationsError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            "Shared with your household."
+            if shared
+            else "Only you and the board see this request now.",
+        )
+    return redirect("request_detail", pk=req.pk)
+
+
+@login_required
+@require_POST
 def request_attach(request, pk):
     """Photos on a request: the person who raised it, while it is open, or staff."""
     req = _scoped(request, pk)
@@ -331,9 +385,8 @@ def request_action(request, pk, action):
         services.OWNER_REQUEST.apply(
             req, action, actor=request.user, note=request.POST.get("note", ""), request=request
         )
-        if action in ("ask_owner", "resolve"):
-            event = "ask_owner" if action == "ask_owner" else "resolved"
-            threads.notify_owner_side("request", req, exclude=request.user, event=event)
+        if action == "resolve":
+            threads.notify_owner_side("request", req, exclude=request.user, event="resolved")
         elif action == "reopen":
             threads.notify_staff("request", req, exclude=request.user, event="reopened")
     except WorkflowError as exc:

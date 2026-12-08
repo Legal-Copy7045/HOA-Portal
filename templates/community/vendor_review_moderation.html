@@ -55,7 +55,7 @@
     {% else %}{% include "partials/empty.html" with icon="check-circle" title="No reports" %}{% endif %}
   </section>
 
-  {% if can_manage %}<section class="card"><h2>Trades</h2><p class="small muted">The kinds of work a business can be listed under.</p>
+  {% if can_manage %}<section class="card"><h2>Trades</h2><p class="small muted">The types of work a business can be listed under.</p>
     <ul class="list">{% for t in trades %}<li><form method="post" action="{% url 'vendor_review_trade' %}" class="form-grid">{% csrf_token %}<input type="hidden" name="trade" value="{{ t.pk }}">
       <label for="tn-{{ t.pk }}">Name</label><input type="text" name="name" id="tn-{{ t.pk }}" value="{{ t.name }}" maxlength="60">
       <label><input type="checkbox" name="active"{% if t.active %} checked{% endif %}> In use</label>

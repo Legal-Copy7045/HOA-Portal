@@ -460,7 +460,7 @@ def _disbursement_files(start, end, who) -> dict[str, bytes]:
             )
     return {
         "disbursements/disbursements.csv": _csv(
-            ["Batch", "Kind", "Title", "Total", "Proposed by", "Proposed at", "Decisions"], batches
+            ["Batch", "Type", "Title", "Total", "Proposed by", "Proposed at", "Decisions"], batches
         ),
         "disbursements/checks.csv": _csv(
             ["Check", "Issued", "Amount", "Home", "Batch", "Recorded by", "Cleared or voided"],
@@ -621,7 +621,7 @@ def _approval_trail(start, end, who) -> bytes:
         )
     return _csv(
         [
-            "Kind",
+            "Type",
             "Reference",
             "Date",
             "Amount",

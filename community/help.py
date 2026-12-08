@@ -423,7 +423,7 @@ def _arc(request=None) -> list[Section]:
     intro.paras.append(
         "Most changes to the outside of a home (fences, sheds, decks, paint colors, solar "
         "panels, trees and the like) need the Architectural Review Committee's approval "
-        "before work starts. Each kind of project lists what to include: plans, photos, "
+        "before work starts. Each type of project lists what to include: plans, photos, "
         "colors or a contractor's quote."
     )
     steps = Section("The steps, and what you do at each")
@@ -586,7 +586,7 @@ def _requests(request=None) -> list[Section]:
     ask = Section("Asking the board")
     ask.paras.append(
         "Use Ask the board (on every help page and the Help menu) for a question, a billing "
-        "query, something that needs fixing or a problem in a common area. Choose the kind, "
+        "query, something that needs fixing or a problem in a common area. Choose the type, "
         "say what it is about and add a photo if it helps."
     )
     for value, label in RequestType.choices:
@@ -598,8 +598,8 @@ def _requests(request=None) -> list[Section]:
             )
     ask.paras.append(
         "Replies come on the request's page and you get an email with a link. If the board "
-        "needs more from you the request says “Waiting on you” and shows on your "
-        "dashboard."
+        "needs more from you, it asks in that conversation; answer there. Once the board "
+        "replies, the request shows In progress."
     )
     out = [ask]
     from comms.inbox_ui import published_topics

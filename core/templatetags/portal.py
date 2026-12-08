@@ -506,12 +506,27 @@ def thread_panel(context, kind, obj, reply_hint=""):
         "messages_list": [m for m, _ in entries],
         # One board voice (0.70.0): how a staff reply is signed to the owner.
         "board_voice": threads.board_voice() if kind not in threads.COMMITTEE_KINDS else "",
+        # Owner 2026-12-08: the board side's reply is addressed to the person.
+        "replying_to": _replying_to(kind, obj, acc),
         # Emailed replies held in the Inbox for this thread (board side, 0.70.0).
         "held": threads.held_emails(kind, obj, user),
         "acc": acc,
         "csrf_token": context.get("csrf_token"),
         "user": user,
     }
+
+
+def _replying_to(kind, obj, acc) -> str:
+    if kind != "request" or not acc.post_internal:
+        return ""
+    from operations.services import asker_name
+
+    name = asker_name(obj)
+    if not name:
+        return ""
+    if obj.shared_with_household:
+        return f"{name} (their household follows it too)"
+    return name
 
 
 @register.inclusion_tag("partials/follow_up.html", takes_context=True)

@@ -845,7 +845,7 @@ def _clean_request_fields(
     types = active_project_types()
     # The owner form requires a choice; here an unknown name is refused.
     if any(n not in {t.name for t in types} | {"Other"} for n in project_types):
-        raise ArcError("Choose the kind of project.")
+        raise ArcError("Choose the type of project.")
     if any(c not in choices.LOCATION_CODES for c in locations or ()):
         raise ArcError("Choose where on the property.")
     if planned_start and planned_completion and planned_completion < planned_start:
@@ -1845,7 +1845,7 @@ def set_project_sizes(req: ArcRequest, sizes: dict, *, actor, request=None) -> A
         if value in (None, ""):
             continue
         if name not in allowed:
-            raise ArcError("The board does not ask for a size for that kind of project.")
+            raise ArcError("The board does not ask for a size for that type of project.")
         size = permits.parse_size(value)
         if size is None:
             raise ArcError(f"Enter the size of the {name.lower()} as a number above zero.")
@@ -2027,7 +2027,7 @@ def add_permit_files(req: ArcRequest, uploads, *, actor, request, kind: str = ""
             raise ArcError("The board does not require a township permit for this request.")
         kind = (kind or "").strip()
         if kind and kind not in req.type_names:
-            raise ArcError("Choose one of the kinds of project on this request.")
+            raise ArcError("Choose one of the types of project on this request.")
         added = attachments.attach_many(
             request, req, uploads, actor=actor, label=permit_label(kind)
         )

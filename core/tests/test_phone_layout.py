@@ -250,8 +250,12 @@ def test_request_filter_swap_shows_only_that_filter(client, w):
 
 def test_find_a_home_by_number_address_or_owner(client, w):
     client.force_login(w["board"])
+    # A name no factory sequence can contain: the search matches part of a
+    # name, so "Test Person 1" also found "Test Person 12" on lot_b when the
+    # sequence ran that way (an order-dependent failure, 0.86.0 integration).
+    owner_name = "Quillon Fairweather-Oakes"
     with system_access("test"):
-        owner_name = Person.objects.get(user=w["owner"]).display_name
+        Person.objects.filter(user=w["owner"]).update(display_name=owner_name)
     for q in (str(w["lot_a"].number), f"Lot {w['lot_a'].number}", owner_name.upper()):
         page = client.get(reverse("lot_list"), {"q": q}).content.decode()
         assert w["lot_a"].label in page and w["lot_b"].label not in page, q

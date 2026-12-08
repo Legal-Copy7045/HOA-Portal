@@ -80,7 +80,7 @@ def test_server_tasks_turns_start_off_and_offers_the_one_fix(client, sysadmin):
     assert 'data-testid="backup-now-off"' in html and 'data-testid="backup-now-link"' not in html
     assert 'data-testid="task-start-off"' in html
     tasks = html.split('id="task-list"')[1].split("Send a test email")[0]
-    assert 'name="kind"' not in tasks and "Start…" not in tasks
+    assert 'name="kind"' not in tasks and ">Set up<" not in tasks
 
 
 def test_the_board_sees_the_notice_without_a_repair_button(client):

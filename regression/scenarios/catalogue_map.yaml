@@ -11,6 +11,10 @@
 #   when a FUNCTIONS entry maps the file. 0.85.0: four 0.84.0 features (neighbors import,
 #   production switch, sole board member, welcome invitation) wait here for their walk.
 not_persona:
+  compact_pdfs_086.yaml: layout_or_wording
+  friendly_wording_086.yaml: layout_or_wording
+  ui_wording_086.yaml: layout_or_wording
+  color_schemes_086.yaml: layout_or_wording
   server_menu_084.yaml: layout_or_wording
   server_secrets_rollback_0841.yaml: server_or_deployment
   setup_polish_084.yaml: layout_or_wording

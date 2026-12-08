@@ -22,7 +22,7 @@
   </section>
   {% if can_manage %}<details class="card" data-testid="record-purchase"><summary><h2>Record a purchase</h2></summary>
     <form method="post" class="form-grid">{% csrf_token %}
-      <div><label for="ik">Kind</label><select id="ik" name="kind">{% for k, label in kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
+      <div><label for="ik">Type</label><select id="ik" name="kind">{% for k, label in kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
       <div><label for="ii">Institution<span class="required-mark" aria-hidden="true">*</span></label><input id="ii" name="institution" required maxlength="80"></div>
       <div><label for="il">Last four digits of the account</label><input id="il" name="last_four" maxlength="4" inputmode="numeric" pattern="[0-9]{0,4}" autocomplete="off"><p class="help">Never the full account number.</p></div>
       <div><label for="if">Fund</label><select id="if" name="fund">{% for f, label in fund_choices %}<option value="{{ f }}"{% if f == "reserve" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>

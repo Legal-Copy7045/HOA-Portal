@@ -35,6 +35,11 @@ Start here when picking up the project in a new conversation: what is queued, th
 
 ## Owner decisions not yet built
 
+### Owner decisions 2026-12-08 for 0.86.0 (built on `claude/b086-inbox-privacy`; D184, D185, D186)
+- Owner requests (questions and problems) are private to the person who raised them, "a bit like email. If you're not on the thread, you don't see it": joint owners and household members no longer see each other's requests; the board side is unchanged. The portal form has a "Share with my household" tick box, off by default; ticked, the home's other owners and household members can see and follow it. Requests that arrive by email stay private to the sender. Existing requests: private to their raiser (D184).
+- "A reply is a reply and should be seen by all": a staff member's emailed reply on a thread posts as a reply the owner sees, only when the mail server's authentication check passes and the sender address is that staff member's known address; otherwise it is held for that staff member to confirm in the portal, never posted automatically. Internal notes only through the portal; thread emails to board and staff say so. The auditor still does not see internal notes (D185).
+- Topic-address mail from unknown senders stays in Other email; a reviewer can move it to the topic address it was sent to (one click, audited, only to an address in its To or Cc) (D186).
+
 ### Owner 2026-12-04: association inbox first connection (0.71.0 part H)
 - Approved trade-off after explanation: the first connection of the Association inbox needs no board approval and no 24 h notice: one sysadmin, fresh passkey/authenticator check, live once the connection test passes, board emailed at once (like Stripe's first keys, D135). Every later change of the inbox login or reply address keeps the email-key rule (D111). Risk accepted: whoever connects the mailbox decides where owners' replies go.
 - Same part H: the Reply address field refuses a "+" (the portal adds +code itself).

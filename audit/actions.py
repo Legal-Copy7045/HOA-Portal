@@ -411,6 +411,11 @@ _SPECS = [
         "via",
         "mailing",
     ),
+    # D183 (owner 2026-12-08): a choice made before owning a home does not
+    # carry over to ownership; ids and whether there was an answer only.
+    _spec(
+        "profile.delivery_reset", "Delivery choice reset on becoming an owner", "person_id", "had"
+    ),
     _spec("export.own_data", "Downloaded own data"),
     _spec("preview.owner_started", "Preview as owner started", "lot_id", "person_id"),
     # View as a person (owner 2026-11-30): the person's id only, never a name.
@@ -460,8 +465,10 @@ _SPECS = [
         "to",
     ),
     _spec("contact.method_changed", "Contact detail changed", "kind", "notices"),
-    _spec("request.submitted", "Owner request submitted", "type", "lot_id"),
+    _spec("request.submitted", "Owner request submitted", "type", "lot_id", "shared"),
     _spec("request.assigned", "Owner request assigned", "person_id"),
+    # D184 follow-up: its raiser shared it with the household, or stopped.
+    _spec("request.sharing_changed", "Owner request sharing changed by its raiser", "shared"),
     _spec("request.work_order_created", "Work order created from a request", "work_order_id"),
     # 0.70.0: ``via_email`` (an emailed reply), ``added_from_inbox`` (added by
     # someone working the Inbox); flags only, never the text or an address.
@@ -547,7 +554,16 @@ _SPECS = [
         "action",
     ),
     _spec("followup.set", "Follow-up date set", "kind", "object_id", "on"),
-    _spec("account.change_requested", "Account change requested", "action", "kind"),
+    _spec(
+        "account.change_requested",
+        "Account change requested",
+        "action",
+        "kind",
+        "name_looks_different",  # owner 2026-12-08: a rename that looks like another person
+    ),
+    # Owner 2026-12-08: a rename that looked like another person; what the
+    # owner chose at "Are you trying to change ownership?" (ids only).
+    _spec("account.rename_prompted", "Rename looked like another person", "choice"),
     _spec("account.change_decided", "Account change decided", "action", "decision"),
     _spec("account.change_withdrawn", "Account change withdrawn", "action"),
     # Change an owner's name (owner, 2026-12-02): ids only, never a name.
@@ -1081,6 +1097,41 @@ _SPECS = [
         "internal",
         "bulk",
     ),
+    # 0.86.0 (D185): a staff member's emailed reply posted, held, confirmed
+    # or refused by them; (D186) Other email moved to its topic address.
+    _spec(
+        "inbox.staff_reply_posted",
+        "A staff member's emailed reply posted on its thread",
+        "email_id",
+        "kind",
+        "object_id",
+        "message_id",
+    ),
+    _spec(
+        "inbox.staff_reply_held",
+        "A staff member's emailed reply held for them to confirm",
+        "email_id",
+        "kind",
+        "object_id",
+        "reason",
+    ),
+    _spec(
+        "inbox.staff_reply_confirmed",
+        "A staff member confirmed their held emailed reply",
+        "email_id",
+        "kind",
+        "object_id",
+        "message_id",
+        "internal",
+    ),
+    _spec(
+        "inbox.staff_reply_not_mine",
+        "A staff member said a held emailed reply was not from them",
+        "email_id",
+        "kind",
+        "object_id",
+    ),
+    _spec("inbox.moved_to_topic", "Other email moved to a topic address", "email_id", "topic_id"),
     _spec("inbox.filed", "Inbound email filed", "email_id", "tag_ids"),
     _spec("inbox.retagged", "Tags changed on a filed email", "email_id", "tag_ids"),
     _spec("inbox.tag_created", "Inbox tag created", "tag_id"),

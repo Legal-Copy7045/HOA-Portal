@@ -147,8 +147,12 @@ def _owner_side_may_post(kind: str, obj, user) -> bool:
     if kind == "request":
         if not policy.can(user, "request.submit"):
             return False
-        # Owners and household members of that lot; never a view-only
-        # contact of it, even one who owns another home (streamlining).
+        # D184: its raiser; others only when the raiser shared it with the
+        # household (scoping already hides a private one from them). Owners
+        # and household members of that lot; never a view-only contact of
+        # it, even one who owns another home (streamlining).
+        if obj.requested_by_id != user.pk and not obj.shared_with_household:
+            return False
         if obj.lot_id in roles.owned_lot_ids | roles.authorized_lot_ids:
             return True
         return obj.requested_by_id == user.pk and obj.lot_id in roles.tenant_lot_ids
@@ -262,9 +266,11 @@ def _after_post(kind: str, obj, message, *, actor, staff: bool) -> None:
     page)."""
     internal = message.internal
     if kind == "request" and staff and not internal:
-        from operations.services import mark_request_responded
+        from operations.services import mark_request_responded, start_on_staff_reply
 
         mark_request_responded(obj)
+        # Owner 2026-12-08: a public staff reply moves it to In progress.
+        start_on_staff_reply(obj, actor)
     if kind == "committee_topic":
         _notify_committee(obj, exclude=actor)
     elif kind == "committee_mail":
@@ -555,15 +561,11 @@ OWNER_EVENTS = {
         "Open the reply below and answer it on the page. You can also reply to this email: "
         "your reply is added to the {label}.",
     ),
-    "ask_owner": (
-        "more information needed",
-        "{board} needs more information from you about {name}.",
-        "Answer on the request's page.",
-    ),
     "resolved": (
         "marked resolved",
         "{board} marked {name} resolved.",
-        "Nothing to do. If it isn't fully sorted out, you can reopen it on the request's page.",
+        "Nothing to do. Read the conversation on the request's page; if it isn't "
+        "fully sorted out, you can reopen it there.",
     ),
     "permit_returned": (
         "township permit returned",
@@ -628,7 +630,7 @@ def _state(obj) -> str:
     return str(getattr(obj, "state", "") or "").replace("_", " ").capitalize()
 
 
-def describe(kind: str, obj, *, yours: bool = False) -> tuple[str, str]:
+def describe(kind: str, obj, *, yours: bool = False, board: bool = False) -> tuple[str, str]:
     """(short name, details line) of a thread's item for its emails: the
     number, its title, the home's address (for those who may see the item:
     staff with access and its own owner side) and its status. Never a
@@ -654,16 +656,33 @@ def describe(kind: str, obj, *, yours: bool = False) -> tuple[str, str]:
     where = f", {lot.street_address}" if lot is not None and lot.street_address else ""
     status = _state(obj)
     details = f"{LABELS[kind].capitalize()} {number}: {what}{where}."
+    if board and kind == "request":
+        # Owner 2026-12-08: the board side sees who asked, so replies are
+        # addressed to the person, not only the home (never in Anonymous mode).
+        from operations.services import asker_name
+
+        asker = asker_name(obj)
+        if asker:
+            details += f" Asked by {asker}."
     if status:
         details += f" Status: {status}."
     return name, details
 
 
 def compose(
-    kind: str, obj, *, board: bool, event: str = "message", anchor: str = ""
+    kind: str,
+    obj,
+    *,
+    board: bool,
+    event: str = "message",
+    anchor: str = "",
+    greeting: str = "",
+    follower: bool = False,
 ) -> tuple[str, str]:
     """The subject and text of a thread email. ``anchor``: the message the
-    button opens (``#msg-<id>``)."""
+    button opens (``#msg-<id>``). ``greeting``: the recipient's name ("Hello
+    Pat,", owner 2026-12-08: replies are addressed to the person);
+    ``follower``: a household member following a request shared with them."""
     if kind == "committee_topic":
         words, happened, todo = COMMITTEE_EVENT
     elif kind == "committee_mail":
@@ -672,7 +691,9 @@ def compose(
         words, happened, todo = STAFF_EVENTS.get(event, STAFF_EVENTS["message"])
     else:
         words, happened, todo = OWNER_EVENTS.get(event, OWNER_EVENTS["message"])
-    name, details = describe(kind, obj, yours=not board and kind not in COMMITTEE_KINDS)
+    name, details = describe(
+        kind, obj, yours=not board and kind not in COMMITTEE_KINDS and not follower, board=board
+    )
     voice = {"board": board_voice(), "label": LABELS[kind]}
     sentence = happened.format(name=name, **voice)
     sentence = sentence[0].upper() + sentence[1:]
@@ -690,11 +711,22 @@ def compose(
     else:
         subject = f"[{short_name()}] {head}: {words.format(**voice)}"[:200]
         opener = "Open it (sign in first):"
+    staff_note = f"{STAFF_REPLY_NOTE}\n\n" if board and kind not in COMMITTEE_KINDS else ""
+    hello = f"Hello {greeting},\n\n" if greeting else ""
+    if follower:
+        details += " You get this because it was shared with your household."
     body = (
-        f"{sentence}\n\n{details}\n\nWhat to do: {todo}\n\n"
+        f"{hello}{sentence}\n\n{details}\n\nWhat to do: {todo}\n\n{staff_note}"
         f"{opener}\n{_link(kind, obj)}{anchor}\n\n-- \n{settings.SITE_NAME}"
     )
     return subject, body
+
+
+# D185 (0.86.0, owner 2026-12-08): on every thread email to the board side.
+STAFF_REPLY_NOTE = (
+    "If you reply to this email, your reply is posted on the thread and seen by "
+    "everyone on it, the owner included. Internal notes can only be written in the portal."
+)
 
 
 def _send(
@@ -704,6 +736,8 @@ def _send(
     board: bool = False,
     event: str = "message",
     message=None,
+    greeting: str = "",
+    follower: bool = False,
 ) -> None:
     """``board``: to the staff who work on it ("[Board] Request #12: new
     message", D64); otherwise to the owner side ("Your request #12: ...").
@@ -714,7 +748,9 @@ def _send(
     if not emails:
         return
     anchor = f"#msg-{message.pk}" if message is not None and event == "board_reply" else ""
-    subject, body = compose(kind, obj, board=board, event=event, anchor=anchor)
+    subject, body = compose(
+        kind, obj, board=board, event=event, anchor=anchor, greeting=greeting, follower=follower
+    )
 
     from comms.inbox import thread_about
     from comms.notify import send_update
@@ -759,7 +795,7 @@ def _owner_side_emails(kind: str, obj) -> set[str]:
 
     with system_access("thread owner emails"):
         if kind == "request":
-            return {obj.requested_by.email}
+            return _request_followers(obj)
         if kind == "arc":
             person = Person.objects.filter(pk=obj.applicant_id).select_related("user").first()
             return {person.user.email} if person and person.user_id else set()
@@ -770,6 +806,45 @@ def _owner_side_emails(kind: str, obj) -> set[str]:
                 .values_list("person__user__email", flat=True)
             )
     return set()
+
+
+def _request_followers(obj) -> set[str]:
+    """Who gets an owner request's emails (D184): its raiser; and, only when
+    the raiser shared it with the household, the home's current owners and
+    household members with a login who can see it through the same scoping
+    as the page (so never one whose time at the home began after it)."""
+    from accounts.models import User
+    from community.models import AccountContact, Ownership
+    from operations.models import OwnerRequest
+
+    out = {obj.requested_by.email} if obj.requested_by.is_active else set()
+    if not obj.shared_with_household:
+        return out
+    user_ids = set(
+        Ownership.objects.active()
+        .filter(lot_id=obj.lot_id, person__user__isnull=False)
+        .values_list("person__user_id", flat=True)
+    )
+    user_ids |= set(_household_user_ids(AccountContact, obj.lot_id))
+    user_ids.discard(obj.requested_by_id)
+    for user in User.objects.filter(pk__in=user_ids, is_active=True):
+        # Scoping again (``_who_can_open`` checks it once more for every
+        # address); view-only contacts read a shared request but get no email.
+        if OwnerRequest.objects.for_user(user).filter(pk=obj.pk).exists() and _owner_side_may_post(
+            "request", obj, user
+        ):
+            out.add(user.email)
+    return out
+
+
+def _household_user_ids(AccountContact, lot_id) -> list[int]:
+    """Logins of the lot's current account contacts (household members and
+    view-only contacts; ``_owner_side_may_post`` then leaves out view-only)."""
+    return list(
+        AccountContact.objects.active()
+        .filter(account__lot_id=lot_id, person__user__isnull=False)
+        .values_list("person__user_id", flat=True)
+    )
 
 
 def _staff_emails(kind: str, obj) -> set[str]:
@@ -801,7 +876,25 @@ def notify_owner_side(
     emails = _owner_side_emails(kind, obj)
     if exclude is not None:
         emails.discard(exclude.email)
-    _send(kind, obj, _who_can_open(kind, obj, emails), event=event, message=message)
+    emails = _who_can_open(kind, obj, emails)
+    if kind != "request":
+        _send(kind, obj, emails, event=event, message=message)
+        return
+    # Owner 2026-12-08: a request's emails greet each person by name; the
+    # raiser's household (when shared) gets them as followers.
+    from accounts.models import User
+    from core.people import display_name
+
+    for user in User.objects.filter(email__in=list(emails), is_active=True):
+        _send(
+            kind,
+            obj,
+            {user.email},
+            event=event,
+            message=message,
+            greeting=display_name(user),
+            follower=user.pk != obj.requested_by_id,
+        )
 
 
 def _who_can_open(kind: str, obj, emails: set[str]) -> set[str]:

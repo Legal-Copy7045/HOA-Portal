@@ -189,7 +189,7 @@ def update_settings(
         row = Committee.objects.select_for_update().get(pk=committee.pk)
         if kind is not None and kind != row.kind:
             if kind not in CommitteeKind.values:
-                raise GovernanceError("Choose a kind of committee.")
+                raise GovernanceError("Choose a type of committee.")
             row.kind = kind
             changed.append("kind")
         if sender_name is not None:

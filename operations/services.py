@@ -937,13 +937,23 @@ def request_lots(actor):
 
 
 def submit_request(
-    *, lot, request_type: str, subject: str, description: str, common_area=None, actor, request=None
+    *,
+    lot,
+    request_type: str,
+    subject: str,
+    description: str,
+    common_area=None,
+    share_with_household: bool = False,
+    actor,
+    request=None,
 ) -> OwnerRequest:
     require(actor, "request.submit")
     if not _may_raise_for(actor, lot.pk):
         raise OperationsError("You can raise requests only for your own home.")
+    if share_with_household and not _may_share(actor, lot.pk):
+        raise OperationsError("Only owners and household members share a request with the home.")
     if request_type not in RequestType.values:
-        raise OperationsError("Choose what kind of request this is.")
+        raise OperationsError("Choose what type of request this is.")
     subject = " ".join((subject or "").split())[:200]
     if not subject or not (description or "").strip():
         raise OperationsError("Add a subject and a description.")
@@ -966,13 +976,18 @@ def submit_request(
             common_area=common_area,
             respond_by=add_business_days(today, days) if days else None,
             sla_citation=citation or "",
+            shared_with_household=bool(share_with_household),
         )
         record_event(
             "request.submitted",
             actor=actor,
             request=request,
             target=req,
-            metadata={"type": request_type, "lot_id": lot.pk},
+            metadata={
+                "type": request_type,
+                "lot_id": lot.pk,
+                "shared": bool(share_with_household),
+            },
         )
     from comms.threads import notify_staff
 
@@ -1019,7 +1034,7 @@ def submit_request_for_person(
         raise OperationsError("That person cannot raise requests for this home.")
     _refuse_own_household(actor, person, OperationsError)
     if request_type not in RequestType.values:
-        raise OperationsError("Choose what kind of request this is.")
+        raise OperationsError("Choose what type of request this is.")
     subject = " ".join((subject or "").split())[:200]
     if not subject or not (description or "").strip():
         raise OperationsError("Add a subject and a description.")
@@ -1047,6 +1062,59 @@ def submit_request_for_person(
     return req
 
 
+def _may_share(actor, lot_id: int) -> bool:
+    """Only an owner or household member of the home shares with its
+    household (D184); a tenant's request stays theirs alone."""
+    from core.policy import roles_for
+
+    roles = roles_for(actor)
+    return lot_id in (roles.owned_lot_ids | roles.authorized_lot_ids)
+
+
+def asker_name(req: OwnerRequest) -> str:
+    """Who asked, for the board side (owner 2026-12-08), or "" while the
+    request's thread is in Anonymous mode: then the new places (staff
+    emails, the page header, the reply box) show what they showed before."""
+    from comms import thread_anonymity
+    from core.people import display_name
+
+    if thread_anonymity.is_on("request", req.pk):
+        return ""
+    return display_name(req.requested_by)
+
+
+def may_change_sharing(actor, req: OwnerRequest) -> bool:
+    """D184 follow-up (owner 2026-12-08): the person who raised it, while they
+    are still an owner or household member of that home, and nobody else
+    (never the board, never another household member)."""
+    if actor is SYSTEM or getattr(actor, "pk", None) != req.requested_by_id:
+        return False
+    return _may_share(actor, req.lot_id)
+
+
+def set_request_sharing(req: OwnerRequest, *, shared: bool, actor, request=None) -> OwnerRequest:
+    """Turn "Share with my household" on or off after sending, for a request
+    made on the portal or from the raiser's own email. Off hides it from the
+    household again (404) from then on; their earlier replies stay on it."""
+    if not may_change_sharing(actor, req):
+        raise OperationsError("Only the person who asked can change who sees this request.")
+    shared = bool(shared)
+    with transaction.atomic():
+        row = OwnerRequest.objects.unscoped("request sharing").select_for_update().get(pk=req.pk)
+        if row.shared_with_household == shared:
+            return row
+        row.shared_with_household = shared
+        row.save(update_fields=["shared_with_household"])
+        record_event(
+            "request.sharing_changed",
+            actor=actor,
+            request=request,
+            target=row,
+            metadata={"shared": shared},
+        )
+    return row
+
+
 OPEN_STATES = (RequestState.SUBMITTED, RequestState.IN_PROGRESS, RequestState.WAITING)
 
 
@@ -1072,37 +1140,51 @@ def _mark_responded(obj, actor) -> None:
     mark_request_responded(obj)
 
 
+def start_on_staff_reply(req: OwnerRequest, actor, request=None) -> None:
+    """Owner 2026-12-08: the moment a board or staff member's public reply is
+    on the thread (typed on the page, or an emailed staff reply posted under
+    D185), a Submitted request (or one left "waiting") moves to In progress,
+    recorded in its history and the audit log as the "start" step by that
+    person. In progress stays; a Resolved or Closed request is not reopened
+    by a reply (only its owner reopens it). An internal note never gets here."""
+    current = OwnerRequest.objects.unscoped("reply moves to in progress").get(pk=req.pk)
+    if current.state not in (RequestState.SUBMITTED, RequestState.WAITING):
+        return
+    try:
+        OWNER_REQUEST.apply(current, "start", actor=actor, request=request)
+    except WorkflowError:
+        return  # e.g. their own matter: the step is another board member's
+    req.state = current.state
+
+
 OWNER_REQUEST = Workflow(
     "request",
     [
+        # Owner 2026-12-08: one place for messages. A board or staff public
+        # reply on the thread moves a Submitted request here by itself
+        # (``start_on_staff_reply``); a work order does too. Not a button.
         Transition(
             "start",
             {RequestState.SUBMITTED, RequestState.WAITING},
             RequestState.IN_PROGRESS,
             "request.manage",
-            "Working on it",
+            "In progress",
             after=_mark_responded,
             sends="The owner sees it is in progress; no email.",
         ),
-        Transition(
-            "ask_owner",
-            {RequestState.SUBMITTED, RequestState.IN_PROGRESS},
-            RequestState.WAITING,
-            "request.manage",
-            "Ask the owner for more",
-            note_required=True,
-            after=_mark_responded,
-            sends="Emails the owner to answer on the request's page; they see your note.",
-        ),
+        # "Ask the owner for more" is gone (owner 2026-12-08): the board asks
+        # in the thread. Requests left "waiting" read as In progress.
         Transition(
             "resolve",
             set(OPEN_STATES),
             RequestState.RESOLVED,
             "request.manage",
-            "Resolved",
-            note_required=True,
+            "Mark as resolved",
             after=_mark_responded,
-            sends="Emails the owner that it is resolved; they see your note and can reopen it.",
+            sends=(
+                "Emails the owner that it is resolved, with a link to the conversation; "
+                "they can reopen it. To say something, reply in the thread first."
+            ),
         ),
         Transition(
             "reopen",
@@ -1134,14 +1216,20 @@ OWNER_REQUEST = Workflow(
     stages=Stages(
         "operations.ownerrequest",
         [
-            stage("Submitted", RequestState.SUBMITTED, who="The board or manager: respond"),
             stage(
-                "Waiting on the owner",
-                RequestState.WAITING,
-                branch=True,
-                who=you_or("request.manage", "The owner: reply", "You: reply"),
+                "Submitted",
+                RequestState.SUBMITTED,
+                who=you_or(
+                    "request.manage", "The board or manager: reply", "You: reply in the thread"
+                ),
             ),
-            stage("In progress", RequestState.IN_PROGRESS, who="The board or manager: resolve it"),
+            # "waiting" (the old "Ask the owner for more") reads as In progress.
+            stage(
+                "In progress",
+                RequestState.IN_PROGRESS,
+                RequestState.WAITING,
+                who="The board or manager: reply or mark it resolved",
+            ),
             stage(
                 "Resolved",
                 RequestState.RESOLVED,
@@ -1226,14 +1314,12 @@ def owner_statuses(reqs) -> dict[int, str]:
     who = answerer()
     out = {}
     for r in reqs:
-        if r.state == RequestState.WAITING:
-            text = "Waiting for you"
-        elif not r.is_open:
+        if not r.is_open:
             text = r.get_state_display()
         elif r.first_response_at and r.pk not in replied:
             answered = short_date(r.first_response_at)
             text = f"Answered {answered}, waiting for you"
-            if r.state == RequestState.IN_PROGRESS:
+            if r.state in (RequestState.IN_PROGRESS, RequestState.WAITING):
                 text = f"Answered {answered}, being worked on"
         else:
             text = f"Waiting for {who}"
@@ -1247,8 +1333,6 @@ def requester_next(req: OwnerRequest) -> str:
     from core.dates import short_date
 
     who = answerer()
-    if req.state == RequestState.WAITING:
-        return f"{who.capitalize()} asked you for more. Reply below."
     if req.state == RequestState.RESOLVED:
         return "Marked resolved. If it isn't, reopen it below."
     if not req.is_open:

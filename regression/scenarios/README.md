@@ -36,8 +36,10 @@ invited login without a second factor, a vendor and nobody signed in.
 
 Every login signs in through the real pages (password, then the authenticator code, or the
 text-code page with the Verify provider faked). Nothing switches MFA or authorization off. The
-world is built once per test module through the services and rolled back at the module's end;
-each test runs in a savepoint, so a scenario may change anything.
+world is built through the services once for each run of this package's modules on a worker
+(package scope, 0.86.0; it was once per module) and rolled back when the worker leaves the
+package; each test runs in a savepoint, so a scenario may change anything. Every scenario module
+is marked `django_db` (`test_scenario_quality.py` checks), so nothing outlives its savepoint.
 
 ### Adding a persona
 

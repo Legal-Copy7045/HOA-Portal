@@ -34,7 +34,7 @@ def _date(**kw):
 
 
 class PolicyForm(forms.Form):
-    kind = forms.ChoiceField(choices=PolicyKind.choices, label="Kind of policy")
+    kind = forms.ChoiceField(choices=PolicyKind.choices, label="Policy type")
     carrier = forms.CharField(max_length=200, label="Insurance company")
     policy_number = forms.CharField(max_length=60, required=False)
     coverage_cents = MoneyField(label="Coverage ($)", help_text="Per occurrence, or the bond.")

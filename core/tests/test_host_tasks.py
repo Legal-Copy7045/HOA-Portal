@@ -230,7 +230,7 @@ def test_backups_card_shows_local_offsite_and_lock(client, admin, settings):
     assert "Last backup on the server" in card and "Off-site lock verified" in card
     assert "Last restore drill passed" in card
     assert "None yet" not in card and "Not verified" not in card
-    assert "Back up now…" in card and reverse("backup_now") in card
+    assert "Back up now" in card and reverse("backup_now") in card
 
 
 def test_system_status_has_take_a_backup_now_on_the_backups_row(client, admin):

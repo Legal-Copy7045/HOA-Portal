@@ -193,8 +193,9 @@ def other_mail(subject="Cheap pills (persona)", sender=STRANGER, **kw):
     return latest_email()
 
 
-def request_for(world, who: str, subject: str = "Gate squeaks (persona)"):
-    """Set-up: an owner's request through the service the request page calls."""
+def request_for(world, who: str, subject: str = "Gate squeaks (persona)", *, shared=False):
+    """Set-up: an owner's request through the service the request page calls
+    (``shared``: "Share with my household" ticked, D184)."""
     from operations import services as ops
 
     return ops.submit_request(
@@ -202,6 +203,7 @@ def request_for(world, who: str, subject: str = "Gate squeaks (persona)"):
         request_type="maintenance",
         subject=subject,
         description="The gate by the pond squeaks.",
+        share_with_household=shared,
         actor=world.user(who),
     )
 
@@ -378,7 +380,15 @@ def test_with_the_inbox_switched_off_every_inbox_page_is_404(world, as_, effects
     features.set_feature("inbox", False, actor=SYSTEM)
     effects.mark()
     client = as_(who)
-    assert client.get(reverse("inbox")).status_code == 404
+    # D179: the Inbox list is also the board's list of owner questions, so it
+    # stays open for the board and the manager (no email folders); every
+    # email page is 404 for everyone.
+    response = client.get(reverse("inbox"))
+    if who in ("president", "manager"):
+        assert response.status_code == 200
+        assert 'data-testid="inbox-tabs"' not in response.content.decode()
+    else:
+        assert response.status_code == 404
     assert client.get(reverse("inbox_email", args=[three_mails["arc"].pk])).status_code == 404
     assert effects.nothing_changed(), effects.changes()
 
@@ -480,12 +490,14 @@ def test_a_board_member_replying_by_email_on_their_own_request_writes_as_the_own
 
 @pytest.mark.scenario("inbox.receive_reply")
 @pytest.mark.parametrize("who", ("president", "director", "manager"))
-def test_staff_answering_a_thread_email_by_email_post_an_internal_note_only(
+def test_staff_answering_a_thread_email_by_email_post_a_reply_everyone_sees(
     world, as_, effects, inbox_on, who
 ):
-    """docs/claude/inbox.md ("Staff who reply by email"): the board or manager
-    answering the thread email sent to them posts an internal note under
-    their name; the owner never sees it and is not emailed."""
+    """D185 (0.86.0): "a reply is a reply and should be seen by all". The
+    board or manager answering the thread email sent to them (checked, from
+    their known address) posts a public reply as the board; the owner sees it
+    without the writer's name and is told "The board has replied" without
+    the text (until 0.85.0 it was an internal note)."""
     req = request_for(world, "sole_owner")
     effects.mark()
     result = read_mailbox(
@@ -497,14 +509,12 @@ def test_staff_answering_a_thread_email_by_email_post_an_internal_note_only(
     )
     assert result["landed"] == 1, result
     (message,) = messages_on(req)
-    assert message.author_id == world.user(who).pk and message.internal is True
+    assert message.author_id == world.user(who).pk and message.internal is False
+    assert message.as_board is True
     owner_page = page(as_("sole_owner"), reverse("request_detail", args=[req.pk]))
-    assert "Fixed today Fixedtodaymarker" not in owner_page
+    assert "Fixed today Fixedtodaymarker" in owner_page
     assert world[who].person.display_name not in owner_page
-    assert "Fixed today Fixedtodaymarker" in page(
-        as_("treasurer"), reverse("request_detail", args=[req.pk])
-    )
-    assert not [m for m in effects.emailed("sole_owner") if "replied" in m.subject]
+    assert [m for m in effects.emailed("sole_owner") if "replied" in m.subject]
     assert all("Fixedtodaymarker" not in all_text(m) for m in effects.emails)
 
 
@@ -599,10 +609,22 @@ def _shared_home_request(world):
 
 @pytest.mark.scenario("inbox.receive_reply", persona="authorized")
 def test_an_authorized_contact_on_the_joint_home_posts_by_email_like_the_owners(world, inbox_on):
-    req = request_for(world, "joint_a")
+    """On a request joint_a shared with the household (D184)."""
+    req = request_for(world, "joint_a", shared=True)
     read_mailbox(raw(sender=world["authorized"].email, to=reply_address(world, "authorized", req)))
     (message,) = messages_on(req)
     assert message.author_id == world.user("authorized").pk and not message.internal
+
+
+@pytest.mark.scenario("inbox.receive_reply", persona="authorized")
+def test_a_household_member_never_posts_by_email_on_a_private_request(world, inbox_on):
+    """D184: joint_a's private request is not the household's thread."""
+    from comms.models import InboxHold
+
+    req = request_for(world, "joint_a")
+    read_mailbox(raw(sender=world["authorized"].email, to=reply_address(world, "authorized", req)))
+    assert latest_email().hold == InboxHold.CANNOT_POST
+    assert messages_on(req) == []
 
 
 @pytest.mark.scenario("inbox.receive_reply", persona="sole_owner")
@@ -716,6 +738,76 @@ def test_a_board_member_never_confirms_a_held_reply_on_their_own_request(world, 
     assert state_of(email) == InboxState.ON_THREAD
 
 
+# --- D185 (0.86.0): a staff member's emailed reply -----------------------------------------
+
+
+def _staff_reply(world, who, req, *, sender=None, auth="ok", body="Fixed Staffreplymarker"):
+    """A thread email sent to ``who`` (a staff persona) answered by email."""
+    from comms import inbox
+
+    code = inbox.issue_reply_code(world[who].person, "request", req.pk)
+    read_mailbox(
+        raw(sender=sender or world[who].email, to=f"board+{code}@{DOMAIN}", auth=auth, body=body)
+    )
+    return latest_email()
+
+
+@pytest.mark.scenario("inbox.held_confirm")
+@pytest.mark.parametrize("who", STAFF_SIDE)
+def test_a_staff_members_checked_emailed_reply_is_a_reply_everyone_sees(
+    world, as_, effects, inbox_on, who
+):
+    from comms.models import InboxState
+
+    req = request_for(world, "sole_owner")
+    email = _staff_reply(world, who, req)
+    assert state_of(email) == InboxState.ON_THREAD
+    (message,) = messages_on(req)
+    assert message.author_id == world.user(who).pk
+    assert not message.internal and message.as_board
+    owner_page = page(as_("sole_owner"), reverse("request_detail", args=[req.pk]))
+    assert "Fixed Staffreplymarker" in owner_page
+    assert world[who].person.display_name not in owner_page
+    (event,) = effects.audit("inbox.staff_reply_posted")
+    assert event.metadata["email_id"] == email.pk and "@" not in str(event.metadata)
+    assert any(world["sole_owner"].email in m.to for m in effects.emails)
+
+
+@pytest.mark.scenario("inbox.held_confirm")
+@pytest.mark.parametrize("who", STAFF_SIDE)
+def test_a_staff_reply_failing_a_check_waits_for_that_staff_member_alone(
+    world, as_, effects, inbox_on, who
+):
+    from comms.models import InboxHold, InboxState
+    from core.my_items import items_for
+
+    req = request_for(world, "sole_owner")
+    email = _staff_reply(world, who, req, auth="fail")
+    assert email.hold == InboxHold.STAFF_CONFIRM and messages_on(req) == []
+    (held_event,) = effects.audit("inbox.staff_reply_held")
+    assert held_event.metadata["reason"] == "not_checked"
+    url = reverse("inbox_staff_reply", args=[email.pk])
+    assert any(i.url == url for i in items_for(world.user(who)))
+    for other in [k for k in (*STAFF_SIDE, "auditor", "sole_owner") if k != who]:
+        assert as_(other).post(url, {"do": "reply"}).status_code in (403, 404), other
+    assert messages_on(req) == [] and state_of(email) == InboxState.INBOX
+    assert as_(who).post(url, {"do": "reply"}).status_code == 302
+    (message,) = messages_on(req)
+    assert message.author_id == world.user(who).pk and not message.internal
+    assert effects.audit("inbox.staff_reply_confirmed")
+
+
+@pytest.mark.scenario("inbox.held_confirm", persona="treasurer")
+def test_a_look_alike_address_never_posts_as_the_treasurer(world, effects, inbox_on):
+    from comms.models import InboxHold
+
+    req = request_for(world, "sole_owner")
+    local, _, domain = world["treasurer"].email.partition("@")
+    email = _staff_reply(world, "treasurer", req, sender=f"{local}@{domain}.co")
+    assert email.hold == InboxHold.STAFF_CONFIRM and messages_on(req) == []
+    assert effects.audit("inbox.staff_reply_held")[-1].metadata["reason"] == "unknown_sender"
+
+
 @pytest.mark.scenario("inbox.held_confirm", persona="anonymous")
 def test_nobody_signed_in_cannot_confirm_a_held_reply(world, as_, held):
     from comms.models import InboxState
@@ -823,8 +915,9 @@ def test_the_board_reply_email_goes_to_the_requester_and_the_co_owner_reads_it_o
     world, as_, effects, inbox_on, who
 ):
     """comms.threads: a request's owner-side email goes to the person who
-    raised it; the other joint owner reads the reply on the request page."""
-    req = request_for(world, "joint_a")
+    raised it; on a request shared with the household (D184) the other joint
+    owner follows it too: the email and the reply on the page."""
+    req = request_for(world, "joint_a", shared=True)
     effects.mark()
     as_("president").post(
         reverse("thread_post", args=["request", req.pk]), {"body": "On it Onitmarkerword."}
@@ -835,8 +928,24 @@ def test_the_board_reply_email_goes_to_the_requester_and_the_co_owner_reads_it_o
         assert f"has replied to your request #{req.pk}" in msg.subject
         assert msg.reply_to == [reply_address(world, who, req)]
     else:
-        assert got == []
+        (msg,) = got
+        assert f"#{req.pk}" in msg.subject and "Onitmarkerword" not in all_text(msg)
         assert "On it Onitmarkerword." in page(as_(who), reverse("request_detail", args=[req.pk]))
+
+
+@pytest.mark.scenario("inbox.board_voice", persona="joint_b")
+def test_a_private_requests_reply_reaches_only_its_raiser(world, as_, effects, inbox_on):
+    """D184: joint_a's private request: joint_b is neither emailed nor can
+    open it."""
+    req = request_for(world, "joint_a")
+    effects.mark()
+    as_("president").post(
+        reverse("thread_post", args=["request", req.pk]), {"body": "On it Onitmarkerword."}
+    )
+    assert effects.emailed("joint_b") == [] and effects.emailed("joint_a")
+    response = as_("joint_b").get(reverse("request_detail", args=[req.pk]))
+    assert response.status_code == 404
+    assert "Onitmarkerword" not in response.content.decode()
 
 
 @pytest.mark.scenario("inbox.board_voice")
@@ -2953,7 +3062,7 @@ def _transfer(client, lot, *, forward="", choices=None):
 
 
 def _notices_to(effects, key):
-    return [m for m in effects.emailed(key) if "transfer is recorded" in m.subject]
+    return [m for m in effects.emailed(key) if "transfer of your home is recorded" in m.subject]
 
 
 def _sold(world, key, lot) -> bool:
@@ -3373,10 +3482,13 @@ def test_owners_and_the_auditor_cannot_take_a_former_owners_collection_step(
 @pytest.mark.scenario("inbox.access", persona="president")
 @variants.cases("inbox.access")
 def test_the_president_has_the_inbox_only_while_the_feature_is_on(world, as_, effects, variant):
+    """D179: the one Inbox is also the owner questions list, so the board
+    keeps it with the feature off; the email folders come only with it on."""
     on = variant.on("feature:inbox")
     response = as_("president").get(reverse("inbox"))
-    assert response.status_code == (200 if on else 404)
-    assert (f'href="{reverse("inbox")}"' in page(as_("president"), reverse("home"))) is on
+    assert response.status_code == 200
+    assert ('data-testid="inbox-tabs"' in response.content.decode()) is on
+    assert f'href="{reverse("inbox")}"' in page(as_("president"), reverse("home"))
     assert effects.nothing_changed(), effects.changes()
 
 

@@ -346,7 +346,7 @@ def _check_meeting_open(meeting) -> None:
 
 
 OPEN_MEETING_WORDS = (
-    "{kind} is decided only at a meeting owners may attend (governing rule): put it on a "
+    "{type} is decided only at a meeting owners may attend (governing rule): put it on a "
     "board meeting, not an executive session."
 )
 
@@ -406,7 +406,7 @@ def add_item(
     if not title:
         raise AgendaError("An agenda item needs a title.")
     if kind not in KIND_LABELS:
-        raise AgendaError("Choose what kind of item it is.")
+        raise AgendaError("Choose what type of item it is.")
     if meeting is not None:
         _check_meeting_open(meeting)
         refuse_closed_meeting(kind, meeting)

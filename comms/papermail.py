@@ -137,7 +137,7 @@ def save_settings(*, actor, request=None, **values) -> PaperMailSettings:
         current = PaperMailSettings.objects.select_for_update().get(pk=settings().pk)
         if "window" in values:
             if values["window"] not in WindowStyle.values:
-                problems.append("Choose the kind of window envelope.")
+                problems.append("Choose the type of window envelope.")
             else:
                 current.window = values["window"]
         for field, (low, high) in _LIMITS.items():

@@ -368,8 +368,8 @@ REGISTRY: dict[str, str] = {
     "community.views:sysadmin_nominate": "Nominate a sysadmin",
     "community.views:nomination_decide": "Approve a sysadmin nomination",
     "community.views:seat_nomination_decide": "Approve a proposed board seat",
-    "core.batch_decisions:record_all": "Decisions waiting: only the sensitive kinds",
-    "core.decisions_views:decisions_page": "Decisions waiting: only when a sensitive kind is "
+    "core.batch_decisions:record_all": "Decisions waiting: only the sensitive types",
+    "core.decisions_views:decisions_page": "Decisions waiting: only when a sensitive type is "
     "chosen",
     # Someone else's sign-in methods.
     # D54 addendum (owner 2026-12-07): the register import's "Use the file's"

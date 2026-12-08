@@ -1031,7 +1031,7 @@ def export_rows(event: Event, user, request=None) -> tuple[list[str], list[list]
     recorded in the audit log by the caller's CSV response."""
     if not can_see_names(user, event):
         require(user, "event.rsvp_names")
-    header = ["Kind", "Name", "Answer or slot", "Guests", "Updated"]
+    header = ["Type", "Name", "Answer or slot", "Guests", "Updated"]
     rows = []
     for r in answers_with_names(event, user):
         rows.append(
