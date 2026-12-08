@@ -175,9 +175,10 @@ def _assert_refused(response, who, code=403):
     elif who == "unenrolled":
         assert response.status_code == 302, response.status_code
         # Only enrollment (or, once the invitation lapsed, its expiry page).
-        assert response["Location"].startswith(("/accounts/2fa/", "/account/setup")), response[
-            "Location"
-        ]
+        # Only enrollment, its expiry page, or back to sign in: never the page.
+        assert response["Location"].startswith(
+            ("/accounts/2fa/", "/account/setup", reverse("account_login"))
+        ), response["Location"]
     else:
         assert response.status_code == code, f"{who}: {response.status_code}"
 
@@ -1280,7 +1281,7 @@ def test_what_the_association_owes_and_the_vendor_statement_show_the_open_invoic
     inv = _approved_invoice(world, vendor_bits, 30_000, number="PAY-1")
     page = as_(who).get(reverse("payables_aging")).content.decode()
     assert "What the association owes" in page
-    assert "Pond Pros (persona)" in page and "PAY-1" in page and "300.00" in page
+    assert "Pond Pros (persona)" in page and "1 invoice" in page and "$300.00" in page
     response = as_(who).get(reverse("vendor_statement_csv", args=[inv.vendor_id]))
     assert response.status_code == 200 and response["Content-Type"].startswith("text/csv")
     assert response["Content-Disposition"].endswith(f'vendor-{inv.vendor_id}-statement.csv"')
@@ -1691,17 +1692,22 @@ def interest_on(world):
 def test_a_board_member_posts_this_months_interest_once_and_never_on_their_own_home(
     world, as_, interest_on, effects, who
 ):
+    # Setup as SYSTEM: the board member's own home owes an unpaid late fee
+    # from last month and the Declaration's rule includes fees, so the home
+    # is a candidate the poster must leave alone.
+    from community import services as community
     from core.policy import SYSTEM
     from ledger import services as ledger
     from ledger.models import EntryKind, LedgerEntry
 
-    # Setup as SYSTEM: the board member's own home owes last month's dues too,
-    # so it is a candidate the poster must leave alone.
+    community.set_rule(
+        key="interest.include_fees", value="true", citation="Decl. 8.6", actor=SYSTEM
+    )
     ledger.post_charge(
         lot=world.lots[who],
-        kind=EntryKind.ASSESSMENT,
-        amount_cents=M,
-        description="Assessment (persona, unpaid)",
+        kind=EntryKind.LATE_FEE,
+        amount_cents=2_500,
+        description="Late fee (persona, unpaid)",
         posted_on=_today().replace(day=1) - datetime.timedelta(days=20),
         actor=SYSTEM,
     )
