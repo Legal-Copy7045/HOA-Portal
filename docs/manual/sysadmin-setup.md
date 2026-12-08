@@ -951,6 +951,13 @@ This is for the person who keeps the portal's code (the repository owner), not f
 4. Recommended: in the runner folder's `.env` file add `AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache` (create that folder, owned by the runner's user) before the first run. setup-python's Python is built for that folder; elsewhere it starts only with the library path the workflow sets for it. The tests no longer depend on this (they pass the library path on to the scripts they run), but other tools may.
 5. Register the runner for this repository (Settings → Actions → Runners → New self-hosted runner, Linux x64) with the extra label `hoa-local`, and run it as a service so it starts with WSL. Only one runner with that label: the job's database listens on `127.0.0.1:55432` (never on your network, and not 5432, so a Postgres of your own is left alone).
 
+**Keeping the PC ready and fast (owner, 2026-12-08).**
+
+1. WSL stops a distribution a few seconds after its last window closes, and the runner stops with it (GitHub then shows it offline). To keep it running, add a scheduled task in Windows (Task Scheduler → Create Task): trigger "At log on", action `wsl.exe` with arguments `-d <distribution> --exec sleep infinity` (the distribution's name from `wsl -l -v`). Avoid `--exec /bin/sh -c '...'`: Windows passes the single quotes through and the command fails at once.
+2. Give WSL the PC's cores and memory: in `%UserProfile%\.wslconfig` write `[wsl2]`, then `processors=` (the number of logical processors, or leave it out for all), `memory=` (for example three quarters of the PC's memory) and `swap=8GB`; then `wsl --shutdown` and start the distribution again. Check with `nproc` and `free -g` inside it. The test job uses one worker per core it sees.
+3. Windows power mode "Best performance" (Settings → System → Power) stops the cores slowing down during a long run.
+4. The tests' database lives in memory (0.84.1): the job starts its own Postgres container with its data on a tmpfs, so no test waits on the disk. A run needs about 2 GB of the distribution's memory for it; nothing to set up.
+
 **A distribution of its own for the runner (EXP-002, 0.57.0 review).** The runner can reach whatever its WSL distribution can reach, so give it one that cannot reach Windows:
 
 1. In Windows PowerShell: `wsl --install -d Ubuntu-24.04 --name hoa-runner` (on older WSL versions without `--name`: export a fresh Ubuntu with `wsl --export` and bring it back with `wsl --import hoa-runner <folder> <file.tar>`). Do not use the distribution you work in.
