@@ -15,7 +15,7 @@
   match: ["^unit:community/tests/test_welcome_letter.py::test_after_sale_"]
 - feature: "Who can do what lists each board office with the duties recorded from the Bylaws (rule group Board offices, no defaults, cited, in the setup wizard) and the portal jobs routed to it; owners read them; offices grant no extra permission"
   since: "0.56"
-  match: ["^unit:core/tests/test_office_duties.py::"]
+  match: ["^unit:core/tests/test_office_duties.py::", "^unit:community/tests/test_rule_text_values.py::"]
 - feature: "View as a person (test systems only) shows the person's own requests (a tenant's or contact's own, records requests), never the viewer's own filings, nothing beyond what the board can see, read-only; on production the start address stays 404"
   since: "0.56"
   match: ["^unit:core/tests/test_view_as_person_requests.py::"]

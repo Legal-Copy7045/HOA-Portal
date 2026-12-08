@@ -55,7 +55,12 @@ def test_recorded_duties_show_with_their_citation(client):
     assert "Keeps the association&#x27;s books" in page or "Keeps the association's books" in page
     assert "Bylaws Art. V, Sec. 3" in page
     assert "hasn&#x27;t recorded this office" in page or "hasn't recorded this office" in page
-    assert reverse("setup_step", args=["governance"]) in page
+    # The duties are on the Records, resale and board offices step (0.69.0
+    # split it from Meetings and voting; B084 found the link left behind).
+    assert reverse("setup_step", args=["governance_records"]) in page
+    from community import setup
+
+    assert OFFICE_DUTIES_GROUP in setup.BY_KEY["governance_records"].groups
 
 
 def test_owners_read_the_duties_without_the_edit_link(client):
@@ -66,7 +71,7 @@ def test_owners_read_the_duties_without_the_edit_link(client):
     assert page.status_code == 200
     text = page.content.decode()
     assert 'data-testid="office-secretary"' in text and "Keeps the minutes." in text
-    assert reverse("setup_step", args=["governance"]) not in text
+    assert reverse("setup_step", args=["governance_records"]) not in text
 
 
 def test_offices_grant_no_extra_power():
