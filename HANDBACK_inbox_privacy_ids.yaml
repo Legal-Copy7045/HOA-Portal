@@ -1,6 +1,6 @@
 # Proposed regression IDs for b086 inbox privacy (D180, D181, D182). UNIT numbers are
 # placeholders (UNIT-19001 on); the integrator renumbers from the next free on main.
-# Manual checks use this builder's block MAN-651..MAN-669 (MAN-651..MAN-655 used).
+# Manual checks use this builder's block MAN-651..MAN-669 (MAN-651..MAN-657 used).
 # Renamed test (update its existing ID's path): operations/tests/test_requests.py::
 #   test_authorized_contact_sees_the_lots_requests -> test_authorized_contact_sees_the_lots_shared_requests_only
 # Renamed test: comms/tests/test_inbox_receiving.py::
@@ -73,12 +73,32 @@ scenarios:
   UNIT-19064: "regression/scenarios/test_area_comms_inbox.py::test_a_staff_members_checked_emailed_reply_is_a_reply_everyone_sees[manager]"
   UNIT-19065: "regression/scenarios/test_area_comms_inbox.py::test_a_staff_reply_failing_a_check_waits_for_that_staff_member_alone[manager]"
   UNIT-19066: "regression/scenarios/test_area_comms_inbox.py::test_a_look_alike_address_never_posts_as_the_treasurer"
+  # Follow-ups (owner answers 2026-12-08)
+  UNIT-19067: "operations/tests/test_request_privacy_settings_086.py::test_default_board_member_at_the_home_still_sees_it_on_the_board_side"
+  UNIT-19068: "operations/tests/test_request_privacy_settings_086.py::test_off_hides_the_households_private_request_from_them_everywhere"
+  UNIT-19069: "operations/tests/test_request_privacy_settings_086.py::test_off_hides_it_from_a_manager_who_lives_at_the_home"
+  UNIT-19070: "operations/tests/test_request_privacy_settings_086.py::test_a_board_of_one_always_sees_every_request"
+  UNIT-19071: "operations/tests/test_request_privacy_settings_086.py::test_changing_it_needs_a_fresh_check_is_audited_and_the_board_is_told"
+  UNIT-19072: "operations/tests/test_request_privacy_settings_086.py::test_the_board_email_names_the_setting"
+  UNIT-19073: "operations/tests/test_request_privacy_settings_086.py::test_owners_and_the_manager_cannot_change_it"
+  UNIT-19074: "operations/tests/test_request_privacy_settings_086.py::test_it_is_on_the_setup_wizard"
+  UNIT-19075: "operations/tests/test_request_privacy_settings_086.py::test_the_raiser_shares_and_unshares_from_the_page"
+  UNIT-19076: "operations/tests/test_request_privacy_settings_086.py::test_nobody_else_changes_sharing"
+  UNIT-19077: "operations/tests/test_request_privacy_settings_086.py::test_an_emailed_request_can_be_shared_by_its_raiser_only"
+  UNIT-19078: "operations/tests/test_request_privacy_settings_086.py::test_tenants_have_no_household_to_share_with"
+  UNIT-19079: "operations/tests/test_request_privacy_settings_086.py::test_a_former_owner_cannot_change_sharing"
+  UNIT-19080: "operations/tests/test_request_privacy_settings_086.py::test_unsharing_stops_the_households_emails"
+  UNIT-19081: "regression/scenarios/test_governance.py::test_the_raiser_shares_and_unshares_after_sending"
+  UNIT-19082: "regression/scenarios/test_governance.py::test_the_board_can_hide_a_households_private_requests_from_its_board_member"
+  UNIT-19083: "regression/scenarios/test_area_comms_inbox.py::test_a_private_requests_reply_reaches_only_its_raiser"
 manual_ids:
   MAN-651: "share with my household tick box on desktop and phone"
   MAN-652: "joint owners do not see each other's private questions"
   MAN-653: "staff emailed reply reaches the owner"
   MAN-654: "held staff reply confirmed from my items"
   MAN-655: "other email moved to its topic address"
+  MAN-656: "household private requests hidden from a board member at the home"
+  MAN-657: "raiser shares and stops sharing a request after sending"
 manual_yaml:
   - key: share with my household tick box on desktop and phone
     check: "As an owner on desktop and phone, Ask the board shows the Share with my household tick box, off by default, with its help text readable and the tick target easy to hit; a sent question's page says Private to the person who asked or Shared with the household (MAN-651, D180)."
@@ -95,3 +115,9 @@ manual_yaml:
   - key: other email moved to its topic address
     check: "Mail to a topic address (e.g. finance@) from an address the portal does not know shows only in Other email; its page offers Move to finance@ (only addresses in its To or Cc); one click moves it to the finance@ tab and the audit log records it; an ARC reviewer never sees it (MAN-655, D182)."
     steps: "Test system with topic addresses; send a fictional message from an unknown mailbox to finance@ with arc@ in Cc; open it as a board member and as an ARC reviewer."
+  - key: household private requests hidden from a board member at the home
+    check: "On Community settings (Owner requests) and the setup guide, Board members and staff see their own household's private requests reads clearly; turning it off asks for a fresh passkey or app check and the board gets an email; a board member who lives at a home then cannot find a co-owner's private question in the Inbox, search or its address (Page not found) while another board member can; with only one board member it still shows (MAN-656)."
+    steps: "Test system with two fictional board members, one also an owner of a home with a co-owner; the co-owner asks a private question; switch the setting off and back on."
+  - key: raiser shares and stops sharing a request after sending
+    check: "On their own question's page the person who asked sees Share with my household or Stop sharing with my household, on desktop and phone; after sharing the co-owner can open it, after stopping they get Page not found; nobody else sees the button (MAN-657)."
+    steps: "Test system; a fictional joint owner asks a private question, shares it, checks as the co-owner, stops sharing."

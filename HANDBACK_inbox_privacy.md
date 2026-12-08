@@ -17,7 +17,7 @@ Decisions recorded: **D180**, **D181**, **D182** (`docs/decisions.md`). Roadmap:
 - Posting: `threads._owner_side_may_post` needs the raiser or a shared request. A board member who lives at the home is recused (D65), so they never post on a co-owner's private request.
 - Emails ("follow"): `threads._request_followers` sends to the raiser. For a shared request it also sends to the current owners and household members who can see it, checked through scoping again. View-only contacts can read a shared request but get no email.
 - **Existing requests: private to their raiser** (the migration default). The raiser is always the person who asked, on the portal or by email, so no request was "shared by design" in a way the data can show.
-- Changelog line: "Owner questions are now private to the person who asked, like email: joint owners and household members see one only when its sender ticks the new Share with my household box (off by default). Questions sent by email, and every question asked before this release, are private to their sender. The board side is unchanged."
+- Changelog line: "Owner questions are now private to the person who asked, like email: joint owners and household members see one only when its sender ticks the new Share with my household box (off by default). Questions sent by email, and every question asked before this release, are private to their sender, who can share or stop sharing any of them from the question's page. The board can choose whether board members and staff who live at a home see that home's private questions."
 
 ## 2. A staff member's emailed reply (D181)
 
@@ -44,8 +44,8 @@ Decisions recorded: **D180**, **D181**, **D182** (`docs/decisions.md`). Roadmap:
   - Only to an active topic address in the stored original's To or Cc header (the first 64 KB, at most 200 addresses). Delivered-To does not count, and with no original kept the email cannot be moved.
   - It is recorded as `InboxAction` `move_topic` with the topic and audited as `inbox.moved_to_topic` (email id, topic id).
   - Nothing else changes.
-- ARC reviewers' scope is unchanged: they never see unknown senders, moved or not.
-- Changelog line: "Email to a topic address from an unknown sender now stays in Other email; the board or manager can move it to that topic's tab in one click (only to an address it was sent to)."
+- ARC reviewers never see unknown senders' mail until it is moved to an ARC topic address; after that move they see it, exactly as if it had arrived there (follow-up 3 below).
+- Changelog line: "Email to a topic address from an unknown sender now stays in Other email; the board or manager can move it to that topic's tab in one click (only to an address it was sent to), and it then reaches that address's usual readers."
 
 ## New elevated actions (for the Approval Rules registry, 0.87.0)
 
@@ -73,9 +73,22 @@ Decisions recorded: **D180**, **D181**, **D182** (`docs/decisions.md`). Roadmap:
 - Merge follow-ups: three 0.85.0 persona scenarios predated D179, which keeps the Inbox list open for the board and the manager with the feature off (email pages 404). They were updated in `test_area_comms_inbox.py`: `test_with_the_inbox_switched_off_every_inbox_page_is_404` and `test_the_president_has_the_inbox_only_while_the_feature_is_on`. The co-owner reply scenario now uses a shared request, with a new private-request counterpart.
 - Results: see the coordinator message.
 
+## Follow-ups built (owner answers 2026-12-08, relayed by the coordinator)
+
+1. **"Make it configurable"**: rule `requests.household_staff_see_private` ("Board members and staff see their own household's private requests", Owner requests group, operational, default on = as before).
+   - When off, a `lot.view_all` reader (board member, manager, auditor) who lives at the home no longer sees, on the board side, that home's private requests raised by someone else. "Lives at the home" means an owner, account contact or tenant there today.
+   - The hiding is done by `OwnerRequest.scope_for_staff`, called from a new board-side hook in `ScopedQuerySet.for_user`. So every board-side read gives 404 or leaves the request out: list, page, thread, search, Inbox, CSV export, My items and counts.
+   - Staff emails already skip one's own matter. The rest of the board handles it.
+   - **Board of one (D177):** the setting is not applied while exactly one person holds a board seat (`core.sole_board.holds`), and the setting's help text says why.
+   - Changing it: board (`community.manage_rules`) with a fresh passkey or app check (`community.services.FRESH_CHECK_RULES`). Community settings and the setup wizard send the person to the check and finish the save after it. Audited `community.rule_changed`; the board is told (`household_private_changed`). It appears on the wizard's Owner requests step and in Community settings.
+2. **Share after sending**: `request_sharing` (POST `/requests/<id>/sharing/`) with `operations.services.set_request_sharing`. Only the raiser can change it, while they are an owner or household member of that home. It works for requests made from their own email too. Tenants can't share (the tick box is hidden and the service refuses), nor can former owners or anyone else. Audited `request.sharing_changed` (`shared`). Turning it off hides the request from the household again (404).
+3. **Moved topic mail reaches its readers**: `_inbox_scope` gives an ARC reviewer an Other email only once it has a `move_topic` action to an ARC topic. They don't see it before the move, and they don't see it after a move to another topic. Tests cover all three cases.
+
+**New elevated action for the 0.87.0 Approval rules registry:** changing `requests.household_staff_see_private` (board, fresh second factor, audited, board told; one person, no second approver).
+
+Migrations unchanged by the follow-ups; operations 0024 not needed.
+
 ## Open questions for the coordinator / owner
 
-1. A board member who lives at the home still *reads* a co-owner's private request on the board side, because the board side is unchanged and they hold `lot.view_all`. They cannot post on it. Should the board side also hide another household member's private request from them?
-2. A raiser cannot yet switch "Share with my household" on or off after sending. Should 0.87.0 add that to the request page?
-3. A move to `arc@` does not show the email to ARC reviewers (scope unchanged, the safer reading). Should it?
-4. D numbers D180 to D182 may clash with parallel 0.86.0 builders; please renumber at integration if so.
+1. D numbers D180 to D182 may clash with parallel 0.86.0 builders; please renumber at integration if so.
+2. The household setting also applies to the auditor and the manager who live at the home (anyone reading the board side), which is how I read "(or staff)".
