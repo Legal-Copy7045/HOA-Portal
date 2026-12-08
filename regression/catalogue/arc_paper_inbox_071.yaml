@@ -19,5 +19,5 @@
   since: "0.71.0"
   match: ["^unit:arc/tests/test_paper_inbox.py::test_(staff_print_a_blank|a_blank_application_only|an_emailed_application)"]
 - feature: "Owner 2026-12-08: an ARC reviewer's blank paper application is truly blank: no owner picker and no register data on the page (naming an owner reads the register, lot.view_all), a posted person is never printed or recorded, and the service refuses a named person from a reviewer; the board and the manager still name the owner"
-  since: "0.84.0"
+  since: "0.84.1"
   match: ["^unit:arc/tests/test_paper_inbox.py::test_(an_arc_reviewers_blank_application_is_truly_blank|the_board_and_manager_still_name|the_service_refuses_an_arc_reviewer)"]
