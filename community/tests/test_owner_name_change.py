@@ -57,6 +57,10 @@ def w():
     lot, other_lot = LotFactory(), LotFactory()
     owner = make_member(lots=[lot])
     spouse = make_member(lots=[lot])
+    # A first name the married-name request keeps (owner 2026-12-08: a name
+    # that looks like another person asks about an ownership change first).
+    with system_access("t"):
+        Person.objects.filter(user=spouse).update(display_name="Sam Single")
     return {
         "lot": lot,
         "owner": owner,
