@@ -64,9 +64,11 @@ def test_the_board_sidebar_groups(client, board):
     for key in OPTIONAL:
         features.set_feature(key, True, actor=board)
     nav = _board_mode(client, board)
-    got = {s["title"]: [i["label"] for i in s["items"]] for s in nav["work_sections"]}
+    # 0.84.0: a board member's Settings is drawn after Community (tail_sections).
+    drawn = nav["work_sections"] + nav["tail_sections"]
+    got = {s["title"]: [i["label"] for i in s["items"]] for s in drawn}
     # D-MENUS: each overview is its section heading's link, not a row.
-    heads = {s["title"]: (s["hub"] or {}).get("name") for s in nav["work_sections"]}
+    heads = {s["title"]: (s["hub"] or {}).get("name") for s in drawn}
     assert heads == {
         "Association": "association_hub",
         "Publish and decide": "publish_hub",

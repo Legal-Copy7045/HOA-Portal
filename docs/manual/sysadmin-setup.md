@@ -2,7 +2,7 @@
 
 This guide takes you from an empty server to a live portal, in order. Do the parts in the order they are written. Each part says where to go in the portal, what to type or choose, and why.
 
-Menu paths are written like this: **Server → System status → Keys and connections → Email through SMTP2Go**. "Board Mode" and "Homeowner Mode" are explained in [README.md](README.md#homeowner-mode-and-board-mode).
+Menu paths are written like this: **Server → System status → Keys and connections → Email through SMTP2Go**. A sysadmin who is also on the board finds **Server** after Community in the menu (just above My profile); a sysadmin who is not on the board sees it first. "Board Mode" and "Homeowner Mode" are explained in [README.md](README.md#homeowner-mode-and-board-mode).
 
 All examples use the fictional demo community (homes such as "100 Makebelieve Creek Drive" or "12 Fictional Meadow Lane", addresses such as `portalexample.org`). Never paste a real key, password or token into a chat, an email, a ticket or this repository. Keys go only into the portal's **Keys and connections** page or, as a fallback, the guided server scripts.
 

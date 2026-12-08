@@ -2,6 +2,8 @@
 
 For board members. Most pages here are on the **Board** side of the menu (Board Mode). Owners see the published results on the Homeowner side. Rules referred to by decision number are in `docs/decisions.md`.
 
+Menu order (0.84.0): Association, Publish and decide, Property and vendors, Finance, Settings, then Community, and, for a board member who is also a sysadmin, **Server** after Community, just above My profile. In Board Mode, which has no Community, Server follows Settings.
+
 Three rules apply to everything on this page:
 
 - **Own matters (D65).** Board members are homeowners first. You may read every owner's matter, your own included, but you never advance your own matter (your home, your request, your account, a payment to you) with board powers. The page says so before any button, and My items leaves your own matters out.
