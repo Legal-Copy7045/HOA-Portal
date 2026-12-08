@@ -6,7 +6,7 @@
   <section class="card notice-step">
     {% include "partials/form_errors.html" %}
     {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|first }}</span></div>{% endif %}
-    <h2>How would you like to get official notices?</h2>
+    <h2>How would you like to get notices, statements and letters?</h2>
     <p>{{ notice_text.0 }} They include:</p>
     <ul>{% for k in notice_kinds %}<li>{{ k }}</li>{% endfor %}</ul>
     <p>{{ notice_text.1 }}</p>

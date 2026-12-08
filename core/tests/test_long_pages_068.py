@@ -141,7 +141,7 @@ def test_profile_folds_the_notices_explanation_and_has_three_parts(client):
     owner = make_member(lots=[LotFactory()])
     client.force_login(owner)
     html = client.get(reverse("my_profile")).content.decode()
-    assert "<summary>What are official notices?</summary>" in html
+    assert "<summary>What does this cover?</summary>" in html
     about = html.split('data-testid="notice-about"', 1)[1].split("</details>", 1)[0]
     assert "They include:" in about  # the full explanation is still there, folded
     parts = html.split('data-testid="profile-parts"', 1)[1].split("</nav>", 1)[0]

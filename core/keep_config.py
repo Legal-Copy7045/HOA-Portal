@@ -153,7 +153,7 @@ ACTIVITY_FIELDS = {
 GROUPS = tuple(dict.fromkeys(group for _, group in CONFIG_MODELS))
 # The kept logins' own notification choices on their contact details (the
 # rest of a contact profile is community data, like the person).
-CONTACT_PREFERENCES = ("weekly_digest", "board_email_mode", "statement_emails", "statement_paper")
+CONTACT_PREFERENCES = ("weekly_digest", "board_email_mode")
 
 # Carried by accounts.keep_logins (the real logins, D53).
 KEPT_WITH_LOGINS = frozenset(

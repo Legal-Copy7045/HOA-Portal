@@ -663,7 +663,8 @@ class ContactProfile(ScopedModel):
         blank=True, help_text="Old free-text mailing address (read only since D44)."
     )
     electronic_notice_consent = models.BooleanField(
-        default=False, help_text="Agree to receive official notices by email."
+        default=False,
+        help_text="The one delivery choice (0.86.0): notices, statements and letters by email.",
     )
     # When the person last answered (on My profile or the sign-up step); null
     # means they have never chosen, so the portal still asks (D44).
@@ -673,6 +674,12 @@ class ContactProfile(ScopedModel):
     # Mailing address for post (D44): None = never chosen, True = the home's
     # address, False = the structured address below.
     mail_to_home = models.BooleanField(null=True, blank=True)
+    # Which of their current homes "Same as my home's address" means
+    # (0.86.0, owner 2026-12-08): null = each letter goes to the home it is
+    # about (an owner of one home, and every choice saved before 0.86.0).
+    mail_lot = models.ForeignKey(
+        "community.Lot", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     mail_street = models.CharField(max_length=200, blank=True)
     mail_unit = models.CharField(max_length=60, blank=True)
     mail_city = models.CharField(max_length=80, blank=True)
@@ -693,12 +700,11 @@ class ContactProfile(ScopedModel):
         default="now",
         db_default="now",
     )
-    # The monthly statement by email when the month's charge posts (D42):
-    # on unless the person unticks it (owner ruling); amount due and the PDF.
-    statement_emails = models.BooleanField(default=True, db_default=True)
-    # Paper statements (0.55): an owner who gets the statement email may also
-    # ask for the paper one ("never both unless the owner asked for both").
-    statement_paper = models.BooleanField(default=False, db_default=False)
+    # The monthly statement follows the one delivery choice above (0.86.0,
+    # owner 2026-12-08: "if they select email, they get email for
+    # everything"): ``electronic_notice_consent`` with ``consent_changed_at``
+    # (community.services.delivery_choice). The separate statement_emails and
+    # statement_paper choices were folded into it (migration 0046).
     # Urgent text messages (Milestone 4): opt-in, and only to a number the
     # owner proved by entering a texted code. Never shown in the directory.
     sms_number = models.CharField(max_length=20, blank=True)

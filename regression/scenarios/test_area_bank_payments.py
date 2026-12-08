@@ -2625,9 +2625,9 @@ def test_hoa_costs_show_only_while_switched_on_and_one_card_is_cheapest_either_w
     ("delivery", "who"),
     [
         *zip(states("statement_delivery"), ("arrears_owner", "paper_no_login"), strict=True),
-        # Notices by post do not stop the statement email: statements follow their own
-        # choice (community.services.statement_by_post), so this owner is emailed.
-        ("email", "paper_owner"),
+        # One delivery choice (0.86.0, owner 2026-12-08): this owner chose mail, so the
+        # statement goes on paper too, never by email (community.services.statement_by_post).
+        ("paper", "paper_owner"),
     ],
 )
 def test_a_statement_sent_as_each_owner_chose_goes_by_email_or_by_post(

@@ -1,10 +1,9 @@
 """Paper statements (0.55, finance review M3): the periodic statement by post.
 
-Owners on the deed who get no statement email and either never sign in (no
-portal login) or chose post for official notices (D44) get their statement
-on paper, and so does an owner who asked for paper as well as the email
-(My profile, "Also mail me a paper statement"); who exactly is decided in
-``community.services.statement_by_post``. Never both unless asked.
+Owners on the deed who get no statement email get their statement on paper:
+those whose one delivery choice is mail (0.86.0, owner 2026-12-08), and those
+with no portal login; who exactly is decided in
+``community.services.statement_by_post``. Never both.
 
 How often is the rule ``statements.paper_frequency`` (off, monthly or
 quarterly); a batch holds only homes with a balance owed unless
@@ -173,10 +172,9 @@ def covered(period: dict) -> list[tuple[int, list[int]]]:
 
 def _one_owner(groups: list[dict]) -> tuple[list[dict], list[tuple[int, list[int]]]]:
     """With the rule on, a home where an owner gets the statement email gets
-    no paper statement for its other owners, wherever they live; an owner
-    who asked for paper as well as the email keeps their own."""
+    no paper statement for its other owners, wherever they live (one
+    delivery choice per person since 0.86.0: nobody gets both)."""
     from comms.owner_comms import one_owner_rule
-    from community.models import ContactProfile
     from community.services import statement_emailed_lots
 
     on, _citation = one_owner_rule()
@@ -185,24 +183,12 @@ def _one_owner(groups: list[dict]) -> tuple[list[dict], list[tuple[int, list[int
     emailed = statement_emailed_lots({g["lot"].pk for g in groups})
     if not emailed:
         return groups, []
-    with system_access("paper statement recipients"):
-        both = set(
-            ContactProfile.objects.filter(statement_paper=True).values_list("person_id", flat=True)
-        )
     kept, left_out = [], []
     for g in groups:
-        if g["lot"].pk not in emailed:
+        if g["lot"].pk in emailed:
+            left_out.append((g["lot"].pk, list(g["people"])))
+        else:
             kept.append(g)
-            continue
-        own = [p for p in g["people"] if p in both]
-        out = [p for p in g["people"] if p not in both]
-        if out:
-            left_out.append((g["lot"].pk, out))
-        if own:
-            from community.services import _names
-
-            names = [n for p, n in zip(g["people"], g["names"], strict=False) if p in both]
-            kept.append({**g, "people": own, "names": names, "owner_names": _names(names)})
     return kept, left_out
 
 

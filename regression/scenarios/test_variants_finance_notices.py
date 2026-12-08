@@ -123,14 +123,18 @@ def test_the_statement_offers_autopay_only_while_it_is_on(world, effects, varian
 
 @pytest.mark.scenario("statements.send", persona="arrears_owner")
 @variants.cases("statements.send", group=2)
-def test_the_statement_goes_once_whatever_the_owner_chose_for_notices(world, effects, variant):
-    """The notice choice is not the statement choice: an owner with a login
-    keeps the statement email whether official notices come by email or on
-    paper, unless they ask for paper statements (statement_send.py)."""
+def test_the_statement_goes_once_the_way_the_owner_chose(world, effects, variant):
+    """One delivery choice (D179, owner 2026-12-08: "if they select email,
+    they get email for everything"): email gets the statement email only,
+    mail gets the paper letter only; never both (statement_send.py)."""
     result = _send_statement(world)
     emails, letters = effects.emailed("arrears_owner"), effects.letters_for("arrears_owner")
-    assert len(emails) == 1 and not letters, f"{variant}: {len(emails)} emails, {len(letters)}"
-    assert result["emailed"] == 1 and not result["mailing_id"]
+    if variant["delivery"] == "email":
+        assert len(emails) == 1 and not letters, f"{variant}: {len(emails)} emails, {len(letters)}"
+        assert result["emailed"] == 1 and not result["mailing_id"]
+    else:
+        assert not emails and letters, f"{variant}: {len(emails)} emails, {len(letters)}"
+        assert result["emailed"] == 0 and result["mailing_id"]
 
 
 # --- Monthly paper statements --------------------------------------------------------------

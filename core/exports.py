@@ -52,6 +52,7 @@ def _community(user):
             "mailing_address": profile.mailing_address,
             "mailing_address_for_post": {
                 "same_as_home": profile.mail_to_home,
+                "same_as_home_lot_id": profile.mail_lot_id,
                 "street": profile.mail_street,
                 "unit": profile.mail_unit,
                 "city": profile.mail_city,
@@ -59,6 +60,8 @@ def _community(user):
                 "zip": profile.mail_zip,
             },
             "electronic_notice_consent": profile.electronic_notice_consent,
+            # The one delivery choice (D179): "email", "post" or "" (never chosen).
+            "delivery_choice": _delivery(profile),
             "notice_consent_version": profile.notice_consent_version,
             "consent_changed_at": profile.consent_changed_at.isoformat()
             if profile.consent_changed_at
@@ -84,3 +87,9 @@ def _community(user):
         "offices": [o.office for o in OfficeHolding.objects.for_user(user).filter(**own)],
         "roles": [r.role for r in RoleAssignment.objects.for_user(user).filter(**own)],
     }
+
+
+def _delivery(profile) -> str:
+    from community.services import delivery_choice
+
+    return delivery_choice(profile)

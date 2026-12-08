@@ -70,10 +70,18 @@ def _contact(w, kind):
 
 
 def _set_pref(user, on: bool):
+    """The one delivery choice (0.86.0): email, or mail (no statement email)."""
     with system_access("t"):
         profile, _ = ContactProfile.objects.get_or_create(person=_person(user))
-        profile.statement_emails = on
+        profile.electronic_notice_consent = on
+        profile.consent_changed_at = timezone.now()
         profile.save()
+
+
+def recipients_for(w):
+    from ledger.statement_email import recipients
+
+    return [r.email for r in recipients(w["account"]) if r.email == w["owner"].email]
 
 
 def _post(capture):
@@ -85,19 +93,23 @@ def _to(mail, user):
     return [m for m in mail if m.to == [user.email]]
 
 
-def test_preference_is_on_by_default_for_new_and_existing_people(w):
+def test_the_statement_email_reaches_a_login_until_the_person_chooses(w):
+    from community.services import delivery_choice, statement_by_email
+
     with system_access("t"):
         profile = ContactProfile.objects.create(person=_person(w["owner"]))
-    assert profile.statement_emails is True
-    # Existing rows were set on by the migration's database default.
+        person = _person(w["owner"])
+    assert delivery_choice(profile) == "" and statement_by_email(person, profile)
+    # The separate statement choices are gone (folded into the one choice).
     from django.db import connection
 
     with connection.cursor() as cur:
         cur.execute(
-            "SELECT column_default FROM information_schema.columns "
-            "WHERE table_name = 'community_contactprofile' AND column_name = 'statement_emails'"
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = 'community_contactprofile' "
+            "AND column_name IN ('statement_emails', 'statement_paper')"
         )
-        assert cur.fetchone()[0] == "true"
+        assert cur.fetchall() == []
 
 
 def test_owner_gets_the_statement_with_pdf_amount_and_links(
@@ -173,20 +185,17 @@ def test_unticking_stops_it(w, mailoutbox, django_capture_on_commit_callbacks):
     assert _to(mailoutbox, w["neighbor"])
 
 
-def test_unticking_on_my_profile(client, w):
+def test_choosing_mail_on_my_profile_stops_the_statement_email(client, w):
     client.force_login(w["owner"])
     page = client.get(reverse("my_profile")).content.decode()
-    assert "Email me a statement when the monthly assessment is charged" in page
-    assert "Uncheck to stop these emails." in page
-    client.post(reverse("my_profile"), {"section": "prefs", "weekly_digest": "now"})
+    assert "Email me a statement when the monthly assessment is charged" not in page
+    assert 'data-testid="statement-follows-choice"' in page
+    client.post(reverse("my_profile"), {"section": "notices", "choice": "post"})
     with system_access("t"):
-        assert ContactProfile.objects.get(person=_person(w["owner"])).statement_emails is False
-    client.post(
-        reverse("my_profile"),
-        {"section": "prefs", "weekly_digest": "now", "statement_emails": "on"},
-    )
+        assert not recipients_for(w)
+    client.post(reverse("my_profile"), {"section": "notices", "choice": "email"})
     with system_access("t"):
-        assert ContactProfile.objects.get(person=_person(w["owner"])).statement_emails is True
+        assert w["owner"].email in recipients_for(w)
 
 
 def test_once_per_account_per_month(w, mailoutbox, django_capture_on_commit_callbacks):

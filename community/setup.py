@@ -293,8 +293,8 @@ STEPS: list[Step] = [
     Step(
         "notices",
         "Statements and notices",
-        "How official notices reach owners, the monthly statement email, paper statements "
-        "by mail for owners who get no statement email (how often, and which homes), the "
+        "How notices, statements and letters reach each owner (one choice per person, email "
+        "or mail), paper statements for owners who chose mail (how often, and which homes), the "
         "weekly summary and text alerts. Also the print-and-mail service (PostGrid, "
         "DocuPost or Click2Mail, compared on the Print and mail service page) that can mail "
         "paper letters for you, what each piece costs, and PostGrid's monthly bill against "

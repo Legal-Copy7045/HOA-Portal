@@ -12,8 +12,15 @@ owners)::
     lot,street_address,owner_name,owner_email,owner_since,ownership_type
     [owner_phone,mailing_street,mailing_city,mailing_state,mailing_zip]
     [collection_stage,last_notice_on,collection_citation]
+    [delivery]
 
-The last three (D169) carry over each home's collection stage with the
+``delivery`` (0.86.0) is each owner's one delivery choice as the portal
+holds it: ``email``, ``post`` or blank (never chosen). The download fills it
+in; an upload never changes it (the choice to get notices by email is the
+owner's own consent, D44, made on My profile): a different value is listed
+as a difference to look at, and one for a new owner is noted and not used.
+
+The stage columns (D169) carry over each home's collection stage with the
 previous manager, cited to its records; they are recorded through
 ``ledger.services.record_carried_stage`` (board only, ``collections.carry_over``).
 
@@ -47,7 +54,10 @@ REQUIRED = COLUMNS[:5]
 CONTACT_COLUMNS = ["owner_phone", "mailing_street", "mailing_city", "mailing_state", "mailing_zip"]
 MAILING = CONTACT_COLUMNS[1:]
 STAGE_COLUMNS = ["collection_stage", "last_notice_on", "collection_citation"]
-ALL_COLUMNS = COLUMNS + CONTACT_COLUMNS + STAGE_COLUMNS
+DELIVERY_COLUMNS = ["delivery"]
+ALL_COLUMNS = COLUMNS + CONTACT_COLUMNS + STAGE_COLUMNS + DELIVERY_COLUMNS
+# The words the delivery column takes (any case); "mail" reads as "post".
+DELIVERY_VALUES = {"": "", "email": "email", "post": "post", "mail": "post"}
 MAX_ROWS = 2000
 MAX_COLUMNS = 40
 MAX_BYTES = 2_000_000
@@ -450,6 +460,8 @@ def validate(sheet: Sheet) -> tuple[dict, list[Problem]]:
             # while it is still being built.
             if any(_clean(row.get(c, "")) for c in STAGE_COLUMNS):
                 problem("a collection stage needs the home's owner", "collection_stage")
+            if _clean(row.get("delivery", "")):
+                problem("a delivery choice needs the home's owner", "delivery")
             if lots[number]["empty_row"] is None:
                 lots[number]["empty_row"] = i
             continue
@@ -487,6 +499,10 @@ def validate(sheet: Sheet) -> tuple[dict, list[Problem]]:
                 "e.g. (215) 555-0123)",
                 "owner_phone",
             )
+        delivery = _clean(row.get("delivery", "")).lower()
+        if delivery not in DELIVERY_VALUES:
+            problem("delivery must be email, post or blank", "delivery")
+        delivery = DELIVERY_VALUES.get(delivery, "")
         mailing = None
         given = {c: _clean(row.get(c, "")) for c in MAILING}
         if any(given.values()):
@@ -528,6 +544,7 @@ def validate(sheet: Sheet) -> tuple[dict, list[Problem]]:
                 "kind": kind,
                 "phone": phone,
                 "mailing": mailing,
+                "delivery": delivery,
                 "row": i,
             }
         )
@@ -719,6 +736,8 @@ def check(sheet: Sheet, *, actor=None) -> Check:
             result.own_lots.append(number)
             continue
         result.fill[number] = lot["owners"]
+        if any(o.get("delivery") for o in lot["owners"]):
+            result.notes.append(Problem(DELIVERY_NEW, lot=number))
         for owner in lot["owners"]:
             email = owner["email"].lower()
             if email and (email in known or email in filled):
@@ -744,6 +763,13 @@ CONFLICT_TWO_PEOPLE = "the file gives the same email to two different owners; it
 CONFLICT_PHONE = "the phone in the file is not on record"
 CONFLICT_MAILING = "a different mailing address for post is on record"
 CONFLICT_TYPE = "a different ownership type is on record"
+CONFLICT_DELIVERY = (
+    "a different delivery choice is on record; only the owner changes it, on My profile"
+)
+DELIVERY_NEW = (
+    "the delivery column is not used for new owners: notices go by mail until each owner "
+    "chooses on My profile"
+)
 CONFLICT_TYPE_DEED = (
     "a different ownership type is on record; this change needs an owner request with the "
     "recorded deed, or a transfer"
@@ -760,6 +786,7 @@ FIELD_LABELS = {
     "phone": "Phone",
     "mailing": "Mailing address",
     "ownership_type": "Ownership type",
+    "delivery": "Delivery choice",
 }
 # "Use the file's" for these asks a fresh passkey or app check (the 0.59.0
 # contact-change rule, through the field's own service).
@@ -822,6 +849,18 @@ def _profiles(person_ids) -> tuple[dict, dict]:
                     "zip": profile.mail_zip,
                 }
     return phones, mailing
+
+
+def _deliveries(person_ids) -> dict[int, str]:
+    """Each person's one delivery choice ("email", "post" or "")."""
+    from community.models import ContactProfile
+    from community.services import delivery_choice
+
+    with system_access("register: delivery choices on record"):
+        return {
+            p.person_id: delivery_choice(p)
+            for p in ContactProfile.objects.filter(person_id__in=person_ids)
+        }
 
 
 def mailing_line(mailing: dict | None) -> str:
@@ -1012,7 +1051,18 @@ def _compare(result: Check, lots, existing, recorded, *, actor, me, known) -> No
         planned[email] = person["pk"]
         result.emails.append({"lot": number, "person_id": person["pk"], "email": email})
     phones, mailing = _profiles({p["pk"] for _n, p, _o in matched_rows})
+    deliveries = _deliveries({p["pk"] for _n, p, _o in matched_rows})
     for number, person, o in matched_rows:
+        if o.get("delivery") and o["delivery"] != deliveries.get(person["pk"], ""):
+            # Never chosen by the file (D44 consent is the owner's own).
+            add(
+                number,
+                "delivery",
+                CONFLICT_DELIVERY,
+                portal=deliveries.get(person["pk"], "") or "not chosen",
+                file=o["delivery"],
+                person=person,
+            )
         if o.get("phone"):
             tel = phone_rules.tel(o["phone"])
             on_file = phones.get(person["pk"])
@@ -1549,9 +1599,10 @@ def export_rows(*, actor) -> list[list[str]]:
     """Every home with its current owners, one row per owner (joint owners
     on repeated rows), in the template's columns and order: name (the legal
     name when recorded), email, the ownership's start and type, the first
-    phone and the mailing address for post. The collection columns stay
-    empty; former owners are left out. A home with no owner yet is one row
-    with the owner columns empty (owner 2026-12-07). Board only
+    phone, the mailing address for post and the delivery choice (0.86.0:
+    email, post or blank). The collection columns stay empty; former owners
+    are left out. A home with no owner yet is one row with the owner columns
+    empty (owner 2026-12-07). Board only
     (``ownership.manage``). Uploading it unedited changes nothing."""
     from core import phones as phone_rules
     from core.policy import require
@@ -1564,6 +1615,7 @@ def export_rows(*, actor) -> list[list[str]]:
         owned = {o.lot_id for o in ownerships}
         empty = list(Lot.objects.exclude(pk__in=owned).order_by("number"))
     phones, mailing = _profiles({o.person_id for o in ownerships})
+    deliveries = _deliveries({o.person_id for o in ownerships})
     rows = []
     for lot in empty:  # one row with the owner columns empty (owner 2026-12-07)
         rows.append([str(lot.number), _clean(lot.street_address)] + [""] * (len(ALL_COLUMNS) - 2))
@@ -1586,6 +1638,7 @@ def export_rows(*, actor) -> list[list[str]]:
                 "",
                 "",
                 "",
+                deliveries.get(person.pk, ""),
             ]
         )
     rows.sort(key=lambda r: int(r[0]))
@@ -1618,6 +1671,7 @@ EXAMPLE_ROWS = [
         "",
         "",
         "",
+        "",
     ],
     [
         "2",
@@ -1634,6 +1688,7 @@ EXAMPLE_ROWS = [
         "first",
         "2026-10-15",
         "Example Co. notice log, October 2026",
+        "",
     ],
 ]
 
@@ -1698,6 +1753,14 @@ INSTRUCTIONS = [
         "Optional",
         "With collection_stage: where it is recorded in the previous manager's records, "
         "e.g. Old company notice log, October 2026.",
+    ),
+    (
+        "delivery",
+        "Leave as it is",
+        "How the owner gets notices, statements and letters: email, post, or blank when "
+        "they have not chosen. The download fills it in; an upload never changes it, "
+        "because only the owner chooses email, on My profile. Until then, notices go by "
+        "mail.",
     ),
 ]
 
@@ -1768,7 +1831,7 @@ def _xlsx_bytes(rows, *, examples: bool = False) -> bytes:
         row[4].number_format = "yyyy-mm-dd"
         for cell in (row[6], row[10]):  # phone and ZIP stay text
             cell.number_format = "@"
-    widths = [6, 26, 32, 28, 12, 15, 15, 22, 16, 13, 11, 16, 14, 36]
+    widths = [6, 26, 32, 28, 12, 15, 15, 22, 16, 13, 11, 16, 14, 36, 10]
     for index, width in enumerate(widths, start=1):
         sheet.column_dimensions[openpyxl.utils.get_column_letter(index)].width = width
     sheet.freeze_panes = "A2"
