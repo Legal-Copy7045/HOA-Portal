@@ -1,16 +1,15 @@
 # Handback: persona suite (B083, release 0.84.0)
 
-Branch `claude/b083-persona-suite`: rebuilt on `main` at 0.82.0 (28c7d3b) with only this work's
-commits cherry-picked (the earlier merge of the pre-squash `claude/integ-082`, which carried a gitleaks
-finding, is gone); gitleaks is clean on `origin/main..HEAD`. Tests, fixtures, the regression runner, CI
-config and docs only; no product code. VERSION, CHANGELOG.md, CLAUDE.md, regression/ids/*,
-regression/manual.yaml and regression/RUNS.md are untouched. Ships in 0.84.0, after 0.83.0.
+Branch `claude/b083-persona-suite`: this work's commits rebased onto `main` at 0.83.0 (3b2126a); no
+merge of any other branch is in its history; gitleaks is clean on `origin/main..HEAD`. Tests,
+fixtures, the regression runner, CI config and docs only; no product code. VERSION, CHANGELOG.md,
+CLAUDE.md, regression/ids/*, regression/manual.yaml and regression/RUNS.md are untouched. Ships in 0.84.0.
 
 ## Status
 
-- **921 scenarios, all passing** on this branch rebuilt on 0.82.0 (3 pytest-xdist workers, own database
-  `hoa_b083r`, 8.6 min including migrations).
-- **Coverage report**: 47 functions x 33 personas: 699 cells pass, 0 fail, 0 not covered
+- **1070 scenarios, all passing** on 0.83.0 (3 pytest-xdist workers, own database `hoa_b083s`:
+  2.7 min with the test databases migrated).
+- **Coverage report**: 59 functions x 33 personas: 813 cells pass, 0 fail, 0 not covered
   (`python3 -m regression.scenarios.matrix --check`).
 - **Both owner-reported bugs are caught and now fixed** by the merged 0.82.0 code: the
   `test_found_bugs_*` scenarios failed on 0.80.0 and pass with integ-082 (details below).
@@ -40,7 +39,7 @@ regression/manual.yaml and regression/RUNS.md are untouched. Ships in 0.84.0, af
 - **Matrix and coverage report** (`matrix.py`): `FUNCTIONS` maps each function to its catalogue
   files and personas; the report is `regression/out/scenarios-coverage.md` and `.json`.
 - **Guard** (`test_catalogue_guard.py`, `catalogue_map.yaml`): every `regression/catalogue/*.yaml`
-  file is mapped to a function or listed with a reviewed reason; the `baseline_b083` list (88 older
+  file is mapped to a function or listed with a reviewed reason; the `baseline_b083` list (86 older
   role-facing files not yet walked) is frozen and only shrinks. The five catalogue files integ-082
   added are mapped.
 - **Stage** `scenarios` (`SCN-`) in `regression/run.py`, in the default lanes (not in `run.py
@@ -108,8 +107,6 @@ case of scenario 17 (an authenticator app is used instead).
 
 ## Observations for the owner (documented behavior, may want a decision)
 
-- Meeting and budget notices still need the board to press "Prepare paper notices" (0.83.0's notice
-  layer may cover this).
 - A violation notice reaches nobody until the board presses Send by email or Send by mail.
 - A records request reaches the board only through My items, no email.
 - A statement email to the owner in credit says "Amount due now: $0.00" and does not mention the credit.
@@ -119,23 +116,47 @@ case of scenario 17 (an authenticator app is used instead).
 ## For the coordinator
 
 - **IDs**: proposed `regression/ids/scenarios.yaml` is `HANDBACK_persona_suite_ids.yaml` (SCN-001 to
-  SCN-922, keys `scenarios: <file area>::<test>[<persona>]` plus `scenarios: every function in the
+  SCN-1071, keys `scenarios: <file area>::<test>[<persona>]` plus `scenarios: every function in the
   matrix has a scenario`, in sorted key order).
 - On the rebase onto 0.83.0: if the notice layer changes how special assessment, meeting or budget
   notices queue paper letters, `test_found_bugs_notices.py` and the meeting/budget scenarios in
   `test_notices_people.py` and `test_finance_more.py` say what each owner must receive and will show
   the difference.
 
-## TODO after 0.83.0 (coordinator, 2026-12-07)
+## 0.83.0 scenarios (`test_owner_comms_083.py`, `test_register_homes_083.py`)
 
-0.83.0 changes the setup guide (sections, a new "homes" step, 7 needed-before-opening steps), adds a
-production pre-launch mail hold, register email fill-in, a board "Email on record" box, and one
-approval for all communications with paper as a delivery method. No scenario is written for these yet
-(no placeholder tests either: a stub that passes would read as covered). To do once 0.83.0 is on main:
+All pass on this branch:
 
-- `notice.*` and `budget.notice`, `statements.send`, `notice.announcement`: walk the single approval and
-  paper as a delivery method; today's scenarios assert the 0.82.0 paths (worker emails, then Prepare
-  paper notices, or the special assessment's own mailing) and will show what changed.
-- New functions: the setup guide's homes step and needed-before-opening steps (board), the pre-launch
-  mail hold (nothing leaves while it is on, as every persona), register email fill-in and "Email on
-  record" (board only, other roles refused).
+- **Owner communications** (`comms.approval`): one record, one approval by a board member who did not
+  write it (the writer and the manager never approve; owners, the auditor and the sysadmin refused);
+  each person by email or paper from the same record; tenants, contacts and former owners neither; a
+  bounce queues the paper copy.
+- **Paper reminders**: day 3, then every 3 days, at most 3; My items on the board side only.
+- **Monthly paper statements** for paper homes with a balance (statements go by post only to owners
+  with no statement email, as `statement_send.py` documents).
+- **Mailed announcements**: the email has the full text and a link, no attachment; paper homes get the
+  letter; the portal offers the PDF.
+- **The one-owner rule (D174)**: off by default; on, a home whose owner was emailed gets no letter, and
+  a bounce still sends one.
+- **Pre-launch mail hold (D173)**: on the production stage, only board members and sysadmins get mail
+  and sign-in codes; held mail is counted and never sent later; only a board member opens it; testers
+  play no part; the banner shows to the board and staff.
+- **Register**: homes without owners and lots without an address load; joint-owner rows; re-upload fills
+  missing emails with a fresh check and never the importer's own household; differences keep the
+  portal's by default; owners never change from a file; Download the current register reads back
+  unchanged; board only.
+- **Email on record**: before sign-up, fresh check, old invitation links cancelled, locked once signed
+  up, never one's own household, board only.
+- **Homes without owners (D175)**: no dues, not counted for quorum; the first owner's first month by the
+  day; sales, co-owners and old deeds pay whole months.
+- **Setup guide**: seven sections, Your community first, Homes and owners step, seven "Needed before
+  opening"; board only.
+- **Names**: "Household member" and "Annual Board Letter" where people read them.
+
+Existing scenarios updated for 0.83.0: meeting, budget and special assessment notices now walk draft,
+then approval by a different board member, then email and paper together (the separate "Prepare paper
+notices" step is gone); the writer and the manager never approve; the ARC reviewer (staff) sees the mail
+hold banner (`mail_hold.view`, as designed).
+
+Not covered: two approvals at the High security level and initial setup mode for communications, the
+meeting-notice deadline warning, push notifications under the hold.

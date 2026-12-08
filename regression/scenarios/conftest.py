@@ -256,3 +256,25 @@ def pytest_sessionfinish(session):
         )
     except OSError as exc:
         print(f"persona suite: coverage results not written ({type(exc).__name__})")
+
+
+@pytest.fixture
+def approve_communication(as_, background_worker):
+    """Approve an owner communication on its page as a board member (0.83.0:
+    one record, one approval by someone other than the writer), running the
+    worker's email run as the worker would. Returns the communication."""
+    from django.urls import reverse
+
+    def go(who: str, comm=None):
+        from comms.models import OwnerCommunication
+        from core.scoping import system_access
+
+        if comm is None:
+            with system_access("persona communication"):
+                comm = OwnerCommunication.objects.latest("id")
+        with background_worker():
+            response = as_(who).post(reverse("owner_communication_approve", args=[comm.pk]))
+        assert response.status_code == 302, response.status_code
+        return comm
+
+    return go
