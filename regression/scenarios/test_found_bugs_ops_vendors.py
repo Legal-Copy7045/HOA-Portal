@@ -9,21 +9,16 @@ every free-text rule without choices, so neither can be saved with a code, not
 even the shipped default ``6400 6900``. The office duty texts
 (``office.*_duties``) are refused the same way.
 
-Not fixed here: the fix loosens what the board may enter for governing rules, so
-it is the owner's call (HANDBACK_area_ops_vendors.md). Each scenario is a strict
-expected failure: it turns red the day the rule can be saved, as a reminder to
-make it a plain scenario.
+Fixed in 0.85.0 (found by the people-and-setup walk too): only charge names keep the
+word check; other free-text rules take one line of plain text. These are now plain
+scenarios that keep it fixed.
 """
 
 import pytest
 from django.urls import reverse
 
-pytestmark = [pytest.mark.django_db, pytest.mark.found_bug("code-list rules refused")]
-
-FOUND = (
-    "FOUND (B084): validate_value applies the charge-name check to every free-text rule, "
-    "so a code list cannot be saved"
-)
+# Fixed in 0.85.0 (community.rules.validate_value: only charge names keep the word check).
+pytestmark = [pytest.mark.django_db]
 
 
 def _rule(key):
@@ -32,7 +27,6 @@ def _rule(key):
     return rule(key)
 
 
-@pytest.mark.xfail(strict=True, reason=FOUND)
 @pytest.mark.scenario("vendors.1099_list", persona="treasurer")
 def test_the_treasurer_saves_an_expense_category_for_form_1099_misc(world, as_, effects):
     effects.mark()
@@ -49,7 +43,6 @@ def test_the_treasurer_saves_an_expense_category_for_form_1099_misc(world, as_, 
     assert effects.audit(), "saving a governing rule is audited"
 
 
-@pytest.mark.xfail(strict=True, reason=FOUND)
 @pytest.mark.scenario("vendors.1099_list", persona="treasurer")
 def test_the_treasurer_saves_the_shipped_nonqualifying_accounts_list_again(world, as_, effects):
     effects.mark()

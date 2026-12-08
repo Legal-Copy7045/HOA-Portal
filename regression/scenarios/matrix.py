@@ -2283,8 +2283,8 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
     "vendors.1099_list": {
         "rule:tax.hoa_rate_bp": "the Form 1120-H tax rate on the tax worksheet, not the 1099 list",
         "rule:tax.nonqualifying_accounts": "Form 1120-H exempt-function income, not the 1099 list",
-        "rule:tax.1099_misc_categories": "a real variant (1099-NEC or 1099-MISC) that cannot be "
-        "set today: the rule refuses category codes (test_found_bugs_ops_vendors.py)",
+        "rule:tax.1099_misc_categories": "which expense codes count for 1099-MISC; saving it is "
+        "walked in test_found_bugs_ops_vendors.py (fixed in 0.85.0)",
     },
     "vendors.reviews_write": {
         "rule:vendor_reviews.per_day": "a per-person daily limit on new reviews: how many, "
