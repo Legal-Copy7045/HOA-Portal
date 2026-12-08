@@ -35,4 +35,6 @@ Branch `claude/b085-one-inbox` from `origin/main` (0.83.0). No migrations. VERSI
 
 ## Checks run
 
-See the bottom of this file (filled in after the runs).
+- `python3 regression/run.py --stage ci`: 14 pass, 0 fail.
+- `pytest -n 4 comms operations core arc community`: 10,508 passed, 6 skipped. The 18 failures were existing tests that still expected the old two entries, the old tab bar, `/requests/` and the email-only chip, plus "labelled"; all of them are fixed. The 11 errors came from this container's app-role password and also cleared. The re-run of those files plus the new tests, menus, UX nav and the URL matrix: 1,799 passed.
+- Changes after the first full run: the filters swap the list in place (`data-swap`, owner rule), the daily-email choice is on the merged page, the email folder tabs show after a bulk Find, and the Inbox entry's icon is "mail" so it no longer duplicates My items' "inbox".
