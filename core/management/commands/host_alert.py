@@ -67,7 +67,10 @@ class Command(BaseCommand):
                     [address],
                 )
             except Exception:  # counted below; no address or error text in the log
-                logger.warning("Host alert email could not be sent (kind %s).", kind)
+                logger.warning(
+                    "Host alert email could not be sent (kind %s).",  # us-english: keep (log)
+                    kind,
+                )
             sent += ok
             results.append(f"{mask(address)} {'sent' if ok else 'failed'}")
         from core import ops_timeline

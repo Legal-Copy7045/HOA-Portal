@@ -131,3 +131,34 @@ def test_the_denylist_names_the_owners_examples():
 def test_case_is_kept():
     assert us.convert("Cancelled CANCELLED cancelled") == "Canceled CANCELED canceled"
     assert re.fullmatch(r"ZIP code", us.convert("postcode"))
+
+
+@pytest.mark.parametrize(
+    ("kind", "source"),
+    [
+        ("py", 'label = "Kind of committee"\n'),
+        ("py", 'raise ValueError("Choose what kind of work was done.")\n'),
+        ("tpl", "<th>Kind</th>"),
+        ("tpl", '<label for="x">Kind of work</label>'),
+        ("md", "Every kind of document is kept for its period."),
+    ],
+    ids=["py-label", "py-sentence", "tpl-heading", "tpl-label", "md"],
+)
+def test_the_stiff_word_kind_is_reported_never_rewritten(kind, source):
+    """Owner 2026-12-05: people say "type" ("Committee type", "Work type")."""
+    assert us.scan(source, kind), source
+    assert us.rewrite(source, kind) == source  # the right word depends on the sentence
+
+
+@pytest.mark.parametrize(
+    ("kind", "source"),
+    [
+        ("py", 'kind = "other"\nitem.kind = "a"\nx = {"kind": kind}\n'),
+        ("py", 'help = "The column is kind."  # us-english: keep (a CSV column name)\n'),
+        ("tpl", '<select name="kind"><option value="a">Type</option></select>'),
+        ("tpl", '<a href="?kind={{ k }}">{{ label }}</a>'),
+    ],
+    ids=["identifiers", "keep-marker", "tpl-name", "tpl-url"],
+)
+def test_the_stiff_word_check_leaves_names_alone(kind, source):
+    assert us.scan(source, kind) == []

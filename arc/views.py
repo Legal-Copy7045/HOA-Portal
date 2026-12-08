@@ -37,10 +37,10 @@ class ProjectForm(forms.Form):
     its guidance (drawings, samples...) shows before they start writing."""
 
     project_types = forms.MultipleChoiceField(
-        label="Kind of project",
+        label="Project type",
         required=False,
         widget=forms.CheckboxSelectMultiple,
-        help_text="Check every kind that applies, for example a patio and a hot tub.",
+        help_text="Check every type that applies, for example a patio and a hot tub.",
     )
     title = forms.CharField(
         max_length=200,
@@ -119,7 +119,7 @@ class ProjectForm(forms.Form):
         self.type_guidance = [(t.name, t.guidance, t.citation) for t in types if t.guidance]
         self.fields["project_types"].required = True
         self.fields["project_types"].error_messages["required"] = (
-            "Check at least one kind of project."
+            "Check at least one type of project."
         )
         if types:
             self.fields["project_types"].choices = [(t.name, t.name) for t in types]

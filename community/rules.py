@@ -523,7 +523,7 @@ REGISTRY: dict[str, RuleSpec] = {
             TEXT,
             "spouse,trust,estate",
             "Resale",
-            "The kinds of transfer the Declaration exempts. For each sale the board may check "
+            "The types of transfer the Declaration exempts. For each sale the board may check "
             "one with a reason; a second board member approves the exemption.",
             choices=(
                 ("spouse", "To a spouse or former spouse"),

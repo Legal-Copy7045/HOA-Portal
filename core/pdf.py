@@ -1052,7 +1052,9 @@ def prefers_email(kind: str) -> bool:
         return True
     if kind in POST_ONLY_KINDS:
         return False
-    raise ValueError(f"Classify the letter kind {kind!r} for the prefer-email box.")
+    raise ValueError(
+        f"Classify the letter kind {kind!r} for the prefer-email box."  # us-english: keep (code)
+    )
 
 
 def letter_cost_words() -> str:

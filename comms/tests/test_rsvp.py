@@ -341,7 +341,7 @@ def test_board_export_is_audited(client, world):
     response = client.get(reverse("event_rsvp_export", args=[e.pk]))
     assert response.status_code == 200
     rows = list(csv.reader(io.StringIO(response.content.decode())))
-    assert rows[0] == ["Kind", "Name", "Answer or slot", "Guests", "Updated"]
+    assert rows[0] == ["Type", "Name", "Answer or slot", "Guests", "Updated"]
     assert [r[0] for r in rows[1:]] == ["RSVP", "Volunteer"]
     event = AuditEvent.objects.filter(action="list.exported").latest("id")
     assert event.metadata == {"list": "event_rsvps", "rows": 2}

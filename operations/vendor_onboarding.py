@@ -614,7 +614,7 @@ def invite_vendor(
     if not name or not email:
         raise OnboardingError("A vendor needs a name and an email address for the link.")
     if vendor_type not in VendorType.values:
-        raise OnboardingError("Choose the kind of work.")
+        raise OnboardingError("Choose the type of work.")
     with transaction.atomic():
         vendor = Vendor.objects.create(
             name=name[:200], email=email[:254], services=(services or "")[:200], active=False
@@ -793,7 +793,7 @@ def complete_onboarding(vendor, *, vendor_type: str, actor, request=None) -> Onb
     _require_key()
     vendor = _vendor(vendor)
     if vendor_type not in VendorType.values:
-        raise OnboardingError("Choose the kind of work.")
+        raise OnboardingError("Choose the type of work.")
     if not vendor.email:
         raise OnboardingError("Add the vendor's email address first.")
     with transaction.atomic():
@@ -1045,7 +1045,7 @@ def save_answers(rnd: OnboardingRound, data: dict) -> OnboardingRound:
     if clean.get("entity_type") and clean["entity_type"] not in EntityType.values:
         raise OnboardingError("Choose how the business is taxed.")
     if clean.get("tin_type") and clean["tin_type"] not in TinType.values:
-        raise OnboardingError("Choose the kind of number on your W-9.")
+        raise OnboardingError("Choose the type of number on your W-9.")
     with transaction.atomic():
         rnd = OnboardingRound.objects.select_for_update().get(pk=rnd.pk)
         if rnd.status not in VENDOR_EDITABLE_STATES:
@@ -1203,7 +1203,7 @@ def _missing(rnd: OnboardingRound) -> list[str]:
             if not a.get(key):
                 problems.append(f"Enter {label}.")
         if a.get("entity_type") == EntityType.OTHER and not a.get("entity_other"):
-            problems.append("Say what kind of entity the business is.")
+            problems.append("Say what type of entity the business is.")
         if a.get("conflict") not in ("yes", "no"):
             problems.append("Answer the conflict of interest question.")
         if a.get("conflict") == "yes" and not a.get("conflict_details"):
@@ -2053,7 +2053,7 @@ def vendor_file_pdf(vendor, *, actor, request=None) -> bytes:
     ]
     if profile is not None:
         lines += [
-            ("normal", f"Kind of work: {profile.get_vendor_type_display()}"),
+            ("normal", f"Work type: {profile.get_vendor_type_display()}"),
             ("normal", f"Legal name: {profile.legal_name or '-'}"),
             ("normal", f"Doing business as: {profile.dba or '-'}"),
             ("normal", f"Taxed as: {profile.get_entity_type_display() or '-'}"),

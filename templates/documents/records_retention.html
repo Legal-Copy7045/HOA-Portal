@@ -4,7 +4,7 @@
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Records retention</nav>
   <div class="page-head"><div><h1>Records retention</h1>
-    <p class="subtitle">How long each kind of document is kept. Nothing is removed by itself: files past their period are listed here every night, a board member proposes disposal, and a different board member confirms it. Disposal removes the stored file only; the record of the document, every version's name, size and checksum, and the disposal itself (what, when, who and why) are kept. A legal hold stops disposal. Backups made earlier still hold the file until they age out.</p></div>
+    <p class="subtitle">How long each type of document is kept. Nothing is removed by itself: files past their period are listed here every night, a board member proposes disposal, and a different board member confirms it. Disposal removes the stored file only; the record of the document, every version's name, size and checksum, and the disposal itself (what, when, who and why) are kept. A legal hold stops disposal. Backups made earlier still hold the file until they age out.</p></div>
     <div class="actions"><a class="btn secondary" href="{% url 'setup_step' 'records' %}">{% icon "sliders" %} Change the schedule</a></div></div>
 
   {% if keep_forever %}<div class="alert info" role="status" data-testid="keep-forever">{% icon "check-circle" %}<span><strong>Everything is kept, by the board's choice.</strong> The nightly check lists nothing for disposal and no disposal can be proposed or confirmed. The years below are kept and apply again if the board chooses to follow the schedule (<a href="{% url 'setup_step' 'records' %}#rule-records.keep_forever">change this choice</a>). Vendors' W-9s have their own period and are not covered by this choice.</span></div>{% endif %}
@@ -69,7 +69,7 @@
       <thead><tr><th>Disposal</th><th>Files</th><th>Kept until</th><th>Proposed and confirmed by</th><th>Manifest</th></tr></thead>
       <tbody>{% for c, ok in certificates %}<tr><td class="cell-title">#{{ c.request_id }} · {{ c.created_at|date:"M j, Y" }}</td><td data-label="Files">{{ c.files }} ({% for cat, n in c.by_category.items %}{{ cat }} {{ n }}{% if not forloop.last %}, {% endif %}{% endfor %})</td><td data-label="Kept until">{{ c.earliest_kept_until|date:"M j, Y" }}{% if c.latest_kept_until != c.earliest_kept_until %} to {{ c.latest_kept_until|date:"M j, Y" }}{% endif %}</td><td data-label="By">{% actor_label c.proposed_by %}, {% actor_label c.confirmed_by %}</td><td data-label="Manifest"><code title="SHA-256 of the manifest">{{ c.manifest_sha256|slice:":16" }}…</code> <span class="status tone-{% if ok %}success{% else %}danger{% endif %}">{% if ok %}Verified{% else %}Does not match{% endif %}</span></td></tr>{% endfor %}</tbody>
     </table></div>
-    <p class="small muted">One record per confirmed disposal: the kinds and number of files, the dates they were kept until, who proposed and who confirmed, and a SHA-256 over the list of files (each version, its document, category, the file's checksum and its date), checked again each time this page opens.</p>
+    <p class="small muted">One record per confirmed disposal: the types and number of files, the dates they were kept until, who proposed and who confirmed, and a SHA-256 over the list of files (each version, its document, category, the file's checksum and its date), checked again each time this page opens.</p>
   </section>{% endif %}
 
   <section class="card"><h2>Disposed of</h2>

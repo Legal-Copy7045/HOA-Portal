@@ -98,7 +98,7 @@ def _groups(part: dict, *, page_total: int | None = None) -> list[dict]:
         out.append(
             {
                 "kind": kind,
-                "id": f"kind-{part['key']}-{slugify(kind)}",
+                "id": f"kind-{part['key']}-{slugify(kind)}",  # us-english: keep (an element id)
                 # The dashboard's group links (#area-<part>-<area>) land here.
                 "area_ids": [f"area-{part['key']}-{slugify(a)}" for a in areas],
                 "areas": areas,

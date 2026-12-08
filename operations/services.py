@@ -920,7 +920,7 @@ def submit_request(
     if not _may_raise_for(actor, lot.pk):
         raise OperationsError("You can raise requests only for your own home.")
     if request_type not in RequestType.values:
-        raise OperationsError("Choose what kind of request this is.")
+        raise OperationsError("Choose what type of request this is.")
     subject = " ".join((subject or "").split())[:200]
     if not subject or not (description or "").strip():
         raise OperationsError("Add a subject and a description.")
@@ -996,7 +996,7 @@ def submit_request_for_person(
         raise OperationsError("That person cannot raise requests for this home.")
     _refuse_own_household(actor, person, OperationsError)
     if request_type not in RequestType.values:
-        raise OperationsError("Choose what kind of request this is.")
+        raise OperationsError("Choose what type of request this is.")
     subject = " ".join((subject or "").split())[:200]
     if not subject or not (description or "").strip():
         raise OperationsError("Add a subject and a description.")

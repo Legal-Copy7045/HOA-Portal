@@ -611,7 +611,7 @@ def add_account_contact(
     comes from the kind; a login still needs a board invitation."""
     _authorize(actor, "account.manage")
     if kind not in ContactKind.values:
-        raise CommunityError("Choose what kind of contact this is.")
+        raise CommunityError("Choose what type of contact this is.")
     with system_access("add account contact: lot"):
         contact_lot = account.lot
     _refuse_self_grant(actor, person, "an account contact", request, lot=contact_lot)
@@ -771,7 +771,7 @@ def add_contact_method(
     if kind == ContactMethodKind.ADDRESS:
         raise CommunityError("Mailing addresses go in the Mailing address section.")
     if kind not in ContactMethodKind.values or not value or len(value) > 300:
-        raise CommunityError("Choose a kind and enter the details.")
+        raise CommunityError("Choose a type and enter the details.")
     if kind == ContactMethodKind.EMAIL:
         from django.core.validators import validate_email
 
@@ -2525,7 +2525,7 @@ def save_common_area(
 
     _authorize(actor, "community.manage_rules")
     if kind not in CommonAreaKind.values or not name.strip():
-        raise CommunityError("Give the area a name and a kind.")
+        raise CommunityError("Give the area a name and a type.")
     with transaction.atomic():
         area = area or CommonArea()
         area.name, area.kind, area.notes, area.active = name.strip()[:120], kind, notes, active

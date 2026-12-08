@@ -409,7 +409,7 @@ def _check_fields(*, rating, work_kind, worked_on, cost_band, text, hire_again):
         raise ReviewError("Choose a rating from 1 to 5.")
     work_kind = _one_line(work_kind, 120)
     if not work_kind:
-        raise ReviewError("Say what kind of work was done.")
+        raise ReviewError("Say what type of work was done.")
     first = timezone.localdate().replace(day=1)
     if not isinstance(worked_on, datetime.date) or worked_on.replace(day=1) > first:
         raise ReviewError("The month of the work cannot be in the future.")

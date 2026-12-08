@@ -734,7 +734,7 @@ def add_to_item(
 
     policy.require(actor, "inbox.act")
     if kind not in dict(ADD_KINDS):
-        raise InboxUIError("Choose the kind of item.")
+        raise InboxUIError("Choose the type of item.")
     obj = threads.subject_for(kind, subject_id, actor)
     conflicts.refuse(actor, obj, area="Inbox", action="add_to_item", request=request)
     if not threads.access(kind, obj, actor).post_internal:
@@ -797,7 +797,7 @@ def new_item_prefill(email: InboundEmail, kind: str, actor) -> dict:
     here; the form saves only when a person presses Save."""
     policy.require(actor, "inbox.act")
     if kind not in NEW_KINDS:
-        raise InboxUIError("Choose the kind of item.")
+        raise InboxUIError("Choose the type of item.")
     from comms.inbox_receive import may_write_as
 
     # Prefilled only with a person the email is confirmed to be from (never
@@ -885,7 +885,7 @@ def make_new_item(email: InboundEmail, kind: str, actor, *, data: dict, request=
 
     policy.require(actor, "inbox.act")
     if kind not in NEW_KINDS:
-        raise InboxUIError("Choose the kind of item.")
+        raise InboxUIError("Choose the type of item.")
     policy.require(actor, NEW_KINDS[kind][1])
     if current_state(email) == InboxState.JUNK_DELETED:
         raise InboxUIError("This email was deleted.")

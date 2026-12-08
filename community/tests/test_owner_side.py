@@ -242,7 +242,7 @@ def test_board_configures_types_and_owners_must_choose_one(client, w):
     assert req.project_types == ["Gazebo"]
     client.force_login(w["owner"])
     page = client.get(reverse("arc_list"), {"mine": "1"}).content
-    assert b"Kind of project" in page and b"Gazebo" in page and b"Fence" in page
+    assert b"Project type" in page and b"Gazebo" in page and b"Fence" in page
     assert client.get(reverse("arc_project_types")).status_code == 403
 
 

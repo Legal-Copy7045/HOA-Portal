@@ -233,9 +233,16 @@ PHRASES: dict[str, str] = {
     "a mobile or": "a cell or",
 }
 
+# Stiff words the owner does not want shown (2026-12-05: "kind" where a person
+# would say "type"). Reported by the test, never rewritten by the codemod:
+# the right word depends on the sentence ("Kind of work" -> "Work type").
+STIFF_WORDS: tuple[str, ...] = ("kind", "kinds")
+
 # What the test fails on (British forms; a subset of the map's keys plus the
-# phrases the owner named).
-DENYLIST: tuple[str, ...] = tuple(sorted(set(WORDS) | {"by post", "tick the", "postal address"}))
+# phrases the owner named, and the stiff words).
+DENYLIST: tuple[str, ...] = tuple(
+    sorted(set(WORDS) | {"by post", "tick the", "postal address"} | set(STIFF_WORDS))
+)
 
 # Where display text lives (git pathspecs).
 DISPLAY_PY = ("*.py",)
@@ -379,6 +386,7 @@ def _py_spans(source: str) -> list[tuple[int, int, bool]]:
             ) and (nxt >= len(toks) or toks[nxt].type in (tokenize.NEWLINE, tokenize.ENDMARKER))
             prefix = re.match(r"[A-Za-z]*", tok.string).group(0).lower()
             keep = any(KEEP in lines[n - 1] for n in range(tok.start[0], toks[j].end[0] + 1))
+            keep = keep or _marked_above(lines, tok.start[0])
             if (
                 not bare
                 and not keep
@@ -400,6 +408,24 @@ KEEP = "us-english: keep"
 
 # Calls whose string arguments are reasons or keys, never shown to a person.
 NAME_CALLS = {"system_access", "internal", "unscoped", "getLogger", "re.compile", "compile"}
+
+
+def _marked_above(lines: list[str], lineno: int) -> bool:
+    """A comment-only line just above a literal marks it (for lines too long to carry it)."""
+    if lineno < 2:
+        return False
+    above = lines[lineno - 2].strip()
+    return KEEP in above and above.startswith(("#", "{#"))
+
+
+def _line_kept(text: str, start: int, end: int) -> bool:
+    """The line of a match carries the keep marker, or a comment-only line above it does."""
+    a = text.rfind("\n", 0, start) + 1
+    b = text.find("\n", end)
+    line = text[a : b if b >= 0 else len(text)]
+    if KEEP in line:
+        return True
+    return _marked_above(text.split("\n"), text.count("\n", 0, start) + 1)
 
 
 def _is_name_call_arg(toks, i) -> bool:
@@ -630,6 +656,8 @@ def scan(text: str, kind: str, words=DENYLIST, allow=frozenset()) -> list[tuple[
             for m in pat.finditer(text, a + pa, a + pb):
                 word = re.sub(r"\s+", " ", m.group(1).lower())
                 if word in allow:
+                    continue
+                if _line_kept(text, m.start(), m.end()):
                     continue
                 found.append((text.count("\n", 0, m.start()) + 1, m.group(1)))
     return found

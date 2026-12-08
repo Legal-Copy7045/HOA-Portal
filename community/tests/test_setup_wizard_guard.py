@@ -264,7 +264,7 @@ def test_the_arc_step_lists_the_permit_rules(client, board):
     """0.73.0: the township permit rule per kind of project is set on ARC
     request types; the Architectural review step links to it and says so."""
     page = _page(client, "arc")
-    assert "Township permit rules by kind of project" in page
+    assert "Township permit rules by type of project" in page
     assert reverse("arc_project_types") in page
     assert "needed above a size" in page
 

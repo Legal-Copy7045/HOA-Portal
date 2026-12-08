@@ -283,7 +283,7 @@ def test_a_permit_for_one_kind_does_not_cover_another(w, kinds):
         services.decide(req, outcome=ArcState.APPROVED, actor=w["reviewer"])
     _upload(req, w["owner"], "shed.pdf", kind="Shed")
     assert services.permit_gap(req) == []
-    with pytest.raises(services.ArcError, match="one of the kinds"):
+    with pytest.raises(services.ArcError, match="one of the types"):
         _upload(req, w["owner"], kind="Pool")
     # One permit that names no kind covers the whole request.
     other = _req(w, ["Fence", "Shed"], {"Shed": "150"})
