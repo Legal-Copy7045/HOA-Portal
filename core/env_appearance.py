@@ -38,10 +38,15 @@ class SiteSchemeError(ValueError):
 
 def key() -> str:
     """Which environment this server is: test, development or production."""
+    from comms import testmail
     from core import environment
 
-    s = environment.summary()
-    return TEST if s["test"] else (DEVELOPMENT if s["dev"] else PRODUCTION)
+    # The same two flags as environment.summary(), read directly: summary()
+    # also reads the test phone (comms.TestPhone), a query this runs on every
+    # page (0.86.0 integration, the query budget).
+    if environment.is_test():
+        return TEST
+    return DEVELOPMENT if testmail.active() else PRODUCTION
 
 
 def fingerprint(env_key: str | None = None) -> str:
