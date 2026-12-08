@@ -1751,14 +1751,17 @@ DECISIONS: dict[str, Decision] = {
         "An owner, contact or committee member with no inbox role: refused exactly like "
         "sole_owner, joint_a and two_lots (walked); " + _B084_NO_PAGE,
         ("inbox.act",),
-        targets=(("grant", "inbox.act", "auditor"),),
+        targets=(("grant", "inbox.act", "auditor"), ("revoke", "inbox.act", "president")),
     ),
     "inbox.board_voice": D(
         ("joint_b", "tenant", "auditor"),
         "Not on the request's thread and no board role: the email and page are walked for the "
         "owner side and the board side; " + _B084_NO_PAGE,
         ("request.manage",),
-        targets=(("grant", "request.manage", "tenant"),),
+        targets=(
+            ("grant", "request.manage", "auditor"),
+            ("revoke", "request.manage", "president"),
+        ),
     ),
     "emails.wording": D(
         (),
@@ -1773,7 +1776,14 @@ DECISIONS: dict[str, Decision] = {
         _B084_PAGES_REFUSED(*_B084_STAFF_SIDE),
         _B084_NO_PAGE,
         ("inbox.save_address_propose",),
-        targets=(("grant", "inbox.save_address_propose", "auditor"),),
+        equivalent=(
+            (
+                "grant:inbox.save_address_propose:arc_reviewer",
+                "The ARC reviewer, the only login with inbox.act but not this permission, "
+                "cannot see people: the person is looked up first (404, walked); every other "
+                "refused login lacks inbox.act (403 before the save rule, walked)",
+            ),
+        ),
     ),
     "inbox.settings_purge": D(
         _B084_PAGES_REFUSED(*_BOARD), _B084_NO_PAGE, ("inbox.configure", "inbox.purge")
@@ -1782,7 +1792,10 @@ DECISIONS: dict[str, Decision] = {
         _B084_PAGES_REFUSED(*_B084_STAFF_SIDE, "arc_reviewer"),
         _B084_NO_PAGE,
         ("inbox.claim", "inbox.snooze", "inbox.configure"),
-        targets=(("grant", "inbox.configure", "manager"),),
+        targets=(
+            ("grant", "inbox.configure", "manager"),
+            ("revoke", "inbox.configure", "president"),
+        ),
     ),
     "inbox.type_ahead_phishing": D(
         _B084_PAGES_REFUSED(*_B084_STAFF_SIDE, "auditor"), _B084_NO_PAGE, ("inbox.file_many",)
@@ -1796,7 +1809,9 @@ DECISIONS: dict[str, Decision] = {
         ("thread.recipients", "thread.anonymous"),
         targets=(
             ("grant", "thread.recipients", "auditor"),
+            ("revoke", "thread.recipients", "president"),
             ("grant", "thread.anonymous", "manager"),
+            ("revoke", "thread.anonymous", "president"),
         ),
     ),
     "paper.service_send": D(
@@ -1826,7 +1841,10 @@ DECISIONS: dict[str, Decision] = {
         tuple(k for k in _B084_PAGES_REFUSED(*_BOARD) if k != "sysadmin"),
         _B084_NO_PAGE,
         ("community.manage_rules", "system.manage_keys"),
-        targets=(("grant", "community.manage_rules", "manager"),),
+        targets=(
+            ("grant", "community.manage_rules", "manager"),
+            ("revoke", "community.manage_rules", "president"),
+        ),
     ),
     "paper.prefer_email": D(
         ("arrears_owner", "tenant", "manager", "anonymous"),
@@ -1840,7 +1858,10 @@ DECISIONS: dict[str, Decision] = {
         "No part in a former owner's dormant account: refused Collections like sole_owner "
         "(walked); board members act like the president (walked)",
         ("collections.manage",),
-        targets=(("grant", "collections.manage", "auditor"),),
+        targets=(
+            ("grant", "collections.manage", "auditor"),
+            ("revoke", "collections.manage", "president"),
+        ),
     ),
     "mail.hold_area": D(
         ("sole_owner",),

@@ -1365,6 +1365,35 @@ def test_everyone_else_is_refused_linking_or_saving_an_address(world, as_, inbox
     assert not _saved(world, "sole_no_login") and inbox_actions(email) == []
 
 
+@pytest.mark.scenario("inbox.link_save_address", persona="arc_reviewer")
+def test_the_arc_reviewer_works_arc_mail_but_gets_404_linking_it_to_a_person(
+    world, as_, effects, inbox_on
+):
+    """inbox.act on the arc@ tab, but people are outside the reviewer's
+    scope: the person is looked up through it first (404), so nothing is
+    linked or saved."""
+    from community.models import ContactMethod
+
+    # A known sender, so the email is on the arc@ tab the reviewer works.
+    read_mailbox(
+        raw(sender=world["sole_owner"].email, to=f"arc@{DOMAIN}", subject="Fence plans (persona)")
+    )
+    email = latest_email()
+    assert as_("arc_reviewer").get(reverse("inbox_email", args=[email.pk])).status_code == 200
+    effects.mark()
+    response = as_("arc_reviewer").post(
+        reverse("inbox_link", args=[email.pk]),
+        {"person": world["joint_a"].person.pk, "save_address": "1"},
+    )
+    assert response.status_code == 404
+    with _sys():
+        assert not ContactMethod.objects.filter(
+            person=world["joint_a"].person, value=world["sole_owner"].email
+        ).exists()
+    assert inbox_actions(email) == []
+    assert effects.nothing_changed(), effects.changes()
+
+
 @pytest.mark.scenario("inbox.link_save_address", persona="anonymous")
 def test_nobody_signed_in_cannot_link_or_save_an_address(world, as_, inbox_on):
     read_mailbox(raw(sender=NEW_ADDRESS, subject="New address (persona)"))
