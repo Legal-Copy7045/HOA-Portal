@@ -1,0 +1,12 @@
+# The email usage counter (0.87.0, owner 2026-12-08), every provider
+# (comms/usage.py). IDs are assigned at integration (HANDBACK_ses_ids.yaml).
+- feature: "Email usage counter: accepted email counted per day and per calendar month in the community's time zone (each recipient; held mail not counted; midnight and month end exact); limits from two Server warnings rules, 0 = the provider's figure (SMTP2Go 200/1,000, SES its reported quota, SMTP none); System status shows today and this month against them"
+  since: "0.87.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_email_usage\\.py::test_(counts_follow|provider_defaults|no_limit|system_status_shows|the_limits_are_on)"]
+- feature: "At 80% and again at 100% of a daily or monthly limit the board is emailed once for that period (a jump past 100% tells once), audited with counts only, sysadmins see My items; sending is never stopped, delayed or made to read the counter; no personal data"
+  since: "0.87.0"
+  match: ["^unit:comms/tests/test_email_usage\\.py::test_(the_board_is_told|a_jump|the_month_limit|sending_never|sysadmins_see|the_poll_task|no_personal_data)", "^scenarios:scenarios: email_ses_087::test_usage_limits_at_80"]
+- feature: "The limits are set by a board member (also on the setup wizard's Server warnings step) or the sysadmin (System status), audited, not elevated; everyone else refused with nothing changed; bad values refused in plain words"
+  since: "0.87.0"
+  match: ["^unit:comms/tests/test_email_usage\\.py::test_(a_board_member_or|everyone_else|bad_values)", "^scenarios:scenarios: email_ses_087::test_usage_limits_(a_board|everyone|nobody)"]

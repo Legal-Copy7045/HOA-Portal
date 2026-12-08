@@ -510,7 +510,7 @@ FEATURES: list[Feature] = [
         "bounce_tracking",
         "Bounced email",
         "Marks addresses that do not accept mail and asks for a paper copy when an official "
-        "notice bounces. The bounces come from SMTP2Go's or Brevo's delivery reports when "
+        "notice bounces. The bounces come from SMTP2Go's or Amazon SES's delivery reports when "
         "email goes through one of them, otherwise from the association's bounce mailbox "
         "every 20 minutes (needs the mailbox's login on Keys and connections).",
         {"person_email_bounce_clear", "bounce_paper_done"},

@@ -33,8 +33,8 @@ EXTRA = (
 KEYWORDS = {
     "server_tasks": "backup backups restore drill restart update install host security "
     "upkeep maintenance server vm",
-    "keys_connections": "keys api key smtp smtp2go brevo email relay stripe teller usps gemini "
-    "credentials secrets passwords",
+    "keys_connections": "keys api key smtp smtp2go ses amazon aws email relay stripe teller usps "
+    "gemini credentials secrets passwords",
     "system_status": "health checks status monitoring email server",
     "error_reports": "errors error log logs debug bugs problems traceback support export",
     "backup_restore": "backup restore",

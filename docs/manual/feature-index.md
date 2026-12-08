@@ -43,7 +43,7 @@ Every feature, where it is, its optional-feature switch (Settings → Features, 
 | Checks | on | |
 | Automatic payments | off | Stripe (and Online payments on) |
 | USPS tracking | off | USPS tracking |
-| Bounced email | off | SMTP2Go or Brevo, or the Bounce mailbox (IMAP) |
+| Bounced email | off | SMTP2Go or Amazon SES, or the Bounce mailbox (IMAP) |
 | Interest on overdue balances | off | |
 | Cash-flow forecast | off | |
 | Liens and legal collection | off | |

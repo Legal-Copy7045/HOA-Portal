@@ -68,6 +68,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "analytics.view": frozenset({BOARD}),
     "audit.view_sysadmin_activity": frozenset({BOARD, AUDITOR}),
     "system.view_status": frozenset({SYSADMIN}),
+    # The email usage counter's daily and monthly limits (0.87.0): a board
+    # member or a sysadmin, audited; not an elevated action.
+    "email.usage_limits": frozenset({BOARD, SYSADMIN}),
     # Community register and definition
     "person.manage": frozenset({BOARD}),
     # Merge a duplicate person record into another, and undo it (D-MERGE).

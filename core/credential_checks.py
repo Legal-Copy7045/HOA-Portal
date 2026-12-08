@@ -245,17 +245,9 @@ def validate(service_key: str, values: dict, *, merged: dict) -> list[str]:
 
         if not KEY_RE.match(key):
             problems.append("That is not an SMTP2Go API key (api- and letters/digits).")
-    brevo_key = values.get("BREVO_API_KEY")
-    if brevo_key:
-        from comms import brevo
-
-        if brevo_key.startswith(brevo.SMTP_KEY_PREFIX):
-            problems.append(
-                "That is a Brevo SMTP key (xsmtpsib-...). Make an API key in Brevo (SMTP & API, "
-                "API Keys); it starts with xkeysib-."
-            )
-        elif not brevo.KEY_RE.match(brevo_key):
-            problems.append("That is not a Brevo API key (xkeysib-...).")
+    if any(values.get(n) for n in ("SES_REGION", "SES_ACCESS_KEY_ID", "SES_SECRET_ACCESS_KEY",
+                                    "SES_CONFIGURATION_SET", "SES_QUEUE_URL")):  # fmt: skip
+        problems.extend(_ses_format(values))
     if values.get("DEFAULT_FROM_EMAIL") and not _SENDER.match(values["DEFAULT_FROM_EMAIL"]):
         problems.append('The sender must look like "Name <address@domain>".')
     for name in ("EMAIL_HOST", "BOUNCE_IMAP_HOST"):
@@ -371,17 +363,55 @@ def _smtp2go() -> TestResult:
     return passed(f"SMTP2Go ({cfg.host}) accepted the key; no email was sent.")
 
 
-def _brevo() -> TestResult:
-    from comms import brevo
+def _ses_format(values: dict) -> list[str]:
+    """Amazon SES's values, checked before any call (the ones typed; the
+    saved ones fill the gaps)."""
+    from comms import ses
 
-    cfg = brevo.config()
+    def value(name):
+        return str(values.get(name) or credentials.get(name) or "").strip()
+
+    out = []
+    region = value("SES_REGION").lower()
+    if region and not ses.REGION_RE.match(region):
+        out.append("The region must look like us-east-1.")
+    key_id = values.get("SES_ACCESS_KEY_ID")
+    if key_id and not ses.KEY_ID_RE.match(key_id.strip()):
+        out.append("That is not an AWS access key ID (AKIA and 16 capital letters or digits).")
+    secret = values.get("SES_SECRET_ACCESS_KEY")
+    if secret and not ses.SECRET_RE.match(secret.strip()):
+        out.append("That is not an AWS secret access key (40 characters).")
+    config_set = values.get("SES_CONFIGURATION_SET")
+    if config_set and not ses.CONFIG_SET_RE.match(config_set.strip()):
+        out.append("The configuration set name may use letters, digits, - and _ only.")
+    queue = values.get("SES_QUEUE_URL")
+    if queue and ses.queue_problem(queue.strip(), region):
+        out.append(
+            "The queue URL must be the SQS queue's own address in the same region: "
+            "https://sqs.<region>.amazonaws.com/<account>/<queue>."
+        )
+    return out
+
+
+def _ses() -> TestResult:
+    from comms import delivery, ses
+
+    cfg = ses.config()
     if not cfg.configured:
         return failed(cfg.code or "not_configured", cfg.problem)
     try:
-        brevo.check_key()
-    except brevo.BrevoError as exc:
-        return failed(exc.code, f"Brevo: {exc.words}.")
-    return passed(f"Brevo ({cfg.host}) accepted the key; no email was sent.")
+        state = ses.check_key()
+    except ses.SesError as exc:
+        return failed(exc.code, f"Amazon SES: {exc.words}.")
+    delivery.store_account(state)
+    mode = "production" if state["production"] else "the sandbox (verified addresses only)"
+    quota = f"{state['daily_quota']:,} a day" if state["daily_quota"] is not None else "not given"
+    waiting = "" if state["waiting"] is None else f"; {state['waiting']} report(s) waiting"
+    paused = "" if state["sending"] else " SES has sending paused for this account."
+    return passed(
+        f"Amazon SES ({cfg.region}) accepted the keys: {mode}, quota {quota}; the report "
+        f"queue answered{waiting}. No email was sent.{paused}"
+    )
 
 
 def _docupost() -> TestResult:
@@ -1296,7 +1326,7 @@ TESTERS = {
     "push": _push,
     "payments_live": _payments_live,
     "smtp2go": _smtp2go,
-    "brevo": _brevo,
+    "ses": _ses,
     "postgrid": _postgrid,
     "docupost": _docupost,
     "click2mail": _click2mail,

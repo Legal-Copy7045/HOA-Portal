@@ -1,0 +1,29 @@
+# Proposed IDs for the integrator (0.87.0, Amazon SES and the email usage counter).
+# Not added to regression/ids/*. Every test in the new files is new; parametrized
+# ones get one ID per case as usual.
+unit:
+  UNIT-NEW-ses-1: "comms/tests/test_ses.py::*"
+  UNIT-NEW-ses-2: "comms/tests/test_email_usage.py::*"
+  UNIT-NEW-ses-3: "core/tests/test_keys_ses.py::*"
+  UNIT-NEW-ses-4: "core/tests/test_env_helper.py::test_ses_script_never_puts_the_secret_on_a_command_line"
+  UNIT-NEW-ses-5: "core/tests/test_setup_scripts.py::test_secret_scripts_remove_the_old_env_copy_after_a_passed_check[set-ses.sh]"
+  # Now parametrized by service: the existing [high]/[medium]/[low] keys become
+  # [high-smtp2go] ... plus three [<level>-ses] cases.
+  UNIT-NEW-ses-6: "core/tests/test_security_level.py::test_email_keys_follow_the_level[<level>-ses]"
+  # New URL email_limits in the URL matrix: its cases in test_owner_a_cannot_reach_owner_b_data
+  # and test_anonymous_visitors_are_sent_to_sign_in.
+  UNIT-NEW-ses-7: "core/tests/test_url_matrix.py::*[email_limits]"
+scenarios:
+  # regression/scenarios/test_email_ses_087.py: functions email.ses_key, email.ses_delivery,
+  # email.usage_limits (one ID per persona case).
+  SCN-NEW-ses-1: "scenarios: email_ses_087::test_ses_key_*"
+  SCN-NEW-ses-2: "scenarios: email_ses_087::test_ses_delivery_*"
+  SCN-NEW-ses-3: "scenarios: email_ses_087::test_usage_limits_*"
+manual:
+  # MAN-750..MAN-759 are this branch's block (regression/manual.yaml not edited).
+  MAN-750: "ses with a real account: keys saved, test email delivered and reported"
+  MAN-751: "ses domain verified: dkim, mail from spf and dmarc pass"
+  MAN-752: "ses bounce read from the queue onto the person page and My profile"
+  MAN-753: "ses sandbox shown, then production access"
+  MAN-754: "switching smtp2go to ses keeps the old reports"
+  MAN-755: "email usage warning at 80 percent reaches the board once"

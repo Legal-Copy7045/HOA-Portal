@@ -12,9 +12,9 @@ Every message also gets a bounce token (D74, comms/bounces.py): an
 comes from an ``X-Portal-Kind`` header the caller sets (removed before
 sending) or from ``with mail_kind("notice"):`` around the send.
 
-The relay is the SMTP server in the EMAIL_* settings, or SMTP2Go's or Brevo's
-HTTP API with ``EMAIL_PROVIDER=smtp2go`` / ``brevo`` (comms/smtp2go.py,
-comms/brevo.py; no VERP sender then: the provider handles bounces itself and
+The relay is the SMTP server in the EMAIL_* settings, or SMTP2Go's or Amazon SES's
+HTTP API with ``EMAIL_PROVIDER=smtp2go`` / ``ses`` (comms/smtp2go.py,
+comms/ses.py; no VERP sender then: the provider handles bounces itself and
 reports them through its API).
 Every message handed to the relay is recorded as an ``OutgoingEmail`` (the
 token, the relay's message id, the kind, ``with mail_about("arc_decision",
@@ -94,12 +94,12 @@ def mail_about(area: str, pk):
 
 _API_BACKENDS = {
     "smtp2go": "comms.smtp2go.Smtp2goBackend",
-    "brevo": "comms.brevo.BrevoBackend",
+    "ses": "comms.ses.SesBackend",
 }
 
 
 def transport_backend() -> str:
-    """The real relay's backend: SMTP2Go's or Brevo's API when chosen, else
+    """The real relay's backend: SMTP2Go's or Amazon SES's API when chosen, else
     the configured one (SMTP; tests use locmem)."""
     from comms import email_api
 
@@ -169,7 +169,7 @@ def tag(message):
         headers["Message-ID"] = make_msgid(idstring=ref, domain=DNS_NAME)
     from comms import email_api
 
-    # SMTP2Go and Brevo set their own return path to read bounces; a VERP
+    # SMTP2Go and Amazon SES set their own return path to read bounces; a VERP
     # sender would only be refused there (and by most authenticated SMTP
     # relays too).
     envelope = "" if email_api.selected() is not None else bounces.return_path(ref)

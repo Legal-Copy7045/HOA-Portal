@@ -5,7 +5,7 @@ the worker emails the applicant that it is ready, with a link to the request
 (sign-in needed: the letter itself stays behind the sign-in). It is sent as
 an official notice (a bounce asks the board for a paper copy, D74) and
 tagged ``arc_decision:<id>``, so the board sees on the ARC request whether it
-was delivered, bounced or is still pending (SMTP2Go's or Brevo's delivery reports,
+was delivered, bounced or is still pending (SMTP2Go's or Amazon SES's delivery reports,
 comms/delivery.py). A retry never emails an address that already got it.
 
 An approval (D-ARC-ACK, owner 2026-12-04) also goes to every owner of the

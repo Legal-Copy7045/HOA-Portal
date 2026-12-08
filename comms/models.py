@@ -1076,7 +1076,7 @@ class OutgoingEmail(ScopedAppendOnlyModel):
     scope_person_path = "person"
 
     ref = models.CharField(max_length=64, unique=True)
-    provider = models.CharField(max_length=10)  # smtp / smtp2go / brevo / other
+    provider = models.CharField(max_length=10)  # smtp / smtp2go / ses / other
     provider_message_id = models.CharField(max_length=100, blank=True, db_index=True)
     mail_kind = models.CharField(max_length=10, choices=MailKind.choices)
     about = models.CharField(max_length=40, blank=True, db_index=True)
@@ -1107,6 +1107,8 @@ class DeliveryEventKind(models.TextChoices):
     SOFT = "soft", "Bounced for now (temporary)"
     SPAM = "spam", "Marked as spam by the recipient"
     UNSUB = "unsub", "Unsubscribed"
+    # Amazon SES refused the whole message (0.87.0): nobody's address is at fault.
+    REJECTED = "rejected", "Refused by the email provider"
 
 
 class EmailDelivery(ScopedAppendOnlyModel):
@@ -1154,10 +1156,15 @@ class EmailProviderState(models.Model):
     last_pull_failure_at = models.DateTimeField(null=True, blank=True)
     last_pull_failure = models.CharField(max_length=20, blank=True)
     last_pulled = models.PositiveIntegerField(default=0)
-    # Where the next read starts: SMTP2Go's reports (``cursor_at``, 0.43.0)
-    # and Brevo's (0.87.0), each its own, so a switch of provider keeps both.
+    # Where the next read of SMTP2Go's reports starts (0.43.0). Amazon SES's
+    # reports come from a queue and need no cursor (0.87.0).
     cursor_at = models.DateTimeField(null=True, blank=True)
-    brevo_cursor_at = models.DateTimeField(null=True, blank=True)
+    # Amazon SES's account as GetAccount last reported it (System status:
+    # sandbox or production, SES's own 24-hour quota). Counts only.
+    ses_production = models.BooleanField(null=True, blank=True)
+    ses_sending = models.BooleanField(null=True, blank=True)
+    ses_daily_quota = models.PositiveIntegerField(null=True, blank=True)
+    ses_account_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
         return "Email provider status"
@@ -1169,6 +1176,35 @@ class EmailProviderState(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("The email provider status is kept.")
+
+
+class EmailUsageNotice(models.Model):
+    """The board was told the portal's email use reached ``percent`` (80 or
+    100) of a daily or monthly limit (0.87.0, comms/usage.py): once per
+    period and threshold, never again for the same one (the unique
+    constraint). Counts only, no addresses. Never stops or delays email."""
+
+    class Period(models.TextChoices):
+        DAY = "day", "Day"
+        MONTH = "month", "Month"
+
+    period = models.CharField(max_length=5, choices=Period.choices)
+    period_start = models.DateField()  # the day, or the 1st of the month (community time)
+    percent = models.PositiveSmallIntegerField()
+    count = models.PositiveIntegerField()
+    limit = models.PositiveIntegerField()
+    provider = models.CharField(max_length=10, blank=True)
+    told_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["period", "period_start", "percent"], name="email_usage_notice_once"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Email use {self.percent}% of the {self.period} limit"
 
 
 # --- Print and mail service: PostGrid (D155) ---------------------------------

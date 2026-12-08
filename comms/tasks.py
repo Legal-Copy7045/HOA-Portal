@@ -1,3 +1,5 @@
+import logging
+
 from django.conf import settings
 from django.core.mail import send_mail
 from django.urls import reverse
@@ -10,6 +12,8 @@ from core import schedule
 from core.email import EmailUnavailable
 from core.site_name import short_name
 from core.text import single_line
+
+logger = logging.getLogger(__name__)
 
 
 @app.task(queue="email", retry=3)
@@ -181,14 +185,20 @@ def inbox_digest_daily(timestamp: int) -> int:
     return inbox_speed.send_daily()
 
 
-@app.periodic(cron="2-59/5 * * * *")  # every 5 minutes; only with SMTP2Go or Brevo and a key
+@app.periodic(cron="2-59/5 * * * *")  # every 5 minutes; only with SMTP2Go or Amazon SES and a key
 @app.task(queue="maintenance", queueing_lock="poll_email_activity")
 def poll_email_activity(timestamp: int) -> dict:
-    """Read SMTP2Go's or Brevo's delivery, bounce, spam-complaint and
-    unsubscribe reports since the last cursor (0.43.0, Brevo 0.87.0; a
+    """Read SMTP2Go's or Amazon SES's delivery, bounce, spam-complaint and
+    unsubscribe reports since the last cursor (0.43.0, Amazon SES 0.87.0; a
     previous provider's for a week after a switch): pull only, no webhook."""
-    from comms import delivery
+    from comms import delivery, usage
 
+    # The email usage counter (0.87.0, every provider): tells the board once
+    # per period at 80% and 100% of a limit; never stops or delays email.
+    try:
+        usage.check()
+    except Exception as exc:  # the reports are still read
+        logger.warning("usage.check_failed", extra={"exc_type": type(exc).__name__})
     if not delivery.active():
         return {"state": "off"}
     return delivery.pull()

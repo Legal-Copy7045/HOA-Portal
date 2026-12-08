@@ -1273,7 +1273,7 @@ that bounced, until a mailing for that home is prepared or someone presses
    password; no message is read) and sends a test email. A failed check puts
    back only the BOUNCE_ settings; if the test email fails with the envelope
    sender, that one setting is switched off again (many SMTP relays refuse it).
-   With SMTP2Go or Brevo (Keys and connections → Email through SMTP2Go or Email through Brevo) no bounce mailbox is needed: the provider reports
+   With SMTP2Go or Amazon SES (Keys and connections → Email through SMTP2Go or Email through Amazon SES) no bounce mailbox is needed: the provider reports
    bounces. To change the mailbox, run it again.
 4. **Switch it on:** Settings → Features (board) → Bounced email. System status then has a
    "Bounce mailbox" check (last read, hard bounces in the last 7 days), and the

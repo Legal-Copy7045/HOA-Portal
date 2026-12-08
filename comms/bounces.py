@@ -1,6 +1,6 @@
 """Bounced email (D74): pull only, from a bounce mailbox over IMAP over TLS.
 
-With SMTP2Go or Brevo as the relay (EMAIL_PROVIDER=smtp2go 0.43.0, brevo
+With SMTP2Go or Amazon SES as the relay (EMAIL_PROVIDER=smtp2go 0.43.0, ses
 0.87.0) bounces, spam complaints and unsubscribes come from the provider's
 reports instead
 (comms/delivery.py feeds them into ``record`` below) and no bounce mailbox
@@ -745,7 +745,7 @@ def _ago(at, now) -> str:
 
 
 def _smtp2go() -> bool:
-    """SMTP2Go or Brevo is the relay: it reports bounces (name kept from 0.43.0)."""
+    """SMTP2Go or Amazon SES is the relay: it reports bounces (name kept from 0.43.0)."""
     from comms import email_api
 
     return email_api.selected() is not None
@@ -767,12 +767,12 @@ def health():
     on = feature_on()
     if not cfg.configured:
         if _smtp2go():
-            return None  # SMTP2Go or Brevo reports bounces: no mailbox needed
+            return None  # SMTP2Go or Amazon SES reports bounces: no mailbox needed
         if on:
             return False, (
                 "Bounce tracking is switched on but no bounce mailbox is set up: a sysadmin "
                 "enters it on System status, Keys and connections (or switches email to "
-                "SMTP2Go or Brevo there, which need no mailbox)"
+                "SMTP2Go or Amazon SES there, which need no mailbox)"
             )
         return None
     if not on:

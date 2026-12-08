@@ -1,5 +1,5 @@
 """Whether email reached people: the outgoing record and the API provider's
-delivery reports (SMTP2Go 0.43.0, Brevo 0.87.0). Pull only, like every
+delivery reports (SMTP2Go 0.43.0, Amazon SES 0.87.0). Pull only, like every
 integration (D24, D74): the worker asks the provider's API every five
 minutes; the provider never calls the portal. After a switch of provider the
 previous one's reports are still read for a week (``providers_to_read``).
@@ -30,6 +30,7 @@ import logging
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from comms.email_api import EmailApiError
 from core.scoping import system_access
 
 logger = logging.getLogger(__name__)
@@ -126,7 +127,7 @@ def note_send_failure(code: str, now=None) -> None:
         state.save(update_fields=["last_send_failure_at", "last_send_failure"])
 
 
-# --- Reading the API provider's reports (SMTP2Go, Brevo) ---------------------------------
+# --- Reading the API provider's reports (SMTP2Go, Amazon SES) ----------------------------
 
 
 def active() -> bool:
@@ -222,7 +223,7 @@ def ingest(events, *, now=None, provider: str = "smtp2go") -> dict:
             continue
         stored += 1
         full = address_hash or outgoing.address_hash
-        if event.kind == "delivered" or not full:
+        if event.kind in ("delivered", "rejected") or not full:
             continue
         parsed = bounces.Parsed(
             address_hash=full,
@@ -240,12 +241,13 @@ def ingest(events, *, now=None, provider: str = "smtp2go") -> dict:
     return {"stored": stored, "bounces": new_bounces, "hard": hard, "skipped": skipped}
 
 
-_CURSOR_FIELDS = {"smtp2go": "cursor_at", "brevo": "brevo_cursor_at"}
+QUEUE_BATCHES = 20  # SES: at most this many receives of ten reports per read
+ACCOUNT_EVERY = datetime.timedelta(hours=1)  # SES GetAccount for System status
 
 
 def pull(*, now=None) -> dict:
-    """Read the chosen provider's reports since its cursor (the periodic
-    task), and a previous provider's during its tail after a switch."""
+    """Read the chosen provider's reports (the periodic task), and a
+    previous provider's during its tail after a switch."""
     now = now or timezone.now()
     names = providers_to_read(now)
     if not names:
@@ -277,49 +279,32 @@ def _pull_one(provider: str, *, main: bool, now) -> dict:
 
     api = email_api.module(provider)
     state = EmailProviderState.get()
-    cursor_field = _CURSOR_FIELDS[provider]
-    cursor = getattr(state, cursor_field)
     if main:
         state.last_pull_attempt_at = now
-    if cursor is not None and cursor < now - datetime.timedelta(days=email_api.TAIL_DAYS + 1):
-        cursor = None  # not read for over a week (another provider was chosen): start fresh
-    start = (
-        cursor - datetime.timedelta(minutes=OVERLAP_MINUTES)
-        if cursor
-        else now - datetime.timedelta(hours=FIRST_PULL_HOURS)
-    )
-    end = min(now, start + datetime.timedelta(hours=WINDOW_HOURS))
-    events, token, pages = [], "", 0
+        state.save(update_fields=["last_pull_attempt_at"])
     try:
-        while True:
-            page, token = api.search_activity(start, end, continue_token=token, now=now)
-            events.extend(page)
-            pages += 1
-            if not token or pages >= MAX_PAGES:
-                break
+        if hasattr(api, "receive"):
+            if main:
+                _refresh_account(api, now)
+            counts, events, pages = _read_queue(api, provider, now)
+        else:
+            counts, events, pages = _read_window(api, provider, now)
     except email_api.EmailApiError as exc:
         if main:
+            state = EmailProviderState.get()
             state.last_pull_failure_at = now
             state.last_pull_failure = exc.code[:20]
-            state.save()
+            state.save(update_fields=["last_pull_failure_at", "last_pull_failure"])
         logger.warning(
             "delivery.pull_failed", extra={"code": exc.code, "provider": provider, "main": main}
         )
         return {"state": "failed", "code": exc.code}
-    counts = ingest(events, now=now, provider=provider)
     if main:
+        state = EmailProviderState.get()
         state.last_pull_success_at = now
         state.last_pull_failure = ""
-        state.last_pulled = len(events)
-    last = max((e.at for e in events), default=None)
-    if token and last is not None and (cursor is None or last > cursor):
-        # Pages left unread (MAX_PAGES): the next pull starts at the last event
-        # read, not past the rest of the window (review BUG-009, 0.44.0); the
-        # overlap and the dedupe make a re-read harmless. It always moves on.
-        setattr(state, cursor_field, min(end, last))
-    else:
-        setattr(state, cursor_field, end)
-    state.save()
+        state.last_pulled = events
+        state.save(update_fields=["last_pull_success_at", "last_pull_failure", "last_pulled"])
     if counts["hard"] >= BURST:
         from core import ops_timeline
 
@@ -341,14 +326,111 @@ def _pull_one(provider: str, *, main: bool, now) -> dict:
             channel=Channel.WORKER,
             metadata={
                 "provider": provider,
-                "events": len(events),
+                "events": events,
                 "stored": counts["stored"],
                 "bounces": counts["bounces"],
                 "hard": counts["hard"],
                 "skipped": counts["skipped"],
             },
         )
-    return {"state": "ok", "events": len(events), "pages": pages, **counts}
+    return {"state": "ok", "events": events, "pages": pages, **counts}
+
+
+def _read_window(api, provider: str, now) -> tuple[dict, int, int]:
+    """SMTP2Go: activity between the cursor (minus an overlap) and at most
+    WINDOW_HOURS later, in pages; the cursor moves on."""
+    from comms import email_api
+    from comms.models import EmailProviderState
+
+    state = EmailProviderState.get()
+    cursor = state.cursor_at
+    if cursor is not None and cursor < now - datetime.timedelta(days=email_api.TAIL_DAYS + 1):
+        cursor = None  # not read for over a week (another provider was chosen): start fresh
+    start = (
+        cursor - datetime.timedelta(minutes=OVERLAP_MINUTES)
+        if cursor
+        else now - datetime.timedelta(hours=FIRST_PULL_HOURS)
+    )
+    end = min(now, start + datetime.timedelta(hours=WINDOW_HOURS))
+    events, token, pages = [], "", 0
+    while True:
+        page, token = api.search_activity(start, end, continue_token=token, now=now)
+        events.extend(page)
+        pages += 1
+        if not token or pages >= MAX_PAGES:
+            break
+    counts = ingest(events, now=now, provider=provider)
+    last = max((e.at for e in events), default=None)
+    if token and last is not None and (cursor is None or last > cursor):
+        # Pages left unread (MAX_PAGES): the next pull starts at the last event
+        # read, not past the rest of the window (review BUG-009, 0.44.0); the
+        # overlap and the dedupe make a re-read harmless. It always moves on.
+        state.cursor_at = min(end, last)
+    else:
+        state.cursor_at = end
+    state.save(update_fields=["cursor_at"])
+    return counts, len(events), pages
+
+
+def _read_queue(api, provider: str, now) -> tuple[dict, int, int]:
+    """Amazon SES: the reports waiting in the queue, ten at a time. Each
+    message is deleted only after its events are stored (or when it is not
+    an SES report at all, so it cannot block the queue); one that fails to
+    store stays and comes back later, and the rest go on."""
+    totals = {"stored": 0, "bounces": 0, "hard": 0, "skipped": 0}
+    events_seen = batches = 0
+    for _ in range(QUEUE_BATCHES):
+        items = api.receive()
+        batches += 1
+        if not items:
+            break
+        for item in items:
+            events = api.parse_report(item.body, now=now)
+            if events is None:
+                totals["skipped"] += 1  # not an SES report: dropped, never retried
+            else:
+                events_seen += len(events)
+                try:
+                    counts = ingest(events, now=now, provider=provider)
+                except Exception as exc:  # stays in the queue; the others go on
+                    logger.warning(
+                        "delivery.report_not_stored", extra={"exc_type": type(exc).__name__}
+                    )
+                    continue
+                for key in totals:
+                    totals[key] += counts[key]
+            try:
+                api.delete(item)
+            except EmailApiError as exc:  # read again later; the dedupe keeps it harmless
+                logger.warning("delivery.report_not_deleted", extra={"code": exc.code})
+    return totals, events_seen, batches
+
+
+def _refresh_account(api, now) -> None:
+    """SES's sandbox state and 24-hour quota for System status and the usage
+    counter, at most once an hour. A failure here never fails the read."""
+    from comms.models import EmailProviderState
+
+    state = EmailProviderState.get()
+    if state.ses_account_at and now - state.ses_account_at < ACCOUNT_EVERY:
+        return
+    try:
+        found = api.account()
+    except EmailApiError as exc:
+        logger.warning("delivery.account_not_read", extra={"code": exc.code})
+        return
+    store_account(found, now)
+
+
+def store_account(found: dict, now=None) -> None:
+    from comms.models import EmailProviderState
+
+    state = EmailProviderState.get()
+    state.ses_production = found.get("production")
+    state.ses_sending = found.get("sending")
+    state.ses_daily_quota = found.get("daily_quota")
+    state.ses_account_at = now or timezone.now()
+    state.save(update_fields=["ses_production", "ses_sending", "ses_daily_quota", "ses_account_at"])
 
 
 # --- Status of what was sent --------------------------------------------------------------
@@ -358,7 +440,7 @@ def _message_status(outgoing, deliveries) -> str:
     if outgoing.provider == HELD:  # never handed to the relay
         return HELD
     kinds = {d.kind for d in deliveries}
-    if kinds & {"hard", "spam", "unsub"}:
+    if kinds & {"hard", "spam", "unsub", "rejected"}:
         return BOUNCED
     if "delivered" in kinds:
         return DELIVERED
@@ -474,12 +556,40 @@ def overview(now=None) -> dict:
         "last_pull_at": state.last_pull_success_at if state else None,
         "pull_problem": pull_problem,
         "bounces": bounce_counts(now),
+        # Amazon SES (0.87.0): sandbox or production and SES's own 24-hour
+        # quota, as GetAccount last reported them.
+        "ses": _ses_account(state) if api is not None and api.PROVIDER == "ses" else None,
+        # The usage counter (0.87.0, every provider): today and this month
+        # against the limits. Counts only.
+        "usage": _usage(now),
     }
 
 
+def _ses_account(state) -> dict:
+    if state is None or state.ses_account_at is None:
+        return {"known": False}
+    return {
+        "known": True,
+        "production": bool(state.ses_production),
+        "sending": state.ses_sending is not False,
+        "daily_quota": state.ses_daily_quota,
+        "at": state.ses_account_at,
+    }
+
+
+def _usage(now):
+    from comms import usage
+
+    try:
+        return usage.overview(now)
+    except Exception as exc:  # the card still shows the rest
+        logger.warning("delivery.usage_not_read", extra={"exc_type": type(exc).__name__})
+        return None
+
+
 def health():
-    """core.health "Email delivery reports": hidden unless SMTP2Go or Brevo is
-    chosen."""
+    """core.health "Email delivery reports": hidden unless SMTP2Go or Amazon
+    SES is chosen."""
     from comms import email_api
     from comms.models import EmailProviderState
 
@@ -528,7 +638,7 @@ def setup_status() -> dict:
             "state": "not_set_up",
             "provider": "smtp",
             "text": "Email goes through the SMTP server on Keys and connections. To use "
-            "SMTP2Go or Brevo (delivery and bounce reports without a bounce mailbox), a "
+            "SMTP2Go or Amazon SES (delivery and bounce reports without a bounce mailbox), a "
             "sysadmin chooses one there.",
         }
     cfg = api.config()
@@ -551,4 +661,12 @@ def setup_status() -> dict:
         "state": "set_up" if ok else "failing",
         "provider": api.PROVIDER,
         "text": f"Configured: {api.LABEL} ({cfg.host}). {detail}.",
+        "sandbox": api.PROVIDER == "ses" and _ses_sandbox(),
     }
+
+
+def _ses_sandbox() -> bool:
+    from comms.models import EmailProviderState
+
+    state = EmailProviderState.objects.filter(pk=1).first()
+    return bool(state and state.ses_account_at and state.ses_production is False)

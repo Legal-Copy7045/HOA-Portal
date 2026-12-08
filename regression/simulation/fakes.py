@@ -12,7 +12,7 @@ refuses and records any outside lookup or connection while the fakes are in).
   window, account filter and balances-only, amounts as decimal strings and
   the balance at the end of yesterday.
 * Email: ``FakeSmtp2go`` answers SMTP2Go's send and activity API
-  (``FakeBrevo`` Brevo's, with SIM_EMAIL_PROVIDER=brevo); every
+  (``FakeSes`` Amazon SES's and its SQS report queue, with SIM_EMAIL_PROVIDER=ses); every
   accepted message is delivered except to the addresses the scenario marked
   as bouncing (hard bounce), so the portal's delivery reports, bounce records
   and paper-copy items run as in production.
@@ -262,59 +262,74 @@ class FakeSmtp2go:
         self.events = [e for e in self.events if e["_at"] >= before]
 
 
-class FakeBrevo:
-    """Brevo's v3 API (0.87.0): send, transactional events, account. Delivered
-    unless bouncing; the simulation uses it with SIM_EMAIL_PROVIDER=brevo."""
+class FakeSes:
+    """Amazon SES v2 and its SQS report queue (0.87.0): send (raw), account,
+    queue receive/delete/attributes. Delivered unless bouncing; the
+    simulation uses it with SIM_EMAIL_PROVIDER=ses."""
 
     def __init__(self):
         self.sent: list[dict] = []
-        self.events: list[dict] = []
+        self.queue: list[dict] = []  # {"receipt", "body", "_at"}
         self.bouncing: set[str] = set()
         self._ids = itertools.count(1)
-        self.searches = 0
+        self.receives = 0
 
-    def __call__(self, url, data, headers, timeout, method="POST"):
-        path, _, query = url.split("/v3/", 1)[1].partition("?")
-        if path == "smtp/email" and method == "POST":
+    def __call__(self, method, url, data, headers, timeout):
+        if not url.startswith("https://") or ".amazonaws.com/" not in url:
+            return 404, {}, b"{}"
+        target = headers.get("X-Amz-Target", "")
+        if target:
             body = json.loads(data)
-            message_id = f"<{next(self._ids):07d}.sim@smtp-relay.example.invalid>"
+            if target == "AmazonSQS.ReceiveMessage":
+                self.receives += 1
+                now = timezone.now()
+                ready = [m for m in self.queue if m["_at"] <= now][: body["MaxNumberOfMessages"]]
+                msgs = [{"ReceiptHandle": m["receipt"], "Body": m["body"]} for m in ready]
+                return 200, {}, json.dumps({"Messages": msgs}).encode()
+            if target == "AmazonSQS.DeleteMessage":
+                self.queue = [m for m in self.queue if m["receipt"] != body["ReceiptHandle"]]
+                return 200, {}, b"{}"
+            if target == "AmazonSQS.GetQueueAttributes":
+                attrs = {"ApproximateNumberOfMessages": str(len(self.queue))}
+                return 200, {}, json.dumps({"Attributes": attrs}).encode()
+            return 400, {"x-amzn-errortype": "InvalidAction"}, b"{}"
+        if url.endswith("/v2/email/account") and method == "GET":
+            quota = {"Max24HourSend": 50000.0, "MaxSendRate": 14.0, "SentLast24Hours": 0.0}
+            answer = {"ProductionAccessEnabled": True, "SendingEnabled": True, "SendQuota": quota}
+            return 200, {}, json.dumps(answer).encode()
+        if url.endswith("/v2/email/outbound-emails") and method == "POST":
+            body = json.loads(data)
+            message_id = f"0100sim{next(self._ids):010d}-sim-000000"
+            dest = body.get("Destination", {})
+            recipients = [
+                a.rpartition("<")[2].strip(" >").lower()
+                for k in ("ToAddresses", "CcAddresses", "BccAddresses")
+                for a in dest.get(k, [])
+            ]
             at = timezone.now()
-            recipients = [r["email"].strip().lower() for r in body.get("to", [])]
-            self.sent.append(
-                {"message_id": message_id, "to": recipients, "subject": body.get("subject", "")}
-            )
+            self.sent.append({"message_id": message_id, "to": recipients, "at": at})
             for address in recipients:
                 bounced = address in self.bouncing
-                self.events.append(
-                    {
-                        "messageId": message_id,
-                        "event": "hardBounces" if bounced else "delivered",
-                        "email": address,
-                        "date": (at + datetime.timedelta(minutes=2)).isoformat(),
-                        "reason": "550 5.1.1 no such user" if bounced else "",
-                        "_at": at + datetime.timedelta(minutes=2),
+                event = {"eventType": "Bounce" if bounced else "Delivery",
+                         "mail": {"messageId": message_id, "timestamp": at.isoformat()}}  # fmt: skip
+                when = (at + datetime.timedelta(minutes=2)).isoformat()
+                if bounced:
+                    event["bounce"] = {
+                        "bounceType": "Permanent",
+                        "timestamp": when,
+                        "bouncedRecipients": [{"emailAddress": address, "status": "5.1.1"}],
                     }
-                )
-            return 201, json.dumps({"messageId": message_id}).encode()
-        if path == "smtp/statistics/events" and method == "GET":
-            self.searches += 1
-            params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
-            first = datetime.date.fromisoformat(params["startDate"])
-            last = datetime.date.fromisoformat(params["endDate"])
-            rows = [
-                {k: v for k, v in e.items() if not k.startswith("_")}
-                for e in self.events
-                if first <= e["_at"].astimezone(datetime.UTC).date() <= last
-            ]
-            limit = int(params.get("limit") or 2500)
-            offset = int(params.get("offset") or 0)
-            return 200, json.dumps({"events": rows[offset : offset + limit]}).encode()
-        if path == "account" and method == "GET":
-            return 200, json.dumps({"plan": [{"type": "free"}]}).encode()
-        return 404, b"{}"
+                else:
+                    event["delivery"] = {"timestamp": when, "recipients": [address]}
+                envelope = {"Type": "Notification", "Message": json.dumps(event)}
+                self.queue.append({"receipt": f"r-{message_id}-{address}", "_at": at,
+                                   "body": json.dumps(envelope)})  # fmt: skip
+            return 200, {}, json.dumps({"MessageId": message_id}).encode()
+        return 404, {}, b"{}"
 
     def prune(self, before: datetime.datetime) -> None:
-        self.events = [e for e in self.events if e["_at"] >= before]
+        """Forget reports nobody read (SQS keeps them four days by default)."""
+        self.queue = [m for m in self.queue if m["_at"] >= before]
 
 
 # --- AI --------------------------------------------------------------------------------------
@@ -371,7 +386,7 @@ class Fakes:
         self.stripe = SimStripe()
         self.bank = FakeBank(opening_operating, opening_reserve)
         self.smtp2go = FakeSmtp2go()
-        self.brevo = FakeBrevo()
+        self.ses = FakeSes()
         self.usps = RefusingUsps()
         self.guard = None
         self._undo: list[tuple[object, str, object]] = []
@@ -381,14 +396,14 @@ class Fakes:
         setattr(module, name, value)
 
     def install(self) -> None:
-        from comms import brevo, smtp2go
+        from comms import ses, smtp2go
         from core import ai
         from ledger.bankfeeds import simplefin
         from payments import stripe_api
 
         self._patch(stripe_api, "transport", self.stripe)
         self._patch(smtp2go, "transport", self.smtp2go)
-        self._patch(brevo, "transport", self.brevo)
+        self._patch(ses, "transport", self.ses)
         self._patch(simplefin, "transport", self.bank)
         from documents import scanning
         from documents.models import ScanResult

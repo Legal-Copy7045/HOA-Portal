@@ -2474,6 +2474,40 @@ def set_rule(
     return row
 
 
+EMAIL_LIMIT_KEYS = ("email.daily_limit", "email.monthly_limit")
+
+
+def set_email_limits(*, values: dict, actor, request: HttpRequest | None = None) -> None:
+    """The email usage counter's limits (0.87.0, comms/usage.py): a board
+    member or a sysadmin (``email.usage_limits``, not an elevated action),
+    recorded like any rule and audited (community.rule_changed)."""
+    from community.models import GoverningRule
+    from community.rules import validate_value
+
+    _authorize(actor, "email.usage_limits")
+    if set(values) - set(EMAIL_LIMIT_KEYS):
+        raise CommunityError("Unknown rule.")
+    with transaction.atomic():
+        for key, raw in values.items():
+            try:
+                value = validate_value(key, raw)
+            except ValueError as exc:
+                raise CommunityError(str(exc)) from exc
+            row, _ = GoverningRule.objects.select_for_update().get_or_create(key=key)
+            if row.value == value:
+                continue
+            row.value = value
+            row.updated_by = _user(actor)
+            row.save()
+            _audit(
+                "community.rule_changed",
+                actor=actor,
+                request=request,
+                target=row,
+                metadata={"key": key, "has_citation": bool(row.citation)},
+            )
+
+
 def update_profile(
     *,
     legal_name: str,

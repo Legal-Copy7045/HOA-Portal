@@ -6,10 +6,10 @@ harmless tests behind Keys and connections (``core.credential_checks``: a
 key or sign-in check, nothing sent, charged or read) on the values in use
 now, plus a few of their own:
 
-* outgoing mail: the SMTP2Go or Brevo API key, or the SMTP relay's sign-in; and,
+* outgoing mail: the SMTP2Go or Amazon SES API key, or the SMTP relay's sign-in; and,
   only when ``PROVIDER_CANARY_EMAIL`` is set on the server, one short email
   a day to that address (never to a person's address on file);
-* delivery and bounce reports: the SMTP2Go or Brevo report pull's last success, and
+* delivery and bounce reports: the SMTP2Go or Amazon SES report pull's last success, and
   the bounce mailbox's IMAP sign-in;
 * Stripe: the key (account and balance read) and the age of the last daily
   reconciliation; the portal is pull-only (D74), it has no webhook endpoint;
@@ -87,7 +87,7 @@ def bad(code: str, words: str) -> Outcome:
 
 
 def _email_api_on() -> bool:
-    """SMTP2Go or Brevo is the chosen email provider."""
+    """SMTP2Go or Amazon SES is the chosen email provider."""
     from comms import email_api
 
     return email_api.selected() is not None
@@ -230,7 +230,7 @@ def _canary() -> Outcome | None:
 
 
 def _delivery_reports() -> Outcome:
-    """SMTP2Go's or Brevo's delivery and bounce report pull (comms.delivery)."""
+    """SMTP2Go's or Amazon SES's delivery and bounce report pull (comms.delivery)."""
     from comms import delivery
 
     result = delivery.health()

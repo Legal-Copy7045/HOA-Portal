@@ -464,6 +464,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "branding.manage": "Change the sign-in page picture",
             "clarity.manage": "Switch Microsoft Clarity on or off",
             "site_scheme.manage": "Choose this site's default color scheme",
+            "email.usage_limits": "Set the daily and monthly email limits the board is warned at",
             "mail_hold.view": "See the pre-launch mail hold and how many messages it held",
             "mail_hold.open": "Open mail to the community (switch the pre-launch mail hold off)",
             "mail_hold.close": "Switch the pre-launch mail hold back on",

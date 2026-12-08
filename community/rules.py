@@ -1032,6 +1032,32 @@ REGISTRY: dict[str, RuleSpec] = {
             maximum=365,
             minimum=7,
         ),
+        # 0.87.0: the email usage counter (comms/usage.py). 0 = the provider's own
+        # figure; never stops or delays email.
+        RuleSpec(
+            "email.daily_limit",
+            "Warn the board when a day's email reaches this limit",
+            INT,
+            "0",
+            "Server warnings",
+            "The portal counts the email it sends each day (each recipient counts) and tells "
+            "the board at 80% and at 100% of this number, once each day; nothing is stopped or "
+            "delayed. 0 uses the email provider's own figure: 200 for SMTP2Go, the 24-hour "
+            "quota Amazon SES reports, none for an SMTP server. A sysadmin can also change it "
+            "on System status.",
+            maximum=10_000_000,
+        ),
+        RuleSpec(
+            "email.monthly_limit",
+            "Warn the board when a month's email reaches this limit",
+            INT,
+            "0",
+            "Server warnings",
+            "As the daily limit, for the calendar month in the community's time zone. 0 uses "
+            "the provider's own figure: 1,000 for SMTP2Go, none for Amazon SES or an SMTP "
+            "server.",
+            maximum=100_000_000,
+        ),
         # D137: the quarterly disaster recovery test (core/dr_test.py).
         RuleSpec(
             "monitoring.quarterly_dr_test",

@@ -408,6 +408,8 @@ MEMBER_READS = {
                 "clarity.manage",
                 # D182: this site's default color scheme (a sysadmin of that site).
                 "site_scheme.manage",
+                # The email usage counter's limits (0.87.0), with the board.
+                "email.usage_limits",
                 # Server tasks (D35)
                 "system.run_task",
                 "system.view_tasks",

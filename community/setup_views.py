@@ -582,7 +582,7 @@ def _server_status():
         "canary": bool(settings.PROVIDER_CANARY_EMAIL),
         "egress": egress,
         "relay": relay,
-        # SMTP2Go or Brevo (0.87.0): the one-line comparison, no prices.
+        # SMTP2Go or Amazon SES (0.87.0): the one-line comparison, no prices.
         "email_api_comparison": _email_api_comparison(),
         "email_ok": email_ok,
         "email_detail": email_detail,

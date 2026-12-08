@@ -23,7 +23,7 @@ def test_stripe_script_checks_the_key_after_saving_it():
         "set-usps.sh",
         "set-bounce-mailbox.sh",
         "set-smtp2go.sh",
-        "set-brevo.sh",
+        "set-ses.sh",
     ],
 )
 def test_secret_scripts_remove_the_old_env_copy_after_a_passed_check(name):
