@@ -115,7 +115,6 @@ not_persona:
   weekly_full_check.yaml: tooling
   where_you_are_068.yaml: layout_or_wording
 baseline_b083:
-  - accrual_basis.yaml
   - arc_affected_acknowledgements_062.yaml
   - arc_multiple_choices_071.yaml
   - arc_neighbor_import_084.yaml
@@ -123,28 +122,16 @@ baseline_b083:
   - arc_two_votes_056.yaml
   - board_actions_068.yaml
   - board_agenda.yaml
-  - books.yaml
-  - chart_of_accounts_054.yaml
   - claims_044.yaml
-  - config_books_066.yaml
   - esign.yaml
-  - finance_049.yaml
-  - finance_options.yaml
-  - financial_controls_055.yaml
   - followups_059.yaml
   - governance_streamline.yaml
   - governing_docs_048.yaml
   - guided_meeting_071.yaml
-  - investments_054.yaml
-  - journal_chargebacks_054.yaml
   - meeting_workspace_069.yaml
   - nominations_060.yaml
   - production_switch_178.yaml
-  - query_budget_054.yaml
-  - reserves.yaml
   - resolutions_read_060.yaml
   - signing_capacity_142.yaml
   - sole_board_084.yaml
-  - streamline-finance.yaml
   - welcome_invite_084.yaml
-  - writeoffs_payables_055.yaml
