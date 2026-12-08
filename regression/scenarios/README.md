@@ -1,0 +1,152 @@
+# The Persona Walk (persona suite)
+
+The persona suite walks every function of the portal as every person it concerns, and checks
+that what should happen does happen, and nothing else: the page, the records written, who is
+refused, and the system side effects (emails, Paper mail letters, background runs, audit entries,
+My items). It is the owner's request of 2026-12-07 ("step through every function and check that
+every outcome happens, as expected, for every role"), held to the bar of 2026-12-08: "repeatable,
+robust and doing a good job. No quick and dirty."
+
+It runs with the whole test suite in CI (on the owner's PC, D160) and as the `scenarios` stage of
+`regression/run.py` (`SCN-` checks, the role x function coverage report). This file is how to keep
+it up to date with every feature.
+
+## The pieces
+
+| File | What it is |
+|---|---|
+| `personas.py` | The fictional community: `PERSONAS` (key, label, group, login), `build()`, `sign_in()`, `GROUPS` (each persona's policy groups) |
+| `conftest.py` | `world`, `as_(persona)` (a signed-in client), `effects` (side effects since a mark), `approve_communication`, the coverage recorder and the environment switches below |
+| `matrix.py` | `FUNCTIONS` (what is walked, for whom, which catalogue files) and `DECISIONS` (every persona allowed, refused or n/a, and the permissions exercised) |
+| `test_*.py` | The scenarios, one file per area |
+| `test_catalogue_guard.py` | Every catalogue file mapped or reasoned; every persona decided |
+| `test_scenario_quality.py`, `quality.py` | The quality bar, read from the scenarios' source |
+| `mutate.py`, `mutants.py` | The mutation check |
+| `outputs.py`, `outputs_index.py` | Saving the emails and PDFs to browse |
+
+## Personas
+
+33 people: the board's four (president, treasurer, secretary, a director who also joined a second
+home as joint owner today), manager, auditor, sysadmin, ARC reviewer, a committee chair and member,
+a member of the social committee, and owners and households of every shape (sole, joint, mixed
+sole/joint, two homes, a co-owner without a login, text-message codes only, paper mail with and
+without a login, autopay, credit, arrears with a collection case, a buyer and the former owner),
+a tenant, a household member and a view-only contact, a household member without a login, an
+invited login without a second factor, a vendor and nobody signed in.
+
+Every login signs in through the real pages (password, then the authenticator code, or the
+text-code page with the Verify provider faked). Nothing switches MFA or authorization off. The
+world is built once per test module through the services and rolled back at the module's end;
+each test runs in a savepoint, so a scenario may change anything.
+
+### Adding a persona
+
+1. Add a `Spec` to `PERSONAS` (and to `OWNERS` if they are on a deed) and its policy groups to
+   `GROUPS`. Keys are stable: never rename one (the IDs and the six area files use them).
+2. Build them in `personas._build` through the services (as `SYSTEM` or a board persona), the way
+   the register import or a board page would.
+3. `test_access.py::test_the_persona_groups_match_the_roles_the_portal_computes` must pass.
+4. Add the persona to the `who` of every function whose outcome differs for them, and decide them
+   in `DECISIONS` (the guard says which functions are missing a decision).
+
+## Functions and decisions
+
+A function is one thing the portal does, with a stable key (`notice.meeting`,
+`special_assessment.levy`). `FUNCTIONS` gives its area, title, catalogue files and `who`: the
+personas it is walked for. `DECISIONS[key]` gives:
+
+- `refused`: the walked personas whose outcome is a refusal or "it does not reach them"; every other
+  walked persona is **allowed**;
+- `na`: why the personas not walked are not applicable (required);
+- `permissions`: the `core.policy` actions the scenarios exercise (the mutation check uses them);
+- `equivalent`: mutants reviewed as unkillable by design, with the reason.
+
+### Adding a function for a new feature
+
+1. Add `F("<key>", "<Area>", "<title>", ("<catalogue file>.yaml",), (<personas>))` to `FUNCTIONS`
+   and its `DECISIONS` entry. Additive only: never rename a key.
+2. Write the scenarios (next section). Run them, then `python3 -m regression.scenarios.matrix
+   --check` and the guard.
+3. Run the mutation check for it: `python3 -m regression.scenarios.mutate --function <key>
+   --no-side-effects`. Every mutant must be killed, or listed in `equivalent` with a reason.
+
+## Writing a scenario
+
+```python
+@pytest.mark.scenario("special_assessment.levy")
+@pytest.mark.parametrize("who", P.BOARD)
+def test_a_board_member_levies_and_every_home_is_charged(world, as_, effects, who):
+    response = as_(who).post(reverse("special_assessment_new"), form)
+    assert response.status_code == 302
+    assert effects.audit("special_assessment.levied")[-1].actor_id == world.user(who).pk
+    ...  # the charge on every home, the amounts
+
+
+@pytest.mark.scenario("special_assessment.levy")
+@pytest.mark.parametrize("who", ["manager", "sole_owner", "sysadmin"])
+def test_nobody_off_the_board_levies(world, as_, effects, who):
+    assert as_(who).post(reverse("special_assessment_new"), form).status_code in (403, 404)
+    assert effects.nothing_changed(), effects.changes()
+```
+
+- Mark it `@pytest.mark.scenario("<function>")`; the persona is the `who` parameter, or
+  `persona="<key>"` on the marker.
+- Walk it as the person would: their signed-in client (`as_`) on the real pages, or the service
+  with their user as the actor when the page only wraps the service.
+- `effects` measures from a mark (`effects.mark()` before the step): `emails`, `emailed(persona)`,
+  `mailings`, `letters_for(persona)`, `audit(action)`, `runs(kind)`, `changes()`,
+  `nothing_changed()`. Work done after the transaction commits (emails sent `on_commit`) is run
+  as the commit would; background runs run at once inside `background_worker()`.
+- Build what the world lacks inside the test (it is rolled back), never in `personas.py` unless
+  many functions need it.
+- A product bug: keep the scenario failing in `test_found_bugs_<area>.py` (marker `found_bug`) and
+  report it. Never skip it or mark it expected-to-fail.
+
+### The quality bar (`test_scenario_quality.py`)
+
+1. Every scenario asserts an **outcome**, not only a status code: a record, an audit entry, an
+   email or letter, or what the page says.
+2. Every **refusal** (`pytest.raises`, 403/404, `REFUSED`) also asserts that **nothing changed**:
+   `effects.nothing_changed()`, a database read, or the record's state.
+3. A test that cannot meet the bar carries `@pytest.mark.quality_exempt("why")`.
+
+## Repeatability
+
+Every scenario passes alone, in any order and on any number of workers: nothing depends on the
+order, the wall clock or another test's data. Dates come from `timezone.localdate()` at run time;
+codes are generated for the current 30-second window at sign-in. Checks:
+
+```bash
+SCENARIO_SHUFFLE=<seed> pytest -n 3 regression/scenarios   # modules and tests in a seeded order
+pytest -n auto regression/scenarios                          # as many workers as cores
+pytest "regression/scenarios/test_x.py::test_y[persona]"     # any one alone
+```
+
+The `scenarios` stage runs with a seeded shuffle (the seed is printed and in the stage's JSON, so a
+failure can be repeated with the same order).
+
+## Environment switches (all off unless set)
+
+| Variable | Effect |
+|---|---|
+| `SCENARIO_FUNCTION=<key>[,<key>]` | Only those functions' scenarios |
+| `SCENARIO_SHUFFLE=<seed>` | Shuffle modules and the tests within each module, seeded |
+| `PERSONA_OUTPUTS=<dir>` | Save every email and PDF per scenario; `python3 -m regression.scenarios.outputs_index <dir>` writes `index.html` |
+| `PERSONA_MUTANT=<json>` | One mutant for the whole run (set by `mutate.py` only) |
+| `SCENARIO_RESULTS_DIR=<dir>` | Where the coverage recorder writes (default `regression/out/scenarios/`) |
+
+## The mutation check
+
+```bash
+python3 -m regression.scenarios.mutate                     # every function, then the side effects
+python3 -m regression.scenarios.mutate --function vote.ballots --no-side-effects
+python3 -m regression.scenarios.mutate --list              # the plan only
+```
+
+For each permission in a function's `DECISIONS`, one persona the matrix refuses is granted it, and
+one it allows loses it; only that function's scenarios run. A mutant that leaves every scenario
+green **survived**: a scenario that does not really check that rule. Four side-effect mutants
+(no audit, no mail, own-matter refusals off, scoping off) run the whole suite each. Report:
+`regression/out/mutation-report.md` and `.json`, and one summary line with the score. Run it with
+every `/regression` (the `scenarios` stage's periodic step in `profile.yaml`) and after adding a
+function; fix every survivor, or record it as equivalent with the reason.

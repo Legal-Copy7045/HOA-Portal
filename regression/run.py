@@ -467,6 +467,10 @@ def stage_scenarios(st: Stage) -> None:
     xml = OUT / "scenarios.xml"
     xml.unlink(missing_ok=True)
     shutil.rmtree(OUT / "scenarios", ignore_errors=True)
+    # Repeatability (owner 2026-12-08): every run walks the scenarios in a seeded,
+    # shuffled order (modules and the tests within each); the seed is in the check's
+    # detail, so a failure can be repeated: SCENARIO_SHUFFLE=<seed> pytest regression/scenarios.
+    seed = os.environ.get("SCENARIO_SHUFFLE") or datetime.now(UTC).strftime("%Y%m%d%H%M")
     started = time.time()
     code, text = run(
         [
@@ -481,7 +485,11 @@ def stage_scenarios(st: Stage) -> None:
             str(xml),
             SCENARIOS,
         ],
-        env={"DATABASE_URL": f"{base}_scn", "DJANGO_SETTINGS_MODULE": "core.settings.test"},
+        env={
+            "DATABASE_URL": f"{base}_scn",
+            "DJANGO_SETTINGS_MODULE": "core.settings.test",
+            "SCENARIO_SHUFFLE": seed,
+        },
         log="scenarios.log",
         timeout=int(os.environ.get("REGRESSION_UNIT_TIMEOUT") or DEAD_TASK_SECONDS),
     )
@@ -508,6 +516,12 @@ def stage_scenarios(st: Stage) -> None:
                 st.add(key, "pass")
     if code not in (0, 1) or (code == 1 and not failed_in_xml):
         st.add("scenarios ran", "fail", tail(text), "regression/out/logs/scenarios.log")
+    st.add(
+        "scenarios: pass in a shuffled order",
+        "fail" if failed_in_xml else "pass",
+        f"seed {seed}: SCENARIO_SHUFFLE={seed} pytest regression/scenarios repeats this order",
+        "regression/out/logs/scenarios.log",
+    )
     # The coverage report: every function x persona (regression/scenarios/matrix.py).
     mcode, mtext = run(
         [PY, "-m", "regression.scenarios.matrix", "--check"],

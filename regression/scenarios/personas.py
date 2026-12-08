@@ -109,6 +109,52 @@ OWNERS = (
     "buyer",
 )
 LOGINS = tuple(s.key for s in PERSONAS if s.login)
+# Each persona's role groups (core.policy), as the world records them: what
+# mutate.py uses to pick who lacks or holds a permission without a database.
+# test_access.py::test_the_persona_groups_match_the_roles_the_portal_computes
+# keeps this honest.
+_OWNER = frozenset({"owner"})
+GROUPS: dict[str, frozenset[str]] = {
+    **{
+        k: frozenset({"owner", "board"})
+        for k in ("president", "treasurer", "secretary", "director")
+    },
+    "manager": frozenset({"manager"}),
+    "auditor": frozenset({"auditor"}),
+    "sysadmin": frozenset({"sysadmin"}),
+    "arc_reviewer": frozenset({"owner", "arc_reviewer"}),
+    **{
+        k: frozenset({"owner", "committee_member"})
+        for k in ("committee_chair", "committee_member", "other_committee")
+    },
+    **dict.fromkeys(
+        (
+            "sole_owner",
+            "joint_a",
+            "joint_b",
+            "mixed_sole",
+            "mixed_joint",
+            "two_lots",
+            "sole_no_login",
+            "phone_only",
+            "paper_owner",
+            "paper_no_login",
+            "autopay_owner",
+            "credit_owner",
+            "arrears_owner",
+            "buyer",
+        ),
+        _OWNER,
+    ),
+    "former_owner": frozenset({"former_owner"}),
+    "tenant": frozenset({"tenant"}),
+    "authorized": frozenset({"authorized_contact"}),
+    "view_only": frozenset({"view_only_contact"}),
+    "household_no_login": frozenset({"authorized_contact"}),
+    "unenrolled": frozenset(),
+    "vendor": frozenset(),
+    "anonymous": frozenset(),
+}
 OWNER_LOGINS = tuple(k for k in OWNERS if BY_KEY[k].login)
 # Official notices (D44, D55): every owner with a login chose email except the
 # paper owner; owners without a login never answered, so they get paper.

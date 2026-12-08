@@ -38,7 +38,10 @@ from django.db import transaction
 
 from regression.scenarios import personas as P
 
-OUT = Path(__file__).resolve().parent.parent / "out" / "scenarios"
+OUT = Path(
+    os.environ.get("SCENARIO_RESULTS_DIR")
+    or Path(__file__).resolve().parent.parent / "out" / "scenarios"
+)
 
 
 def pytest_configure(config):

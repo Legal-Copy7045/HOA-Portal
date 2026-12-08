@@ -44,6 +44,9 @@ stages:
     commands:
       - {key: pytest, run: "pytest -q -p no:cacheprovider -n <workers> --junitxml out/scenarios.xml regression/scenarios", junit: true}
       - {key: matrix, run: "python -m regression.scenarios.matrix --check"}
+      # Periodic, with every /regression (owner 2026-12-08), not in run.py's lanes: the mutation
+      # check (regression/scenarios/README.md); report out/mutation-report.md, score in the summary.
+      - {key: mutation, run: "python -m regression.scenarios.mutate"}
   page:
     prefix: PAGE
     runner: regression/run.py (stage_page)

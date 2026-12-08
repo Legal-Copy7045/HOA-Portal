@@ -115,6 +115,13 @@ def _acting(action: str) -> bool:
     return any(w in tail for w in ACTING_WORDS)
 
 
+@pytest.mark.scenario("access.permission_rules")
+@pytest.mark.parametrize("who", [k for k in P.LOGINS if k != "unenrolled"])
+def test_the_persona_groups_match_the_roles_the_portal_computes(world, who):
+    """personas.GROUPS (used by mutate.py) is what core.policy computes."""
+    assert set(policy.roles_for(world.user(who)).groups) == set(P.GROUPS[who]), who
+
+
 @pytest.mark.scenario("access.permission_rules", persona="manager")
 def test_the_manager_never_decides(world):
     held = sorted(a for a in MANAGER_NEVER if policy.can(world.user("manager"), a))

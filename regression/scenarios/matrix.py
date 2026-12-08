@@ -1088,7 +1088,7 @@ DECISIONS: dict[str, Decision] = {
     "people.signin_methods": D(
         ("sole_owner", "phone_only", "manager", "sysadmin", "auditor", "anonymous"),
         _NOT_WALKED,
-        ("person.manage",),
+        ("person.manage", "access_review.record"),
     ),
     "signin.stronger": D(
         ("manager", "auditor", "sysadmin", "sole_owner", "tenant", "authorized"),
