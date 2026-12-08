@@ -1,69 +1,165 @@
 # Handback: B084 area, bank and payments
 
-Branch `claude/b084-area-bank-payments` (from `claude/b083-persona-suite` at 4f12db9).
+**Branch:** `claude/b084-area-bank-payments-v2`. The force-push of the rebased
+`claude/b084-area-bank-payments` was refused, so this is the coordinator's `-v2` fallback; the
+old branch is stale.
+
+**Based on:** `claude/b083-persona-suite` at bb3d2a0, i.e. 0.83.0 plus DECISIONS, the quality lint,
+variants and the mutation check.
 
 ## What was walked
 
-New file `regression/scenarios/test_area_bank_payments.py`: **230 scenarios** (229 pass, 1 strict
-xfail), under 29 new `FUNCTIONS` entries in `matrix.py` (block "B084 area: bank and payments").
-All 14 area files are mapped and removed from `baseline_b083` (88 to 74 lines). `BASELINE_MAX`
-is still 88; the integrator can lower it once every area branch has merged.
+- **Scenario file:** `regression/scenarios/test_area_bank_payments.py`, 813 scenarios (812 pass,
+  1 strict xfail).
+- **Decision table:** `regression/scenarios/decisions_bank_payments.py`. Every persona is decided
+  for each of the 31 new functions:
+  - `allowed`;
+  - `403` or `404`: the exact code, read from the views and confirmed by a probe of every persona
+    on every page in the area;
+  - `hidden`: the persona's own page opens but shows nothing of the matter;
+  - `n/a`, with a reason.
+- **Matrix wiring:** `matrix.py` takes each function's `who` and its `DECISIONS` entry (refused,
+  n/a reason, permissions) from that table, so tests, matrix and mutation plan share one source.
+- **Baseline:** all 14 area files are mapped and removed from `baseline_b083`.
 
-| Catalogue file | Functions | What the personas do |
-|---|---|---|
-| dues_schedule_055 | dues.schedule_typed, dues.schedule_cancel, dues.schedule_budget, dues.upcoming_installments | Each board member types a new monthly amount, which starts next month (or this month if chosen; a past month is refused). Every other login is refused. Another board member cancels it through the page (append-only, audited, can't cancel twice; 404 for an unknown change; a started change can't be canceled). Adopting next year's budget schedules the per-home amount from January, and the notice and Upcoming charges show it. The manager, auditor and owners can't adopt. Special assessment installments appear on owners' own homes. |
-| capital_contribution_055 | capital_contribution.charge, .exemption, .seller_credit | The buyer is charged $500.00 in integer cents, and the seller is not. Collected at closing needs a check number; a bank account number is refused. An exemption waits for a second board member (My items for the others only; the recorder is refused) and is approved through the page. A decline charges the buyer, and the records are append-only. A director can't decide on their own sale. Staff read without buttons; owners, the buyer, the tenant and the sysadmin get 404/403. The seller's credit and refund link show on the home page for the board and the manager only. |
-| finance_overview | finance.overview | Cards by permission for the board, manager and auditor; every other login is refused; no home address on the page. |
-| bank_position_053 | finance.bank_tiles | Feed balance and source, last four only, never the external id. Links by role: connect for the board, import for the manager, none for the auditor. A committed statement is the reserve figure, and the page writes nothing. |
-| one_money_055 | finance.one_money | Before the books start, the board overview, owners' Budget and money and the reserve plan read the same typed $42,000.00, labelled. Reconcile: finance can read it, the auditor's POST is refused, nothing is recorded, and owners, the tenant and the sysadmin are refused. The resale certificate PDF shows the labelled figure and items 1-13, and no other home. |
-| finance_quickfix_055 | finance.quickfix_owner_words, _home_account, _deposits, _tax_card | My account says "Charge" and breaks the amount due into $775.00 = $750.00 assessments + $25.00, for the arrears owner only. Home account: one Record payments control and the Balance column; the auditor has no control; owners are refused. Deposits start unticked and nothing ticked records nothing; Accounting is refused off the finance side. The tax card never shows a passed due date. |
-| bankfeeds | bank_feed.pages, .statement_import, .reversal, .matching, .simplefin | Bank feed page actions by role. OFX import through the pages (preview, then commit once, a duplicate file adds nothing; audit has no descriptions or account digits); a file for another account is refused. The manager asks and a board member reverses (lines voided and kept, can't reverse twice, reason not in audit, DB append-only); owners, the auditor and the sysadmin can't ask or reverse. A $40 deposit is matched only by its reference, and its date doesn't move. SimpleFIN uses the unit tests' FakeBridge: a board member links an account through the page, the manager syncs, lines are stored once with exact cents, and the Access URL never appears in a page or audit. Only the board links. |
-| bank_connections_055 | bank_feed.connections | The sysadmin adds a connection through Keys and connections; it's audited and every board member is emailed. The board, manager, auditor and owners can't add or remove one. |
-| auto_match_checks_062 | bank_feed.auto_match_checks | A reserve transfer is never auto-matched to a same-amount check. The treasurer or manager codes both sides; the check matches once a line carries its number. Owners, the auditor and the sysadmin can't code lines. |
-| bank_payments_owner_053 | payments.bank_processing | A joint-home bank payment that is still processing shows to joint_a, joint_b, authorized and view_only, never to another owner, the tenant or the former owner. The pay-form note shows to payers only. A failure before clearing sends one email to the payer only ("didn't go through", $100.00, "nothing was taken", the pay link; audit ids and codes only). A return sends one email to the payer (the authorized contact). |
-| pay_panel_077 | payments.pay_panel | "Autopay: Monthly" (green) for the autopay owner and "Autopay: Off" (red) for the others; none for the tenant. The dashboard card says Pay now for the arrears owner and "Your credit covers it." with My account for the credit owner, and shows one's own home only. |
-| processing_costs_b076 | payments.processing_costs | Each board member sets a cost (stored in basis points, audited by name; bad input records nothing). The manager, auditor, sysadmin and owners are refused. With costs shown, the payers see "HOA costs" under each button and exactly one Cheapest badge, on the bank card. Another owner, the board and the manager see no cards for that home. |
-| saved_bank_076 | payments.saved_bank | joint_a saves a bank (event, audit, email), sees "Pay $X from CHASE", confirms the debit authorization, then pays off-session with the idempotency key; it shows as processing, then paid, and the balance reaches 0. joint_b and authorized only see "saved by another payer" and may remove it. view_only, another owner and the tenant can't pay or remove. A sale ends it, and the buyer is never offered it. |
-| stripe_difference_close_070 | payments.stripe_differences | The manager or treasurer proposes through the page, the proposer (or the manager) can't confirm, and the president confirms. It's listed as closed with the reason, and the reason isn't in audit. The auditor, sysadmin and owners can't propose or confirm. A board member can't propose, confirm or see the item for a payment on their own home. |
+| Catalogue file | Functions |
+|---|---|
+| dues_schedule_055 | dues.schedule_typed, .schedule_cancel, .schedule_budget, .upcoming_installments |
+| capital_contribution_055 | capital_contribution.charge, .exemption, .seller_credit |
+| finance_overview | finance.overview |
+| bank_position_053 | finance.bank_tiles, finance.bank_connection_variants |
+| one_money_055 | finance.one_money, finance.one_money_owners |
+| finance_quickfix_055 | finance.quickfix_owner_words, _home_account, _deposits, _tax_card |
+| bankfeeds | bank_feed.pages, .statement_import, .reversal, .matching, .simplefin |
+| bank_connections_055 | bank_feed.connections |
+| auto_match_checks_062 | bank_feed.auto_match_checks |
+| bank_payments_owner_053 | payments.bank_processing, payments.delivery_variants |
+| pay_panel_077 | payments.pay_panel, payments.saved_bank, payments.how_to_pay_variants |
+| processing_costs_b076 | payments.processing_costs, payments.cost_cards, payments.how_to_pay_variants |
+| saved_bank_076 | payments.saved_bank |
+| stripe_difference_close_070 | payments.stripe_differences |
+
+### Real pages
+
+Every step goes through the page a person uses, signed in with password and authenticator code.
+Some examples:
+
+- typing and canceling the monthly amount;
+- taking a budget to an open board meeting, then recording the board's votes on the agenda item
+  (`board.open_meeting_items` keeps budgets off written consent, and a scenario proves it);
+- recording a sale (Record a transfer) and deciding an exemption;
+- the OFX upload, preview and commit;
+- asking for and making an import reversal;
+- matching on the bank feed;
+- SimpleFIN refresh, link and sync, with the background job run as the worker would;
+- adding and removing a connection on Keys and connections;
+- coding bank lines on the month close;
+- Pay online with Stripe faked, saving a bank, paying from it, removing it;
+- proposing and confirming a Stripe difference;
+- sending a statement;
+- the owner asking for a resale certificate, then the manager opening its PDF.
+
+Services are called directly only to set the scene, or where no page exists (the daily books
+auto-match, the 15-minute and daily Stripe checks). Each such call says so in a comment.
+
+### Outcomes asserted
+
+- Records and states.
+- Ledger lines in integer cents.
+- Audit rows, with the event name, the actor, and no personal data. Descriptions, reasons, account
+  numbers and the SimpleFIN key are checked absent from the audit log.
+- Emails, by fact (recipients by persona, amounts, links, status words), never by tone:
+  - the failed and the returned bank payment;
+  - the saved bank;
+  - the board told of a new connection;
+  - the statement email, including the PDF attachment.
+- PDFs: the resale certificate (the labeled reserve and items 1-13), and payment slips present or
+  absent.
+
+### Refusals
+
+Each refusal asserts the exact status, and `nothing_happens` asserts no row, email or audit entry.
+The exceptions are named:
+
+- the own-matter refusal (`policy.own_matter_refused`, D65);
+- the sysadmin's own access log (`sysadmin.request`).
+
+### Variants
+
+- **On the shared mechanism:** `matrix.VARIANTS["payments.how_to_pay_variants"]` covers checks
+  accepted (yes/no/auto) × online payments (on/off), autopay (on/off), the credit card surcharge
+  (0/300) and Show HOA costs (on/off). These are walked with `variants.cases`. MODULES is
+  `payments/services.py` and `payments/costs.py`; the variants guard is green.
+- **Local helper:** two settings aren't a rule, a feature or the notice choice, so they're
+  declared in `LOCAL_VARIANTS` with their own guard:
+  - the statement's delivery (email, or paper for an owner without a login);
+  - the bank connection (feed, statement files only, none).
+- **Not applicable, by design:** autopay, the surcharge and HOA costs with online payments off.
+  These only exist while online payments are usable, so those groups fix online payments on.
+
+### Repeatability
+
+- No fixed dates: a budget starts next month, statements are last month's, transfers are 20 days
+  ago.
+- No network: Stripe and the SimpleFIN Bridge are the unit tests' fakes.
+- Fictional data only.
+- Results:
+  - the whole file under `-n 3`: green;
+  - the whole file in **reversed order, single process**: 812 passed, 1 xfailed;
+  - single scenarios run alone: green.
 
 ## Bugs
 
-- **Fixed:** none. Nothing found needed a small, safe product change.
-- **xfail (strict), not fixed:**
-  `test_a_transfer_recorded_by_the_system_records_the_contribution`. With a capital contribution
-  rule set, a transfer recorded by `SYSTEM` (the demo seeding in `community/demo/oak_creek.py`
-  and the persona world record transfers this way) raises
-  `ValueError: Cannot assign "SYSTEM": "CapitalContribution.recorded_by" must be a "User"
-  instance`. `record_on_transfer` already maps `SYSTEM` to `None` for the ledger lines and the
-  audit row, but `recorded_by` is a non-null foreign key. The fix needs a migration (make it
-  nullable) or a rule that only people record sales, so it's left for the owner. People who
-  record sales through the pages aren't affected.
+- **Fixed:** none.
+- **Strict xfail:** `test_a_transfer_recorded_by_the_system_records_the_contribution`. A transfer
+  recorded by `SYSTEM` (demo seeding, the persona world) with a capital contribution rule set
+  raises `ValueError`, because `CapitalContribution.recorded_by` is a non-null user.
+  `record_on_transfer` already maps `SYSTEM` to `None` for its ledger lines and its audit row. The
+  fix needs a migration (nullable `recorded_by`) or a rule that only people record sales, so I
+  left it for the owner.
+
+  The original brief said to use `xfail(strict=True)`. The persona suite's README now prefers a
+  failing `found_bug` scenario in `test_found_bugs_<area>.py`; I kept the brief's form, and the
+  integrator can move it.
+
+## Behavior confirmed, not bugs (written into the scenarios)
+
+- **Budgets need a meeting.** A budget can't go to written consent; it is decided at a meeting
+  owners may attend (PA rule default `budget,special_assessment`).
+- **Auditor and the seller's credit.** The auditor sees the capital contribution on the sold home
+  but no "Seller has $X credit / Refund it" line (no `disbursement.propose`).
+- **Manager and the tax card.** The manager's Finance overview has no tax card (`tax.view` is the
+  board's and the auditor's).
+- **Statement email vs. paper notices.** An owner who chose paper for official notices but has a
+  login still gets the statement email. Statement delivery is its own choice
+  (`community.services.statement_by_post`); paper goes to owners without a login, or to those who
+  tick paper.
+
+## Mutation check
+
+`python3 -m regression.scenarios.mutate --no-side-effects --functions <the 28 functions with
+permissions>` ran 64 mutants (a grant and a revoke per permission). The 3 variant functions name
+no permission.
+
+MUTATION_RESULTS
 
 ## Not walked, and why
 
-- Month close "Post all late fees" (finance_quickfix_055): needs the books' month-close fixture
-  (`ledger/tests/test_books.py`). The unit test covers who sees the button.
-- PDF statements read by Gemini, CSV/Excel column mapping, date-format ambiguity and closed-month
-  import refusal (bankfeeds): parser and preview logic with no role difference beyond the
-  import permission, which is walked. Covered by the unit tests.
-- Stripe financial account provider internals, the migration of an existing SimpleFIN setup and
-  the per-connection key entry under the two-person and pin rules (bank_connections_055): key
-  entry is Keys and connections' own two-person flow; the unit tests and `regression/manual.yaml`
-  cover them.
-- The setup-mode "approved alone" paths (capital contribution, Stripe differences) and the
-  test-data reset auto-close: the persona world isn't in initial setup mode. Unit tests cover
-  them.
-- Budget restatements, the System status provider-history strip, and phone-layout and CSS items:
-  no persona difference, or layout only.
+- **Month close "Post all late fees"** (finance_quickfix_055): it needs the books' month-close
+  fixture. Who sees the button is a unit test.
+- **Statement import internals:** PDF statements read by Gemini, CSV/Excel column mapping,
+  date-format ambiguity, closed-month refusal. These are parser and preview logic behind the
+  walked import permission, and covered by unit tests.
+- **Bank connection internals:** the Stripe financial-account provider, the SimpleFIN migration,
+  and per-connection key entry under the two-person and pin rules. These belong to Keys and
+  connections' own two-person flow and are unit and manual checks.
+- **Setup-mode "approved alone" and the test-data reset auto-close:** the persona world is not in
+  initial setup mode. Unit tests cover these.
+- **Budget restatements, the provider-history strip, and phone layout and CSS:** no persona
+  difference, or layout only.
 
-## Notes for the integrator
+## For the integrator
 
-- This branch still needs `git fetch origin claude/b083-persona-suite && git merge FETCH_HEAD`
-  before handback (see the run log below). Resolve conflicts in `matrix.py` and
-  `catalogue_map.yaml` by keeping both sides.
-- The scenarios reuse the unit tests' fakes (`payments/tests/fake_stripe.FakeStripe`, the
-  fictional test-mode key in `payments/tests/test_stripe.KEY`, and
-  `ledger/tests/test_simplefin.FakeBridge`). No network, no real keys and no real bank numbers;
-  all account numbers are fictional.
-- Proposed IDs are in `HANDBACK_area_bank_payments_ids.yaml` (SCN-923 to SCN-1152). Other area
-  builders number from the same point, so renumber on merge.
+- Proposed IDs: `HANDBACK_area_bank_payments_ids.yaml`, numbered after the suite's highest.
+  Renumber on merge.
+- `BASELINE_MAX` is untouched; lower it once every area has merged.
