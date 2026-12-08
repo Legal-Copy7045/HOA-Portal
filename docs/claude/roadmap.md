@@ -22,7 +22,14 @@ Start here when picking up the project in a new conversation: what is queued, th
 ### Bruce speed-up (owner 2026-12-08)
 
 - Done by the owner: `.wslconfig` processors=16 (WSL shows 14), memory=48GB, swap=8GB (64 GB, 16 logical processors); a logon scheduled task "Keep WSL running for Bruce" (`wsl.exe -d Ubuntu-24.04 --exec /bin/sh -c 'exec sleep infinity'`), since WSL stopped when idle and the runner went offline. Last suite before: pytest 25 min on Bruce.
-- For 0.84.1: the test job's Postgres data on tmpfs (RAM), `--durations=25` in the summary, and docs/manual/sysadmin-setup.md "CI on your PC" gains the .wslconfig and keep-alive steps. Later: move the runner into its own distribution (EXP-002); today it shares Ubuntu-24.04 with the owner's own work.
+- In 0.85.0 (planned as 0.84.1): the test job's Postgres data on tmpfs (RAM), `--durations=25` in the summary, and docs/manual/sysadmin-setup.md "CI on your PC" gains the .wslconfig and keep-alive steps. Later: move the runner into its own distribution (EXP-002); today it shares Ubuntu-24.04 with the owner's own work.
+
+### Release numbers from 2026-12-08 (coordinator)
+
+- 0.84.0 shipped 2026-12-08 (PR #103, tag v0.84.0; Bruce 25:54 per run).
+- What was planned as "0.84.1" (persona suite with the six areas, D178 production switch, review lows L5/L6/L9, capital contribution by the system, in-memory test database) ships as **0.85.0**: D178 is a feature, so MINOR (CLAUDE.md Releases). Branch claude/integ-0841, review claude/review-0850.
+- So the old 0.85.0 plan (one Inbox D179, friendly wording, compact PDFs, color schemes, phone codes eligibility, UI standards, wording sweep, docs refresh) is now **0.86.0**, and Approval rules is **0.87.0**. Builder branch names (b085-*, b086-*) keep their names.
+- Open after 0.85.0: review L4 (a solo approval is recorded where an own-matter check is only evaluated: record only on a step actually taken); persona walks for the four 0.84.0 features still in baseline_b083 (neighbors import, production switch, sole board member, welcome invitation); measure the in-memory database on Bruce with a manual CI run on main (a pull request that changes workflows runs on GitHub's runners, EXP-001).
 
 ### Fewer failed runs (owner 2026-12-04)
 
