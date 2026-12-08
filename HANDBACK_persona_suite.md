@@ -116,7 +116,8 @@ case of scenario 17 (an authenticator app is used instead).
 ## For the coordinator
 
 - **IDs**: proposed `regression/ids/scenarios.yaml` is `HANDBACK_persona_suite_ids.yaml` (SCN-001 to
-  SCN-1071, keys `scenarios: <file area>::<test>[<persona>]` plus `scenarios: every function in the
+  SCN-1252 (SCN-1072 on added 2026-12-08: variants and the quality pass; 7 earlier keys are no
+  longer collected after renames and stay retired, never reused), keys `scenarios: <file area>::<test>[<persona>]` plus `scenarios: every function in the
   matrix has a scenario`, in sorted key order).
 - On the rebase onto 0.83.0: if the notice layer changes how special assessment, meeting or budget
   notices queue paper letters, `test_found_bugs_notices.py` and the meeting/budget scenarios in
@@ -160,3 +161,44 @@ hold banner (`mail_hold.view`, as designed).
 
 Not covered: two approvals at the High security level and initial setup mode for communications, the
 meeting-notice deadline warning, push notifications under the hold.
+
+## Settings variants (owner 2026-12-08, "checks on/off ... covered in the persona tests")
+
+Pushed first as `909da16` (the mechanism, told to the coordinator for the area builders), then
+`8699f99`. How it works: `regression/scenarios/README.md`, "Settings variants".
+
+- `matrix.VARIANTS` declares, per function, the settings that change it (axes crossed within a
+  group); `MODULES` the product modules on its path; `NOT_VARIANTS` settings read there that are
+  not its variants, each with a reason.
+- `variants.cases(function)` parametrizes the `variant` fixture, which sets each state through the
+  real service as the president (audited: `set_rule`, `set_feature`, `record_notice_choice`,
+  `mailhold.switch_off`, `security_level.set_initial`, `setup_mode.start`), reads it back through
+  the portal's own readers, and marks `effects`; the savepoint resets it.
+- `test_variants_guard.py`: every declared state has a scenario; `cases` only under its own
+  function's marker; settings read in `MODULES` (rules, features and reader helpers) declared or
+  excused. On its first run it caught autopay read on the collection-letter and paper-statement
+  paths, now declared and walked.
+- Recorded in the coverage results, the report's "Settings variants" table and `meta.json`.
+
+Variant coverage (every declared state walked, all passing; 70 variant scenarios):
+
+| Function | Settings walked |
+|---|---|
+| statements.send | accept checks (auto/yes/no) x online payments (off/on); autopay (with online on); delivery |
+| statements.monthly_paper | paper frequency (off/monthly); every paper home; checks x online; autopay; D174 |
+| collections.letter | checks x online; autopay; notice days (10/30) |
+| autopay.state, special_assessment.my_account | online payments x autopay |
+| notice.special_assessment, notice.meeting, budget.notice, announcement.mailed | delivery; D174 |
+| notice.one_owner_rule | D174 off/on |
+| comms.approval | security level (high/medium/low); setup mode (off/on) |
+| mail.prelaunch_hold | not production / held / open; setup mode (off/on) |
+
+Sensitivity check (a throwaway pytest plugin replaced one reader at a time; product code
+untouched): checks_accepted, online_payments_enabled, autopay_enabled, one_owner_rule,
+communication_approvals_needed, may_act_alone, mailhold.active, the notice-days text and
+every_paper_home each turned scenarios red (online payments and the hold at the fixture's
+"the state took" check).
+
+Not yet declared (next, by area builders or a later pass): security level and setup mode for the
+other two-person flows (charge reversal, payment plan, disbursement, nomination), go-live grace,
+late fees and cure days in collections policy, proration of the first month, reservation rules.

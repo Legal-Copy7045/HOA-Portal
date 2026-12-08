@@ -99,6 +99,9 @@ def test_nobody_off_the_board_levies(world, as_, effects, who):
   as the commit would; background runs run at once inside `background_worker()`.
 - Build what the world lacks inside the test (it is rolled back), never in `personas.py` unless
   many functions need it.
+- Emails and letters: assert the **facts** (recipients, the matter's name, amount, date, the status
+  word, the link target) and the presence of required legal content, not whole sentences of tone:
+  owner wording is being reworded (0.85.0) and the facts must survive it.
 - A product bug: keep the scenario failing in `test_found_bugs_<area>.py` (marker `found_bug`) and
   report it. Never skip it or mark it expected-to-fail.
 
