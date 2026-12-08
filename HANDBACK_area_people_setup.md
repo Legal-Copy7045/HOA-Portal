@@ -65,7 +65,15 @@ All scenarios are in `regression/scenarios/test_area_people_setup.py`:
 
 ## Hand-made rule breaks (each made, a scenario went red, then restored)
 
-HAND_MUTANTS_RESULTS
+Each break was made in the product code, the scenarios named here were run, and the code was restored. All five were caught:
+
+| Break | Caught by |
+|---|---|
+| Home picker: a former owner gets suggestions (`community/home_picker.py`) | `test_no_current_community_role_gets_no_homes[former_owner]` |
+| Self-grants allowed (`_refuse_self_grant` does nothing) | `test_a_fresh_board_member_still_cannot_grant_themselves_a_role_office_or_home[president, director]` |
+| Setup mode never ends by itself (`setup_mode.check_complete`) | `test_finishing_the_last_work_step_ends_initial_setup_mode[on]` |
+| Recovery shortening tells no board member (`recovery_shorten._notify`) | `test_the_president_proposes_a_shorter_wait_and_the_owner_and_board_are_told` |
+| Office duties refused as one or two words (the B084 fix reverted) | `test_a_board_member_records_an_offices_duties_in_the_setup_guide[president, treasurer, secretary, director]` |
 
 ## Product bugs found and fixed (small, with tests)
 
