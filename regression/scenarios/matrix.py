@@ -2042,7 +2042,26 @@ DECISIONS_B = {
             "agenda.request_topic",
             "owner_comms.approve",
         ),
-        equivalent=(),
+        equivalent=(
+            (
+                "grant:agenda.prepare:arc_reviewer",
+                "the board agenda's pages open on agenda.view; every persona that has "
+                "agenda.view (the board, the manager) already holds agenda.prepare, so no "
+                "refused persona is stopped by agenda.prepare alone",
+            ),
+        ),
+        # The board agenda's pages open on agenda.view (404 for everyone else), so a step's
+        # own permission is what stands between only for the manager, who reads the pages.
+        targets=(
+            ("grant", "agenda.send", "manager"),
+            ("revoke", "agenda.send", "president"),
+            ("grant", "agenda.decide", "manager"),
+            ("revoke", "agenda.decide", "secretary"),
+            ("grant", "agenda.publish", "manager"),
+            ("revoke", "agenda.publish", "president"),
+            ("grant", "owner_comms.approve", "manager"),
+            ("revoke", "owner_comms.approve", "secretary"),
+        ),
     ),
     "board.guided_meeting": Decision(
         refused=(

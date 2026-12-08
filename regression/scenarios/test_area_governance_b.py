@@ -399,6 +399,23 @@ def b_published(world, as_):
     return meeting
 
 
+@pytest.mark.scenario("board.agenda", persona="manager")
+def test_b_manager_gets_403_publishing_a_held_meeting(world, as_, effects):
+    from governance import services as governance
+    from governance.models import MeetingPublication
+
+    meeting = _b_meeting(world, started=True)
+    _b_item(world, title=B_PUBLIC, meeting=meeting)
+    governance.set_meeting_status(meeting, "held", actor=world.user("president"))  # scene
+    effects.mark()
+    response = as_("manager").post(
+        reverse("meeting_agenda", args=[meeting.pk]), {"action": "publish"}
+    )
+    assert response.status_code == 403
+    assert _b_count(MeetingPublication, meeting=meeting) == 0
+    assert effects.nothing_changed(), effects.changes()
+
+
 @pytest.mark.scenario("board.agenda", persona="president")
 def test_b_president_publishes_a_held_meeting_with_a_generic_executive_line(
     world, effects, b_published
@@ -1799,7 +1816,10 @@ def test_b_board_adopts_the_budget_by_written_consent_and_the_owners_notice_wait
     assert status["state"] == "waiting"
     assert [m for k in P.EMAIL_OWNERS if k not in P.BOARD for m in effects.emailed(k)] == []
     comm = status["communication"]
-    approver = next(k for k in P.BOARD if world.user(k).pk != comm.drafted_by_id)
+    # The manager reads the notice but never approves it.
+    assert _b_approve(as_, "manager", comm).status_code == 403
+    assert owner_comms.status(comm).state == owner_comms.WAITING
+    approver = next(k for k in ("secretary", "treasurer") if world.user(k).pk != comm.drafted_by_id)
     assert _b_approve(as_, approver, comm).status_code == 302
     assert owner_comms.status(comm).state == owner_comms.SENT
     owner_comms.deliver_now(comm)
