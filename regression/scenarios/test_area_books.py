@@ -174,7 +174,8 @@ def _assert_refused(response, who, code=403):
         assert response["Location"].startswith(reverse("account_login")), response["Location"]
     elif who == "unenrolled":
         assert response.status_code == 302, response.status_code
-        assert "/2fa/" in response["Location"] or "mfa" in response["Location"], response[
+        # Only enrollment (or, once the invitation lapsed, its expiry page).
+        assert response["Location"].startswith(("/accounts/2fa/", "/account/setup")), response[
             "Location"
         ]
     else:
@@ -919,9 +920,9 @@ def test_an_entry_waits_and_only_another_board_member_approves_it_at_every_level
     if who in B:
         own = as_(who).post(reverse("journal_entry", args=[entry.pk]), {"action": "approve"})
         assert any("different board member" in m for m in _flashes(own))
-        assert adjustments.status(entry) == "waiting"
+        assert adjustments.status(JournalEntry.objects.get(pk=entry.pk)) == "waiting"
     as_(approver).post(reverse("journal_entry", args=[entry.pk]), {"action": "approve"})
-    assert adjustments.status(entry) == "approved"
+    assert adjustments.status(JournalEntry.objects.get(pk=entry.pk)) == "approved"
     decided = effects.audit("books.journal_decided")
     assert [e.actor_id for e in decided] == [world.user(approver).pk]
     balances = journal.balances_as_of(_today(), "accrual").net
@@ -938,8 +939,9 @@ def test_the_manager_never_approves_a_journal_entry(world, as_, books, effects):
     _enter(as_, "president")
     entry = JournalEntry.objects.get()
     response = as_("manager").post(reverse("journal_entry", args=[entry.pk]), {"action": "approve"})
-    assert response.status_code == 403
-    assert adjustments.status(entry) == "waiting"
+    # The entry page answers a refused decision on the page (a 403 would lose the entry).
+    assert response.status_code in (302, 403)
+    assert adjustments.status(JournalEntry.objects.get(pk=entry.pk)) == "waiting"
     assert effects.audit("books.journal_decided") == []
 
 
@@ -1062,7 +1064,8 @@ def test_a_charge_back_is_posted_once_another_board_member_approves_and_the_home
     lot = world.lots["joint"]
     before = _balance(lot)
     response = _propose_chargeback(as_, who, lot)
-    cb = ChargeBack.objects.get()
+    with _sys():
+        cb = ChargeBack.objects.get()
     assert response["Location"] == reverse("chargeback_detail", args=[cb.pk])
     proposed = effects.audit("chargeback.proposed")
     assert proposed[0].metadata == {
@@ -1141,7 +1144,8 @@ def test_an_approved_charge_back_shows_on_its_own_homes_account_only(world, as_,
     from ledger.models_adjustments import ChargeBack
 
     _propose_chargeback(as_, "president", world.lots["joint"])
-    cb = ChargeBack.objects.get()
+    with _sys():
+        cb = ChargeBack.objects.get()
     as_("treasurer").post(reverse("chargeback_detail", args=[cb.pk]), {"action": "approve"})
     text = as_(who).get(reverse("my_account")).content.decode()
     assert ("Decl. 7.3" in text) is (who in ("joint_a", "joint_b", "authorized", "view_only")), who
@@ -1188,7 +1192,8 @@ def test_a_write_off_is_approved_by_another_board_member_and_the_case_closes(
     owed = _balance(lot)
     assert owed == 3 * M + 2_500
     response = _propose_writeoff(as_, world, who)
-    wo = WriteOff.objects.get()
+    with _sys():
+        wo = WriteOff.objects.get()
     assert response["Location"] == reverse("writeoff_detail", args=[wo.pk])
     assert _balance(lot) == owed, "written off before approval"
     approver = _other_board(who) if who in B else "treasurer"
@@ -1211,7 +1216,8 @@ def test_a_write_off_that_keeps_the_lien_keeps_it_until_the_debt_is_recovered(wo
     from ledger.models_writeoff import WriteOff
 
     _propose_writeoff(as_, world, "president", lien="kept")
-    wo = WriteOff.objects.get()
+    with _sys():
+        wo = WriteOff.objects.get()
     as_("treasurer").post(reverse("writeoff_action", args=[wo.pk, "approve"]))
     assert wo.lien == "kept"
     assert writeoffs.unrecovered_cents(wo) == 3 * M + 2_500
@@ -1223,7 +1229,8 @@ def test_the_manager_proposes_but_never_approves_a_write_off(world, as_, books, 
 
     lot = world.lots["arrears_owner"]
     _propose_writeoff(as_, world, "president")
-    wo = WriteOff.objects.get()
+    with _sys():
+        wo = WriteOff.objects.get()
     response = as_("manager").post(reverse("writeoff_action", args=[wo.pk, "approve"]))
     assert response.status_code == 403
     assert _balance(lot) == 3 * M + 2_500
@@ -1469,7 +1476,7 @@ def test_operating_money_at_the_second_approval_amount_waits_for_a_second_board_
 
 @pytest.mark.scenario("finance.investments", persona="secretary")
 @variant("finance.investments", "setup_mode", "on")
-def test_in_setup_mode_a_board_member_buys_with_reserve_money_alone(
+def test_in_setup_mode_the_board_member_who_recorded_a_reserve_purchase_approves_it_alone(
     world, as_, books, setup_mode_on
 ):
     from core.models import SoloApproval
@@ -1477,7 +1484,10 @@ def test_in_setup_mode_a_board_member_buys_with_reserve_money_alone(
     from ledger.models_investments import Investment
 
     _buy(as_, books, "secretary")
-    assert inv.status(Investment.objects.get()) == inv.ACTIVE
+    holding = Investment.objects.get()
+    assert inv.status(holding) == inv.AWAITING
+    as_("secretary").post(reverse("investment_detail", args=[holding.pk]), {"action": "approve"})
+    assert inv.status(Investment.objects.get(pk=holding.pk)) == inv.ACTIVE
     assert _count(SoloApproval, action="investments.approve") == 1
 
 
@@ -1538,9 +1548,8 @@ def test_a_board_member_records_a_bank_signer_under_a_resolution(world, as_, boo
 
     assert _add_signer(as_, books, who, world["treasurer"].person).status_code == 302
     current = signers.current()[books["op"].pk]
-    assert [(s.person_id, s.capacity) for s in current] == [
-        (world["treasurer"].person.pk, "Treasurer")
-    ]
+    assert [(s.person_id, s.on_board) for s in current] == [(world["treasurer"].person.pk, True)]
+    assert signers.capacity_of(world["treasurer"].person.pk) == "Treasurer"
     added = effects.audit("signers.added")
     assert [e.actor_id for e in added] == [world.user(who).pk]
     assert set(added[0].metadata) <= {"connection_id", "person_id", "event_id", "on"}
@@ -1674,6 +1683,7 @@ def interest_on(world):
         key="interest.annual_rate_bp", value="1200", citation="Decl. 8.6", actor=SYSTEM
     )
     community.set_rule(key="interest.grace_days", value="0", citation="Decl. 8.6", actor=SYSTEM)
+    community.set_rule(key="interest.posting_day", value="1", citation="Decl. 8.6", actor=SYSTEM)
 
 
 @pytest.mark.scenario("finance.options")
@@ -1681,8 +1691,20 @@ def interest_on(world):
 def test_a_board_member_posts_this_months_interest_once_and_never_on_their_own_home(
     world, as_, interest_on, effects, who
 ):
+    from core.policy import SYSTEM
+    from ledger import services as ledger
     from ledger.models import EntryKind, LedgerEntry
 
+    # Setup as SYSTEM: the board member's own home owes last month's dues too,
+    # so it is a candidate the poster must leave alone.
+    ledger.post_charge(
+        lot=world.lots[who],
+        kind=EntryKind.ASSESSMENT,
+        amount_cents=M,
+        description="Assessment (persona, unpaid)",
+        posted_on=_today().replace(day=1) - datetime.timedelta(days=20),
+        actor=SYSTEM,
+    )
     as_(who).post(reverse("interest"), {"do": "post"})
     with _sys():
         rows = list(LedgerEntry.objects.filter(kind=EntryKind.INTEREST))
@@ -1694,7 +1716,7 @@ def test_a_board_member_posts_this_months_interest_once_and_never_on_their_own_h
         assert r.description.startswith("Interest on overdue assessments")
     posted = effects.audit("ledger.interest_posted")
     assert [e.actor_id for e in posted] == [world.user(who).pk]
-    assert posted[0].metadata["skipped_own"]
+    assert posted[0].metadata["skipped_own"] == 1
     as_(who).post(reverse("interest"), {"do": "post"})
     assert _count(LedgerEntry, kind=EntryKind.INTEREST) == len(rows), "posted twice"
 
