@@ -1,0 +1,30 @@
+# Persona suite (B083, release 0.84.0, owner 2026-12-07): every function walked as every persona it concerns, with
+# outcomes and side effects. Checks are "scenarios: <file area>::<test>[<persona>]" from the scenarios
+# stage (regression/scenarios/, regression/run.py stage_scenarios). `match` runs over "<stage>:<check>".
+- feature: "Persona community: 32 fictional personas for every role and household shape, each signing in with a password and an authenticator code through the real pages; a password alone never signs in; a login without a second factor only enrolls; nothing open signed out"
+  since: "0.84"
+  match: ["^scenarios:scenarios: signin::", "^scenarios:scenarios: notices_people::test_(a_password_alone|a_login_without|nobody_signed_out)"]
+- feature: "Who may do what, per persona: the manager never decides, the sysadmin has no owner data, former owners are read-only, tenants have no balance or vote, view-only contacts and the auditor never act, committee roles add only committee powers, every board member holds every board action; another home's pages are 404"
+  since: "0.84"
+  match: ["^scenarios:scenarios: access::"]
+- feature: "Official notices reach every owner once: email for owners who chose it, a queued Paper mail letter for the rest (special assessments, meetings, budgets), never tenants, contacts or former owners; announcements and events by audience"
+  since: "0.84"
+  match: ["^scenarios:scenarios: (found_bugs_notices|notices_people)::", "^scenarios:scenarios: finance_more::.*budget"]
+- feature: "Household RSVP for every household shape: joint, mixed sole and joint, two homes, a co-owner without a login, authorized contacts, tenants; nobody answers for another household"
+  since: "0.84"
+  match: ["^scenarios:scenarios: found_bugs_household::"]
+- feature: "Governance as each persona: formal votes one ballot per home with co-owners told, ARC requests with recusal, owner and records requests, committee spaces, violations, documents, bookings, login suspension, sysadmin nominations, a sale"
+  since: "0.84"
+  match: ["^scenarios:scenarios: (governance|people_governance_more)::"]
+- feature: "Money as each persona: balances by configuration, charge reversals, special assessment levy, collections, automatic payments, invoices, payments to board members, payment plans, statements, collection letters, the security level"
+  since: "0.84"
+  match: ["^scenarios:scenarios: (finance|finance_more)::"]
+- feature: "0.81.0 and 0.82.0 as each persona: Sometimes-needed permits are advice, Our community, the levy in My account, the calendar card, bring items asked of a home and its answer, sign-in methods on People and the CSV, Error reports, Encourage stronger sign-in for the text-code homeowner"
+  since: "0.84"
+  match: ["^scenarios:scenarios: (features_081_082|stronger_signin_082)::"]
+- feature: "The role x function coverage report and its guards: every function has a scenario, every catalogue file is mapped or has a reviewed reason, the stage wiring"
+  since: "0.84"
+  match: ["^scenarios:scenarios: every function in the matrix", "^scenarios:scenarios: catalogue_guard::", "^unit:regression/tests/test_scenarios_stage"]
+- feature: "0.83.0 as each persona: owner communications with one approval by a board member who did not write them, email and paper from one record, paper reminders, monthly paper statements, mailed announcements, the one-owner rule (D174); the pre-launch mail hold (D173); the register upload and re-upload, Email on record, homes without owners (D175), the Setup guide's sections, Household member and Annual Board Letter"
+  since: "0.84"
+  match: ["^scenarios:scenarios: (owner_comms_083|register_homes_083)::"]

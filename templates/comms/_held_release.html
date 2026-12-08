@@ -1,0 +1,12 @@
+{% load portal %}{# D178: the held messages chosen when mail opened, sent by the worker (comms/mailhold_release.py). Polled while it runs (static/js/app.js data-poll); counts only. #}
+<div id="held-release" class="board-note" data-testid="held-release" role="status" aria-live="polite"{% if not sending.finished %} data-poll="{% url 'mail_hold_release_status' %}"{% endif %}>
+  {% if sending.finished %}
+    <h3>{% icon "check" %} Held messages: done</h3>
+  {% else %}
+    <h3>Sending the held messages</h3>
+    <p><progress max="{{ sending.total|default:1 }}" value="{{ sending.done }}" aria-label="Held messages handled">{{ sending.done }} of {{ sending.total }}</progress></p>
+    <noscript><p class="small">Reload this page to see the latest.</p></noscript>
+  {% endif %}
+  <p data-testid="held-release-counts">Decided {{ sending.release.decided_at|date:"M j, Y g:i A" }}: {{ sending.done }} of {{ sending.total }} chosen handled · {{ sending.released }} sent · {{ sending.skipped }} skipped · {{ sending.discarded }} not sent.</p>
+  {% if sending.skip_reasons %}<ul class="small">{% for words, n in sending.skip_reasons %}<li>{{ n }} skipped: {{ words }}</li>{% endfor %}</ul>{% endif %}
+</div>

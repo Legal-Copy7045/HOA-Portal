@@ -127,6 +127,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Governance
     "meeting.view": COMMUNITY,
     "meeting.manage": frozenset({BOARD, MANAGER}),
+    # Executive sessions (their pages, minutes and packets): the board and the
+    # manager; never the auditor (owner 2026-12-08), whom the board shares a
+    # specific document with if an audit needs it.
+    "meeting.view_executive": frozenset({BOARD, MANAGER}),
     "resolution.view": COMMUNITY,
     "resolution.record": frozenset({BOARD}),
     "records_request.submit": frozenset({OWNER}),

@@ -134,6 +134,10 @@ def arc_paper_application(request):
     from community import home_picker
     from community.models import Person
 
+    # Owner 2026-12-08: only those who read the register (the board and the
+    # manager: lot.view_all) may name an owner; an ARC reviewer prints a truly
+    # blank form (no owner picker, no register data; addresses are public, D96).
+    names_owner = policy.can(request.user, "lot.view_all")
     error = ""
     if request.method == "POST":
         try:
@@ -143,7 +147,7 @@ def arc_paper_application(request):
         if lot is None and not error:
             error = "Choose a home: type part of its address."
         person = None
-        if lot is not None and request.POST.get("person"):
+        if lot is not None and names_owner and request.POST.get("person"):
             person = (
                 Person.objects.for_user(request.user)
                 .filter(pk=request.POST.get("person") if request.POST["person"].isdigit() else 0)
@@ -158,7 +162,9 @@ def arc_paper_application(request):
                 error = str(exc)
             else:
                 pdf_bytes = signoffs.application_form_pdf(
-                    ref, owner_name=person.display_name if person else ""
+                    ref,
+                    owner_name=person.display_name if person else "",
+                    neighbor_names=names_owner,
                 )
                 return attachments.pdf_response(pdf_bytes, f"{ref.text}-application.pdf")
     return render(
@@ -166,7 +172,8 @@ def arc_paper_application(request):
         "arc/paper_application.html",
         {
             "error": error,
-            "people": _owners(request.user),
+            "names_owner": names_owner,
+            "people": _owners(request.user) if names_owner else [],
             "inbox_address": _inbox_address(),
         },
     )

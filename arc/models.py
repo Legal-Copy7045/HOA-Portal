@@ -530,6 +530,13 @@ class SignoffRequest(ScopedModel):
     # request's Affected homes card; removing it there withdraws it while
     # still waiting (an answer stays on record).
     asked_as_affected = models.BooleanField(default=False)
+    # Owner 2026-12-08 (review 0.85.0 M2): put on the list by the committee
+    # or the board (the plan neighbors, the Affected homes card, or added by
+    # ARC staff), not by the applicant. Only such a home recuses its people
+    # (``arc.services.is_recused``); a home the applicant added is asked all
+    # the same but recuses nobody. Set when the row is (re)added, never
+    # cleared while the home stays on the list.
+    committee_added = models.BooleanField(default=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )

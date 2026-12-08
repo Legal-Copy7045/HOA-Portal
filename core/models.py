@@ -338,6 +338,9 @@ class HostTask(models.Model):
         # 0.80.0: read-only, the latest update run from the agent's update log,
         # cleaned on the server (infra/poc/update_log.py) before it is stored.
         UPDATE_LOG = "update_log", "Show the last update log"
+        # D178 (owner 2026-12-08): the one-way switch of a server installed as
+        # the POC to the production stage (infra/poc/make-production.sh).
+        MAKE_PRODUCTION = "make_production", "Make this the production site"
 
     class State(models.TextChoices):
         # D136: waiting for a second board member's approval, then (a

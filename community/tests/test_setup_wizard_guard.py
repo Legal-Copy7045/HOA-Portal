@@ -295,3 +295,19 @@ def test_the_color_schemes_and_the_site_default_are_in_the_wizard(client, board)
     assert "Oak Green on the live portal" in page and "Creek Blue" in page
     assert "Site color scheme" in page
     assert "sudo" not in page and "infra/poc" not in page
+def test_the_production_switch_is_on_the_server_step(client, settings):
+    """D178: a POC install is made the production site from Server tasks;
+    the server step shows the stage and, for a sysadmin, links there (no
+    script or command named, D117)."""
+    from community.models import Role
+
+    settings.DEPLOYMENT_STAGE = "poc"
+    settings.ENVIRONMENT = "production"
+    client.force_login(make_member(board=True, roles=[Role.SYSADMIN]))
+    page = _page(client, "server")
+    assert 'data-testid="setup-production"' in page and "Development site" in page
+    assert reverse("make_production") in page
+    assert "make-production" not in page.replace(reverse("make_production"), "")
+    settings.DEPLOYMENT_STAGE = "production"
+    page = _page(client, "server")
+    assert "This is the production site" in page

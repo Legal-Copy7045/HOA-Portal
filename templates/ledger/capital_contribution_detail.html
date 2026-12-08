@@ -10,7 +10,7 @@
     <li><span class="grow">Amount: {{ c.basis }}{% if c.citation %} ({{ c.citation }}){% endif %}</span></li>
     {% if c.check_reference %}<li><span class="grow">Collected at closing: title company's check {{ c.check_reference }}</span></li>{% endif %}
     {% if c.exemption %}<li><span class="grow" data-testid="exemption">Exemption asked: {{ exemption_words }}. {{ c.exemption_reason }}</span></li>{% endif %}
-    <li><span class="grow">Recorded by {{ c.recorded_by.email }}</span><span class="muted">{{ c.created_at|short_date }}</span></li>
+    <li><span class="grow">Recorded by {% if c.recorded_by %}{{ c.recorded_by.email }}{% else %}the portal{% endif %}</span><span class="muted">{{ c.created_at|short_date }}</span></li>
     {% if decision %}<li><span class="grow">{% if decision.approve %}Exemption approved{% else %}Exemption declined{% endif %} by {{ decision.decided_by.email }}{% if decision.note %}: {{ decision.note }}{% endif %}</span><span class="muted">{{ decision.created_at|short_date }}</span></li>{% endif %}
   </ul></section>
   {% if entries %}<section class="card"><h2>Posted to the buyers' account</h2>

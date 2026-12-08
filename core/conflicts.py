@@ -281,17 +281,46 @@ def shares_a_home(actor, person) -> bool:
     return not sole_board.own_matter_override(actor, person, action="household")
 
 
-def own_matter(actor, obj, *, hooks: bool = True) -> bool:
+def own_matter(
+    actor, obj, *, hooks: bool = True, record: bool = False, area: str = "", action: str = ""
+) -> bool:
     """Whether ``obj`` (a matter, a Lot or a Person) is ``actor``'s own, as a
     bar to advancing it. ``hooks=False`` leaves out the model's own rule (for
     that rule itself). The sole board member with a fresh second factor
-    (D177, ``core.sole_board``) is never barred: it reads False for them,
-    recorded on a form sent."""
+    (D177, ``core.sole_board``) is never barred: it reads False for them.
+    A pure check (review 0.85.0 finding 6): it writes nothing unless
+    ``record`` is passed by a service that advances the step now, which
+    records the step as approved alone."""
     if not is_own(actor, obj, hooks=hooks):
         return False
     from core import sole_board
 
-    return not sole_board.own_matter_override(actor, obj)
+    return not sole_board.own_matter_override(
+        actor, obj, area=area, action=action, record_step=record
+    )
+
+
+def record_own_step(
+    actor, obj, *, area: str, action: str, request=None, household: bool = False
+) -> None:
+    """The step on ``obj`` is being taken now (its checks passed): when it is
+    the sole board member's own matter (``household``: ``obj`` is a Person
+    they share a home with), record it as approved alone (D177). Call it in
+    the step's transaction, so a step rolled back leaves no record (review
+    0.85.0 finding 6: checks alone record nothing)."""
+    from core import sole_board
+
+    if actor is policy.SYSTEM or actor is None or obj is None:
+        return
+    with sole_board.serving(request if sole_board.current_request() is None else None):
+        mine = is_own(actor, obj)
+        if not mine and household and getattr(actor, "is_authenticated", False):
+            lots, accounts = person_ties(obj)
+            mine = party_to_lots(actor, lots) or bool(accounts & deed_account_ids(actor))
+        if mine:
+            sole_board.own_matter_override(
+                actor, obj, area=area, action=f"{area}.{action}", record_step=True
+            )
 
 
 def is_own(actor, obj, *, hooks: bool = True) -> bool:
@@ -343,7 +372,7 @@ def refuse(
 
     with sole_board.serving(request if sole_board.current_request() is None else None):
         if not is_own(actor, obj) or sole_board.own_matter_override(
-            actor, obj, area=area, action=f"{area}.{action}" if action else ""
+            actor, obj, area=area, action=f"{area}.{action}" if action else "", record_step=True
         ):
             return
     audit_refusal(actor, obj, area=area, action=action, request=request)

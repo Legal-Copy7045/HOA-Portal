@@ -212,6 +212,7 @@ _RESET = {
         ThreadParticipantEnd
         ThreadOutsideCode ThreadOutsideCodeRevoke ThreadDelivery ThreadAnonymity
         ThreadMessageDiscard InboxDigestChoice InboxPhishingCheck MailHold HeldMessage
+        HeldPayload HeldRelease HeldOutcome
         OwnerCommunication CommunicationDecision CommunicationRelease CommunicationDelivery
         CommunicationReminder
     """,

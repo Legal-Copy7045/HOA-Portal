@@ -21,6 +21,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
 from accounts import phone_signin
+from accounts.auth import has_second_factor
 from accounts.phone_signin import PhoneSignInError
 from accounts.phone_stage import STAGE_KEY
 from accounts.twilio_verify import CALL, SMS
@@ -224,7 +225,11 @@ def phone_confirm(request):
         except PhoneSignInError as exc:
             error = str(exc)
         else:
-            if _in_setup(request) and row.usable_from <= timezone.now():
+            if (
+                _in_setup(request)
+                and row.usable_from <= timezone.now()
+                and has_second_factor(request.user)  # review 0.84.0 L9, as account_setup_done
+            ):
                 # Step 2 of the guided setup done with a phone: there are no
                 # recovery codes for phone codes, so the setup ends here (it
                 # used to redirect to the POST-only "I've saved them" URL: 405).

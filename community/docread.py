@@ -469,6 +469,8 @@ def _allowed(spec) -> str:
         rules.TEXT: "one or two plain words, e.g. Assessment",
         rules.DATE: "a date as YYYY-MM-DD, e.g. 2027-01-31",
     }[spec.kind]
+    if spec.kind == rules.TEXT and spec.key not in rules.TERM_RULES:
+        words = f"plain text on one line, at most {rules.TEXT_MAX} characters"
     if spec.choices:
         # A choice rule (0.48.0, e.g. board.action_without_meeting): only
         # these keys, so the reader cannot invent a value the rule refuses.

@@ -864,6 +864,9 @@ def post_late_fees(*, actor, request=None, on: datetime.date | None = None) -> i
             continue  # own matters (D65): another board member posts it
         try:
             with transaction.atomic():
+                conflicts.record_own_step(
+                    actor, c.lot, area="special assessment", action="late_fee"
+                )
                 entry = LedgerEntry.objects.create(
                     lot_id=c.lot_id,
                     account_id=row["account_id"],

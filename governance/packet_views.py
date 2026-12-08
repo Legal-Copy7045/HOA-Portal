@@ -73,6 +73,7 @@ def packet_context(user, meeting, *, forms_by_variant=None, posted=None) -> dict
         "packet_forms": [(v, PacketVariant(v).label, f) for v, f in forms_by_variant.items()],
         "open_variant": posted,
         "packet_history": MeetingPacket.objects.filter(meeting=meeting)
+        .exclude(variant=PacketVariant.AUDITOR)
         .select_related("version", "built_by")
         .prefetch_related("items"),
     }

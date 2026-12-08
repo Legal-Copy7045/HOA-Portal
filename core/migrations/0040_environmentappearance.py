@@ -8,7 +8,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0038_sole_board"),
+        ("core", "0039_make_production"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime
 import re
+import unicodedata
 from dataclasses import dataclass
 
 CENTS, DAYS, INT, PERCENT, BOOL, TEXT = "cents", "days", "int", "percent", "bool", "text"
@@ -1985,6 +1986,13 @@ def _parse(spec: RuleSpec, raw: str | None):
     return raw
 
 
+# The one-word rules (the covenants' word for the charge): one or two plain
+# words. Every other free-text rule is plain text (B084: the board offices'
+# duties and the tax lists were refused by the word check).
+TERM_RULES = frozenset({"charge.term"})
+TEXT_MAX = 200  # GoverningRule.value's length
+
+
 def validate_value(key: str, raw: str) -> str:
     spec = REGISTRY[key]
     raw = (raw or "").strip()
@@ -2011,7 +2019,7 @@ def validate_value(key: str, raw: str) -> str:
         return _date_stored(spec, raw)
     if spec.kind == TEXT and spec.choices:
         return _choice_stored(spec, raw)
-    if spec.kind == TEXT:
+    if spec.kind == TEXT and key in TERM_RULES:
         from community.terms import VALID
 
         if not VALID.fullmatch(raw):
@@ -2019,7 +2027,31 @@ def validate_value(key: str, raw: str) -> str:
                 f"{spec.shown_label}: one or two plain words (letters only), e.g. Assessment, "
                 "or Levy / Levies."
             )
+    elif spec.kind == TEXT:
+        # Words people read or a list the code splits (a board office's duties,
+        # account numbers, 1099 codes): plain text that fits the stored value.
+        if len(raw) > TEXT_MAX:
+            raise ValueError(
+                f"{spec.shown_label}: plain text on one line, at most {TEXT_MAX} characters."
+            )
+        if any(hidden_character(c) for c in raw):
+            # Review 0.85.0 finding 8: control characters, line and paragraph
+            # breaks, and invisible formatting (a direction override can make
+            # text show reversed in emails and PDFs).
+            raise ValueError(
+                f"{spec.shown_label}: plain text on one line, with no line breaks or "
+                "hidden characters. Type it again rather than pasting it."
+            )
     return raw
+
+
+# Control (Cc), invisible formatting (Cf: direction overrides, zero-width
+# characters) and line and paragraph separators (Zl, Zp).
+HIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
+
+
+def hidden_character(c: str) -> bool:
+    return unicodedata.category(c) in HIDDEN_CATEGORIES
 
 
 def _date_stored(spec: RuleSpec, raw: str) -> str:

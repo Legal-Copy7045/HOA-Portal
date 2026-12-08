@@ -1306,6 +1306,14 @@ def sign(decision, *, approve: bool, fresh: bool = False, note: str = "", actor,
     fresh = bool(fresh)
     me = _person(actor)
     item = decision.item
+    if me is not None and me.pk in decision.excluded and me.pk not in decision.eligible:
+        # Left out because the item is their own matter (D65): the refusal is
+        # audited like every other own-matter refusal (owner 2026-12-08), before
+        # any transaction so the audit row stays.
+        conflicts.audit_refusal(
+            actor, _subject(item) or item, area="agenda", action="sign", request=request
+        )
+        raise AgendaError("This is your own matter: you abstain and are not counted.")
     with transaction.atomic():
         AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
         if BoardDecisionResult.objects.filter(decision=decision).exists():
@@ -2668,10 +2676,14 @@ def topic_request_for_item(item):
     )
 
 
-def packet_agenda_lines(meeting, *, board: bool) -> list[str]:
+def packet_agenda_lines(meeting, *, board: bool, private: bool | None = None) -> list[str]:
     """The structured agenda in a meeting packet: the board packet lists
     every item (private ones marked); the owner packet the public items and
-    one generic line."""
+    one generic line. ``private=False``: the board packet's copy for people
+    who may not see the executive session (the auditor, 0.85.0 review):
+    no private item, the generic line instead."""
+    if private is None:
+        private = board
     lines = []
     _intro, typed = text_agenda(meeting.agenda)
     position = 0
@@ -2679,12 +2691,12 @@ def packet_agenda_lines(meeting, *, board: bool) -> list[str]:
         position += 1
         lines.append(f"{position}. {text}")
     for item in meeting_items(meeting):
-        if item.private and not board:
+        if item.private and not private:
             continue
         position += 1
         mark = " [Private: executive session]" if item.private else ""
         lines.append(f"{position}. {item.title}{mark}")
-    if not board and meeting.kind != MeetingKind.EXECUTIVE:
+    if not private and meeting.kind != MeetingKind.EXECUTIVE:
         lines.append(EXECUTIVE_LINE)  # always, private business or not (0.48.0)
     return lines
 
