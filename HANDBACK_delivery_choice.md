@@ -105,9 +105,13 @@ The rule is `decide()` in the migration, tested directly for every combination.
   config, statement email, statement send, carried stage, neighbor import, owner help,
   retention, register export/homes/import, how we reach you, long pages 068, walkthrough 068
   words, prefer-email box, recovery (about 950 tests).
-- Second round: `community/tests/test_delivery_choice.py` now has 43 tests, all pass; the broad
-  batch (community, comms, ledger and accounts tests plus the touched core tests) is reported in
-  the coordinator message.
+- Second round: `python3 regression/run.py gate community/tests/test_delivery_choice.py`:
+  lint, migrations, secrets and tests all PASS (2007 passed). `community/tests/test_delivery_choice.py`
+  has 43 tests, all pass. The broad batch (all of community, comms, ledger and accounts tests
+  plus the touched core tests, 6367 tests) gave 2 failures; both were older tests expecting the
+  old behavior (a co-owner renamed from "Test Person N" now asks about ownership; a shared
+  statement fixture emails one more owner). Both were updated and pass. The touched persona
+  scenarios (statements, delivery, catalogue, variants, people setup, 547) pass.
 - Persona scenarios (first round), all pass: `test_variants_finance_notices.py`, `test_area_bank_payments.py`,
   `test_variants_notices_more.py` (statement, delivery, notice, variants), catalogue and variants
   guards, ID files, and the prefer-email scenarios in `test_area_comms_inbox.py`. Changed:
