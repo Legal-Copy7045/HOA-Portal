@@ -8,10 +8,13 @@ adds an entry here.
 
 ## Unreleased: 0.86.0 (draft; the coordinator sets the number and date at freeze)
 
-Owners' questions and the association's email now share one Inbox, letters use far less paper, everyone can pick a color scheme and dark mode, more people can sign in with a code by phone, and outgoing messages read more warmly.
+Owners' questions and the association's email now share one Inbox, letters use far less paper, everyone can pick a color scheme and dark mode, one choice of email or mail covers everything the association sends, more people can sign in with a code by phone, and outgoing messages read more warmly.
 
 - New: one Inbox for the board and the manager. Owners' questions from the portal and email to the association are in one list, each marked "Portal form" or "Email", with the filters Needs reply, Mine, Owners, Vendors and other, Unmatched senders and Records requests (each with its legal deadline). The email folders sit below the filters as before. It replaces the separate "Owner questions and problems" and "Inbox" entries; old links and bookmarks still work.
 - New: "Turn into an owner question" on an email from an owner the portal recognizes, in one step. The board's reply then reaches the owner on the portal and their usual way.
+- Changed: one choice for notices, statements and letters. Each person picks email or mail once on My profile, and everything the association sends follows it. The separate statement email and "Also mail me a paper statement" boxes are gone; existing choices were moved over, keeping paper wherever someone had chosen paper.
+- New: household members and contacts make the same choice; it decides whether they get the statement email. The board's person page and the register download show each person's choice; an upload never changes it.
+- Fixed: My profile's "Same as my home's address" now offers each of your homes when you own more than one, and post goes to the one you pick.
 - Changed: letters and statements are compact: smaller margins and type (never below readable sizes), so most statements fit on fewer pages. Tables line up on one grid, long descriptions wrap instead of being cut off, and payment slips print six to a sheet.
 - Changed: a letter that goes through a print-and-mail service is laid out plainly behind the service's own address sheet, and emailed or downloaded copies leave no gap for an envelope window.
 - Changed: "Print on both sides" is now on by default for paper mail. Settings someone already saved keep their choice, and it can be switched off for one mailing.

@@ -1702,3 +1702,11 @@
   check: "After sending the production copy to the test box, and after a backup restore on the test box, the test box shows its own usual scheme (Creek Blue unless a sysadmin there picked another after the restore), never production's (MAN-699, D182)."
   steps: "Test box: note the scheme, load a fresh production copy, reload; System status, Site color scheme shows the test box's own value."
   last: "not done yet"
+- key: one delivery choice
+  check: "As a demo owner, choose mail for notices, statements and letters on My profile; post the month's charge with paper statements on: no statement email arrives and the home is in the paper batch; choose email: the next month's statement email arrives and the home is not in the batch; the board's person page shows the choice and offers no way to change it; on a phone the section reads well (MAN-670, D183)."
+  steps: "Test system with demo data and paper statements switched on; sign in as a demo owner, then as a board member; post the monthly charge twice, a month apart; check the mail viewer and the paper batch."
+  last: "not done yet"
+- key: same as my home for two homes
+  check: "As a demo owner of two homes, My profile > Mailing address offers one Same as my home's address option per home, each with its address; after picking the second home, a paper letter about the first home prints the second home's address (MAN-671, D183)."
+  steps: "Test system with a fictional owner of two homes; pick the second home; print a paper letter about the first home and read its address block."
+  last: "not done yet"

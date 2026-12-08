@@ -1,6 +1,6 @@
 # Release 0.86.0 integration
 
-Integration branch `claude/integ-0860`, from `main` at 0.85.0 (`7a295137`). Five builder
+Integration branch `claude/integ-0860`, from `main` at 0.85.0 (`7a295137`). Six builder
 branches merged one at a time, each followed by `python3 regression/run.py gate`. The first four
 were cut from 0.83.0 (`3b2126a`), so each merge also brought them up to 0.85.0; the fifth,
 `claude/b085-color-schemes`, was added by the coordinator once its builder had merged 0.85.0 into it.
@@ -133,6 +133,31 @@ The handback's placeholder check IDs (`FW-*`) were not issued. Its tests got `UN
 - **Checks.** Run after merging, as the coordinator asked: its own tests, `core`, `accounts`, the community profile and setup tests, and the URL matrix (results in the handback to the coordinator).
 - **Open.** The handback's screenshots were rendered from the stylesheets with a sample card, not from a live site; MAN-697 covers a look on real pages.
 
+## 6. One delivery choice (D183), `claude/b086-delivery-choice` (Opus)
+
+- **What it does.**
+  - Each person makes one choice, email or mail, for notices, statements and letters (`community.services.delivery_choice`, stored as the notices consent with `CONSENT_VERSION` 2026-12-08). Statements follow it.
+  - `ContactProfile.statement_emails` and `statement_paper` are removed by `community/0046_one_delivery_choice`. Its data rule keeps paper wherever the old choices disagreed, and moves nobody from mail to email.
+  - Household members and view-only contacts get the choice too; for them it decides only the statement email.
+  - The board's person page shows the choice, read-only.
+  - The register gains a `delivery` column; an upload never changes anyone's choice.
+  - "Same as my home's address" now offers every current home (`ContactProfile.mail_lot`).
+- **Merge notes.**
+  - The branch's D179 clashed with the one Inbox and is renumbered D183. The renumbering was done only on the lines the branch added (diff `7a295137..14dd2b79`): code comments, tests, persona scenarios, catalogue, docs and manuals.
+  - Conflicts:
+    - `docs/claude/comms.md`: the branch's held-messages line, plus 0.85.0's and the compact PDFs' house-style lines.
+    - `decisions.md`: D183 after D182.
+  - Migration `community/0046` follows `0045` unchanged.
+  - The existing manual check "monthly statement email" is reworded for the one choice.
+- **IDs.**
+  - Renamed, keeping their IDs: UNIT-2506, UNIT-2512, UNIT-8299, SCN-1170, SCN-1171, SCN-3175.
+  - New: UNIT-19037..19062, for `test_delivery_choice.py` (26).
+  - Manual checks: MAN-670 and MAN-671, from its block.
+- **Open owner questions.**
+  1. With paper statements off (the default), someone who chose mail gets no monthly statement by email or post; My account always has it.
+  2. A contact who agreed to email and later owns a home has already consented to notices by email (counsel's D44 wording review applies).
+  - The coordinator says a small follow-up may come on the branch.
+
 ## Regression IDs
 
 ### Unit IDs
@@ -147,6 +172,8 @@ Next free on `main` was UNIT-18824. The branches' placeholders, UNIT-18776 onwar
 | Friendly wording | UNIT-18955..18965 (10; the number issued for the hold's waiver test, since removed, is left unused) | `test_friendly_wording.py` (3), `test_check_lead_wording.py` (7) |
 
 | Color schemes | UNIT-18966..19036 (71) | `test_appearance.py` (33), `test_palettes.py` (22), `test_scheme_icons.py` (13), the URL matrix's two `site_scheme` cases, the setup wizard guard's color scheme case |
+
+| Delivery choice | UNIT-19037..19062 (26) | `test_delivery_choice.py` |
 
 Two renamed tests keep their IDs. Only the key changed:
 
@@ -166,6 +193,7 @@ The branches' MAN-638..642 numbers collided with `main`'s, so they were renumber
 | Phone codes | MAN-640 | MAN-694 | board sees why phone codes are not offered |
 | Phone codes | MAN-641 | MAN-695 | phone codes read available after go-live under the mail hold |
 | Phone codes | MAN-642 | MAN-696 | test phone on Testers survives a refresh of the test box |
+| Delivery choice | MAN-670, MAN-671 (its own block) | MAN-670, MAN-671 | one delivery choice; same as my home for two homes |
 | Color schemes | (none) | MAN-697 | color schemes on a phone and a desktop |
 | Color schemes | (none) | MAN-698 | tell production and test apart |
 | Color schemes | (none) | MAN-699 | site default survives a copy and a restore |
@@ -174,8 +202,8 @@ The manual IDs file's "highest issued" is now MAN-699, the end of the 690s block
 
 ### Decisions and catalogue
 
-- **Decisions.** No two branches used the same D number: D179 is the Inbox, D180 the compact PDFs, D182 the color schemes, and the phone branch added addenda to D163 and D164 (D181, the Approval rules page, is referenced but belongs to another branch).
-- **New catalogue files.** `one_inbox_086.yaml`, `phone_codes_086.yaml`, `friendly_wording_086.yaml`, `color_schemes_086.yaml`, plus the renamed `compact_pdfs_086.yaml`.
+- **Decisions.** No two branches used the same D number: D179 is the Inbox, D180 the compact PDFs, D182 the color schemes, D183 the one delivery choice (renumbered from its D179), and the phone branch added addenda to D163 and D164 (D181, the Approval rules page, is referenced but belongs to another branch).
+- **New catalogue files.** `one_inbox_086.yaml`, `phone_codes_086.yaml`, `friendly_wording_086.yaml`, `color_schemes_086.yaml`, the branch's own `delivery_choice_086.yaml`, plus the renamed `compact_pdfs_086.yaml`.
 - **Updated catalogue file.** `phone_signin_057.yaml`'s first feature now says "logins without an elevated role".
 
 ## Test results
