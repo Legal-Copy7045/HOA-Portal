@@ -722,6 +722,7 @@ D_SEND_ITEM = "Send the paper voting notices (1 home)"
         *((k, True) for k in P.BOARD),
         ("manager", True),  # the manager prints and mails Paper mail
         ("auditor", False),
+        ("arc_reviewer", False),
         ("sysadmin", False),
         ("sole_owner", False),
         ("paper_owner", False),
@@ -756,7 +757,7 @@ def test_d_marking_the_voting_notices_mailed_records_it_and_clears_my_items(
 
 
 @pytest.mark.scenario("vote.paper_notices")
-@pytest.mark.parametrize("who", ["auditor", "sole_owner", "tenant"])
+@pytest.mark.parametrize("who", ["auditor", "arc_reviewer", "sole_owner", "tenant"])
 def test_d_people_who_do_not_send_paper_mail_cannot_mark_it_mailed_403(
     world, as_, d_open_election, who
 ):
@@ -1587,6 +1588,22 @@ def test_d_the_manager_pays_a_committee_members_claim_but_never_a_board_members(
     assert rb.state(board_claim)["status"] == "paid"
     paid = effects.audit("reimbursement.paid_by_transfer")
     assert [e.actor_id for e in paid] == [world.user("manager").pk, world.user("treasurer").pk]
+
+
+@pytest.mark.scenario("reimbursement.claim", persona="auditor")
+def test_d_the_auditor_reads_an_approved_claim_but_cannot_record_it_paid_403(
+    world, as_, effects, d_category
+):
+    from operations import reimbursements as rb
+
+    claim = _d_claimed(world, "committee_member", d_category)
+    rb.approve(claim, actor=world.user("treasurer"))  # set-up: approved
+    as_("auditor")
+    effects.mark()
+    pay = {"paid_on": timezone.localdate().isoformat(), "reference": "TRF-2"}
+    assert _d_act(as_, "auditor", claim, "transfer", pay).status_code == 403
+    assert rb.state(claim)["status"] == "approved"
+    assert effects.audit("reimbursement.paid_by_transfer") == []
 
 
 D_PRESET_CENTS = {"high": 50_000, "medium": 100_000, "low": 250_000}

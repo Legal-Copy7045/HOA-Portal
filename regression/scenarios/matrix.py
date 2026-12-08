@@ -2045,8 +2045,16 @@ DECISIONS_B = {
         ),
         na=_B_NO_LOGIN_NA + "; the manager reads the live and screen-share pages; owners, "
         "household and the auditor watch (meeting.view)",
-        permissions=("agenda.decide", "meeting.check_in", "meeting.view"),
+        permissions=("agenda.view", "agenda.decide", "meeting.check_in", "meeting.view"),
         equivalent=(),
+        # The board pages open on agenda.view; checking in and voting also need a serving
+        # seat, so those grants go to the manager, who reads the pages and is refused 403.
+        targets=(
+            ("grant", "agenda.decide", "manager"),
+            ("grant", "meeting.check_in", "manager"),
+            ("revoke", "agenda.decide", "president"),
+            ("revoke", "meeting.check_in", "president"),
+        ),
     ),
     "board.meeting_workspace": Decision(
         refused=(
@@ -2062,10 +2070,18 @@ DECISIONS_B = {
         permissions=("meeting.manage", "meeting.view", "owner_comms.approve", "owner_comms.draft"),
         equivalent=(
             (
-                "owner_comms.approve allowed for the manager at the view",
-                "comms.owner_comms.approve requires owner_comms.approve again in the service "
-                "(bound import), so the manager is still refused 403: defense in depth",
+                "grant:owner_comms.draft:arc_reviewer",
+                "the meeting notice is drafted only from the workspace's notice step, which "
+                "needs meeting.manage first; every persona refused meeting.manage is refused "
+                "there (403) before drafting is asked, and every holder of meeting.manage "
+                "already drafts",
             ),
+        ),
+        # Approving needs the notice's page (owner_comms.view): the manager reads it and is
+        # refused only the approval, so the grant goes to the manager.
+        targets=(
+            ("grant", "owner_comms.approve", "manager"),
+            ("revoke", "owner_comms.approve", "secretary"),
         ),
     ),
     "governance.voting_page": Decision(
@@ -2308,6 +2324,9 @@ DECISIONS_D = {
         na=_D_NO_LOGIN_NA,
         permissions=("person.manage",),
         equivalent=(),
+        # The manager reads people's records but may not change them: the persona a grant
+        # really tests (others cannot see the record at all, 404 by scoping).
+        targets=(("grant", "person.manage", "manager"), ("revoke", "person.manage", "president")),
     ),
     "transfer.sellers_notice": Decision(
         refused=(),
@@ -2351,6 +2370,14 @@ DECISIONS_D = {
             "reimbursement.view_all",
         ),
         equivalent=(),
+        # Approving and paying need the claim in sight: the manager and auditor read every
+        # claim but may not approve (both) or pay (auditor); the treasurer pays in the scenarios.
+        targets=(
+            ("grant", "reimbursement.approve", "manager"),
+            ("revoke", "reimbursement.approve", "president"),
+            ("grant", "reimbursement.pay", "auditor"),
+            ("revoke", "reimbursement.pay", "treasurer"),
+        ),
     ),
 }
 DECISIONS.update({**DECISIONS_A, **DECISIONS_B, **DECISIONS_C, **DECISIONS_D})
