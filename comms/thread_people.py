@@ -716,10 +716,10 @@ def member_notice(kind: str, obj, *, link: str) -> tuple[str, str]:
     name = _number(kind, obj)
     subject = f"[{short_name()}] Conversation about {name}: new message"[:200]
     body = (
-        f"There is a new message in a conversation you were added to: {name}.\n\n"
+        f"There is a new message in {name}, a conversation you were added to.\n\n"
         "What to do: Read it on the page and reply there if you need to. You can also reply "
         "to this email: your reply is added to the conversation.\n\n"
-        f"Open it (sign-in required):\n{link}\n\n-- \n{settings.SITE_NAME}"
+        f"Read it (sign in first):\n{link}\n\n-- \n{settings.SITE_NAME}"
     )
     return subject, body
 

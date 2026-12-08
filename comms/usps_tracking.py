@@ -345,11 +345,11 @@ def _alert_auth_failure(state: UspsPollState, now) -> None:
     from core.health import sysadmin_emails
 
     body = (
-        "USPS refused the portal's sign-in to Informed Visibility, so paper mail scans are "
-        "not being read.\n\nA sysadmin can enter the Business Customer Gateway login "
-        "again on System status, Keys and connections (check it still has IV-MTR "
-        "access). This email is sent at most once a day.\n\n"
-        f"Details: {settings.PORTAL_BASE_URL}/ops/status/\n\n-- \n{settings.SITE_NAME}"
+        "USPS turned down our sign-in to Informed Visibility, so we can't see where paper "
+        "mail is.\n\nWhat to do: a sysadmin can enter the Business Customer Gateway login "
+        "again under System status, Keys and connections, and check that it still has IV-MTR "
+        "access. We email this at most once a day.\n\n"
+        f"Open System status: {settings.PORTAL_BASE_URL}/ops/status/\n\n-- \n{settings.SITE_NAME}"
     )
     for address in sysadmin_emails():
         send_mail(

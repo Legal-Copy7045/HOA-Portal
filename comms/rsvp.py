@@ -722,7 +722,9 @@ def _tell_changed(event: Event, actor, changed: list) -> None:
 
     link = settings.PORTAL_BASE_URL + reverse("event_detail", args=[event.pk]) + "#rsvp"
     title = single_line(event.title)
-    who = display_name(actor)
+    full = display_name(actor)
+    first = full.split(" ")[0] if full else ""
+    who = f"{first} from your household" if first else "Someone in your household"
     for member, value in changed:
         email = getattr(member.user, "email", "")
         if not email:
@@ -730,11 +732,11 @@ def _tell_changed(event: Event, actor, changed: list) -> None:
         label = RsvpAnswer(value).label
         send_update(
             [email],
-            subject=f"[{short_name()}] Your RSVP: {title}"[:200],
+            subject=f"[{short_name()}] Your RSVP for {title} was changed"[:200],
             body=(
                 f"{who} changed your RSVP for {title} to {label}.\n\n"
-                "You can see it, or change it back, on the event's page (sign-in "
-                f"required):\n{link}\n\n-- \n{settings.SITE_NAME}"
+                f"To see it or change it back, sign in and open the event:\n{link}\n\n"
+                f"-- \n{settings.SITE_NAME}"
             ),
             link=link,
         )
@@ -1108,9 +1110,10 @@ def send_reminders(now=None) -> int:
             when = timezone.localtime(event.starts_at)
             title = single_line(event.title)
             body = (
-                f"A reminder: you said you are going to {title} on "
+                f"A quick reminder: you said you're going to {title} on "
                 f"{when:%A, %B} {when.day} at {when.strftime('%I:%M %p').lstrip('0')}.\n\n"
-                f"Details, and to change your answer (sign-in required):\n{link}\n\n"
+                f"See the details, or change your answer if your plans have changed "
+                f"(sign in first):\n{link}\n\n"
                 f"-- \n{settings.SITE_NAME}"
             )
             send_update(

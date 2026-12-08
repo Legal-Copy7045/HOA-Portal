@@ -83,7 +83,7 @@ def _paragraphs(lot: Lot, year: int) -> list[tuple[str, str]]:
         profile.legal_name
     ]
     street = lot.street_address or lot.label
-    from payments.services import autopay_on, online_payments_enabled
+    from payments.services import autopay_on, check_lead, online_payments_enabled
 
     out: list[tuple[str, str]] = [
         *pdf.letterhead(profile.legal_name),
@@ -104,12 +104,13 @@ def _paragraphs(lot: Lot, year: int) -> list[tuple[str, str]]:
     out.append(
         (
             "note",
-            f"Paying by check? Make it payable to {pdf.plain(profile.legal_name)}, write your "
+            f"{check_lead()}Make it payable to {pdf.plain(profile.legal_name)}, write your "
             "account number on it and send one slip with each check by its due date. If the "
             "board changes the amount during the year, pay the new amount (you will be told) "
             "and print a new set from My account.",
         )
     )
+    slip_head = "Paying by check?" if online_payments_enabled() else "Pay by check:"
     for n, s in enumerate(slips(lot, year)):
         if n and n % SLIPS_PER_PAGE == 0:
             out.append(("pagebreak", ""))
@@ -119,7 +120,9 @@ def _paragraphs(lot: Lot, year: int) -> list[tuple[str, str]]:
             (
                 "rowhead",
                 _SLIP.format(
-                    f"Paying by check? {s.month:%B %Y}", "Account number:", account_number[:16]
+                    f"{slip_head} {s.month:%B %Y}",
+                    "Account number:",
+                    account_number[:16],
                 ),
             ),
             (

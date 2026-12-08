@@ -563,19 +563,19 @@ OWNER_EVENTS = {
     "resolved": (
         "marked resolved",
         "{board} marked {name} resolved.",
-        "Nothing to do. If it is not resolved, reopen it on the request's page.",
+        "Nothing to do. If it isn't fully sorted out, you can reopen it on the request's page.",
     ),
     "permit_returned": (
         "township permit returned",
-        "The architectural committee returned the township permit you sent for {name}: it "
-        "does not match the approved plans.",
+        "The architectural committee looked at the township permit you sent for {name}, and it "
+        "does not match your approved plans.",
         "Read the committee's reasons on the request's page and upload another permit.",
     ),
 }
 STAFF_EVENTS = {
     "message": (
         "new message",
-        "There is a new message from the owner's side on {name}.",
+        "A homeowner wrote a new message on {name}.",
         "Read it and answer on the page.",
     ),
     "submitted": (
@@ -590,7 +590,7 @@ STAFF_EVENTS = {
     ),
     "permit_submitted": (
         "township permit sent",
-        "The owner sent the township permit for {name}.",
+        "The homeowner sent the township permit for {name}.",
         "Check the permit against the approved plans on the request's page.",
     ),
     "late_acknowledgement": (
@@ -686,10 +686,10 @@ def compose(
     if event == "board_reply" and not board and kind != "committee_topic":
         # "The board has replied to your request #12" (spec, 0.70.0).
         subject = f"[{short_name()}] {sentence.rstrip('.')}"[:200]
-        opener = "Open the reply (sign-in required):"
+        opener = "Read the reply (sign in first):"
     else:
         subject = f"[{short_name()}] {head}: {words.format(**voice)}"[:200]
-        opener = "Open it (sign-in required):"
+        opener = "Open it (sign in first):"
     body = (
         f"{sentence}\n\n{details}\n\nWhat to do: {todo}\n\n"
         f"{opener}\n{_link(kind, obj)}{anchor}\n\n-- \n{settings.SITE_NAME}"

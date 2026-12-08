@@ -124,9 +124,10 @@ def _password_changed_notice(user) -> None:
         emails,
         subject=f"[{short_name()}] Your password was changed",
         body=(
-            "The password for your account was just changed with an emailed reset link and "
-            "your passkey or authenticator app.\n\nSign in with the new password at "
-            f"{settings.PORTAL_BASE_URL}/.\n\nIf this wasn't you, call the board at once.\n\n"
+            "Your password was just changed. Someone used the emailed reset link and your "
+            "passkey or authenticator app to do it.\n\nTo sign in with your new password, "
+            f"go to {settings.PORTAL_BASE_URL}/.\n\nIf this wasn't you, call the board right "
+            "away so they can protect your account.\n\n"
             f"-- \n{settings.SITE_NAME}"
         ),
     )

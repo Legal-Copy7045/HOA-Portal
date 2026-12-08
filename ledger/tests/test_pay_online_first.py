@@ -100,7 +100,7 @@ def test_payment_slips_are_titled_paying_by_check_and_point_online_first(w, onli
 
 def test_email_lines_lead_online_and_name_a_check_only_when_accepted(w, autopay):  # noqa: F811
     lines = fees.email_pay_lines(pay_link="https://portal.example.com/my-account/")
-    assert lines[0].startswith("Pay online, the quickest way")
+    assert lines[0].startswith("The quickest way to pay is online")
     assert any("autopay" in x for x in lines)
     assert not any("check" in x.lower() for x in lines)
     _set("yes")
@@ -110,10 +110,10 @@ def test_email_lines_lead_online_and_name_a_check_only_when_accepted(w, autopay)
 
 def test_reminder_and_notice_emails_follow_the_setting(w, online):  # noqa: F811
     for body in (reminder_email(w["lot"], 12345, TODAY)[1], notice_email.body("first", 12345)):
-        assert "Pay online, the quickest way" in body and "by check" not in body.lower()
+        assert "The quickest way to pay is online" in body and "by check" not in body.lower()
     _set("yes")
     for body in (reminder_email(w["lot"], 12345, TODAY)[1], notice_email.body("first", 12345)):
-        assert body.index("Pay online, the quickest way") < body.index("Paying by check?")
+        assert body.index("The quickest way to pay is online") < body.index("Paying by check?")
 
 
 def test_the_failed_bank_payment_email_names_a_check_only_when_accepted(w, online):  # noqa: F811
@@ -157,7 +157,7 @@ def test_the_invitation_page_leads_online(w, online):  # noqa: F811
         "code": "ABCDEFGH",
     }
     text = _text(getting_started_paragraphs(letter, w["lot"]))
-    assert text.index("Pay online, the quickest way") < text.index("Paying by check?")
+    assert text.index("The quickest way to pay is online") < text.index("Paying by check?")
 
 
 # --- My account -----------------------------------------------------------------------------

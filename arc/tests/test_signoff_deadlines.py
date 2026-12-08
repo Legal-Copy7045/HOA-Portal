@@ -81,7 +81,7 @@ def test_reminders_seven_and_two_days_before(w, django_capture_on_commit_callbac
         assert signoffs.run_deadlines() == {"email": 1, "paper": 1, "lapsed": 0}
         assert signoffs.run_deadlines() == {"email": 0, "paper": 0, "lapsed": 0}  # once
     assert [m.to for m in mail.outbox] == [[w["neighbor"].email]]
-    assert "Please respond by March 15, 2027" in mail.outbox[0].body
+    assert "Please answer by March 15, 2027" in mail.outbox[0].body
     with _day(DEADLINE - datetime.timedelta(days=2)):
         assert signoffs.run_deadlines()["email"] == 1
     with system_access("t"):

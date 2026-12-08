@@ -51,7 +51,7 @@ DEFAULT_BODY = (
     "of each month. It pays for upkeep, insurance and our savings for future repairs. "
     "{how_to_pay}\n\n"
     "Our governing documents ({documents}) explain how the community runs, and they are "
-    "always in the owner portal at {portal_address}. If you ever have a question, {contact} "
+    "always online, in the owner portal at {portal_address}. If you ever have a question, {contact} "
     "is happy to help.\n\n"
     "We look forward to meeting you. Welcome to the neighborhood!"
 )
@@ -192,12 +192,12 @@ def how_to_pay() -> str:
     from payments.services import autopay_on, online_payments_enabled
 
     if online_payments_enabled():
-        return "The quickest way to pay is online in the owner portal" + (
+        return "The quickest way to pay is online" + (
             ", where you can also set up autopay so it is paid automatically."
             if autopay_on()
             else "."
         )
-    return "My account in the owner portal shows how to pay."
+    return "Your account page online shows how to pay."
 
 
 def pdf_portal_address() -> str:

@@ -1694,8 +1694,8 @@ def send_compliance_reminders(on=None) -> int:
         for i in fresh
     )
     body = (
-        f"Coming up on the compliance calendar:\n\n{lines}\n\n"
-        "What to do: complete each item by its due date and mark it done on the compliance "
+        f"These items are coming up on the compliance calendar:\n\n{lines}\n\n"
+        "What to do: finish each one by its due date, then mark it done on the compliance "
         f"calendar:\n{settings.PORTAL_BASE_URL}/board/compliance/\n\n-- \n{settings.SITE_NAME}"
     )
     from comms.notify import mail_board

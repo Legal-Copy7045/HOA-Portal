@@ -908,7 +908,7 @@ def _tell_board_security_switch(key: str, on: bool, count: int) -> None:
             if count
             else "Nobody uses it to sign in yet."
         )
-        + f"\n\nSign in to {settings.PORTAL_BASE_URL} to see the details. If you did not "
+        + f"\n\nTo see the details, sign in at {settings.PORTAL_BASE_URL}. If you did not "
         "expect this, check the audit log and talk to the other board members."
         + f"\n\n-- \n{settings.SITE_NAME}"
     )

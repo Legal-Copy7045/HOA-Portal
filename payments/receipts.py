@@ -99,7 +99,7 @@ def email_receipt(payment) -> None:
         "",
         f"Receipt number: {payment.receipt_number}",
         "",
-        "What to do: nothing.",
+        "You do not need to do anything.",
         "",
         "Your receipt and account:",
         settings.PORTAL_BASE_URL + reverse("my_account"),

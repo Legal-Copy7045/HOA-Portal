@@ -79,8 +79,8 @@ def _notify(incident: Incident, what: str) -> None:
     body = (
         f"Incident #{incident.pk} {what}.\n"
         f"Kind: {IncidentKind(incident.kind).label}. {severity}.\n\n"
-        "Follow the incident response procedure (docs/incident-response.md); details, "
-        "the timeline and the next steps are in the portal:\n"
+        "Please follow the incident response steps in the runbook. The details, "
+        "the timeline and the next steps are here:\n"
         f"{settings.PORTAL_BASE_URL}{reverse('incident_detail', args=[incident.pk])}\n\n"
         f"-- \n{settings.SITE_NAME}"
     )

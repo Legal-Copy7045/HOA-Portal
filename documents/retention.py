@@ -745,9 +745,9 @@ def scan(today=None) -> RetentionScan:
 
         body = (
             f"{ready} file{'s are' if ready != 1 else ' is'} past the retention period in the "
-            f"document library. Nothing has been removed.\n\nWhat to do: a board member "
-            "proposes disposal on the retention page and a second board member "
-            "confirms it.\n\n"
+            f"document library. Nothing has been removed.\n\nWhat to do: one board member "
+            "proposes removing them on the retention page, and a second board member "
+            "confirms.\n\n"
             f"{settings.PORTAL_BASE_URL}{reverse('records_retention')}\n\n-- \n{settings.SITE_NAME}"
         )
         mail_board(

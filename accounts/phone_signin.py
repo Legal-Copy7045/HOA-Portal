@@ -686,8 +686,8 @@ def notify_change(
                 f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, {words}.\n\n"
                 f"{extra_text}"
                 "If this was you, there is nothing to do.\n\n"
-                "If it wasn't you, contact the board right away and check your sign-in "
-                "settings:\n"
+                "If it wasn't you, contact the board right away, then check your sign-in "
+                "settings here:\n"
                 f"{link}\n\n-- \n{settings.SITE_NAME}"
             ),
         )

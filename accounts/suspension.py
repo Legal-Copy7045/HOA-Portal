@@ -505,9 +505,9 @@ def _notify_suspended(event: LoginStatusEvent, actor) -> None:
     _tell_person(
         subject,
         "Your login was suspended",
-        f"Your login to the {_site()} portal was suspended on {when}, and you were signed out. "
-        "You can't sign in until the suspension is lifted.\n\n"
-        "If you don't know why, contact the board.",
+        f"Your {_site()} account was suspended on {when}, and you were signed out. "
+        "You can't sign in until the board lifts the suspension.\n\n"
+        "If you don't know why, please contact the board.",
     )
 
 
@@ -762,8 +762,8 @@ def lift(event: LoginStatusEvent, *, actor, request=None):
             _tell_person(
                 user,
                 "Your login works again",
-                f"The suspension of your login to the {_site()} portal was lifted on "
-                f"{_when(row.at)}. You can sign in again as before.",
+                f"Good news: your {_site()} account is working again. The suspension was "
+                f"lifted on {_when(row.at)}, and you can sign in as before.",
             )
         else:
             _tell_staff(
@@ -885,9 +885,9 @@ def decide_removal(proposal: LoginStatusEvent, *, decision: str, actor, request=
             _tell_person(
                 user,
                 "Your login was removed",
-                f"Your login to the {_site()} portal was switched off for good on "
-                f"{_when(row.at)}. Your records with the association stay as they are.\n\n"
-                "If you don't know why, contact the board.",
+                f"Your {_site()} account was closed on {_when(row.at)}, and you can no "
+                "longer sign in. Your records with the association stay as they are.\n\n"
+                "If you don't know why, please contact the board.",
             )
     return row
 
