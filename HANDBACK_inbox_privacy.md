@@ -86,7 +86,7 @@ Decisions recorded: **D180**, **D181**, **D182** (`docs/decisions.md`). Roadmap:
 
 **New elevated action for the 0.87.0 Approval rules registry:** changing `requests.household_staff_see_private` (board, fresh second factor, audited, board told; one person, no second approver).
 
-Migrations unchanged by the follow-ups; operations 0024 not needed.
+Migrations: the "one place for messages" item adds operations 0024 (`waiting` relabeled "In progress", choices only).
 
 ## Security review fixes (review of 0654093)
 
@@ -106,6 +106,22 @@ Migrations unchanged by the follow-ups; operations 0024 not needed.
 - Followers of a shared request are told "You get this because it was shared with your household." and are never given the raiser's name.
 - Anonymous mode is unchanged (tested).
 - **Not done**: the Inbox's daily email keeps its earlier owner rule (counts only, no subject or names), and the dashboard tile is a count. I did not reverse those without asking.
+
+## One place for messages (owner item, 2026-12-08)
+
+- The board side of an owner request no longer has the "What do you want to do?" card or a note box; messages go only in the thread (reply or internal note).
+- The side card "Status" has **Mark as resolved** (renamed from "Resolved", no note), plus Close once the request is resolved. Resolving emails the owner a link to the conversation ("marked resolved"), and the owner can reopen it as before.
+- A board or staff **public** reply moves a Submitted request (or a legacy "waiting" one) to In progress at once:
+  - this happens in `operations.services.start_on_staff_reply`, called from `comms.threads._after_post`, so it covers replies typed on the page and emailed staff replies posted under D181;
+  - it is the workflow's `start` step by that person, in the history and audited as `request.start`;
+  - the response clock stops as before;
+  - an internal note changes nothing, an In progress request stays In progress, and a Resolved or Closed request is never reopened by a reply.
+- `ask_owner` and its "more information needed" email are gone.
+- Existing "waiting" rows are not edited. They read as In progress: the state label is "In progress" (operations **0024**, choices only), the stepper's In progress stage includes them, they appear in the Inbox's Needs reply and the board's My items, and nothing is put on the owner's My items or dashboard any more.
+- The demo seed now asks in the thread.
+- Recused board members see Mark as resolved disabled with the own-matter note, as before.
+- The manager can reply and resolve, as before.
+- Tests: `operations/tests/test_request_one_thread_086.py`, plus updated request UX, request, own-matter, dashboard and Inbox tests, and a persona scenario.
 
 ## Open questions for the coordinator / owner
 

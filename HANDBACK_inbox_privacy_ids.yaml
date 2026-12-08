@@ -1,8 +1,12 @@
 # Proposed regression IDs for b086 inbox privacy (D180, D181, D182). UNIT numbers are
 # placeholders (UNIT-19001 on); the integrator renumbers from the next free on main.
-# Manual checks use this builder's block MAN-651..MAN-669 (MAN-651..MAN-658 used).
+# Manual checks use this builder's block MAN-651..MAN-669 (MAN-651..MAN-659 used).
 # Renamed test (update its existing ID's path): operations/tests/test_requests.py::
 #   test_authorized_contact_sees_the_lots_requests -> test_authorized_contact_sees_the_lots_shared_requests_only
+# Renamed tests (update their existing IDs' paths):
+#   operations/tests/test_request_ux.py::test_staff_steps_share_one_note_and_say_what_they_send -> test_staff_side_has_one_mark_as_resolved_and_no_note_box
+#   operations/tests/test_requests.py::test_board_asks_owner_then_resolves_and_owner_can_reopen -> test_board_replies_then_resolves_and_owner_can_reopen
+#   operations/tests/test_requests.py::test_owner_sees_requests_waiting_on_them -> test_nothing_is_put_on_the_owner_any_more
 # Renamed test: comms/tests/test_inbox_receiving.py::
 #   test_a_board_member_replying_by_email_writes_an_internal_note -> test_a_board_member_replying_by_email_posts_a_public_reply
 unit:
@@ -106,6 +110,22 @@ scenarios:
   UNIT-19095: "operations/tests/test_request_names_086.py::test_staff_emails_say_who_asked"
   UNIT-19096: "operations/tests/test_request_names_086.py::test_owner_emails_greet_the_right_person"
   UNIT-19097: "operations/tests/test_request_names_086.py::test_anonymous_mode_still_hides_owners_from_each_other"
+  # One place for messages (owner item)
+  UNIT-19098: "operations/tests/test_request_one_thread_086.py::test_a_staff_reply_moves_it_to_in_progress_with_history_and_audit[board]"
+  UNIT-19099: "operations/tests/test_request_one_thread_086.py::test_a_staff_reply_moves_it_to_in_progress_with_history_and_audit[manager]"
+  UNIT-19100: "operations/tests/test_request_one_thread_086.py::test_an_internal_note_changes_nothing"
+  UNIT-19101: "operations/tests/test_request_one_thread_086.py::test_an_owner_reply_changes_nothing"
+  UNIT-19102: "operations/tests/test_request_one_thread_086.py::test_in_progress_stays_and_resolved_is_not_reopened_by_a_reply"
+  UNIT-19103: "operations/tests/test_request_one_thread_086.py::test_an_emailed_staff_reply_moves_it_too"
+  UNIT-19104: "operations/tests/test_request_one_thread_086.py::test_resolve_needs_no_note_and_emails_the_owner_a_link"
+  UNIT-19105: "operations/tests/test_request_one_thread_086.py::test_ask_the_owner_for_more_is_gone"
+  UNIT-19106: "operations/tests/test_request_one_thread_086.py::test_a_recused_board_member_neither_moves_nor_resolves_it"
+  UNIT-19107: "operations/tests/test_request_one_thread_086.py::test_old_waiting_requests_read_as_in_progress"
+  UNIT-19108: "operations/tests/test_request_one_thread_086.py::test_the_owner_page_has_no_waiting_for_you"
+  UNIT-19109: "regression/scenarios/test_governance.py::test_a_staff_reply_moves_a_request_to_in_progress_and_resolve_needs_no_note[president]"
+  UNIT-19110: "regression/scenarios/test_governance.py::test_a_staff_reply_moves_a_request_to_in_progress_and_resolve_needs_no_note[manager]"
+  UNIT-19111: "operations/tests/test_request_ux.py::test_staff_side_has_one_mark_as_resolved_and_no_note_box"
+  UNIT-19112: "operations/tests/test_requests.py::test_nothing_is_put_on_the_owner_any_more"
 manual_ids:
   MAN-651: "share with my household tick box on desktop and phone"
   MAN-652: "joint owners do not see each other's private questions"
@@ -115,6 +135,7 @@ manual_ids:
   MAN-656: "household private requests hidden from a board member at the home"
   MAN-657: "raiser shares and stops sharing a request after sending"
   MAN-658: "board sees who asked and replies to the person"
+  MAN-659: "one place for messages on an owner question"
 manual_yaml:
   - key: share with my household tick box on desktop and phone
     check: "As an owner on desktop and phone, Ask the board shows the Share with my household tick box, off by default, with its help text readable and the tick target easy to hit; a sent question's page says Private to the person who asked or Shared with the household (MAN-651, D180)."
@@ -140,3 +161,6 @@ manual_yaml:
   - key: board sees who asked and replies to the person
     check: "As a board member and as the manager, a question's page shows Asked by <name> beside the home, the message box says Replying to <name>, My items and the CSV name the person; the owner's email starts Hello <name>, a household member of a shared question gets their own email greeting them, and an owner never sees another owner's name (MAN-658)."
     steps: "Test system; a fictional owner asks a question (shared with the household); reply as the board; open the test inbox."
+  - key: one place for messages on an owner question
+    check: "As a board member and the manager, on desktop and phone, an owner question's page has the Messages thread and a Status card with Mark as resolved only (no note box, no Ask the owner for more); a first reply moves it to In progress (stepper and history), an internal note does not; Mark as resolved emails the owner a link and they can reopen it (MAN-659)."
+    steps: "Test system; a fictional owner asks; post an internal note, then a reply; resolve; reopen as the owner."
