@@ -18,7 +18,7 @@ from email import message_from_bytes
 from email import policy as mail_policy
 from email.utils import getaddresses
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Exists, OuterRef
 
 from audit.services import record_event
@@ -37,6 +37,7 @@ from core.scoping import system_access
 # The header is read from the start of the stored original only.
 HEADER_BYTES = 64 * 1024
 MAX_RECIPIENTS = 200
+_LOCK = 86_182  # pg_advisory_xact_lock namespace (D182)
 
 
 class TopicMoveError(ValueError):
@@ -122,8 +123,10 @@ def move(email: InboundEmail, actor, topic_id, *, request=None) -> InboxAction:
             "It can move only to an active topic address it was sent to (in its To or Cc)."
         )
     with transaction.atomic(), system_access("topic move"):
-        # Once: a second click, or two people at once, cannot move it again.
-        InboundEmail.objects.select_for_update().filter(pk=email.pk).first()
+        # Once: a second click, or two people at once, cannot move it again
+        # (an advisory lock: the email row is append-only, never row-locked).
+        with connection.cursor() as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(%s, %s)", [_LOCK, email.pk])
         if InboxAction.objects.filter(email=email, kind=InboxActionKind.MOVE_TOPIC).exists():
             raise TopicMoveError("It was already moved.")
         action = InboxAction.objects.create(

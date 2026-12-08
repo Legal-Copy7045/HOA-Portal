@@ -1,0 +1,80 @@
+# Handback: b086 inbox privacy (D180, D181, D182)
+
+Branch `claude/b086-inbox-privacy`: `origin/claude/b085-one-inbox` (D179) with `origin/main` (v0.85.0) merged in first. The merge had three doc conflicts (`docs/claude/ui-navigation.md`, `docs/decisions.md`, `docs/glossary.md`), resolved by keeping both sides. `core/navigation.py` merged cleanly. `HANDBACK_one_inbox*.md` are unchanged. VERSION, CHANGELOG.md, CLAUDE.md, regression/ids/*, regression/manual.yaml and RUNS.md are untouched. Proposed IDs and manual checks are in `HANDBACK_inbox_privacy_ids.yaml`, using MAN-651..MAN-655 from the block MAN-651..MAN-669.
+
+Decisions recorded: **D180**, **D181**, **D182** (`docs/decisions.md`). Roadmap: "Owner decisions 2026-12-08 for 0.86.0".
+
+## Migrations
+
+- `operations/migrations/0023_request_private_by_default.py`: adds `OwnerRequest.shared_with_household` (default False).
+- `comms/migrations/0049_staff_replies_and_topic_moves.py`: the new hold `staff_confirm`, the new `InboxAction` kinds `staff_reply`, `staff_not_mine` and `move_topic`, and `InboxAction.topic` (FK, nullable). **Integrator:** it is named 0049 as briefed but depends on `0046_held_outcome_expired`. Re-point it past 0047 (compact PDFs) and 0048 (test phone). The file carries a note saying so.
+
+## 1. Owner requests are private (D180)
+
+- `OwnerRequest.scope_for_owner` returns your own requests. It also returns your account lots' requests from your own time (`owner_era_q`), but only those with `shared_with_household`. Everything on the owner side reads through this: page, thread, photos, search, My items, dashboard, activity and timelines. Out of scope is 404. The board side is unchanged (`lot.view_all`).
+- The portal form (My requests → Ask the board) has a **Share with my household** tick box, off by default, with help text. The request page shows "Private to the person who asked" or "Shared with the household". Audit `request.submitted` gains `shared`.
+- Email: `submit_request_for_person` and `inbox_to_question` never share. A co-owner's emailed reply to a private request finds no thread for them and is held `cannot_post`.
+- Posting: `threads._owner_side_may_post` needs the raiser or a shared request. A board member who lives at the home is recused (D65), so they never post on a co-owner's private request.
+- Emails ("follow"): `threads._request_followers` sends to the raiser. For a shared request it also sends to the current owners and household members who can see it, checked through scoping again. View-only contacts can read a shared request but get no email.
+- **Existing requests: private to their raiser** (the migration default). The raiser is always the person who asked, on the portal or by email, so no request was "shared by design" in a way the data can show.
+- Changelog line: "Owner questions are now private to the person who asked, like email: joint owners and household members see one only when its sender ticks the new Share with my household box (off by default). Questions sent by email, and every question asked before this release, are private to their sender. The board side is unchanged."
+
+## 2. A staff member's emailed reply (D181)
+
+- `comms/inbox_match.py` (`_staff_writer`, `_staff_match`, `STAFF_REPLY_KINDS`): applies when the thread email's recipient is staff on that thread today. Staff today means an active login, the item in their scope, and `post_internal`, so never on their own matter and never a former staff member.
+  - If the server checked the sender, the address is in `known_addresses(person)`, and they are under 20 an hour, the reply lands as their **public** reply. It sets `internal=False` and `as_board=True`, then calls `threads._after_post`, which sends "The board has replied", starts the response clock and tells added people.
+  - Otherwise it is held as `staff_confirm`, with reason code `not_checked`, `unknown_sender` or `rate_limit`.
+  - An emailed message's `as_board` is now always explicit, never None.
+- Confirm page `inbox_staff_reply` at `/board/inbox/my-reply/<id>/` (`comms/inbox_staff_reply.py`, `templates/comms/inbox_staff_reply.html`). Only that staff member can open it; everyone else gets 404, the auditor included.
+  - It is listed in My items as "Your emailed reply waits for you to confirm".
+  - Choices: **Post as my reply**, **Post as an internal note** (written in the portal), or **Not from me** (the email stays in Held replies).
+  - Every check runs again when they confirm.
+- Nobody else posts a waiting staff reply. `add_to_thread` refuses it, so bulk File under and "Confirm and add" refuse it too. The Inbox never writes in a staff member's name: another staff member's add becomes the actor's own internal note, marked "Received by email and added by staff".
+- Thread emails to the board side carry `threads.STAFF_REPLY_NOTE`: "If you reply to this email, your reply is posted on the thread and seen by everyone on it, the owner included. Internal notes can only be written in the portal." Emails to owners do not carry it.
+- Audit, ids and reason codes only: `inbox.staff_reply_posted`, `inbox.staff_reply_held`, `inbox.staff_reply_confirmed` (with `internal`), `inbox.staff_reply_not_mine`.
+- The auditor still never sees internal notes; this is tested.
+- Changelog line: "A board member's, manager's or reviewer's reply to a thread email is now posted as a reply everyone on the thread sees, but only when the mail server confirms it came from their known address. Anything else waits in their My items for them alone to confirm or disown. Thread emails to the board say so, and internal notes are written only in the portal."
+
+## 3. Other email to a topic address (D182)
+
+- A topic tab no longer also lists unknown senders' mail, which stays in Other email (`inbox_ui.tab_rows`).
+- Each email page offers **Move to <topic>@** (`inbox_move_topic`, POST; `comms/inbox_topic_move.py`):
+  - Board and manager only (`inbox.act` plus every tab in scope).
+  - Once only, under an advisory lock.
+  - Only to an active topic address in the stored original's To or Cc header (the first 64 KB, at most 200 addresses). Delivered-To does not count, and with no original kept the email cannot be moved.
+  - It is recorded as `InboxAction` `move_topic` with the topic and audited as `inbox.moved_to_topic` (email id, topic id).
+  - Nothing else changes.
+- ARC reviewers' scope is unchanged: they never see unknown senders, moved or not.
+- Changelog line: "Email to a topic address from an unknown sender now stays in Other email; the board or manager can move it to that topic's tab in one click (only to an address it was sent to)."
+
+## New elevated actions (for the Approval Rules registry, 0.87.0)
+
+- None needs a second person or a fresh check.
+- `inbox_staff_reply` confirm and not-mine: the staff member only, their own email. It reuses `inbox.view` and the thread's own staff access, with no new policy action.
+- `inbox_move_topic`: `inbox.act` plus `sees_all`, with no new policy action.
+
+## Tests run
+
+- New: `operations/tests/test_request_privacy_086.py`, `comms/tests/test_inbox_staff_replies_086.py`, `comms/tests/test_inbox_topic_move_086.py`. They cover:
+  - cross-owner and same household, both ways
+  - ownership transfer and former owners
+  - view-only contacts
+  - a board member at the home
+  - spoofing, a missing check, four look-alikes, a display-name trick, a forwarded copy and the rate limit
+  - a former staff member
+  - a staff reply on their own matter and on a co-owner's private request
+  - confirm, internal note and not-mine
+  - nobody else posts
+  - the wording in thread emails
+  - who may move an email and to which addresses
+  - audit carries no personal data
+- Updated: `operations/tests/test_requests.py` (three tests now share explicitly), `comms/tests/test_inbox_receiving.py` (a staff email reply is public), `core/tests/test_url_matrix.py` (two new pages).
+- Persona scenarios: `regression/scenarios/test_governance.py` (private and shared, per household persona), `test_area_comms_inbox.py` (staff replies per staff persona, a look-alike, and household email on private versus shared).
+- Results: see the coordinator message.
+
+## Open questions for the coordinator / owner
+
+1. A board member who lives at the home still *reads* a co-owner's private request on the board side, because the board side is unchanged and they hold `lot.view_all`. They cannot post on it. Should the board side also hide another household member's private request from them?
+2. A raiser cannot yet switch "Share with my household" on or off after sending. Should 0.87.0 add that to the request page?
+3. A move to `arc@` does not show the email to ARC reviewers (scope unchanged, the safer reading). Should it?
+4. D numbers D180 to D182 may clash with parallel 0.86.0 builders; please renumber at integration if so.
