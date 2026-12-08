@@ -105,7 +105,7 @@ class ScopedQuerySet(models.QuerySet):
             # follow-up: a household's private requests, when the board
             # chose so); most models have no such hook.
             narrow = getattr(self.model, "scope_for_staff", None)
-            return narrow(clone, roles) if narrow is not None else clone
+            return narrow(clone, roles, user) if narrow is not None else clone
         return self.model.scope_for_owner(clone, roles)
 
     # --- every path that reaches the database --------------------------------

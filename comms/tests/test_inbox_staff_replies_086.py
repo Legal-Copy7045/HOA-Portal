@@ -258,18 +258,106 @@ def test_confirm_posts_the_reply_for_everyone_and_is_audited(
     )
 
 
-def test_confirm_as_internal_note_is_never_seen_by_owner_or_auditor(w, client):
+def test_there_is_no_internal_note_choice(w, client):
+    """Review M1: internal notes only in the portal's note box."""
     email = _reply(w, auth="fail")
     client.force_login(w["staff"])
+    page = client.get(reverse("inbox_staff_reply", args=[email.pk])).content.decode()
+    assert "Post as an internal note" not in page
     client.post(reverse("inbox_staff_reply", args=[email.pk]), {"do": "note"})
-    (message,) = _messages(w["req"])
+    assert _messages(w["req"]) == []
+    assert inbox.current_state(email) == InboxState.INBOX
+
+
+def _visible(user, email) -> bool:
+    from comms.models import InboundEmail
+
+    return InboundEmail.objects.for_user(user).filter(pk=email.pk).exists()
+
+
+def test_a_waiting_staff_reply_is_hidden_from_everyone_else(w, client):
+    """Review M1: the auditor, other board members and the manager see neither
+    the row nor its text while it waits for its staff member."""
+    email = _reply(w, auth="fail", message_id="<hidden@mail.example>")
+    auditor = make_member(roles=[Role.AUDITOR])
+    manager = make_member(roles=[Role.MANAGER])
+    assert _visible(w["staff"], email)
+    for other in (w["board"], w["board2"], auditor, manager):
+        assert not _visible(other, email)
+        client.force_login(other)
+        assert client.get(reverse("inbox_email", args=[email.pk])).status_code == 404
+        listing = client.get(reverse("inbox") + "?tab=held").content.decode()
+        assert "fence is still down" not in listing
+    # After "Not from me" the board can sort it.
+    inbox_staff_reply.not_mine(email, w["staff"])
+    assert _visible(w["board"], email)
+
+
+def test_an_email_that_became_an_internal_note_is_hidden_from_the_auditor(w, client):
+    """Review M1: the email's text and files follow its internal note."""
+    email = _reply(w, sender="friend@other.example")
+    inbox_staff_reply.not_mine(email, w["staff"])
+    message = inbox_receive.add_to_thread(email, w["board"], confirmed=True)
     assert message.internal
     auditor = make_member(roles=[Role.AUDITOR])
-    for reader in (w["owner"], auditor):
-        client.force_login(reader)
-        response = client.get(reverse("request_detail", args=[w["req"].pk]))
-        if response.status_code == 200:
-            assert "fence is still down" not in response.content.decode()
+    assert not _visible(auditor, email)
+    client.force_login(auditor)
+    assert client.get(reverse("inbox_email", args=[email.pk])).status_code == 404
+    assert _visible(w["board2"], email)
+
+
+def test_an_address_shared_with_someone_else_never_auto_posts(w):
+    """Review M2: a staff member's login address that another person also
+    has (a shared household address) is held as shared_address."""
+    from community.models import ContactMethodKind
+
+    community.add_contact_method(
+        w["owner_person"], kind=ContactMethodKind.EMAIL, value=BOARD_ADDR, actor=SYSTEM
+    )
+    _held(_reply(w), "shared_address")
+    assert _messages(w["req"]) == []
+
+
+def test_an_address_someone_else_added_for_the_staff_member_never_auto_posts(w):
+    """Review M2: a contact method (e.g. the manager added it) is not their
+    own confirmed login address."""
+    from community.models import ContactMethodKind
+
+    community.add_contact_method(
+        w["staff"].person, kind=ContactMethodKind.EMAIL, value="jq.home@mail.example", actor=SYSTEM
+    )
+    _held(_reply(w, sender="jq.home@mail.example"), "shared_address")
+
+
+def test_only_the_reply_codes_person_confirms(w):
+    """Review L1: the reply code's person first; an outgoing email naming
+    someone else never lets them confirm or disown it."""
+    email = _reply(w, auth="fail")
+    assert not inbox_staff_reply.held_for(w["board"]).filter(pk=email.pk).exists()
+    assert inbox_staff_reply.person_of(email) == w["staff"].person
+    from django.http import Http404
+
+    with pytest.raises(Http404):
+        inbox_staff_reply.not_mine(email, w["board"])
+    with pytest.raises(Http404):
+        inbox_staff_reply.confirm(email, w["board"])
+    assert _messages(w["req"]) == [] and inbox.current_state(email) == InboxState.INBOX
+
+
+def test_more_than_one_sender_is_never_checked(w):
+    """Review L3: two From headers, or two addresses in From."""
+    to = f"board+{_code(w['staff'].person, w['req'])}@{DOMAIN}"
+    raw = raw_email(to=to, sender=BOARD_ADDR).replace(
+        f"From: Pat Owner <{BOARD_ADDR}>".encode(),
+        f"From: Jordan <{BOARD_ADDR}>, Eve <eve@attacker.example>".encode(),
+    )
+    _held(_reply(w, raw=raw), "several_senders")
+    raw2 = raw_email(to=to, sender=BOARD_ADDR, message_id="<two@mail.example>").replace(
+        f"From: Pat Owner <{BOARD_ADDR}>".encode(),
+        f"From: Jordan <{BOARD_ADDR}>\r\nFrom: Eve <eve@attacker.example>".encode(),
+    )
+    _held(_reply(w, raw=raw2), "several_senders")
+    assert _messages(w["req"]) == []
 
 
 def test_not_from_me_leaves_it_in_the_inbox_and_never_posts(w, client):
@@ -352,3 +440,34 @@ def test_request_state_untouched_by_an_emailed_reply(w):
     _reply(w)
     with system_access("test"):
         assert OwnerRequest.objects.get(pk=w["req"].pk).state == "submitted"
+
+
+# --- Security review follow-ups (0.86.0) ------------------------------------------------------
+
+
+def test_bounce_times_are_the_portals_clock_never_the_senders_date(w):
+    """Review L4: the outside-code bounce check (``thread_people._bouncing``)
+    compares ``EmailBounce.received_at``, which ``bounces.record`` sets from
+    the portal's clock, never from the report's own date."""
+    import datetime
+
+    from django.utils import timezone
+
+    from comms import bounces
+    from comms.models import EmailBounce
+
+    old = timezone.now() - datetime.timedelta(days=400)
+    parsed = bounces.Parsed(
+        address_hash="",
+        addr16="",
+        kind="hard",
+        status="5.1.1",
+        mail_kind="",
+        sent_at=old,
+        dedupe="review-l4",
+    )
+    before = timezone.now()
+    bounces.record([parsed], known={})
+    with system_access("test"):
+        row = EmailBounce.objects.get(dedupe="review-l4")
+    assert row.received_at >= before and row.sent_at == old

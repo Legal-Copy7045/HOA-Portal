@@ -508,7 +508,7 @@ class OwnerRequest(ScopedModel):
         return queryset.filter(mine | (models.Q(shared_with_household=True) & owner_era_q(roles)))
 
     @classmethod
-    def scope_for_staff(cls, queryset, roles):
+    def scope_for_staff(cls, queryset, roles, user=None):
         """The board side (``lot.view_all``) for one viewer. Unchanged by
         default. When the board turned off
         ``requests.household_staff_see_private`` (D180 follow-up, owner

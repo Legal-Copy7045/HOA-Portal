@@ -315,18 +315,33 @@ def match(parsed: Parsed, route: Route, *, now=None) -> Match:
     return out
 
 
+def own_staff_address(address: str, person) -> bool:
+    """Whether ``address`` is the staff member's own and only theirs (0.86.0
+    security review M2): their login's address, which they confirmed when
+    they signed up (a contact method has no record of who confirmed it: the
+    board or the manager may have added it), and no other person's address
+    anywhere in the portal (``people_for_address`` is exactly them)."""
+    address = inbox.normalize_address(address)
+    user = getattr(person, "user", None)
+    if not address or user is None or inbox.normalize_address(user.email) != address:
+        return False
+    return [p.pk for p in inbox.people_for_address(address)] == [person.pk]
+
+
 def _staff_match(parsed: Parsed, person, staff, out: Match, *, now=None) -> Match:
     """A reply to a thread email sent to a staff member (D181). It posts as
     their public reply only when the receiving server confirmed the sender
     and the sender address is one the portal knows for that staff member;
     anything else (a forged or look-alike address, a display name that only
     looks right, a forwarded copy sent on by someone else, more than 20 in an
-    hour) is held for that staff member to confirm in the portal, never
-    posted by itself. Internal notes are written only in the portal."""
+    hour, an address shared with someone else or not their own login's,
+    more than one sender) is held for that staff member to confirm in the
+    portal, never posted by itself. Internal notes are written only in the
+    portal."""
     obj, user = staff
-    known = parsed.sender_address in inbox.known_addresses(person)
+    own = own_staff_address(parsed.sender_address, person)
     too_many = recent_landed(inbox.address_hash(parsed.sender_address), now) >= inbox.RATE_PER_HOUR
-    if not known or not parsed.auth.checked or too_many:
+    if not own or not parsed.auth.checked or too_many:
         out.hold = InboxHold.STAFF_CONFIRM
         return out
     out.user, out.internal, out.subject = user, False, obj

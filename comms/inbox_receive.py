@@ -282,13 +282,20 @@ def store(
 def staff_hold_reason(email: InboundEmail, person) -> str:
     """Why a staff member's emailed reply waits for them (D181), as a code:
     ``not_checked`` (the mail server could not confirm the sender),
-    ``unknown_sender`` (an address not known for them: a look-alike, a
-    forwarded copy, a display-name trick), else ``rate_limit``."""
+    ``several_senders`` (more than one From), ``unknown_sender`` (an address
+    not known for them: a look-alike, a forwarded copy, a display-name
+    trick), ``shared_address`` (known for them, but shared with someone else
+    or not their own login address), else ``rate_limit``."""
+    from comms import inbox_match
+    from comms.inbox_parse import SEVERAL_SENDERS
+
     if email.auth != InboxAuth.CHECKED:
-        return "not_checked"
+        return "several_senders" if email.auth_detail == SEVERAL_SENDERS else "not_checked"
     address = inbox.normalize_address(email.sender_address)
     if person is None or not address or address not in inbox.known_addresses(person):
         return "unknown_sender"
+    if not inbox_match.own_staff_address(address, person):
+        return "shared_address"
     return "rate_limit"
 
 

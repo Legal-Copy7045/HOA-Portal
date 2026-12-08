@@ -117,6 +117,13 @@ def test_off_hides_the_households_private_request_from_them_everywhere(w, client
     assert all(
         reverse("request_detail", args=[req.pk]) not in i.url for i in my_items.items_for(member)
     )
+    from core import subject_timeline
+
+    timeline = subject_timeline._lot(w["lot"].pk, member)
+    assert "Private noise" not in str(timeline)
+    assert "Private noise" in str(subject_timeline._lot(w["lot"].pk, w["board"]))
+    home = client.get(reverse("home")).content.decode()
+    assert "Private noise" not in home
     from core import search
 
     found = [r for g in search.search(member, "Private noise") for r in g.results]

@@ -14,10 +14,9 @@
   {% if item %}
   <section class="card" data-testid="staff-reply-actions">
     <h2>Is this your reply?</h2>
-    <p class="small">A reply is seen by everyone on the thread, the owner included. An internal note is seen by the board side only (never by the auditor), and is written only here in the portal.</p>
+    <p class="small">A reply is seen by everyone on the thread, the owner included. To keep something for the board side only, write an internal note in the item's own note box instead.</p>
     <form method="post" class="form-actions">{% csrf_token %}
       <button type="submit" name="do" value="reply" data-testid="staff-reply-post">Post as my reply</button>
-      <button type="submit" name="do" value="note" class="secondary" data-testid="staff-reply-note">Post as an internal note</button>
       <button type="submit" name="do" value="not_mine" class="secondary danger" data-testid="staff-reply-not-mine">Not from me</button>
     </form>
   </section>

@@ -1233,19 +1233,16 @@ def inbox_staff_reply(request, pk):
                     request, "Marked as not from you. It stays in the Inbox for the board to sort."
                 )
                 return redirect(reverse("my_items"))
-            if do not in ("reply", "note"):
+            if do != "reply":
+                # D181 / review M1: no internal note from an email; write one
+                # in the item's own note box.
                 messages.error(request, "Choose what to do with it.")
                 return redirect(reverse("inbox_staff_reply", args=[email.pk]))
-            message = staff_reply.confirm(
-                email, request.user, as_note=do == "note", request=request
-            )
+            message = staff_reply.confirm(email, request.user, request=request)
         except staff_reply.StaffReplyError as exc:
             _error(request, exc)
             return redirect(reverse("inbox_staff_reply", args=[email.pk]))
-        messages.success(
-            request,
-            "Posted as an internal note." if do == "note" else "Posted as your reply.",
-        )
+        messages.success(request, "Posted as your reply.")
         if found is None:
             return redirect(reverse("my_items"))
         return redirect(f"{_item_url(found)}#msg-{message.pk}")

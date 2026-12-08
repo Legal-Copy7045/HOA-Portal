@@ -5,9 +5,10 @@ reviewer's reply to a thread email posts as their public reply, but only when
 the receiving mail server confirmed the sender and the sender address is one
 the portal knows for that very staff member (``comms.inbox_match``). Anything
 else is held (``InboxHold.STAFF_CONFIRM``) for that staff member, and only
-them, to confirm here in the portal: "Post as my reply", "Post as an internal
-note" (written in the portal, so allowed), or "Not from me" (it stays in the
-Inbox for others to sort, never in their name). Nothing here posts by itself.
+them, to confirm here in the portal: "Post as my reply", or "Not from me" (it
+stays in the Inbox for others to sort, never in their name). There is no
+"internal note" choice: internal notes are written only in the portal's note
+box (security review M1). Nothing here posts by itself.
 
 Every check is made again at the moment of confirming: the staff member's
 login, their scope, their staff access on the thread today (a former staff
@@ -41,6 +42,11 @@ REASON_WORDS = {
         "address, a look-alike, or a copy someone forwarded)."
     ),
     "rate_limit": "More than 20 emailed replies came from your address within an hour.",
+    "shared_address": (
+        "It came from an address that is shared with someone else, or that someone "
+        "else added for you, so the portal cannot be sure it was you."
+    ),
+    "several_senders": "It names more than one sender, so the portal cannot be sure it was you.",
 }
 
 
@@ -70,9 +76,15 @@ def held_for(user):
     if not person_id or not inbox.feature_on():
         return InboundEmail.objects.none()
     with system_access("staff replies held"):
+        # The same person ``person_of`` names: the reply code's person first,
+        # the outgoing email's only without a code (review L1).
         rows = (
-            InboundEmail.objects.filter(hold=InboxHold.STAFF_CONFIRM)
-            .filter(Q(reply_code__person_id=person_id) | Q(outgoing__person_id=person_id))
+            InboundEmail.objects.unscoped("staff replies held: theirs only")
+            .filter(hold=InboxHold.STAFF_CONFIRM)
+            .filter(
+                Q(reply_code__person_id=person_id)
+                | Q(reply_code__isnull=True, outgoing__person_id=person_id)
+            )
             .exclude(Exists(_not_mine()))
         )
         return inbox.in_state(rows, InboxState.INBOX)
@@ -111,22 +123,38 @@ def reason(email: InboundEmail) -> str:
     return staff_hold_reason(email, person_of(email))
 
 
-def confirm(email: InboundEmail, actor, *, as_note: bool = False, request=None):
+def _lock(email_pk: int) -> None:
+    """One decision per held reply: a double click, or confirm and "Not from
+    me" at once, cannot both happen (review L2). An advisory lock: the email
+    row is append-only and never row-locked."""
+    from django.db import connection
+
+    with connection.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(%s, %s)", [_LOCK, email_pk])
+
+
+_LOCK = 86_181  # pg_advisory_xact_lock namespace (D181)
+
+
+def confirm(email: InboundEmail, actor, *, request=None):
     """The staff member confirms their own held reply: posted as their public
-    reply (``as_note`` False) or as their internal note, written with their
-    powers like a reply typed on the page."""
+    reply, written with their powers like a reply typed on the page."""
     from comms import threads
     from comms.inbox_receive import _body
 
     email = held_email(email.pk, actor)
-    found = thread_item(email, actor)
-    if found is None:
+    if thread_item(email, actor) is None:
         raise StaffReplyError(
             "You can no longer post on this item as staff, so this reply cannot be "
             "posted. Another board member can sort it in the Inbox."
         )
-    kind, obj = found
     with transaction.atomic():
+        _lock(email.pk)
+        email = held_email(email.pk, actor)  # still waiting, inside the lock
+        found = thread_item(email, actor)
+        if found is None:
+            raise StaffReplyError("You can no longer post on this item as staff.")
+        kind, obj = found
         message = threads.post_from_email(
             kind,
             obj,
@@ -134,7 +162,7 @@ def confirm(email: InboundEmail, actor, *, as_note: bool = False, request=None):
             body=_body(email.text),
             inbound_email=email,
             added_by=actor,
-            internal=as_note,
+            internal=False,
             request=request,
         )
         with system_access("staff reply confirmed"):
@@ -158,7 +186,7 @@ def confirm(email: InboundEmail, actor, *, as_note: bool = False, request=None):
                 "kind": kind,
                 "object_id": obj.pk,
                 "message_id": message.pk,
-                "internal": bool(as_note),
+                "internal": False,
             },
         )
     return message
@@ -169,6 +197,8 @@ def not_mine(email: InboundEmail, actor, *, request=None) -> InboxAction:
     block; it leaves the staff member's My items. Never posted."""
     email = held_email(email.pk, actor)
     with transaction.atomic(), system_access("staff reply not mine"):
+        _lock(email.pk)
+        email = held_email(email.pk, actor)  # still waiting, inside the lock
         action = InboxAction.objects.create(
             email=email,
             kind=InboxActionKind.STAFF_NOT_MINE,

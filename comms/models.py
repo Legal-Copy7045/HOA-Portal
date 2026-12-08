@@ -1799,6 +1799,48 @@ class InboundEmail(ScopedAppendOnlyModel):
     def scope_for_owner(cls, queryset, roles):
         return _inbox_scope(queryset, roles, "")
 
+    @classmethod
+    def scope_for_staff(cls, queryset, roles, user=None):
+        return _inbox_staff_scope(queryset, roles, user)
+
+
+def _inbox_staff_scope(queryset, roles, user):
+    """The board side (``lot.view_all``: board, manager, auditor) of the Inbox,
+    narrowed for one viewer (0.86.0 security review, M1):
+
+    * a staff member's emailed reply held for them to confirm (D181) is
+      theirs alone while it waits: nobody else (the auditor included) sees
+      it, its text or its files until they confirm it or say "Not from me";
+    * an email whose words became an internal note on a thread is hidden
+      from anyone who may not read that thread's internal notes (the
+      auditor never sees internal notes)."""
+    from django.db.models import Exists, OuterRef, Q
+
+    from core import policy
+
+    answered = InboxAction.objects.unscoped("inbox staff scope").filter(
+        email_id=OuterRef("pk"),
+        kind__in=[InboxActionKind.STAFF_REPLY, InboxActionKind.STAFF_NOT_MINE],
+    )
+    person_id = roles.person_id
+    mine = (
+        Q(reply_code__person_id=person_id)
+        | Q(reply_code__isnull=True, outgoing__person_id=person_id)
+        if person_id
+        else Q(pk__in=[])
+    )
+    hidden = Q(hold=InboxHold.STAFF_CONFIRM) & ~Exists(answered) & ~mine
+    from comms import threads
+
+    for kind, (read_internal, _post) in threads.STAFF.items():
+        if user is not None and policy.can(user, read_internal):
+            continue
+        noted = ThreadMessage.objects.filter(
+            inbound_email_id=OuterRef("pk"), internal=True, subject_kind=kind
+        )
+        hidden |= Exists(noted)
+    return queryset.exclude(hidden)
+
 
 class InboundEmailPerson(ScopedAppendOnlyModel):
     """A person the email's sender address matched (the email on their login
