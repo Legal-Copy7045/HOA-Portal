@@ -592,9 +592,13 @@ input.narrow { width: 5.5rem; }
 /* Sign-in setup, login and help (UX review #2, #3) */
 .steps li.done { border-color: var(--green-600); color: var(--green-700); }
 .steps li.done::before { content: "\2713  "; }
-.setup-choices { display: grid; gap: .35rem; margin: 1rem 0; }
-.setup-choices p { margin: 0 0 .6rem; }
-.setup-choices .setup-main { min-height: 52px; font-size: 1rem; }
+.setup-choices { display: grid; gap: .25rem; margin: .75rem 0; }
+.setup-choices p { margin: 0 0 .45rem; }
+.setup-choices .setup-main { min-height: 48px; font-size: 1rem; }
+/* "What's this?" and Sign out share one line so step 2 fits without scrolling (owner 2026-12-08). */
+.setup-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; }
+.setup-foot details { flex: 1 1 12rem; }
+.setup-foot .setup-signout { margin-top: 0; }
 .auth-card .btn.block, .auth-card button.block { white-space: normal; text-align: center; }
 .auth-card button.link { width: auto; }
 .setup-signout { margin-top: 1rem; text-align: center; }

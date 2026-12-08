@@ -239,7 +239,10 @@ def test_owner_sets_up_in_the_setup_window_and_signs_in_with_a_text(client, fake
     assert response["Location"] == reverse("mfa_phone_confirm")
     assert fake.sent == [(NUMBER, "sms")]
     response = client.post(reverse("mfa_phone_confirm"), {"code": CODE})
-    assert response["Location"] == reverse("account_setup_done")
+    # Phone codes have no recovery codes, so setup ends here (owner 2026-12-08:
+    # this used to land on the POST-only "I've saved them" URL, a 405).
+    assert response["Location"] != reverse("account_setup_done")
+    assert client.get(response["Location"]).status_code == 200
     row = PhoneSignIn.objects.unscoped("t").get(user=owner)
     assert row.number == NUMBER and row.usable_from <= timezone.now()  # first, in the window
     client.logout()

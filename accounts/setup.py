@@ -31,10 +31,13 @@ SETUP_URL_NAMES = frozenset(
     }
 )
 
+# The phone-code pages (D164) during step 2.
+PHONE_URL_NAMES = frozenset({"mfa_phone_setup", "mfa_phone_confirm"})
+
 STEP_LABELS = {
-    "invite": ("Choose a password", "Add a passkey or app", "Save recovery codes"),
-    "reset": ("Enter your code", "Add a passkey or app", "Save recovery codes"),
-    "recovery": ("Confirm recovery", "Add a passkey or app", "Save recovery codes"),
+    "invite": ("Choose a password", "Add a second check", "Save recovery codes"),
+    "reset": ("Enter your code", "Add a second check", "Save recovery codes"),
+    "recovery": ("Confirm recovery", "Add a second check", "Save recovery codes"),
 }
 
 
@@ -62,6 +65,9 @@ def state(request) -> dict | None:
     else:
         return None
     labels = STEP_LABELS[via]
+    if name in PHONE_URL_NAMES and step == 2:
+        # Codes by phone have no recovery codes: setup ends after step 2.
+        labels = labels[:2]
     return {
         "step": step,
         "steps": [

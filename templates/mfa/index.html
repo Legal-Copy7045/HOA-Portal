@@ -7,16 +7,17 @@
 {% if signin_setup.step == 2 %}
   {% include "accounts/_setup_steps.html" with steps=signin_setup.steps %}
   <h1>Add a second way to prove it's you</h1>
-  <p>Every account needs one as well as a password, so nobody can get in with your password alone.</p>
+  <p>Your password alone never opens your account. Pick one:</p>
   <div class="setup-choices">
-    <a class="btn block setup-main" href="{% url 'mfa_add_webauthn' %}">{% icon "key" %}<span>Use this phone's fingerprint or face (passkey)</span></a>
-    <p class="small muted">Recommended. Nothing to type: next time, sign in with your fingerprint, face or screen lock.</p>
-    <a class="btn secondary block" href="{% url 'mfa_activate_totp' %}">Use an authenticator app instead</a>
-    <p class="small muted">An app on your phone shows a new 6-digit code every 30 seconds.</p>
+    <a class="btn block setup-main" href="{% url 'mfa_add_webauthn' %}">{% icon "key" %}<span>Use a passkey (fingerprint, face or PIN)</span></a>
+    <p class="small muted">Recommended: nothing to type next time.</p>
+    <a class="btn secondary block" href="{% url 'mfa_activate_totp' %}">Use an authenticator app</a>
+    <p class="small muted">The app shows a new 6-digit code every 30 seconds.</p>
     {% phone_signin_state as phone %}{% if phone.offered %}
-    <a class="btn secondary block" href="{% url 'mfa_phone_setup' %}" data-testid="phone-signin-option">Get a code by text or phone call instead</a>
-    <p class="small muted">The simplest option: we text or call you with a code each time. Less safe than a passkey or an app, because a phone number can be taken over.</p>{% endif %}
+    <a class="btn secondary block" href="{% url 'mfa_phone_setup' %}" data-testid="phone-signin-option">Get a code by text or phone call</a>
+    <p class="small muted">Simplest, but less safe: a phone number can be taken over.</p>{% endif %}
   </div>
+  <div class="setup-foot">
   <details>
     <summary>What's this?</summary>
     <p class="small">A <strong>passkey</strong> is a secure key your phone or computer keeps for this portal. You unlock it the way you unlock your device: fingerprint, face or PIN. It can't be guessed or phished, and there's nothing to remember.</p>
@@ -24,6 +25,7 @@
     <p class="small">An emailed sign-in code never counts: it only replaces the password, and you still need your passkey or app.</p>
   </details>
   <form method="post" action="{% url 'account_logout' %}" class="setup-signout" data-confirm="Sign out now? Without a passkey or app you can't sign back in: the board would need to send you a new setup link.">{% csrf_token %}<button type="submit" class="link">Sign out</button></form>
+  </div>
 {% elif signin_setup.step == 3 %}
   {% include "accounts/_setup_steps.html" with steps=signin_setup.steps %}
   <h1>Last step: save your recovery codes</h1>

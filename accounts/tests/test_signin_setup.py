@@ -88,11 +88,11 @@ def test_invite_page_errors_sit_with_the_field(client):
 
 def test_step_two_recommends_a_passkey_and_hides_the_sidebar(new_owner):
     page = new_owner.get(reverse("mfa_index")).content.decode()
-    assert "Use this phone's fingerprint or face (passkey)" in page
-    assert "Use an authenticator app instead" in page
+    assert "Use a passkey (fingerprint, face or PIN)" in page
+    assert "Use an authenticator app" in page
     assert "What's this?" in page
     assert reverse("mfa_add_webauthn") in page and reverse("mfa_activate_totp") in page
-    assert 'aria-current="step">Add a passkey or app' in page
+    assert 'aria-current="step">Add a second check' in page
     assert 'Choose a password<span class="sr-only"> (done)' in page
     assert SIDEBAR.decode() not in page
     assert "Two-Factor Authentication" not in page
@@ -213,7 +213,7 @@ def test_reset_code_page_is_step_one_and_names_who_to_contact(client):
     assert response["Location"] == reverse("mfa_index")
     page = client.get(reverse("mfa_index")).content.decode()
     assert 'Enter your code<span class="sr-only"> (done)' in page
-    assert "Use this phone's fingerprint or face (passkey)" in page
+    assert "Use a passkey (fingerprint, face or PIN)" in page
 
 
 # --- Login page and sign-in help ----------------------------------------------------

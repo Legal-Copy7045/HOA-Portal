@@ -78,7 +78,7 @@
   steps: "docker compose exec clamav clamconf -n | grep Concurrent (expect disabled); watch docker stats during a freshclam update; upload a test file just after and see it scanned once the reload finishes."
   last: ""
 - key: guided sign-in setup on a phone
-  check: "A new owner accepts an invitation on a phone and follows the three steps: password (show-password toggle works), 'Use this phone's fingerprint or face' creates a passkey, recovery codes shown; no menu until 'I've saved them'."
+  check: "A new owner accepts an invitation on a phone and follows the three steps: password (show-password toggle works), 'Use a passkey (fingerprint, face or PIN)' creates a passkey, recovery codes shown; no menu until 'I've saved them'."
   steps: "Invite a test person; open the link on an iPhone and an Android phone; finish all three steps; confirm the home page then shows the menu."
   last: ""
 - key: recovery codes print
@@ -312,7 +312,7 @@
   last: ""
 - key: accept an invitation on a phone and a laptop
   check: "An invitation accepted on a phone with a passkey, and another on a laptop with an authenticator app, both end with recovery codes and then the dashboard. Closing the browser midway (before the passkey or app) shows 'Your setup link expired' at the next sign-in; the board sees 'Signed in, no passkey or app yet' on Sign-ups, sends a new setup link, and the person finishes setting up from it."
-  steps: "Board: invite two demo people. Person 1 on a phone: open the link, choose a password, Use this phone's fingerprint or face, save recovery codes. Person 2 on a laptop: open the link, choose a password, Use an authenticator app instead, scan the QR code, save codes. Person 3: open the link, choose a password, close the browser; sign in again; board: Homes and owners, Sign-ups, Send a new setup link; person 3 opens the new link and finishes."
+  steps: "Board: invite two demo people. Person 1 on a phone: open the link, choose a password, Use a passkey, save recovery codes. Person 2 on a laptop: open the link, choose a password, Use an authenticator app, scan the QR code, save codes. Person 3: open the link, choose a password, close the browser; sign in again; board: Homes and owners, Sign-ups, Send a new setup link; person 3 opens the new link and finishes."
   last: ""
 - key: recover an owner account on a phone end to end
   check: "As a demo owner on a phone: Sign-in help, 'I've lost my phone and recovery codes', the email arrives (and at the other addresses on file, and a text if opted in), the link opens the confirm page, the board gets the email and the My items entry with Cancel; signing in with the old passkey cancels it; a second request left to wait lets the owner finish from a new link on the phone, add a passkey, save the new codes and see the lock banner; voting and My profile changes are refused with the date; after the lock they work. A board member's address gets no email and the same page."
@@ -849,7 +849,7 @@
   steps: "Test site (POC) with demo data and the fallback inbox set; two real tester inboxes you control and one phone; the live portal for the last check."
   last: ""
 - key: phone sign-in codes with twilio test mode
-  check: "With a Twilio Verify Service's keys on Keys and connections (the test passes and sends nothing; a second board member approves as for text messages), Sign-in codes by phone switched on in the setup wizard (People and access shows the trade-off and a count) and TEST_SMS_NUMBER set to the tester's own phone on the POC: a demo owner without a passkey or app sees passkey, then app, then 'Get a code by text or phone call instead'; Text me a code delivers a real Verify text to the test phone and Call me with a code a voice call reading it; the code signs in, a wrong code does not, a second tap within a minute sends nothing; a board member sees no phone option; System status, the audit and the logs show the method (phone_sms or phone_call) and never the number or code."
+  check: "With a Twilio Verify Service's keys on Keys and connections (the test passes and sends nothing; a second board member approves as for text messages), Sign-in codes by phone switched on in the setup wizard (People and access shows the trade-off and a count) and TEST_SMS_NUMBER set to the tester's own phone on the POC: a demo owner without a passkey or app sees passkey, then app, then 'Get a code by text or phone call'; Text me a code delivers a real Verify text to the test phone and Call me with a code a voice call reading it; the code signs in, a wrong code does not, a second tap within a minute sends nothing; a board member sees no phone option; System status, the audit and the logs show the method (phone_sms or phone_call) and never the number or code."
   steps: "POC, fictional data; sysadmin: Keys and connections -> Sign-in codes by phone (Twilio Verify), second board member approves; board: Community setup -> People and access -> feature on; sign in as a demo owner in a fresh setup link session, set up codes by phone with the test phone, sign out and in by text and by call; as a demo board member open Sign-in and security."
   last: ""
 - key: printed letters match the house style
