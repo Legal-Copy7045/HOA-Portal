@@ -477,7 +477,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "statements.send",
         "Finance",
         "Send a home's statement: each owner exactly once (email or Paper mail), contacts/tenant/former owner no letter, never own home",
-        ("statement_send_064.yaml", "paper_statements_055.yaml"),
+        ("statement_send_064.yaml", "paper_statements_055.yaml", "delivery_choice_086.yaml"),
         (
             "sole_owner",
             "joint_a",

@@ -63,19 +63,25 @@ The rule is `decide()` in the migration, tested directly for every combination.
 
 ## Tests run (local Postgres 16, own database `hoa_b086dc`)
 
-- New: `community/tests/test_delivery_choice.py` (26 tests: rule, My profile, household member,
-  tenant refused, cross-owner, board page read-only and owners refused, ownership transfer,
-  audit, migration rule, register download/upload, one/two/former-owner/household homes).
-- Updated and run: `comms/tests/test_paper_statements.py`, `comms/tests/test_one_owner_rule.py`,
-  `ledger/tests/test_statement_email.py`, `ledger/tests/test_statement_send.py`,
-  `accounts/tests/test_recovery.py`, `community/tests/test_owner_help.py`,
-  `community/tests/test_how_we_reach_you.py`, `core/tests/test_walkthrough_068_words.py`,
-  `core/tests/test_long_pages_068.py`, `core/tests/test_prefer_email_box.py`, plus the register,
-  mail-hold, owner-communication, bounce, notice-consent, transfer, keep-config tests. Results:
-  see the coordinator message (all listed passed at hand-back).
-- Persona scenarios updated: `payments.delivery_variants` (paper_owner now gets paper),
-  `statements.send` group 2 (renamed, email vs paper), the prefer-email scenario wording,
-  the `delivery` axis description.
+- `python3 regression/run.py gate community/tests/test_delivery_choice.py`: migrations and
+  secrets PASS; tests 1989 passed, 1 failed (`test_claude_md` token
+  `ContactProfile.statement_emails`) and 2 lint errors, all fixed after the run (the docs name
+  the removed fields; `ruff check .` and `ruff format --check .` clean; `test_claude_md.py` passes).
+- New: `community/tests/test_delivery_choice.py`, 26 tests, all pass (rule, My profile, household
+  member, tenant refused, cross-owner, board page read-only with owners refused, ownership
+  transfer, audit, migration rule, register download/upload, one/two/former-owner/household homes).
+- Changed areas, all pass: paper statements, one-owner rule, mail hold and release, owner
+  communications, bounces, notice consent, transfer flow, home town line, demo kept config, keep
+  config, statement email, statement send, carried stage, neighbor import, owner help,
+  retention, register export/homes/import, how we reach you, long pages 068, walkthrough 068
+  words, prefer-email box, recovery (about 950 tests).
+- Persona scenarios, all pass: `test_variants_finance_notices.py`, `test_area_bank_payments.py`,
+  `test_variants_notices_more.py` (statement, delivery, notice, variants), catalogue and variants
+  guards, ID files, and the prefer-email scenarios in `test_area_comms_inbox.py`. Changed:
+  `payments.delivery_variants` (paper_owner now gets paper), `statements.send` group 2 (renamed,
+  email vs paper), the prefer-email wording, the `delivery` axis text; the new catalogue file maps
+  to `statements.send`.
+- Not run: the whole suite (CI does).
 
 ## Proposed changelog lines (0.86.0)
 
