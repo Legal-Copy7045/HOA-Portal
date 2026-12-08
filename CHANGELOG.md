@@ -22,6 +22,7 @@ The portal can be switched to production from the browser, with held mail review
 - Fixed: a sale recorded by the portal itself (demo data, an import) failed when a capital contribution rule was set.
 - Fixed: rotating the server's secret key now puts the old key back if the portal does not start.
 - Release review (0.84.0): a sole board member's step is refused if a second member was seated a moment before. A board seat ended by merging duplicate people is now recorded like any other seat end. Phone-code setup finishes only with a usable second check.
+- Release review (0.85.0): the auditor no longer reaches the private part of an open meeting either (its executive-session minutes, private items' attachments, and a board packet copy without them); a sole board member's solo steps are recorded only when a step is actually taken; opening held mail refuses if more arrived after the review ("review again"); an ARC reviewer's blank form shows neighbors by address only; free-text rules refuse invisible and line-breaking characters; the portal itself cannot record an exemption from a capital contribution.
 - Faster checks: the test database now runs in memory, and every test run lists its 25 slowest tests.
 
 ## 0.84.0 — 2026-12-08

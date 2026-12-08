@@ -1650,3 +1650,15 @@
   check: "On a throwaway POC VM where the web server cannot come up healthy (for example a deliberately broken extra setting another script owns), Server tasks, Rotate the Django secret key fails, the server's .env holds the old DJANGO_SECRET_KEY and fallbacks again, the portal answers again and nobody is signed out (MAN-647, 0.85.0; owner-approved fix of server-secrets.sh recreate_app, 2026-12-08)."
   steps: "A throwaway POC VM only; compare the server's .env before and after."
   last: "not done yet"
+- key: held mail review shows ids and review again
+  check: "On the production stage with the hold on: the held-mail review on desktop and phone shows the note that mail for people not on the register can only be skipped; if a message is held after the review page loaded, confirming says 'More messages arrived: review again' and nothing changes; Send all sends only what was shown (MAN-648, 0.85.0)."
+  steps: "Production-stage test box, fictional data, board member login, desktop and phone."
+  last: "not done yet"
+- key: reviewer blank ARC form has no names
+  check: "An ARC reviewer prints a blank application for a home: no owner's name and the neighbors by address only; the board's and manager's forms still name the owner (MAN-649, 0.85.0)."
+  steps: "Test box, ARC reviewer and board logins, print to PDF."
+  last: "not done yet"
+- key: auditor sees no executive content of an open meeting
+  check: "After publishing a regular board meeting with one private item: the auditor finds nothing of it in Documents, the board folder, search, the board packet (their copy has the generic line) or the .zip; a board member reads it all (MAN-650, 0.85.0)."
+  steps: "Test box, fictional meeting, auditor and board logins, desktop."
+  last: "not done yet"

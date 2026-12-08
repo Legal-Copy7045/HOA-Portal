@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-647
+# highest issued: MAN-650
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -420,3 +420,6 @@ MAN-644: "production switch rolls back"
 MAN-645: "open mail with held messages reviewed"
 MAN-646: "held paper mail sent again after opening mail"
 MAN-647: "server secret rotation rolls back when the portal does not start"
+MAN-648: "held mail review shows ids and review again"
+MAN-649: "reviewer blank ARC form has no names"
+MAN-650: "auditor sees no executive content of an open meeting"
