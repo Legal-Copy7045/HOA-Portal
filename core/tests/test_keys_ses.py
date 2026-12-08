@@ -167,7 +167,7 @@ def test_a_failed_test_refuses_the_save(client, admin, fake_tests):
     [
         ({"SES_REGION": "moon-1"}, "must look like us-east-1"),
         ({"SES_ACCESS_KEY_ID": "not-a-key"}, "not an AWS access key ID"),
-        ({"SES_SECRET_ACCESS_KEY": "short"}, "not an AWS secret access key"),
+        ({"SES_SECRET_ACCESS_KEY": "short"}, "not an AWS secret access key"),  # nosec B105
         ({"SES_CONFIGURATION_SET": "bad name!"}, "letters, digits, - and _"),
         (
             {"SES_QUEUE_URL": "https://sqs.eu-west-1.amazonaws.com/000000000000/q"},

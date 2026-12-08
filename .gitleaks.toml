@@ -40,4 +40,8 @@ regexes = [
   '''sk_test_51FictionalOnlyKey000''',
   '''abcdefABCDEF0123456789xyzXYZ0987''',
   '''abcdef0123456789abcdef0123456789''',
+  # AWS's published SigV4 documentation example secret (the IAM ListUsers example, 2015-08-30),
+  # quoted in comms/tests/test_ses.py to check the signer against AWS's own vector (0.87.0).
+  # The test splits it so the scan only ever sees this first part.
+  '''wJalrXUtnFEMI/K7MDENG\+bPxRfiCYEX''',
 ]

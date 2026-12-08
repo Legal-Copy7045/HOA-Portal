@@ -631,7 +631,7 @@ def test_after_a_switch_the_previous_providers_reports_are_still_read(
     assert delivery.providers_to_read(later) == ["smtp2go"]
     settings.EMAIL_PROVIDER = "smtp"
     assert delivery.providers_to_read() == ["ses"]
-    settings.SES_SECRET_ACCESS_KEY = ""
+    settings.SES_SECRET_ACCESS_KEY = ""  # nosec B105 - the key removed
     assert delivery.providers_to_read() == []
 
 

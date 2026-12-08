@@ -81,7 +81,7 @@ FAILURE_WORDS = {
     "bad_region": "the SES region must look like us-east-1 (Keys and connections)",
     "bad_key": "the access key ID does not look like an AWS access key (AKIA...): enter it "
     "again on Keys and connections",
-    "bad_secret": "the secret access key does not look like an AWS secret key (40 characters): "
+    "bad_secret": "the secret access key does not look like an AWS secret key (40 characters): "  # nosec B105
     "enter it again on Keys and connections",
     "bad_config_set": "the configuration set name may use letters, digits, - and _ only",
     "bad_queue": "the queue URL must be the SQS queue's own address in the same region "
