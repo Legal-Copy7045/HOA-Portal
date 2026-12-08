@@ -22,6 +22,15 @@
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="tester" value="{{ t.pk }}"><button type="submit" class="secondary small">Remove</button></form></li>{% endfor %}</ul>
     {% else %}<p class="small">Nobody yet: every message goes to the fallback inbox{% if not fallback %}, and as none is set, nothing is sent{% endif %}.</p>{% endif %}</section>
 
+  <section class="card" id="test-phone" data-testid="test-phone"><h2>Test phone</h2>
+    <p class="small">Texts and sign-in codes that no tester above should get go to this one phone. Without it, they are not sent.</p>
+    <p class="small" data-testid="test-phone-state">{% if test_phone.set %}Set (ends {{ test_phone.ends }}), {% if test_phone.source == "portal" %}saved here{% else %}from the server's settings; a number saved here takes its place{% endif %}.{% else %}Not set: no text or code is sent to a test phone.{% endif %}</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="test_phone">
+      <label for="test-phone-number">{% if test_phone.source == "portal" %}Change the test phone{% else %}Test phone number{% endif %}</label>
+      <input id="test-phone-number" name="number" type="tel" maxlength="20" autocomplete="off" required>
+      <button type="submit">Save test phone</button></form>
+    {% if test_phone.source == "portal" %}<form method="post" data-confirm="Remove the test phone saved here?{% if server_fallback %} The one in the server's settings applies again.{% endif %}">{% csrf_token %}<input type="hidden" name="action" value="test_phone_clear"><button type="submit" class="secondary small">Remove it</button></form>{% endif %}</section>
+
   <section class="card" id="testers-add"><h2>Add a tester</h2>
     <p class="small muted">Board members can add someone from People with Add as tester on their page.</p>
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="add">

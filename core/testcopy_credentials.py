@@ -114,13 +114,19 @@ def export_sealed() -> tuple[bytes, Result]:
     """The test box's own credentials, sealed for transfer within this box."""
     _require_test_box()
     items, result = _gather()
-    payload = json.dumps({"v": 1, "services": items}, separators=(",", ":")).encode()
+    from comms import testphone
+
+    # The test phone saved on Testers (b085) comes along too.
+    payload = json.dumps(
+        {"v": 1, "services": items, "test_phone": testphone.for_transfer()},
+        separators=(",", ":"),
+    ).encode()
     nonce = os.urandom(12)
     blob = TRANSFER_FORMAT + nonce + AESGCM(_transfer_key()).encrypt(nonce, payload, _AAD)
     return blob, result
 
 
-def _open(blob: bytes) -> list[dict]:
+def _open(blob: bytes) -> dict:
     blob = bytes(blob)
     if not blob.startswith(TRANSFER_FORMAT) or len(blob) < len(TRANSFER_FORMAT) + 12 + 16:
         raise TransferError("The saved keys file is not readable here; nothing was restored.")
@@ -135,7 +141,7 @@ def _open(blob: bytes) -> list[dict]:
         ) from exc
     if not isinstance(data, dict) or data.get("v") != 1:
         raise TransferError("The saved keys file has an unknown format; nothing was restored.")
-    return data["services"]
+    return data
 
 
 def restore_sealed(blob: bytes) -> Result:
@@ -152,7 +158,8 @@ def restore_sealed(blob: bytes) -> Result:
             "Refusing: the loaded copy still holds Keys and connections rows; "
             "the masker should have removed them."
         )
-    items = _open(blob)
+    data = _open(blob)
+    items = data["services"]
     result = Result()
     now = timezone.now()
     with transaction.atomic():
@@ -188,10 +195,17 @@ def restore_sealed(blob: bytes) -> Result:
                     key_id=credentials.key_id(),
                 )
                 result.values += 1
+        from comms import testphone
+
+        phone_kept = testphone.restore(data.get("test_phone") or "")
         record_event(
             "testcopy.credentials_kept",
             channel=Channel.CLI,
-            metadata={"services": result.services, "values": result.values},
+            metadata={
+                "services": result.services,
+                "values": result.values,
+                "test_phone": phone_kept,
+            },
         )
     credentials.forget()
     # D-KEYS: the web copies of what web needs, at once (the worker would

@@ -688,7 +688,11 @@ def sms_target(number: str) -> str:
         own = ""
     if own and own in phones:
         return own
-    return (getattr(settings, "TEST_SMS_NUMBER", "") or "").strip() if environment.is_test() else ""
+    if not environment.is_test():
+        return ""
+    from comms import testphone
+
+    return testphone.number()
 
 
 def wrap_sms(inner):

@@ -40,6 +40,13 @@ def rollout_page(request):
                 inv = e["invitation"]
                 e["setup_link_open"] = bool(inv and inv.status in ("pending", "queued"))
                 e["setup_refusal"] = services.setup_again_refusal(e["person"])
+    # Why codes by phone are not offered (owner 2026-12-08): the reasons for
+    # everyone once at the top, an elevated role on the owner's row.
+    from accounts import phone_signin
+
+    phone = phone_signin.board_reasons_for(e["person"] for e in ov.owners)
+    for e in ov.owners:
+        e["phone_elevated"] = "elevated" in phone.get(e["person"].pk, ())
     from community import notices
     from community.services import notice_choice_counts
 
@@ -54,6 +61,8 @@ def rollout_page(request):
         "invite_all_count": sum(1 for e in ov.owners if e["can_email"]),
         "no_email_count": ov.counts["no_email"],
         "ov": ov,
+        "phone_note": [phone_signin.BOARD_REASONS[r] for r in phone_signin.community_reasons()],
+        "phone_elevated_words": phone_signin.BOARD_REASONS["elevated"],
         "homes": rollout.filter_homes(ov, show),
         "status_filter": show,
         "filters": _filters(ov),
