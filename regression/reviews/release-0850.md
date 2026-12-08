@@ -32,7 +32,7 @@ except where CI runs it. No product code changed.
    private items' attachments for people without `meeting.view_executive`. Add a test that
    publishes a board meeting with a private item.
 
-2. **Medium: an applicant can recuse reviewers they choose by adding those reviewers' homes to the acknowledgement list.**
+2. **Medium: an applicant can recuse reviewers they choose by adding those reviewers' homes to the acknowledgement list.** *Fixed (owner 2026-12-08): only homes the committee or board add recuse (`SignoffRequest.committee_added`, arc 0023); applicant additions capped at 20.*
    `arc/services.py:85-97` (new recusal from `SignoffRequest` lots), `arc/signoffs.py:168-175`
    (`can_arrange`: the applicant), `:220-262` (`add_signoff_lot`), `:312-320` (`_withdraw_waiting`
    only withdraws pending rows), `arc/signoff_views.py:100-115`.
@@ -49,7 +49,7 @@ except where CI runs it. No product code changed.
    the plan neighbors and affected lots. Alternatively, have an unrecused board member approve
    applicant-added homes before they count. In either case, cap applicant additions at `MAX_EXTRA`.
 
-3. **Low: held messages are kept with no time limit while the hold stays on.**
+3. **Low: held messages are kept with no time limit while the hold stays on.** *Fixed (owner 2026-12-08): held messages expire after 60 days as an append-only "expired" outcome (comms 0046).*
    `comms/mailhold_release.py:133-155` (`_store`), `:222-238` (`keep_email`), `comms/models.py` (`HeldPayload`).
    Each held email is kept whole: body, HTML, and attachments up to 8 MB (statements, letters).
    Texts are kept with the number. All of it is sealed correctly (worker key for content, web key
