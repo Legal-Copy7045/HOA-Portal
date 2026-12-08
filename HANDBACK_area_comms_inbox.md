@@ -65,12 +65,40 @@ paper.enclosures rather than as a crossed axis.
 
 ## Counts and runs
 
-- SCENARIO_COUNT scenarios in this file, all passing (4 pytest-xdist workers).
-- RUN_NOTES
+- **572 scenarios** in this file, all passing: on 4 workers (about 8 minutes, most of it building the
+  persona world per worker), in the whole suite with `SCENARIO_SHUFFLE=8401`, and singly (a variant
+  and a parametrized scenario run alone).
+- Whole persona suite, `SCENARIO_SHUFFLE=8401 pytest regression/scenarios -n 4`: 1,820 passed,
+  3 failed, all in the persona builder's files, none touching this area:
+  `test_owner_comms_083.py::test_unmailed_letters_remind_on_day_3_then_every_3_days_at_most_3`
+  `[president]` and `[manager]` fail even alone (`[0, 1] == [0, 0]` at line 213; looks
+  date-dependent, run on 2026-12-08), and
+  `test_people_governance_more.py::test_owners_and_tenants_request_a_booking_and_a_board_member_confirms`
+  `[sole_owner-sole_owner]` fails only in that shuffled order (`PermissionDenied:
+  reservation.request`) and passes alone: an order dependence for that file's owner.
+- Coverage from a clean run of this file: 433 function x persona cells, all pass, none walked
+  left uncovered. `ruff check . && ruff format --check .` clean; the quality, catalogue and
+  variants guards pass.
+- Email assertions check facts (recipients, item number, home, status word, link, reply address,
+  attachment and its content) and the words the catalogue names, not tone, so the 0.85.0 wording
+  pass should only touch a few subject phrases (for example "has replied to your request").
 
 ## Mutation checks (the rule broken, then restored)
 
-MUTATIONS
+Two ways, both red as intended, then restored:
+
+1. **By hand** (product code broken for one run, restored from a backup; `git status` clean after):
+   the auditor given `inbox.junk` (the refusal scenario went red), the manager given
+   `thread.anonymous` (red), the reader letting not-checked mail land (6 red), own-matter refusals
+   off in `core/conflicts.refuse` (red), the one-owner rule ignored in paper statements (red), the
+   board's reply email also sent to the tenant (5 red).
+2. **`python3 -m regression.scenarios.mutate`** for all 23 functions (`--no-side-effects`):
+   **48 mutants, 47 killed, 0 survived, 1 equivalent: score 100%.** The first run killed 40 of 48:
+   each survivor had been given to a persona refused by another rule first (people or request
+   scoping, own matter), so `targets` now name the persona whose refusal rests on that permission
+   (the auditor or the manager). The equivalent, with its reason in `DECISIONS`:
+   `grant:inbox.save_address_propose:arc_reviewer` (the only login with inbox.act but not that
+   permission cannot see people, so the person lookup refuses first; walked).
 
 ## Bugs
 
