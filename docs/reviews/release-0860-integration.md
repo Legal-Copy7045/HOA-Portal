@@ -1,9 +1,9 @@
 # Release 0.86.0 integration
 
-Integration branch `claude/integ-0860`, from `main` at 0.85.0 (`7a295137`). Four builder
-branches merged one at a time, each followed by `python3 regression/run.py gate`. All four
-were cut from 0.83.0 (`3b2126a`), so each merge also brought them up to 0.85.0.
-`claude/b085-color-schemes` is not merged here (its builder is rebasing it; core slot 0040).
+Integration branch `claude/integ-0860`, from `main` at 0.85.0 (`7a295137`). Five builder
+branches merged one at a time, each followed by `python3 regression/run.py gate`. The first four
+were cut from 0.83.0 (`3b2126a`), so each merge also brought them up to 0.85.0; the fifth,
+`claude/b085-color-schemes`, was added by the coordinator once its builder had merged 0.85.0 into it.
 `VERSION` stays 0.85.0; the coordinator bumps it at freeze. The CHANGELOG section is a draft
 headed "Unreleased: 0.86.0" (a test requires the first numbered section to equal `VERSION`).
 
@@ -115,6 +115,24 @@ The 20 legal or official notices reworded (tone and order only; every fact, dead
 
 The handback's placeholder check IDs (`FW-*`) were not issued. Its tests got `UNIT-` numbers like every other branch, and the catalogue is `friendly_wording_086.yaml`.
 
+## 5. Color schemes (D182), `claude/b085-color-schemes` (Sonnet)
+
+- **What it does.**
+  - Seven schemes: Oak Green (unchanged), Creek Blue, Slate, Teal, Walnut, Rose and High contrast, each in light and dark and checked for AA contrast (`core/palettes.py`, generated `static/css/schemes.css`).
+  - A personal choice on My profile, Appearance: mode System, Light or Dark, and a scheme or "Site default".
+  - A default scheme per site: production Oak Green, the development site and the test box Creek Blue.
+    - A sysadmin of that site changes it on System status, Site color scheme; it is audited by setting name.
+    - It is stored per server (`core.EnvironmentAppearance`, fingerprinted), so a copy to the test box or a restore never carries production's choice over.
+  - The development site's and test box's tab tint is kept; the colored bar and its settings page are removed.
+  - The leaf logo and icons are drawn in each scheme. PDFs, emails and letters keep the Oak Green letterhead.
+- **Merge notes.**
+  - The builder had already merged 0.85.0; it merged here without conflicts.
+  - Migrations: `accounts/0017_user_color_scheme_user_theme_mode` and `core/0040_environmentappearance` (after `0039_make_production`). The delivery-choice branch takes accounts 0018.
+  - D182 had landed before D178 in `decisions.md`; it is moved after D180.
+  - One test file (`community/tests/test_setup_wizard_guard.py`) needed `ruff format` after the textual merge.
+- **Checks.** Run after merging, as the coordinator asked: its own tests, `core`, `accounts`, the community profile and setup tests, and the URL matrix (results in the handback to the coordinator).
+- **Open.** The handback's screenshots were rendered from the stylesheets with a sample card, not from a live site; MAN-697 covers a look on real pages.
+
 ## Regression IDs
 
 ### Unit IDs
@@ -127,6 +145,8 @@ Next free on `main` was UNIT-18824. The branches' placeholders, UNIT-18776 onwar
 | Compact PDFs | UNIT-18875..18903 (29) | `test_pdf_compact.py`, `test_print_mail_compact.py`, `test_statement_compact.py` |
 | Phone codes | UNIT-18904..18954 (51) | `test_phone_eligibility.py` (30), `test_testphone.py` (21) |
 | Friendly wording | UNIT-18955..18965 (10; the number issued for the hold's waiver test, since removed, is left unused) | `test_friendly_wording.py` (3), `test_check_lead_wording.py` (7) |
+
+| Color schemes | UNIT-18966..19036 (71) | `test_appearance.py` (33), `test_palettes.py` (22), `test_scheme_icons.py` (13), the URL matrix's two `site_scheme` cases, the setup wizard guard's color scheme case |
 
 Two renamed tests keep their IDs. Only the key changed:
 
@@ -146,15 +166,20 @@ The branches' MAN-638..642 numbers collided with `main`'s, so they were renumber
 | Phone codes | MAN-640 | MAN-694 | board sees why phone codes are not offered |
 | Phone codes | MAN-641 | MAN-695 | phone codes read available after go-live under the mail hold |
 | Phone codes | MAN-642 | MAN-696 | test phone on Testers survives a refresh of the test box |
+| Color schemes | (none) | MAN-697 | color schemes on a phone and a desktop |
+| Color schemes | (none) | MAN-698 | tell production and test apart |
+| Color schemes | (none) | MAN-699 | site default survives a copy and a restore |
 
-The manual IDs file's "highest issued" is now MAN-696. MAN-651..689 stay reserved for other builders.
+The manual IDs file's "highest issued" is now MAN-699, the end of the 690s block; the next integration starts at MAN-720. MAN-651..689 stay reserved for other builders.
 
 ### Decisions and catalogue
 
-- **Decisions.** No two branches used the same D number: D179 is the Inbox, D180 the compact PDFs, and the phone branch added addenda to D163 and D164.
-- **New catalogue files.** `one_inbox_086.yaml`, `phone_codes_086.yaml`, `friendly_wording_086.yaml`, plus the renamed `compact_pdfs_086.yaml`.
+- **Decisions.** No two branches used the same D number: D179 is the Inbox, D180 the compact PDFs, D182 the color schemes, and the phone branch added addenda to D163 and D164 (D181, the Approval rules page, is referenced but belongs to another branch).
+- **New catalogue files.** `one_inbox_086.yaml`, `phone_codes_086.yaml`, `friendly_wording_086.yaml`, `color_schemes_086.yaml`, plus the renamed `compact_pdfs_086.yaml`.
 - **Updated catalogue file.** `phone_signin_057.yaml`'s first feature now says "logins without an elevated role".
 
 ## Test results
 
 See the handback to the coordinator for the run on the final head. Per merge, every gate run used its own database name, set inline.
+
+URL-matrix cases for 0.84.0 and 0.85.0 pages (neighbor import, mail-hold release status, make production, sole board, the auditor's executive-session cases) and `test_the_production_switch_is_on_the_server_step` had no unit IDs on `main`; they were left for the ID tool to issue on the next run, since they are not this release's.

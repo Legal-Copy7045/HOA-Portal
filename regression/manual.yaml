@@ -1690,3 +1690,15 @@
   check: "On the test box, a sysadmin saves a test phone on Server tasks > Testers; the page and System status show only 'set (ends 1234)'; a text and a sign-in code reach that phone; after Refresh from production copy the same test phone is still set and used; removing it falls back to the server's setting (MAN-696, b085)."
   steps: "Test box: Server tasks > Testers > Test phone; System status; Server tasks > Test box > Refresh from production copy; a texted notice and a phone sign-in code to a fictional tester."
   last: "not done yet"
+- key: color schemes on a phone and a desktop
+  check: "On My profile, Appearance, each scheme in Light and Dark looks right on the dashboard, a form page and the menu on a phone and a desktop; text is easy to read, buttons are clearly buttons, warnings amber, errors red, successes green, the focus ring visible; the leaf logo and tab icon change with the scheme (MAN-697, D182)."
+  steps: "Development site, an owner login: choose each scheme and mode, Save, look at the dashboard, My account and a form; repeat on a phone with its dark mode on and off."
+  last: "not done yet"
+- key: tell production and test apart
+  check: "With no choice made, the live portal is Oak Green, the test box and the development site Creek Blue; the test box shows its red banner and a red-tinted tab; the development site an amber-tinted tab; an installed app on the test box has the blue icon (MAN-698, D182)."
+  steps: "Open the live portal, the development site and the test box in a desktop and a phone browser; install the test box as an app."
+  last: "not done yet"
+- key: site default survives a copy and a restore
+  check: "After sending the production copy to the test box, and after a backup restore on the test box, the test box shows its own usual scheme (Creek Blue unless a sysadmin there picked another after the restore), never production's (MAN-699, D182)."
+  steps: "Test box: note the scheme, load a fresh production copy, reload; System status, Site color scheme shows the test box's own value."
+  last: "not done yet"
