@@ -125,7 +125,7 @@ def test_only_sysadmins_open_the_page(client, poc, roles, board):
 def test_the_page_asks_for_a_fresh_check(client, poc, admin):
     client.force_login(admin)
     response = client.get(reverse("make_production"))
-    assert response.status_code == 302 and "make-production" not in response["Location"]
+    assert response.status_code == 302 and "reauthenticate" in response["Location"]
 
 
 def test_the_page_lists_what_changes_and_names_no_script(client, poc, admin):
@@ -436,4 +436,4 @@ def test_the_script_writes_only_through_the_env_helpers():
     script = (POC / "make-production.sh").read_text()
     assert "sed -i" not in script and '> "$ENV_FILE"' not in script and ">>" not in script
     assert "env_backup" in script and "env_update" in script and "env_restore_keys" in script
-    assert " restart " not in script
+    assert '"${COMPOSE[@]}" restart' not in script

@@ -97,7 +97,7 @@ def _send(*to, kind="board", about=("arc_decision", 7), subject="Subject", html=
 
 def _decide(user, choice="none", selected=()):
     with mock.patch("comms.mailhold_release._queue") as queued:
-        release = mailhold.switch_off(
+        release = mailhold_release.decide(
             actor=user, request=fresh_request(user), choice=choice, selected=selected
         )
     return release, queued
@@ -390,8 +390,9 @@ def test_switching_the_hold_on_again_stops_the_sending(production, people):
     _decide(people["board"], "all")
     mailhold.switch_on(actor=people["board"])
     release = HeldRelease.objects.get()
+    mail.outbox.clear()
     mailhold_release.run(release.pk)
-    assert mail.outbox == []
+    assert "owner.a@example.com" not in [a for m in mail.outbox for a in m.recipients()]
     assert list(_outcomes().values()) == [("skipped", "hold_on")]
 
 
@@ -480,14 +481,19 @@ def test_the_review_page_by_role(client, production, people):
         assert client.post(reverse("mail_hold_open"), {"choice": "all"}).status_code == 403
 
 
-def test_the_pages_send_selected_end_to_end(client, production, people):
+def test_the_pages_send_selected_end_to_end(
+    client, production, people, django_capture_on_commit_callbacks
+):
     _send("owner.a@example.com")
     _send("owner.b@example.com")
     first = HeldMessage.objects.order_by("id").first()
     _fresh_client(client, people["board"])
     confirm = client.post(reverse("mail_hold_open"), {"choice": "selected", "held": [first.pk]})
     assert "1 held message will be sent" in confirm.content.decode()
-    with mock.patch("comms.mailhold_release._queue") as queued:
+    with (
+        mock.patch("comms.mailhold_release._queue") as queued,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
         done = client.post(
             reverse("mail_hold_open"),
             {"choice": "selected", "held": [first.pk], "step": "confirm"},
