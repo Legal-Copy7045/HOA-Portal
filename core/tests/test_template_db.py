@@ -275,7 +275,7 @@ def test_only_mains_own_runs_write_the_store(monkeypatch, tmp_path):
     monkeypatch.setenv("HOA_TEST_TEMPLATE_STORE", str(tmp_path / "store"))
     monkeypatch.setenv("HOA_TEST_PG_CONTAINER", "hoa-ci-postgres-1")
     monkeypatch.setenv("HOA_TEST_TEMPLATE_STORE_WRITE", "0")
-    fake = SimpleNamespace(settings_dict={"USER": "hoa_owner", "PASSWORD": "x"})
+    fake = SimpleNamespace(settings_dict={"USER": "hoa_owner", "PASSWORD": ""})
     store = template_db.Store.from_environment(fake, "PostgreSQL 16.16")
     assert store is not None and not store.writable
     with pytest.raises(RuntimeError):
