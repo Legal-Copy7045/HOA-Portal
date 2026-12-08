@@ -632,7 +632,7 @@ def _state(obj) -> str:
     return str(getattr(obj, "state", "") or "").replace("_", " ").capitalize()
 
 
-def describe(kind: str, obj, *, yours: bool = False) -> tuple[str, str]:
+def describe(kind: str, obj, *, yours: bool = False, board: bool = False) -> tuple[str, str]:
     """(short name, details line) of a thread's item for its emails: the
     number, its title, the home's address (for those who may see the item:
     staff with access and its own owner side) and its status. Never a
@@ -658,16 +658,31 @@ def describe(kind: str, obj, *, yours: bool = False) -> tuple[str, str]:
     where = f", {lot.street_address}" if lot is not None and lot.street_address else ""
     status = _state(obj)
     details = f"{LABELS[kind].capitalize()} {number}: {what}{where}."
+    if board and kind == "request":
+        # Owner 2026-12-08: the board side sees who asked, so replies are
+        # addressed to the person, not only the home.
+        from core.people import display_name
+
+        details += f" Asked by {display_name(obj.requested_by)}."
     if status:
         details += f" Status: {status}."
     return name, details
 
 
 def compose(
-    kind: str, obj, *, board: bool, event: str = "message", anchor: str = ""
+    kind: str,
+    obj,
+    *,
+    board: bool,
+    event: str = "message",
+    anchor: str = "",
+    greeting: str = "",
+    follower: bool = False,
 ) -> tuple[str, str]:
     """The subject and text of a thread email. ``anchor``: the message the
-    button opens (``#msg-<id>``)."""
+    button opens (``#msg-<id>``). ``greeting``: the recipient's name ("Hello
+    Pat,", owner 2026-12-08: replies are addressed to the person);
+    ``follower``: a household member following a request shared with them."""
     if kind == "committee_topic":
         words, happened, todo = COMMITTEE_EVENT
     elif kind == "committee_mail":
@@ -676,7 +691,9 @@ def compose(
         words, happened, todo = STAFF_EVENTS.get(event, STAFF_EVENTS["message"])
     else:
         words, happened, todo = OWNER_EVENTS.get(event, OWNER_EVENTS["message"])
-    name, details = describe(kind, obj, yours=not board and kind not in COMMITTEE_KINDS)
+    name, details = describe(
+        kind, obj, yours=not board and kind not in COMMITTEE_KINDS and not follower, board=board
+    )
     voice = {"board": board_voice(), "label": LABELS[kind]}
     sentence = happened.format(name=name, **voice)
     sentence = sentence[0].upper() + sentence[1:]
@@ -695,8 +712,11 @@ def compose(
         subject = f"[{short_name()}] {head}: {words.format(**voice)}"[:200]
         opener = "Open it (sign-in required):"
     staff_note = f"{STAFF_REPLY_NOTE}\n\n" if board and kind not in COMMITTEE_KINDS else ""
+    hello = f"Hello {greeting},\n\n" if greeting else ""
+    if follower:
+        details += " You get this because it was shared with your household."
     body = (
-        f"{sentence}\n\n{details}\n\nWhat to do: {todo}\n\n{staff_note}"
+        f"{hello}{sentence}\n\n{details}\n\nWhat to do: {todo}\n\n{staff_note}"
         f"{opener}\n{_link(kind, obj)}{anchor}\n\n-- \n{settings.SITE_NAME}"
     )
     return subject, body
@@ -716,6 +736,8 @@ def _send(
     board: bool = False,
     event: str = "message",
     message=None,
+    greeting: str = "",
+    follower: bool = False,
 ) -> None:
     """``board``: to the staff who work on it ("[Board] Request #12: new
     message", D64); otherwise to the owner side ("Your request #12: ...").
@@ -726,7 +748,9 @@ def _send(
     if not emails:
         return
     anchor = f"#msg-{message.pk}" if message is not None and event == "board_reply" else ""
-    subject, body = compose(kind, obj, board=board, event=event, anchor=anchor)
+    subject, body = compose(
+        kind, obj, board=board, event=event, anchor=anchor, greeting=greeting, follower=follower
+    )
 
     from comms.inbox import thread_about
     from comms.notify import send_update
@@ -852,7 +876,25 @@ def notify_owner_side(
     emails = _owner_side_emails(kind, obj)
     if exclude is not None:
         emails.discard(exclude.email)
-    _send(kind, obj, _who_can_open(kind, obj, emails), event=event, message=message)
+    emails = _who_can_open(kind, obj, emails)
+    if kind != "request":
+        _send(kind, obj, emails, event=event, message=message)
+        return
+    # Owner 2026-12-08: a request's emails greet each person by name; the
+    # raiser's household (when shared) gets them as followers.
+    from accounts.models import User
+    from core.people import display_name
+
+    for user in User.objects.filter(email__in=list(emails), is_active=True):
+        _send(
+            kind,
+            obj,
+            {user.email},
+            event=event,
+            message=message,
+            greeting=display_name(user),
+            follower=user.pk != obj.requested_by_id,
+        )
 
 
 def _who_can_open(kind: str, obj, emails: set[str]) -> set[str]:

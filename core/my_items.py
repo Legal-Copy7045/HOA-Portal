@@ -281,14 +281,16 @@ def items_for(user) -> list[Item]:
         mine = Q(assignee__isnull=True)
         if roles.person_id:
             mine |= Q(assignee_id=roles.person_id)
-        for r in (
+        open_requests = list(
             OwnerRequest.objects.for_user(user)
             .filter(state__in=OPEN_REQUEST_STATES)
             .filter(mine)
             .exclude(state="waiting")
             .select_related("lot")
             .order_by("respond_by", "created_at")
-        ):
+        )
+        names = _names_by_user({r.requested_by_id for r in open_requests})
+        for r in open_requests:
             if own(r):
                 continue
             if r.first_response_at is None and r.respond_by:
@@ -301,7 +303,8 @@ def items_for(user) -> list[Item]:
             out.append(
                 Item(
                     "Owner requests",
-                    f"#{r.pk} {r.subject} ({r.lot.label})",
+                    # Owner 2026-12-08: who asked, and the home.
+                    f"#{r.pk} {r.subject} ({names.get(r.requested_by_id, '')}, {r.lot.label})",
                     f"{r.get_request_type_display()} · {who} · {detail}",
                     reverse("request_detail", args=[r.pk]),
                     tone,
@@ -2455,3 +2458,18 @@ def side_stats(request) -> dict[str, dict[str, int]]:
     for row in stats.values():
         row["urgent"] = row["overdue"] + row["soon"]
     return stats
+
+
+def _names_by_user(user_ids) -> dict[int, str]:
+    """Display names of these logins in one query (owner 2026-12-08: staff
+    see who asked)."""
+    if not user_ids:
+        return {}
+    from community.models import Person
+    from core.scoping import system_access
+
+    with system_access("my items: who asked"):
+        rows = Person.objects.filter(user_id__in=list(user_ids)).values_list(
+            "user_id", "display_name"
+        )
+        return dict(rows)
