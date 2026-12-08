@@ -660,6 +660,34 @@ def test_the_board_and_manager_still_name_the_owner_on_a_blank_application(clien
     assert 'name="person"' in page and w["outsider"].person.display_name in page
 
 
+def _blank_application_text(client, user, lot):
+    client.force_login(user)
+    response = client.post(reverse("arc_paper_application"), {"lot": lot.label})
+    assert response.status_code == 200 and response["Content-Type"] == "application/pdf"
+    return pdf_text(response.content)
+
+
+def test_an_arc_reviewers_blank_application_leaves_the_neighbors_names_blank(client, w):
+    """Review 0.85.0 finding 5: the reviewer's form gives the neighbors' homes by
+    address only; no owner name comes from the register."""
+    with system_access("t"):
+        lot = w["req"].lot
+        left_lot = w["left"].lot
+        right_lot = w["right"].lot
+    text = _blank_application_text(client, w["reviewer"], lot)
+    assert left_lot.legal_label in text and right_lot.legal_label in text
+    assert w["left_owner"].person.display_name not in text
+    assert "Pat Paper" not in text
+
+
+@pytest.mark.parametrize("who", ["board", "manager"])
+def test_the_board_and_managers_blank_application_still_names_the_neighbors(client, w, who):
+    with system_access("t"):
+        lot = w["req"].lot
+    text = _blank_application_text(client, w[who], lot)
+    assert w["left_owner"].person.display_name in text and "Pat Paper" in text
+
+
 def test_the_service_refuses_an_arc_reviewer_naming_an_owner(w):
     with pytest.raises(PermissionDenied):
         paper.issue_application_reference(w["far_lot"], w["outsider"].person, w["reviewer"])

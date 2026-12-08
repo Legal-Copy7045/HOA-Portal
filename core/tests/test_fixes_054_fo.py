@@ -542,7 +542,9 @@ def test_ci_prints_the_short_summary_last_and_quiets_postgres():
     # at start, since a restart would empty its tmpfs), then waited for.
     quiet = next(s for s in job["steps"] if s.get("name") == "Throwaway database in memory")
     assert quiet["run"] == "bash .github/scripts/test_database.sh"
-    assert quiet["env"]["PG_NAME"] == "hoa-ci-postgres"
+    # 0.85.0 review (finding 7): the run's id in the name, so a second runner on
+    # the PC never removes a running job's database.
+    assert quiet["env"]["PG_NAME"] == "hoa-ci-postgres-${{ github.run_id }}"
     script = (ROOT / ".github/scripts/test_database.sh").read_text()
     for setting in (
         "log_min_messages=fatal",
@@ -557,7 +559,8 @@ def test_ci_prints_the_short_summary_last_and_quiets_postgres():
     assert script.index('pg_isready -h "$PGHOST" -p "$PGPORT"', start) > start
     assert script.index("init-roles.sh") > start
     cleanup = next(s for s in job["steps"] if s.get("name") == "Remove the throwaway database")
-    assert cleanup["if"] == "always()" and "docker rm -f hoa-ci-postgres" in cleanup["run"]
+    assert cleanup["if"] == "always()"
+    assert f"docker rm -f {quiet['env']['PG_NAME']} " in cleanup["run"]
     names = [s.get("name") for s in job["steps"]]
     assert names.index(quiet["name"]) < names.index("pytest")
     # Owner 2026-12-04: no limit under 3 hours (60 had been raised from 45).

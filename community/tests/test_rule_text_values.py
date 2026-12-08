@@ -55,3 +55,50 @@ def test_the_board_records_an_office_duty():
     from community.rules import rule
 
     assert rule("office.treasurer_duties").startswith("Keeps the association's books")
+
+
+# --- Review 0.85.0 finding 8: invisible and line-breaking characters ------------------------
+
+HIDDEN = [
+    "C1 next line\u0085here",
+    "C1 control\u0090here",
+    "line\u2028separator",
+    "paragraph\u2029separator",
+    "right-to-left \u202eoverride",
+    "left-to-right \u202dembedding",
+    "isolate \u2066here\u2069",
+    "zero\u200bwidth",
+    "byte order\ufeffmark",
+]
+
+
+@pytest.mark.parametrize("bad", HIDDEN)
+@pytest.mark.parametrize("key", ["office.president_duties", "tax.nonqualifying_accounts"])
+def test_free_text_refuses_hidden_and_line_breaking_characters(key, bad):
+    with pytest.raises(ValueError, match="no line breaks or hidden characters") as exc:
+        validate_value(key, bad)
+    assert "\\u" not in str(exc.value)  # plain words, never a code point
+
+
+def test_ordinary_unicode_letters_and_punctuation_still_pass():
+    text = "Garde les proc\xe8s-verbaux \u2013 signs certificates (Art. V \xa7 4)."
+    assert validate_value("office.secretary_duties", text) == text
+
+
+def test_the_board_cannot_store_a_hidden_character_and_nothing_is_recorded():
+    from audit.models import AuditEvent
+    from community.services import CommunityError
+
+    board = make_member(board=True)
+    before = AuditEvent.objects.filter(action__startswith="rule.").count()
+    with pytest.raises(CommunityError, match="hidden characters"):
+        services.set_rule(
+            key="office.treasurer_duties",
+            value="Keeps the books \u202eskoob",
+            citation="Bylaws Art. V, Sec. 5",
+            actor=board,
+        )
+    from community.rules import rule
+
+    assert "\u202e" not in (rule("office.treasurer_duties") or "")
+    assert AuditEvent.objects.filter(action__startswith="rule.").count() == before

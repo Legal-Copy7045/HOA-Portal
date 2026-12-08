@@ -2162,6 +2162,9 @@ def set_email_by_board(
                 "That email belongs to someone else in the portal. If it is the same person, "
                 "merge the two records instead."
             )
+        conflicts.record_own_step(
+            actor, person, area="person", action="email_set", request=request, household=True
+        )
         had_email = bool(person.email)
         person.email = email
         person.save(update_fields=["email"])
@@ -3176,6 +3179,13 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
             raise CommunityError("This request has already been decided.")
         if actor is not SYSTEM and change.requested_by_id == actor.pk:
             raise CommunityError("Another board member must decide a change you asked for.")
+        conflicts.record_own_step(
+            actor,
+            change,
+            area="account_change",
+            action="approve" if approve else "decline",
+            request=request,
+        )
         if approve:
             account = Account.objects.select_related("lot").get(pk=change.account_id)
             if change.is_owner_change:

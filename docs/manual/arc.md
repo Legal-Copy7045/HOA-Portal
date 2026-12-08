@@ -12,7 +12,7 @@ The Architectural Review Committee (ARC) decides owners' requests to change the 
 | Manager | Read and do intake steps (completeness, sending acknowledgment requests); never decides. |
 | Auditor | Read. |
 
-**Recusal.** A reviewer who is the applicant, an owner, account contact or tenant of the home (today or when the request arose), or of an affected or neighboring home or any home still asked to acknowledge the request (added by hand included, owner 2026-12-08), cannot see the deliberations or act on that request (D65, D87). Internal notes are hidden from them. Adding a home you are part of to the affected homes or the acknowledgment list is refused and recorded in the audit log. An ARC reviewer's blank paper application is truly blank: only the board and the manager may print the owner's name on it.
+**Recusal.** A reviewer who is the applicant, an owner, account contact or tenant of the home (today or when the request arose), or of an affected or neighboring home or any home still asked to acknowledge the request (added by hand included, owner 2026-12-08), cannot see the deliberations or act on that request (D65, D87). Internal notes are hidden from them. Adding a home you are part of to the affected homes or the acknowledgment list is refused and recorded in the audit log. An ARC reviewer's blank paper application is truly blank: only the board and the manager may print the owner's name on it, and on a reviewer's form the neighbors' homes show their addresses only.
 
 ## Setting it up
 

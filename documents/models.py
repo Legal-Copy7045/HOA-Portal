@@ -95,10 +95,15 @@ class DocumentQuerySet(ScopedQuerySet):
 
 
 def executive_session_document_ids() -> list[int]:
-    """The library documents that belong to an executive session: its
-    minutes and its packets (board only, D124)."""
+    """The library documents that belong to an executive session: an
+    executive meeting's minutes and packets, the "Executive session
+    minutes" filed when an open meeting with private items is published,
+    and documents attached only to private agenda items (board only, D124;
+    0.85.0 review M1). A document also attached to a public item, or one
+    every owner may read, stays."""
     from core.scoping import system_access
     from governance.models import Meeting, MeetingKind, MeetingPacket
+    from governance.models_agenda import AgendaItem, AgendaState, MeetingPublication
 
     with system_access("executive session documents"):
         minutes = Meeting.objects.filter(
@@ -107,7 +112,20 @@ def executive_session_document_ids() -> list[int]:
         packets = MeetingPacket.objects.filter(meeting__kind=MeetingKind.EXECUTIVE).values_list(
             "document_id", flat=True
         )
-        return sorted({*minutes, *packets})
+        private_minutes = MeetingPublication.objects.filter(
+            private_document__isnull=False
+        ).values_list("private_document_id", flat=True)
+        links = AgendaItem.documents.through.objects
+        public = links.filter(agendaitem__private=False).exclude(
+            agendaitem__state=AgendaState.WITHDRAWN
+        )
+        private_only = (
+            links.filter(agendaitem__private=True)
+            .exclude(document_id__in=public.values("document_id"))
+            .exclude(document__visibility=Visibility.OWNERS)
+            .values_list("document_id", flat=True)
+        )
+        return sorted({*minutes, *packets, *private_minutes, *private_only})
 
 
 class Document(ScopedModel):

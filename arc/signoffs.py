@@ -864,11 +864,14 @@ def signoff_form_pdf(req: ArcRequest, *, actor=None) -> bytes:
     )
 
 
-def application_form_pdf(ref, *, owner_name: str = "") -> bytes:
+def application_form_pdf(ref, *, owner_name: str = "", neighbor_names: bool = True) -> bytes:
     """A blank paper application for one home (0.71.0): the same form with
     the home's address (and the owner's name when one was chosen) filled in,
     everything else to write by hand, and the reference ``ARC-A<n>-<code>``
-    so the filled-in scan emailed to the inbox is matched to it."""
+    so the filled-in scan emailed to the inbox is matched to it.
+    ``neighbor_names=False`` (an ARC reviewer's form, review 0.85.0 finding
+    5): the neighbors' homes by address only, no owner names from the
+    register."""
     from arc import form_pdf, paper
     from arc.models import ArcProjectType
     from community.models import CommunityProfile
@@ -877,7 +880,7 @@ def application_form_pdf(ref, *, owner_name: str = "") -> bytes:
     with system_access("blank application form"):
         lot = ref.lot
         sides = {n.neighbor_id: n.side for n in LotNeighbor.objects.filter(lot=lot)}
-    names = owner_names(list(sides))
+    names = owner_names(list(sides)) if neighbor_names else {}
     neighbors = []
     with system_access("blank application neighbors"):
         lots = {x.pk: x for x in Lot.objects.filter(pk__in=list(sides))}

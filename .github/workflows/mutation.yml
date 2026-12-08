@@ -66,7 +66,7 @@ jobs:
       - name: Test database (as CI's test job)
         env:
           PG_IMAGE: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
-          PG_NAME: hoa-mutation-postgres
+          PG_NAME: hoa-mutation-postgres-${{ github.run_id }}
         run: bash .github/scripts/test_database.sh
       - name: Mutation check
         # The inputs reach the script only through the environment (MUT_*),
@@ -88,7 +88,7 @@ jobs:
           fi
       - name: Remove the throwaway database
         if: always()
-        run: docker rm -f hoa-mutation-postgres >/dev/null 2>&1 || true
+        run: docker rm -f hoa-mutation-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:

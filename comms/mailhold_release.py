@@ -502,16 +502,40 @@ def review() -> dict:
         group.items.append(item)
     ordered = sorted(groups.values(), key=lambda g: g.label)
     sendable = sum(g.sendable for g in ordered)
+    ids = sorted(r.pk for r in rows)
     return {
         "groups": ordered,
         "signin": signin,
         "sendable": sendable,
         "total": len(rows),
+        # Every waiting message the page shows (sign-in ones included): the
+        # page posts them back, so the decision is about exactly these
+        # (review 0.85.0 finding 4).
+        "ids": ids,
+        "shown": shown_value(ids),
         "not_kept": sum(1 for g in ordered for i in g.items if not i.kept),
     }
 
 
 # --- Deciding -----------------------------------------------------------------------------
+
+CHANGED = "More messages arrived: review again."
+
+
+def shown_value(ids) -> str:
+    """The waiting messages a review showed, as the page posts them back."""
+    return ",".join(str(i) for i in sorted(ids))
+
+
+def parse_shown(value) -> set[int]:
+    """The ids a review page posted back (``shown_value``); anything else
+    is ignored, so a tampered list reads as a changed one."""
+    out = set()
+    for part in str(value or "").split(","):
+        part = part.strip()
+        if part.isdigit():
+            out.add(int(part))
+    return out
 
 
 def _check_person(actor, request) -> None:
@@ -530,9 +554,15 @@ def _check_person(actor, request) -> None:
 # sysadmin alone), a fresh passkey or authenticator check, a confirmation by
 # count; no second person; the board is emailed when mail opens and with the
 # summary (D178).
-def decide(*, actor, request=None, choice: str = "none", selected=()):
+def decide(*, actor, request=None, choice: str = "none", selected=(), shown=None):
     """Open mail to the community with none, all or the selected held
-    messages sent (D178). Returns the ``HeldRelease``."""
+    messages sent (D178). Returns the ``HeldRelease``.
+
+    ``shown``: the ids of the waiting messages the board member reviewed
+    (the review page posts them back). When the waiting set is not exactly
+    those (a message was held after the review loaded), nothing changes and
+    it refuses: "More messages arrived: review again." Send all sends only
+    messages that were shown (review 0.85.0 finding 4)."""
     from audit.services import record_event
     from comms import mailhold
     from comms.models import HeldOutcome, HeldPayload, HeldRelease, MailHold
@@ -553,13 +583,15 @@ def decide(*, actor, request=None, choice: str = "none", selected=()):
         if not row.on:
             raise ReleaseError("Mail to the community is already open.")
         pending = list(_pending_qs())
+        if shown is not None and {r.pk for r in pending} != {int(i) for i in shown}:
+            raise ReleaseError(CHANGED)
         kept = {
             r.pk
             for r in pending
             if getattr(r, "payload", None) is not None and r.payload.kept and r.channel != "code"
         }
         if choice == HeldRelease.Choice.ALL:
-            chosen = sorted(kept)
+            chosen = sorted(kept if shown is None else kept & {int(i) for i in shown})
         elif choice == HeldRelease.Choice.SELECTED:
             chosen = sorted(kept & wanted)
             if not chosen:

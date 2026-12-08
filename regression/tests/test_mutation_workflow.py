@@ -85,6 +85,9 @@ def test_the_database_set_up_is_cis_own():
     assert job["env"]["PGPORT"] == "55434" and "services" not in job
     cleanup = next(s for s in job["steps"] if s.get("name") == "Remove the throwaway database")
     assert cleanup["if"] == "always()" and step["env"]["PG_NAME"] in cleanup["run"]
+    # 0.85.0 review (finding 7): each run's container has its own name.
+    for s in (step, ci_step):
+        assert s["env"]["PG_NAME"].endswith("-${{ github.run_id }}"), s["env"]["PG_NAME"]
     script = SETUP.read_text(encoding="utf-8")
     assert "bash docker/postgres/init-roles.sh" in script
 

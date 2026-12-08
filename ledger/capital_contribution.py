@@ -249,6 +249,13 @@ def record_on_transfer(
     reference = clean_reference(check_reference) if method == ContributionMethod.CLOSING else ""
     reason = " ".join((exemption_reason or "").split())[:300]
     if method == ContributionMethod.EXEMPT:
+        if actor is SYSTEM:
+            # Review 0.85.0 (Info 14): an exemption is decided by a second
+            # board member after the one who recorded it; with no recorder,
+            # one board member would decide it alone.
+            raise ContributionError(
+                "An exemption is recorded by a board member, never by the portal itself."
+            )
         if exemption not in dict(t.exemptions):
             raise ContributionError(
                 "Choose the kind of transfer the exemption is for, from the Declaration's list."

@@ -79,6 +79,12 @@ def mail_hold_open(request):
         return fresh_mfa.ask(request)
     review = mailhold_release.review()
     if request.method == "POST":
+        # The decision is about exactly what the page showed (review 0.85.0
+        # finding 4): a message held since then means reviewing again.
+        shown = mailhold_release.parse_shown(request.POST.get("shown", ""))
+        if shown != set(review["ids"]):
+            messages.error(request, mailhold_release.CHANGED)
+            return redirect("mail_hold_open")
         choice = request.POST.get("choice", "")
         selected = request.POST.getlist("held")
         # "Select all in this group" works without JavaScript too.
@@ -114,7 +120,11 @@ def mail_hold_open(request):
             )
         try:
             release = mailhold_release.decide(
-                actor=request.user, request=request, choice=choice, selected=selected
+                actor=request.user,
+                request=request,
+                choice=choice,
+                selected=selected,
+                shown=shown,
             )
         except mailhold_release.ReleaseError as exc:
             messages.error(request, str(exc))

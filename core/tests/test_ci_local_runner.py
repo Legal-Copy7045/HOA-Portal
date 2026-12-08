@@ -190,6 +190,9 @@ def test_the_simulation_uses_the_pc_for_main_only():
         "package.json",
         "frontend/package-lock.json",
         ".github/workflows/ci.yml",
+        # 0.85.0 review (finding 7): the test database script picks the image.
+        ".github/scripts/test_database.sh",
+        ".github/scripts/changes.py",
     ],
 )
 def test_the_pins_group_covers_every_pinned_dependency_file(path):
@@ -290,3 +293,10 @@ def test_an_unknown_file_starts_every_slow_group_but_not_pins(tmp_path):
 def test_a_pinned_file_after_an_unknown_one_still_counts(tmp_path):
     out = _changes_for(tmp_path, ["aaa.unknownext", "requirements/base.txt"])
     assert out["pins"] == "true"
+
+
+def test_a_change_to_the_test_database_script_runs_on_githubs_runners(tmp_path):
+    """0.85.0 review (finding 7): the script picks the Postgres image and the
+    docker flags, so a pull request changing only it never runs on the PC."""
+    out = _changes_for(tmp_path, [".github/scripts/test_database.sh"])
+    assert out["pins"] == "true" and out["tests"] == "true"

@@ -257,14 +257,19 @@ def record(actor, request, action: str, obj, *, area: str = ""):
     return row
 
 
-def own_matter_override(actor, obj, *, area: str = "", action: str = "") -> bool:
+def own_matter_override(
+    actor, obj, *, area: str = "", action: str = "", record_step: bool = False
+) -> bool:
     """Whether the sole board member may advance ``obj``, their own matter,
-    now (fresh check on the current request). On a form sent (POST), the
-    first use for each matter in the request is recorded."""
+    now (fresh check on the current request). A pure check unless ``record_step``
+    (review 0.84.0 L4, 0.85.0 finding 6): only a step actually advanced
+    (``core.conflicts.refuse``, ``Workflow.apply``, a service passing
+    ``record=True``) records it, the first time for each matter in the
+    request; list filters, check steps and page reads write nothing."""
     request = current_request()
     if not may_act_alone(actor, request):
         return False
-    if getattr(obj, "pk", None) is None or not hasattr(obj, "_meta"):
+    if not record_step or getattr(obj, "pk", None) is None or not hasattr(obj, "_meta"):
         return True
     if getattr(request, "method", "POST") not in ("GET", "HEAD"):
         seen = request.__dict__.setdefault("_sole_board_seen", set())

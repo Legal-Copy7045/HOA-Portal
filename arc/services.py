@@ -951,6 +951,9 @@ def create_request_for_owner(
             "This email is about your own home, so you can't make it into an item. "
             "Another board member will need to do it."
         )
+    conflicts.record_own_step(
+        actor, person, area="Inbox", action="new_item", request=request, household=True
+    )
     fields = _clean_request_fields(
         title=title,
         description=description,

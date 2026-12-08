@@ -559,7 +559,7 @@ def fresh_needed(actor, request) -> bool:
     return request is None or not fresh_mfa.is_fresh(request)
 
 
-def switch_off(*, actor, request=None, choice: str = "none", selected=()) -> int:
+def switch_off(*, actor, request=None, choice: str = "none", selected=(), shown=None) -> int:
     """Open mail to the community: a board member only, after the review of
     what waits (D178): ``choice`` none, all or selected (``selected``: held
     message ids). The rest is discarded. Returns how many were held. See
@@ -567,7 +567,7 @@ def switch_off(*, actor, request=None, choice: str = "none", selected=()) -> int
     from comms import mailhold_release
 
     release = mailhold_release.decide(
-        actor=actor, request=request, choice=choice, selected=selected
+        actor=actor, request=request, choice=choice, selected=selected, shown=shown
     )
     return release.chosen + release.discarded
 

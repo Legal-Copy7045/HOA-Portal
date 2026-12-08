@@ -464,3 +464,34 @@ def test_person_factory_buyer_without_login(w):
     with mock.patch("community.tasks.notify_board.defer"):
         community.transfer_lot(lot, new_owners=[buyer], transfer_date=TODAY, actor=w["board"])
     assert _entries(_account(lot))[0].amount_cents == 50000
+
+
+# --- Review 0.85.0 (Info 14): no exemption recorded by the portal itself ------------------
+
+
+def test_the_portal_itself_never_records_an_exemption(w):
+    """An exemption is decided by a board member other than the one who recorded
+    it; recorded by the system (no recorder), one board member would decide it
+    alone, so the service refuses it and writes nothing."""
+    account = _account(w["lot"])
+    with pytest.raises(cc.ContributionError, match="never by the portal itself"):
+        cc.record_on_transfer(
+            lot=w["lot"],
+            account=account,
+            transfer_date=days_ago(1),
+            method="exempt",
+            exemption="spouse",
+            exemption_reason="Spouse per deed",
+            actor=SYSTEM,
+        )
+    with system_access("t"):
+        assert not CapitalContribution.objects.filter(lot=w["lot"]).exists()
+    assert not AuditEvent.objects.filter(action__startswith="capital_contribution.").exists()
+
+
+def test_the_portal_still_records_a_charged_contribution_with_no_recorder(w):
+    account = _account(w["lot"])
+    c = cc.record_on_transfer(
+        lot=w["lot"], account=account, transfer_date=days_ago(1), actor=SYSTEM
+    )
+    assert c is not None and c.recorded_by_id is None and c.method == "charge"

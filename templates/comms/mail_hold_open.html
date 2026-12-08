@@ -10,9 +10,11 @@
       <li><strong>From now on owners get email, texts and paper mail</strong> from the portal, and phone notifications on their devices.</li>
       <li><strong>Check the register's email addresses first</strong> on <a href="{% url 'people' %}">People</a>: every address there will start getting mail.</li>
       <li>Each message you choose is sent through its normal channel only after its recipient is checked again now: still an owner, contact, board member or staff; the address or number still theirs and not bouncing; their agreement to official notices, statements or texts by email or phone. Otherwise it is skipped and counted.</li>
+      <li data-testid="mail-hold-not-on-register"><strong>Mail to people who aren't on the register</strong> (vendors, outside email addresses) can't be sent from here: it is skipped and counted. Send it again yourself if they still need it.</li>
+      <li>If more messages are held while you review, you'll be asked to review again before anything is sent.</li>
     </ul>
   </section>
-  <form method="post" data-testid="mail-hold-review">{% csrf_token %}
+  <form method="post" data-testid="mail-hold-review">{% csrf_token %}<input type="hidden" name="shown" value="{{ review.shown }}">
     <section class="card" data-testid="mail-hold-waiting"><h2>{% icon "mail" %} Waiting to be sent</h2>
       {% if review.total == 0 %}<p data-testid="mail-hold-nothing">Nothing is waiting.</p>{% endif %}
       {% if review.signin %}<p class="small" data-testid="mail-hold-signin">Sign-in messages: {{ review.signin }}, not sent (codes and links expire); invite again from <a href="{% url 'people' %}">People</a> if needed.</p>{% endif %}

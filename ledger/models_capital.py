@@ -50,8 +50,9 @@ class CapitalContribution(ScopedAppendOnlyModel):
     check_reference = models.CharField(max_length=40, blank=True)
     exemption = models.CharField(max_length=10, blank=True)  # a rule choice key
     exemption_reason = models.CharField(max_length=300, blank=True)
-    # Empty when the system recorded the sale (0.85.0: demo seeding, a
-    # register import), as on its ledger lines and its audit row.
+    # Empty when the system recorded the sale (0.85.0: demo seeding), as on
+    # its ledger lines and its audit row; never for an exemption, which the
+    # service refuses from the system (it needs a second board member).
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
     )

@@ -6,9 +6,10 @@
 # and worse only (0.54.0: the suite's expected refusals would bury pytest's
 # summary); room for every worker's locks and connections (0.57.0: 14 workers
 # gave "out of shared memory"). Loopback only, on the workflow's own port (not
-# 5432), so a Postgres of your own on the PC is left alone. A container of the
-# same name left by a cancelled run is removed first; the workflow removes it
-# at the end. Then the two roles. Needs PG_IMAGE (the docker-compose.yml pin),
+# 5432), so a Postgres of your own on the PC is left alone. The name carries
+# the run's id (0.85.0 review), so another runner's job is never removed; a
+# container of the same name is removed first; the workflow removes it at the
+# end (also when the run is canceled). Then the two roles. Needs PG_IMAGE (the docker-compose.yml pin),
 # PG_NAME, PGHOST, PGPORT, PGPASSWORD and the HOA_* role variables.
 set -euo pipefail
 : "${PG_IMAGE:?}" "${PG_NAME:?}" "${PGPORT:?}" "${PGPASSWORD:?}"

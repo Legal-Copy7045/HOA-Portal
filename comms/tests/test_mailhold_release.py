@@ -488,7 +488,10 @@ def test_the_pages_send_selected_end_to_end(
     _send("owner.b@example.com")
     first = HeldMessage.objects.order_by("id").first()
     _fresh_client(client, people["board"])
-    confirm = client.post(reverse("mail_hold_open"), {"choice": "selected", "held": [first.pk]})
+    shown = mailhold_release.review()["shown"]
+    confirm = client.post(
+        reverse("mail_hold_open"), {"choice": "selected", "held": [first.pk], "shown": shown}
+    )
     assert "1 held message will be sent" in confirm.content.decode()
     with (
         mock.patch("comms.mailhold_release._queue") as queued,
@@ -496,7 +499,7 @@ def test_the_pages_send_selected_end_to_end(
     ):
         done = client.post(
             reverse("mail_hold_open"),
-            {"choice": "selected", "held": [first.pk], "step": "confirm"},
+            {"choice": "selected", "held": [first.pk], "step": "confirm", "shown": shown},
         )
     assert done.status_code == 302
     queued.assert_called_once()
@@ -510,7 +513,10 @@ def test_select_all_in_a_group_works_without_javascript(client, production, peop
     _fresh_client(client, people["board"])
     review = mailhold_release.review()
     key = review["groups"][0].key
-    confirm = client.post(reverse("mail_hold_open"), {"choice": "selected", "group": key})
+    confirm = client.post(
+        reverse("mail_hold_open"),
+        {"choice": "selected", "group": key, "shown": review["shown"]},
+    )
     assert "2 held messages will be sent" in confirm.content.decode()
 
 
@@ -523,3 +529,97 @@ def test_the_sending_panel_shows_counts_by_role(client, production, people):
         assert "1 sent" in page and "owner.a" not in page
     client.force_login(people["owner"])
     assert client.get(reverse("mail_hold_release_status")).status_code == 403
+
+
+# --- Review 0.85.0 finding 4: the decision is about what the review showed -------------------
+
+
+def test_the_review_page_posts_back_the_messages_it_showed(client, production, people):
+    _send("owner.a@example.com")
+    _send("owner.b@example.com")
+    ids = sorted(HeldMessage.objects.values_list("pk", flat=True))
+    _fresh_client(client, people["board"])
+    page = client.get(reverse("mail_hold_open")).content.decode()
+    assert f'name="shown" value="{mailhold_release.shown_value(ids)}"' in page
+    confirm = client.post(
+        reverse("mail_hold_open"), {"choice": "all", "shown": mailhold_release.shown_value(ids)}
+    ).content.decode()
+    assert f'name="shown" value="{mailhold_release.shown_value(ids)}"' in confirm
+
+
+def test_the_page_says_mail_for_people_not_on_the_register_can_only_be_skipped(
+    client, production, people
+):
+    _fresh_client(client, people["board"])
+    page = client.get(reverse("mail_hold_open")).content.decode()
+    assert 'data-testid="mail-hold-not-on-register"' in page
+    assert "aren't on the register" in page and "skipped" in page
+
+
+@pytest.mark.parametrize("step", ["", "confirm"])
+@pytest.mark.parametrize("choice", ["none", "all"])
+def test_a_message_held_after_the_review_means_reviewing_again(
+    client, production, people, step, choice
+):
+    _send("owner.a@example.com")
+    shown = mailhold_release.review()["shown"]
+    _fresh_client(client, people["board"])
+    _send("owner.b@example.com")  # held while the board member reads the page
+    data = {"choice": choice, "shown": shown}
+    if step:
+        data["step"] = step
+    with mock.patch("comms.mailhold_release._queue") as queued:
+        response = client.post(reverse("mail_hold_open"), data, follow=True)
+    assert "More messages arrived: review again." in response.content.decode()
+    assert MailHold.get().on is True
+    assert not HeldRelease.objects.exists() and not HeldOutcome.objects.exists()
+    assert HeldPayload.objects.count() == 2
+    queued.assert_not_called()
+    assert not AuditEvent.objects.filter(action="comms.held_mail_decided").exists()
+
+
+def test_a_post_without_the_list_is_refused_while_messages_wait(client, production, people):
+    _send("owner.a@example.com")
+    _fresh_client(client, people["board"])
+    response = client.post(
+        reverse("mail_hold_open"), {"choice": "all", "step": "confirm"}, follow=True
+    )
+    assert "More messages arrived: review again." in response.content.decode()
+    assert MailHold.get().on is True and not HeldRelease.objects.exists()
+
+
+def test_decide_refuses_a_changed_waiting_set_and_writes_nothing(production, people):
+    _send("owner.a@example.com")
+    shown = [m.pk for m in HeldMessage.objects.all()]
+    _send("owner.b@example.com")
+    with pytest.raises(mailhold_release.ReleaseError, match="More messages arrived"):
+        _decide_with(people["board"], "all", shown=shown)
+    assert MailHold.get().on is True and not HeldRelease.objects.exists()
+    assert not AuditEvent.objects.filter(action="comms.held_mail_decided").exists()
+    # A tampered list (an id that never waited) reads as a changed one too.
+    every = list(HeldMessage.objects.values_list("pk", flat=True))
+    with pytest.raises(mailhold_release.ReleaseError, match="More messages arrived"):
+        _decide_with(people["board"], "none", shown=[*every, 999999])
+
+
+def test_send_all_sends_exactly_the_messages_shown(production, people):
+    _send("owner.a@example.com")
+    _send("owner.b@example.com")
+    shown = sorted(HeldMessage.objects.values_list("pk", flat=True))
+    release, queued = _decide_with(people["board"], "all", shown=shown)
+    assert release.chosen_ids == shown
+    assert queued.call_count == 0  # queued once the decision commits
+    event = AuditEvent.objects.get(action="comms.held_mail_decided")
+    assert event.actor_id == people["board"].pk and event.metadata["chosen"] == 2
+
+
+def _decide_with(user, choice, *, shown, selected=()):
+    with mock.patch("comms.mailhold_release._queue") as queued:
+        release = mailhold_release.decide(
+            actor=user,
+            request=fresh_request(user),
+            choice=choice,
+            selected=selected,
+            shown=shown,
+        )
+    return release, queued

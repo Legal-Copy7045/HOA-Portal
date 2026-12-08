@@ -279,6 +279,12 @@ def _refuse_party(actor, request, *people: Person, merge=None) -> None:
     if words:
         conflicts.audit_refusal(actor, people[0], area="person_merge", request=request)
         raise MergeError(words)
+    if actor is not None and actor is not SYSTEM:
+        for person in people:  # the sole board member's own household (D177)
+            conflicts.record_own_step(
+                actor, person, area="person_merge", action="party", request=request,
+                household=True,
+            )  # fmt: skip
 
 
 def _refuse(actor, request, dup, keeper, words: str, reason: str) -> None:

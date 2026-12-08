@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime
 import re
+import unicodedata
 from dataclasses import dataclass
 
 CENTS, DAYS, INT, PERCENT, BOOL, TEXT = "cents", "days", "int", "percent", "bool", "text"
@@ -2026,15 +2027,31 @@ def validate_value(key: str, raw: str) -> str:
                 f"{spec.shown_label}: one or two plain words (letters only), e.g. Assessment, "
                 "or Levy / Levies."
             )
-    elif spec.kind == TEXT and (
+    elif spec.kind == TEXT:
         # Words people read or a list the code splits (a board office's duties,
         # account numbers, 1099 codes): plain text that fits the stored value.
-        len(raw) > TEXT_MAX or any(ord(c) < 32 or ord(c) == 127 for c in raw)
-    ):
-        raise ValueError(
-            f"{spec.shown_label}: plain text on one line, at most {TEXT_MAX} characters."
-        )
+        if len(raw) > TEXT_MAX:
+            raise ValueError(
+                f"{spec.shown_label}: plain text on one line, at most {TEXT_MAX} characters."
+            )
+        if any(hidden_character(c) for c in raw):
+            # Review 0.85.0 finding 8: control characters, line and paragraph
+            # breaks, and invisible formatting (a direction override can make
+            # text show reversed in emails and PDFs).
+            raise ValueError(
+                f"{spec.shown_label}: plain text on one line, with no line breaks or "
+                "hidden characters. Type it again rather than pasting it."
+            )
     return raw
+
+
+# Control (Cc), invisible formatting (Cf: direction overrides, zero-width
+# characters) and line and paragraph separators (Zl, Zp).
+HIDDEN_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
+
+
+def hidden_character(c: str) -> bool:
+    return unicodedata.category(c) in HIDDEN_CATEGORIES
 
 
 def _date_stored(spec: RuleSpec, raw: str) -> str:

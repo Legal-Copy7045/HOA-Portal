@@ -185,7 +185,9 @@ jobs:
       - name: Throwaway database in memory
         env:
           PG_IMAGE: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
-          PG_NAME: hoa-ci-postgres
+          # The run in the name (0.85.0 review, finding 7): a second runner on the PC
+          # never removes a running job's database.
+          PG_NAME: hoa-ci-postgres-${{ github.run_id }}
         run: bash .github/scripts/test_database.sh
       - name: Missing migrations
         if: startsWith(matrix.shard, '0/')
@@ -220,7 +222,7 @@ jobs:
       # the next run's first step).
       - name: Remove the throwaway database
         if: always()
-        run: docker rm -f hoa-ci-postgres >/dev/null 2>&1 || true
+        run: docker rm -f hoa-ci-postgres-${{ github.run_id }} >/dev/null 2>&1 || true
       - name: Test summary
         if: always()
         shell: bash

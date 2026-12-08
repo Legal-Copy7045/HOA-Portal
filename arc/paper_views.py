@@ -162,7 +162,9 @@ def arc_paper_application(request):
                 error = str(exc)
             else:
                 pdf_bytes = signoffs.application_form_pdf(
-                    ref, owner_name=person.display_name if person else ""
+                    ref,
+                    owner_name=person.display_name if person else "",
+                    neighbor_names=names_owner,
                 )
                 return attachments.pdf_response(pdf_bytes, f"{ref.text}-application.pdf")
     return render(

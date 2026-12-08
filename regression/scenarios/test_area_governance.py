@@ -1982,6 +1982,25 @@ def test_b_owner_reads_the_published_meeting_without_the_private_item(world, as_
     assert "Nothing published matches" in page and 'data-testid="board-hits"' not in page
 
 
+@pytest.mark.scenario("board.agenda", persona="auditor")
+def test_b_auditor_gets_404_on_an_open_meetings_executive_session_minutes(world, as_, b_published):
+    """Review 0.85.0 M1: publishing a regular board meeting with a private item
+    files "Executive session minutes" in the board folder; the auditor never
+    reads it (library, search, download), the secretary still does."""
+    from core.scoping import system_access
+    from governance.models import MeetingPublication
+
+    with system_access("persona: publication"):
+        doc_id = MeetingPublication.objects.get(meeting=b_published).private_document_id
+    c = as_("auditor")
+    for name in ("document_detail", "document_download"):
+        assert c.get(reverse(name, args=[doc_id])).status_code == 404, name
+    for url in (reverse("documents") + "?q=Executive", reverse("search") + "?q=Executive"):
+        page = c.get(url).content.decode()
+        assert "Zebra" not in page and "Executive session minutes:" not in page, url
+    assert as_("secretary").get(reverse("document_detail", args=[doc_id])).status_code == 200
+
+
 @pytest.mark.scenario("board.agenda", persona="secretary")
 def test_b_secretary_finds_the_private_item_in_the_archive(world, as_, b_published):
     page = as_("secretary").get(reverse("meetings_archive") + "?q=Zebra").content.decode()
