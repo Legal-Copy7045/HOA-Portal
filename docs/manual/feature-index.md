@@ -76,15 +76,15 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | My history | My history | core | former owners | [owners](owners.md#my-account-and-paying) |
 | My profile, notices, texts, push | account block → My profile | core / Urgent text messages / Push | everyone | [owners](owners.md#my-profile-and-notices) |
 | Sign-in and security | My profile → Sign-in and security | core | everyone | [security](security.md#sign-in-and-security-page) |
-| Announcements | HM → Vote and meetings → Announcements; BM → Board tools → Manage announcements | Announcements | community read; board, manager publish | [board](board.md#communications) |
-| Calendar, events, RSVPs | HM → Vote and meetings → Calendar; BM → Board tools → Manage calendar | Calendar | community; board, manager manage | [board](board.md#meetings) |
+| Announcements | HM → Vote and meetings → Announcements; BM → Board tools → Announcements | Announcements | community read; board, manager publish | [board](board.md#communications) |
+| Calendar, events, RSVPs | HM → Vote and meetings → Calendar; BM → Board tools → Calendar | Calendar | community; board, manager manage | [board](board.md#meetings) |
 | Meetings, packets, minutes | Calendar → a meeting | core | community read; board, manager | [board](board.md#meetings) |
 | Board meetings archive | HM → Documents → Resolutions and policies → Board meetings | core | community | [board](board.md#meetings) |
 | Board agenda, Send for board approval (meeting picker) | BM → Board tools → Board agenda | core | board, manager | [board](board.md#board-agenda-and-decisions-d124) |
 | Written consents | Board agenda / Resolutions and policies | Written consents | board | [board](board.md#board-agenda-and-decisions-d124) |
-| Votes and surveys (votes, elections, surveys) | HM → Vote and meetings → Votes and surveys; BM → Publish and decide → Manage votes and surveys | Votes, Elections and proxies, Surveys | owners vote; board manages | [board](board.md#votes-elections-and-surveys) |
+| Votes and surveys (votes, elections, surveys) | HM → Vote and meetings → Votes and surveys; BM → Publish and decide → Votes and surveys | Votes, Elections and proxies, Surveys | owners vote; board manages | [board](board.md#votes-elections-and-surveys) |
 | Committee surveys | Board and committees → a committee | Surveys, Committees | committee members | [board](board.md#votes-elections-and-surveys) |
-| Documents | HM → Documents → Documents; BM → Board tools → Manage documents | core | community read; board, manager manage | [board](board.md#meetings) |
+| Documents | HM → Documents → Documents; BM → Board tools → Documents | core | community read; board, manager manage | [board](board.md#meetings) |
 | Resolutions and policies | HM → Documents → Resolutions and policies | core | community read; board records | [board](board.md#resolutions-and-policies) |
 | Budget and money (was Budget and reserves and Where our money stands; actual so far, year selector) | HM → Documents → Budget and money | Budget for owners / Reserve plan / Owners' finance summary / Finance insights | owners and contacts | [owners](owners.md#community-pages) |
 | Community projects | HM → Community → Community projects | Capital projects | residents | [finance](finance.md#other-finance-features) |

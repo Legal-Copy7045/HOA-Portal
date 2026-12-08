@@ -574,7 +574,7 @@ SECTION_HUBS = {
                 True,
             ),
             (
-                "Manage votes and surveys",
+                "Votes and surveys",
                 "voting_manage",
                 "vote",
                 "vote.manage",
@@ -592,7 +592,7 @@ SECTION_HUBS = {
                 False,
             ),
             (
-                "Manage announcements",
+                "Announcements",
                 "announcements?manage=1",
                 "megaphone",
                 "announcement.publish",
@@ -600,7 +600,7 @@ SECTION_HUBS = {
                 True,
             ),
             (
-                "Manage calendar",
+                "Calendar",
                 "calendar?manage=1",
                 "calendar",
                 "meeting.manage",
@@ -608,7 +608,7 @@ SECTION_HUBS = {
                 True,
             ),
             (
-                "Manage documents",
+                "Documents",
                 "documents?manage=1",
                 "folder",
                 "document.manage",
@@ -616,7 +616,7 @@ SECTION_HUBS = {
                 True,
             ),
             (
-                "Manage resolutions and policies",
+                "Resolutions and policies",
                 "resolutions?manage=1",
                 "file",
                 "resolution.record",
@@ -812,14 +812,14 @@ SECTIONS = [
             # D-MENUS: the board's manage page for votes, elections and
             # surveys (kept as separate kinds inside it); the overview's
             # Surveys tile is the same list filtered to surveys.
-            ("Manage votes and surveys", "voting_manage", "vote", "vote.manage"),
-            ("Manage announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
-            ("Manage calendar", "calendar?manage=1", "calendar", "meeting.manage"),
-            ("Manage documents", "documents?manage=1", "folder", "document.manage"),
+            ("Votes and surveys", "voting_manage", "vote", "vote.manage"),
+            ("Announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
+            ("Calendar", "calendar?manage=1", "calendar", "meeting.manage"),
+            ("Documents", "documents?manage=1", "folder", "document.manage"),
             # Owner 2026-12-02: passed resolutions from Board Mode too (the
             # Community entry is its twin, dropped where both are drawn).
             (
-                "Manage resolutions and policies",
+                "Resolutions and policies",
                 "resolutions?manage=1",
                 "file",
                 "resolution.record",

@@ -16,7 +16,7 @@ The manager's menu has no homeowner side unless the manager also owns a home; wo
 | Homes and owners | Association → Homes and owners | Read; add account contacts | Ownership, seats, roles, invitations |
 | Paper mail | Association → Paper mail | Prepare, print, mark as mailed | Paper mail settings |
 | Board agenda | Board tools → Board agenda | Add and prepare items | Send for approval, decide, publish |
-| Announcements, calendar, documents | Board tools → Manage announcements, Manage calendar, Manage documents | Publish news, manage events and meetings, manage documents, build meeting packets | Minutes approval |
+| Announcements, calendar, documents | Board tools → Announcements, Calendar, Documents | Publish news, manage events and meetings, manage documents, build meeting packets | Minutes approval |
 | Work orders, vendors, contracts | Maintenance | Create and manage; record quotes (estimates); invite vendors to onboarding and review their submissions | Approve vendors, contracts and estimates |
 | Renewals, capital projects, insurance claims | Maintenance | Record | Decide |
 | Invoices | Finance → Invoices | Enter, submit, record payment | Approve |

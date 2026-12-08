@@ -48,7 +48,7 @@ ARC requests are decided by two matching votes of committee members not recused 
 
 ## Meetings
 
-**Where:** Board Mode → Board tools → **Manage calendar** (meetings live on the Calendar, D49). Owners: Vote and meetings → Calendar. With the Calendar feature off, Community → Meetings returns.
+**Where:** Board Mode → Board tools → **Calendar** (meetings live on the Calendar, D49). Owners: Vote and meetings → Calendar. With the Calendar feature off, Community → Meetings returns.
 
 1. **New meeting**: a place and/or an https join link (never put in emails), date and time, type. An executive session never appears on owners' calendar.
 2. **Notice**: the meeting page's notice step emails owners who chose email and prepares paper notices for the rest (**Prepare paper notices**, see Paper mail). Delivered / bounced / pending counts show to the board. Rule: `meeting.owner_notice_days`.
@@ -61,7 +61,7 @@ Owners read the archive at Documents → Resolutions and policies → **Board me
 
 ## Votes, elections and surveys
 
-**Where:** Board Mode → Publish and decide → **Manage votes and surveys** (create, draft, tally). Owners vote at Votes and meetings → **Votes and surveys**. Features: Votes, Elections and proxies, Surveys.
+**Where:** Board Mode → Publish and decide → **Votes and surveys** (create, draft, tally). Owners vote at Votes and meetings → **Votes and surveys**. Features: Votes, Elections and proxies, Surveys.
 
 **Formal votes** (binding, D21):
 
@@ -88,7 +88,7 @@ Owners ask to inspect association records (My requests → Ask for records). **W
 
 ## Communications
 
-- **Announcements**: Board tools → **Manage announcements** (board and manager publish). Owners read Vote and meetings → Announcements.
+- **Announcements**: Board tools → **Announcements** (board and manager publish). Owners read Vote and meetings → Announcements.
 - **Urgent texts** (feature Urgent text messages, needs Twilio): from the announcement form; board only (`sms.send_urgent`). Only owners who opted in with a texted code receive them.
 - **Push notifications** (feature, needs the push keys): owners turn them on per device.
 - **Official notices** go by email only to owners who agreed (D44); everyone else gets paper. A bounced official notice puts "Send a paper copy to <address>" on My items.

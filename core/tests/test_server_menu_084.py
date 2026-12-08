@@ -48,3 +48,40 @@ def test_a_sysadmin_who_is_not_on_the_board_keeps_the_old_order(client):
 def test_manager_and_auditor_have_no_tail(client):
     for role in (Role.MANAGER, Role.AUDITOR):
         assert _nav(client, make_member(roles=[role]))["tail_sections"] == []
+
+
+def test_no_two_sidebar_entries_share_a_label_in_any_role_or_mode(client):
+    """0.84.0: with "Manage " dropped from Publish and decide, a menu that
+    draws a work entry and its Community twin must still list each page once."""
+    from collections import Counter
+
+    people = {
+        "board+sysadmin, no home": (make_member(board=True, roles=[Role.SYSADMIN]), [None]),
+        "board, no home": (make_member(board=True), [None]),
+        "board with a home": (make_member(board=True, lots=[LotFactory()]), ["board", "home"]),
+        "manager": (make_member(roles=[Role.MANAGER]), [None]),
+        "auditor": (make_member(roles=[Role.AUDITOR]), [None]),
+        "sysadmin": (make_member(roles=[Role.SYSADMIN]), [None]),
+        "arc": (make_member(roles=[Role.ARC_REVIEWER], lots=[LotFactory()]), ["board", "home"]),
+        "owner": (make_member(lots=[LotFactory()]), [None]),
+    }
+    for who, (user, modes) in people.items():
+        for mode in modes:
+            nav = _nav(client, user, mode)
+            labels = [i["label"] for s in nav["sections"] for i in s["items"]]
+            labels += [s["hub"]["label"] for s in nav["sections"] if s.get("hub")]
+            dupes = [k for k, n in Counter(labels).items() if n > 1]
+            assert not dupes, (who, mode, dupes)
+
+
+def test_publish_and_decide_has_no_manage_prefix(client):
+    board = make_member(board=True)
+    tree = _tree(_nav(client, board))
+    assert not [x for x in tree["Publish and decide"] if x.startswith("Manage ")]
+    assert tree["Publish and decide"][-5:] == [
+        "Votes and surveys",
+        "Announcements",
+        "Calendar",
+        "Documents",
+        "Resolutions and policies",
+    ]

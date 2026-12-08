@@ -107,11 +107,11 @@ def test_board_mode_tree(client, w):
     assert tree["Association"][-1] == "Committees"
     assert "Sysadmin activity log" not in tree["Association"]  # on the overview
     assert tree["Publish and decide"][-5:] == [
-        "Manage votes and surveys",
-        "Manage announcements",
-        "Manage calendar",
-        "Manage documents",
-        "Manage resolutions and policies",
+        "Votes and surveys",
+        "Announcements",
+        "Calendar",
+        "Documents",
+        "Resolutions and policies",
     ]
     nav = _nav(client, w["board"], "board")
     assert not _labels(nav) & set(OLD_WORDS)
@@ -248,7 +248,7 @@ def test_overview_tiles_match_headings(client, w):
 def test_shared_pages_keep_the_owner_name_without_manage(client, w):
     client.force_login(w["board"])
     assert _h1(client, reverse("announcements")) == "Announcements"
-    assert _h1(client, reverse("announcements") + "?manage=1") == "Manage announcements"
+    assert _h1(client, reverse("announcements") + "?manage=1") == "Announcements"
     client.force_login(w["owner"])
     # ?manage=1 never renames the page for someone who cannot manage it.
     assert _h1(client, reverse("announcements") + "?manage=1") == "Announcements"

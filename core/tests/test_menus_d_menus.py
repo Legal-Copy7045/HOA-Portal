@@ -1,7 +1,7 @@
 """D-MENUS (owner, 2026-12-02): four menu changes.
 
 1. One name for the voting pages: "Votes and surveys" (every role's read
-   view, phone tab "Votes") and "Manage votes and surveys" (the board's),
+   view, phone tab "Votes") and "Votes and surveys" (the board's),
    with binding votes and informal surveys kept as separate kinds.
 2. Work-section headings link to their overview, with a separate toggle;
    no "... overview" rows.
@@ -74,24 +74,24 @@ def test_every_role_reads_votes_and_surveys(client, board, role):
 def test_the_board_manages_votes_and_surveys(client, board):
     response = _get(client, board, mode="board")
     labels = _labels(response)
-    assert labels["voting_manage"] == "Manage votes and surveys"
+    assert labels["voting_manage"] == "Votes and surveys"
     assert "Votes and elections" not in labels.values()
     html = _get(client, board, reverse("voting_manage")).content.decode()
-    assert _h1(html) == "Manage votes and surveys"
-    assert "Manage votes and surveys ·" in _title(html)
+    assert _h1(html) == "Votes and surveys"
+    assert "Votes and surveys ·" in _title(html)
     # The Publish and decide overview's tiles say the same; its Surveys tile
     # (the list filtered to surveys) keeps its own heading.
     tiles = {
         t["name"]: t["label"]
         for t in navigation.section_hub_links(response.wsgi_request, "publish_hub")
     }
-    assert tiles["voting_manage"] == "Manage votes and surveys"
+    assert tiles["voting_manage"] == "Votes and surveys"
     surveys = _get(client, board, reverse("voting_manage") + "?type=surveys").content.decode()
     assert _h1(surveys) == "Surveys"
     # Homeowner Mode reads the owners' name.
     home = _get(client, board, reverse("voting"), mode="home").content.decode()
     assert _h1(home) == "Votes and surveys"
-    assert "Manage votes and surveys" in home  # the hint to Board Mode
+    assert "Votes and surveys" in home  # the hint to Board Mode
 
 
 def test_breadcrumbs_and_help_use_the_one_name(client):
