@@ -13,7 +13,6 @@ import time
 
 import pytest
 from django.core.exceptions import PermissionDenied
-from django.core.management import call_command
 from django.db import InternalError, ProgrammingError, transaction
 from django.urls import reverse
 
@@ -59,8 +58,39 @@ def _president(user):
     return person
 
 
+@pytest.fixture(scope="module")
+def letter_world(django_db_setup, django_db_blocker):
+    """``_build()`` once per worker for this module (0.86.0: about 14 s each on
+    the owner's PC, for every test), in a transaction rolled back at the
+    module's end; each test runs in its own savepoint inside it, as
+    core/tests/test_mode_switch_sweep.py does."""
+    with django_db_blocker.unblock():
+        atomic = transaction.atomic()
+        atomic.__enter__()
+        try:
+            yield _build()
+        finally:
+            transaction.set_rollback(True)
+            atomic.__exit__(None, None, None)
+
+
 @pytest.fixture
-def w():
+def w(letter_world, db):
+    """The module's world, its objects read afresh: a savepoint's rollback
+    fires no signal, so roles cached on a login or a field a test changed in
+    memory would otherwise reach the next test (as regression/scenarios'
+    ``world`` fixture does)."""
+    from core import policy
+
+    policy.invalidate_roles()
+    for obj in letter_world.values():
+        for attr in ("_roles_cache", "_preview_roles_cache", "_board_matrix_cache"):
+            obj.__dict__.pop(attr, None)
+        obj.refresh_from_db()
+    return dict(letter_world)
+
+
+def _build() -> dict:
     """Two homes owned since before FY2025, a year of assessments (one home
     paid in full, one half), an adopted FY2025 budget, and the demo books
     (reserve interest, bank fees, insurance, transfers; FY2025 closed)."""
@@ -157,27 +187,8 @@ def test_facts_sheet_values_from_the_books_exact_cents(w):
     assert f["collection_rate"] == "75%"
 
 
-def test_no_personal_data_in_the_sheet_of_the_demo_community(settings):
-    settings.SEED_DEMO_ALLOWED = True
-    call_command("seed_demo", stdout=io.StringIO())
-    year = letter_facts.latest_closed_year()
-    sheet = letter_facts.build(year)
-    text = json.dumps(sheet).casefold()
-    from community.models import Lot, Person
-
-    with system_access("t"):
-        names = [n for n in Person.objects.values_list("display_name", flat=True) if n]
-        emails = [e for e in Person.objects.values_list("email", flat=True) if e]
-        addresses = [a for a in Lot.objects.values_list("street_address", flat=True) if a]
-    assert names and addresses
-    for value in names:
-        assert value.casefold() not in text, "a name"
-    for value in emails:
-        assert value.casefold() not in text, "an email"
-    for value in addresses:
-        assert value.strip().splitlines()[0].casefold() not in text, "an address"
-    assert "@" not in text
-    assert service.privacy_problems(sheet) == []
+# test_no_personal_data_in_the_sheet_of_the_demo_community: in
+# community/tests/test_demo_coverage.py, on its one seed per module (0.86.0).
 
 
 def test_titles_naming_a_home_are_left_out_and_edits_naming_people_refused(w):

@@ -1,8 +1,13 @@
 """Fixtures and the coverage recorder for the persona scenarios (B083).
 
-* ``world``: the persona community (``personas.build``), built once per test
-  module inside a transaction rolled back at the module's end; each test runs
-  in a savepoint inside it (as core/tests/test_mode_switch_sweep.py does).
+* ``world``: the persona community (``personas.build``), built once for a run
+  of this package's tests on a worker inside a transaction rolled back when
+  the worker leaves the package (pytest's package scope: a worker that runs
+  the scenario modules one after another builds it once, not once per module,
+  0.86.0); each test runs in a savepoint inside it (as
+  core/tests/test_mode_switch_sweep.py does). Every scenario module is marked
+  ``django_db`` (``test_every_scenario_module_runs_in_savepoints``), so nothing
+  a scenario does outlives its savepoint.
 * ``as_``: ``as_("treasurer")`` is a Django test client signed in as that
   persona through the real sign-in pages (password, then the authenticator
   code); ``as_("anonymous")`` is a client signed in as nobody.
@@ -115,7 +120,7 @@ def _persona_mutant(django_db_setup):
     yield
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope="package")
 def _persona_world(django_db_setup, django_db_blocker):
     with django_db_blocker.unblock():
         atomic = transaction.atomic()

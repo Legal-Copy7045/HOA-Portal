@@ -4,7 +4,14 @@ role's My items, and a tester's guide (docs/demo-test-guide.md) that names
 only people and homes the seed creates.
 
 A new area adds a line to STATES (or CHECKS) below. The demo is seeded once
-for the module and rolled back at the end."""
+for the module and rolled back at the end, each test in its own savepoint.
+
+Other checks of the default seed (oak_creek, no vendor document key) live here
+too, at the end, so the seed is made once per worker rather than once per test
+(0.86.0: each seed took 75 to 141 s on the owner's PC): from
+community/tests/test_commands.py, test_demo_datasets.py,
+governance/tests/test_presidents_letter.py, documents/tests/test_demo_renewals.py
+and operations/tests/test_vendor_onboarding_demo.py."""
 
 from __future__ import annotations
 
@@ -14,7 +21,7 @@ from pathlib import Path
 
 import pytest
 from django.apps import apps
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.db import transaction
 from django.test import override_settings
 
@@ -32,9 +39,10 @@ def seeded(django_db_setup, django_db_blocker):
         atomic = transaction.atomic()
         atomic.__enter__()
         try:
-            with override_settings(SEED_DEMO_ALLOWED=True):
-                call_command("seed_demo", stdout=io.StringIO())
-            yield
+            out = io.StringIO()
+            with override_settings(SEED_DEMO_ALLOWED=True, VENDOR_DOCUMENT_KEY=""):
+                call_command("seed_demo", stdout=out)
+            yield out.getvalue()
         finally:
             transaction.set_rollback(True)
             atomic.__exit__(None, None, None)
@@ -436,3 +444,184 @@ def test_vendor_reviews_are_seeded_with_an_open_report_a_duplicate_and_an_edit(s
         names = set(CommunityVendor.objects.values_list("name", flat=True))
         assert {"Hartley Plumbing and Heating (fictional)", "Hartley Plumbing (fictional)"} <= names
         assert any(r.edit_waiting for r in VendorReview.objects.filter(state="approved"))
+
+
+# --- Other checks of the default seed (moved here, 0.86.0) ----------------------------------
+
+
+def _run(*args, **kwargs) -> str:
+    out = io.StringIO()
+    call_command(*args, stdout=out, **kwargs)
+    return out.getvalue()
+
+
+def test_seed_demo_builds_the_fictional_community(seeded, settings):
+    """From community/tests/test_commands.py."""
+    from accounts.models import User
+    from community.models import (
+        BoardSeat,
+        Lot,
+        OfficeHolding,
+        Ownership,
+        Person,
+        Role,
+        RoleAssignment,
+    )
+
+    settings.SEED_DEMO_ALLOWED = True
+    with system_access("t"):
+        assert Lot.objects.count() == 44
+        assert Ownership.objects.active().filter(lot__number=7).count() == 2
+        assert Ownership.objects.active().filter(lot__number=23).count() == 2
+        lot31 = Ownership.objects.filter(lot__number=31)
+        assert lot31.count() == 2 and lot31.active().count() == 1
+        assert BoardSeat.objects.active().count() == 5
+        assert OfficeHolding.objects.active().count() == 4
+        assert RoleAssignment.objects.filter(role=Role.ARC_REVIEWER).count() == 2
+        assert RoleAssignment.objects.filter(role=Role.AUDITOR).count() == 1
+        assert all(
+            e.endswith("@example.com") for e in Person.objects.values_list("email", flat=True)
+        )
+        # Only a few demo people get logins (authors of demo records): fictional
+        # @example.com addresses with no usable password.
+        demo_logins = User.objects.filter(person__isnull=False)
+        assert all(u.email.endswith("@example.com") for u in demo_logins)
+        assert not any(u.has_usable_password() for u in demo_logins)
+    with pytest.raises(CommandError, match="already exist"):
+        _run("seed_demo")
+
+
+def test_seed_demo_includes_operations_and_every_page_loads(seeded, client, settings):
+    """From community/tests/test_commands.py: the whole demo community renders
+    on every board and owner page."""
+    from django.urls import reverse
+
+    from comms.models import Event
+    from community.tests.factories import make_member
+    from ledger.models import LedgerEntry
+    from operations.models import Invoice, Vendor
+
+    settings.SEED_DEMO_ALLOWED = True
+    # demo states (4) + documents/demo_renewals.py (4, D72) + the D77 demo
+    # vendor and reimbursement payee (ledger/demo_finance_gaps.py)
+    assert Vendor.objects.count() == 10
+    assert Invoice.objects.filter(state="paid").exists()
+    with system_access("t"):
+        assert LedgerEntry.objects.filter(kind="assessment").exists()
+    with pytest.raises(CommandError, match="already exists"):
+        _run("seed_demo_operations")
+    client.force_login(make_member(board=True))
+    for name in (
+        "my_items",
+        "community_settings",
+        "ledger_home",
+        "collections",
+        "invoices",
+        "work_orders",
+        "vendors",
+        "budgets",
+        "reports",
+        "arc_list",
+        "violations",
+        "voting",
+        "resolutions",
+        "records_requests",
+        "announcements",
+        "calendar",
+        "documents",
+        "resales",
+        "tasks",
+    ):
+        assert client.get(reverse(name)).status_code == 200, name
+    # Meetings live on the Calendar (D49); the old address redirects there.
+    assert client.get(reverse("meetings"))["Location"] == reverse("calendar") + "?type=meetings"
+    for query in ("?type=meetings", "?type=past", "?type=events"):
+        assert client.get(reverse("calendar") + query).status_code == 200, query
+    # The annual meeting's calendar entry is made by the meeting (not twice).
+    assert Event.objects.filter(title="Annual owners' meeting (demo)").count() == 1
+    assert client.get(reverse("voting") + "?status=past").status_code == 200
+
+
+def test_default_is_oak_creek_and_its_output_is_unchanged(seeded):
+    """From community/tests/test_demo_datasets.py (``seeded`` is the command's output)."""
+    from audit.models import AuditEvent
+    from community.tests.test_demo_datasets import (
+        OAK_CREEK_COUNTS,
+        OAK_CREEK_PEOPLE_AND_LOTS,
+        _fingerprint,
+    )
+    from core.models import DemoSeed
+
+    out = seeded
+    assert "Demo data created: 44 lots, joint owners on lots 7 and 23" in out
+    assert "Governing rules are cited 'DEMO - replace'" in out
+    # Demo logins are on the Person's own email, so a setup link can be sent (D59).
+    assert "Demo logins" in out and "demo001@example.com" in out
+    assert _fingerprint() == (OAK_CREEK_COUNTS, OAK_CREEK_PEOPLE_AND_LOTS)
+    assert DemoSeed.objects.get().dataset == "oak_creek"
+    event = AuditEvent.objects.get(action="system.demo_seeded")
+    assert event.metadata == {"dataset": "oak_creek"}
+
+
+def test_demo_homes_have_the_houses_either_side_as_neighbors(seeded):
+    """From community/tests/test_demo_datasets.py (its oak_creek case)."""
+    from community.tests.test_demo_datasets import check_neighbors
+
+    check_neighbors("120 Fictional Meadow Lane")
+
+
+def test_no_personal_data_in_the_sheet_of_the_demo_community(seeded):
+    """From governance/tests/test_presidents_letter.py."""
+    import json
+
+    from community.models import Lot, Person
+    from governance import letter_facts
+    from governance import presidents_letter as service
+
+    year = letter_facts.latest_closed_year()
+    sheet = letter_facts.build(year)
+    text = json.dumps(sheet).casefold()
+    with system_access("t"):
+        names = [n for n in Person.objects.values_list("display_name", flat=True) if n]
+        emails = [e for e in Person.objects.values_list("email", flat=True) if e]
+        addresses = [a for a in Lot.objects.values_list("street_address", flat=True) if a]
+    assert names and addresses
+    for value in names:
+        assert value.casefold() not in text, "a name"
+    for value in emails:
+        assert value.casefold() not in text, "an email"
+    for value in addresses:
+        assert value.strip().splitlines()[0].casefold() not in text, "an address"
+    assert "@" not in text
+    assert service.privacy_problems(sheet) == []
+
+
+def test_demo_has_every_renewal_and_retention_state(seeded):
+    """From documents/tests/test_demo_renewals.py (D72): every state is there
+    for a walkthrough, all fictional."""
+    from documents import renewals, retention
+    from documents.models import DocumentDisposal, InsurancePolicy, LegalHold
+
+    items = renewals.tracked()
+    tones = {r.tone for r in items}
+    assert {"danger", "warning", "success"} <= tones
+    assert any(r.kind == "contract" and r.expired for r in items)  # snow: notice passed
+    assert any(r.kind == "vendor" and r.expired for r in items)
+    assert InsurancePolicy.objects.filter(renews__isnull=False).count() == 1
+    assert renewals.overdue_count() >= 3
+    p = retention.preview()
+    # Ready: the 2017 statements and the pond-dredging contract (ended 8 years ago).
+    assert {d.basis for d in p["ready"]} == {"date", "contract_end"}
+    assert len(p["ready"]) == 2 and len(p["pending"]) == 1 and len(p["held"]) == 1
+    assert DocumentDisposal.objects.count() == 1
+    assert LegalHold.objects.count() == 1
+    for policy in InsurancePolicy.objects.all():
+        assert "(demo)" in policy.carrier
+
+
+def test_without_a_key_the_demo_skips_onboarding(seeded):
+    """From operations/tests/test_vendor_onboarding_demo.py: the seed above
+    runs with no vendor document key."""
+    from operations.models import VendorProfile
+
+    assert not VendorProfile.objects.exists()

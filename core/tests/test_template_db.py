@@ -1,12 +1,17 @@
-"""One migrated test database per run, copied for each xdist worker (D160,
-core/tests/template_db.py). Under xdist (CI, run.py check) the last test
-checks this worker's own copy: it is a copy of this run's template and has
-the append-only triggers and the runtime role's grants."""
+"""One migrated test database, copied for each xdist worker (D160,
+core/tests/template_db.py), and kept between runs under a fingerprint of what
+it is made from (0.86.0). Under xdist (CI, run.py check) a test checks this
+worker's own copy: it is a copy of the template for this code's fingerprint
+and has the append-only triggers and the runtime role's grants. The store's
+dump and restore are checked with this machine's own tools when they match
+the server."""
 
 from __future__ import annotations
 
+import os
 from types import SimpleNamespace
 
+import psycopg
 import pytest
 from django.db import connection
 
@@ -67,4 +72,138 @@ def test_this_workers_copy_has_the_triggers_and_the_grants(request, settings):
             "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = %s",
             [template],
         )
-        assert cursor.fetchone() == (workerinput["testrunuid"],)
+        (mark,) = cursor.fetchone()
+        cursor.execute("SELECT version()")
+        assert mark == template_db.fingerprint(cursor.fetchone()[0])
+
+
+# --- Kept between runs (0.86.0) ------------------------------------------------------------
+
+
+def test_the_fingerprint_covers_migrations_their_imports_and_the_server(monkeypatch, tmp_path):
+    base = template_db.fingerprint("PostgreSQL 16.16")
+    assert base.startswith(template_db.FORMAT + ":")
+    assert base == template_db.fingerprint("PostgreSQL 16.16")
+    assert base != template_db.fingerprint("PostgreSQL 16.17")
+    monkeypatch.setenv("HOA_TEST_PG_IMAGE", "postgres:other")
+    assert base != template_db.fingerprint("PostgreSQL 16.16")
+    monkeypatch.delenv("HOA_TEST_PG_IMAGE")
+    # Every app's migrations, and what they import from the project.
+    files = template_db._migration_files()
+    names = {str(p.relative_to(template_db.ROOT)) for p in files}
+    assert "audit/migrations/0001_initial.py" in names
+    assert len(files) > 300
+    assert not any(".venv" in n for n in names)
+    imported = {
+        str(p.relative_to(template_db.ROOT)) for p in template_db._imported_project_files(files)
+    }
+    assert {"core/append_only.py", "community/models.py"} <= imported
+    # One more or one fewer of them is a new fingerprint.
+    real = template_db._migration_files
+    monkeypatch.setattr(template_db, "_migration_files", lambda: real()[1:])
+    assert template_db.fingerprint("PostgreSQL 16.16") != base
+    monkeypatch.setattr(template_db, "_migration_files", real)
+    monkeypatch.setattr(template_db, "_imported_project_files", lambda files: set())
+    assert template_db.fingerprint("PostgreSQL 16.16") != base
+
+
+def test_the_fingerprint_follows_a_files_content(monkeypatch, tmp_path):
+    app = tmp_path / "app" / "migrations"
+    app.mkdir(parents=True)
+    (app / "0001_initial.py").write_text("from core.append_only import x\n")
+    (tmp_path / "core").mkdir()
+    (tmp_path / "core" / "append_only.py").write_text("SQL = 1\n")
+    monkeypatch.setattr(template_db, "ROOT", tmp_path)
+    monkeypatch.setattr(template_db, "__file__", str(app / "0001_initial.py"))
+    first = template_db.fingerprint("PostgreSQL 16.16")
+    (tmp_path / "core" / "append_only.py").write_text("SQL = 2\n")
+    second = template_db.fingerprint("PostgreSQL 16.16")
+    (app / "0001_initial.py").write_text("from core.append_only import y\n")
+    assert len({first, second, template_db.fingerprint("PostgreSQL 16.16")}) == 3
+
+
+def test_the_store_is_off_unless_asked_and_names_dumps_by_fingerprint(monkeypatch, tmp_path):
+    monkeypatch.delenv("HOA_TEST_TEMPLATE_STORE", raising=False)
+    assert template_db.Store.from_environment(connection, "PostgreSQL 16.16") is None
+    monkeypatch.setenv("HOA_TEST_TEMPLATE_STORE", str(tmp_path / "store"))
+    monkeypatch.setenv("HOA_TEST_PG_CONTAINER", "hoa-ci-postgres-1")
+    store = template_db.Store.from_environment(connection, "PostgreSQL 16.16")
+    assert store is not None and (tmp_path / "store").is_dir()
+    assert oct((tmp_path / "store").stat().st_mode & 0o777) == "0o700"
+    assert store.path_for("hoa-test-template/2:abc123").name == "abc123.dump"
+
+
+def test_the_container_tools_get_the_password_from_the_environment_only(tmp_path):
+    store = template_db.Store(tmp_path, connection, container="hoa-ci-postgres-7")
+    command, env = store._command("pg_dump", ["-Fc", "-d", "test_hoa_template"])
+    assert command[1:7] == ["exec", "-i", "-e", "PGPASSWORD", "hoa-ci-postgres-7", "pg_dump"]
+    assert command[-2:] == ["-d", "test_hoa_template"]
+    assert env["PGPASSWORD"] == store.password
+    assert not any(store.password and store.password in part for part in command)
+
+
+def test_the_store_keeps_the_newest_dumps(tmp_path):
+    store = template_db.Store(tmp_path, connection)
+    for i in range(5):
+        dump = tmp_path / f"d{i}.dump"
+        dump.write_bytes(b"x")
+        os.utime(dump, (1000 + i, 1000 + i))
+    store.prune(keep=tmp_path / "d0.dump")
+    kept = sorted(p.name for p in tmp_path.glob("*.dump"))
+    assert kept == ["d0.dump", "d3.dump", "d4.dump"]
+
+
+def _local_store(tmp_path):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT version()")
+        version = cursor.fetchone()[0]
+    store = template_db.Store(tmp_path, connection)
+    if not store.local_tools_match(version):
+        pytest.skip("no pg_dump and pg_restore of the server's version on this machine")
+    return store
+
+
+@pytest.mark.django_db
+def test_a_stored_template_restores_fully_migrated_and_a_broken_one_is_refused(tmp_path, settings):
+    """Dump this worker's own migrated database, restore it under a new name:
+    every migration is recorded there, with the grants and triggers; a dump
+    that is not one fails to restore (the template is then built afresh)."""
+    store = _local_store(tmp_path)
+    own = connection.settings_dict["NAME"]
+    copy = f"{own}_restored"[:60]
+    mark = "hoa-test-template/2:check"
+    quote = connection.ops.quote_name
+    store.save(own, mark)
+    dump = store.path_for(mark)
+    assert dump.is_file() and oct(dump.stat().st_mode & 0o777) == "0o600"
+    assert not list(tmp_path.glob(".*.part"))
+    with connection.creation._nodb_cursor() as cursor:
+        try:
+            template_db._restore(connection, cursor, copy, store, dump)
+            assert template_db._fully_migrated(connection, copy)
+            p = connection.settings_dict
+            with psycopg.connect(
+                host=p.get("HOST") or "localhost",
+                port=p.get("PORT") or 5432,
+                dbname=copy,
+                user=p["USER"],
+                password=p.get("PASSWORD") or "",
+            ) as other:
+                triggers = other.execute(
+                    "SELECT count(*) FROM pg_trigger WHERE tgrelid = "
+                    "'audit_auditevent'::regclass AND NOT tgisinternal"
+                ).fetchone()[0]
+                grants = other.execute(
+                    "SELECT has_table_privilege(%s, 'audit_auditevent', 'INSERT'),"
+                    " has_table_privilege(%s, 'audit_auditevent', 'UPDATE')",
+                    [settings.DB_APP_ROLE] * 2,
+                ).fetchone()
+            assert triggers >= 1 and grants == (True, False)
+            broken = tmp_path / "broken.dump"
+            broken.write_bytes(b"not a dump")
+            with pytest.raises(RuntimeError):
+                template_db._restore(connection, cursor, copy, store, broken)
+            cursor.execute("SELECT 1 FROM pg_database WHERE datname = %s", [copy])
+            assert cursor.fetchone() is None  # dropped again, for a fresh build
+        finally:
+            cursor.execute(f"DROP DATABASE IF EXISTS {quote(copy)} WITH (FORCE)")

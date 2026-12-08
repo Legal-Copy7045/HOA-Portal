@@ -55,3 +55,28 @@ def test_the_checker_passes_good_scenarios_and_flags_weak_ones():
 def test_every_persona_scenario_meets_the_quality_bar():
     problems = quality.check()
     assert problems == [], "\n".join(str(p) for p in problems)
+
+
+def test_every_scenario_module_runs_in_savepoints():
+    """0.86.0: the persona world is shared by every scenario module a worker
+    runs in a row (package scope), so a module whose tests ran outside
+    pytest-django's savepoint could leave changes for the next module. Every
+    module is marked django_db but these guards, which use no database and no
+    persona fixture."""
+    import re
+    from pathlib import Path
+
+    no_database = {"test_catalogue_guard.py", "test_scenario_quality.py", "test_variants_guard.py"}
+    uses_persona = re.compile(
+        r"^def test_\w+\([^)]*\b(world|as_|effects|variant|approve_communication|run_tasks)\b",
+        re.M,
+    )
+    unmarked, guards_using_fixtures = [], []
+    for path in sorted(Path(__file__).resolve().parent.glob("test_*.py")):
+        text = path.read_text(encoding="utf-8")
+        if path.name in no_database:
+            if path.name != Path(__file__).name and uses_persona.search(text):
+                guards_using_fixtures.append(path.name)
+        elif "django_db" not in text:
+            unmarked.append(path.name)
+    assert unmarked == [] and guards_using_fixtures == [], (unmarked, guards_using_fixtures)

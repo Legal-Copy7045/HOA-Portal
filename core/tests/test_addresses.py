@@ -17,7 +17,6 @@ from community.models import Lot, home_sort_key
 from community.tests.factories import LotFactory, make_member
 from core.tests import test_url_matrix as matrix
 from core.tests.pdftext import pdf_text
-from core.tests.test_url_matrix import PROTECTED, _url
 
 pytestmark = pytest.mark.django_db
 
@@ -132,32 +131,8 @@ def test_homes_sort_by_street_then_house_number():
     assert ordered == ["5 Ash Court", "98 Elm Street", "102 Elm Street"]
 
 
-def test_no_page_names_a_home_by_lot_number(client, world):
-    """Board, owner and owner-with-board views of a broad set of pages: the
-    address shows, "Lot N" never does outside the .lot-ref subtitle."""
-    urls = [
-        reverse(name)
-        for name in _no_arg_get_urls()
-        if name not in SKIP and not name.startswith(("account_", "mfa_"))
-    ]
-    urls += [reverse(name) + "?mine=1" for name in ("arc_list", "violations", "requests")]
-    urls += [
-        _url(name, key, world["targets"])
-        for name, (method, key) in sorted(PROTECTED.items())
-        if method == "GET" and key
-    ]
-    urls += [reverse(name) + "?view=roster" for name in ("lot_list",)]
-    checked = 0
-    problems = {}
-    for who in ("board", "owner_b", "owner_a"):
-        pages = _pages_for(client, world[who], urls)
-        checked += len(pages)
-        for url, html in pages.items():
-            bad = _offending(html)
-            if bad:
-                problems[f"{who} {url}"] = bad[:3]
-    assert checked > 150, checked  # the sweep really rendered pages
-    assert not problems, problems
+# test_no_page_names_a_home_by_lot_number: one test per page in
+# core/tests/test_addresses_sweep.py (0.86.0).
 
 
 def test_home_pages_show_the_address_as_title(client, world):

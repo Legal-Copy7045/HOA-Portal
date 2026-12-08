@@ -39,6 +39,12 @@ SWITCH = "/demo/switch/"
 def w(settings):
     settings.SEED_DEMO_ALLOWED = True
     settings.DEPLOYMENT_STAGE = "poc"
+    return make_people()
+
+
+def make_people() -> dict:
+    """Real board members and sysadmin, and the demo personas (also made once
+    per module by core/tests/test_demo_review_045_walk.py)."""
 
     def persona(key, *, board=False, roles=()):
         user = UserFactory(email=f"demo-{key}@example.com")
@@ -231,75 +237,8 @@ def _path_for(name: str) -> str | None:
 WALK_SKIP = {"account_logout", "demo_switch_back"}
 
 
-def _all_paths() -> dict[str, str]:
-    out = {}
-    for name in get_resolver().reverse_dict:
-        if isinstance(name, str) and name not in WALK_SKIP:
-            path = _path_for(name)
-            if path is not None:
-                out[name] = path
-    return out
-
-
-def test_every_operations_url_is_refused_while_switched(client, w, monkeypatch):
-    """Walk every URL in the project. First as the real sysadmin (not
-    switched) to find each page that checks an operations permission; then
-    switched to the sysadmin persona: every /ops/ page and every page found is
-    refused, and no operations permission is ever granted while switched, so
-    a future page cannot slip through whatever its address or name."""
-    paths = _all_paths()
-    assert len(paths) > 300  # the walk really covers the project
-    checked: list[tuple[str, bool]] = []
-    # can() and require() both decide in policy._check (D170: require
-    # also reports the board permissions' fallback), so the spy sits there.
-    real_check = policy._check
-
-    watched = {w["real_sysadmin"].pk, w["p_sysadmin"].pk}
-
-    def spy(user, action, on=None, **kwargs):
-        found = real_check(user, action, on, **kwargs)
-        result = found[0]
-        # The real sysadmin's walk, then the persona's; the real board member's
-        # own pages while switched (switching, re-authentication) are theirs.
-        if getattr(user, "pk", None) in watched and policy.refused_while_switched(action):
-            checked.append((action, result))
-        return found
-
-    monkeypatch.setattr(policy, "_check", spy)
-
-    client.force_login(w["real_sysadmin"])
-    _fresh(client)
-    needs_ops: set[str] = set()
-    for name, path in paths.items():
-        checked.clear()
-        client.get(path)
-        if any(ok for _action, ok in checked):
-            needs_ops.add(name)
-    assert {"system_status", "server_tasks", "backup_restore", "keys_connections"} <= needs_ops
-
-    client.force_login(w["board"])
-    assert client.post(SWITCH, {"persona": w["p_sysadmin"].pk}).status_code == 302
-    _fresh(client)
-    client.raise_request_exception = False
-    leaks = []
-    for name, path in sorted(paths.items()):
-        for method in ("get", "post"):
-            checked.clear()
-            response = getattr(client, method)(path, {})
-            if any(ok for _action, ok in checked):
-                leaks.append(f"{method} {path}: an operations permission was granted")
-            # The real user's own pages (switching, signing out, their own
-            # re-authentication) run as the real user by design (D24); the
-            # permission check above still covers them.
-            must_refuse = (
-                path.startswith("/ops/") or name in needs_ops
-            ) and name not in demo_mode.REAL_USER_URL_NAMES
-            if must_refuse and response.status_code != 403:
-                leaks.append(f"{method} {path} ({name}): {response.status_code}, not 403")
-        # Still switched (no page above ended the switch).
-        assert demo_mode.SESSION_KEY in client.session, name
-    assert not leaks, "\n".join(leaks)
-    assert not HostTask.objects.exists()
+# test_every_operations_url_is_refused_while_switched: one test per URL name in
+# core/tests/test_demo_review_045_walk.py (0.86.0).
 
 
 def test_every_ops_path_is_refused_by_the_middleware_rule():
