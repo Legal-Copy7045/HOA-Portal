@@ -20,6 +20,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from regression.scenarios import personas as P
+from regression.scenarios import variants
 
 pytestmark = pytest.mark.django_db
 
@@ -394,29 +395,34 @@ def test_a_board_view_as_the_neighbor_is_read_only_and_sends_nothing(
     client.post(reverse("owner_preview_stop"))
 
 
-# --- Variants: the owner's delivery choice, the answer-by rule, the mail hold -------------
+# --- Variants (matrix.VARIANTS["arc.acknowledgements"]) -------------------------------------
+
+
+@pytest.fixture
+def a_manager(as_):
+    """The manager's client, signed in before a variant switches the stage
+    (the mail hold applies on the production stage only)."""
+    return as_("manager")
 
 
 @pytest.mark.scenario("arc.acknowledgements", persona="paper_owner")
-def test_a_variant_a_neighbor_who_chose_paper_notices_is_still_asked_by_email_link(
-    world, as_, effects, a_review
+@variants.cases("arc.acknowledgements", group=2)
+def test_a_variant_a_neighbor_is_asked_by_email_link_whatever_their_notice_choice(
+    world, effects, a_review, a_manager, variant
 ):
     """Delivery choice (D44) governs official notices; an acknowledgement is
     asked through the portal whenever the owner has a login, so the paper
-    owner (who has one) gets the link and no letter is queued."""
-    manager = as_("manager")
+    owner gets the link by email with either choice and no letter is queued."""
     effects.mark()
-    _a_post_affected(manager, a_review, world, ["paper_owner"])
+    _a_post_affected(a_manager, a_review, world, ["paper_owner"])
     (message,) = effects.emailed("paper_owner")
     signoff = _a_signoffs(a_review)[world.lots["paper_owner"].pk]
     assert reverse("signoff_detail", args=[signoff.pk]) in message.body
-    assert effects.letters_for("paper_owner") == []
+    assert effects.letters_for("paper_owner") == [] and effects.mailings == []
 
 
 @pytest.mark.scenario("arc.acknowledgements", persona="paper_no_login")
-def test_a_variant_a_neighbor_without_a_login_is_asked_on_the_printed_form(
-    world, as_, effects, a_review
-):
+def test_a_a_neighbor_without_a_login_is_asked_on_the_printed_form(world, as_, effects, a_review):
     from core.tests.pdftext import pdf_text
 
     manager = as_("manager")
@@ -432,9 +438,9 @@ def test_a_variant_a_neighbor_without_a_login_is_asked_on_the_printed_form(
 
 
 @pytest.mark.scenario("arc.acknowledgements", persona="joint_a")
-@pytest.mark.parametrize("days", [7, 21], ids=["answer_by_7_days", "answer_by_21_days"])
+@variants.cases("arc.acknowledgements", group=0)
 def test_a_variant_the_answer_by_rule_sets_the_date_and_the_reminder(
-    world, as_, effects, a_review, days
+    world, as_, effects, a_review, variant
 ):
     """arc.signoff_respond_days (14 by default, at least 1; walked at 7 and
     21) sets the answer-by date; the daily job (no page: called directly)
@@ -444,8 +450,8 @@ def test_a_variant_the_answer_by_rule_sets_the_date_and_the_reminder(
     from arc import signoffs
     from arc.models import ArcRequest
 
-    _a_rule("arc.signoff_respond_days", days)
-    _a_rule("arc.signoff_first_reminder_days", 3)
+    days = int(variant["rule:arc.signoff_respond_days"])
+    _a_rule("arc.signoff_first_reminder_days", 3)  # setup: the reminder window
     _a_rule("arc.signoff_last_reminder_days", 1)
     _a_post_affected(as_("manager"), a_review, world, ["joint"])
     signoff = _a_signoffs(a_review)[world.lots["joint"].pk]
@@ -462,29 +468,50 @@ def test_a_variant_the_answer_by_rule_sets_the_date_and_the_reminder(
         assert result["email"] == 0 and effects.emails == []
 
 
-@pytest.mark.scenario("arc.acknowledgements", persona="joint_a")
-def test_a_variant_with_the_mail_hold_on_the_neighbors_link_is_held_not_sent(
-    world, as_, effects, a_review, settings
+@pytest.mark.scenario("arc.acknowledgements", persona="sole_owner")
+@variants.cases("arc.acknowledgements", group=1)
+def test_a_variant_at_the_deadline_the_request_goes_on_or_waits_for_every_answer(
+    world, as_, effects, a_review, variant
 ):
-    """D173: before launch nothing reaches owners; the home is still asked."""
+    """arc.signoff_on_no_response: 'proceed' records the silent neighbor as
+    no response and sends the request on; 'wait' keeps it waiting. The daily
+    job (no page) is called directly the day after the answer-by date."""
+    from arc import signoffs
+    from arc.models import ArcRequest
+
+    _a_post_affected(as_("manager"), a_review, world, ["joint"])
+    signoff = _a_signoffs(a_review)[world.lots["joint"].pk]
+    by = signoffs.respond_by(signoff)
+    ArcRequest.objects.unscoped("persona").filter(pk=a_review.pk).update(state="neighbors")
+    result = signoffs.run_deadlines(today=by + datetime.timedelta(days=1))
+    signoff.refresh_from_db()
+    a_review.refresh_from_db()
+    if variant["rule:arc.signoff_on_no_response"] == "proceed":
+        assert result["lapsed"] == 1 and signoff.state == "no_response"
+        assert a_review.state != "neighbors"
+    else:
+        assert result["lapsed"] == 0 and signoff.state == "pending"
+        assert a_review.state == "neighbors"
+
+
+@pytest.mark.scenario("arc.acknowledgements", persona="joint_a")
+@variants.cases("arc.acknowledgements", group=3)
+def test_a_variant_the_mail_hold_holds_the_neighbors_link_but_the_home_is_still_asked(
+    world, effects, a_review, a_manager, variant
+):
+    """D173: on the production stage with the hold on, nothing reaches owners
+    (counted as held); not production, or the hold opened: the link goes."""
     from comms.models import HeldMessage
-    from core import request_cache
     from core.scoping import system_access
 
-    manager = as_("manager")  # signed in before the switch
-    settings.DEPLOYMENT_STAGE = "production"
-    settings.ENVIRONMENT = "production"
-    settings.SEED_DEMO_ALLOWED = False
-    settings.EMAIL_REDIRECT_ALL_TO = ""
-    settings.EMAIL_BACKEND = "core.email.RedirectingBackend"
-    request_cache.forget("mailhold.")
     with system_access("persona"):
         held_before = HeldMessage.objects.count()
-    effects.mark()
-    assert _a_post_affected(manager, a_review, world, ["joint"]).status_code == 302
-    assert effects.emailed("joint_a") == [] and effects.emailed("joint_b") == []
+    assert _a_post_affected(a_manager, a_review, world, ["joint"]).status_code == 302
+    held = variant["mail_hold"] == "held"
+    for owner in ("joint_a", "joint_b"):
+        assert bool(effects.emailed(owner)) is (not held), (owner, str(variant))
     with system_access("persona"):
-        assert HeldMessage.objects.count() > held_before
+        assert (HeldMessage.objects.count() > held_before) is held
     assert _a_signoffs(a_review)[world.lots["joint"].pk].sent_at is not None
 
 
@@ -614,7 +641,9 @@ def test_a_an_owner_cannot_file_for_another_owners_home(world, as_, a_types):
 
 @pytest.mark.scenario("arc.multiple_choices")
 @pytest.mark.parametrize("who", [k for k in SIGNED_IN if k != "two_lots"])
-def test_a_another_owners_request_and_its_edit_page_follow_the_scope(world, as_, a_types, who):
+def test_a_another_owners_request_and_its_edit_page_follow_the_scope(
+    world, as_, effects, a_types, who
+):
     """Staff who read every request open it (200) but never edit it (403);
     everyone else gets 404 on both, and nothing changes."""
     req = _a_request(
@@ -622,6 +651,7 @@ def test_a_another_owners_request_and_its_edit_page_follow_the_scope(world, as_,
     )
     reads_all = who in SEES_REQUEST - {"sole_owner"}
     client = as_(who)
+    effects.mark()
     detail = client.get(reverse("arc_detail", args=[req.pk]))
     if reads_all:
         assert detail.status_code == 200 and b"Side and back" in detail.content
@@ -633,6 +663,8 @@ def test_a_another_owners_request_and_its_edit_page_follow_the_scope(world, as_,
     assert posted.status_code == edit_code, who
     req.refresh_from_db()
     assert req.title == "Rear deck (persona)" and req.locations == ["side", "rear"]
+    assert effects.audit("arc.edited") == []
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("arc.multiple_choices")
@@ -648,6 +680,9 @@ def test_a_people_without_a_working_login_cannot_file_a_request(world, as_, a_ty
 def test_a_variant_a_project_type_the_board_switched_off_is_not_offered_or_accepted(
     world, as_, a_types
 ):
+    """A local variant: the board's list of project types is data (rows on
+    the ARC project types page), not a rule or feature switch, so the
+    variants mechanism cannot express it."""
     from arc.models import ArcProjectType
     from core.scoping import system_access
 
@@ -967,18 +1002,20 @@ def test_a_people_without_a_working_login_reach_no_paper_form_page(world, as_, a
 
 
 @pytest.mark.scenario("arc.paper_inbox", persona="sole_owner")
-def test_a_variant_with_the_inbox_off_the_form_gives_no_email_address(world, as_, a_paper):
+@variants.cases("arc.paper_inbox")
+def test_a_variant_the_printed_form_gives_the_inbox_address_only_while_the_inbox_is_on(
+    world, as_, a_paper, variant
+):
     from arc import paper
-    from comms import inbox
-    from core import features
-    from core.policy import SYSTEM
     from core.tests.pdftext import pdf_text
 
-    features.set_feature(inbox.FEATURE, False, actor=SYSTEM)
     form = as_("sole_owner").get(reverse("arc_signoff_form", args=[a_paper["req"].pk]))
+    assert form["Content-Type"] == "application/pdf"
     text = pdf_text(form.content)
-    assert paper.reference_for_request(a_paper["req"]).text in text
-    assert ARC_ADDR not in text and "@" + DOMAIN not in text
+    assert paper.reference_for_request(a_paper["req"]).text in text  # always
+    assert (ARC_ADDR in text) is variant.on("feature:inbox"), str(variant)
+    if not variant.on("feature:inbox"):
+        assert "@" + DOMAIN not in text
 
 
 # =============================================================================================
@@ -1097,6 +1134,8 @@ def test_a_decision_votes_are_append_only(world, as_, a_review, a_second_reviewe
         vote.save()
     with pytest.raises(AppendOnlyError), system_access("persona"):
         type(vote).objects.filter(pk=vote.pk).update(outcome="denied")
+    (stored,) = _a_votes(a_review)  # the vote as recorded, unchanged
+    assert stored.outcome == "approved" and stored.voter_id == world.user("arc_reviewer").pk
 
 
 @pytest.mark.scenario("arc.two_votes")
@@ -1283,44 +1322,55 @@ def test_a_people_without_a_working_login_cast_no_vote(world, as_, a_review, who
     assert _a_votes(a_review) == []
 
 
-# --- Variants: the governing rules the decision reads --------------------------------------
+# --- Variants (matrix.VARIANTS["arc.two_votes"]) ---------------------------------------------
 
 
 @pytest.mark.scenario("arc.two_votes", persona="arc_reviewer")
-def test_a_variant_one_approval_required_lets_the_lone_reviewer_decide(world, as_, a_review):
-    _a_rule("arc.approvals_required", 1)
-    _a_vote(as_("arc_reviewer"), a_review)
-    a_review.refresh_from_db()
-    assert a_review.state == "approved" and not a_review.referred_stage
-
-
-@pytest.mark.scenario("arc.two_votes", persona="committee_chair")
-def test_a_variant_three_approvals_required_refers_even_with_two_reviewers(
-    world, as_, effects, a_review, a_second_reviewer
+@variants.cases("arc.two_votes", group=0)
+def test_a_variant_the_approvals_required_decide_when_the_committee_decides_alone(
+    world, as_, effects, a_review, a_second_reviewer, variant
 ):
+    """arc.approvals_required with two ARC reviewers: 1, the first vote
+    decides; 2, the second matching vote decides; 3, more than the committee
+    has, so the request goes to the board meeting."""
     from arc import services as arc
 
-    _a_rule("arc.approvals_required", 3)
-    chair = as_("committee_chair")
-    effects.mark()
+    need = int(variant["rule:arc.approvals_required"])
+    reviewer, chair = as_("arc_reviewer"), as_("committee_chair")
+    _a_vote(reviewer, a_review)
+    a_review.refresh_from_db()
+    if need == 1:
+        assert a_review.state == "approved" and not a_review.referred_stage
+        assert a_review.decisions.get().agreed_by == [world.user("arc_reviewer").pk]
+        return
+    if need == 3:
+        assert a_review.referred_stage == arc.VoteStage.REVIEW and a_review.state == "in_review"
+        assert len(effects.audit("arc.referred_to_meeting")) == 1
+        assert _a_votes(a_review) == []
+        return
+    assert a_review.state == "in_review" and not a_review.decisions.exists()
     _a_vote(chair, a_review)
     a_review.refresh_from_db()
-    assert a_review.referred_stage == arc.VoteStage.REVIEW
-    assert len(effects.audit("arc.referred_to_meeting")) == 1
+    assert a_review.state == "approved" and len(a_review.decisions.get().agreed_by) == 2
 
 
 @pytest.mark.scenario("arc.two_votes", persona="treasurer")
-def test_a_variant_three_appeal_approvals_need_a_third_board_member(
-    world, as_, a_review, a_second_reviewer
+@variants.cases("arc.two_votes", group=1)
+def test_a_variant_the_appeal_needs_as_many_board_members_as_the_rule_says(
+    world, as_, a_review, a_second_reviewer, variant
 ):
-    _a_rule("arc.appeal_approvals_required", 3)
+    need = int(variant["rule:arc.appeal_approvals_required"])
     for r in ("arc_reviewer", "committee_chair"):
         _a_vote(as_(r), a_review, outcome="denied", reasons="Too tall")
     as_("sole_owner").post(reverse("arc_action", args=[a_review.pk, "appeal"]), {"note": "x"})
     for b in ("president", "treasurer"):
         _a_vote(as_(b), a_review, "appeal", reasons="Lower now")
     a_review.refresh_from_db()
-    assert a_review.state == "appeal"
+    if need == 2:
+        assert a_review.state == "appeal_decided"
+        assert len(a_review.decisions.get(is_appeal=True).agreed_by) == 2
+        return
+    assert a_review.state == "appeal" and not a_review.decisions.filter(is_appeal=True).exists()
     _a_vote(as_("secretary"), a_review, "appeal", reasons="Lower now")
     a_review.refresh_from_db()
     assert a_review.state == "appeal_decided"
@@ -1328,14 +1378,13 @@ def test_a_variant_three_appeal_approvals_need_a_third_board_member(
 
 
 @pytest.mark.scenario("arc.two_votes", persona="sole_owner")
-@pytest.mark.parametrize("mode", ["restart", "continue"])
+@variants.cases("arc.two_votes", group=2)
 def test_a_variant_the_review_clock_restarts_or_continues_on_resubmission(
-    world, as_, a_second_reviewer, mode
+    world, as_, a_second_reviewer, variant
 ):
     from arc.models import ArcRequest
 
-    _a_rule("arc.review_days", 45)
-    _a_rule("arc.clock_on_resubmission", mode)
+    _a_rule("arc.review_days", 45)  # setup: a 45-day clock
     req = _a_in_review(world)
     for r in ("arc_reviewer", "committee_chair"):
         _a_vote(as_(r), req, outcome="send_back", reasons="Show the gate.")
@@ -1345,24 +1394,24 @@ def test_a_variant_the_review_clock_restarts_or_continues_on_resubmission(
     ArcRequest.objects.unscoped("persona").filter(pk=req.pk).update(paused_days_left=35)
     as_("sole_owner").post(reverse("arc_action", args=[req.pk, "resubmit"]))
     req.refresh_from_db()
-    days = 45 if mode == "restart" else 35
+    days = 45 if variant["rule:arc.clock_on_resubmission"] == "restart" else 35
+    assert req.state == "in_review"
     assert req.review_due_on == timezone.localdate() + datetime.timedelta(days=days)
 
 
 @pytest.mark.scenario("arc.two_votes", persona="sole_owner")
-@pytest.mark.parametrize("days", [90, 0], ids=["resubmit_days_90", "resubmit_limit_off"])
+@variants.cases("arc.two_votes", group=3)
 def test_a_variant_a_request_not_resubmitted_in_time_closes_as_withdrawn(
-    world, as_, a_review, a_second_reviewer, days
+    world, as_, a_review, a_second_reviewer, variant
 ):
     """arc.resubmit_days (90 by default): the daily job (no page: called
     directly) closes a request sent back and not resubmitted; at 0 it waits."""
     from arc import services as arc
 
-    _a_rule("arc.resubmit_days", days)
+    days = int(variant["rule:arc.resubmit_days"])
     for r in ("arc_reviewer", "committee_chair"):
         _a_vote(as_(r), a_review, outcome="send_back", reasons="Show the gate.")
-    later = timezone.localdate() + datetime.timedelta(days=91)
-    closed = arc.lapse_unresubmitted(today=later)
+    closed = arc.lapse_unresubmitted(today=timezone.localdate() + datetime.timedelta(days=91))
     a_review.refresh_from_db()
     if days:
         assert closed == 1 and a_review.state == "withdrawn"

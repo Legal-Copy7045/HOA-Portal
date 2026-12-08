@@ -12,12 +12,15 @@ code (fresh checks from that real session):
 * ``contact.staff_change`` and ``transfer.sellers_notice`` (followups_059).
 * ``reimbursement.claim`` (claims_044).
 
-Variants (owner 2026-12-08: settings that change behavior): security level
-High, Medium and Low; the features elections, reimbursements and
-summary_paper on and off; the governing rule reimbursement.second_approval_cents;
-a nominations close date set or not; the weekly-digest reader; the pre-launch
-mail hold on the production stage. Each is set as SYSTEM inside the test's
-savepoint (``_d_level``, ``_d_feature``, ``_d_rule``, ``d_production``).
+Variants (owner 2026-12-08: settings that change behavior) are declared in
+matrix.VARIANTS and walked with ``@variants.cases`` (the ``variant`` fixture
+sets each state through the real service as the president and reads it back):
+security level High/Medium/Low; the features elections, reimbursements and
+summary_paper on/off; the governing rule reimbursement.second_approval_cents;
+the paper owner's notice delivery; the pre-launch mail hold; setup mode. Two
+states the fixture cannot express stay local, each with a comment: a
+nominations close date set or not (a field of the election, not a setting),
+and the weekly-digest reader (a person's own preference, not a setting).
 
 The clock is frozen for each test (``d_clock``), so dates and "once a day"
 never straddle a midnight or a minute while the test runs. Services are called
@@ -32,6 +35,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from regression.scenarios import personas as P
+from regression.scenarios import variants
 
 pytestmark = pytest.mark.django_db
 
@@ -107,14 +111,6 @@ def _d_titles(world, who):
     return [i.title for i in my_items.items_for(world.user(who))]
 
 
-def _d_level(level):
-    """Variant: the security level (D111), recorded as trusted set-up."""
-    from core import request_cache, security_level
-
-    security_level.set_initial(level)
-    request_cache.forget("security_level")
-
-
 def _d_feature(key, on):
     from core import features
     from core.policy import SYSTEM
@@ -122,35 +118,8 @@ def _d_feature(key, on):
     features.set_feature(key, on, actor=SYSTEM)
 
 
-def _d_rule(key, value):
-    from community import services
-    from core.policy import SYSTEM
-
-    services.set_rule(key=key, value=str(value), citation="Bylaws 9.9 (persona)", actor=SYSTEM)
-
-
 def _d_when(dt):
     return timezone.localtime(dt).strftime("%Y-%m-%dT%H:%M")
-
-
-@pytest.fixture
-def d_production(world, as_, settings):
-    """Variant: the production stage of the live portal, where the
-    pre-launch mail hold applies (on for a fresh install). The personas a
-    scenario uses sign in first."""
-    for key in ("president", "director", "two_lots", "sole_owner", "joint_a"):
-        as_(key)
-    settings.DEPLOYMENT_STAGE = "production"
-    settings.ENVIRONMENT = "production"
-    settings.SEED_DEMO_ALLOWED = False
-    settings.EMAIL_REDIRECT_ALL_TO = ""
-    settings.EMAIL_BACKEND = "core.email.RedirectingBackend"
-    from comms import mailhold
-    from core import request_cache
-
-    request_cache.forget("mailhold.")
-    assert mailhold.active()
-    return settings
 
 
 def _d_held():
@@ -440,7 +409,8 @@ def test_d_a_board_member_who_stands_takes_no_step_for_another_nominee_and_is_au
 @pytest.mark.scenario("election.nominations")
 @pytest.mark.parametrize("who", ["president", "director"])
 def test_d_a_board_member_who_stands_cannot_open_voting_and_another_can(world, as_, effects, who):
-    """Variant: no nominations close date set, so voting may open at once."""
+    """Local variant (a field of the election, not a setting the variant fixture
+    sets): no nominations close date, so voting may open at once."""
     from core import conflicts
     from governance import elections
     from governance.models import Election
@@ -468,7 +438,8 @@ def test_d_a_board_member_who_stands_cannot_open_voting_and_another_can(world, a
 
 @pytest.mark.scenario("election.nominations", persona="treasurer")
 def test_d_voting_cannot_open_before_the_nominations_close_date(world, as_, effects, d_election):
-    """Variant: a nominations close date set (five days ahead)."""
+    """Local variant (a field of the election, not a setting): a nominations
+    close date set five days ahead."""
     from governance.models import Election
 
     _d_nominated(world, d_election, "sole_owner", "sole_owner")
@@ -551,26 +522,35 @@ def test_d_nobody_but_the_board_moves_the_nominations_close_403(
 
 @pytest.mark.scenario("election.nominations")
 @pytest.mark.parametrize("who", ["president", "sole_owner"])
-def test_d_with_elections_switched_off_the_election_pages_are_404_and_nothing_is_recorded(
-    world, as_, effects, d_election, who
+@variants.cases("election.nominations", group=0)
+def test_d_the_election_pages_answer_only_while_elections_are_switched_on(
+    world, as_, effects, d_election, who, variant
 ):
-    """Variant: feature elections off."""
-    _d_feature("elections", False)
+    """Variant: feature elections on (the nomination is recorded and the
+    nominee emailed) and off (every election page is 404, nothing recorded)."""
+    on = variant.on("feature:elections")
     client = as_(who)
-    assert client.get(reverse("election_detail", args=[d_election.pk])).status_code == 404
+    effects.mark()
+    page = client.get(reverse("election_detail", args=[d_election.pk]))
+    assert page.status_code == (200 if on else 404)
     response = _d_post(as_, who, d_election, "nominate", {"person": world["joint_a"].person.pk})
-    assert response.status_code == 404
-    assert _d_candidates(d_election) == [] and effects.emails == []
+    assert response.status_code == (302 if on else 404)
+    persons = [c.person_id for c in _d_candidates(d_election)]
+    assert persons == ([world["joint_a"].person.pk] if on else [])
+    assert [m.to for m in effects.emails] == ([[world["joint_a"].email]] if on else [])
 
 
-@pytest.mark.scenario("election.nominations")
-@pytest.mark.parametrize(("nominee", "delivered"), [("sole_owner", False), ("director", True)])
-def test_d_during_the_mail_hold_a_nominee_email_reaches_only_a_board_member(
-    world, as_, effects, d_election, d_production, nominee, delivered
+@pytest.mark.scenario("election.nominations", persona="two_lots")
+@pytest.mark.parametrize("nominee", ["sole_owner", "director"])
+@variants.cases("election.nominations", group=1)
+def test_d_a_nominee_email_is_held_during_the_mail_hold_unless_the_nominee_is_on_the_board(
+    world, as_, effects, d_election, nominee, variant
 ):
-    """Variant: the pre-launch mail hold on the production stage. The
-    nomination is recorded either way; an owner's email is held and counted,
-    a board member's goes out."""
+    """Variant: the pre-launch mail hold (D173). The nomination is recorded in
+    every state; while the hold is on (production stage) an owner's email is
+    held and counted and a board member's goes out; off production, or once
+    the board opens mail, both go out."""
+    delivered = variant["mail_hold"] != "held" or nominee in P.BOARD
     before = _d_held()
     response = _d_post(
         as_, "two_lots", d_election, "nominate", {"person": world[nominee].person.pk}
@@ -633,10 +613,9 @@ def d_open_election(world, d_clock):
 def test_d_opening_a_formal_vote_prepares_one_letter_for_each_home_no_ballot_email_reaches(
     world, as_, effects, d_vote, who
 ):
-    """Variant (owner's delivery choice): the paper owner chose paper for
-    official notices but has a login, so the ballot email reaches the home and
-    no letter goes there; the home of the long-time owner without a login is
-    reached through the board member on its deed."""
+    """The home of the long-time owner without a login is reached through the
+    board member on its deed, so only the paper owner without a login gets a
+    letter."""
     response = as_(who).post(reverse("vote_action", args=[d_vote.pk, "open"]), _d_window())
     assert response.status_code == 302
     [mailing] = _d_voting_batches()
@@ -660,6 +639,21 @@ def test_d_only_a_home_without_an_owner_login_gets_a_voting_notice_letter(world,
     [mailing] = _d_voting_batches()
     people = {pid for g in mailing.groups for pid in g["people"]}
     assert (world[who].person.pk in people) is (who == "paper_no_login")
+
+
+@pytest.mark.scenario("vote.paper_notices", persona="paper_owner")
+@variants.cases("vote.paper_notices", target="paper_owner")
+def test_d_the_paper_owners_notice_choice_does_not_give_them_a_voting_letter(
+    world, as_, d_vote, variant
+):
+    """Variant: the paper owner's own notice choice, email or paper. A voting
+    letter goes only to a home no ballot email reaches; the paper owner has a
+    login, so their home gets the ballot email and no letter either way."""
+    response = as_("president").post(reverse("vote_action", args=[d_vote.pk, "open"]), _d_window())
+    assert response.status_code == 302
+    [mailing] = _d_voting_batches()
+    assert world.lots["paper_owner"].pk not in [g["lot"] for g in mailing.groups]
+    assert [g["lot"] for g in mailing.groups] == [world.lots["paper_no_login"].pk]
 
 
 @pytest.mark.scenario("vote.paper_notices", persona="president")
@@ -1009,17 +1003,19 @@ def test_d_a_second_run_the_same_day_emails_nobody_again(world, effects, d_summa
     assert effects.emails == []
 
 
-@pytest.mark.scenario("resolution.daily_summary")
-@pytest.mark.parametrize("on", [True, False])
+@pytest.mark.scenario("resolution.daily_summary", persona="paper_no_login")
+@variants.cases("resolution.daily_summary", group=0)
 def test_d_owners_without_email_get_the_days_resolutions_on_paper_only_with_summary_paper_on(
-    world, effects, d_summary, on
+    world, effects, d_summary, variant
 ):
-    """Variant: feature summary_paper on (the default) and off."""
+    """Variant: feature summary_paper on (the default) and off. The emails
+    are the same either way."""
     from comms.models import Mailing
     from governance.models import DailySummaryPaper
 
-    _d_feature("summary_paper", on)
+    on = variant.on("feature:summary_paper")
     out = _d_run_summary()
+    assert out["email"] == len(D_SUMMARY_EMAILED)
     with _d_sys():
         papers = list(DailySummaryPaper.objects.filter(object_id__in=[r.pk for r in d_summary]))
         mailings = list(Mailing.objects.filter(pk__in={p.mailing_id for p in papers}))
@@ -1067,7 +1063,8 @@ def test_d_only_owners_the_summary_email_cannot_reach_are_in_the_paper_batch(
 def test_d_a_weekly_digest_reader_gets_the_resolutions_in_the_digest_not_an_email(
     world, effects, d_summary
 ):
-    """Variant: the owner reads routine updates in the weekly digest."""
+    """Local variant (a person's own preference, not a setting the variant
+    fixture sets): the owner reads routine updates in the weekly digest."""
     from comms.models import DigestItem
     from community.models import ContactProfile
 
@@ -1087,15 +1084,20 @@ def test_d_a_weekly_digest_reader_gets_the_resolutions_in_the_digest_not_an_emai
 
 
 @pytest.mark.scenario("resolution.daily_summary")
-@pytest.mark.parametrize(("who", "delivered"), [("president", True), ("sole_owner", False)])
-def test_d_during_the_mail_hold_only_board_members_get_the_summary(
-    world, effects, d_summary, d_production, who, delivered
+@pytest.mark.parametrize("who", ["president", "sole_owner"])
+@variants.cases("resolution.daily_summary", group=1)
+def test_d_the_summary_is_held_for_owners_only_while_the_mail_hold_is_on(
+    world, effects, d_summary, who, variant
 ):
-    """Variant: the pre-launch mail hold on the production stage."""
+    """Variant: the pre-launch mail hold (D173): held, board members still
+    get the summary and every owner's is held and counted; off production or
+    opened, everyone gets it."""
+    held = variant["mail_hold"] == "held"
     before = _d_held()
     _d_run_summary()
-    assert bool(effects.emailed(who)) is delivered
-    assert _d_held() > before
+    delivered = not held or who in P.BOARD
+    assert len(effects.emailed(who)) == (1 if delivered else 0)
+    assert (_d_held() > before) is held
 
 
 @pytest.mark.scenario("resolution.daily_summary")
@@ -1180,15 +1182,15 @@ def test_d_a_board_member_just_signed_in_removes_an_owners_email_and_both_addres
     assert "persona.example" not in str(removed.metadata) + str(notice.metadata)
 
 
-@pytest.mark.scenario("contact.staff_change")
-@pytest.mark.parametrize(("level", "fresh"), [("high", False), ("medium", True), ("low", True)])
+@pytest.mark.scenario("contact.staff_change", persona="secretary")
+@variants.cases("contact.staff_change")
 def test_d_a_board_members_ten_minute_old_check_is_fresh_enough_only_below_high(
-    world, as_, effects, d_clock, d_extra_email, level, fresh
+    world, as_, effects, d_clock, d_extra_email, variant
 ):
     """Variant: the security level. The check lasts 5 minutes at High and 15
     at Medium and Low (D111, D168); a stale check is refused and audited,
     the board member is sent to confirm it's them, nothing changes."""
-    _d_level(level)
+    fresh = variant["security_level"] != "high"
     client = as_("secretary")
     d_clock.shift(datetime.timedelta(minutes=10))
     effects.mark()
@@ -1587,26 +1589,20 @@ def test_d_the_manager_pays_a_committee_members_claim_but_never_a_board_members(
     assert [e.actor_id for e in paid] == [world.user("manager").pk, world.user("treasurer").pk]
 
 
-@pytest.mark.scenario("reimbursement.claim")
-@pytest.mark.parametrize(
-    ("level", "cents", "need"),
-    [
-        ("high", 80_000, 2),
-        ("medium", 80_000, 1),
-        ("low", 80_000, 1),
-        ("high", 200_000, 2),
-        ("medium", 200_000, 2),
-        ("low", 200_000, 1),
-    ],
-)
+D_PRESET_CENTS = {"high": 50_000, "medium": 100_000, "low": 250_000}
+
+
+@pytest.mark.scenario("reimbursement.claim", persona="committee_member")
+@pytest.mark.parametrize("cents", [80_000, 200_000])
+@variants.cases("reimbursement.claim", group=0)
 def test_d_the_security_level_sets_how_many_board_members_approve_a_claim(
-    world, as_, effects, d_category, level, cents, need
+    world, as_, effects, d_category, cents, variant
 ):
     """Variant: the security level's preset for reimbursement.second_approval_cents
-    ($500 High, $1,000 Medium, $2,500 Low)."""
+    ($500 High, $1,000 Medium, $2,500 Low), at $800 and $2,000."""
     from operations import reimbursements as rb
 
-    _d_level(level)
+    need = 2 if cents >= D_PRESET_CENTS[variant["security_level"]] else 1
     response = as_("committee_member").post(
         reverse("reimbursement_new"), _d_claim_form(d_category, f"{cents / 100:.2f}")
     )
@@ -1625,23 +1621,59 @@ def test_d_the_security_level_sets_how_many_board_members_approve_a_claim(
 
 
 @pytest.mark.scenario("reimbursement.claim", persona="committee_chair")
+@variants.cases("reimbursement.claim", group=1)
 def test_d_the_boards_recorded_threshold_overrides_the_security_levels_preset(
-    world, as_, d_category
+    world, as_, effects, d_category, variant
 ):
     """Variant: the governing rule reimbursement.second_approval_cents recorded
-    by the board ($50, with its citation): a $60 claim needs two approvals."""
-    _d_rule("reimbursement.second_approval_cents", 5_000)
-    as_("committee_chair").post(reverse("reimbursement_new"), _d_claim_form(d_category, "60.00"))
+    by the board: $50 (a $60 claim needs two approvals, under the Medium
+    preset of $1,000 it would need one) and $2,500 (a $1,200 claim needs one,
+    under the preset it would need two)."""
+    low = variant["rule:reimbursement.second_approval_cents"] == "5000"
+    dollars, cents = ("60.00", 6_000) if low else ("1200.00", 120_000)
+    response = as_("committee_chair").post(
+        reverse("reimbursement_new"), _d_claim_form(d_category, dollars)
+    )
+    assert response.status_code == 302
     [claim] = _d_claims()
-    assert (claim.amount_cents, claim.required_approvals) == (6_000, 2)
+    assert (claim.amount_cents, claim.required_approvals) == (cents, 2 if low else 1)
+    [event] = effects.audit("reimbursement.submitted")
+    assert event.metadata["need"] == (2 if low else 1)
 
 
 @pytest.mark.scenario("reimbursement.claim")
-@pytest.mark.parametrize("who", ["committee_member", "president", "manager"])
-def test_d_with_reimbursements_switched_off_the_claim_pages_are_404(world, as_, d_category, who):
-    """Variant: feature reimbursements off."""
-    _d_feature("reimbursements", False)
+@pytest.mark.parametrize("who", ["committee_member", "president"])
+@variants.cases("reimbursement.claim", group=2)
+def test_d_the_claim_pages_answer_only_while_reimbursements_are_switched_on(
+    world, as_, effects, d_category, who, variant
+):
+    """Variant: feature reimbursements on (the claim is recorded) and off
+    (every claim page is 404, nothing recorded)."""
+    on = variant.on("feature:reimbursements")
     client = as_(who)
-    assert client.get(reverse("reimbursements")).status_code == 404
-    assert client.post(reverse("reimbursement_new"), _d_claim_form(d_category)).status_code == 404
-    assert _d_claims() == []
+    assert client.get(reverse("reimbursements")).status_code == (200 if on else 404)
+    response = client.post(reverse("reimbursement_new"), _d_claim_form(d_category))
+    assert response.status_code == (302 if on else 404)
+    assert [c.claimant_id for c in _d_claims()] == ([world[who].person.pk] if on else [])
+    assert len(effects.audit("reimbursement.submitted")) == (1 if on else 0)
+
+
+@pytest.mark.scenario("reimbursement.claim", persona="president")
+@variants.cases("reimbursement.claim", group=3)
+def test_d_in_setup_mode_one_board_member_completes_a_two_approval_claim_alone(
+    world, as_, effects, d_category, variant
+):
+    """Variant: initial setup mode (D112). A $2,000 claim needs two approvals
+    at Medium; with setup mode on one board member with a fresh check
+    completes it alone, recorded as approved alone; off, it waits."""
+    from operations import reimbursements as rb
+
+    claim = _d_claimed(world, "committee_member", d_category, cents=200_000)
+    assert claim.required_approvals == 2
+    as_("president")
+    effects.mark()
+    assert _d_act(as_, "president", claim, "approve").status_code == 302
+    assert _d_decisions(claim) == [("approve", world.user("president").pk)]
+    alone = variant.on("setup_mode")
+    assert rb.state(claim)["status"] == ("approved" if alone else "awaiting")
+    assert bool(effects.audit("reimbursement.approved")) is alone

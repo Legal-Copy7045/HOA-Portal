@@ -36,6 +36,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from regression.scenarios import personas as P
+from regression.scenarios import variants
 
 pytestmark = pytest.mark.django_db
 
@@ -573,77 +574,6 @@ def test_b_director_agrees_the_offline_reply_and_the_owner_gets_it_without_board
     assert "Board-only thought" not in page
 
 
-# Variants: the board decision rule, consent days, open-meeting items ------------------------
-
-
-@pytest.mark.scenario("board.agenda", persona="director")
-@pytest.mark.parametrize(("rule", "outcome"), [("unanimous", "lapsed"), ("majority", "adopted")])
-def test_b_variant_one_objection_lapses_a_unanimous_consent_and_passes_a_majority_one(
-    world, as_, rule, outcome
-):
-    from core.scoping import system_access
-    from governance.models import BoardDecisionResult
-
-    if rule == "majority":
-        _b_rule("board.action_without_meeting", "majority", "Bylaws 3.9 (persona)")
-    _b_meeting(world)  # where a lapsed consent goes
-    item = _b_item(world)
-    _b_send_for_consent(as_, "president", item)
-    _b_sign(as_, "director", item, "object")
-    for k in ("president", "treasurer", "secretary"):
-        _b_sign(as_, k, item)
-    item.refresh_from_db()
-    with system_access("persona: result"):
-        result = BoardDecisionResult.objects.get(decision__item=item)
-    assert result.outcome == outcome
-    if outcome == "adopted":
-        assert (result.approvals, result.objections) == (3, 1)
-        assert item.state == "recorded" and "Majority written consent" in item.resolution.citation
-    else:
-        assert item.state == "sent" and item.resolution_id is None
-
-
-@pytest.mark.scenario("board.agenda", persona="president")
-@pytest.mark.parametrize("days", [None, 3])
-def test_b_variant_a_written_consent_stays_open_for_the_consent_days_rule(world, as_, days):
-    from governance import agenda
-
-    if days is not None:
-        _b_rule("board.consent_days", str(days))
-    item = _b_item(world)
-    before = timezone.now()
-    _b_send_for_consent(as_, "president", item)
-    decision = agenda._open_consent(item)
-    expected = days or 7  # the rule's default
-    open_for = decision.closes_at - before
-    assert datetime.timedelta(days=expected - 1) < open_for <= datetime.timedelta(days=expected + 1)
-
-
-@pytest.mark.scenario("board.agenda", persona="president")
-@pytest.mark.parametrize("open_meeting", [False, True])
-def test_b_variant_an_open_meeting_item_is_never_sent_for_written_consent(
-    world, as_, effects, open_meeting
-):
-    from governance.models import BoardDecision
-
-    if open_meeting:
-        _b_rule("board.open_meeting_items", "budget,special_assessment,policy")
-    item = _b_item(world)
-    effects.mark()
-    assert _b_send_for_consent(as_, "president", item).status_code == 302
-    if open_meeting:
-        assert _b_count(BoardDecision, item=item) == 0 and effects.emails == []
-        meeting = _b_meeting(world)
-        as_("president").post(
-            reverse("agenda_item", args=[item.pk]),
-            {"action": "send", "path": "meeting", "meeting": meeting.pk},
-        )
-        item.refresh_from_db()
-        assert item.meeting_id == meeting.pk  # a meeting is still offered
-    else:
-        assert _b_count(BoardDecision, item=item, path="consent") == 1
-
-
 # --- board.guided_meeting (0.71.0, D-LIVE) -----------------------------------------------------
 
 
@@ -850,7 +780,8 @@ def test_b_treasurer_confirms_the_phone_vote_the_chair_recorded_and_nobody_else_
             answer.save()
 
 
-# Variant: quorum (a majority of the serving board members, code) ------------------------------
+# Quorum: a majority of the serving members, counted from check-ins (code, not a setting:
+# a local case, not a matrix variant) ----------------------------------------------------------
 
 
 @pytest.mark.scenario("board.guided_meeting", persona="president")
@@ -1034,99 +965,6 @@ def test_b_secretary_sees_the_owners_page_on_request_with_a_way_back(world, as_)
     assert 'data-testid="workspace-link"' in text
 
 
-# Variants: security level, notice days, delivery choice, the mail hold -----------------------
-
-
-@pytest.mark.scenario("board.meeting_workspace", persona="secretary")
-@pytest.mark.parametrize(("level", "approvals"), [("high", 2), ("medium", 1), ("low", 1)])
-def test_b_variant_the_security_level_sets_how_many_board_members_approve_a_notice(
-    world, as_, effects, level, approvals
-):
-    from comms import owner_comms
-    from core import security_level
-
-    if security_level.current() != level:
-        security_level.set_initial(level)  # trusted setup: the level as the board set it
-    m = _b_meeting(world, days=20)
-    comm = _b_draft_notice(as_, "manager", m)
-    _b_approve(as_, "secretary", comm)
-    st = owner_comms.status(comm)
-    assert st.need == approvals
-    if approvals == 2:
-        assert st.state == owner_comms.WAITING and effects.mailings == []
-        _b_approve(as_, "secretary", comm)  # the same member twice counts once
-        assert owner_comms.status(comm).state == owner_comms.WAITING
-        _b_approve(as_, "director", comm)
-    assert owner_comms.status(comm).state == owner_comms.SENT
-    complete = [e.metadata["complete"] for e in effects.audit("owner_comm.approved")]
-    assert complete == [False] * (approvals - 1) + [True]
-
-
-@pytest.mark.scenario("board.meeting_workspace", persona="president")
-@pytest.mark.parametrize("days", [None, 10])
-def test_b_variant_the_notice_step_shows_the_notice_days_rule_and_its_citation(world, as_, days):
-    if days is not None:
-        _b_rule("meeting.owner_notice_days", str(days), "Bylaws 3.4 (persona)")
-    m = _b_meeting(world, days=30)
-    html = as_("president").get(reverse("meeting_detail", args=[m.pk])).content.decode()
-    words = "Owners must get notice at least 10 days before the meeting (Bylaws 3.4 (persona))"
-    assert (words in html) is (days is not None)
-
-
-@pytest.mark.scenario("board.meeting_workspace", persona="sole_owner")
-@pytest.mark.parametrize("by_email", [True, False])
-def test_b_variant_the_notice_follows_the_owners_email_or_paper_choice(
-    world, as_, effects, by_email
-):
-    from comms import owner_comms
-    from community import services as community
-
-    if not by_email:
-        # The owner's own answer on their profile (scene): notices by post.
-        community.record_notice_choice(user=world.user("sole_owner"), consent=False)
-    m = _b_meeting(world, days=20)
-    comm = _b_draft_notice(as_, "president", m)
-    _b_approve(as_, "secretary", comm)
-    owner_comms.deliver_now(comm)
-    assert bool(effects.emailed("sole_owner")) is by_email
-    assert bool(effects.letters_for("sole_owner")) is not by_email
-
-
-@pytest.mark.scenario("board.meeting_workspace", persona="secretary")
-@pytest.mark.parametrize("hold", [False, True])
-def test_b_variant_the_pre_launch_mail_hold_keeps_the_notice_from_owners(
-    world, as_, effects, settings, hold
-):
-    from comms import owner_comms
-    from comms.models import HeldMessage, MailHold
-    from core.scoping import system_access
-
-    m = _b_meeting(world, days=20)
-    comm = _b_draft_notice(as_, "president", m)
-    _b_approve(as_, "secretary", comm)
-    if hold:
-        # The production stage, where the hold applies (as comms/tests/test_mailhold.py),
-        # with the hold on: the worker's email run is where it holds mail.
-        settings.DEPLOYMENT_STAGE = "production"
-        settings.ENVIRONMENT = "production"
-        settings.SEED_DEMO_ALLOWED = False
-        settings.EMAIL_REDIRECT_ALL_TO = ""
-        settings.EMAIL_BACKEND = "core.email.RedirectingBackend"
-        with system_access("persona: the hold is on"):
-            MailHold.objects.update(on=True)
-    held_before = _b_count(HeldMessage)
-    owner_comms.deliver_now(comm)
-    owner_mail = [m for k in P.EMAIL_OWNERS for m in effects.emailed(k) if k not in P.BOARD]
-    if hold:
-        assert owner_mail == []
-        assert _b_count(HeldMessage) > held_before
-        for k in P.BOARD:  # board members still get mail during the hold
-            assert len(effects.emailed(k)) == 1, k
-    else:
-        assert len(owner_mail) == len([k for k in P.EMAIL_OWNERS if k not in P.BOARD])
-        assert _b_count(HeldMessage) == held_before
-
-
 # --- governance.voting_page --------------------------------------------------------------------
 
 
@@ -1288,40 +1126,7 @@ def test_b_others_get_403_uploading_minutes(world, as_, who):
     assert m.minutes_document_id is None
 
 
-# Variants: the voting features and written consents switched off; the vote rules' citations --
-
-
-@pytest.mark.scenario("governance.voting_page", persona="president")
-@pytest.mark.parametrize("feature", ["votes", "elections", "surveys"])
-def test_b_variant_a_switched_off_voting_feature_takes_its_create_address_away(world, as_, feature):
-    from core import features
-    from core.policy import SYSTEM
-    from governance.models import Election, Survey, Vote
-
-    features.set_feature(feature, False, actor=SYSTEM)
-    annual = _b_annual(world)
-    data = {
-        "votes": _b_vote_form("Off (persona)", annual),
-        "elections": {"title": "Off (persona)", "seats": 1},
-        "surveys": {"title": "Off (persona)"},
-    }[feature]
-    assert as_("president").post(reverse(feature), data).status_code == 404
-    model = {"votes": Vote, "elections": Election, "surveys": Survey}[feature]
-    assert _b_count(model, title="Off (persona)") == 0
-
-
-@pytest.mark.scenario("governance.voting_page", persona="president")
-@pytest.mark.parametrize("on", [True, False])
-def test_b_variant_written_consents_switched_off_take_the_old_address_away(world, as_, on):
-    from core import features
-    from core.policy import SYSTEM
-
-    if not on:
-        features.set_feature("consents", False, actor=SYSTEM)
-    response = as_("president").get(reverse("consents"))
-    assert response.status_code == (302 if on else 404)
-    if on:
-        assert response["Location"].startswith(reverse("resolutions"))
+# The vote rules' citation: not a value of the rule, so not a matrix variant (local cases) ----
 
 
 @pytest.mark.scenario("governance.voting_page", persona="president")
@@ -1473,6 +1278,9 @@ def test_b_director_snoozes_a_contract_term_and_the_row_cannot_be_changed(world,
             RenewalSetAside.objects.filter(pk=row.pk).update(note="changed")
         with pytest.raises(AppendOnlyError):
             row.delete()
+    row.refresh_from_db()
+    assert (row.note, row.action) == ("", "snooze")
+    assert _b_count(RenewalSetAside, kind="contract", object_id=contract.pk) == 1
 
 
 B_ACTIONS_REFUSED = [*B_HOMEOWNERS, *B_HOUSEHOLD, "auditor", "sysadmin", "former_owner"]
@@ -1550,28 +1358,6 @@ def test_b_applicant_sees_no_decision_panel_or_votes(world, as_):
     assert 'data-testid="vote-tally"' not in page
     req.refresh_from_db()
     assert req.state == "in_review" and not req.decisions.exists()
-
-
-# Variant: Renewals switched off --------------------------------------------------------------
-
-
-@pytest.mark.scenario("board.actions", persona="president")
-@pytest.mark.parametrize("on", [True, False])
-def test_b_variant_renewals_switched_off_take_the_set_aside_address_away(
-    world, as_, b_renewals, on
-):
-    from core import features
-    from core.policy import SYSTEM
-    from documents.renewal_models import RenewalSetAside
-
-    if not on:
-        features.set_feature("renewals", False, actor=SYSTEM)
-    policy, _contract = b_renewals
-    response = _b_set_aside(
-        as_, "president", "policy", policy.pk, policy.ends_on, "snooze", days="30"
-    )
-    assert response.status_code == (302 if on else 404)
-    assert _b_count(RenewalSetAside, kind="policy", object_id=policy.pk) == (1 if on else 0)
 
 
 # --- Nobody signed in: the workspace, Voting and the board actions ------------------------------
@@ -1698,6 +1484,7 @@ def test_b_others_get_403_submitting_decisions(world, as_, effects, b_three_cons
     assert _b_audited(effects) == []
 
 
+# The fresh check's age is a session state, not a setting: a local case.
 @pytest.mark.scenario("board.agenda", persona="director")
 @pytest.mark.parametrize("fresh", [True, False])
 def test_b_variant_a_batch_records_whether_a_fresh_check_was_there(
@@ -1772,56 +1559,6 @@ def _b_sign_with_the_worker(as_, effects, item, members=P.BOARD):
         for k in members:
             _b_sign(as_, k, item)
         effects.flush()
-
-
-@pytest.mark.scenario("board.agenda", persona="president")
-def test_b_variant_the_budget_is_an_open_meeting_item_and_never_sent_for_consent(
-    world, as_, effects
-):
-    from governance.models import BoardDecision
-
-    _b_budget(world)
-    item = _b_source_item("budget")
-    page = as_("president").get(reverse("agenda_item", args=[item.pk])).content.decode()
-    assert 'data-testid="open-meeting-only"' in page
-    effects.mark()
-    assert _b_send_for_consent(as_, "president", item).status_code == 302
-    assert _b_count(BoardDecision, item=item) == 0 and effects.emails == []
-
-
-@pytest.mark.scenario("board.agenda", persona="treasurer")
-def test_b_board_adopts_the_budget_by_written_consent_and_the_owners_notice_waits_for_approval(
-    world, as_, effects
-):
-    from comms import owner_comms
-    from ledger import services as ledger
-
-    _b_rule("board.open_meeting_items", "none")
-    budget = _b_budget(world)
-    item = _b_source_item("budget")
-    assert f"Adopt the FY{B_FY} budget" in item.title and "income $10,000.00" in item.motion_text
-    _b_send_for_consent(as_, "treasurer", item)
-    effects.mark()
-    _b_sign_with_the_worker(as_, effects, item)
-    item.refresh_from_db()
-    budget.refresh_from_db()
-    assert item.state == "recorded" and budget.status == "adopted"
-    assert item.resolution.votes_for == 4
-    assert "Unanimous written consent" in item.resolution.citation
-    # 0.83.0: the adopted-budget notice is drafted; nothing reaches owners until approved.
-    status = ledger.budget_notice_status(budget, "adopted")
-    assert status["state"] == "waiting"
-    assert [m for k in P.EMAIL_OWNERS if k not in P.BOARD for m in effects.emailed(k)] == []
-    comm = status["communication"]
-    approver = next(k for k in P.BOARD if world.user(k).pk != comm.drafted_by_id)
-    assert _b_approve(as_, approver, comm).status_code == 302
-    assert owner_comms.status(comm).state == owner_comms.SENT
-    owner_comms.deliver_now(comm)
-    for key in P.EMAIL_OWNERS:
-        [mail] = [m for m in effects.emailed(key) if m.body.startswith(comm.body)]
-        assert str(B_FY) in mail.subject, key
-    for key in P.PAPER_OWNERS:
-        assert effects.letters_for(key), key
 
 
 @pytest.mark.scenario("board.agenda", persona="secretary")
@@ -1912,19 +1649,6 @@ def test_b_governance_calendar_adds_the_budget_adoption_once_per_cycle(world, as
 
 
 @pytest.mark.scenario("board.agenda", persona="president")
-@pytest.mark.parametrize("days", [None, "0"])
-def test_b_variant_a_lead_time_of_0_switches_a_governance_topic_off(world, days):
-    from governance import govcal
-    from governance.models import AgendaItem
-
-    if days is not None:
-        _b_rule("govcal.budget_adoption_days", days)
-    govcal.sync(B_TODAY)
-    added = _b_count(AgendaItem, source_key="govcal:budget_adoption")
-    assert added == (1 if days is None else 0)
-
-
-@pytest.mark.scenario("board.agenda", persona="president")
 def test_b_members_who_have_not_signed_are_reminded_two_days_before_the_deadline_once(
     world, as_, effects
 ):
@@ -1970,37 +1694,316 @@ def b_seat_without_login(world):
     return world["sole_no_login"].person
 
 
-@pytest.mark.scenario("board.agenda", persona="president")
-@pytest.mark.parametrize("stage", ["local", "production"])
-def test_b_variant_setup_mode_consent_is_signed_by_the_members_with_a_login_on_a_test_system(
-    world, as_, effects, settings, b_seat_without_login, stage
+# --- Settings variants (matrix.VARIANTS, set by the `variant` fixture as the president) ---------
+# Local cases elsewhere in this file walk what the mechanism cannot express, each with a comment:
+# quorum by check-ins, the age of the fresh check, a vote rule's citation, the deployment stage.
+
+
+@pytest.mark.scenario("board.agenda", persona="director")
+@variants.cases("board.agenda", group=0)
+def test_b_variant_one_objection_lapses_a_unanimous_consent_and_passes_a_majority_one(
+    world, as_, effects, variant
 ):
+    from core.scoping import system_access
+    from governance.models import BoardDecisionResult
+
+    majority = variant["rule:board.action_without_meeting"] == "majority"
+    _b_meeting(world)  # where a lapsed consent goes
+    item = _b_item(world)
+    _b_send_for_consent(as_, "president", item)
+    _b_sign(as_, "director", item, "object")
+    for k in ("president", "treasurer", "secretary"):
+        _b_sign(as_, k, item)
+    item.refresh_from_db()
+    with system_access("persona: result"):
+        result = BoardDecisionResult.objects.get(decision__item=item)
+    if majority:
+        assert (result.outcome, result.approvals, result.objections) == ("adopted", 3, 1)
+        assert item.state == "recorded" and "Majority written consent" in item.resolution.citation
+    else:
+        assert result.outcome == "lapsed"
+        assert item.state == "sent" and item.resolution_id is None
+
+
+@pytest.mark.scenario("board.agenda", persona="president")
+@variants.cases("board.agenda", group=1)
+def test_b_variant_a_written_consent_stays_open_for_the_consent_days_rule(world, as_, variant):
+    from governance import agenda
+
+    days = int(variant["rule:board.consent_days"])
+    item = _b_item(world)
+    before = timezone.now()
+    _b_send_for_consent(as_, "president", item)
+    decision = agenda._open_consent(item)
+    open_for = decision.closes_at - before
+    low, high = datetime.timedelta(days=days - 1), datetime.timedelta(days=days + 1)
+    assert low < open_for <= high
+
+
+@pytest.mark.scenario("board.agenda", persona="president")
+@variants.cases("board.agenda", group=2)
+def test_b_variant_open_meeting_items_are_never_sent_for_written_consent(
+    world, as_, effects, variant
+):
+    from governance.models import BoardDecision
+
+    kinds = set(variant["rule:board.open_meeting_items"].split(","))
+    policy = _b_item(world)
+    _b_budget(world)
+    budget = _b_source_item("budget")
+    page = as_("president").get(reverse("agenda_item", args=[budget.pk])).content.decode()
+    assert ('data-testid="open-meeting-only"' in page) is ("budget" in kinds)
+    for item, kind in ((policy, "policy"), (budget, "budget")):
+        _b_send_for_consent(as_, "president", item)
+        sent = _b_count(BoardDecision, item=item, path="consent")
+        assert sent == (0 if kind in kinds else 1), kind
+    if "policy" in kinds:  # refused: a meeting is still offered
+        meeting = _b_meeting(world)
+        as_("president").post(
+            reverse("agenda_item", args=[policy.pk]),
+            {"action": "send", "path": "meeting", "meeting": meeting.pk},
+        )
+        policy.refresh_from_db()
+        assert policy.meeting_id == meeting.pk
+
+
+@pytest.mark.scenario("board.agenda", persona="treasurer")
+@variants.cases("board.agenda", group=2, where={"rule:board.open_meeting_items": ("none",)})
+def test_b_board_adopts_the_budget_by_written_consent_and_the_owners_notice_waits_for_approval(
+    world, as_, effects, variant
+):
+    from comms import owner_comms
+    from ledger import services as ledger
+
+    budget = _b_budget(world)
+    item = _b_source_item("budget")
+    assert f"Adopt the FY{B_FY} budget" in item.title and "income $10,000.00" in item.motion_text
+    _b_send_for_consent(as_, "treasurer", item)
+    effects.mark()
+    _b_sign_with_the_worker(as_, effects, item)
+    item.refresh_from_db()
+    budget.refresh_from_db()
+    assert item.state == "recorded" and budget.status == "adopted"
+    assert item.resolution.votes_for == 4
+    assert "Unanimous written consent" in item.resolution.citation
+    # 0.83.0: the adopted-budget notice is drafted; nothing reaches owners until approved.
+    status = ledger.budget_notice_status(budget, "adopted")
+    assert status["state"] == "waiting"
+    assert [m for k in P.EMAIL_OWNERS if k not in P.BOARD for m in effects.emailed(k)] == []
+    comm = status["communication"]
+    approver = next(k for k in P.BOARD if world.user(k).pk != comm.drafted_by_id)
+    assert _b_approve(as_, approver, comm).status_code == 302
+    assert owner_comms.status(comm).state == owner_comms.SENT
+    owner_comms.deliver_now(comm)
+    for key in P.EMAIL_OWNERS:
+        [mail] = [m for m in effects.emailed(key) if m.body.startswith(comm.body)]
+        assert str(B_FY) in mail.subject, key
+    for key in P.PAPER_OWNERS:
+        assert effects.letters_for(key), key
+
+
+@pytest.mark.scenario("board.agenda", persona="president")
+@variants.cases("board.agenda", group=3)
+def test_b_variant_a_lead_time_of_0_switches_a_governance_topic_off(world, variant):
+    from governance import govcal
+    from governance.models import AgendaItem
+
+    on = variant["rule:govcal.budget_adoption_days"] != "0"
+    govcal.sync(B_TODAY)  # the daily job, run for a given day
+    assert _b_count(AgendaItem, source_key="govcal:budget_adoption") == (1 if on else 0)
+
+
+@pytest.mark.scenario("board.agenda", persona="president")
+@variants.cases("board.agenda", group=4)
+def test_b_variant_setup_mode_consent_is_signed_by_the_members_with_a_login(
+    world, as_, effects, settings, b_seat_without_login, variant
+):
+    from governance import agenda
+
+    on = variant["setup_mode"] == "on"
+    settings.SEED_DEMO_ALLOWED = True  # a test system (local stage)
+    settings.DEPLOYMENT_STAGE = "local"
+    item = _b_item(world, title="Adopt a pond policy (persona)")
+    effects.mark()
+    _b_send_for_consent(as_, "president", item)
+    decision = agenda._open_consent(item)
+    [sent] = effects.audit("agenda.sent")
+    if on:
+        assert decision.setup_seated == 5 and len(decision.eligible) == 4
+        assert b_seat_without_login.pk not in decision.eligible
+        assert sent.metadata["setup_mode"] is True and sent.metadata["seated"] == 5
+    else:
+        assert decision.setup_seated == 0 and b_seat_without_login.pk in decision.eligible
+    for k in P.BOARD:
+        _b_sign(as_, k, item)
+    item.refresh_from_db()
+    if on:
+        assert item.state == "recorded"
+        assert "in initial setup mode on a test system" in item.resolution.citation
+        assert "(4 of 5 seated)" in item.resolution.citation
+    else:  # every seated member signs: the one without a login has not
+        assert item.state == "voting" and item.resolution_id is None
+
+
+@pytest.mark.scenario("board.agenda", persona="president")
+def test_b_production_setup_mode_still_needs_every_seated_member(
+    world, as_, settings, b_seat_without_login
+):
+    """The deployment stage is not a matrix setting (local case): on production, setup mode
+    changes nothing for written consents."""
     from core import setup_mode
     from governance import agenda
 
     for k in P.BOARD:
         as_(k)  # signed in before the stage changes
-    settings.SEED_DEMO_ALLOWED = stage == "local"
-    settings.DEPLOYMENT_STAGE = stage
+    settings.SEED_DEMO_ALLOWED = False
+    settings.DEPLOYMENT_STAGE = "production"
     setup_mode.start(reason="fresh install (persona)")
-    assert setup_mode.on()
     item = _b_item(world, title="Adopt a pond policy (persona)")
-    effects.mark()
     _b_send_for_consent(as_, "president", item)
     decision = agenda._open_consent(item)
-    if stage == "local":
-        assert decision.setup_seated == 5 and len(decision.eligible) == 4
-        assert b_seat_without_login.pk not in decision.eligible
-        [sent] = effects.audit("agenda.sent")
-        assert sent.metadata["setup_mode"] is True and sent.metadata["seated"] == 5
-    else:  # production setup mode changes nothing: every seated member signs
-        assert decision.setup_seated == 0 and b_seat_without_login.pk in decision.eligible
+    assert decision.setup_seated == 0 and b_seat_without_login.pk in decision.eligible
     for k in P.BOARD:
         _b_sign(as_, k, item)
     item.refresh_from_db()
-    if stage == "local":
-        assert item.state == "recorded"
-        assert "in initial setup mode on a test system" in item.resolution.citation
-        assert "(4 of 5 seated)" in item.resolution.citation
+    assert item.state == "voting" and item.resolution_id is None
+
+
+@pytest.mark.scenario("board.meeting_workspace", persona="secretary")
+@variants.cases("board.meeting_workspace", group=0)
+def test_b_variant_the_security_level_sets_how_many_board_members_approve_a_notice(
+    world, as_, effects, variant
+):
+    from comms import owner_comms
+
+    approvals = 2 if variant["security_level"] == "high" else 1
+    m = _b_meeting(world, days=20)
+    comm = _b_draft_notice(as_, "manager", m)
+    effects.mark()
+    _b_approve(as_, "secretary", comm)
+    st = owner_comms.status(comm)
+    assert st.need == approvals
+    if approvals == 2:
+        assert st.state == owner_comms.WAITING and effects.mailings == []
+        _b_approve(as_, "secretary", comm)  # the same member twice counts once
+        assert owner_comms.status(comm).state == owner_comms.WAITING
+        _b_approve(as_, "director", comm)
+    assert owner_comms.status(comm).state == owner_comms.SENT
+    complete = [e.metadata["complete"] for e in effects.audit("owner_comm.approved")]
+    assert complete == [False] * (approvals - 1) + [True]
+
+
+@pytest.mark.scenario("board.meeting_workspace", persona="president")
+@variants.cases("board.meeting_workspace", group=1)
+def test_b_variant_the_notice_step_shows_the_notice_days_rule_and_its_citation(world, as_, variant):
+    days = variant["rule:meeting.owner_notice_days"]
+    m = _b_meeting(world, days=30)
+    html = as_("president").get(reverse("meeting_detail", args=[m.pk])).content.decode()
+    assert f"Owners must get notice at least {days} days before the meeting" in html
+    assert "Persona suite variant (fictional)" in html  # the rule's citation
+
+
+@pytest.mark.scenario("board.meeting_workspace", persona="sole_owner")
+@variants.cases("board.meeting_workspace", group=2, target="sole_owner")
+def test_b_variant_the_notice_follows_the_owners_email_or_paper_choice(
+    world, as_, effects, variant
+):
+    from comms import owner_comms
+
+    by_email = variant["delivery"] == "email"
+    m = _b_meeting(world, days=20)
+    comm = _b_draft_notice(as_, "president", m)
+    _b_approve(as_, "secretary", comm)
+    owner_comms.deliver_now(comm)
+    assert len(effects.emailed("sole_owner")) == (1 if by_email else 0)
+    assert bool(effects.letters_for("sole_owner")) is not by_email
+
+
+@pytest.mark.scenario("board.meeting_workspace", persona="secretary")
+@variants.cases("board.meeting_workspace", group=3)
+def test_b_variant_the_pre_launch_mail_hold_keeps_the_notice_from_owners(
+    world, as_, effects, variant
+):
+    from comms import owner_comms
+    from comms.models import HeldMessage
+
+    held = variant["mail_hold"] == "held"
+    m = _b_meeting(world, days=20)
+    comm = _b_draft_notice(as_, "president", m)
+    _b_approve(as_, "secretary", comm)
+    held_before = _b_count(HeldMessage)
+    owner_comms.deliver_now(comm)  # the worker's run, where the hold applies
+    owners = [k for k in P.EMAIL_OWNERS if k not in P.BOARD]
+    owner_mail = [m for k in owners for m in effects.emailed(k)]
+    for k in P.BOARD:  # board members are never held
+        assert len(effects.emailed(k)) == 1, k
+    if held:
+        assert owner_mail == [] and _b_count(HeldMessage) > held_before
     else:
-        assert item.state == "voting" and item.resolution_id is None
+        assert len(owner_mail) == len(owners) and _b_count(HeldMessage) == held_before
+
+
+@pytest.mark.scenario("governance.voting_page", persona="president")
+@variants.cases("governance.voting_page")
+def test_b_variant_a_switched_off_voting_feature_takes_its_address_away(
+    world, as_, effects, variant
+):
+    from governance.models import AgendaItem, Election, Survey, Vote
+
+    [(name, value)] = variant.state.items()
+    feature, on = name.split(":", 1)[1], value == "on"
+    annual = _b_annual(world)
+    today = timezone.localdate()
+    c = as_("president")
+    effects.mark()
+    if feature == "consents":
+        data = {"title": "Consent (persona)", "text": "Resolved, a fence policy."}
+        response = c.post(reverse("consents"), data)
+        assert response.status_code == (302 if on else 404)
+        assert _b_count(AgendaItem, title="Consent (persona)") == (1 if on else 0)
+        return
+    data, model = {
+        "votes": (_b_vote_form("Feature (persona)", annual), Vote),
+        "elections": (
+            {
+                "title": "Feature (persona)",
+                "seats": 2,
+                "term_years": 2,
+                "meeting": annual.pk,
+                "nominations_close_at": (
+                    timezone.localtime() + datetime.timedelta(days=3)
+                ).strftime("%Y-%m-%dT%H:%M"),
+            },
+            Election,
+        ),
+        "surveys": (
+            {
+                "title": "Feature (persona)",
+                "audience": "owners",
+                "opens_on": today.isoformat(),
+                "closes_on": (today + datetime.timedelta(days=14)).isoformat(),
+            },
+            Survey,
+        ),
+    }[feature]
+    response = c.post(reverse(feature), data)
+    assert response.status_code == (302 if on else 404)
+    assert _b_count(model, title="Feature (persona)") == (1 if on else 0)
+    if not on:
+        assert effects.nothing_changed(), effects.changes()
+
+
+@pytest.mark.scenario("board.actions", persona="president")
+@variants.cases("board.actions")
+def test_b_variant_renewals_switched_off_take_the_set_aside_address_away(
+    world, as_, b_renewals, variant
+):
+    from documents.renewal_models import RenewalSetAside
+
+    on = variant.on("feature:renewals")
+    policy, _contract = b_renewals
+    response = _b_set_aside(
+        as_, "president", "policy", policy.pk, policy.ends_on, "snooze", days="30"
+    )
+    assert response.status_code == (302 if on else 404)
+    assert _b_count(RenewalSetAside, kind="policy", object_id=policy.pk) == (1 if on else 0)

@@ -1082,12 +1082,99 @@ VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
     "comms.approval": ((_LEVEL,), (_SETUP,)),
     "mail.prelaunch_hold": ((_HOLD,), (_SETUP,)),
     # --- governance area part A (B084, fork a) ---
+    "arc.acknowledgements": (
+        (A("rule:arc.signoff_respond_days", ("7", "21"), why="the neighbor's answer-by date"),),
+        (
+            A(
+                "rule:arc.signoff_on_no_response",
+                ("proceed", "wait"),
+                why="at the deadline: on to the committee, or wait for every answer",
+            ),
+        ),
+        (A("delivery", why="the neighbor's own notice choice: the link goes by email either way"),),
+        (A("mail_hold", why="D173: the neighbor's link held for an owner before launch"),),
+    ),
+    "arc.paper_inbox": (
+        (A("feature:inbox", why="the inbox address and instructions on the printed form"),),
+    ),
+    "arc.two_votes": (
+        (A("rule:arc.approvals_required", ("1", "2", "3"), why="matching votes to decide"),),
+        (A("rule:arc.appeal_approvals_required", ("2", "3"), why="board votes on an appeal"),),
+        (A("rule:arc.clock_on_resubmission", why="the review clock restarts or continues"),),
+        (A("rule:arc.resubmit_days", ("0", "90"), why="a request sent back closes, or waits"),),
+    ),
     # --- end part A ---
     # --- governance area part B (B084, fork b) ---
+    "board.agenda": (
+        (A("rule:board.action_without_meeting", why="D124: unanimous, or majority (Bylaws)"),),
+        (A("rule:board.consent_days", ("3", "7"), why="how long a written consent stays open"),),
+        (
+            A(
+                "rule:board.open_meeting_items",
+                ("budget,special_assessment", "budget,special_assessment,policy", "none"),
+                why="kinds never decided by written consent",
+            ),
+        ),
+        (A("rule:govcal.budget_adoption_days", ("0", "30"), why="lead time; 0 switches off"),),
+        (A("setup_mode", why="D112 addendum: on a test system only members with a login sign"),),
+    ),
+    "board.meeting_workspace": (
+        (_LEVEL,),
+        (A("rule:meeting.owner_notice_days", ("3", "10"), why="the notice step's rule line"),),
+        (_DELIVERY,),
+        (_HOLD,),
+    ),
+    "governance.voting_page": (
+        (A("feature:votes"),),
+        (A("feature:elections"),),
+        (A("feature:surveys"),),
+        (A("feature:consents", why="the old written-consent address"),),
+    ),
+    "board.actions": ((A("feature:renewals", why="the set-aside address"),),),
     # --- end part B ---
     # --- governance area part C (B084, fork c) ---
+    # (The Gemini key for the governing documents' reading and the letter's draft is a server
+    # credential, not a variants.py setting: walked with a local parametrize in the scenarios.)
+    "esign.envelope": ((A("feature:esign", why="every e-signature page 404 when off"),),),
+    "esign.seal": (
+        (A("security_level", why="D111/D93: High a second approver; Medium/Low 24-h notice"),),
+        (A("setup_mode", why="D112: never alone for the sysadmin who makes the certificate"),),
+    ),
+    "board.annual_letter_flow": (
+        (A("mail_hold", why="D173: the letter's email held for owners, sent to the board"),),
+        (A("delivery", why="the owner's own choice: the letter by email or on paper"),),
+    ),
+    "setup.governing_docs": (
+        (A("setup_mode", why="D112: a proposal that loosens a control saved alone"),),
+    ),
     # --- end part C ---
     # --- governance area part D (B084, fork d) ---
+    "election.nominations": (
+        (A("feature:elections", why="the election pages and every nomination step"),),
+        (A("mail_hold", why="D173: the nominee's email held for an owner, sent to the board"),),
+    ),
+    "vote.paper_notices": (
+        (A("delivery", why="the paper owner's own notice choice: no effect on the voting letter"),),
+    ),
+    "resolution.daily_summary": (
+        (A("feature:summary_paper", why="a Paper mail batch for owners without email"),),
+        (A("mail_hold", why="D173: the summary email held for owners, sent to the board"),),
+    ),
+    "contact.staff_change": (
+        (A("security_level", why="D111/D168: the fresh-check window, 5 min High, 15 Medium/Low"),),
+    ),
+    "reimbursement.claim": (
+        (A("security_level", why="D111: the second-approval preset, $500/$1,000/$2,500"),),
+        (
+            A(
+                "rule:reimbursement.second_approval_cents",
+                ("5000", "250000"),
+                why="the board's recorded threshold overrides the preset",
+            ),
+        ),
+        (A("feature:reimbursements", why="the claim pages"),),
+        (A("setup_mode", why="D112: one board member completes a two-approval claim alone"),),
+    ),
     # --- end part D ---
 }
 
@@ -1106,12 +1193,38 @@ MODULES: dict[str, tuple[str, ...]] = {
     "comms.approval": ("comms/owner_comms.py",),
     "mail.prelaunch_hold": ("comms/mailhold.py",),
     # --- governance area part A (B084, fork a) ---
+    "arc.acknowledgements": ("arc/signoffs.py", "arc/signoff_views.py"),
+    "arc.multiple_choices": ("arc/choices.py", "arc/views.py"),
+    "arc.paper_inbox": ("arc/paper.py", "arc/paper_views.py"),
+    "arc.two_votes": ("arc/services.py", "arc/views.py"),
     # --- end part A ---
     # --- governance area part B (B084, fork b) ---
+    "board.agenda": ("governance/agenda.py", "governance/govcal.py", "core/batch_decisions.py"),
+    "board.guided_meeting": ("governance/live_meeting.py", "governance/live_views.py"),
+    "board.meeting_workspace": ("governance/services.py", "comms/owner_comms.py"),
+    "governance.voting_page": ("governance/voting_views.py", "governance/views.py"),
+    "board.actions": ("documents/renewals.py", "core/decisions.py"),
     # --- end part B ---
     # --- governance area part C (B084, fork c) ---
+    "esign.envelope": ("documents/esign.py", "documents/esign_views.py"),
+    "esign.seal": ("documents/esign_seal.py", "core/credentials.py", "core/keys_views.py"),
+    "board.annual_letter_flow": (
+        "governance/presidents_letter.py",
+        "governance/letter_views.py",
+        "governance/letter_draft.py",
+    ),
+    "setup.governing_docs": ("community/docread.py", "community/setup_views.py"),
     # --- end part C ---
     # --- governance area part D (B084, fork d) ---
+    "election.nominations": ("governance/elections.py", "governance/election_views.py"),
+    "vote.paper_notices": ("governance/paper_voting.py", "comms/papermail_views.py"),
+    "resolution.daily_summary": ("governance/resolution_summary.py",),
+    "contact.staff_change": (
+        "community/services.py",
+        "community/account_views.py",
+        "core/fresh_mfa.py",
+    ),
+    "reimbursement.claim": ("operations/reimbursements.py", "operations/payout_views.py"),
     # --- end part D ---
 }
 
@@ -1141,12 +1254,74 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
     "notice.one_owner_rule": {"setup_mode": _APPROVAL, "security_level": _APPROVAL},
     "comms.approval": {"rule:notices.one_owner_by_email_is_enough": _ONE_OWNER_ELSEWHERE},
     # --- governance area part A (B084, fork a) ---
+    "arc.acknowledgements": {
+        "rule:arc.signoff_auto_confirm": (
+            "acknowledgments read from scanned forms by Gemini (needs the AI key): no persona "
+            "step differs; arc/tests/test_signoff_reading covers it"
+        ),
+    },
+    "arc.two_votes": {
+        "rule:arc.appeal_days": (
+            "the last day to appeal, a date on the decision; appeals inside it are walked, "
+            "the lapse is a unit test (arc/tests/test_two_votes_send_back)"
+        ),
+        "rule:arc.deemed_approval": (
+            "the daily job approving a request nobody decided in time: no persona acts "
+            "(arc/tests/test_two_votes_send_back::test_deemed_approval_respects_the_pause)"
+        ),
+        "rule:arc.review_days": (
+            "the review clock's length, a date (review_due_on); set to 45 in the "
+            "clock_on_resubmission variant"
+        ),
+    },
     # --- end part A ---
     # --- governance area part B (B084, fork b) ---
+    "board.agenda": {
+        "rule:board.executive_session_topics": "the private topics offered on the item form; "
+        "the private-item scenarios use a topic in the default list",
+        "feature:reserves": "the calendar's reserve-plan topic and the reserve plan's own "
+        "switch: on as the scene of the reserve-plan scenario",
+    },
+    "board.meeting_workspace": {
+        "rule:records.response_days": "records requests (governance/services.py), not meetings",
+        "rule:vote.quorum_percent": "formal votes: their warning is walked under "
+        "governance.voting_page",
+        "rule:vote.pass_percent": "formal votes, not the meeting workspace",
+        "rule:notices.one_owner_by_email_is_enough": "who gets a letter: walked under "
+        "notice.one_owner_rule and notice.meeting",
+        "setup_mode": "how the notice is approved alone in setup mode: walked under comms.approval",
+    },
+    "governance.voting_page": {
+        "feature:calendar": "meetings on the calendar: the calendar's own scenarios",
+    },
+    "board.actions": {
+        "feature:payment_plans": "a kind of decision on the page (finance area)",
+        "feature:reimbursements": "a kind of decision on the page (finance area)",
+    },
     # --- end part B ---
     # --- governance area part C (B084, fork c) ---
+    "setup.governing_docs": {
+        "security_level": "the wizard's own Security level step (community/setup_views.py), "
+        "not the governing documents step",
+    },
     # --- end part C ---
     # --- governance area part D (B084, fork d) ---
+    "election.nominations": {
+        "rule:vote.quorum_percent": "the election's tally at certification, not nominations",
+    },
+    "vote.paper_notices": {
+        "rule:print_mail.certified_cents": "print-and-mail service prices, not who gets a letter",
+        "rule:print_mail.certified_receipt_cents": "print-and-mail service prices",
+        "rule:print_mail.letter_cents": "print-and-mail service prices",
+    },
+    "contact.staff_change": {
+        "rule:notices.electronic_consent_required": "notice consent, not a contact change",
+        "setup_mode": "setup mode never waives the staff fresh check (read for other steps)",
+        "rule:security.confirm_window_minutes": (
+            "the window follows the security level's preset unless the board records its own "
+            "(walked through security_level)"
+        ),
+    },
     # --- end part D ---
 }
 
@@ -1944,9 +2119,10 @@ DECISIONS_C = {
         permissions=("esign.view", "esign.send", "esign.sign"),
         equivalent=(
             (
-                "esign.sign granted to a persona with no slot",
+                "grant:esign.sign:arc_reviewer",
                 "signing is bound to the slot's own login (esign.slot_for): a persona who was "
-                "not asked has no slot, so the page stays 404 whatever the permission",
+                "not asked has no slot, so the signing page stays 404 whatever the permission "
+                "(asserted for every login by the someone-else's-slot scenario)",
             ),
         ),
     ),
@@ -1954,12 +2130,7 @@ DECISIONS_C = {
         refused=("unenrolled", *_C_NO_SESSION),
         na="",
         permissions=("esign.verify",),
-        equivalent=(
-            (
-                "esign.verify granted to a persona without a session",
-                "login_required sends them to sign-in before the permission is read",
-            ),
-        ),
+        equivalent=(),
     ),
     "esign.seal": Decision(
         refused=tuple(k for k in LOGINS if k not in ("sysadmin", "unenrolled", *_BOARD)),
@@ -1967,6 +2138,11 @@ DECISIONS_C = {
         "sign-in-only like every page walked as sent-away in the other functions",
         permissions=("system.manage_keys", "system.approve_keys"),
         equivalent=(),
+        # The board member who approves the certificate in the scenarios.
+        targets=(
+            ("grant", "system.approve_keys", "arc_reviewer"),
+            ("revoke", "system.approve_keys", "treasurer"),
+        ),
     ),
     "esign.signing_capacity": Decision(
         refused=(
@@ -1982,10 +2158,20 @@ DECISIONS_C = {
         permissions=("resolution.record", "payment_plan.acknowledge", "esign.sign"),
         equivalent=(
             (
-                "payment_plan.acknowledge granted to a tenant, contact or other owner",
+                "grant:payment_plan.acknowledge:manager",
                 "ledger.payment_plans.may_acknowledge also requires an owner on the plan's "
-                "deed today and the plan page is scoped to that account (404)",
+                "deed today: the manager is refused either way and the scenario asserts no "
+                "agreement is recorded",
             ),
+            (
+                "grant:esign.sign:arc_reviewer",
+                "signing is bound to the slot's own login (esign.slot_for): no slot, no signature",
+            ),
+        ),
+        # The owner who agrees to the plan in the scenarios.
+        targets=(
+            ("grant", "payment_plan.acknowledge", "manager"),
+            ("revoke", "payment_plan.acknowledge", "arrears_owner"),
         ),
     ),
     "board.annual_letter_flow": Decision(
@@ -1994,13 +2180,15 @@ DECISIONS_C = {
         permissions=("letter.manage", "letter.approve", "letter.sign"),
         equivalent=(
             (
-                "letter.approve granted off the board",
-                "every letter page is gated by letter.manage first (403 before decide runs)",
+                "grant:letter.approve:arc_reviewer",
+                "every letter page is gated by letter.manage first (403 before the decision "
+                "runs), asserted with nothing recorded for every login off the board",
             ),
-            (
-                "letter.sign granted to a board member who is not the signer",
-                "the sign page answers 404 unless the login is the letter's signer",
-            ),
+        ),
+        # The board member who approves the letter in the scenarios.
+        targets=(
+            ("grant", "letter.approve", "arc_reviewer"),
+            ("revoke", "letter.approve", "treasurer"),
         ),
     ),
     "setup.governing_docs": Decision(

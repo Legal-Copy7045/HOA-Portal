@@ -32,6 +32,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
 from regression.scenarios import personas as P
+from regression.scenarios import variants
 
 pytestmark = pytest.mark.django_db
 
@@ -217,7 +218,7 @@ def _c_send_form(world, doc, signer="treasurer"):
 
 @pytest.mark.scenario("esign.envelope")
 @pytest.mark.parametrize("who", P.BOARD)
-def test_a_board_member_sends_a_library_pdf_and_only_the_signers_are_emailed(
+def test_c_a_board_member_sends_a_library_pdf_and_only_the_signers_are_emailed(
     world, as_, effects, c_library_doc, who
 ):
     from documents.models import SignatureEnvelope
@@ -248,7 +249,7 @@ def test_a_board_member_sends_a_library_pdf_and_only_the_signers_are_emailed(
 
 @pytest.mark.scenario("esign.envelope")
 @pytest.mark.parametrize("who", C_SIGNED_NOT_BOARD)
-def test_a_login_off_the_board_gets_404_on_every_board_signature_page_and_sends_nothing(
+def test_c_a_login_off_the_board_gets_404_on_every_board_signature_page_and_sends_nothing(
     world, as_, effects, c_to_treasurer, c_library_doc, who
 ):
     from documents.models import SignatureEnvelope
@@ -277,7 +278,7 @@ def test_a_login_off_the_board_gets_404_on_every_board_signature_page_and_sends_
 
 @pytest.mark.scenario("esign.envelope")
 @pytest.mark.parametrize("who", C_SENT_AWAY)
-def test_a_visitor_without_a_signed_in_session_is_sent_away_from_the_send_page(
+def test_c_a_visitor_without_a_signed_in_session_is_sent_away_from_the_send_page(
     world, client_factory, effects, c_library_doc, who
 ):
     from documents.models import SignatureEnvelope
@@ -299,7 +300,7 @@ def test_a_visitor_without_a_signed_in_session_is_sent_away_from_the_send_page(
 
 @pytest.mark.scenario("esign.envelope")
 @pytest.mark.parametrize("who", P.BOARD)
-def test_a_board_member_signs_their_own_slot_and_the_signature_is_recorded(
+def test_c_a_board_member_signs_their_own_slot_and_the_signature_is_recorded(
     world, as_, effects, c_library_doc, who
 ):
     from core.my_items import items_for
@@ -327,7 +328,7 @@ def test_a_board_member_signs_their_own_slot_and_the_signature_is_recorded(
 
 @pytest.mark.scenario("esign.envelope")
 @pytest.mark.parametrize("who", ["committee_chair", "committee_member"])
-def test_a_committee_member_signs_their_own_slot_of_a_committee_envelope(
+def test_c_a_committee_member_signs_their_own_slot_of_a_committee_envelope(
     world, as_, effects, c_committee_envelope, who
 ):
     from documents.models import EventKind
@@ -344,7 +345,7 @@ def test_a_committee_member_signs_their_own_slot_of_a_committee_envelope(
 
 
 @pytest.mark.scenario("esign.envelope", persona="secretary")
-def test_the_last_signature_completes_a_certified_pdf_filed_for_the_board(
+def test_c_the_last_signature_completes_a_certified_pdf_filed_for_the_board(
     world, as_, effects, c_library_doc
 ):
     from documents import esign_pdf
@@ -381,7 +382,7 @@ def test_the_last_signature_completes_a_certified_pdf_filed_for_the_board(
 
 @pytest.mark.scenario("esign.envelope")
 @pytest.mark.parametrize("who", [k for k in P.LOGINS if k not in ("treasurer", "unenrolled")])
-def test_nobody_signs_the_treasurers_slot_for_them_the_sender_included(
+def test_c_nobody_signs_the_treasurers_slot_for_them_the_sender_included(
     world, as_, effects, c_to_treasurer, who
 ):
     from documents.models import EventKind
@@ -401,18 +402,21 @@ def test_nobody_signs_the_treasurers_slot_for_them_the_sender_included(
 
 @pytest.mark.scenario("esign.envelope")
 @pytest.mark.parametrize("who", ["other_committee", "president"])
-def test_a_committee_slot_is_not_signed_by_someone_outside_that_committee(
-    world, as_, c_committee_envelope, who
+def test_c_a_committee_slot_is_not_signed_by_someone_outside_that_committee(
+    world, as_, effects, c_committee_envelope, who
 ):
     from documents.models import EventKind
 
     slot = _c_slot(c_committee_envelope, world.user("committee_chair"))
-    response = as_(who).post(
+    client = as_(who)
+    effects.mark()
+    response = client.post(
         reverse("signature_sign", args=[slot.pk]),
         _c_sign_data(world, "committee_chair", c_committee_envelope),
     )
     assert response.status_code == 404
     assert _c_events(c_committee_envelope, EventKind.SIGNED) == []
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("esign.envelope", persona="treasurer")
@@ -425,7 +429,7 @@ def test_a_committee_slot_is_not_signed_by_someone_outside_that_committee(
     ],
     ids=["wrong-name", "no-consent", "changed-fingerprint"],
 )
-def test_the_signer_is_refused_without_their_name_consent_or_the_matching_fingerprint(
+def test_c_the_signer_is_refused_without_their_name_consent_or_the_matching_fingerprint(
     world, as_, effects, c_to_treasurer, field, value, error
 ):
     from documents.models import EventKind
@@ -443,7 +447,9 @@ def test_the_signer_is_refused_without_their_name_consent_or_the_matching_finger
 
 
 @pytest.mark.scenario("esign.envelope", persona="secretary")
-def test_a_signer_declines_with_a_reason_and_the_sender_is_told(world, as_, effects, c_library_doc):
+def test_c_a_signer_declines_with_a_reason_and_the_sender_is_told(
+    world, as_, effects, c_library_doc
+):
     from core.my_items import items_for
     from documents.models import EventKind
 
@@ -480,7 +486,7 @@ def c_declined(world, as_, c_library_doc):
 
 
 @pytest.mark.scenario("esign.envelope", persona="president")
-def test_the_board_replaces_a_declined_signer_and_the_earlier_signature_stands(
+def test_c_the_board_replaces_a_declined_signer_and_the_earlier_signature_stands(
     world, as_, effects, c_declined
 ):
     from documents.models import EventKind
@@ -513,7 +519,7 @@ def test_the_board_replaces_a_declined_signer_and_the_earlier_signature_stands(
 
 
 @pytest.mark.scenario("esign.envelope", persona="president")
-def test_a_replacement_without_a_reason_changes_nothing(world, as_, effects, c_declined):
+def test_c_a_replacement_without_a_reason_changes_nothing(world, as_, effects, c_declined):
     old = _c_slot(c_declined, world.user("secretary"))
     effects.mark()
     as_("president").post(
@@ -525,7 +531,7 @@ def test_a_replacement_without_a_reason_changes_nothing(world, as_, effects, c_d
 
 
 @pytest.mark.scenario("esign.envelope", persona="director")
-def test_a_board_member_cancels_with_a_reason_and_the_waiting_signer_is_told(
+def test_c_a_board_member_cancels_with_a_reason_and_the_waiting_signer_is_told(
     world, as_, effects, c_to_treasurer
 ):
     from documents.models import EventKind
@@ -545,7 +551,7 @@ def test_a_board_member_cancels_with_a_reason_and_the_waiting_signer_is_told(
 
 
 @pytest.mark.scenario("esign.envelope", persona="secretary")
-def test_a_board_member_reminds_the_signer_at_most_once_an_hour(
+def test_c_a_board_member_reminds_the_signer_at_most_once_an_hour(
     world, as_, effects, c_to_treasurer
 ):
     from documents.models import EventKind
@@ -562,13 +568,14 @@ def test_a_board_member_reminds_the_signer_at_most_once_an_hour(
 
 
 @pytest.mark.scenario("esign.envelope", persona="treasurer")
-def test_signature_records_cannot_be_changed_or_deleted(world, as_, c_to_treasurer):
+def test_c_signature_records_cannot_be_changed_or_deleted(world, as_, effects, c_to_treasurer):
     from core.append_only import AppendOnlyError
     from documents.models import EventKind, SignatureEvent, SignerSlot
 
     _c_sign(as_("treasurer"), world, "treasurer", c_to_treasurer)
     [event] = _c_events(c_to_treasurer, EventKind.SIGNED)
     slot = _c_slot(c_to_treasurer, world.user("treasurer"))
+    effects.mark()
     for model, row in ((SignatureEvent, event), (SignerSlot, slot)):
         with pytest.raises(AppendOnlyError):
             model.objects.filter(pk=row.pk).update(pk=row.pk)
@@ -576,25 +583,28 @@ def test_signature_records_cannot_be_changed_or_deleted(world, as_, c_to_treasur
             row.delete()
     [again] = _c_events(c_to_treasurer, EventKind.SIGNED)
     assert again.typed_name == _c_name(world, "treasurer")
+    assert _c_slot(c_to_treasurer, world.user("treasurer")).pk == slot.pk
+    assert effects.nothing_changed(), effects.changes()
 
 
 # --- Variant: the e-signature switch ---------------------------------------------------------
 
 
 @pytest.mark.scenario("esign.envelope")
-@pytest.mark.parametrize("state", ["on", "off"])
+@variants.cases("esign.envelope")
 @pytest.mark.parametrize("who", ["president", "treasurer", "sole_owner"])
-def test_with_the_switch_off_every_signature_page_is_404_and_on_they_open(
-    world, as_, c_to_treasurer, state, who
+def test_c_with_the_switch_off_every_signature_page_is_404_and_on_they_open(
+    world, as_, effects, c_to_treasurer, variant, who
 ):
+    # c_to_treasurer (which switches e-signatures on) is set up before the variant applies.
     from core import features
-    from core.policy import SYSTEM
+    from documents.models import EventKind
 
-    features.set_feature("esign", state == "on", actor=SYSTEM)
+    on = variant.on("feature:esign")
+    assert features.enabled("esign") is on
     client = as_(who)
     slot = _c_slot(c_to_treasurer, world.user("treasurer"))
     expected = {
-        # page: (on, off)
         "signatures": 200 if who in P.BOARD else 404,
         "signature_verify": 200,
         "signature_sign": 200 if who == "treasurer" else 404,
@@ -602,16 +612,15 @@ def test_with_the_switch_off_every_signature_page_is_404_and_on_they_open(
     for name, on_status in expected.items():
         args = [slot.pk] if name == "signature_sign" else []
         status = client.get(reverse(name, args=args)).status_code
-        assert status == (on_status if state == "on" else 404), (who, name, state, status)
-    if state == "off":  # the signer's link is closed: nothing can be signed
-        from documents.models import EventKind
-
+        assert status == (on_status if on else 404), (who, name, str(variant), status)
+    if not on:  # the signer's link is closed: nothing can be signed
         as_("treasurer").post(
             reverse("signature_sign", args=[slot.pk]),
             _c_sign_data(world, "treasurer", c_to_treasurer),
         )
         assert _c_events(c_to_treasurer, EventKind.SIGNED) == []
         assert _c_status(c_to_treasurer) == "open"
+        assert effects.nothing_changed(), effects.changes()
 
 
 # =============================================================================================
@@ -627,7 +636,7 @@ def c_completed(world, as_, c_to_treasurer):
 
 @pytest.mark.scenario("esign.verify")
 @pytest.mark.parametrize("who", [k for k in P.LOGINS if k != "unenrolled"])
-def test_every_signed_in_persona_verifies_a_signed_copy_and_nothing_is_stored(
+def test_c_every_signed_in_persona_verifies_a_signed_copy_and_nothing_is_stored(
     world, as_, c_completed, who
 ):
     from documents.models import Document
@@ -646,7 +655,9 @@ def test_every_signed_in_persona_verifies_a_signed_copy_and_nothing_is_stored(
 
 @pytest.mark.scenario("esign.verify")
 @pytest.mark.parametrize("who", [*P.BOARD, "manager", "sole_owner", "tenant", "committee_member"])
-def test_looking_up_a_signing_id_shows_the_signers_to_the_board_only(world, as_, c_completed, who):
+def test_c_looking_up_a_signing_id_shows_the_signers_to_the_board_only(
+    world, as_, c_completed, who
+):
     page = as_(who).get(reverse("signature_verify"), {"ref": c_completed.ref}).content.decode()
     shown = 'data-testid="verify-signers"' in page
     assert shown is (who in P.BOARD), who
@@ -654,7 +665,7 @@ def test_looking_up_a_signing_id_shows_the_signers_to_the_board_only(world, as_,
 
 
 @pytest.mark.scenario("esign.verify", persona="sole_owner")
-def test_a_changed_copy_is_not_genuine(world, as_, c_completed):
+def test_c_a_changed_copy_is_not_genuine(world, as_, c_completed):
     _signed, data = _c_signed(c_completed)
     page = (
         as_("sole_owner")
@@ -674,7 +685,7 @@ def test_a_changed_copy_is_not_genuine(world, as_, c_completed):
 
 @pytest.mark.scenario("esign.verify")
 @pytest.mark.parametrize("who", C_SENT_AWAY)
-def test_verify_sends_a_visitor_without_a_session_to_sign_in(
+def test_c_verify_sends_a_visitor_without_a_session_to_sign_in(
     world, client_factory, c_esign_on, who
 ):
     from audit.models import AuditEvent
@@ -692,15 +703,6 @@ def test_verify_sends_a_visitor_without_a_session_to_sign_in(
 # =============================================================================================
 
 
-@pytest.fixture(params=["high", "medium", "low"])
-def c_level(request, world):
-    """The security level in force (D111), set as at install (SYSTEM)."""
-    from core import security_level
-
-    security_level.set_initial(request.param)
-    return request.param
-
-
 def _c_make_seal(client):
     return client.post(
         reverse("keys_service", args=["esign_seal"]),
@@ -715,11 +717,13 @@ def _c_seal_changes():
 
 
 @pytest.mark.scenario("esign.seal", persona="sysadmin")
-def test_the_sysadmin_makes_the_seal_certificate_and_the_level_decides_what_follows(
-    world, as_, effects, c_esign_on, c_level
+@variants.cases("esign.seal", group=0)
+def test_c_the_sysadmin_makes_the_seal_certificate_and_the_level_decides_what_follows(
+    world, as_, effects, c_esign_on, variant
 ):
     from core import credentials
 
+    c_level = variant["security_level"]
     effects.mark()
     response = _c_make_seal(as_("sysadmin"))
     assert response.status_code == 302
@@ -739,14 +743,13 @@ def test_the_sysadmin_makes_the_seal_certificate_and_the_level_decides_what_foll
 
 
 @pytest.mark.scenario("esign.seal", persona="treasurer")
-@pytest.mark.parametrize("level", ["high"])
-def test_at_high_another_board_member_approves_and_signed_pdfs_are_sealed(
-    world, as_, effects, c_library_doc, level
+@variants.cases("esign.seal", where={"security_level": ("high",)})
+def test_c_at_high_another_board_member_approves_and_signed_pdfs_are_sealed(
+    world, as_, effects, c_library_doc, variant
 ):
-    from core import credentials, security_level
+    from core import credentials
     from documents import esign_seal
 
-    security_level.set_initial(level)
     _c_make_seal(as_("sysadmin"))
     [change] = _c_seal_changes()
     effects.mark()
@@ -764,13 +767,15 @@ def test_at_high_another_board_member_approves_and_signed_pdfs_are_sealed(
 
 
 @pytest.mark.scenario("esign.seal")
+@variants.cases("esign.seal", where={"security_level": ("high",)})
 @pytest.mark.parametrize("who", [k for k in P.LOGINS if k not in (*P.BOARD, "unenrolled")])
-def test_nobody_off_the_board_approves_the_seal_certificate(world, as_, effects, c_esign_on, who):
-    from core import credentials, security_level
+def test_c_nobody_off_the_board_approves_the_seal_certificate(
+    world, as_, effects, c_esign_on, variant, who
+):
+    from core import credentials
     from core.models import CredentialDecision
     from documents import esign_seal
 
-    security_level.set_initial("high")
     _c_make_seal(as_("sysadmin"))
     [change] = _c_seal_changes()
     effects.mark()
@@ -781,17 +786,17 @@ def test_nobody_off_the_board_approves_the_seal_certificate(world, as_, effects,
     assert credentials.change_state(change).state == credentials.PENDING
     assert _c_rows(CredentialDecision, change=change) == []
     assert esign_seal.configured() is None
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("esign.seal", persona="director")
-@pytest.mark.parametrize("level", ["medium", "low"])
-def test_at_medium_and_low_a_board_member_refuses_the_certificate_in_its_notice(
-    world, as_, effects, c_esign_on, level
+@variants.cases("esign.seal", where={"security_level": ("medium", "low")})
+def test_c_at_medium_and_low_a_board_member_refuses_the_certificate_in_its_notice(
+    world, as_, effects, c_esign_on, variant
 ):
-    from core import credentials, security_level
+    from core import credentials
     from documents import esign_seal
 
-    security_level.set_initial(level)
     _c_make_seal(as_("sysadmin"))
     [change] = _c_seal_changes()
     effects.mark()
@@ -800,18 +805,48 @@ def test_at_medium_and_low_a_board_member_refuses_the_certificate_in_its_notice(
     )
     assert credentials.change_state(change).state == credentials.REFUSED
     assert esign_seal.configured() is None
+    [decided] = effects.audit("system.credential_decided")
+    assert decided.actor_id == world.user("director").pk
+    assert decided.metadata["decision"] == "reject"
+
+
+@pytest.mark.scenario("esign.seal", persona="sysadmin")
+@variants.cases("esign.seal", group=1)
+def test_c_setup_mode_never_lets_the_sysadmin_complete_the_seal_certificate_alone(
+    world, as_, effects, c_esign_on, variant
+):
+    """D112: in setup mode one board member completes a keys change alone; the
+    sysadmin who makes the seal certificate holds no seat, so the level's rule
+    applies in both states."""
+    from core import credentials, security_level
+
+    effects.mark()
+    _c_make_seal(as_("sysadmin"))
+    [change] = _c_seal_changes()
+    if security_level.credential_needs_second():
+        assert (change.approvals_needed, change.wait_hours) == (1, 0)
+        assert credentials.change_state(change).state == credentials.PENDING
+    else:
+        assert (change.approvals_needed, change.wait_hours) == (0, 24)
+        assert credentials.change_state(change).state == credentials.WAITING
+    assert effects.audit("setup_mode.approved_alone") == []
 
 
 @pytest.mark.scenario("esign.seal")
 @pytest.mark.parametrize("who", [k for k in P.LOGINS if k not in ("sysadmin", "unenrolled")])
-def test_nobody_but_the_sysadmin_makes_a_seal_certificate(world, as_, c_esign_on, who):
-    response = _c_make_seal(as_(who))
+def test_c_nobody_but_the_sysadmin_makes_a_seal_certificate(world, as_, effects, c_esign_on, who):
+    from documents import esign_seal
+
+    client = as_(who)
+    effects.mark()
+    response = _c_make_seal(client)
     assert response.status_code == 403, (who, response.status_code)
-    assert _c_seal_changes() == []
+    assert _c_seal_changes() == [] and esign_seal.configured() is None
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("esign.seal", persona="president")
-def test_without_a_certificate_the_signatures_page_says_the_seal_is_off(world, as_, c_esign_on):
+def test_c_without_a_certificate_the_signatures_page_says_the_seal_is_off(world, as_, c_esign_on):
     from documents import esign_seal
 
     assert esign_seal.configured() is None
@@ -833,7 +868,7 @@ C_OFFICE = {
 
 @pytest.mark.scenario("esign.signing_capacity")
 @pytest.mark.parametrize("who", P.BOARD)
-def test_each_board_member_signs_as_their_office_or_as_director(world, as_, c_library_doc, who):
+def test_c_each_board_member_signs_as_their_office_or_as_director(world, as_, c_library_doc, who):
     from core.capacity import association_name
     from documents.models import EventKind
 
@@ -852,7 +887,7 @@ def test_each_board_member_signs_as_their_office_or_as_director(world, as_, c_li
 
 @pytest.mark.scenario("esign.signing_capacity")
 @pytest.mark.parametrize("who", ["committee_chair", "committee_member"])
-def test_a_committee_member_signs_as_a_member_of_the_committee_never_with_a_home(
+def test_c_a_committee_member_signs_as_a_member_of_the_committee_never_with_a_home(
     world, as_, c_committee_envelope, who
 ):
     from documents.models import EventKind
@@ -865,7 +900,7 @@ def test_a_committee_member_signs_as_a_member_of_the_committee_never_with_a_home
 
 
 @pytest.mark.scenario("esign.signing_capacity", persona="treasurer")
-def test_leaving_office_later_changes_nothing_recorded_on_a_signature(world, as_, c_library_doc):
+def test_c_leaving_office_later_changes_nothing_recorded_on_a_signature(world, as_, c_library_doc):
     from django.utils import timezone
 
     from community import services as community
@@ -895,7 +930,7 @@ def c_consent(world):
 
 @pytest.mark.scenario("esign.signing_capacity")
 @pytest.mark.parametrize("who", P.BOARD)
-def test_a_board_member_signs_a_written_consent_as_their_office_on_its_page(
+def test_c_a_board_member_signs_a_written_consent_as_their_office_on_its_page(
     world, as_, effects, c_consent, who
 ):
     from core.capacity import association_name
@@ -914,21 +949,25 @@ def test_a_board_member_signs_a_written_consent_as_their_office_on_its_page(
 
 @pytest.mark.scenario("esign.signing_capacity")
 @pytest.mark.parametrize("who", C_SIGNED_NOT_BOARD)
-def test_a_login_off_the_board_gets_403_on_a_written_consent_and_signs_nothing(
-    world, as_, c_consent, who
+def test_c_a_login_off_the_board_gets_403_on_a_written_consent_and_signs_nothing(
+    world, as_, effects, c_consent, who
 ):
     from governance.models import ConsentSignature
 
     url = reverse("consent_detail", args=[c_consent.pk])
     client = as_(who)
+    effects.mark()
     assert client.get(url).status_code == 403
     assert client.post(url, {"action": "approve"}).status_code == 403
     assert _c_rows(ConsentSignature, consent=c_consent) == []
+    c_consent.refresh_from_db()
+    assert c_consent.state == "open"
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("esign.signing_capacity")
 @pytest.mark.parametrize("who", C_SENT_AWAY)
-def test_a_visitor_without_a_session_is_sent_away_from_a_written_consent(
+def test_c_a_visitor_without_a_session_is_sent_away_from_a_written_consent(
     world, client_factory, c_consent, who
 ):
     from governance.models import ConsentSignature
@@ -967,7 +1006,9 @@ def _c_plan_events(plan, kind="acknowledged"):
 
 
 @pytest.mark.scenario("esign.signing_capacity", persona="arrears_owner")
-def test_the_owner_agrees_to_their_payment_plan_as_owner_of_their_home(world, as_, effects, c_plan):
+def test_c_the_owner_agrees_to_their_payment_plan_as_owner_of_their_home(
+    world, as_, effects, c_plan
+):
     lot = world["arrears_owner"].lot
     effects.mark()
     response = as_("arrears_owner").post(reverse("payment_plan_acknowledge", args=[c_plan.pk]))
@@ -995,7 +1036,7 @@ C_FINANCE_READERS = (*P.BOARD, "manager", "auditor")
 @pytest.mark.parametrize(
     "who", [k for k in C_SIGNED_NOT_BOARD if k != "arrears_owner"] + list(P.BOARD)
 )
-def test_nobody_but_an_owner_on_the_deed_agrees_to_the_plan(world, as_, effects, c_plan, who):
+def test_c_nobody_but_an_owner_on_the_deed_agrees_to_the_plan(world, as_, effects, c_plan, who):
     effects.mark()
     response = as_(who).post(reverse("payment_plan_acknowledge", args=[c_plan.pk]))
     if who in C_FINANCE_READERS:
@@ -1008,7 +1049,7 @@ def test_nobody_but_an_owner_on_the_deed_agrees_to_the_plan(world, as_, effects,
 
 @pytest.mark.scenario("esign.signing_capacity")
 @pytest.mark.parametrize("who", C_SENT_AWAY)
-def test_a_visitor_without_a_session_is_sent_away_from_the_plan_agreement(
+def test_c_a_visitor_without_a_session_is_sent_away_from_the_plan_agreement(
     world, client_factory, c_plan, who
 ):
     _c_sent_away(
@@ -1081,7 +1122,7 @@ def _c_approvals(letter):
 
 @pytest.mark.scenario("board.annual_letter_flow")
 @pytest.mark.parametrize("who", P.BOARD)
-def test_a_board_member_starts_the_years_letter_from_its_facts_sheet(world, as_, effects, who):
+def test_c_a_board_member_starts_the_years_letter_from_its_facts_sheet(world, as_, effects, who):
     from governance.models_letter import LetterState, PresidentsLetter
 
     # (My items' "Write the Annual Board Letter" waits for a closed fiscal year; the
@@ -1101,7 +1142,7 @@ def test_a_board_member_starts_the_years_letter_from_its_facts_sheet(world, as_,
 
 @pytest.mark.scenario("board.annual_letter_flow")
 @pytest.mark.parametrize("who", ["treasurer", "secretary", "director"])
-def test_another_board_member_approves_the_letter_and_the_president_is_asked_to_sign(
+def test_c_another_board_member_approves_the_letter_and_the_president_is_asked_to_sign(
     world, as_, effects, c_for_approval, who
 ):
     from core.my_items import items_for
@@ -1123,7 +1164,7 @@ def test_another_board_member_approves_the_letter_and_the_president_is_asked_to_
 
 
 @pytest.mark.scenario("board.annual_letter_flow", persona="president")
-def test_the_president_who_sent_the_letter_cannot_approve_it(world, as_, effects, c_for_approval):
+def test_c_the_president_who_sent_the_letter_cannot_approve_it(world, as_, effects, c_for_approval):
     from governance.models_letter import LetterState
 
     effects.mark()
@@ -1139,7 +1180,7 @@ def test_the_president_who_sent_the_letter_cannot_approve_it(world, as_, effects
 
 @pytest.mark.scenario("board.annual_letter_flow")
 @pytest.mark.parametrize("who", ["treasurer", "secretary", "director"])
-def test_only_the_signer_opens_the_sign_page(world, as_, c_approved, who):
+def test_c_only_the_signer_opens_the_sign_page(world, as_, c_approved, who):
     from governance.models_letter import LetterState
 
     url = reverse("presidents_letter_sign", args=[c_approved.pk])
@@ -1171,7 +1212,7 @@ def c_published(world, as_, effects, c_approved):
 
 
 @pytest.mark.scenario("board.annual_letter_flow", persona="president")
-def test_the_president_signs_and_the_letter_is_published_as_a_pdf_for_owners(
+def test_c_the_president_signs_and_the_letter_is_published_as_a_pdf_for_owners(
     world, effects, c_approved, c_published
 ):
     from documents.models import Visibility
@@ -1198,7 +1239,7 @@ def test_the_president_signs_and_the_letter_is_published_as_a_pdf_for_owners(
 
 
 @pytest.mark.scenario("board.annual_letter_flow", persona="president")
-def test_owners_on_email_get_one_multipart_email_and_paper_owners_get_a_letter(
+def test_c_owners_on_email_get_one_multipart_email_and_paper_owners_get_a_letter(
     world, effects, c_published
 ):
     from governance import presidents_letter as service
@@ -1228,7 +1269,7 @@ def test_owners_on_email_get_one_multipart_email_and_paper_owners_get_a_letter(
 
 @pytest.mark.scenario("board.annual_letter_flow")
 @pytest.mark.parametrize("who", ["sole_owner", "joint_b", "paper_owner", "buyer", "phone_only"])
-def test_an_owner_sees_the_published_letter_on_their_dashboard_and_downloads_it(
+def test_c_an_owner_sees_the_published_letter_on_their_dashboard_and_downloads_it(
     world, as_, c_published, who
 ):
     client = as_(who)
@@ -1241,7 +1282,7 @@ def test_an_owner_sees_the_published_letter_on_their_dashboard_and_downloads_it(
 
 
 @pytest.mark.scenario("board.annual_letter_flow", persona="secretary")
-def test_editing_the_approved_text_needs_a_new_approval(world, as_, effects, c_approved):
+def test_c_editing_the_approved_text_needs_a_new_approval(world, as_, effects, c_approved):
     from governance import presidents_letter as service
     from governance.models_letter import LetterState
 
@@ -1260,10 +1301,11 @@ def test_editing_the_approved_text_needs_a_new_approval(world, as_, effects, c_a
 
 
 @pytest.mark.scenario("board.annual_letter_flow", persona="president")
-def test_a_published_letter_cannot_be_changed(world, as_, c_approved, c_published):
+def test_c_a_published_letter_cannot_be_changed(world, as_, effects, c_approved, c_published):
     from core.append_only import AppendOnlyError
-    from governance.models_letter import PublishedLetter
+    from governance.models_letter import LetterState, PublishedLetter
 
+    effects.mark()
     with pytest.raises(AppendOnlyError):
         PublishedLetter.objects.filter(pk=c_published.pk).update(title="Changed")
     response = as_("president").post(
@@ -1272,10 +1314,13 @@ def test_a_published_letter_cannot_be_changed(world, as_, c_approved, c_publishe
     assert response.status_code == 200 and "published" in response.content.decode()
     [again] = _c_rows(PublishedLetter, pk=c_published.pk)
     assert again.title == c_published.title
+    c_approved.refresh_from_db()
+    assert c_approved.state == LetterState.PUBLISHED and c_approved.title != "Changed"
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("board.annual_letter_flow", persona="treasurer")
-def test_a_fact_naming_an_owner_is_refused_and_the_facts_stay_as_they_were(world, as_, effects):
+def test_c_a_fact_naming_an_owner_is_refused_and_the_facts_stay_as_they_were(world, as_, effects):
 
     from governance import presidents_letter as service
 
@@ -1296,7 +1341,7 @@ def test_a_fact_naming_an_owner_is_refused_and_the_facts_stay_as_they_were(world
 
 @pytest.mark.scenario("board.annual_letter_flow")
 @pytest.mark.parametrize("who", C_SIGNED_NOT_BOARD)
-def test_a_login_off_the_board_gets_403_on_every_letter_page_and_starts_nothing(
+def test_c_a_login_off_the_board_gets_403_on_every_letter_page_and_starts_nothing(
     world, as_, effects, c_for_approval, who
 ):
     from governance.models_letter import LetterState, PresidentsLetter
@@ -1320,7 +1365,7 @@ def test_a_login_off_the_board_gets_403_on_every_letter_page_and_starts_nothing(
 
 @pytest.mark.scenario("board.annual_letter_flow")
 @pytest.mark.parametrize("who", C_SENT_AWAY)
-def test_a_visitor_without_a_session_is_sent_away_from_the_letter(world, client_factory, who):
+def test_c_a_visitor_without_a_session_is_sent_away_from_the_letter(world, client_factory, who):
     from governance.models_letter import PresidentsLetter
 
     _c_sent_away(
@@ -1330,6 +1375,8 @@ def test_a_visitor_without_a_session_is_sent_away_from_the_letter(world, client_
 
 
 # --- Variant: the Gemini key for the draft ---------------------------------------------------
+# The Gemini key is a server credential, not a rule, feature or other variants.py setting:
+# it is set here with a local parametrize (core.ai.api_key and settings faked; no network).
 
 
 class _CFakeGemini:
@@ -1360,7 +1407,7 @@ _C_AI_TEXT = (
 
 @pytest.mark.scenario("board.annual_letter_flow", persona="president")
 @pytest.mark.parametrize("key", ["absent", "present"])
-def test_the_draft_is_written_from_the_facts_without_the_key_and_by_gemini_on_the_worker_with_it(
+def test_c_the_draft_is_written_from_the_facts_without_the_key_and_by_gemini_on_the_worker_with_it(
     world, as_, effects, settings, background_worker, c_letter, key
 ):
     settings.GEMINI_API_KEY = "test-key-not-real" if key == "present" else ""  # nosec B105
@@ -1392,38 +1439,38 @@ def test_the_draft_is_written_from_the_facts_without_the_key_and_by_gemini_on_th
         assert '<mark class="unverified"' in page
 
 
-# --- Variant: the pre-launch mail hold for the letter's email --------------------------------
+# --- Variants: the pre-launch mail hold and the owner's own notice choice ------------------
 
 
 @pytest.fixture
-def c_production(world, as_, settings):
-    """The production stage of the live portal, where the mail hold applies
-    (on for a fresh install). The signers sign in first."""
-    for key in ("president", "treasurer"):
-        as_(key)
-    settings.DEPLOYMENT_STAGE = "production"
-    settings.ENVIRONMENT = "production"
-    settings.SEED_DEMO_ALLOWED = False
-    settings.EMAIL_REDIRECT_ALL_TO = ""
-    settings.EMAIL_BACKEND = "core.email.RedirectingBackend"
-    from comms import mailhold
-    from core import request_cache
-
-    request_cache.forget("mailhold.")
-    assert mailhold.active()
-    return settings
+def c_signers_in(world, as_):
+    """The president signs in before a variant moves the server to production."""
+    as_("president")
 
 
 @pytest.mark.scenario("board.annual_letter_flow", persona="president")
-def test_while_the_mail_hold_is_on_only_board_owners_get_the_letter_by_email(
-    world, effects, c_production, c_published
+@variants.cases("board.annual_letter_flow", group=0)
+def test_c_while_the_mail_hold_is_on_only_board_owners_get_the_letter_by_email(
+    world, effects, c_signers_in, c_approved, variant, c_published
 ):
     from comms.models import HeldMessage
 
+    held = variant["mail_hold"] == "held"
     got = {k for k in P.EMAIL_OWNERS if effects.emailed(k)}
-    assert got == set(P.BOARD), got
-    held = len(_c_rows(HeldMessage))
-    assert held == len([k for k in P.EMAIL_OWNERS if k not in P.BOARD])
+    expected = set(P.BOARD) if held else set(P.EMAIL_OWNERS)
+    assert got == expected, (str(variant), sorted(got ^ expected))
+    held_rows = _c_rows(HeldMessage)
+    assert len(held_rows) == (len([k for k in P.EMAIL_OWNERS if k not in P.BOARD]) if held else 0)
+
+
+@pytest.mark.scenario("board.annual_letter_flow", persona="sole_owner")
+@variants.cases("board.annual_letter_flow", group=1, target="sole_owner")
+def test_c_the_owners_own_choice_decides_email_or_a_paper_letter(
+    world, effects, c_approved, variant, c_published
+):
+    by_email = variant["delivery"] == "email"
+    assert len(effects.emailed("sole_owner")) == (1 if by_email else 0), str(variant)
+    assert bool(effects.letters_for("sole_owner")) is (not by_email), str(variant)
 
 
 # =============================================================================================
@@ -1502,7 +1549,7 @@ def _c_rule(key="late_fee.cents"):
 
 @pytest.mark.scenario("setup.governing_docs")
 @pytest.mark.parametrize("who", P.BOARD)
-def test_a_board_member_lists_the_declaration_for_every_owner(world, as_, effects, who):
+def test_c_a_board_member_lists_the_declaration_for_every_owner(world, as_, effects, who):
     from community import docread
     from documents.models import Category, Document, Visibility
 
@@ -1525,7 +1572,7 @@ def test_a_board_member_lists_the_declaration_for_every_owner(world, as_, effect
 
 
 @pytest.mark.scenario("setup.governing_docs", persona="secretary")
-def test_the_same_kind_listed_again_is_a_new_version_of_the_same_document(
+def test_c_the_same_kind_listed_again_is_a_new_version_of_the_same_document(
     world, as_, c_declaration
 ):
     from community import docread
@@ -1542,7 +1589,7 @@ def test_the_same_kind_listed_again_is_a_new_version_of_the_same_document(
 
 @pytest.mark.scenario("setup.governing_docs")
 @pytest.mark.parametrize("who", C_SIGNED_NOT_BOARD)
-def test_a_login_off_the_board_gets_403_on_the_step_and_nothing_is_listed_read_or_decided(
+def test_c_a_login_off_the_board_gets_403_on_the_step_and_nothing_is_listed_read_or_decided(
     world, as_, effects, c_proposal, who
 ):
     from community.models import DocumentReading, GoverningSource, RuleProposalDecision
@@ -1574,7 +1621,7 @@ def test_a_login_off_the_board_gets_403_on_the_step_and_nothing_is_listed_read_o
 
 @pytest.mark.scenario("setup.governing_docs")
 @pytest.mark.parametrize("who", C_SENT_AWAY)
-def test_a_visitor_without_a_session_is_sent_away_from_the_documents_step(
+def test_c_a_visitor_without_a_session_is_sent_away_from_the_documents_step(
     world, client_factory, who
 ):
     from community.models import GoverningSource
@@ -1587,8 +1634,9 @@ def test_a_visitor_without_a_session_is_sent_away_from_the_documents_step(
 
 
 @pytest.mark.scenario("setup.governing_docs", persona="president")
+# The Gemini key is a server credential, not a variants.py setting: a local parametrize.
 @pytest.mark.parametrize("key", ["absent", "present"])
-def test_reading_needs_the_gemini_key_and_with_it_is_queued_for_the_worker(
+def test_c_reading_needs_the_gemini_key_and_with_it_is_queued_for_the_worker(
     world, as_, effects, c_declaration, key
 ):
     from community.models import DocumentReading
@@ -1620,7 +1668,7 @@ def test_reading_needs_the_gemini_key_and_with_it_is_queued_for_the_worker(
 
 
 @pytest.mark.scenario("setup.governing_docs", persona="president")
-def test_the_reading_keeps_only_known_rules_and_checks_each_quote_against_the_document(
+def test_c_the_reading_keeps_only_known_rules_and_checks_each_quote_against_the_document(
     world, effects, c_declaration
 ):
     from community import docread
@@ -1652,7 +1700,7 @@ def test_the_reading_keeps_only_known_rules_and_checks_each_quote_against_the_do
 
 @pytest.mark.scenario("setup.governing_docs")
 @pytest.mark.parametrize("who", P.BOARD)
-def test_a_board_member_confirms_the_proposal_and_the_rule_is_saved_with_its_citation(
+def test_c_a_board_member_confirms_the_proposal_and_the_rule_is_saved_with_its_citation(
     world, as_, effects, c_proposal, who
 ):
     from community import docread
@@ -1684,7 +1732,7 @@ def test_a_board_member_confirms_the_proposal_and_the_rule_is_saved_with_its_cit
 
 
 @pytest.mark.scenario("setup.governing_docs", persona="director")
-def test_a_board_member_edits_the_value_then_confirms_and_the_edit_is_recorded(
+def test_c_a_board_member_edits_the_value_then_confirms_and_the_edit_is_recorded(
     world, as_, effects, c_proposal
 ):
     from community.models import RuleProposalDecision
@@ -1706,7 +1754,7 @@ def test_a_board_member_edits_the_value_then_confirms_and_the_edit_is_recorded(
 
 
 @pytest.mark.scenario("setup.governing_docs", persona="treasurer")
-def test_a_bad_value_shows_the_error_beside_the_proposal_and_saves_nothing(
+def test_c_a_bad_value_shows_the_error_beside_the_proposal_and_saves_nothing(
     world, as_, effects, c_proposal
 ):
     from community.models import RuleProposalDecision
@@ -1727,7 +1775,7 @@ def test_a_bad_value_shows_the_error_beside_the_proposal_and_saves_nothing(
 
 
 @pytest.mark.scenario("setup.governing_docs", persona="treasurer")
-def test_a_board_member_rejects_the_proposal_and_no_rule_changes(world, as_, effects, c_proposal):
+def test_c_a_board_member_rejects_the_proposal_and_no_rule_changes(world, as_, effects, c_proposal):
     from community.models import RuleProposalDecision
 
     effects.mark()
@@ -1739,13 +1787,65 @@ def test_a_board_member_rejects_the_proposal_and_no_rule_changes(world, as_, eff
     assert rejected.metadata == {"key": "late_fee.cents"}
 
 
+@pytest.fixture
+def c_dual_rule(world):
+    """Set-up: the board's two-approval threshold for invoices at $2,000 (the
+    community settings service), before any setup-mode variant applies."""
+    from community import services
+
+    services.set_rule(
+        key="invoice.dual_approval_cents",
+        value="200000",
+        citation="Board resolution (persona)",
+        actor=world.user("president"),
+    )
+
+
 @pytest.mark.scenario("setup.governing_docs", persona="president")
-def test_proposals_and_decisions_cannot_be_changed_or_deleted(world, as_, c_proposal):
+@variants.cases("setup.governing_docs")
+def test_c_a_proposal_that_loosens_a_control_is_saved_alone_only_in_setup_mode(
+    world, as_, effects, c_dual_rule, c_declaration, variant
+):
+    from community import docread
+    from community.models import RuleProposal, RuleProposalDecision
+
+    with mock.patch("core.ai.api_key", return_value="TESTONLY-gemini"):
+        reading = docread.request_reading(actor=world.user("president"))  # set-up
+    _c_run_reading(
+        reading, [_c_item(key="invoice.dual_approval_cents", value="9000.00", confidence=95)]
+    )
+    [proposal] = _c_rows(RuleProposal, reading=reading)
+    effects.mark()
+    response = as_("president").post(
+        _c_step("books"),
+        {
+            "proposal_action": f"confirm:{proposal.pk}",
+            f"proposal-{proposal.pk}-value": "9000.00",
+            f"proposal-{proposal.pk}-citation": proposal.citation,
+        },
+    )
+    decisions = _c_rows(RuleProposalDecision, proposal=proposal)
+    if variant["setup_mode"] == "on":  # D112: the president's fresh check stands in
+        assert response.status_code == 302
+        assert _c_rule("invoice.dual_approval_cents").value == "900000"
+        assert [d.action for d in decisions] == ["confirmed"]
+        assert effects.audit("setup_mode.approved_alone")
+    else:  # a loosening waits for a second board member in Community settings
+        assert response.status_code == 200
+        assert "loosens a control" in response.content.decode()
+        assert _c_rule("invoice.dual_approval_cents").value == "200000"
+        assert decisions == []
+        assert effects.audit("setup.rule_proposal_confirmed") == []
+
+
+@pytest.mark.scenario("setup.governing_docs", persona="president")
+def test_c_proposals_and_decisions_cannot_be_changed_or_deleted(world, as_, effects, c_proposal):
     from community.models import RuleProposal, RuleProposalDecision
     from core.append_only import AppendOnlyError
 
     as_("president").post(_c_step("late_fees"), {"proposal_action": f"reject:{c_proposal.pk}"})
     [decision] = _c_rows(RuleProposalDecision, proposal=c_proposal)
+    effects.mark()
     with pytest.raises(AppendOnlyError):
         RuleProposal.objects.filter(pk=c_proposal.pk).update(value="1")
     with pytest.raises(AppendOnlyError):
@@ -1754,3 +1854,6 @@ def test_proposals_and_decisions_cannot_be_changed_or_deleted(world, as_, c_prop
         decision.delete()
     [again] = _c_rows(RuleProposalDecision, proposal=c_proposal)
     assert again.action == "rejected"
+    [proposal] = _c_rows(RuleProposal, pk=c_proposal.pk)
+    assert proposal.value == c_proposal.value
+    assert effects.nothing_changed(), effects.changes()
