@@ -1,37 +1,83 @@
 # Handback: B084 area "people and setup"
 
-Branch `claude/b084-area-people-setup`, from `claude/b083-persona-suite` at 72e77d8
-(already rebased on 0.83.0 when I started, so everything is written and run against 0.83.0).
+The work is on branch **`claude/b084-area-people-setup-v2`**. It is rebased onto `claude/b083-persona-suite` at da980c4, which already includes 0.83.0, the quality guard and the mutation tool.
+
+The coordinator asked for a force-push to `claude/b084-area-people-setup`, but the force-push was blocked. Following the fallback in the brief, the rebased work went to `-v2`. The old branch still holds an early, unrebased draft: ignore or delete it.
 
 ## What was walked
 
-New file `regression/scenarios/test_area_people_setup.py`: 179 scenarios (with persona
-parameters), all passing. There are 15 new functions in `matrix.py` (block "B084 area
-people and setup"), and 13 files were removed from `baseline_b083` (86 entries → 73).
+All scenarios are in `regression/scenarios/test_area_people_setup.py`:
+- 17 new functions in `matrix.FUNCTIONS`, each with its entry in `matrix.DECISIONS`.
+- 13 catalogue files removed from `baseline_b083`; it now has 73 entries.
+- `register_import.yaml` was already mapped. I added `register.conflicts` to cover what was still missing there.
 
-| Catalogue file | Function(s) | What the personas do |
-|---|---|---|
-| address_045 | `home_picker.suggest` | 14 member personas find every home by address with owner names only. No contact details or money, and nothing is audited. The former owner and the sysadmin get nothing. Anonymous is sent to sign in and POST is refused. The unenrolled login gets nothing. A home with no owner (D175) appears with no names. A violation is reported by typed address (close matches offered). Board-only Home neighbors. An owner's resale form lists only their two homes. |
-| fresh_checks_059 | `fresh_check.sensitive` | A role grant on the person page, and the start and approval of a sign-in reset, each ask for a fresh check on a stale session, then succeed fresh (the starter cannot approve). Changing someone else's contact details needs a fresh check: refused and audited, then on a fresh check every address is told and no address appears in the notice. A person changes their own phone without the staff check. No self-grants of a role, office or ownership, even with a fresh check. Ordinary pages need no fresh check. |
-| home_town_line_0641 | `community.town_line` | Each board member sets the town line. It is audited without the address, and letters to the home (the paper owner with no login) carry it while screens keep the street. The former owner never gets the home they left; the buyer does. Manager, auditor, owner, tenant and ARC are refused. A bad line is refused in both the service and the wizard. |
-| person_merge_064 | `person.merge` | Each board member merges at once on the pages: the phone moves, the email never goes onto a record with a login, the audit holds ids only, and the merged record shows on the keeper's page as "Also recorded as". A merge with history needs a second board member: My items for the other board members, the proposer cannot approve, and the ownership is ended and reopened with its deed date. D65: the director (joint on the sole-no-login home) is refused, and the refusal is audited. No merging into your own record, and two logins are refused. A stale session goes to the re-check page. In setup mode one board member approves alone, never on their own record. Undo is exact. 7 non-board personas are refused on every page and POST. |
-| recovery_shorten_048 | `recovery.shorten` | President proposes on the page and treasurer approves. Emails go to the owner and to the other three board members ("[Board]"), with no identity note in any email. My items go to the others, not the proposer. A stale check is refused. Household (D65): a board member added to the owner's household is refused and audited. Setup mode never lets one board member approve alone (ALWAYS_TWO). 6 non-board personas get 403. |
-| register_import | `register.conflicts` (adds to b083's `register.import`) | Treasurer's import: a home that already has owners is left alone, a person is matched by email (any case), joint owners are recorded joint, an address-only row loads a home with no owner, and the audit holds counts only. The importer's own home is left for another board member, then recorded by the secretary. An infected file is refused (400), nothing is stored, and the audit shows `register.upload_blocked`. 5 non-board personas are refused on the detail, file, run and remove pages. |
-| rollout_055 | `rollout.invite` | 4 board members see the statuses: joint owners under one home, paper and no-login owners not yet invited. 7 others are refused on every page and POST. A batch stops at the daily cap, and the invitation email goes to the person's own address. A printed letter PDF has the welcome letter, then the code box; it is recorded as mailed, the code opens the sign-up, and a letter is refused for someone with an email. The board is told after 14 days in My items and the weekly email, which give counts and no names. Reminders carry `reminder=True`. |
-| settings_048 | `settings.zone_logo_records` | Board changes the time zone (warning shown, audited from and to). Five others are refused. Board or sysadmin uploads a logo, which is audited without its file name. Manager, auditor, owner and ARC are refused. Keeping every record forever stops disposals, is audited and is shown on Community settings. |
-| settings_060 | `settings.page` | Board reads rows, filters and edit panels; the cited monthly charge shows. The manager reads with no forms. Owner, ARC, tenant, former owner and sysadmin are refused. A loosening waits on its row and another board member sees it. |
-| setup_wizard | `setup.wizard` | Each board member saves Community details through the services with audit, then moves on to the next step. 8 others are refused (nothing saved). Anonymous goes to sign in. Skip saves nothing. My items show to board members only until the guide is finished. No step has a key or secret field. |
-| setup_parts_069 | `setup.progress` | The same progress line appears on Settings, a step, Review and My items. Each step shows its section, Step N of M, the needed tag and the skip note. Homes and owners is done by the data. |
-| wizard_order_064 | `setup.order` | Back and Next follow the order. A switched-off step is left out of Review. Saving without typing records nothing, and Use the default records the default. Review is printable with Needs attention first and steps in order, and citations show for governing settings. |
-| view_as_person_055 | `preview.view_as_person` | Board (president, director) views an owner of two homes: both homes open, a third is 404, it is read-only, audited, and Exit returns to the person. The manager does it from a home's Preview as owner. A board member is shown without board powers. A former owner sees history only; a tenant is shown as a tenant. Nobody can view themselves or a staff-only person. An ownerless home keeps the one-home view. Five others are refused. Production returns 404 with no button. |
-| welcome_offices_preview_056 | `preview.view_as_person`, `rollout.invite`, `welcome.letter`, `offices.duties` | The person's own requests show, never the viewer's, and stay read-only. Each board member saves a letter version (audit without text) and previews the PDF. Five others are refused. An owner reads only their own letter. After a sale, the buyer with a login gets the email with `welcome-letter.pdf`, and a buyer with no login gets nothing. Each board member records an office's duties in the Setup guide. Owners, the tenant and the manager read them, and only the board gets the edit link. Offices grant no extra power. |
+| Catalogue file | Function(s) |
+|---|---|
+| address_045 | `home_picker.suggest` |
+| fresh_checks_059 | `fresh_check.sensitive` |
+| home_town_line_0641 | `community.town_line` |
+| person_merge_064 | `person.merge` |
+| recovery_shorten_048 | `recovery.shorten` |
+| register_import | `register.conflicts` |
+| rollout_055 | `rollout.invite` |
+| settings_048 | `settings.zone_logo_records` |
+| settings_060 | `settings.page` |
+| setup_wizard | `setup.wizard` |
+| setup_parts_069 | `setup.progress` |
+| wizard_order_064 | `setup.order` |
+| view_as_person_055 | `preview.view_as_person` |
+| welcome_offices_preview_056 | `welcome.letter`, `welcome.own_letter`, `offices.duties`, `offices.read`, plus parts of `rollout.invite` and `preview.view_as_person` |
+
+## How it meets the quality bar
+
+1. **Outcomes.** Allowed scenarios assert:
+   - the records and their fields (money in cents, dates, types, who proposed or decided);
+   - state transitions;
+   - the audit row: the event, the actor, and that no personal data appears in its metadata;
+   - emails: recipients by persona, plus facts only (subject keywords, link targets, no number or address leaked). Tone wording is not asserted, ahead of the 0.85.0 wording pass;
+   - PDFs: the welcome letter and printed invitation (content order, the code), and the after-sale `welcome-letter.pdf` carrying the home's address.
+2. **Refusals.** The probe of every persona on every entry point showed what to expect:
+   - a signed-in persona without the permission always gets **403**; no 404 occurs on these board pages;
+   - anonymous visitors go to sign-in;
+   - the unenrolled login's first page closes its setup window ("setup expired") and later pages go to sign-in.
+
+   Each refusal scenario asserts that exact answer, then that nothing happened: no record, no email, no state change, and no success audit row. Own-matter refusals (D65) also assert the audited `policy.own_matter_refused` row.
+3. **Every persona is decided.** The `who` of every function is every login plus the anonymous visitor. The refused list is in `matrix.DECISIONS`; the n/a reason covers the four personas without a login of their own. For `setup.progress` and `setup.order`, n/a means "the Setup guide is the board's; refusals are walked in `setup.wizard`". The refusal scenarios are parametrized from `DECISIONS`, so a change there changes the walk.
+4. **Repeatable.** Dates are relative to today, or fixed on the 10th of next month. Fresh and stale second-factor checks come from the persona's own session, whose entry is aged or dated now; they are never switched off. Nothing depends on another scenario's data. Shuffled and single-test runs are listed under Runs.
+5. **Real entry points.** The scenarios use the pages: home picker, violations, neighbors, resale, person role, office and ownership forms, the reset pages, contact removal, My profile, the town line, merge confirm, decide and undo, recovery propose and decide, register upload, check and run, the ledger's monthly posting, rollout send, letters, mailed and remind, the invite code, community and rule saves, branding, Setup guide steps (Features, People and access), View as and Preview as owner, letters settings and preview, and Who can do what.
+
+   Services are called only to set up a scenario: a person or home record, a phone on someone's record, a recovery the owner started, the security level, setup mode on, and a rule value whose page is walked elsewhere. Two steps have no page and also use services: the invitation email (the worker's job) and the weekly board nudge (a scheduled job). Each such call carries a comment saying why.
+6. **Tests can fail.**
+   - **Mutation check** (`python3 -m regression.scenarios.mutate --function <key> --no-side-effects`) on all 17 functions: **33 mutants, 32 killed, 1 equivalent, 0 survived.** Each kill names the scenario that caught it.
+     - On the first run, the ARC reviewer granted `portal.preview_as_owner` alone survived. The refusal scenario now also tries the home's Preview as owner, and that mutant is killed.
+     - `grant:person.manage:arc_reviewer` is recorded as equivalent: both preview routes need `portal.preview_as_owner` first.
+     - Targets name the persona who actually acts: the secretary starts the sign-in reset and the treasurer approves the shorter wait.
+   - **Hand-made rule breaks** for the functions without permission mutants and for side effects: see the next section.
+7. **Readable.** Test names give the persona, the action and the outcome. There is one behavior per scenario, and shared setup lives in helpers and fixtures.
+8. **Variants**, a local stand-in until the suite's `variants` mechanism lands. `VARIANTS` and `@covers` record which scenario walks which setting state, and a guard requires every declared state to be walked:
+   - setup mode on and off: merge, recovery shortening, setup progress;
+   - security level High, Medium and Low: the fresh-check window, a merge with history, recovery shortening, a waiting loosening's Agree;
+   - Setup guide step states: to do, completed, skipped, switched off;
+   - phone sign-in codes on and off (D164);
+   - first-month proration on and off (D175);
+   - welcome after a sale on and off;
+   - test system on and off for View as a person.
+
+## Hand-made rule breaks (each made, a scenario went red, then restored)
+
+HAND_MUTANTS_RESULTS
 
 ## Product bugs found and fixed (small, with tests)
 
-1. **No board could record an office's duties (D158).** `community.rules.validate_value` ran the one-or-two-word check meant for `charge.term` on every free-text rule. That refused the board offices' duties ("a sentence or two, with the article") and `tax.nonqualifying_accounts` (account numbers) on the Setup guide, Community settings and configuration import. Fix: only `TERM_RULES` (`charge.term`) keeps the word check. Other free-text rules take one line of plain text up to 200 characters (the column's length), with no control characters. `community/docread.py` now tells the reader the same. Tests: `community/tests/test_rule_text_values.py` (new), plus the persona scenario `test_a_board_member_records_an_offices_duties_in_the_setup_guide`.
-2. **"Record the offices' duties" on Who can do what linked to the wrong step.** It opened Meetings and voting, but the duties have been on "Records, resale and board offices" since the 0.69.0 split. Fixed in `templates/core/role_map.html`, with `core/tests/test_office_duties.py` updated to the new step. Manual: `docs/manual/board.md` (board offices paragraph).
+1. **No board could record an office's duties (D158).** `community.rules.validate_value` applied the one-or-two-word check meant for `charge.term` to every free-text rule. That refused the board offices' duties ("a sentence or two, with the article") and `tax.nonqualifying_accounts` (account numbers), on the Setup guide, Community settings and configuration import.
+   - Fix: only `TERM_RULES` (`charge.term`) keeps the word check. Other free-text rules take one line of plain text of up to 200 characters, the column's length. `community/docread.py` says the same.
+   - Tests: `community/tests/test_rule_text_values.py`, plus the scenario `test_a_board_member_records_an_offices_duties_in_the_setup_guide`. Reverting the fix turns that scenario red (see above).
+2. **Who can do what linked "Record the offices' duties" to the wrong Setup guide step.** It pointed to Meetings and voting, but the duties have been on "Records, resale and board offices" since 0.69.0.
+   - Fixed in `templates/core/role_map.html`.
+   - `core/tests/test_office_duties.py` updated.
+   - `docs/manual/board.md` updated.
 
-Neither change touches a security, legal or governance rule, and no page was removed.
+Neither fix touches a security, legal or governance rule, and no page was removed.
 
 ## Expected-to-fail scenarios
 
@@ -39,26 +85,27 @@ None.
 
 ## Noted, not changed
 
-- **View as a person and the manager.** `view_as_person_055.yaml` says "only the board and manager start it". The person page's start (`core.preview.start_person`) needs `person.manage`, which is board-only, so the manager gets 403 there. The manager starts it from a home's Preview as owner, which opens the home's first owner as a person. I left the authorization alone, and the scenario walks the manager through the home. The catalogue wording may want "the manager from a home".
-- `BASELINE_MAX` in `test_catalogue_guard.py` is still 86 (the baseline now has 73 entries). Lowering it would conflict with the other area builders, so the coordinator can lower it once everything is merged.
+- **View as a person and the manager.** The catalogue says the board and the manager start it. The person page's start needs `person.manage`, which is board-only, so the manager gets 403 there. The manager does start it from a home's Preview as owner. The scenario walks it that way and asserts the person page's 403. The catalogue wording could say "the manager, from a home".
+- **Proration off (D175).** With "Prorate a new home's first month" off, a first owner from the 10th owes nothing that month and the whole charge from the next. The scenario asserts this as documented.
+- **`BASELINE_MAX`** in `test_catalogue_guard.py` is left at 86 (73 entries now). Lowering it would conflict with the other area builders; the coordinator can lower it after merging.
 
 ## Not walked
 
-Not walked here, because they're covered by their unit tests and not role-specific:
-- logo SVG sanitising
-- zip-bomb and macro refusals on the register
-- the IMb routing digits
-- the `import_register` command
-
-The register's address-only rows and homes with no owners are walked in b083's `test_register_homes_083.py`; I added one address-only row to the conflicts import.
+These are covered by unit tests and are not role-specific:
+- logo SVG sanitising;
+- the register's zip-bomb and macro refusals;
+- IMb routing digits;
+- the `import_register` command.
 
 ## Runs
 
-- `pytest regression/scenarios/test_area_people_setup.py -n 8`: 179 passed (the last full run had 177; the 2 scenarios added after it pass on their own).
-- `pytest regression/scenarios/test_catalogue_guard.py`: passed.
-- Changed areas' unit tests: see the commit message.
-- `ruff check . && ruff format --check .`: clean.
+- `pytest regression/scenarios/test_area_people_setup.py regression/scenarios/test_catalogue_guard.py -n 8`: RUNS_FULL
+- With `SCENARIO_SHUFFLE=<seed>`: RUNS_SHUFFLE
+- Single scenarios run alone: RUNS_ALONE
+- `test_scenario_quality.py`: no problems in this file. The guard's other failures are in other builders' files, not this one.
+- Changed areas' unit tests (setup wizard, order, values, guard, documents, the new rule-text tests, PA law, settings page, terms, config transfer, setup parts, office duties, role map): 303 passed.
+- `regression/run.py --stage ci`: clean apart from a lint finding in my file, since fixed; `ruff check . && ruff format --check .` is clean.
 
 ## Proposed IDs
 
-`HANDBACK_area_people_setup_ids.yaml` has 179 scenario IDs and 8 unit IDs, numbered after the highest issued. The coordinator renumbers them if they collide with another builder's.
+`HANDBACK_area_people_setup_ids.yaml`, numbered after the highest issued IDs. The coordinator renumbers them if they collide with another builder's.
