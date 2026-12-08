@@ -179,7 +179,7 @@ def test_the_adversarial_pack_names_each_attempt_once_and_runs_twice_in_a_long_r
 
 def test_simulation_is_never_a_default_stage_nor_in_check():
     assert "simulation" not in run.DEFAULT_STAGES
-    assert run.chosen_stages([]) == ["ci", "unit", "page", "manual"]
+    assert run.chosen_stages([]) == ["ci", "unit", "scenarios", "page", "manual"]
     assert run.chosen_stages(["--stage", "simulation", "--months", "3", "--fast"]) == ["simulation"]
     assert run.OPTIONS["months"] == 3 and run.OPTIONS["fast"]
     run.chosen_stages([])
