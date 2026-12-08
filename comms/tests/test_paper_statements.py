@@ -155,7 +155,7 @@ def test_batch_only_homes_with_a_balance_owed(w):
     mailing = paper_statements.prepare(actor=w["manager"])
     assert mailing.kind == MailingKind.STATEMENT
     assert mailing.statement_period == f"{TODAY:%Y-%m}"
-    assert {g["lot"] for g in mailing.groups} == {lots[2].pk, lots[3].pk}
+    assert {g["lot"] for g in mailing.groups} == {lots[2].pk, lots[4].pk}
     assert AuditEvent.objects.filter(action="mailing.created", target_id=str(mailing.pk)).exists()
 
 

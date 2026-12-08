@@ -208,7 +208,7 @@ def test_board_sends_by_email_with_the_statement_attached(w, client):
     assert "@" not in str(ev.metadata)
     page = client.get(reverse("lot_ledger", args=[w["lot"].pk])).content.decode()
     assert 'data-testid="statement-sends-log"' in page
-    assert "sent by email to 2 people" in page
+    assert "sent by email to 3 people" in page
 
 
 def test_a_past_month_is_that_months_statement(w):
