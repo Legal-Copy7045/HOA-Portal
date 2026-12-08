@@ -1,6 +1,6 @@
 # Release 0.86.0 integration
 
-Integration branch `claude/integ-0860`, from `main` at 0.85.0 (`7a295137`). Eight builder
+Integration branch `claude/integ-0860`, from `main` at 0.85.0 (`7a295137`). Nine builder
 branches merged one at a time, each followed by `python3 regression/run.py gate`. The first four
 were cut from 0.83.0 (`3b2126a`), so each merge also brought them up to 0.85.0; the fifth,
 `claude/b085-color-schemes`, was added by the coordinator once its builder had merged 0.85.0 into it.
@@ -182,7 +182,7 @@ The handback's placeholder check IDs (`FW-*`) were not issued. Its tests got `UN
   - UNIT-19063..19073 (11): the stiff-word tests, and the board card test in `test_owner_name_change.py`.
   - The range also includes UNIT-19064, for `test_the_production_switch_is_on_the_server_step`, a 0.85.0 test that had no ID.
   - MAN-720..723, the branch's own block.
-- **Flaky test fixed.** `core/tests/test_phone_layout.py::test_find_a_home_by_number_address_or_owner` searched for an owner named by the factory sequence. The search matches part of a name, so "Test Person 1" also found "Test Person 1x" on the other home when the sequence ran that way. The test now names the owner uniquely; the product is unchanged. Rerun 5 times under `-n 4`: results in the handback.
+- **Flaky test fixed.** `core/tests/test_phone_layout.py::test_find_a_home_by_number_address_or_owner` searched for an owner named by the factory sequence. The search matches part of a name, so "Test Person 1" also found "Test Person 1x" on the other home when the sequence ran that way. The test now names the owner uniquely; the product is unchanged. Rerun 5 times under `-n 4` on the integration branch: 5 of 5 passed (44 tests each).
 - **Board sidebar after the spacing change** (head `79fab3c2`, demo data, a board member who is also an owner):
   - Desktop, 1366 px: ![Board sidebar on a desktop](release-0860/board-sidebar-desktop.png)
   - Phone, menu open: ![Board sidebar on a phone](release-0860/board-sidebar-phone.png)
@@ -241,6 +241,44 @@ The branch was built on one-inbox plus 0.85.0. It was merged last, at head `39b1
 1. The household setting also applies to the auditor and the manager who live at the home.
 2. The Inbox's daily email and the dashboard tile still give counts only (no names).
 3. The new elevated action (changing the household setting) goes to the 0.87.0 Approval rules registry.
+
+## 9. Test speed (`claude/b086-test-speed`, Opus)
+
+Only tests, `conftest` and `.github/scripts/test_database.sh` changed; no workflow file and no product code.
+
+- **What it does.**
+  - The migrated test template is kept between runs on Bruce: a fingerprint of the migrations, the modules they import, the packages and the server decides whether it is reused. A dump is stored under the runner's work folder.
+  - The two longest tests are split:
+    - the lot-number sweep, now `core/tests/test_addresses_sweep.py`, one test per page;
+    - the empty-database test, made smaller with the same assertion.
+  - The switched-operations walk is now `core/tests/test_demo_review_045_walk.py`, which is already in `GATE_TESTS`.
+  - The demo seed checks share one seed in `community/tests/test_demo_coverage.py`, and `documents/tests/test_demo_renewals.py` is removed.
+  - The persona world is package-scoped; a new guard checks that every scenario module runs in savepoints.
+  - The Annual Board Letter tests share one world.
+- **Merge notes.** It merged cleanly; the builder had already updated the catalogue entries (`documents_renewals.yaml`, `fixes_045.yaml`).
+- **IDs.**
+  - Moved tests keep their IDs; the key follows the test:
+
+    | ID | New test |
+    |---|---|
+    | UNIT-528 | `test_demo_coverage.py::test_seed_demo_builds_the_fictional_community` |
+    | UNIT-533 | `::test_seed_demo_includes_operations_and_every_page_loads` |
+    | UNIT-2962 | `::test_default_is_oak_creek_and_its_output_is_unchanged` |
+    | UNIT-10937 | `::test_demo_homes_have_the_houses_either_side_as_neighbors` (the oak_creek case) |
+    | UNIT-4391 | `::test_demo_has_every_renewal_and_retention_state` |
+    | UNIT-4167 | `::test_without_a_key_the_demo_skips_onboarding` |
+    | UNIT-6742 | `::test_no_personal_data_in_the_sheet_of_the_demo_community` |
+    | UNIT-10938 | `test_demo_datasets.py::test_demo_homes_have_the_houses_either_side_as_neighbors` (the fresh_start case, no parameters now) |
+    | UNIT-3610 | `test_addresses_sweep.py::test_the_sweep_has_its_pages` (the guard that stands for the old single sweep) |
+    | UNIT-5029 | `test_demo_review_045_walk.py::test_the_walk_has_its_urls` |
+
+  - UNIT-4970 keeps its node ID.
+  - New: UNIT-19181..20390 (1,210). They are the per-page sweep cases, the per-URL walk cases and the template tests, plus any other test in those files without an ID.
+  - New scenario: SCN-6083 (`test_every_scenario_module_runs_in_savepoints`).
+- **Finding from the handback, for the owner (product code, not changed).** About 30% of the persona suite's time is signing in. Most of that is allauth's "Successfully signed in" message, which renders with the navigation context processor (every My items query). Proposed for the next release.
+- **Risks from the handback.**
+  - A schema change outside migrations, their imports and packages would reuse a stale template. `HOA_TEST_DB_TEMPLATE=0` turns reuse off, and the fingerprint has a `FORMAT` constant to bump.
+  - The docker-exec path could not be run in the build container. Read the `[template_db]` lines in the first two Bruce runs: the first should say "migrated and stored", the second "restored from".
 
 ## Regression IDs
 

@@ -1,6 +1,6 @@
 # Stable check IDs for the scenarios stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: SCN-6082
+# highest issued: SCN-6083
 SCN-001: "scenarios: access::test_a_former_owner_is_read_only"
 SCN-002: "scenarios: access::test_a_login_without_a_home_or_role_holds_nothing_that_acts"
 SCN-003: "scenarios: access::test_a_tenant_has_community_pages_and_requests_but_no_balance_or_vote"
@@ -5692,6 +5692,7 @@ SCN-608: "scenarios: notices_people::test_a_board_announcement_reaches_the_board
 SCN-6080: "scenarios: governance::test_the_board_can_hide_a_households_private_requests_from_its_board_member"
 SCN-6081: "scenarios: governance::test_a_staff_reply_moves_a_request_to_in_progress_and_resolve_needs_no_note[president]"
 SCN-6082: "scenarios: governance::test_a_staff_reply_moves_a_request_to_in_progress_and_resolve_needs_no_note[manager]"
+SCN-6083: "scenarios: scenario_quality::test_every_scenario_module_runs_in_savepoints"
 SCN-609: "scenarios: notices_people::test_a_board_member_never_approves_a_change_to_their_own_account"
 SCN-610: "scenarios: notices_people::test_a_login_without_a_second_factor_can_only_enroll"
 SCN-611: "scenarios: notices_people::test_a_members_announcement_emails_everyone_who_can_read_it[arc_reviewer]"

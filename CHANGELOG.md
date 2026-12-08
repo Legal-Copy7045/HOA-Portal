@@ -34,6 +34,7 @@ Owners' questions and the association's email now share one Inbox and owners' qu
 - Changed: "Kind" is "Type" everywhere you read it (labels, filters, columns, emails, PDFs and the manuals), for example "Project type" and "Work type".
 - Changed: on Server tasks, "Start…" is "Set up" and "Start" is "Run", both the same size; buttons lose their trailing "…".
 - Fixed: long choices (the homes to ask, how to mail a collections letter) no longer widen the page on a phone, and date fields are easier to tap.
+- Faster checks: the migrated test database is kept between runs on the owner's PC and rebuilt only when a migration or package changes; the slowest single tests are split per page or made smaller with the same checks; demo and persona worlds are built once and shared.
 
 ## 0.85.0 — 2026-12-08
 
