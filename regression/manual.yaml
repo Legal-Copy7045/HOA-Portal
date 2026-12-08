@@ -1614,3 +1614,7 @@
   check: "Watching a first install on a fresh VM, lines appear before and during the database set-up and the signature download, a 'Still working' line every 30 seconds names what it is waiting for in words, and each phase ends with a 'Finished' line, so it never looks stuck (MAN-638, 0.83.0)."
   steps: "A fresh VM following docs/manual/sysadmin-setup.md section 2."
   last: "not done yet"
+- key: welcome letter invitation on a phone
+  check: "An invited owner of record opens the invitation email on a phone mail app (and one desktop mail program): the subject is the welcome letter's, it greets them by name with their home and the monthly dues, the green 'Create your Account' button sits after 'You can now set up your Homeowner Account on our portal:' with the small expiry line under it, the closing paragraph is last, and tapping the button opens the portal's create-account step; a household member gets the household letter with no dues; a person with no home gets the short invitation, which a reader would not take for phishing (greeting, from the board, the portal address in plain text, the 'Not sure this email is real?' line) (MAN-639, 0.84.0)."
+  steps: "POC with fictional data, board member login: Invitations, invite a fictional owner whose email reaches a test mailbox; open it on a phone; tap the button."
+  last: "not done yet"

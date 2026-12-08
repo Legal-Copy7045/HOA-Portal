@@ -369,7 +369,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "community.HelpText": {"topic": K, "body": K},
     # The board's welcome letter wording (D157): free text that may carry a board
     # member's name or a contact (EXP-005, 0.56.0 review): the default wording.
-    "community.WelcomeLetterVersion": {"subject": DEFAULT, "body": DEFAULT},
+    "community.WelcomeLetterVersion": {"kind": K, "subject": DEFAULT, "body": DEFAULT},
     "community.HelpMark": {"kind": K, "key": K},
     "accounts.ReminderDismissal": {"key": K},
     # --- comms ---------------------------------------------------------------------------

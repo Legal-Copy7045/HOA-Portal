@@ -479,7 +479,7 @@ def test_preview_then_send_from_the_page(defer, client, board, django_capture_on
     people = [_owner(f"Page {i} (demo)", f"page{i}@example.com") for i in range(3)]
     client.force_login(board)
     page = client.get(reverse("rollout_send"), {"next": "2"}).content.decode()
-    assert "Your invitation to the" in page and "a personal link" in page
+    assert "Welcome to the neighborhood!" in page and "a personal link" in page
     assert page.count('name="person"') == 2
     with django_capture_on_commit_callbacks(execute=True):
         response = client.post(

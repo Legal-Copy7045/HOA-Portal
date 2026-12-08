@@ -1,0 +1,21 @@
+# B084 (owner 2026-12-08, D157 amended): the emailed invitation is the welcome
+# letter with a "Create your Account" button. `match` runs over "<stage>:<check>".
+- feature: "An owner of record's invitation email is the board's welcome letter (subject, their name, home and dues) with the sign-up part where {signup} is (before the last paragraph when the wording has none): the plain link once in the text part, a table-based 'Create your Account' button once in the branded HTML part, a small line with the expiry; anyone with no home of record gets a short neutral invitation; the reminder is unchanged; one owner's invitation never names another's home; the HTML escapes names; the token and personal data never reach the audit or logs (B084)"
+  since: "0.84.0"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_invite_welcome_email\\.py::", "^unit:accounts/tests/test_invitations\\.py::test_only_the_token_hash_is_stored_and_the_email_is_the_welcome_letter", "^unit:community/tests/test_welcome_letter\\.py::test_the_emailed_invitation_is_the_letter_with_the_sign_up_button"]
+- feature: "{signup} is a welcome letter placeholder listed with its help on Letters and certificates; the board's sample PDF shows where the button goes; the printed invitation letter, the after-sale email and the Welcome page leave it and its lead-in line out (B084)"
+  since: "0.84.0"
+  docs: docs/claude/security.md
+  match: ["^unit:community/tests/test_welcome_letter\\.py::test_(signup_is_a_known|the_printed_letter_has_no_signup|the_board_preview_shows_where|the_letters_page_lists_the_signup)", "^unit:accounts/tests/test_invite_welcome_email\\.py::test_the_after_sale_email_has_no_link"]
+- feature: "The welcome letter invitation reads well and its button works on a phone mail app (a person checks)"
+  since: "0.84.0"
+  match: ["^manual:welcome letter invitation on a phone$"]
+- feature: "Three invitation versions by relationship to a home: owner of record (the welcome letter), household member or tenant (the board's Welcome letter for household members: no dues or paying), nobody at a home (a short branded invitation: greeting, who it is from, what the portal is for, the portal's address in plain text, the button); a view-only contact is not at the home; a former owner gets the short invitation; the household wording is its own append-only kind with its own audit, editable and previewed on Letters and certificates, and shown on a household member's Welcome page (B084)"
+  since: "0.84.0"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_invite_welcome_email\\.py::test_(a_household_member|a_tenant_gets|someone_with_no_home|a_former_owner)", "^unit:community/tests/test_welcome_letter\\.py::test_(the_household_wording|the_letter_follows|the_welcome_page_shows_a_household|the_letters_page_has_the_household)"]
+- feature: "No invitation reads like phishing: every version and the reminder carry 'Not sure this email is real?' after the button and none uses a word on the phishing list (urgent, suspended, verify your account, click here...); the reminder greets by name, says it is from the board and stays short; the printed letter's code box says how to check it is real (B084)"
+  since: "0.84.0"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_invite_welcome_email\\.py::test_(the_verify_line|no_version_uses_phishing|the_reminder_is_short)"]

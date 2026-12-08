@@ -494,7 +494,11 @@ def test_the_welcome_letter_wording_becomes_the_default_wording(production):
     from community import welcome_letter
     from community.models import WelcomeLetterVersion
 
-    assert F.FIELDS["community.WelcomeLetterVersion"] == {"subject": F.DEFAULT, "body": F.DEFAULT}
+    assert F.FIELDS["community.WelcomeLetterVersion"] == {
+        "kind": F.K,
+        "subject": F.DEFAULT,
+        "body": F.DEFAULT,
+    }
     with system_access("test seed"):
         for n in (1, 2):
             WelcomeLetterVersion.objects.create(

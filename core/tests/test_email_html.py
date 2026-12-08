@@ -120,19 +120,25 @@ def test_the_vendor_onboarding_invitation_is_branded(relay, settings):
     assert "/vendor-form/start/" in html[0] and "Open the link" in html[0]
 
 
-def test_the_account_invitation_template_renders_to_html():
-    from django.template.loader import render_to_string
+def test_the_account_invitation_renders_to_html():
+    import datetime
 
-    text = render_to_string(
-        "accounts/email/invitation.txt",
-        {
-            "site_name": "Oak Creek Farms HOA",
-            "link": "https://portal.example/x/",
-            "expires_at": None,
-        },
+    from accounts import invite_email
+
+    parts = invite_email.compose(
+        person=None,
+        link="https://portal.example/x/",
+        expires_at=datetime.datetime(2026, 12, 22, tzinfo=datetime.UTC),
+        sample="no_home",
     )
-    html = email_html.render_html("Your invitation", text, "account")
+    html = email_html.render_html(
+        parts["subject"],
+        parts["text"],
+        "account",
+        buttons={"https://portal.example/x/": parts["button"]},
+    )
     assert "https://portal.example/x/" in html and "owner portal" in html
+    assert ">Create your account</a>" in html
 
 
 def test_every_email_goes_through_the_one_backend():

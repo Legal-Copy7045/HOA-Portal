@@ -4,7 +4,7 @@ What an owner sees and does. Board members see the same pages in **Homeowner Mod
 
 ## Signing in
 
-You are invited by the board; there is no open sign-up. The invitation email leads to **Create your account**: choose a password (12 characters or more), add a **passkey** (recommended: your fingerprint, face or screen lock) or an **authenticator app**, and save your **recovery codes**. A password alone never signs you in. Details: [security.md](security.md#signing-in).
+You are invited by the board; there is no open sign-up. The invitation email is the association's welcome letter; its **Create your Account** button leads to creating your account: choose a password (12 characters or more), add a **passkey** (recommended: your fingerprint, face or screen lock) or an **authenticator app**, and save your **recovery codes**. A password alone never signs you in. Details: [security.md](security.md#signing-in).
 
 After the first sign-in, owners on the deed choose once how to get **official notices**: by email or by mail (nothing is pre-selected; D44). You can change it later on My profile.
 
