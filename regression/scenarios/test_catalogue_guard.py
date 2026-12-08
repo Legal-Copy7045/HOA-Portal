@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 CATALOGUE = HERE.parent / "catalogue"
 MAP = yaml.safe_load((HERE / "catalogue_map.yaml").read_text(encoding="utf-8"))
 # The baseline when the suite was built (B083). Lower it as files get mapped; never raise it.
-BASELINE_MAX = 86
+BASELINE_MAX = 71
 REASONS = {"tooling", "layout_or_wording", "server_or_deployment", "person_only"}
 
 
