@@ -956,7 +956,7 @@ This is for the person who keeps the portal's code (the repository owner), not f
 1. WSL stops a distribution a few seconds after its last window closes, and the runner stops with it (GitHub then shows it offline). To keep it running, add a scheduled task in Windows (Task Scheduler → Create Task): trigger "At log on", action `wsl.exe` with arguments `-d <distribution> --exec sleep infinity` (the distribution's name from `wsl -l -v`). Avoid `--exec /bin/sh -c '...'`: Windows passes the single quotes through and the command fails at once.
 2. Give WSL the PC's cores and memory: in `%UserProfile%\.wslconfig` write `[wsl2]`, then `processors=` (the number of logical processors, or leave it out for all), `memory=` (for example three quarters of the PC's memory) and `swap=8GB`; then `wsl --shutdown` and start the distribution again. Check with `nproc` and `free -g` inside it. The test job uses one worker per core it sees.
 3. Windows power mode "Best performance" (Settings → System → Power) stops the cores slowing down during a long run.
-4. The tests' database lives in memory (0.84.1): the job starts its own Postgres container with its data on a tmpfs, so no test waits on the disk. A run needs about 2 GB of the distribution's memory for it; nothing to set up.
+4. The tests' database lives in memory (0.85.0): the job starts its own Postgres container with its data on a tmpfs, so no test waits on the disk. A run needs about 2 GB of the distribution's memory for it; nothing to set up.
 
 **A distribution of its own for the runner (EXP-002, 0.57.0 review).** The runner can reach whatever its WSL distribution can reach, so give it one that cannot reach Windows:
 

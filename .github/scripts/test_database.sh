@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The suite's throwaway Postgres, for ci.yml's test job and mutation.yml
-# (0.84.1, owner 2026-12-08: the database in memory). A plain container, not a
+# (0.85.0, owner 2026-12-08: the database in memory). A plain container, not a
 # job service: its data directory is a tmpfs, and the settings are given at
 # start because a restart would empty it. No durability; the server logs FATAL
 # and worse only (0.54.0: the suite's expected refusals would bury pytest's

@@ -135,7 +135,7 @@ def _removed(actor) -> bool:
     for occurred_at, meta in rows:
         meta = meta or {}
         if person_id in (meta.get("person_id"), meta.get("kept_by")):
-            continue  # one's own resignation, or one's own duplicate merged (0.84.1)
+            continue  # one's own resignation, or one's own duplicate merged (0.85.0)
         until = occurred_at
         try:
             ended_on = datetime.date.fromisoformat(str(meta.get("ended_on") or ""))

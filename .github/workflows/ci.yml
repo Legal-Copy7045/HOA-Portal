@@ -180,7 +180,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: {python-version: "3.13", cache: pip, cache-dependency-path: requirements/*.txt}
       - run: pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
-      # The test database lives in memory (0.84.1, owner 2026-12-08): see the
+      # The test database lives in memory (0.85.0, owner 2026-12-08): see the
       # script; the same set-up as the mutation check's.
       - name: Throwaway database in memory
         env:

@@ -32,8 +32,8 @@
   docs: docs/decisions.md
   match: ["^unit:governance/tests/test_setup_mode_consents.py::test_"]
 - feature: "Owner 2026-12-08: a board member left out of a written consent about their own home who presses Sign is refused and audited as an own-matter refusal (area agenda, action sign, ids only), as sending such an item is"
-  since: "0.84.1"
+  since: "0.85.0"
   match: ["^unit:governance/tests/test_board_agenda.py::test_own_home_abstains_and_is_not_counted"]
 - feature: "Owner 2026-12-08: the auditor never sees an executive session: meeting.view_executive (board, manager) opens its meeting pages, minutes and packets; the auditor gets 404 on its pages, its minutes and packets are left out of the auditor's library, and the auditor keeps board documents (books, statements, ordinary board records); owners as before"
-  since: "0.84.1"
+  since: "0.85.0"
   match: ["^unit:governance/tests/test_executive_auditor.py::", "^unit:core/tests/test_url_matrix.py::test_the_auditor_never_reaches_an_executive_session"]

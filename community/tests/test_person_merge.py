@@ -215,7 +215,7 @@ def test_seats_move_as_new_records_with_a_citation(rf, w):
         moved = BoardSeat.objects.active().get(person=w["keeper"])
     assert ended.end_reason == SeatEndReason.MERGED and ended.ended_on is not None
     assert moved.citation == merges.MERGED_CITATION
-    # Review 0.84.0 L6 (0.84.1): audited like any seat's end, ids only.
+    # Review 0.84.0 L6 (0.85.0): audited like any seat's end, ids only.
     event = AuditEvent.objects.get(action="seat.ended", target_id=str(ended.pk))
     assert event.metadata == {
         "person_id": dup.pk,

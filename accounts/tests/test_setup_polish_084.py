@@ -65,7 +65,7 @@ def test_the_phone_setup_finishes_only_with_a_usable_second_factor(
     feature_on,  # noqa: F811
     monkeypatch,
 ):
-    """Review 0.84.0 L9 (0.84.1): as account_setup_done, the phone path checks
+    """Review 0.84.0 L9 (0.85.0): as account_setup_done, the phone path checks
     the second factor before it ends the setup."""
     from accounts import phone_views
 

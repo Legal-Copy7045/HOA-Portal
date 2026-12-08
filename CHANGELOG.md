@@ -6,6 +6,24 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.85.0 — 2026-12-08
+
+The portal can be switched to production from the browser, with held mail reviewed before it goes out; every role is now tested against every feature; and owners' own matters and executive sessions are guarded more tightly.
+
+- New: Server tasks → Make this the production site (a sysadmin, after a fresh passkey or app check, types PRODUCTION). It checks first for demo data and test keys, keeps the pre-launch mail hold on, and emails the board before and after. If the portal does not come back healthy, the earlier settings are put back.
+- New: opening mail to the community now shows what the mail hold kept back (grouped, with recipient, age and subject). A board member ticks what to send after a fresh check; the rest is discarded. Sign-in codes and links are never kept, because they expire. The board gets a summary by count.
+- New: a fictional community of 33 people in every role and household shape now walks nearly every feature in the test suite, about 6,000 scenarios. Deliberately breaking a rule makes them fail, which shows they really check it.
+- Changed: the auditor no longer sees executive-session meeting pages, minutes, packets or resolutions; other board records stay visible to them.
+- Changed: people from a home on an ARC request's acknowledgement list, including one added by hand, step back from reviewing that request. Board and staff can't add their own home to the list.
+- Changed: an ARC reviewer's printed blank application is truly blank. Only the board and the manager can print one with the owner's name.
+- Changed: refusing someone a step on their own home is now recorded in the audit log in two more places: signing a written consent, and adding their home to an ARC request's Affected homes.
+- Fixed: the board could not save the offices' duties, the 1099 categories or the tax accounts that don't count toward exempt income (a check meant for charge names refused them). The duties link on Who can do what now opens the right Setup guide step.
+- Fixed: with Work orders switched off, sending a work order and its PDF and files still worked. They are now off too.
+- Fixed: a sale recorded by the portal itself (demo data, an import) failed when a capital contribution rule was set.
+- Fixed: rotating the server's secret key now puts the old key back if the portal does not start.
+- Release review (0.84.0): a sole board member's step is refused if a second member was seated a moment before. A board seat ended by merging duplicate people is now recorded like any other seat end. Phone-code setup finishes only with a usable second check.
+- Faster checks: the test database now runs in memory, and every test run lists its 25 slowest tests.
+
 ## 0.84.0 — 2026-12-08
 
 A board of one can do everything, invitations are now a warm welcome, homes' neighbors can be uploaded, and the sign-up pages are fixed.

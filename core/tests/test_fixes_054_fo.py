@@ -538,7 +538,7 @@ def test_ci_prints_the_short_summary_last_and_quiets_postgres():
     assert summary["if"] == "always()"
     assert "short test summary info" in summary["run"] and "GITHUB_STEP_SUMMARY" in summary["run"]
     assert job["steps"][-1] is summary
-    # 0.84.1: the database in memory, set up by the shared script (settings given
+    # 0.85.0: the database in memory, set up by the shared script (settings given
     # at start, since a restart would empty its tmpfs), then waited for.
     quiet = next(s for s in job["steps"] if s.get("name") == "Throwaway database in memory")
     assert quiet["run"] == "bash .github/scripts/test_database.sh"

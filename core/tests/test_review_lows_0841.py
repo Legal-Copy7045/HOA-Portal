@@ -1,4 +1,4 @@
-"""Release review 0.84.0 lows fixed in 0.84.1 (D177, the sole board member).
+"""Release review 0.84.0 lows fixed in 0.85.0 (D177, the sole board member).
 L5: a solo step re-reads the board before it is recorded. L6: a seat ended by
 merging one's own duplicate is not a colleague removed. L9: the phone setup
 finishes only with a usable second factor. Fictional data only."""

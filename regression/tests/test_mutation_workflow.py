@@ -71,7 +71,7 @@ def test_summary_and_report_are_published_even_when_mutants_survive():
 
 
 def test_the_database_set_up_is_cis_own():
-    """0.84.1: both workflows run the one script (the database in memory), each
+    """0.85.0: both workflows run the one script (the database in memory), each
     with its own container name and port, and remove the container at the end."""
     ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
     ci_step = next(
