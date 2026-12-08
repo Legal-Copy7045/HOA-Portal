@@ -258,7 +258,10 @@ def test_staff_open_exactly_the_books_pages_their_role_reads(world, as_, effects
     refused = {name: client.get(reverse(name)).status_code for name in PAGES if name not in opened}
     assert opened == {n for n, allowed in PAGES.items() if who in allowed}, who
     assert set(refused.values()) <= {403}, f"{who}: {refused}"
-    assert effects.nothing_changed(), effects.changes()  # reading changes nothing
+    # Reading changes nothing; the two downloads are audited (who took them).
+    changes = effects.changes()
+    assert (changes["emails"], changes["mailings"]) == (0, 0)
+    assert set(changes["audit"]) <= {"books.general_ledger_exported", "reserves.exported"}
 
 
 @pytest.mark.scenario("books.pages")
@@ -329,7 +332,7 @@ def _reopen_request(as_, close, who):
 
 
 @pytest.mark.scenario("books.close")
-@variants.cases("books.close")
+@variants.cases("books.close", group=0)
 @pytest.mark.parametrize("who", BOARD)
 def test_a_board_member_asks_to_reopen_and_only_another_board_member_reopens_at_every_level(
     world, as_, closed_month, effects, who, variant
@@ -1325,9 +1328,11 @@ def test_operating_money_waits_for_a_second_board_member_only_at_the_rules_amoun
     from ledger import investments as inv
     from ledger.models_investments import Investment, InvestmentEvent
 
-    _buy(as_, books, "treasurer", fund="operating", principal="5,000.00")
+    # Rules are the default ($500.00) or stricter: loosening one waits for a
+    # second board member (walked by the rules' own scenarios).
+    _buy(as_, books, "treasurer", fund="operating", principal="300.00")
     holding = Investment.objects.get()
-    at_rule = int(variant["rule:disbursement.second_approval_cents"]) <= 500_000
+    at_rule = int(variant["rule:disbursement.second_approval_cents"]) <= 30_000
     assert inv.status(holding) == (inv.AWAITING if at_rule else inv.ACTIVE)
     assert _count(InvestmentEvent, investment=holding) == (0 if at_rule else 1)
     assert effects.audit("investments.purchase_recorded")[0].metadata["needs_second"] is at_rule
@@ -1632,9 +1637,10 @@ def _capital_project(as_, who, cents="9,000.00"):
 def test_a_capital_project_at_the_threshold_takes_two_different_board_members(
     world, as_, effects, who, variant
 ):
-    p = _capital_project(as_, who)  # $9,000.00
+    p = _capital_project(as_, who, cents="3,000.00")
     url = reverse("capital_project_detail", args=[p.pk])
-    two = int(variant["rule:capital.second_approval_cents"]) <= 900_000
+    # The default threshold ($5,000.00) or a stricter one ($1,000.00).
+    two = int(variant["rule:capital.second_approval_cents"]) <= 300_000
     as_(who).post(url, {"do": "approve"})
     p.refresh_from_db()
     if not two:
@@ -1657,9 +1663,15 @@ def test_a_capital_project_at_the_threshold_takes_two_different_board_members(
 def test_only_in_setup_mode_one_board_member_approves_a_capital_project_at_the_threshold(
     world, as_, effects, variant
 ):
+    from community import services as community
     from core.models import SoloApproval
+    from core.policy import SYSTEM
 
-    p = _capital_project(as_, "secretary")  # $9,000.00, at or above the default $5,000.00
+    # Setup as SYSTEM: the threshold at its default, $5,000.00, below the project.
+    community.set_rule(
+        key="capital.second_approval_cents", value="500000", citation="Policy 4", actor=SYSTEM
+    )
+    p = _capital_project(as_, "secretary")  # $9,000.00
     as_("secretary").post(reverse("capital_project_detail", args=[p.pk]), {"do": "approve"})
     p.refresh_from_db()
     alone = variant.on("setup_mode")

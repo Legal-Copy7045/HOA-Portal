@@ -947,7 +947,7 @@ VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
         (
             A(
                 "rule:disbursement.second_approval_cents",
-                ("500000", "1000000"),
+                ("50000", "25000"),
                 "operating money at or above it waits for a second board member",
             ),
         ),
@@ -964,7 +964,7 @@ VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
         (
             A(
                 "rule:capital.second_approval_cents",
-                ("500000", "5000000"),
+                ("500000", "100000"),
                 "two board members at or above it",
             ),
         ),
