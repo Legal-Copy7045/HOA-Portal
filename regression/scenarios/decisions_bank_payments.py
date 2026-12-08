@@ -115,7 +115,11 @@ DECISIONS: dict[str, dict[str, str]] = {
     ),
     "finance.quickfix_home_account": decide(allowed=FINANCE, r403=NOT_FINANCE),
     "finance.quickfix_deposits": decide(allowed=BOARD_AND_MANAGER, r403=_rest(BOARD_AND_MANAGER)),
-    "finance.quickfix_tax_card": decide(allowed=FINANCE, r403=NOT_FINANCE),
+    # The tax card needs tax.view (the board and the auditor): the manager's overview
+    # has no tax card.
+    "finance.quickfix_tax_card": decide(
+        allowed=(*BOARD, "auditor"), hidden=("manager",), r403=NOT_FINANCE
+    ),
     # --- Bank feed (bankfeeds, bank_connections_055, auto_match_checks_062) -------------
     "bank_feed.pages": decide(allowed=FINANCE, r403=NOT_FINANCE),
     "bank_feed.statement_import": decide(allowed=BOARD_AND_MANAGER, r403=_rest(BOARD_AND_MANAGER)),
