@@ -26,7 +26,7 @@
 - feature: "Every fixed-width table spans the text width on one grid: amounts right-aligned to the same right edge, the amount columns of two tables on one document ending at the same x, a long description wrapped within its column, a one-line cell (the slip's name) ending with an ellipsis at a word, never running into the next column; the tear-off slip's labels and values in two aligned columns (D180)"
   since: "0.86.0"
   docs: docs/claude/comms.md
-  match: ["^unit:ledger/tests/test_statement_compact.py::test_(both_statement_tables_share|the_slip_keeps_labels|a_long_cell_ends_with)"]
+  match: ["^unit:ledger/tests/test_statement_compact.py::test_(both_statement_tables_share|the_slip_keeps_labels|a_long_cell_ends_with)", "^unit:core/tests/test_pdf_compact.py::test_a_money_cell_is_never_shortened$"]
 - feature: "Printing on both sides is the default for new mailings (Paper mail settings, the send form's box ticked, switchable per mailing), on the Paper mail settings page and the setup wizard's Statements and notices step; payment slips six to a sheet (D180)"
   since: "0.86.0"
   docs: docs/claude/comms.md
