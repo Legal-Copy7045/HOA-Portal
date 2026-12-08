@@ -2067,6 +2067,12 @@ def _queries(client, name):
     return ctx
 
 
+def _fewest(client, name, tries=3):
+    """The page's query count, the fewest of a few warm loads: a one-off
+    refill of a cache (timing) is not growth, a read per home is in every load."""
+    return min(len(_queries(client, name).captured_queries) for _ in range(tries))
+
+
 @pytest.mark.scenario("finance.query_budget")
 @pytest.mark.parametrize("who", WITH_MFA)
 def test_a_personas_pages_do_not_grow_with_the_number_of_homes(world, as_, who):
@@ -2075,7 +2081,7 @@ def test_a_personas_pages_do_not_grow_with_the_number_of_homes(world, as_, who):
     from core.policy import SYSTEM
 
     client = as_(who)
-    before = {n: len(_queries(client, n).captured_queries) for n in QUERY_PAGES[who]}
+    before = {n: _fewest(client, n) for n in QUERY_PAGES[who]}
     with _sys():
         for n in range(8):
             lot = Lot.objects.create(
@@ -2090,7 +2096,7 @@ def test_a_personas_pages_do_not_grow_with_the_number_of_homes(world, as_, who):
                 start_date=_today() - datetime.timedelta(days=10),
                 actor=SYSTEM,
             )
-    after = {n: len(_queries(client, n).captured_queries) for n in QUERY_PAGES[who]}
+    after = {n: _fewest(client, n) for n in QUERY_PAGES[who]}
     grew = {n: after[n] - before[n] for n in before if after[n] - before[n] > 2}
     assert grew == {}, f"{who}: {before} -> {after}"
 

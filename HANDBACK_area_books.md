@@ -92,10 +92,10 @@ Earlier, by hand, on the pre-rebase version, four product breaks each turned a s
 
 ## Repeatability
 
-- Dates are built from `timezone.localdate()` when the test runs.
-- The file passed with the clock pinned to the first of a month (`--now`), and on 3 and 4 workers.
-- Sample scenarios pass alone.
-- The full persona suite was run with `SCENARIO_SHUFFLE=84 -n 3`; the result is in the coordinator message.
+- Dates are built from `timezone.localdate()` when the test runs. Before the rebase, the file passed with the clock pinned to the first of a month (`--now`) and on 3 and 4 workers.
+- The whole persona suite was run twice with `SCENARIO_SHUFFLE=84 -n 3`: 1970 to 1971 passed.
+  - **This area:** one scenario, the query growth for `sole_owner`, failed once and passed on the rerun. A one-off cache refill between the two measurements counted as growth. It now takes the fewest queries of three warm loads, so a real read per home still fails it. That scenario passes.
+  - **Another area:** 5 failures in `test_people_governance_more.py` reproduce with that seed on every run. They raise `PermissionDenied: records_request.submit` for owners and `violation.manage` for the manager, so the personas' roles look stale. A likely cause, not verified: `core.policy` caches a login's roles on the user object, keyed by a generation counter that a savepoint rollback never resets. The world's user objects live for the whole module, so a role change rolled back in one test can leave stale roles for a later one. This was reported to the coordinator; that file and the shared conftest were not changed.
 
 ## Bugs found
 
