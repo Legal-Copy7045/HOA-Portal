@@ -19,6 +19,11 @@ Start here when picking up the project in a new conversation: what is queued, th
 - Mutation checks run on Bruce (manual workflow), never in builder sessions.
 - A fresh coordinator session every couple of releases, handed over with a written note in this file.
 
+### Bruce speed-up (owner 2026-12-08)
+
+- Done by the owner: `.wslconfig` processors=16 (WSL shows 14), memory=48GB, swap=8GB (64 GB, 16 logical processors); a logon scheduled task "Keep WSL running for Bruce" (`wsl.exe -d Ubuntu-24.04 --exec /bin/sh -c 'exec sleep infinity'`), since WSL stopped when idle and the runner went offline. Last suite before: pytest 25 min on Bruce.
+- For 0.84.1: the test job's Postgres data on tmpfs (RAM), `--durations=25` in the summary, and docs/manual/sysadmin-setup.md "CI on your PC" gains the .wslconfig and keep-alive steps. Later: move the runner into its own distribution (EXP-002); today it shares Ubuntu-24.04 with the owner's own work.
+
 ### Fewer failed runs (owner 2026-12-04)
 
 - Manual IDs: each builder's brief gives it its own block of `MAN-` numbers; builders never pick their own.
