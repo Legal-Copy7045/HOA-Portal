@@ -57,3 +57,24 @@ def test_setting_up_with_a_phone_finishes_without_a_405(client, fake, feature_on
     assert landing.status_code == 200
     assert all(r[1] != 405 for r in landing.redirect_chain)
     assert "all set" in landing.content.decode()
+
+
+def test_the_phone_setup_finishes_only_with_a_usable_second_factor(
+    client,
+    fake,  # noqa: F811
+    feature_on,  # noqa: F811
+    monkeypatch,
+):
+    """Review 0.84.0 L9 (0.84.1): as account_setup_done, the phone path checks
+    the second factor before it ends the setup."""
+    from accounts import phone_views
+
+    owner = _owner()
+    client.force_login(owner)
+    _window(client)
+    client.post(reverse("mfa_phone_setup"), {"number": NUMBER_TYPED, "channel": "sms"})
+    called = []
+    monkeypatch.setattr(phone_views, "has_second_factor", lambda user: False)
+    monkeypatch.setattr("accounts.views.finish_setup", lambda *a, **k: called.append(1))
+    client.post(reverse("mfa_phone_confirm"), {"code": CODE})
+    assert called == []

@@ -155,16 +155,6 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.changes.outputs.test_shards) }}
-    services:
-      postgres:
-        image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
-        env:
-          POSTGRES_PASSWORD: ci-superuser
-        # Loopback only, and not 5432, so a Postgres of your own on the PC is left alone.
-        ports: ["127.0.0.1:55432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       # CI-only throwaway credentials for a disposable database.
       PGHOST: localhost
@@ -190,37 +180,13 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: {python-version: "3.13", cache: pip, cache-dependency-path: requirements/*.txt}
       - run: pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
-      - name: Create database roles
-        run: bash docker/postgres/init-roles.sh
-      # The service container's log is printed when the job ends; the suite's
-      # expected refusals (append-only triggers, runtime-role grants) would fill
-      # it with ERROR lines and push pytest's summary out of sight (0.54.0), so
-      # the server logs FATAL and worse only.
-      # Room for every worker (0.57.0, the owner's PC: 14 workers gave "out of
-      # shared memory"): each xdist worker has its own test database and the
-      # emptying and concurrency tests lock many relations at once, so the lock
-      # table (max_locks_per_transaction x max_connections) and the connection
-      # limit are raised. Both apply only at a server start, so the service
-      # container is restarted and the step waits until it accepts connections
-      # (the same on GitHub's runners and the self-hosted one).
-      - name: Throwaway database, so skip durability and quiet the server log
+      # The test database lives in memory (0.84.1, owner 2026-12-08): see the
+      # script; the same set-up as the mutation check's.
+      - name: Throwaway database in memory
         env:
-          PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: |
-          psql -U postgres -c "ALTER SYSTEM SET fsync = off" \
-            -c "ALTER SYSTEM SET synchronous_commit = off" \
-            -c "ALTER SYSTEM SET full_page_writes = off" \
-            -c "ALTER SYSTEM SET log_min_messages = fatal" \
-            -c "ALTER SYSTEM SET log_min_error_statement = fatal" \
-            -c "ALTER SYSTEM SET max_locks_per_transaction = 512" \
-            -c "ALTER SYSTEM SET max_connections = 300"
-          docker restart "$PG_CONTAINER"
-          for _ in $(seq 1 60); do
-            pg_isready -h "$PGHOST" -p "$PGPORT" -U postgres && break
-            sleep 2
-          done
-          pg_isready -h "$PGHOST" -p "$PGPORT" -U postgres
-          psql -U postgres -tAc "SHOW max_locks_per_transaction" | grep -qx 512
+          PG_IMAGE: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
+          PG_NAME: hoa-ci-postgres
+        run: bash .github/scripts/test_database.sh
       - name: Missing migrations
         if: startsWith(matrix.shard, '0/')
         run: python manage.py makemigrations --check --dry-run --settings=core.settings.test
@@ -237,7 +203,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: |
           set -o pipefail
-          pytest -p no:cacheprovider -rfE --shard "$SHARD" -n auto --dist worksteal 2>&1 | tee pytest-output.txt
+          pytest -p no:cacheprovider -rfE --durations=25 --shard "$SHARD" -n auto --dist worksteal 2>&1 | tee pytest-output.txt
       # The persona suite (regression/scenarios, B083) runs inside the pytest
       # step above, as part of the whole suite; this turns its per-worker
       # results into the role x function coverage table (this shard's part
@@ -250,6 +216,11 @@ jobs:
           [ -d regression/out/scenarios ] || { echo "No persona scenarios ran in this shard."; exit 0; }
           python -m regression.scenarios.matrix
           sed -n '1,80p' regression/out/scenarios-coverage.md >> "$GITHUB_STEP_SUMMARY"
+      # The in-memory database goes with the job (a cancelled run is cleared by
+      # the next run's first step).
+      - name: Remove the throwaway database
+        if: always()
+        run: docker rm -f hoa-ci-postgres >/dev/null 2>&1 || true
       - name: Test summary
         if: always()
         shell: bash

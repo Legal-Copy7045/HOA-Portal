@@ -134,8 +134,8 @@ def _removed(actor) -> bool:
     )
     for occurred_at, meta in rows:
         meta = meta or {}
-        if meta.get("person_id") == person_id:
-            continue  # one's own resignation
+        if person_id in (meta.get("person_id"), meta.get("kept_by")):
+            continue  # one's own resignation, or one's own duplicate merged (0.84.1)
         until = occurred_at
         try:
             ended_on = datetime.date.fromisoformat(str(meta.get("ended_on") or ""))
@@ -224,6 +224,14 @@ def record(actor, request, action: str, obj, *, area: str = ""):
     from audit.services import record_event
     from core.models import SoloApproval
 
+    # Review 0.84.0 L5: the board read once per request may be stale if a
+    # second seat was recorded meanwhile; read it again, uncached, before the
+    # step is recorded (inside the step's transaction) and refuse if the rule
+    # no longer holds.
+    if board_people_now() != {policy.roles_for(actor).person_id}:
+        from django.core.exceptions import PermissionDenied
+
+        raise PermissionDenied("The board has more than one member now: ask another board member.")
     target_type, target_id = obj._meta.label_lower[:60], str(obj.pk)[:32]
     area = (area or action.split(".", 1)[0])[:40]
     row = SoloApproval.objects.create(

@@ -71,17 +71,22 @@ def test_summary_and_report_are_published_even_when_mutants_survive():
 
 
 def test_the_database_set_up_is_cis_own():
+    """0.84.1: both workflows run the one script (the database in memory), each
+    with its own container name and port, and remove the container at the end."""
     ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
-    quiet = next(
-        s for s in ci["jobs"]["test-shard"]["steps"] if "log_min_messages" in s.get("run", "")
+    ci_step = next(
+        s for s in ci["jobs"]["test-shard"]["steps"] if "test_database.sh" in s.get("run", "")
     )
-    wanted = set(re.findall(r"ALTER SYSTEM SET [a-z_]+ = \w+", quiet["run"]))
+    job = _wf()["jobs"]["mutate"]
+    step = next(s for s in job["steps"] if "test_database.sh" in s.get("run", ""))
+    assert step["run"] == ci_step["run"] == "bash .github/scripts/test_database.sh"
+    assert step["env"]["PG_IMAGE"] == ci_step["env"]["PG_IMAGE"]
+    assert step["env"]["PG_NAME"] != ci_step["env"]["PG_NAME"]
+    assert job["env"]["PGPORT"] == "55434" and "services" not in job
+    cleanup = next(s for s in job["steps"] if s.get("name") == "Remove the throwaway database")
+    assert cleanup["if"] == "always()" and step["env"]["PG_NAME"] in cleanup["run"]
     script = SETUP.read_text(encoding="utf-8")
-    assert set(re.findall(r"ALTER SYSTEM SET [a-z_]+ = \w+", script)) == wanted
     assert "bash docker/postgres/init-roles.sh" in script
-    assert 'docker restart "$PG_CONTAINER"' in script
-    steps = _wf()["jobs"]["mutate"]["steps"]
-    assert any("test_database.sh" in s.get("run", "") for s in steps)
 
 
 def test_the_check_is_documented_with_how_to_run_it_on_bruce():

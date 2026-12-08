@@ -38,16 +38,6 @@ jobs:
     # Owner 2026-12-04: no limit under 3 hours; GitHub's cap is 6. One job: the
     # whole check (about 120 mutants) fits well inside it.
     timeout-minutes: 360
-    services:
-      postgres:
-        image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
-        env:
-          POSTGRES_PASSWORD: ci-superuser
-        # Loopback only, and not CI's 55432 or the simulation's 55433, so it runs beside them on the PC.
-        ports: ["127.0.0.1:55434:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       # CI-only throwaway credentials for a disposable database.
       PGHOST: localhost
@@ -71,9 +61,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: {python-version: "3.13", cache: pip, cache-dependency-path: requirements/*.txt}
       - run: pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
+      # In memory, on its own port (not CI's 55432 or the simulation's 55433),
+      # so it runs beside them on the PC.
       - name: Test database (as CI's test job)
         env:
-          PG_CONTAINER: ${{ job.services.postgres.id }}
+          PG_IMAGE: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
+          PG_NAME: hoa-mutation-postgres
         run: bash .github/scripts/test_database.sh
       - name: Mutation check
         # The inputs reach the script only through the environment (MUT_*),
@@ -93,6 +86,9 @@ jobs:
           else
             echo "No mutation report (the check stopped before it)." >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Remove the throwaway database
+        if: always()
+        run: docker rm -f hoa-mutation-postgres >/dev/null 2>&1 || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:

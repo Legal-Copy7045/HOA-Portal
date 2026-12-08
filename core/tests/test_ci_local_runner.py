@@ -124,7 +124,12 @@ def test_the_test_job_runs_where_the_step_said_and_the_rest_stays_on_github():
 
 def test_the_pc_job_keeps_postgres_on_loopback_and_off_the_usual_port():
     job = _ci()["jobs"]["test-shard"]
-    assert job["services"]["postgres"]["ports"] == ["127.0.0.1:55432:5432"]
+    # 0.84.1: a plain container started by the job (its data in memory), not a service.
+    assert "services" not in job
+    db = next(s for s in job["steps"] if s.get("name") == "Throwaway database in memory")
+    assert db["run"] == "bash .github/scripts/test_database.sh"
+    script = Path(".github/scripts/test_database.sh").read_text()
+    assert '-p "127.0.0.1:${PGPORT}:5432"' in script
     assert job["env"]["PGPORT"] == "55432"
     assert job["env"]["DATABASE_URL"].endswith("@localhost:55432/hoa")
     migrations = next(s for s in job["steps"] if s.get("name") == "Missing migrations")

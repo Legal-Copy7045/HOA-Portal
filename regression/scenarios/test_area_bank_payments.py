@@ -685,15 +685,6 @@ def test_nobody_off_the_board_records_a_sale(
 
 
 @pytest.mark.scenario("capital_contribution.charge", persona="president")
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "FOUND: a transfer recorded by the system (SYSTEM: demo seeding in "
-        "community/demo/oak_creek.py, the persona world) with a capital contribution rule "
-        "set raises ValueError: CapitalContribution.recorded_by is a non-null user; the fix "
-        "needs a migration (nullable recorded_by) or a rule that only people record sales"
-    ),
-)
 def test_a_transfer_recorded_by_the_system_records_the_contribution(
     world, contribution_rule, new_buyer
 ):
@@ -705,6 +696,10 @@ def test_a_transfer_recorded_by_the_system_records_the_contribution(
     with mock.patch("community.tasks.notify_board.defer"):
         community.transfer_lot(lot, new_owners=[new_buyer], transfer_date=today(), actor=SYSTEM)
     assert _entries(_account(lot))[0].amount_cents == CONTRIBUTION
+    # Fixed in 0.84.1 (found by this walk): recorded with no person, as its ledger lines.
+    from ledger.models_capital import CapitalContribution
+
+    assert CapitalContribution.objects.get(lot=lot).recorded_by is None
 
 
 EXEMPTION = {

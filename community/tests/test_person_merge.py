@@ -215,6 +215,14 @@ def test_seats_move_as_new_records_with_a_citation(rf, w):
         moved = BoardSeat.objects.active().get(person=w["keeper"])
     assert ended.end_reason == SeatEndReason.MERGED and ended.ended_on is not None
     assert moved.citation == merges.MERGED_CITATION
+    # Review 0.84.0 L6 (0.84.1): audited like any seat's end, ids only.
+    event = AuditEvent.objects.get(action="seat.ended", target_id=str(ended.pk))
+    assert event.metadata == {
+        "person_id": dup.pk,
+        "kept_by": w["keeper"].pk,
+        "ended_on": ended.ended_on.isoformat(),
+        "reason": SeatEndReason.MERGED,
+    }
 
 
 def test_a_party_cannot_propose_or_approve(rf, w):

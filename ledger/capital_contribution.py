@@ -272,7 +272,7 @@ def record_on_transfer(
                 check_reference=reference,
                 exemption=exemption,
                 exemption_reason=reason,
-                recorded_by=actor,
+                recorded_by=_user(actor),
             )
             if method != ContributionMethod.EXEMPT:
                 _post(c, actor=actor, collected=method == ContributionMethod.CLOSING)
