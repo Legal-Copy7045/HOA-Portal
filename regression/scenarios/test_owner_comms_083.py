@@ -284,15 +284,15 @@ def _statement_lots():
 @pytest.mark.scenario("statements.monthly_paper")
 @pytest.mark.parametrize("who", ["paper_no_login", "sole_no_login", "paper_owner"])
 def test_monthly_paper_statements_go_to_paper_homes_with_a_balance_owed(world, who):
-    """Statements by post go to owners who get no statement email (here the
-    owners without a login); an owner with a login who chose paper for
-    official notices still gets the statement by email (statement_send.py)."""
+    """Statements by post go to owners who owe and get no statement email: the
+    owners without a login, and (D183, 0.86.0: one delivery choice) an owner
+    with a login who chose mail, once paper statements are on."""
     _set_rule("statements.paper_frequency", "monthly")
     _owe(world, "paper_no_login")
     _credit(world, "sole_no_login")  # demo_join in credit
-    _owe(world, "paper_owner")  # owes, but takes statements by email
+    _owe(world, "paper_owner")  # owes and chose mail: paper, no statement email
     lots = _statement_lots()
-    owes = who == "paper_no_login"
+    owes = who in ("paper_no_login", "paper_owner")
     assert (world[who].lot.pk in lots) is owes, f"{who}: {lots}"
     assert world.lots["arrears_owner"].pk not in lots  # email homes never
 

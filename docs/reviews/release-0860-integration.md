@@ -285,6 +285,7 @@ Only tests, `conftest` and `.github/scripts/test_database.sh` changed; no workfl
 - **Profile home address.**
   - The scenarios `people.profile_home_address` (`test_area_ops_vendors.py`) followed 0.85.0's one-home rule. They now follow D183: every current home is offered, and the household member (`authorized`) gets their household's home.
   - The matrix decision and the scenario outcomes are updated together.
+- **Paper statements.** `test_owner_comms_083.py::test_monthly_paper_statements_go_to_paper_homes_with_a_balance_owed[paper_owner]` expected an owner with a login who chose paper to keep the statement email. Under D183 (one delivery choice) a mail chooser gets paper once paper statements are on, so the scenario now expects the paper statement.
 - **Catalogue map.** New catalogue files are mapped for the catalogue guard:
   - `one_inbox_086.yaml` → `inbox.access`;
   - `inbox_privacy_086.yaml` → `owner_request.submit` and `inbox.receive_reply`;
@@ -344,7 +345,13 @@ The manual IDs file's "highest issued" is now MAN-723 (UI wording's block, MAN-7
 
 ## Test results
 
-See the handback to the coordinator for the run on the final head. Per merge, every gate run used its own database name, set inline.
+Final head runs (before the last two test-only commits, which were rerun on their own files):
+
+- `regression/run.py gate`: 2,730 passed.
+- `--stage ci`: 14 passed, 0 failed.
+- The whole persona suite (`regression/scenarios`): 6,207 passed and 1 failed, the paper-statements scenario above, fixed after the run (105 passed on a rerun of its file and the quality guards).
+
+Earlier targeted batches are recorded in the handback to the coordinator. Per merge, every gate run used its own database name, set inline.
 
 URL-matrix cases for 0.84.0 and 0.85.0 pages (neighbor import, mail-hold release status, make production, sole board, the auditor's executive-session cases) and `test_the_production_switch_is_on_the_server_step` had no unit IDs on `main`; they were left for the ID tool to issue on the next run, since they are not this release's.
 
