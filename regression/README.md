@@ -446,6 +446,24 @@ make sure system activities such as mailings being queued up happen too").
   python3 -m regression.scenarios.outputs_index regression/out/persona-outputs
   ```
 
+- **Robustness** (owner, 2026-12-08: "repeatable, robust, no quick and dirty"; details and the
+  how-to in `scenarios/README.md`):
+  - *Every persona decided*: `matrix.DECISIONS` gives each function's refused personas, why the
+    others are not applicable, the `core.policy` permissions it exercises, and any reviewed
+    equivalent mutants; the guard fails on a function without one.
+  - *Quality bar* (`scenarios/quality.py`, guard `test_scenario_quality.py`): every scenario asserts
+    an outcome beyond a status code, and every refusal asserts that nothing changed
+    (`effects.nothing_changed()`, a database read or the record's state).
+  - *Mutation check*, periodic, with every `/regression` and after adding a function:
+    `python3 -m regression.scenarios.mutate` grants each permission to one refused persona and takes
+    it from one allowed persona, running only that function's scenarios, then four side-effect
+    mutants (no audit, no mail, own-matter refusals off, scoping off) over the whole suite. Report
+    `out/mutation-report.md` and `.json`, and a summary line with the score; a survivor is fixed or
+    recorded as equivalent with its reason. About 40 minutes on four cores.
+  - *Repeatability*: the stage walks the scenarios in a seeded shuffled order (the seed is in the
+    check `scenarios: pass in a shuffled order`; `SCENARIO_SHUFFLE=<seed>` repeats it); each scenario
+    passes alone and on any number of workers.
+
 ### How to add a scenario for a new feature
 
 1. Add a function to `FUNCTIONS` in `scenarios/matrix.py`: a stable key, the area, a
