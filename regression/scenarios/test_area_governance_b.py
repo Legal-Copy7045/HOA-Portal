@@ -982,8 +982,13 @@ def test_b_owner_keeps_the_public_meeting_page_and_gets_403_on_every_step(world,
 @pytest.mark.parametrize("who", [*B_HOMEOWNERS, *B_HOUSEHOLD])
 def test_b_owner_gets_404_on_an_executive_session(world, as_, who):
     m = _b_meeting(world, kind="executive", days=20)
+    _b_item(world, title=B_PRIVATE, meeting=m, private=True)
     for query in ("", "?step=agenda"):
-        assert as_(who).get(reverse("meeting_detail", args=[m.pk]) + query).status_code == 404
+        response = as_(who).get(reverse("meeting_detail", args=[m.pk]) + query)
+        assert response.status_code == 404
+        assert "Zebra" not in response.content.decode()
+    m.refresh_from_db()
+    assert m.status == "scheduled" and m.notice_sent_at is None
 
 
 @pytest.mark.scenario("board.meeting_workspace", persona="president")
@@ -1235,8 +1240,15 @@ def test_b_people_without_a_home_vote_see_no_proxy_and_get_403_giving_one(world,
 @pytest.mark.scenario("governance.voting_page")
 @pytest.mark.parametrize("who", [*B_HOMEOWNERS, *B_HOUSEHOLD, "manager", "auditor"])
 def test_b_written_consents_are_403_for_everyone_but_the_board(world, as_, who):
-    assert as_(who).get(reverse("consents")).status_code == 403
-    html = as_(who).get(reverse("resolutions")).content.decode()
+    from governance.models import AgendaItem
+
+    c = as_(who)
+    assert c.get(reverse("consents")).status_code == 403
+    # The old form posted to it would put a resolution on the board agenda: refused.
+    response = c.post(reverse("consents"), {"title": "Consent (persona)", "text": "Resolved."})
+    assert response.status_code == 403
+    assert _b_count(AgendaItem, title="Consent (persona)") == 0
+    html = c.get(reverse("resolutions")).content.decode()
     assert "Written consents" not in html
 
 
@@ -1496,8 +1508,13 @@ def test_b_board_member_finds_a_written_consent_on_decisions_waiting(world, as_,
 
 
 @pytest.mark.scenario("board.actions", persona="manager")
-def test_b_manager_gets_403_on_decisions_waiting(world, as_):
-    assert as_("manager").get(reverse("decisions")).status_code == 403
+def test_b_manager_gets_403_on_decisions_waiting(world, as_, b_consent):
+    from governance.models import BoardVote
+
+    response = as_("manager").get(reverse("decisions"))
+    assert response.status_code == 403
+    assert "Adopt a parking policy" not in response.content.decode()
+    assert _b_count(BoardVote, decision__item=b_consent) == 0
 
 
 def _b_arc_in_review(world):
@@ -1531,6 +1548,8 @@ def test_b_applicant_sees_no_decision_panel_or_votes(world, as_):
     page = as_("sole_owner").get(reverse("arc_detail", args=[req.pk])).content.decode()
     assert 'data-testid="arc-decision-panel"' not in page
     assert 'data-testid="vote-tally"' not in page
+    req.refresh_from_db()
+    assert req.state == "in_review" and not req.decisions.exists()
 
 
 # Variant: Renewals switched off --------------------------------------------------------------

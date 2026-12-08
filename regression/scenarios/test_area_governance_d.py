@@ -1549,9 +1549,12 @@ def test_d_nobody_but_another_board_member_approves_a_claim(
 def test_d_a_claim_opens_for_its_claimant_the_board_the_manager_and_the_auditor_only(
     world, as_, d_category, who, status
 ):
+    from operations import reimbursements as rb
+
     claim = _d_claimed(world, "committee_member", d_category)
     response = as_(who).get(reverse("reimbursement_detail", args=[claim.pk]))
     assert response.status_code == status
+    assert rb.state(claim)["status"] == "awaiting" and _d_decisions(claim) == []
     if status == 200:
         page = response.content.decode()
         approve = reverse("reimbursement_action", args=[claim.pk, "approve"])

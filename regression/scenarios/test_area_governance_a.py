@@ -942,6 +942,11 @@ def test_a_owners_and_other_staff_cannot_print_a_blank_application(
     posted = client.post(reverse("arc_paper_application"), {"lot": world.lots["two_lots_1"].label})
     assert posted.status_code == 403
     assert effects.audit("arc.paper_application_printed") == []
+    from arc.models import ArcPaperReference
+    from core.scoping import system_access
+
+    with system_access("persona"):
+        assert not ArcPaperReference.objects.filter(kind="application").exists()
 
 
 @pytest.mark.scenario("arc.paper_inbox")
