@@ -33,3 +33,11 @@ The rule is one function: `core.sole_board.may_act_alone(actor, request=None)` (
 - `community/register_import.py`: `check` and `_compare` (`sole_alone` for homes listing the importer).
 - `core/my_items.py` (handover item), `core/security_views.py` (`sole_board_page`), `core/context_processors.py` (banner), `core/settings/base.py` (`CurrentRequestMiddleware`), `core/fresh_mfa.py` (registry), `core/policy.py` / `core/role_map.py` (`sole_board.view`, `.acknowledge`), `audit/actions.py`.
 - Wording only: `core/templatetags/portal.py` (`alone_words`), `ledger/books/views_journal.py`, `payments/views.py`, and four templates showing "approved alone".
+
+## Test results (this branch)
+- `python3 regression/run.py --stage ci`: 14 pass, 0 fail.
+- `pytest core community ledger governance arc` (-n 4): first full run 33 failed / 11555 passed. All 33 were fixed and the files re-run green:
+  - expected behaviour changes: tests with a single board member and a fresh check that expected own-matter or two-person refusals now seat a second board member (security_level, setup_mode, backup_schedule, register_emails, register_export, settings_page_060);
+  - registries: `core/keep_config.py` and `core/maskcopy_fields.py` classify the new model and fields; the phone-table rule (`stack-sm`, `data-label`); no D-number on a page (`_security_step.html`);
+  - query budget: owners pay nothing (cheapest checks first, the fresh check before any query); board pages +2 when the reader is the sole board member (banner), board home +5 measured, three of them untraced (follow-up).
+- The whole five-app suite has not been re-run end to end after these fixes; only the affected files were.

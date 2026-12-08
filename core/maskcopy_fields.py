@@ -1090,7 +1090,14 @@ FIELDS: dict[str, dict[str, str]] = {
     "core.ProviderCheck": {"code": K, "provider": K, "words": K},
     "core.SecurityLevelChange": {"level": K, "previous": K},
     "core.SetupModeEvent": {"kind": K, "reason": TEXT},
-    "core.SoloApproval": {"action": K, "target_id": K, "target_type": K},
+    "core.SoloApproval": {
+        "action": K,
+        "area": K,
+        "basis": K,
+        "lot_number": K,
+        "target_id": K,
+        "target_type": K,
+    },
     "documents.DisposalCertificate": {
         "by_category": K,
         "manifest": JSON_TEXT,

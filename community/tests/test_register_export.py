@@ -394,6 +394,7 @@ def test_an_email_someone_else_has_has_no_choice(client, board, community):
 def test_the_importers_own_home_offers_no_choice(client, community):
     lot = LotFactory(number=9, street_address="118 Fictional Lane")
     importer = make_member(board=True, lots=[lot])
+    make_member(board=True)  # two board members: not the sole board member (D177)
     _fresh(client, importer)
     record = _edited(client, lambda r: r[0] == "9" and r.__setitem__(1, "118 Fictional Lane West"))
     page = _check(client, record)

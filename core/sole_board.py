@@ -134,11 +134,10 @@ def applies(actor) -> bool:
     fresh second factor is still needed to act: :func:`may_act_alone`)."""
     if actor is None or actor is policy.SYSTEM or not getattr(actor, "is_authenticated", False):
         return False
-    sole = sole_person_id()
-    if sole is None:
-        return False
     roles = policy.roles_for(actor)
-    if roles.person_id != sole or policy.BOARD not in roles.groups:
+    if policy.BOARD not in roles.groups or roles.person_id is None:
+        return False  # owners and staff pay no query
+    if roles.person_id != sole_person_id():
         return False
     return not removed_a_colleague(actor)
 
@@ -147,15 +146,14 @@ def may_act_alone(actor, request=None) -> bool:
     """The sole board member with a fresh second factor (never while
     demo-switched), within the security level's one window (D168)."""
     request = request if request is not None else current_request()
-    _asked.set(None)
-    if not applies(actor):
-        return False
     from core import fresh_mfa
 
     if request is not None and fresh_mfa.is_fresh(request):
-        return True
-    # Remembered for the refusal's wording (``core.setup_mode.refusal``).
-    _asked.set(actor.pk)
+        _asked.set(None)
+        return applies(actor)
+    # Remembered for the refusal's wording (``core.setup_mode.refusal``);
+    # whether the rule applies is read only then (no query on a page read).
+    _asked.set(actor)
     return False
 
 
@@ -164,7 +162,7 @@ def asked_without_check(actor=None) -> bool:
     without a fresh check (or ``actor`` is the sole board member)."""
     if actor is not None:
         return applies(actor)
-    return _asked.get() is not None
+    return applies(_asked.get())
 
 
 def fresh_needed_words() -> str:
@@ -287,14 +285,21 @@ def unacknowledged(user):
         return []
     if policy.BOARD not in policy.roles_for(user).groups or holds():
         return []
+    from django.db.models import Max, Subquery, Value
+    from django.db.models.functions import Coalesce
+
+    # One query: the rows after this member's last acknowledgement.
     last = (
         SoleBoardAcknowledgement.objects.filter(by=user)
-        .order_by("-through_id")
-        .values_list("through_id", flat=True)
-        .first()
-    ) or 0
+        .values("by")
+        .annotate(m=Max("through_id"))
+        .values("m")
+    )
     return list(
-        SoloApproval.objects.filter(basis=BASIS, pk__gt=last).exclude(by=user).order_by("at", "id")
+        SoloApproval.objects.filter(basis=BASIS)
+        .exclude(by=user)
+        .filter(pk__gt=Coalesce(Subquery(last[:1]), Value(0)))
+        .order_by("at", "id")
     )
 
 
