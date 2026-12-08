@@ -76,24 +76,19 @@ in each branch's history. A short summary of each follows.
   - Every outgoing email, text and push message is reworded to be warmer and plainer.
   - A new guard, `comms/tests/test_friendly_wording.py`, bans internal terms in message text.
   - A new `payments.services.check_lead` makes check lines say "To pay, mail a check." when checks are the only way to pay.
-- **Merged without the 20 rows marked LEGAL.** Those notices keep `main`'s wording until the owner approves:
-  - The vote, election, meeting, budget, Annual Board Letter, ARC changes-requested, collection, statement, opening statement, special assessment, charge, transfer and violation notices.
-  - The full list is in the table below.
-  - Their diff, including the step that empties the guard's waiver, is `docs/reviews/friendly-wording-legal-rows.patch`.
-  - Apply it with `git apply docs/reviews/friendly-wording-legal-rows.patch` once approved. It applies cleanly to this branch's head.
-- **The guard.** It keeps passing through one narrow waiver, `AWAITING_LEGAL_APPROVAL`:
-  - It allows only "sign-in required";
-  - only in the four sender functions and the one template that still use it;
-  - a new test, `test_the_legal_waiver_is_narrow`, checks that it stays that narrow.
+- **Merged in full, the 20 rows marked LEGAL included.**
+  - The first integration pass held those rows back, waiting for the owner's approval.
+  - Owner, 2026-12-08 10:45 ET, relayed by the coordinator: "Approve all wording changes".
+  - The hold was reverted, so the branch's wording, and its guard without any waiver, are as built.
+  - The rows' list is kept below for the record.
 - **Merge notes.**
   - `community/tasks.py`: 0.85.0's mail-hold notices were kept, with "in the portal" dropped as the branch did elsewhere.
   - `ledger/payment_slips.py` and `ledger/letters.py`: the compact grid was kept, with the branch's online-dependent slip head.
 - **Fixed while integrating.**
   - The branch's statement slip head read `online` after the function had reused that name for the activity table. A truthy value there meant the slip always said "Paying by check?".
   - The head is now computed where `online` still means "online payments are on" (`slip_head`).
-- **Judgement call.**
-  - `community/transfer_flow.py` `_removed_paragraphs` (the notice to an owner removed from a home that stays with its other owners) is the same official notice family as `notice_paragraphs`, so it was held back with it.
-  - The board's copy of that notice (`_board_copy`) is board mail and was merged.
+
+The 20 legal or official notices reworded (tone and order only; every fact, deadline, amount, citation and right kept), approved by the owner:
 
 | # | Where | Message |
 |---|---|---|
@@ -131,7 +126,7 @@ Next free on `main` was UNIT-18824. The branches' placeholders, UNIT-18776 onwar
 | One Inbox | UNIT-18824..18874 (51) | `test_one_inbox.py` (48); the URL matrix's two `inbox_to_question` cases; the phone layout's Inbox filter case |
 | Compact PDFs | UNIT-18875..18903 (29) | `test_pdf_compact.py`, `test_print_mail_compact.py`, `test_statement_compact.py` |
 | Phone codes | UNIT-18904..18954 (51) | `test_phone_eligibility.py` (30), `test_testphone.py` (21) |
-| Friendly wording | UNIT-18955..18965 (11) | `test_friendly_wording.py` (4), `test_check_lead_wording.py` (7) |
+| Friendly wording | UNIT-18955..18965 (10; the number issued for the hold's waiver test, since removed, is left unused) | `test_friendly_wording.py` (3), `test_check_lead_wording.py` (7) |
 
 Two renamed tests keep their IDs. Only the key changed:
 

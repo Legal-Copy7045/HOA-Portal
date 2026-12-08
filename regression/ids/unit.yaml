@@ -6178,7 +6178,6 @@ UNIT-18954: "comms/tests/test_testphone.py::test_a_backup_of_the_same_server_bri
 UNIT-18955: "comms/tests/test_friendly_wording.py::test_no_internal_terms_in_sender_code"
 UNIT-18956: "comms/tests/test_friendly_wording.py::test_no_internal_terms_in_email_templates"
 UNIT-18957: "comms/tests/test_friendly_wording.py::test_the_scan_catches_a_banned_term"
-UNIT-18958: "comms/tests/test_friendly_wording.py::test_the_legal_waiver_is_narrow"
 UNIT-18959: "ledger/tests/test_check_lead_wording.py::test_email_lines_with_online_on_keep_the_aside"
 UNIT-1896: "ledger/tests/test_allocation.py::test_reversing_a_charge_frees_the_money_for_other_charges"
 UNIT-18960: "ledger/tests/test_check_lead_wording.py::test_email_lines_with_online_off_say_to_mail_a_check"
