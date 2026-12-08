@@ -365,7 +365,7 @@ SUBPAGES = {
     # The incident timeline opens from System status (D74).
     # A sysadmin re-sends and revokes invitations from System status (0.69.0:
     # no menu entry of its own, it was empty most of the time).
-    "system_status": ["ops_timeline", "system_restart", "invitations"],
+    "system_status": ["ops_timeline", "system_restart", "invitations", "site_scheme"],
     "error_reports": ["error_reports_export"],
     # The board reads server task history on the Sysadmin activity log
     # (WT-007); sysadmins, who cannot open that page, keep Server tasks in the

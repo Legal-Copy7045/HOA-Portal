@@ -140,6 +140,10 @@ DROPPED: frozenset[str] = frozenset(
         # 0.78.0: search words (a searched name may be a person's): never
         # copied to the test box.
         "analytics.SearchWord",
+        # D182: each site keeps its own environment colour; production's rows
+        # never reach the test box (and a row is only read where its
+        # fingerprint matches the running server).
+        "core.EnvironmentAppearance",
         # D178: held messages' sealed content (production's keys): never copied.
         "comms.HeldPayload",
     }
@@ -177,6 +181,7 @@ DROP_ORDER: tuple[str, ...] = (
     "core.ChainAnchor",
     "core.ChainVerification",
     "analytics.SearchWord",
+    "core.EnvironmentAppearance",
     "comms.HeldPayload",
 )
 
@@ -265,7 +270,12 @@ FIELDS: dict[str, dict[str, str]] = {
         "heartbeat_version": K,
     },
     # --- accounts ------------------------------------------------------------------------
-    "accounts.User": {"password": PASSWORD, "email": EMAIL},
+    "accounts.User": {
+        "password": PASSWORD,
+        "email": EMAIL,
+        "theme_mode": K,  # D182: a display choice
+        "color_scheme": K,
+    },
     "accounts.Invitation": {"email": EMAIL, "token_hash": HASH},
     "accounts.MfaReset": {"verification_method": K, "code_hash": HASH},
     "accounts.AccountRecovery": {"cancel_reason": K},

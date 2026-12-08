@@ -1,5 +1,9 @@
+import logging
+
 from django.conf import settings
 from django.http import HttpRequest
+
+logger = logging.getLogger(__name__)
 
 
 def site(request: HttpRequest) -> dict:
@@ -26,18 +30,48 @@ def branding(request):
     version = lg.url.partition("?")[2]
     suffix = f"?{version}" if version else ""
     custom_icons = brand.has_custom_icons()
+    favicon_url = static("img/favicon.svg") if lg.is_default else lg.url
+    favicon_type = "image/svg+xml" if lg.is_default else lg.content_type
+    # D182: the tab icon follows the person's scheme (with a tint dot on a test
+    # or development site); an uploaded logo stays as uploaded.
+    touch_icon = static("img/apple-touch-icon.png")
+    try:
+        from core import appearance, env_appearance, scheme_icons
+
+        _mode, scheme = appearance.for_user(getattr(request, "user", None))
+        if lg.is_default or env_appearance.tint():
+            favicon_url = reverse("scheme_favicon") + f"?s={scheme}&t={env_appearance.tint()[1:]}"
+            favicon_type = "image/svg+xml"
+        if lg.is_default:
+            # The home-screen icon follows the site's default (an app cannot change per person).
+            touch_icon = static(
+                scheme_icons.static_path(env_appearance.site_default(), "apple-touch-icon.png")
+            )
+    except Exception:  # nosec B110 - the icon never breaks a page
+        logger.debug("scheme icon unavailable", exc_info=True)
     return {
         "site_logo": lg,
         "brand": {
-            "favicon_url": static("img/favicon.svg") if lg.is_default else lg.url,
-            "favicon_type": "image/svg+xml" if lg.is_default else lg.content_type,
+            "favicon_url": favicon_url,
+            "favicon_type": favicon_type,
             "touch_icon_url": (
                 reverse("branding_icon", args=[180]) + suffix
                 if custom_icons and not lg.is_default
-                else static("img/apple-touch-icon.png")
+                else touch_icon
             ),
         },
     }
+
+
+def appearance(request):
+    """The person's color mode and scheme and the site's tab tint (D182), for
+    every page, signed in or not."""
+    from core import appearance as appearance_module
+
+    try:
+        return appearance_module.context(request)
+    except Exception:  # appearance never breaks a page
+        return {"ui_scheme": "oak", "ui_theme": ""}
 
 
 def navigation(request):

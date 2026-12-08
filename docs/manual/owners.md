@@ -140,6 +140,7 @@ Each card shows only when you may open the page it links to and the board has th
 - **Official notices**: email or mail ("Also send official notices here" on an email). Until you choose, notices come by mail.
 - **Text alerts** (when switched on): opt in with a code texted to your phone.
 - **Push notifications** (when switched on): per device.
+- **Appearance** (every signed-in person): **Mode** (System, which follows your phone or computer, or always Light or Dark) and **Color scheme** (Oak Green, Creek Blue, Slate, Teal, Walnut, Rose, or High contrast for the strongest lines). The page changes as you choose; **Save appearance** keeps it for every device you sign in on, and the leaf logo and the tab icon change with it. Choose **Site default** to see whatever this site uses. It changes colors only: warnings, errors and notices keep their colors, and PDFs, emails and printed letters look the same for everyone. The test and development sites tint the browser tab, whatever you choose.
 - **Directory and email updates**: whether you are in the owner directory and what it shows; email updates one by one or a weekly summary (official notices are never held).
 - **Your data**: download everything the portal holds about you.
 - **Sign-in and security**: your passkeys, authenticator app, recovery codes and password ([security.md](security.md#sign-in-and-security-page)).

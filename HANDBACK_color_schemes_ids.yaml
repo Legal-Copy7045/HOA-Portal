@@ -1,0 +1,35 @@
+# Proposed check IDs and manual checks for D182. Proposals only: the integrator numbers them.
+unit:
+  - "core/tests/test_palettes.py::test_every_palette_passes_contrast_in_light_and_dark[oak|creek|slate|teal|walnut|rose|contrast]"
+  - "core/tests/test_palettes.py::test_the_set_is_oak_green_plus_the_named_schemes"
+  - "core/tests/test_palettes.py::test_oak_green_is_todays_green_unchanged"
+  - "core/tests/test_palettes.py::test_no_accent_is_red_orange_amber_or_purple"
+  - "core/tests/test_palettes.py::test_the_generated_stylesheet_is_current"
+  - "core/tests/test_palettes.py::test_status_colours_keep_their_meaning_in_every_palette[...]"
+  - "core/tests/test_scheme_icons.py::test_every_scheme_has_every_icon_file_in_its_accent[...]"
+  - "core/tests/test_scheme_icons.py::test_the_manifest_and_home_screen_icon_follow_the_site_default_not_the_person"
+  - "core/tests/test_scheme_icons.py::test_the_header_logo_and_tab_icon_follow_the_persons_scheme"
+  - "core/tests/test_appearance.py::test_each_role_sets_and_sees_its_own_choice_and_never_anothers[owner|board|manager|arc|auditor|sysadmin]"
+  - "core/tests/test_appearance.py::test_the_default_is_oak_green_on_production_and_blue_elsewhere"
+  - "core/tests/test_appearance.py::test_a_sysadmin_changes_this_sites_default_audited_by_name"
+  - "core/tests/test_appearance.py::test_a_copied_or_restored_database_keeps_the_target_sites_default"
+  - "core/tests/test_appearance.py::test_the_test_box_keeps_its_red_banner_exactly_and_tints_its_tab"
+  - "community/tests/test_setup_wizard_guard.py::test_the_color_schemes_and_the_site_default_are_in_the_wizard"
+catalogue:
+  - feature: "Color schemes (D182): seven schemes with light/dark and a leaf icon set each; per-login choice; a default scheme per site (production Oak Green, test and development Creek Blue) that copies and restores never carry over; tinted tab on test and development"
+    since: "0.85.0"
+    docs: docs/decisions.md
+    match: ["^unit:core/tests/test_palettes", "^unit:core/tests/test_appearance", "^unit:core/tests/test_scheme_icons", "^manual:(color schemes on a phone and a desktop|tell production and test apart)"]
+manual:
+  - key: color schemes on a phone and a desktop
+    check: "On My profile, Appearance, each scheme in Light and Dark looks right on the dashboard, a form page and the menu on a phone and a desktop; text is easy to read, buttons are clearly buttons, warnings amber, errors red, successes green, the focus ring visible; the leaf logo and tab icon change with the scheme."
+    steps: "Development site, an owner login: choose each scheme and mode, Save, look at the dashboard, My account and a form; repeat on a phone with its dark mode on and off."
+    last: "not done yet"
+  - key: tell production and test apart
+    check: "With no choice made, the live portal is Oak Green, the test box and the development site Creek Blue; the test box shows its red banner and a red-tinted tab; the development site an amber-tinted tab; an installed app on the test box has the blue icon."
+    steps: "Open the live portal, the development site and the test box in a desktop and a phone browser; install the test box as an app."
+    last: "not done yet"
+  - key: site default survives a copy and a restore
+    check: "After sending the production copy to the test box, and after a backup restore on the test box, the test box shows its own usual scheme (Creek Blue unless a sysadmin there picked another after the restore), never production's."
+    steps: "Test box: note the scheme, load a fresh production copy, reload; System status, Site color scheme shows the test box's own value."
+    last: "not done yet"

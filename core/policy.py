@@ -61,6 +61,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Microsoft Clarity on the site (owner 2026-12-05: "it doesn't need all the
     # sign-offs"): one board member or the sysadmin, like Branding.
     "clarity.manage": frozenset({BOARD, SYSADMIN}),
+    # D182: this site's default color scheme (a sysadmin of that site). Not an
+    # elevated action, so not on the Approval rules page.
+    "site_scheme.manage": frozenset({SYSADMIN}),
     # Site use (built-in analytics, owner 2026-12-05): counts only, board only.
     "analytics.view": frozenset({BOARD}),
     "audit.view_sysadmin_activity": frozenset({BOARD, AUDITOR}),

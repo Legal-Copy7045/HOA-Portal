@@ -173,9 +173,17 @@ STEPS: list[Step] = [
         "branding",
         "Branding",
         "The logo (a default leaf is used until you upload one) and the picture behind the "
-        "sign-in page. They are uploaded on the Branding page; this step only shows what is set.",
+        "sign-in page. They are uploaded on the Branding page; this step only shows what is set. "
+        "Colors: each person can choose a light or dark mode and a color scheme under My "
+        "profile, Appearance. The scheme people see until they choose their own, and on the "
+        "sign-in pages, is a setting of each site: Oak Green on the live portal, Creek Blue on "
+        "the test box and the development site, so no one mistakes one for another. The "
+        "sysadmin of a site can change it (Site color scheme, on System status).",
         kind=BRANDING,
-        links=(("Open Branding", "branding_settings", "branding.manage"),),
+        links=(
+            ("Open Branding", "branding_settings", "branding.manage"),
+            ("Site color scheme", "site_scheme", "site_scheme.manage"),
+        ),
     ),
     Step(
         "features",

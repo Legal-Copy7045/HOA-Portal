@@ -5,7 +5,7 @@ from django.urls import include, path, re_path
 from accounts import mfa_views, password_reset, recovery_codes
 from audit.views import sysadmin_activity
 from community.profile_views import directory, my_profile, prefer_email
-from core import activity_views, demo_mode, hub_views, preview, resume_views
+from core import activity_views, appearance_views, demo_mode, hub_views, preview, resume_views
 from core import browser_ops_views as ops_views
 from core.background_views import background_status
 from core.board_matrix_views import board_permissions_page
@@ -144,6 +144,11 @@ urlpatterns = [
     path("account/profile/", my_profile, name="my_profile"),
     # "Explain finance words" on or off (owner 2026-12-02, D-TERMS): this login only.
     path("account/explain-words/", explain_terms, name="explain_terms"),
+    # Color scheme (D182): this login's own mode and palette; a sysadmin's site
+    # default; the tab icon in the viewer's scheme.
+    path("account/appearance/", appearance_views.appearance_save, name="appearance_save"),
+    path("system/site-color-scheme/", appearance_views.site_scheme, name="site_scheme"),
+    path("scheme-icon.svg", appearance_views.scheme_favicon, name="scheme_favicon"),
     # The short link printed on mailed letters (owner 2026-12-02): a redirect
     # to My profile's official notices choice, after sign-in.
     re_path(r"^email/?$", prefer_email, name="prefer_email"),
