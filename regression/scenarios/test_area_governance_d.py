@@ -347,6 +347,7 @@ def test_d_nobody_but_the_nominee_or_the_board_answers_or_reminds_403(
     """The nominator (two_lots), other owners, household contacts, a former
     owner and staff: 403, the nomination unchanged, nobody emailed."""
     cand = _d_nominated(world, d_election, "sole_owner", "two_lots")
+    as_(who)  # signed in before the mark: only the step's own effects count
     effects.mark()
     response = _d_post(as_, who, d_election, action, {"candidate": cand.pk})
     assert response.status_code == 403
@@ -666,7 +667,7 @@ def test_d_nobody_but_the_board_opens_a_vote_and_no_batch_is_made_403(
     response = as_(who).post(reverse("vote_action", args=[d_vote.pk, "open"]), _d_window())
     assert response.status_code == 403
     with _d_sys():
-        assert Vote.objects.get(pk=d_vote.pk).state == "draft"
+        assert Vote.objects.get(pk=d_vote.pk).status == "draft"
     assert _d_voting_batches() == [] and effects.audit("vote.paper_notices_prepared") == []
 
 
@@ -928,11 +929,12 @@ def _d_run_summary():
 # Logins with an owner or account-contact role who may open Resolutions.
 D_SUMMARY_EMAILED = [
     *(k for k in P.OWNER_LOGINS),
-    "tenant",
     "authorized",
     "view_only",
 ]
-D_SUMMARY_NOT = ["manager", "auditor", "sysadmin", "former_owner", "unenrolled"]
+# A tenant is a household contact, not an account viewer: no summary (the
+# notice of decisions goes to the owners and their account contacts).
+D_SUMMARY_NOT = ["tenant", "manager", "auditor", "sysadmin", "former_owner", "unenrolled"]
 
 
 @pytest.mark.scenario("resolution.daily_summary")

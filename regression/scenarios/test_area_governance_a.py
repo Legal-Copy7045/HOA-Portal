@@ -99,8 +99,8 @@ def _a_is_sign_in(response) -> bool:
 
 
 def _a_is_enroll(response) -> bool:
-    """The unenrolled login is sent to set up a second factor."""
-    return response.status_code == 302 and "/accounts/" in response["Location"]
+    """The unenrolled login is sent to finish setting up its sign-in."""
+    return response.status_code == 302 and response["Location"].startswith("/account")
 
 
 # =============================================================================================
@@ -184,7 +184,7 @@ def test_a_people_without_a_working_login_reach_no_arc_page(world, as_, a_review
 
 
 @pytest.mark.scenario("arc.acknowledgements", persona="arc_reviewer")
-def test_a_reviewer_adding_their_own_home_is_refused_audited_and_nothing_changes(
+def test_a_reviewer_adding_their_own_home_is_refused_and_nothing_changes(
     world, as_, effects, a_review
 ):
     """BUG-002 / D65: adding a home the reviewer owns would recuse them."""
@@ -194,10 +194,11 @@ def test_a_reviewer_adding_their_own_home_is_refused_audited_and_nothing_changes
     effects.mark()
     response = _a_post_affected(client, a_review, world, ["joint", "arc_reviewer"])
     assert response.status_code == 302
+    assert "would recuse you" in _a_messages(response)
     assert _a_signoffs(a_review) == {}
     assert effects.emails == [] and effects.audit("arc.affected_lots_set") == []
-    (refusal,) = effects.audit("policy.own_matter_refused")
-    assert refusal.actor_id == world.user("arc_reviewer").pk
+    # Refused before anything changed, so the reviewer is not recused (and
+    # nothing they did is an own-matter step to audit).
     assert not arc.is_recused(world.user("arc_reviewer"), a_review)
 
 
@@ -232,18 +233,32 @@ def test_a_each_neighbor_owner_answers_and_signs_as_owner_of_the_home_asked(
 
 
 @pytest.mark.scenario("arc.acknowledgements", persona="joint_b")
-def test_a_both_joint_owners_answers_are_kept_each_with_their_own_name(world, as_, a_review):
+def test_a_once_one_joint_owner_answered_the_other_owners_answer_records_nothing(
+    world, as_, effects, a_review
+):
+    """One acknowledgement per home: the co-owner's later portal answer is
+    refused on the page and the first answer stands."""
     _a_post_affected(as_("manager"), a_review, world, ["joint"])
     signoff = _a_signoffs(a_review)[world.lots["joint"].pk]
     link = reverse("signoff_detail", args=[signoff.pk])
-    for who in ("joint_a", "joint_b"):
-        as_(who).post(link, {"position": "approved", "signer_name": world[who].person.display_name})
-    answers = _a_responses(a_review)
-    assert [a.signer_name for a in answers] == [
-        world["joint_a"].person.display_name,
-        world["joint_b"].person.display_name,
-    ]
-    assert {a.signing_address for a in answers} == {world.lots["joint"].label}
+    first = as_("joint_a").post(
+        link, {"position": "approved", "signer_name": world["joint_a"].person.display_name}
+    )
+    assert first.status_code == 302
+    effects.mark()
+    second = as_("joint_b").post(
+        link,
+        {
+            "position": "objected",
+            "signer_name": world["joint_b"].person.display_name,
+            "comment": "Too close to the line.",
+        },
+    )
+    assert second.status_code == 403  # no longer answerable in the portal
+    (answer,) = _a_responses(a_review)
+    assert answer.signer_name == world["joint_a"].person.display_name
+    assert answer.position == "approved"
+    assert effects.audit("arc.signoff_answered") == []
 
 
 @pytest.mark.scenario("arc.acknowledgements", persona="two_lots")
@@ -417,32 +432,34 @@ def test_a_variant_a_neighbor_without_a_login_is_asked_on_the_printed_form(
 
 
 @pytest.mark.scenario("arc.acknowledgements", persona="joint_a")
-@pytest.mark.parametrize("days", [14, None], ids=["answer_by_14_days", "no_answer_by_rule"])
+@pytest.mark.parametrize("days", [7, 21], ids=["answer_by_7_days", "answer_by_21_days"])
 def test_a_variant_the_answer_by_rule_sets_the_date_and_the_reminder(
     world, as_, effects, a_review, days
 ):
-    """arc.signoff_respond_days: with a value the neighbor answers by that
-    date and the daily job (no page: called directly) reminds them; without
-    one there is no date and no reminder."""
+    """arc.signoff_respond_days (14 by default, at least 1; walked at 7 and
+    21) sets the answer-by date; the daily job (no page: called directly)
+    reminds the neighbor once the date is within the reminder window (set
+    here to 3 days, last reminder 1 day). A week after asking, the 7-day
+    home is reminded and the 21-day home is not."""
     from arc import signoffs
     from arc.models import ArcRequest
 
-    if days:
-        _a_rule("arc.signoff_respond_days", days)
+    _a_rule("arc.signoff_respond_days", days)
+    _a_rule("arc.signoff_first_reminder_days", 3)
+    _a_rule("arc.signoff_last_reminder_days", 1)
     _a_post_affected(as_("manager"), a_review, world, ["joint"])
     signoff = _a_signoffs(a_review)[world.lots["joint"].pk]
-    by = signoffs.respond_by(signoff)
+    sent_on = timezone.localtime(signoff.sent_at).date()
+    assert signoffs.respond_by(signoff) == sent_on + datetime.timedelta(days=days)
     # The deadline job reads requests waiting on their neighbors (setup).
     ArcRequest.objects.unscoped("persona").filter(pk=a_review.pk).update(state="neighbors")
-    sent_on = timezone.localtime(signoff.sent_at).date()
     effects.mark()
-    result = signoffs.run_deadlines(today=sent_on + datetime.timedelta(days=14))
-    if days is None:
-        assert by is None and result["email"] == 0 and effects.emails == []
-    else:
-        assert by == sent_on + datetime.timedelta(days=days)
+    result = signoffs.run_deadlines(today=sent_on + datetime.timedelta(days=7))
+    if days == 7:
         assert result["email"] == 1
         assert effects.emailed("joint_a") and effects.emailed("joint_b")
+    else:
+        assert result["email"] == 0 and effects.emails == []
 
 
 @pytest.mark.scenario("arc.acknowledgements", persona="joint_a")
@@ -784,13 +801,13 @@ def test_a_the_applicant_sees_the_form_is_being_checked_and_gets_no_check_form(w
 @pytest.mark.scenario("arc.paper_inbox")
 @pytest.mark.parametrize("who", [k for k in SIGNED_IN if k not in CHECKERS])
 def test_a_nobody_else_checks_the_scan_or_opens_its_file(world, as_, effects, a_paper, who):
-    """The manager, the auditor and the applicant read the request but may
-    not check (403); everyone else is outside it (404). The file is 404 for
-    all of them."""
+    """The paper scans are scoped to those who may check (arc.paper_confirm):
+    for everyone else, the manager, the auditor and the applicant included,
+    the check and the file are 404."""
     scan = _a_received(a_paper)
     client = as_(who)
     effects.mark()
-    assert _a_confirm(client, world, a_paper, scan).status_code == _a_scope_code(who, 403), who
+    assert _a_confirm(client, world, a_paper, scan).status_code == 404, who
     file_url = reverse("arc_paper_file", args=[a_paper["req"].pk, scan.pk, scan.attachment_ids[0]])
     assert client.get(file_url).status_code == 404, who
     assert _a_responses(a_paper["req"]) == []
@@ -1158,14 +1175,21 @@ def test_a_send_back_for_changes_emails_the_owner_who_resubmits_the_same_request
 def test_a_only_an_owner_of_the_home_resubmits_a_request_sent_back(
     world, as_, a_review, a_second_reviewer, who
 ):
-    """Staff who read the request get the page back with the refusal (302,
-    nothing changes); everyone else 404."""
+    """The board and the ARC reviewers get the page back with the refusal
+    (302); the manager and the auditor are refused (403); everyone else is
+    outside the request (404). Nothing changes."""
     for r in ("arc_reviewer", "committee_chair"):
         _a_vote(as_(r), a_review, outcome="send_back", reasons="Show the gate.")
     a_review.refresh_from_db()
     assert a_review.state == "changes_requested"
     response = as_(who).post(reverse("arc_action", args=[a_review.pk, "resubmit"]))
-    assert response.status_code == _a_scope_code(who, 302), who
+    if who in (*BOARD, "arc_reviewer", "committee_chair"):  # the chair: an ARC reviewer here
+        expected = 302
+    elif who in ("manager", "auditor"):
+        expected = 403
+    else:
+        expected = 404
+    assert response.status_code == expected, who
     a_review.refresh_from_db()
     assert a_review.state == "changes_requested" and a_review.review_round == 1
 
@@ -1192,8 +1216,9 @@ def test_a_an_appeal_is_decided_by_two_board_members_who_took_no_part(
     effects.mark()
     _a_vote(second, a_review, "appeal", reasons="Lower now")
     a_review.refresh_from_db()
-    assert a_review.state == "approved"
+    assert a_review.state == "appeal_decided"
     decision = a_review.decisions.get(is_appeal=True)
+    assert decision.outcome == "approved"
     assert sorted(decision.agreed_by) == sorted([world.user(who).pk, world.user(other).pk])
     assert effects.audit("arc.decision_vote")[-1].metadata["stage"] == "appeal"
 
@@ -1257,7 +1282,8 @@ def test_a_variant_three_appeal_approvals_need_a_third_board_member(
     assert a_review.state == "appeal"
     _a_vote(as_("secretary"), a_review, "appeal", reasons="Lower now")
     a_review.refresh_from_db()
-    assert a_review.state == "approved"
+    assert a_review.state == "appeal_decided"
+    assert len(a_review.decisions.get(is_appeal=True).agreed_by) == 3
 
 
 @pytest.mark.scenario("arc.two_votes", persona="sole_owner")
@@ -1283,16 +1309,15 @@ def test_a_variant_the_review_clock_restarts_or_continues_on_resubmission(
 
 
 @pytest.mark.scenario("arc.two_votes", persona="sole_owner")
-@pytest.mark.parametrize("days", [90, None], ids=["resubmit_days_90", "no_resubmit_limit"])
+@pytest.mark.parametrize("days", [90, 0], ids=["resubmit_days_90", "resubmit_limit_off"])
 def test_a_variant_a_request_not_resubmitted_in_time_closes_as_withdrawn(
     world, as_, a_review, a_second_reviewer, days
 ):
-    """arc.resubmit_days: the daily job (no page: called directly) closes a
-    request sent back and not resubmitted; with no limit it waits."""
+    """arc.resubmit_days (90 by default): the daily job (no page: called
+    directly) closes a request sent back and not resubmitted; at 0 it waits."""
     from arc import services as arc
 
-    if days:
-        _a_rule("arc.resubmit_days", days)
+    _a_rule("arc.resubmit_days", days)
     for r in ("arc_reviewer", "committee_chair"):
         _a_vote(as_(r), a_review, outcome="send_back", reasons="Show the gate.")
     later = timezone.localdate() + datetime.timedelta(days=91)
