@@ -589,11 +589,14 @@ FEATURES: list[Feature] = [
     # names here.
     _f(
         "phone_signin",
-        "Sign-in codes by phone (homeowners only)",
-        "Homeowners and their account contacts who find passkeys and authenticator apps "
-        "hard may instead get a one-time code by text or phone call after their password "
-        "(Twilio Verify, set up on Keys and connections). Board members and staff always "
-        "use a passkey or an app. Trade-off: a phone number can be taken over by someone "
+        "Sign-in codes by phone (not for the board or staff)",
+        "Homeowners, their account contacts and anyone else without a board seat, office "
+        "or staff role (now or in the last 30 days), a newly invited person with no home "
+        "yet included, who find passkeys and authenticator apps hard may instead get a "
+        "one-time code by text or phone call after their password (Twilio Verify, set up "
+        "on Keys and connections). Board members and staff always use a passkey or an app. "
+        "On the production portal, while the pre-launch mail hold is on, the option shows "
+        "as available after go-live. Trade-off: a phone number can be taken over by someone "
         "who tricks the phone company (a SIM swap) or reused after it is given up, so it "
         "is weaker than a passkey or an app; each text or call costs a few cents. The "
         "portal limits codes per person and per address, checks the number with the phone "

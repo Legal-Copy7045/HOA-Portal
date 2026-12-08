@@ -1541,6 +1541,30 @@ class Tester(models.Model):
         return f"tester #{self.pk}"
 
 
+class TestPhone(models.Model):
+    """The catch-all test phone of a test system (owner 2026-12-08, b085):
+    texts and sign-in codes nobody on the Testers list should get go here.
+    Set by a sysadmin on Server tasks -> Testers; the server's
+    ``TEST_SMS_NUMBER`` stays the fallback. One row per environment
+    (``core.environment.current()``), read only for this server's own, so a
+    database copied from another environment never brings its number along;
+    the test box carries its row through "Refresh the test copy"
+    (``core.testcopy_credentials``). Never read on the live portal
+    (``comms/testphone.py``). A setting, not a record."""
+
+    environment = models.CharField(max_length=20, unique=True)
+    number = models.CharField(max_length=20)
+    set_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    set_at = models.DateTimeField(default=timezone.now)
+
+    __test__ = False  # not a pytest test class, whatever its name
+
+    def __str__(self) -> str:  # never the number
+        return f"test phone ({self.environment})"
+
+
 # --- Association inbox (0.70.0, docs/claude/inbox.md) ------------------------------------
 #
 # The portal reads the association's one IMAP mailbox (comms/inbox_reader.py):

@@ -123,6 +123,8 @@ DROPPED: frozenset[str] = frozenset(
         "comms.SmsVerification",
         # Testers (D163): a test system's own list, never copied.
         "comms.Tester",
+        # The test phone (b085): each server's own, never copied.
+        "comms.TestPhone",
         "governance.PendingSecretChoice",
         # D164: send and retry counters (keyed client-address hashes).
         "accounts.PhoneCodeEvent",
@@ -166,6 +168,7 @@ DROP_ORDER: tuple[str, ...] = (
     "comms.PushSubscription",
     "comms.SmsVerification",
     "comms.Tester",
+    "comms.TestPhone",
     "governance.PendingSecretChoice",
     "accounts.PhoneCodeEvent",
     "core.ChainEpoch",

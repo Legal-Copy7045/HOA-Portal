@@ -2766,6 +2766,9 @@ _SPECS = [
     # D163: the Testers list of a test system, by count only (never an address).
     _spec("testers.added", "A tester added to a test system's Testers list", "count"),
     _spec("testers.removed", "A tester removed from a test system's Testers list", "count"),
+    # The test phone on Testers (b085): the setting's name only, never the number.
+    _spec("testers.test_phone_set", "A test system's test phone saved on Testers", "setting"),
+    _spec("testers.test_phone_cleared", "A test system's test phone removed on Testers", "setting"),
     # D173: the pre-launch mail hold switched off (mail opened) or back on;
     # the setting's name, its new state and how many were held (a count).
     _spec(
@@ -2820,6 +2823,7 @@ _SPECS = [
         "The test box's own Keys and connections put back after a refresh",
         "services",
         "values",
+        "test_phone",
     ),
     _spec(
         "testcopy.operator_link",

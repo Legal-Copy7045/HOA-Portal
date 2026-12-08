@@ -18,11 +18,17 @@ def phone_signin_state(context) -> dict:
         return {"offered": False, "row": None}
     with system_access("sign-in and security page"):
         row = phone_signin.method_of(user)
-        offered = not phone_signin.enrol_refusal(user) or (
-            row is not None and phone_signin.feature_on(request)
-        )
+        refusal = phone_signin.enrol_refusal(user)
+        offered = not refusal or (row is not None and phone_signin.feature_on(request))
+    on = phone_signin.feature_on(request)
+    # D173 (owner 2026-12-08): on production while the pre-launch mail hold
+    # is on, a code for this person would be held: shown as "available
+    # after go-live", not a link.
+    golive = on and refusal == "golive"
     return {
-        "offered": offered and phone_signin.feature_on(request),
+        "offered": offered and on and not golive,
+        "golive": golive,
+        "golive_words": phone_signin.WORDS["golive"],
         "row": row,
         "can_remove": row is not None and has_strong_authenticator(user),
     }

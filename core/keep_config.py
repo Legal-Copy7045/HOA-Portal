@@ -90,6 +90,7 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
     ("core.TestCopyState", "server_settings"),
     ("core.RecoveryKitDeferral", "server_settings"),
     ("comms.Tester", "testers"),
+    ("comms.TestPhone", "testers"),
     # The association inbox's lists (0.70.0): topic addresses and blocked senders.
     ("comms.InboxTopicAddress", "community_settings"),
     ("comms.InboxBlockedSender", "community_settings"),

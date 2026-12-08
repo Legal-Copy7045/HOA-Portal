@@ -1,0 +1,103 @@
+# Proposed regression IDs and checks for b085 (phone codes for anyone without an
+# elevated role, D164 addendum 2026-12-08). The coordinator assigns the final
+# numbers; these follow the current highest (UNIT-18775, MAN-638).
+
+unit_ids:
+  UNIT-18776: "accounts/tests/test_phone_eligibility.py::test_elevated_is_defined_once_in_the_policy"
+  UNIT-18777: "accounts/tests/test_phone_eligibility.py::test_a_login_with_no_home_is_offered_codes_and_can_enrol"
+  UNIT-18778: "accounts/tests/test_phone_eligibility.py::test_a_login_with_no_person_record_and_no_flags_is_eligible"
+  UNIT-18779: "accounts/tests/test_phone_eligibility.py::test_every_elevated_role_is_refused[board]"
+  UNIT-18780: "accounts/tests/test_phone_eligibility.py::test_every_elevated_role_is_refused[officer]"
+  UNIT-18781: "accounts/tests/test_phone_eligibility.py::test_every_elevated_role_is_refused[arc_reviewer]"
+  UNIT-18782: "accounts/tests/test_phone_eligibility.py::test_every_elevated_role_is_refused[auditor]"
+  UNIT-18783: "accounts/tests/test_phone_eligibility.py::test_every_elevated_role_is_refused[sysadmin]"
+  UNIT-18784: "accounts/tests/test_phone_eligibility.py::test_every_elevated_role_is_refused[manager]"
+  UNIT-18785: "accounts/tests/test_phone_eligibility.py::test_every_elevated_role_is_refused[staff]"
+  UNIT-18786: "accounts/tests/test_phone_eligibility.py::test_every_elevated_role_is_refused[superuser]"
+  UNIT-18787: "accounts/tests/test_phone_eligibility.py::test_each_elevated_role_within_30_days_is_refused_and_later_allowed[board]"
+  UNIT-18788: "accounts/tests/test_phone_eligibility.py::test_each_elevated_role_within_30_days_is_refused_and_later_allowed[office]"
+  UNIT-18789: "accounts/tests/test_phone_eligibility.py::test_each_elevated_role_within_30_days_is_refused_and_later_allowed[arc_reviewer]"
+  UNIT-18790: "accounts/tests/test_phone_eligibility.py::test_each_elevated_role_within_30_days_is_refused_and_later_allowed[auditor]"
+  UNIT-18791: "accounts/tests/test_phone_eligibility.py::test_each_elevated_role_within_30_days_is_refused_and_later_allowed[sysadmin]"
+  UNIT-18792: "accounts/tests/test_phone_eligibility.py::test_each_elevated_role_within_30_days_is_refused_and_later_allowed[manager]"
+  UNIT-18793: "accounts/tests/test_phone_eligibility.py::test_a_no_home_phone_user_later_given_a_role_holds_no_power[board]"
+  UNIT-18794: "accounts/tests/test_phone_eligibility.py::test_a_no_home_phone_user_later_given_a_role_holds_no_power[manager]"
+  UNIT-18795: "accounts/tests/test_phone_eligibility.py::test_a_no_home_phone_user_later_given_a_role_holds_no_power[sysadmin]"
+  UNIT-18796: "accounts/tests/test_phone_eligibility.py::test_the_person_page_shows_no_note_when_codes_would_be_offered"
+  UNIT-18797: "accounts/tests/test_phone_eligibility.py::test_the_board_note_shows_each_reason_and_never_the_number[off]"
+  UNIT-18798: "accounts/tests/test_phone_eligibility.py::test_the_board_note_shows_each_reason_and_never_the_number[not_configured]"
+  UNIT-18799: "accounts/tests/test_phone_eligibility.py::test_the_board_note_shows_each_reason_and_never_the_number[elevated]"
+  UNIT-18800: "accounts/tests/test_phone_eligibility.py::test_the_board_note_shows_each_reason_and_never_the_number[golive]"
+  UNIT-18801: "accounts/tests/test_phone_eligibility.py::test_invitations_marks_an_elevated_owner_on_their_row"
+  UNIT-18802: "accounts/tests/test_phone_eligibility.py::test_the_note_is_for_the_board_only"
+  UNIT-18803: "accounts/tests/test_phone_eligibility.py::test_with_the_hold_on_the_option_reads_available_after_golive"
+  UNIT-18804: "accounts/tests/test_phone_eligibility.py::test_with_the_hold_off_it_sends"
+  UNIT-18805: "accounts/tests/test_phone_eligibility.py::test_the_hold_only_applies_on_production"
+
+# The test phone on Testers (coordinator 2026-12-08, owner "yes, add it to the Testers page in 85").
+  UNIT-18806: "comms/tests/test_testphone.py::test_a_sysadmin_saves_it_checked_masked_and_audited_by_name"
+  UNIT-18807: "comms/tests/test_testphone.py::test_a_bad_number_is_refused[12]"
+  UNIT-18808: "comms/tests/test_testphone.py::test_a_bad_number_is_refused[not a number]"
+  UNIT-18809: "comms/tests/test_testphone.py::test_a_bad_number_is_refused[+1 610 555]"
+  UNIT-18810: "comms/tests/test_testphone.py::test_a_bad_number_is_refused[]"
+  UNIT-18811: "comms/tests/test_testphone.py::test_another_country_is_kept_in_e164"
+  UNIT-18812: "comms/tests/test_testphone.py::test_only_a_sysadmin_may_set_it[owner]"
+  UNIT-18813: "comms/tests/test_testphone.py::test_only_a_sysadmin_may_set_it[board]"
+  UNIT-18814: "comms/tests/test_testphone.py::test_only_a_sysadmin_may_set_it[manager]"
+  UNIT-18815: "comms/tests/test_testphone.py::test_only_a_sysadmin_may_set_it[auditor]"
+  UNIT-18816: "comms/tests/test_testphone.py::test_removing_it_falls_back_to_the_server_number"
+  UNIT-18817: "comms/tests/test_testphone.py::test_the_page_is_404_on_the_live_portal"
+  UNIT-18818: "comms/tests/test_testphone.py::test_it_is_never_read_on_the_live_portal"
+  UNIT-18819: "comms/tests/test_testphone.py::test_the_test_box_sends_texts_and_codes_to_the_portal_value"
+  UNIT-18820: "comms/tests/test_testphone.py::test_a_test_system_sends_codes_to_the_portal_value"
+  UNIT-18821: "comms/tests/test_testphone.py::test_with_neither_nothing_is_sent"
+  UNIT-18822: "comms/tests/test_testphone.py::test_system_status_says_set_and_the_last_four_only"
+  UNIT-18823: "comms/tests/test_testphone.py::test_a_row_of_another_environment_is_never_read"
+  UNIT-18824: "comms/tests/test_testphone.py::test_it_survives_a_refresh_of_the_test_box"
+  UNIT-18825: "comms/tests/test_testphone.py::test_the_masker_drops_the_table_and_the_reseed_keeps_it"
+  UNIT-18826: "comms/tests/test_testphone.py::test_a_backup_of_the_same_server_brings_its_own_value_back"
+
+manual_ids:
+  MAN-639: "phone codes offered to an invited person with no home"
+  MAN-640: "board sees why phone codes are not offered"
+  MAN-641: "phone codes read available after go-live under the mail hold"
+  MAN-642: "test phone on Testers survives a refresh of the test box"
+
+manual_checks:  # for regression/manual.yaml
+  - key: phone codes offered to an invited person with no home
+    check: "With Sign-in codes by phone on and Twilio Verify connected (test mode), a person invited with no home recorded sees 'Get a code by text or phone call instead' on the setup step, sets it up with a test number and signs in with the code; once the board gives them a seat, board pages stay closed until they add and use a passkey or app (MAN-639, b085)."
+    steps: "POC: board member adds a person with no home and invites them; the invitee sets up on a phone with TEST_SMS_NUMBER; then a board member records a seat for them."
+    last: "not done yet"
+  - key: board sees why phone codes are not offered
+    check: "On a not-yet-signed-up person's page (Login card) and on Invitations, the board reads in plain words why codes by phone are not offered: switched off, Twilio Verify not connected, an elevated role within 30 days, or the mail hold; never a phone number, never a script or command; nothing shown when codes would be offered (MAN-640, b085)."
+    steps: "POC, board login, desktop and phone: Association > People > a person without a passkey; Invitations > Who has signed up; switch the feature and the Twilio key to see each reason."
+    last: "not done yet"
+  - key: phone codes read available after go-live under the mail hold
+    check: "On the production portal with the pre-launch mail hold on, an invited owner sees 'Codes by text or phone call: available after go-live' (not a link) on the setup step and on Sign-in and security; no text arrives; after a board member opens mail to the community the option is a link and a code arrives (MAN-641, b085)."
+    steps: "Production VM before go-live, with a fictional test owner and the board's own test phone; then Settings > Pre-launch mail hold > Open mail to the community."
+    last: "not done yet"
+  - key: test phone on Testers survives a refresh of the test box
+    check: "On the test box, a sysadmin saves a test phone on Server tasks > Testers; the page and System status show only 'set (ends 1234)'; a text and a sign-in code reach that phone; after Refresh from production copy the same test phone is still set and used; removing it falls back to the server's setting (MAN-642, b085)."
+    steps: "Test box: Server tasks > Testers > Test phone; System status; Server tasks > Test box > Refresh from production copy; a texted notice and a phone sign-in code to a fictional tester."
+    last: "not done yet"
+
+catalogue:  # proposed regression/catalogue/phone_signin_085.yaml
+  - feature: "Codes by phone for anyone without an elevated role (policy.ELEVATED, an office or the staff flags, now or within 30 days), a login with no home or role included; every elevated role and each within 30 days is refused, and allowed again after"
+    since: "b085"
+    match: ["^unit:accounts/tests/test_phone_eligibility.py::test_(elevated_is_defined_once|a_login_with_no_home|a_login_with_no_person|every_elevated_role_is_refused|each_elevated_role_within_30_days)"]
+  - feature: "The elevation guard still holds back a board seat or staff role later given to a phone-code login with no home, until a passkey or app is set up and used"
+    since: "b085"
+    match: ["^unit:accounts/tests/test_phone_eligibility.py::test_a_no_home_phone_user_later_given_a_role"]
+  - feature: "The board sees why codes by phone are not offered (off, Twilio Verify not connected, elevated within 30 days, mail hold) on the person page and Invitations, never the number; board only"
+    since: "b085"
+    match: ["^unit:accounts/tests/test_phone_eligibility.py::test_(the_person_page_shows_no_note|the_board_note_shows_each_reason|invitations_marks_an_elevated|the_note_is_for_the_board_only)"]
+  - feature: "Mail hold (D173): on production while the hold is on, the option reads available after go-live and enrolment sends nothing; with the hold off, or off production, it sends"
+    since: "b085"
+    match: ["^unit:accounts/tests/test_phone_eligibility.py::test_(with_the_hold_on|with_the_hold_off|the_hold_only_applies)"]
+  # proposed regression/catalogue/test_phone_085.yaml
+  - feature: "The catch-all test phone on Server tasks > Testers: sysadmin only, no fresh check, E.164, shown as ends 1234, audited by setting name; the portal's value wins over TEST_SMS_NUMBER, which stays the fallback; used for test-box texts, test-system texts and sign-in codes; System status shows set (ends 1234)"
+    since: "b085"
+    match: ["^unit:comms/tests/test_testphone.py::test_(a_sysadmin_saves|a_bad_number|another_country|only_a_sysadmin|removing_it_falls_back|the_test_box_sends|a_test_system_sends|with_neither|system_status_says)", "^unit:community/tests/test_setup_wizard_guard.py::test_the_server_step_shows_the_environment"]
+  - feature: "The test phone is never read on the live portal (page 404, real numbers used); kept per server: another environment's row is ignored, it survives a refresh of the test box and comes back with a backup of the same server; the masker drops it and a reseed keeps it"
+    since: "b085"
+    match: ["^unit:comms/tests/test_testphone.py::test_(the_page_is_404_on_the_live|it_is_never_read_on_the_live|a_row_of_another_environment|it_survives_a_refresh|the_masker_drops|a_backup_of_the_same_server)"]

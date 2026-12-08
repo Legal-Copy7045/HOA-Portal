@@ -7,6 +7,8 @@ Every account, owners included, needs **strong authentication** (D5):
 - a **passkey** (fingerprint, face or screen lock), or
 - a **password** (or an emailed sign-in code, which only replaces the password) **followed by** an authenticator app code or a passkey.
 
+**Codes by phone** (D164, feature `phone_signin`, off by default): anyone without a board seat, office or staff role (now or in the last 30 days) may instead get a one-time code by text or phone call as their second factor, a newly invited person with no home yet included (owner 2026-12-08). Board members, officers, ARC reviewers, the manager, the auditor and the sysadmin always use a passkey or an app; someone given such a role later holds none of its powers until they set up and use a passkey or app. On the production portal, while the pre-launch mail hold is on, the option reads "Codes by text or phone call: available after go-live" and no code is sent until a board member opens mail to the community.
+
 A password alone never signs anyone in, and an emailed code never counts as a second factor. Passwords are at least 12 characters; common and breached passwords are refused (checked anonymously, D3). Repeated wrong passwords lock the login for a while (default 5 attempts, 30 minutes).
 
 **Invitations.** Accounts are invite-only, tied to a person the board recorded. Invitations go only to the email on the person's record and are created only by the board (sysadmins may re-send or revoke). A new login may add an authenticator only in the browser session that accepted its invitation, within an hour; otherwise the board sends a new setup link (Homes and owners → Sign-ups → the person → Send a new setup link, D59).

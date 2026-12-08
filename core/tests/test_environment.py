@@ -80,6 +80,7 @@ def test_without_a_test_inbox_nothing_is_sent(test_box):
     assert mail.outbox == []
 
 
+@pytest.mark.django_db  # the test phone saved on Testers is read first (b085)
 def test_texts_go_to_the_test_number_or_nowhere(test_box):
     from comms import sms
 
@@ -245,6 +246,7 @@ def test_system_status_shows_the_environment(client, test_box):
     assert "Weekly digest emails" in page
 
 
+@pytest.mark.django_db  # the summary reads the test phone (b085)
 def test_the_development_site_is_not_called_production(settings, monkeypatch):
     """Owner 2026-12-02: the dev site (demo data, mail to testers) said
     "Production (the live portal)" on System status."""
