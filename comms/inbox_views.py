@@ -547,6 +547,7 @@ def inbox_email(request, pk):
             "moved_to": _moved_to(email),
             # D185: a staff member's emailed reply waiting for them.
             "staff_wait": _staff_wait(email),
+            "waited_for": _waited_for(email),
         },
     )
 
@@ -1286,6 +1287,12 @@ def _staff_wait(email) -> bool:
     from comms import inbox_staff_reply
 
     return inbox_staff_reply.waits_for_its_staff_member(email)
+
+
+def _waited_for(email) -> str:
+    from comms import inbox_staff_reply
+
+    return inbox_staff_reply.waited_for(email)
 
 
 # --- 0.86.0 (D186): Other email moved to its topic address ----------------------------------

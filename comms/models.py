@@ -1836,7 +1836,9 @@ def _inbox_staff_scope(queryset, roles, user):
 
     * a staff member's emailed reply held for them to confirm (D185) is
       theirs alone while it waits: nobody else (the auditor included) sees
-      it, its text or its files until they confirm it or say "Not from me";
+      it, its text or its files until they confirm it or say "Not from me",
+      or it is released (three days, or they can no longer post there:
+      ``inbox_staff_reply.still_waiting_ids``, release review B3);
     * an email whose words became an internal note on a thread is hidden
       from anyone who may not read that thread's internal notes (the
       auditor never sees internal notes)."""
@@ -1844,10 +1846,6 @@ def _inbox_staff_scope(queryset, roles, user):
 
     from core import policy
 
-    answered = InboxAction.objects.unscoped("inbox staff scope").filter(
-        email_id=OuterRef("pk"),
-        kind__in=[InboxActionKind.STAFF_REPLY, InboxActionKind.STAFF_NOT_MINE],
-    )
     person_id = roles.person_id
     mine = (
         Q(reply_code__person_id=person_id)
@@ -1855,7 +1853,11 @@ def _inbox_staff_scope(queryset, roles, user):
         if person_id
         else Q(pk__in=[])
     )
-    hidden = Q(hold=InboxHold.STAFF_CONFIRM) & ~Exists(answered) & ~mine
+    # Kept from others only while it still waits for its staff member (B3: an
+    # active staff writer on that thread, under three days old).
+    from comms.inbox_staff_reply import still_waiting_ids
+
+    hidden = Q(hold=InboxHold.STAFF_CONFIRM, pk__in=still_waiting_ids()) & ~mine
     from comms import threads
 
     for kind, (read_internal, _post) in threads.STAFF.items():

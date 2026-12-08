@@ -234,6 +234,7 @@ def test_a_relative_import_and_a_models_change_are_new_fingerprints(monkeypatch,
     (app / "models.py").write_text("from .helpers import RULE\n")
     (app / "helpers.py").write_text("RULE = 1\n")
     monkeypatch.setattr(template_db, "ROOT", tmp_path)
+    monkeypatch.setattr(template_db, "__file__", str(app / "migrations" / "0001_initial.py"))
     found = template_db._imported_project_files([app / "models.py"])
     assert (app / "helpers.py").resolve() in found
     first = template_db.fingerprint("PostgreSQL 16.16")

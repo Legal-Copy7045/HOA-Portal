@@ -6,7 +6,10 @@ the receiving mail server confirmed the sender and the sender address is one
 the portal knows for that very staff member (``comms.inbox_match``). Anything
 else is held (``InboxHold.STAFF_CONFIRM``) for that staff member, and only
 them, to confirm here in the portal: "Post as my reply", or "Not from me" (it
-stays in the Inbox for others to sort, never in their name). There is no
+stays in the Inbox for others to sort, never in their name). It is kept from
+everyone else only while they can still post it and for at most three days
+(``RELEASE_AFTER``); then it is released to the board's Held replies, marked
+as having waited for them (0.86.0 release review, B3). There is no
 "internal note" choice: internal notes are written only in the portal's note
 box (security review M1). Nothing here posts by itself.
 
@@ -17,6 +20,8 @@ Audit: ids only (``inbox.staff_reply_confirmed`` / ``inbox.staff_reply_not_mine`
 """
 
 from __future__ import annotations
+
+import datetime
 
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
@@ -54,6 +59,13 @@ class StaffReplyError(ValueError):
     pass
 
 
+# 0.86.0 release review (B3): a held reply is kept from everyone else only while
+# its staff member could still post it, and for at most three days; then it is
+# released to the board's Held replies, marked as having waited for them, to be
+# sorted there (never posted as their reply).
+RELEASE_AFTER = datetime.timedelta(days=3)
+
+
 def person_of(email: InboundEmail):
     """The staff member the thread email (its reply code or message ID) was
     sent to: the only person who may confirm the reply."""
@@ -69,9 +81,44 @@ def _not_mine():
     return InboxAction.objects.filter(email=OuterRef("pk"), kind=InboxActionKind.STAFF_NOT_MINE)
 
 
+def _waiting(now=None):
+    """Held staff replies not yet answered ("Not from me" or posted) and
+    younger than ``RELEASE_AFTER``."""
+    since = (now or timezone.now()) - RELEASE_AFTER
+    answered = InboxAction.objects.filter(
+        email=OuterRef("pk"),
+        kind__in=[InboxActionKind.STAFF_REPLY, InboxActionKind.STAFF_NOT_MINE],
+    )
+    return (
+        InboundEmail.objects.unscoped("staff replies waiting")
+        .filter(hold=InboxHold.STAFF_CONFIRM, imported_at__gt=since)
+        .exclude(Exists(answered))
+    )
+
+
+def still_waiting_ids(now=None) -> set[int]:
+    """The held replies still kept for their staff member alone: unanswered,
+    under ``RELEASE_AFTER`` old, and the person it was sent to can still post
+    on that thread as staff today (``inbox_match._staff_writer``: an active
+    login, the item in their scope, not their own matter). The rest are
+    released to the board's Held replies. Few rows (rate limited), each
+    checked through the thread's own rules."""
+    from comms import inbox_match
+
+    with system_access("staff replies still waiting"):
+        rows = list(_waiting(now).select_related("reply_code__person", "outgoing__person"))
+        out = set()
+        for email in rows:
+            person = person_of(email)
+            if inbox_match._staff_writer(email.subject_kind, email.subject_id, person):
+                out.add(email.pk)
+    return out
+
+
 def held_for(user):
     """Emails held for ``user`` to confirm: waiting, held as a staff reply,
-    sent to their own reply code or thread email, not marked "Not from me"."""
+    sent to their own reply code or thread email, not marked "Not from me",
+    and not yet released (``still_waiting_ids``)."""
     person_id = policy.roles_for(user).person_id
     if not person_id or not inbox.feature_on():
         return InboundEmail.objects.none()
@@ -80,7 +127,7 @@ def held_for(user):
         # the outgoing email's only without a code (review L1).
         rows = (
             InboundEmail.objects.unscoped("staff replies held: theirs only")
-            .filter(hold=InboxHold.STAFF_CONFIRM)
+            .filter(hold=InboxHold.STAFF_CONFIRM, pk__in=still_waiting_ids())
             .filter(
                 Q(reply_code__person_id=person_id)
                 | Q(reply_code__isnull=True, outgoing__person_id=person_id)
@@ -146,7 +193,9 @@ def confirm(email: InboundEmail, actor, *, request=None):
     if thread_item(email, actor) is None:
         raise StaffReplyError(
             "You can no longer post on this item as staff, so this reply cannot be "
-            "posted. Another board member can sort it in the Inbox."
+            "posted. It is now in the board's Held replies in the Inbox, marked as "
+            "having waited for you, where another board member can sort it (never as "
+            "your reply)."
         )
     with transaction.atomic():
         _lock(email.pk)
@@ -221,14 +270,28 @@ def not_mine(email: InboundEmail, actor, *, request=None) -> InboxAction:
 
 
 def waits_for_its_staff_member(email: InboundEmail) -> bool:
-    """A held staff reply that its staff member has not yet answered: nobody
-    else adds it to a thread (``add_to_thread`` refuses)."""
+    """A held staff reply still kept for its staff member (``still_waiting_ids``):
+    nobody else adds it to a thread (``add_to_thread`` refuses). Once released
+    (three days, or they can no longer post there) it is sorted like any held
+    reply, never in their name."""
     if email.hold != InboxHold.STAFF_CONFIRM:
         return False
-    with system_access("staff reply waiting"):
-        return not InboxAction.objects.filter(
-            email=email, kind=InboxActionKind.STAFF_NOT_MINE
-        ).exists()
+    return email.pk in still_waiting_ids()
+
+
+def waited_for(email: InboundEmail) -> str:
+    """The staff member a released held reply waited for ("" when it is not
+    one): shown on the board's Held replies so nobody mistakes it for an
+    ordinary email or posts it as theirs."""
+    if email.hold != InboxHold.STAFF_CONFIRM or waits_for_its_staff_member(email):
+        return ""
+    with system_access("staff reply waited for"):
+        if InboxAction.objects.filter(
+            email=email, kind__in=[InboxActionKind.STAFF_REPLY, InboxActionKind.STAFF_NOT_MINE]
+        ).exists():
+            return ""
+    person = person_of(email)
+    return person.display_name if person is not None else "a staff member"
 
 
 def my_items(user) -> list:
