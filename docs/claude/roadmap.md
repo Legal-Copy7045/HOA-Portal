@@ -40,7 +40,7 @@ Start here when picking up the project in a new conversation: what is queued, th
 - Owner 2026-12-08 10:45 ET: "Approve all wording changes": the 20 legal-notice rows are approved; friendly wording merges in full.
 - Wave 1 builders (Opus): `claude/b086-inbox-privacy` (requests private to the raiser, "Share with my household" tick box, emailed staff replies posted when the mail server's check passes and the sender is the staff member's known address, else held to confirm; thread emails to staff say so; Other email moved to its topic by a reviewer; slots comms 0049, operations 0023, MAN-651..669) and `claude/b086-delivery-choice` (one delivery choice per person, statement_by_post folded in; two-home "Same as my home's address"; slots accounts 0017, community 0046, comms 0050, MAN-670..689).
 - Wave 2: network isolation checks (install.sh, checklist, runbook, Setup guide; waits for the UniFi rule list; warn and carry on unless the owner says stop), UI standards pass and wording sweep (Sonnet), documentation refresh and persona walks for the four baselined 0.84.0 features (Opus).
-- 0.87.0: Approval rules (claude/b086-approval-rules), after the owner's choices; started once 0.86.0 is in review (two releases in flight at most).
+- 0.87.0: Approval rules (claude/b086-approval-rules); the owner's starting choices arrived 2026-12-08 11:00 ET (docs/reviews/approval-rules-owner-choices-2026-12-08.md; all adjustable in the portal); started once 0.86.0 is in review (two releases in flight at most).
 
 ### Fewer failed runs (owner 2026-12-04)
 
