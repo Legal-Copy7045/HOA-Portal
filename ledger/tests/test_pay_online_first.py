@@ -70,7 +70,7 @@ def test_autopay_follows_paying_online(w, autopay):  # noqa: F811
 def test_offline_with_checks_the_check_is_the_way_and_no_online_words(w):  # noqa: F811
     text = _statement(w)  # the default: online off, checks accepted
     assert "Pay online" not in text and "Autopay" not in text
-    assert "Paying by check?" in text and "Send this slip" in text
+    assert "To pay, mail a check." in text and "Send this slip" in text
 
 
 def test_the_delinquency_notice_carries_the_same_order(w, online):  # noqa: F811
@@ -157,7 +157,7 @@ def test_the_invitation_page_leads_online(w, online):  # noqa: F811
         "code": "ABCDEFGH",
     }
     text = _text(getting_started_paragraphs(letter, w["lot"]))
-    assert text.index("The quickest way to pay is online") < text.index("Paying by check?")
+    assert text.index("Pay online, the quickest way") < text.index("Paying by check?")
 
 
 # --- My account -----------------------------------------------------------------------------

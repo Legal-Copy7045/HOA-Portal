@@ -47,7 +47,7 @@ def test_statement_letter_with_online_on_keeps_the_aside(w, online):  # noqa: F8
 
 def test_slips_and_paper_covering_letter_follow_online(w):  # noqa: F811
     _set("yes")
-    paras = "\n".join(t for _s, t in payment_slips._paragraphs(w["lot"], 2027))
+    paras = "\n".join(str(t) for _s, t in payment_slips._paragraphs(w["lot"], 2027))
     assert "To pay, mail a check." in paras and "Pay by check: " in paras
     assert "To pay, mail a check." in paper_statements.body()
 

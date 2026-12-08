@@ -160,7 +160,7 @@ def test_no_qr_code_or_online_wording_when_online_payments_are_off(st, settings)
     assert _qr(paras) is None
     text = _text(paras)
     assert "Pay online" not in text and "surcharge" not in text and "sign in" not in text
-    assert "Paying by check?" in text
+    assert "To pay, mail a check." in text
 
 
 def test_no_qr_code_without_stripe_keys_or_a_site_address(st, online, settings):
