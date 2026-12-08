@@ -6,6 +6,17 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.84.0 — 2026-12-08
+
+A board of one can do everything, invitations are now a warm welcome, homes' neighbors can be uploaded, and the sign-up pages are fixed.
+
+- New: when there is only one board member, they can complete every board step alone, including steps about their own home and steps that normally need a second board member. Each one needs a fresh passkey or app check, is recorded, and is listed for the next board member, who confirms they have read the list. A banner reminds the sole member. Removing a colleague's seat does not make you the sole member for 90 days.
+- New: invitations are the welcome letter. An owner gets the board's welcome letter with their home and dues and a "Create your Account" button; household members and tenants get a new "Welcome letter for household members" (no dues), which the board can edit on Letters and certificates; anyone without a home gets a short, friendly invitation from the board. Every invitation and reminder says how to check it is real.
+- New: Import home neighbors from a spreadsheet (left, right and also-affected homes), with a check page, differences shown side by side, and a download of the current list in the same format.
+- Changed: the board menu runs work sections, then Community, Settings and Server; it is more compact on a computer, and "Manage" is gone from the Publish and decide labels.
+- Fixed: during sign-up the logo and background were missing; the second step is now "Add a second check" and fits on the screen; setting up codes by phone ended on an error page instead of finishing; its button now says "Confirm the code".
+- Fixed: meeting notices read "notice of the annual owners' meeting" (was "a annual").
+
 ## 0.83.0 — 2026-12-07
 
 One approval for every owner communication, with email and paper as delivery methods; a pre-launch mail hold for the live portal; a homes and owners upload that handles real registers; and a Setup guide in a logical order.

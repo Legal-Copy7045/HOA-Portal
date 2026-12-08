@@ -1618,3 +1618,15 @@
   check: "An invited owner of record opens the invitation email on a phone mail app (and one desktop mail program): the subject is the welcome letter's, it greets them by name with their home and the monthly dues, the green 'Create your Account' button sits after 'You can now set up your Homeowner Account on our portal:' with the small expiry line under it, the closing paragraph is last, and tapping the button opens the portal's create-account step; a household member gets the household letter with no dues; a person with no home gets the short invitation, which a reader would not take for phishing (greeting, from the board, the portal address in plain text, the 'Not sure this email is real?' line) (MAN-639, 0.84.0)."
   steps: "POC with fictional data, board member login: Invitations, invite a fictional owner whose email reaches a test mailbox; open it on a phone; tap the button."
   last: "not done yet"
+- key: sole board member completes own-home steps alone
+  check: "On the POC with one board member: the banner 'You are the only board member...' shows on every page; importing the register with their own home, after confirming with a passkey or app, fills in their own home's owners; their own home's page offers the staff buttons after the check; without it the refusal says to confirm it's you; each step appears on Settings > Sole board member with date, area, action and lot number (MAN-640, 0.84.0)."
+  steps: "POC, the only board member's login, desktop and phone: Homes and owners > Import; the own home's page; Settings > Sole board member."
+  last: "not done yet"
+- key: next board member acknowledges the done-alone list
+  check: "After a second board member is seated, the banner is gone for the first; the new member's My items shows 'Done alone by the sole board member'; the page lists every step done alone with no names; 'I have read the list' removes the item and two-person rules apply again (MAN-641, 0.84.0)."
+  steps: "POC: seat a second board member (proposal approved alone by the first); sign in as the new member on desktop and phone."
+  last: "not done yet"
+- key: sign-up with codes by phone on a phone
+  check: "With codes by phone on and a test phone set, a newly invited owner on a phone: the logo and background show on every setup page, step 2 reads 'Add a second check' and needs no scrolling, 'Get a code by text or phone call' shows two steps, the text arrives, 'Confirm the code' finishes setup and lands on the welcome page (no error page) (MAN-642, 0.84.0)."
+  steps: "POC (portal-dev), fictional invitee: open the invitation on a phone, choose a password, Get a code by text or phone call, type the code."
+  last: "not done yet"

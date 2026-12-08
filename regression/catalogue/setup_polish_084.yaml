@@ -1,0 +1,8 @@
+# Owner 2026-12-08, sign-up on the POC: logo, phone setup 405, wording, page length.
+- feature: "During the guided sign-in setup the logo, app icons and sign-in background load (public pictures, no personal data; reviewed allow-list); step 2 is 'Add a second check' and fits without scrolling; codes by phone show two steps, the confirm button says 'Confirm the code', and confirming finishes the setup (no 405) (0.84.0)"
+  since: "0.84.0"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_setup_polish_084\\.py::", "^unit:accounts/tests/test_enrollment_review\\.py::test_the_pages_open_without_an_authenticator", "^unit:accounts/tests/test_phone_signin\\.py::test_owner_sets_up_in_the_setup_window"]
+- feature: "Signing up with codes by phone on a phone ends on the welcome page with the logo shown throughout (a person checks)"
+  since: "0.84.0"
+  match: ["^manual:sign-up with codes by phone on a phone$"]
