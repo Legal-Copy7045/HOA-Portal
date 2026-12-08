@@ -1,0 +1,165 @@
+# Release 0.86.0 integration
+
+Integration branch `claude/integ-0860`, from `main` at 0.85.0 (`7a295137`). Four builder
+branches merged one at a time, each followed by `python3 regression/run.py gate`. All four
+were cut from 0.83.0 (`3b2126a`), so each merge also brought them up to 0.85.0.
+`claude/b085-color-schemes` is not merged here (its builder is rebasing it; core slot 0040).
+`VERSION` stays 0.85.0; the coordinator bumps it at freeze. The CHANGELOG section is a draft
+headed "Unreleased: 0.86.0" (a test requires the first numbered section to equal `VERSION`).
+
+The builders' handback files (`HANDBACK_*`) were removed once reconciled. They stay readable
+in each branch's history. A short summary of each follows.
+
+## 1. One Inbox (D179), `claude/b085-one-inbox` (Opus)
+
+- **What it does.** One board-side Inbox (`/board/inbox/`, url name `inbox`) replaces the entries and tiles "Owner questions and problems" and "Inbox".
+  - Filters: Needs reply, Mine, Owners (with Closed questions), Vendors and other, Unmatched senders, Records requests (with each deadline). Search covers questions and email.
+  - The email folders sit below the filters, unchanged.
+  - Every row is labeled "Portal form" or "Email".
+  - "Turn into an owner question" is a one-step action, offered only for an email whose single sender the portal matched.
+- **Old addresses.** The board's `/requests/` redirects to the Inbox. Counts are per conversation.
+- **Merge notes.**
+  - No migrations.
+  - The expected `core/navigation.py` conflict with 0.84.0's menu order merged cleanly.
+  - Conflicts were only in docs:
+    - `ui-navigation.md`: 0.84.0's menu text was kept, and the Inbox sentence replaced the "Owner questions and problems" one.
+    - `glossary.md`: 0.84.0's "Votes and surveys (board side)" rows were kept, with the branch's My requests, Records requests and Inbox rows.
+    - `decisions.md`: D176 to D178, then D179.
+- **Open, from the handback.**
+  - Scanned letters and texts as sources.
+  - A reply box on an email that is not yet a question.
+  - `walkthrough_words_068.yaml` still describes the old name (history).
+
+## 2. Compact PDFs (D180), `claude/b085-compact-pdfs` (Opus)
+
+- **What it does.**
+  - Compact house style in `core/pdf.py`:
+    - content from 0.45 in at the top;
+    - 3/4 in sides;
+    - body 10.5 pt, never below 9.5 pt body or 7.5 pt small print.
+  - Window and plain layouts chosen by purpose.
+  - A print-and-mail service's letter goes plain behind the service's own address sheet.
+  - Printing on both sides is the default.
+  - Tables are on one 98-character grid.
+  - Payment slips print six to a sheet.
+- **Measured.** A three-line mailed statement went from 2 pages to 1; a service piece from 4 sheets to 2.
+- **Merge notes.**
+  - The migration was renumbered `comms/0045_compact_pdfs` → `0047_compact_pdfs`, depending on `0046_held_outcome_expired`.
+  - Conflicts were in `docs/claude/comms.md` (0.85.0's mail-hold lines kept, plus the branch's house-style and Compact PDFs lines) and in `decisions.md` (D180 after D179).
+  - The catalogue file is renamed `compact_pdfs_085.yaml` → `compact_pdfs_086.yaml`, `since: "0.86.0"`.
+- **Proposals left for the owner.**
+  - A service statement could be its own covering letter, saving one more page per home.
+  - Report PDFs shrink wide tables to 6 pt, below the small-print floor. This was already the case before this release.
+  - Persona scenario outputs were not regenerated on the branch.
+
+## 3. Phone codes for anyone without an elevated role (D164 and D163 addenda), `claude/b085-phone-codes-eligibility` (Opus)
+
+- **Who can use codes by phone.** Every login that does not hold an elevated role (`core.policy.ELEVATED`, an office, or the staff flags), now or within the last 30 days. That includes a login with no home yet. The elevation guard is unchanged.
+- **The board's "why not" note.** It appears on a person's page and on Invitations.
+- **Under the mail hold.** The option reads "available after go-live", and enrolling sends nothing.
+- **The test phone on Server tasks → Testers.**
+  - Only a sysadmin can set it.
+  - It is shown only as "ends 1234".
+  - It is kept per server and never read on the live portal.
+- **Merge notes.**
+  - The migration was renumbered `comms/0045_test_phone` → `0048_test_phone`, depending on `0047_compact_pdfs`.
+  - Conflicts:
+    - `templates/community/setup/step.html`: the branch's Environment line, with the test phone, plus 0.85.0's Production site line.
+    - `templates/mfa/index.html`: 0.84.0's shorter setup wording, plus the branch's "available after go-live" line.
+- **Left open.**
+  - `CLAUDE.md`'s Security rule still reads "homeowner-side logins may opt in" (still true, now narrower than the rule). Suggested wording: "logins without an elevated role may opt in". CLAUDE.md is left to the coordinator.
+  - `is_staff` given later to a phone-code login is not held back from the Django admin. This is only relevant if `ADMIN_ENABLED`, and it was already so before this release.
+
+## 4. Friendly wording, `claude/b085-friendly-wording` (Sonnet)
+
+- **What it does.**
+  - Every outgoing email, text and push message is reworded to be warmer and plainer.
+  - A new guard, `comms/tests/test_friendly_wording.py`, bans internal terms in message text.
+  - A new `payments.services.check_lead` makes check lines say "To pay, mail a check." when checks are the only way to pay.
+- **Merged without the 20 rows marked LEGAL.** Those notices keep `main`'s wording until the owner approves:
+  - The vote, election, meeting, budget, Annual Board Letter, ARC changes-requested, collection, statement, opening statement, special assessment, charge, transfer and violation notices.
+  - The full list is in the table below.
+  - Their diff, including the step that empties the guard's waiver, is `docs/reviews/friendly-wording-legal-rows.patch`.
+  - Apply it with `git apply docs/reviews/friendly-wording-legal-rows.patch` once approved. It applies cleanly to this branch's head.
+- **The guard.** It keeps passing through one narrow waiver, `AWAITING_LEGAL_APPROVAL`:
+  - It allows only "sign-in required";
+  - only in the four sender functions and the one template that still use it;
+  - a new test, `test_the_legal_waiver_is_narrow`, checks that it stays that narrow.
+- **Merge notes.**
+  - `community/tasks.py`: 0.85.0's mail-hold notices were kept, with "in the portal" dropped as the branch did elsewhere.
+  - `ledger/payment_slips.py` and `ledger/letters.py`: the compact grid was kept, with the branch's online-dependent slip head.
+- **Fixed while integrating.**
+  - The branch's statement slip head read `online` after the function had reused that name for the activity table. A truthy value there meant the slip always said "Paying by check?".
+  - The head is now computed where `online` still means "online payments are on" (`slip_head`).
+- **Judgement call.**
+  - `community/transfer_flow.py` `_removed_paragraphs` (the notice to an owner removed from a home that stays with its other owners) is the same official notice family as `notice_paragraphs`, so it was held back with it.
+  - The board's copy of that notice (`_board_copy`) is board mail and was merged.
+
+| # | Where | Message |
+|---|---|---|
+| 1 | `governance/ballot_links.py` `issue` | Voting is open (ballot link) |
+| 2 | `governance/window.py` `_remind` | Vote reminder |
+| 3 | `governance/window.py` `_notify_extension` | Voting extended |
+| 4 | `governance/elections.py` `_email_nominee` | Nomination and reminder |
+| 5 | `governance/elections.py` `_email_new_close` | Nominations close time changed |
+| 6 | `governance/services.py` `meeting_notice_values` | Meeting notice default wording |
+| 7 | `governance/services.py` `tell_co_owners` | Home has voted |
+| 8 | `governance/presidents_letter.py` `send_emails` and its email template | Annual Board Letter |
+| 9 | `arc/notify.py` `send_changes_requested_email` | ARC changes requested |
+| 10 | `ledger/notice_email.py` `body` | Collection notice email copy |
+| 11 | `ledger/statement_email.py` `_body` | Monthly statement email |
+| 12 | `ledger/statement_send.py` `_email_body`, `_letter_words` | One home's statement |
+| 13 | `ledger/opening_statements.py` | Opening statement |
+| 14 | `ledger/services.py` `budget_notice_values` | Budget notice |
+| 15 | `ledger/special_assessments.py` `notice_wording` | Special assessment notice |
+| 16 | `ledger/letters.py` (Pay online, Questions, payment plan lines) | Statement letters and notices |
+| 17 | `ledger/chargebacks.py` `notice_text` | Charge notice |
+| 18 | `community/transfer_flow.py` `notice_paragraphs` (and `_removed_paragraphs`) | Transfer notice to previous owners |
+| 19 | `community/transfer_flow.py` `_send_notice` | Transfer notice subject |
+| 20 | `compliance/services.py` `notice_letter` | Violation notice letter |
+
+The handback's placeholder check IDs (`FW-*`) were not issued. Its tests got `UNIT-` numbers like every other branch, and the catalogue is `friendly_wording_086.yaml`.
+
+## Regression IDs
+
+### Unit IDs
+
+Next free on `main` was UNIT-18824. The branches' placeholders, UNIT-18776 onward, had already been used on `main`.
+
+| Branch | New IDs | Tests |
+|---|---|---|
+| One Inbox | UNIT-18824..18874 (51) | `test_one_inbox.py` (48); the URL matrix's two `inbox_to_question` cases; the phone layout's Inbox filter case |
+| Compact PDFs | UNIT-18875..18903 (29) | `test_pdf_compact.py`, `test_print_mail_compact.py`, `test_statement_compact.py` |
+| Phone codes | UNIT-18904..18954 (51) | `test_phone_eligibility.py` (30), `test_testphone.py` (21) |
+| Friendly wording | UNIT-18955..18965 (11) | `test_friendly_wording.py` (4), `test_check_lead_wording.py` (7) |
+
+Two renamed tests keep their IDs. Only the key changed:
+
+- UNIT-14499: `test_board_requests_page_is_owner_questions_and_problems` → `test_board_requests_page_is_the_one_inbox`.
+- UNIT-7505: `..._about_14_mm_high` → `..._about_11_mm_high`.
+
+### Manual checks
+
+The branches' MAN-638..642 numbers collided with `main`'s, so they were renumbered:
+
+| Branch | Branch's number | New ID | Check |
+|---|---|---|---|
+| One Inbox | MAN-639 | MAN-690 | one inbox on desktop and phone |
+| One Inbox | MAN-640 | MAN-691 | owner email turned into a question reaches the owner |
+| Compact PDFs | (none) | MAN-692 | compact letter in a double-window envelope |
+| Phone codes | MAN-639 | MAN-693 | phone codes offered to an invited person with no home |
+| Phone codes | MAN-640 | MAN-694 | board sees why phone codes are not offered |
+| Phone codes | MAN-641 | MAN-695 | phone codes read available after go-live under the mail hold |
+| Phone codes | MAN-642 | MAN-696 | test phone on Testers survives a refresh of the test box |
+
+The manual IDs file's "highest issued" is now MAN-696. MAN-651..689 stay reserved for other builders.
+
+### Decisions and catalogue
+
+- **Decisions.** No two branches used the same D number: D179 is the Inbox, D180 the compact PDFs, and the phone branch added addenda to D163 and D164.
+- **New catalogue files.** `one_inbox_086.yaml`, `phone_codes_086.yaml`, `friendly_wording_086.yaml`, plus the renamed `compact_pdfs_086.yaml`.
+- **Updated catalogue file.** `phone_signin_057.yaml`'s first feature now says "logins without an elevated role".
+
+## Test results
+
+See the handback to the coordinator for the run on the final head. Per merge, every gate run used its own database name, set inline.

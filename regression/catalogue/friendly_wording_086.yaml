@@ -1,0 +1,15 @@
+# Friendly wording of outgoing messages (owner 2026-12-08). The 20 legal-notice rows wait
+# for the owner's approval (docs/reviews/friendly-wording-legal-rows.patch). `match` runs
+# over "<stage>:<check>".
+- feature: "No email, text, push message or email template carries an internal term (recorded as joint, persona, account contact, ownership type, sign-in required, decision numbers, bracketed keys); the only waiver is \"sign-in required\" in the legal notices awaiting approval, and it is checked to stay that narrow"
+  since: "0.86.0"
+  docs: docs/reviews/release-0860-integration.md
+  match: ["^unit:comms/tests/test_friendly_wording.py::"]
+- feature: "Check lines follow online payments: \"Paying by check?\" beside online payment, \"To pay, mail a check.\" (slip heads \"Pay by check:\") when checks are the only way, in emails, statement letters and slips, payment slips and the paper covering letter; none when checks are not accepted"
+  since: "0.86.0"
+  docs: docs/reviews/release-0860-integration.md
+  match: ["^unit:ledger/tests/test_check_lead_wording.py::", "^unit:ledger/tests/test_pay_online_first.py::", "^unit:ledger/tests/test_accept_checks.py::test_statement_pdf_by_default_offline_still_has_checks"]
+- feature: "Reworded messages keep their facts: the changed-RSVP email names the household member and the new answer; event reminders and cancellations; thread emails and digests; the texted sign-in code warns not to share it; receipts; ARC neighbor sign-off mail keeps its deadlines; recovery, suspension and password-changed mail keep every if-this-wasn't-you route"
+  since: "0.86.0"
+  docs: docs/reviews/release-0860-integration.md
+  match: ["^unit:comms/tests/test_events_077.py::", "^unit:comms/tests/test_emails_060.py::", "^unit:payments/tests/test_owner_payment_words.py::", "^unit:arc/tests/test_signoff_deadlines.py::", "^unit:accounts/tests/test_recovery.py::"]

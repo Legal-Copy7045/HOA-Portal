@@ -1,0 +1,18 @@
+# One Inbox (D179, owner 2026-12-08): owner questions and email to the association in one
+# board-side list. `match` runs over "<stage>:<check>".
+- feature: "One Inbox (D179): one Association entry and overview tile (no Owner questions and problems); board and manager open it with the email feature off too, ARC reviewers and the auditor only with it on (ARC email only for a reviewer, no owner questions for the auditor); owners never reach it; a question's page marks it current; the phone bar's staff tab"
+  since: "0.86.0"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_one_inbox.py::test_(every_role_on_the_inbox|auditor_reads_email_filters|arc_reviewer_sees_only_arc_email|feature_off_keeps_owner_questions|owners_reach_nothing|one_inbox_entry_and_no_owner_questions|a_question_page_marks_the_inbox_current|hub_tile_is_one_inbox)", "^unit:core/tests/test_walkthrough_068_words.py::test_board_requests_page_is_the_one_inbox$", "^unit:core/tests/test_url_matrix.py::test_.*\\[inbox_to_question\\]", "^manual:one inbox on desktop and phone$"]
+- feature: "Inbox filters Needs reply, Mine, Owners (with Closed questions), Vendors and other, Unmatched senders and Records requests (each with its 68 Pa.C.S. § 5316 deadline, never in Needs reply), search over questions and email, the email folders below unchanged, filters swapping the list in place, each row labeled Portal form or Email"
+  since: "0.86.0"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_one_inbox.py::test_(every_filter_opens|email_folders_still_open|needs_reply_holds|each_row_shows_where|mine_is_assigned|owners_vendors_and_unmatched|records_requests_keep|deadline_words|search_finds|closed_questions_under_owners)", "^unit:core/tests/test_phone_layout.py::test_filter_navs_swap_the_list_in_place\\[board-/board/inbox/\\]"]
+- feature: "Turn into an owner question in one step: only for a waiting email whose one sender the portal matched (never a hand link) with a login and one home; the manager may (intake) but decides nothing; the auditor and ARC reviewer may not; the actor's own household's email refused and audited (D65); unmatched senders never become owners"
+  since: "0.86.0"
+  docs: docs/decisions.md
+  match: ["^unit:comms/tests/test_one_inbox.py::test_(turn_an_owners_email|manager_turns_email|auditor_and_arc_reviewer_cannot_turn|own_household_email_is_refused|own_households_question_is_marked|unmatched_sender_cannot_become|a_person_linked_by_hand)", "^manual:owner email turned into a question reaches the owner$"]
+- feature: "Old addresses: the board's /requests/ redirects to the Inbox (assigned to Mine, closed to Closed questions, search kept); the CSV download and the owners' own requests unchanged; an email on a question's thread joins it and each conversation is counted once (the claimed one for its holder)"
+  since: "0.86.0"
+  docs: docs/claude/inbox.md
+  match: ["^unit:comms/tests/test_one_inbox.py::test_(old_requests_address_redirects|csv_download_and_owner_side_stay|email_on_a_question_joins_it|counts_each_conversation_once|claimed_conversation_counts_once)"]

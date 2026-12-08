@@ -2,32 +2,32 @@
 # as possible"): a compact house style, window and plain layouts chosen by purpose, the
 # a print-and-mail service's letter laid out plain behind its own address sheet, double-sided
 # by default, tables on one grid.
-# `match` runs over "<stage>:<check>". The release number is set at integration.
+# `match` runs over "<stage>:<check>". Released in 0.86.0.
 - feature: "Compact house style for every PDF: content from 0.45 in at the top to 0.69 in above the foot, 3/4 inch sides, body 10.5 pt, never below 9.5 pt body and 7.5 pt small print, every edge at least 0.4 in from the paper's edge; the house style registry still covers every generator (D180)"
-  since: "D180"
+  since: "0.86.0"
   docs: docs/claude/comms.md
   match: ["^unit:core/tests/test_pdf_compact.py::test_(no_style_goes_below|every_edge_stays_inside|the_compact_style_fits_more|a_layout_is_window_or_plain)", "^unit:core/tests/test_pdf_house_style.py::", "^unit:core/tests/test_pdf_letterhead.py::"]
 - feature: "Window layout for a letter folded into a window envelope: the recipient exactly at Paper mail's window settings for every allowed position, the date, the certified-mail line and a statement's account number and home beside the window (below it when there is no room), the letter right under the window and nothing else showing through it (D180)"
-  since: "D180"
+  since: "0.86.0"
   docs: docs/claude/comms.md
-  match: ["^unit:core/tests/test_pdf_compact.py::test_(window_layout_keeps|a_window_at_the_far_right)", "^unit:core/tests/test_pdf_house_style.py::test_(every_window_position|mailed_letters_put_the_owner|a_letter_has_letterhead)"]
+  match: ["^unit:core/tests/test_pdf_compact.py::test_(window_layout_keeps|a_window_at_the_far_right)", "^unit:core/tests/test_pdf_house_style.py::test_(every_window_position|mailed_letters_put_the_owner|a_letter_has_letterhead)", "^manual:compact letter in a double-window envelope$"]
 - feature: "Plain layout for emailed, downloaded and portal copies: the recipient under the letterhead, no window gap, every word of the window copy kept; a statement not printed to mail, the statement behind a notice and every Paper mail enclosure are plain; a layout the caller chose wins (D180)"
-  since: "D180"
+  since: "0.86.0"
   docs: docs/claude/comms.md
   match: ["^unit:core/tests/test_pdf_compact.py::test_(plain_layout_has_no_window_gap|default_layout_does_not_override|user_text_beside_the_window)", "^unit:ledger/tests/test_statement_compact.py::test_(the_mailed_copy_keeps_the_window|a_notice_keeps_every_element)"]
 - feature: "Account statements fit their expected pages (3, 12 and 30 lines: mailed 1, 2, 3; emailed 1, 1, 2) with every required element in the text; owners still reach only their own home's statement (D180)"
-  since: "D180"
+  since: "0.86.0"
   docs: docs/claude/finance.md
   match: ["^unit:ledger/tests/test_statement_compact.py::test_(a_statement_fits|every_required_element|cross_owner_access)", "^unit:ledger/tests/test_statement_layout.py::"]
 - feature: "PostGrid and Click2Mail keep adding their own address sheet (insert_blank_page, Address on Separate Page) and the portal's letter behind it is laid out plain (no window gap), its enclosed statement plain too; DocuPost is not affected; the estimate counts the address sheet (D180)"
-  since: "D180"
+  since: "0.86.0"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_print_mail_compact.py::test_(postgrid_gets_its_address_sheet|the_estimate_counts|sheets_per_piece|click2mail_gets)", "^unit:comms/tests/test_print_mail.py::", "^unit:comms/tests/test_print_mail_click2mail.py::"]
 - feature: "Every fixed-width table spans the text width on one grid: amounts right-aligned to the same right edge, the amount columns of two tables on one document ending at the same x, a long description wrapped within its column, a one-line cell (the slip's name) ending with an ellipsis at a word, never running into the next column; the tear-off slip's labels and values in two aligned columns (D180)"
-  since: "D180"
+  since: "0.86.0"
   docs: docs/claude/comms.md
   match: ["^unit:ledger/tests/test_statement_compact.py::test_(both_statement_tables_share|the_slip_keeps_labels|a_long_cell_ends_with)"]
 - feature: "Printing on both sides is the default for new mailings (Paper mail settings, the send form's box ticked, switchable per mailing), on the Paper mail settings page and the setup wizard's Statements and notices step; payment slips six to a sheet (D180)"
-  since: "D180"
+  since: "0.86.0"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_print_mail_compact.py::test_(new_settings_print_on_both_sides|one_side_when_the_board|a_person_can_still_choose_one_side|paper_mail_settings_save|the_settings_page_and_the_send_form|the_setup_wizard_links)"]

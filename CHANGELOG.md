@@ -6,6 +6,20 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## Unreleased: 0.86.0 (draft; the coordinator sets the number and date at freeze)
+
+Owners' questions and the association's email now share one Inbox, letters use far less paper, more people can sign in with a code by phone, and outgoing messages read more warmly.
+
+- New: one Inbox for the board and the manager. Owners' questions from the portal and email to the association are in one list, each marked "Portal form" or "Email", with the filters Needs reply, Mine, Owners, Vendors and other, Unmatched senders and Records requests (each with its legal deadline). The email folders sit below the filters as before. It replaces the separate "Owner questions and problems" and "Inbox" entries; old links and bookmarks still work.
+- New: "Turn into an owner question" on an email from an owner the portal recognizes, in one step. The board's reply then reaches the owner on the portal and their usual way.
+- Changed: letters and statements are compact: smaller margins and type (never below readable sizes), so most statements fit on fewer pages. Tables line up on one grid, long descriptions wrap instead of being cut off, and payment slips print six to a sheet.
+- Changed: a letter that goes through a print-and-mail service is laid out plainly behind the service's own address sheet, and emailed or downloaded copies leave no gap for an envelope window.
+- Changed: "Print on both sides" is now on by default for paper mail. Settings someone already saved keep their choice, and it can be switched off for one mailing.
+- Changed: anyone without a board, office, manager, committee, auditor or sysadmin role can now choose sign-in codes by phone, including someone invited before their home is recorded. Board and staff still cannot.
+- New: when codes by phone are not offered to someone, the board sees why on the person's page and on Invitations (switched off, not connected, a board or staff role in the last 30 days, or the pre-launch mail hold). Before go-live, the option reads "available after go-live" and sends nothing.
+- New: the test phone for texts and sign-in codes on a test system can be set on Server tasks, Testers (sysadmin only; shown only as its last four digits). It is never used on the live portal.
+- Changed: emails, texts and push messages are reworded to be warmer and plainer, without the portal's internal terms. When checks are the only way to pay, letters and emails now say "To pay, mail a check." Legal and official notices keep their current wording until the owner approves the proposed changes.
+
 ## 0.85.0 — 2026-12-08
 
 The portal can be switched to production from the browser, with held mail reviewed before it goes out; every role is now tested against every feature; and owners' own matters and executive sessions are guarded more tightly.
