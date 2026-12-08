@@ -1055,6 +1055,22 @@ _NON_OWNERS = (
 
 
 D = Decision
+# B084 people and setup.
+_SIGNED_OUT = ("anonymous", "unenrolled")
+_NO_LOGIN_ONLY = (
+    "No login of their own (sole_no_login, paper_no_login, household_no_login, vendor): they "
+    "appear only as the subject of others' steps (a letter's recipient, a merged record)"
+)
+_SETUP_IS_BOARDS = (
+    "The Setup guide is the board's: every other persona's refusal is walked in setup.wizard; "
+    "no login of their own for the rest"
+)
+
+
+def _all_but(*allowed: str) -> tuple[str, ...]:
+    return tuple(k for k in _ACTORS if k not in allowed)
+
+
 DECISIONS: dict[str, Decision] = {
     "auth.sign_in": D((), _NO_LOGIN),
     "auth.password_only_refused": D(tuple(k for k in LOGINS if k != "unenrolled"), _NO_LOGIN),
@@ -1574,6 +1590,58 @@ DECISIONS: dict[str, Decision] = {
         _NOT_WALKED,
         ("system.view_status",),
     ),
+    # B084 area "people and setup" (test_area_people_setup.py): every login and the
+    # anonymous visitor is walked; the people without a login of their own are n/a.
+    "home_picker.suggest": D(("former_owner", "sysadmin", *_SIGNED_OUT), _NO_LOGIN_ONLY),
+    "fresh_check.sensitive": D(
+        _all_but(*_BOARD),
+        _NO_LOGIN_ONLY,
+        ("mfa_reset.start",),
+        targets=(
+            ("grant", "mfa_reset.start", "arc_reviewer"),
+            ("revoke", "mfa_reset.start", "secretary"),
+        ),
+    ),
+    "community.town_line": D(_all_but(*_BOARD), _NO_LOGIN_ONLY, ("community.manage_rules",)),
+    "person.merge": D(_all_but(*_BOARD), _NO_LOGIN_ONLY, ("person.merge",)),
+    "recovery.shorten": D(
+        _all_but(*_BOARD),
+        _NO_LOGIN_ONLY,
+        ("account_recovery.shorten_propose", "account_recovery.shorten_approve"),
+        targets=(
+            ("grant", "account_recovery.shorten_approve", "arc_reviewer"),
+            ("revoke", "account_recovery.shorten_approve", "treasurer"),
+        ),
+    ),
+    "register.conflicts": D(_all_but(*_BOARD), _NO_LOGIN_ONLY, ("ownership.manage",)),
+    "rollout.invite": D(_all_but(*_BOARD), _NO_LOGIN_ONLY, ("invite.send",)),
+    "settings.zone_logo_records": D(
+        _all_but(*_BOARD, "sysadmin"), _NO_LOGIN_ONLY, ("community.manage_rules", "branding.manage")
+    ),
+    "settings.page": D(_all_but(*_BOARD, "manager", "auditor"), _NO_LOGIN_ONLY, ("lot.view_all",)),
+    "setup.wizard": D(_all_but(*_BOARD), _NO_LOGIN_ONLY, ("community.manage_rules",)),
+    "setup.progress": D((), _SETUP_IS_BOARDS),
+    "setup.order": D((), _SETUP_IS_BOARDS),
+    "preview.view_as_person": D(
+        _all_but(*_BOARD, "manager"), _NO_LOGIN_ONLY, ("portal.preview_as_owner", "person.manage")
+    ),
+    "welcome.letter": D(_all_but(*_BOARD), _NO_LOGIN_ONLY, ("letters.manage",)),
+    "welcome.own_letter": D(
+        (
+            "manager",
+            "auditor",
+            "former_owner",
+            "tenant",
+            "authorized",
+            "view_only",
+            "sysadmin",
+            *_SIGNED_OUT,
+        ),
+        _NO_LOGIN_ONLY,
+        ("help.checklist",),
+    ),
+    "offices.duties": D(_all_but(*_BOARD), _NO_LOGIN_ONLY, ("community.manage_rules",)),
+    "offices.read": D(_SIGNED_OUT, _NO_LOGIN_ONLY, ("rolemap.view_simple",)),
 }
 
 

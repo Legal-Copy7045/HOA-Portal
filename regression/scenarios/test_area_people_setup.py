@@ -9,10 +9,9 @@ board offices.
 
 How the walk is built (owner, 2026-12-08: "robust ... no quick and dirty"):
 
-* ``DECISIONS`` decides every persona for every function this file adds:
-  allowed, refused, or not applicable with a written reason. The refusal
-  scenarios are parametrized from it, and a guard test checks that it covers
-  every persona and matches ``matrix.FUNCTIONS``.
+* ``matrix.DECISIONS`` decides every persona for every function this file
+  adds: allowed, refused, or not applicable with a written reason. The
+  scenarios are parametrized from it, and test_catalogue_guard.py checks it.
 * Allowed scenarios assert the outcome: the records with their fields, the
   audit row (event, actor, no personal data), and the emails (recipients by
   persona and the facts, not tone wording, which the 0.85.0 wording pass may
@@ -59,62 +58,27 @@ from regression.scenarios import personas as P
 pytestmark = pytest.mark.django_db
 
 BOARD = list(P.BOARD)
-SIGNED_OUT = ("anonymous", "unenrolled")
-NO_LOGIN = tuple(k for k in P.KEYS if not P.BY_KEY[k].login and k != "anonymous")
-NO_LOGIN_REASON = "no login: never reaches a page (appears only as a subject of others' steps)"
-DEED_LOGINS = list(P.OWNER_LOGINS)
 NOT_ON_A_DEED = ["tenant", "authorized", "view_only", "sysadmin"]
 
 
 # =============================================================================================
-# Every persona decided for every function
+# Every persona decided for every function: matrix.DECISIONS (guarded by
+# test_catalogue_guard.py); the scenarios below are parametrized from it.
 # =============================================================================================
 
 
-def _decide(allowed, *, na=None, refused=None):
-    """``allowed`` and ``refused`` persona lists and ``na`` {persona: reason};
-    personas without a login are not applicable unless named. Whatever is
-    left is refused."""
-    na = {**dict.fromkeys(NO_LOGIN, NO_LOGIN_REASON), **(na or {})}
-    allowed = list(allowed)
-    if refused is None:
-        refused = [k for k in P.KEYS if k not in allowed and k not in na]
-    return {"allowed": allowed, "refused": list(refused), "na": na}
+def refused_personas(function: str) -> list[str]:
+    from regression.scenarios import matrix
+
+    return list(matrix.DECISIONS[function].refused)
 
 
-SETUP_IS_BOARDS = (
-    "the Setup guide is the board's: every other persona's refusal is walked in setup.wizard"
-)
-DECISIONS = {
-    "home_picker.suggest": _decide(
-        [k for k in P.LOGINS if k not in ("former_owner", "sysadmin", "unenrolled")]
-    ),
-    "fresh_check.sensitive": _decide(BOARD),
-    "community.town_line": _decide(BOARD),
-    "person.merge": _decide(BOARD),
-    "recovery.shorten": _decide(BOARD),
-    "register.conflicts": _decide(BOARD),
-    "rollout.invite": _decide(BOARD),
-    "settings.zone_logo_records": _decide([*BOARD, "sysadmin"]),
-    "settings.page": _decide([*BOARD, "manager", "auditor"]),
-    "setup.wizard": _decide(BOARD),
-    "setup.progress": _decide(
-        BOARD,
-        na={k: SETUP_IS_BOARDS for k in P.KEYS if k not in BOARD and k not in NO_LOGIN},
-    ),
-    "setup.order": _decide(
-        BOARD,
-        na={k: SETUP_IS_BOARDS for k in P.KEYS if k not in BOARD and k not in NO_LOGIN},
-    ),
-    "preview.view_as_person": _decide([*BOARD, "manager"]),
-    "welcome.letter": _decide(BOARD),
-    "welcome.own_letter": _decide(
-        DEED_LOGINS,
-        refused=["manager", "auditor", "former_owner", *NOT_ON_A_DEED, *SIGNED_OUT],
-    ),
-    "offices.duties": _decide(BOARD),
-    "offices.read": _decide([k for k in P.LOGINS if k != "unenrolled"]),
-}
+def allowed_personas(function: str) -> list[str]:
+    from regression.scenarios import matrix
+
+    refused = set(matrix.DECISIONS[function].refused)
+    return [k for k in matrix.BY_KEY[function].who if k not in refused]
+
 
 # The settings that change what a function does, and the states each must be walked in.
 VARIANTS = {
@@ -150,10 +114,6 @@ def covers(function: str, setting: str, *states: str):
         return fn
 
     return mark
-
-
-def refused_personas(function: str) -> list[str]:
-    return DECISIONS[function]["refused"]
 
 
 # =============================================================================================
@@ -335,20 +295,6 @@ def memory_files(settings):
 # =============================================================================================
 
 
-def test_every_persona_is_decided_for_every_function_of_this_area():
-    from regression.scenarios import matrix
-
-    functions = {f.key: f for f in matrix.FUNCTIONS}
-    for key, d in DECISIONS.items():
-        decided = [*d["allowed"], *d["refused"], *d["na"]]
-        assert sorted(decided) == sorted(P.KEYS), f"{key}: decided twice or not at all"
-        assert all(reason.strip() for reason in d["na"].values()), key
-        assert key in functions, f"{key} is not in matrix.FUNCTIONS"
-        assert set(functions[key].who) == {*d["allowed"], *d["refused"]}, (
-            f"{key}: matrix.py's personas differ from the decisions"
-        )
-
-
 def test_every_declared_variant_state_is_walked():
     declared = {
         (f, s, v) for f, settings in VARIANTS.items() for s, vs in settings.items() for v in vs
@@ -367,7 +313,7 @@ def _suggest(client, q):
 
 
 @pytest.mark.scenario("home_picker.suggest")
-@pytest.mark.parametrize("who", DECISIONS["home_picker.suggest"]["allowed"])
+@pytest.mark.parametrize("who", allowed_personas("home_picker.suggest"))
 def test_a_member_finds_every_home_by_address_with_owner_names_only(world, as_, effects, who):
     """Owner's decision (D96): homes and owners are public in the community;
     never contact details or money; at most ten results; never audited."""
@@ -409,9 +355,12 @@ def test_no_current_community_role_gets_no_homes(world, as_, effects, who):
 
 
 @pytest.mark.scenario("home_picker.suggest", persona="president")
-def test_the_home_picker_refuses_a_post_even_from_the_board(world, as_):
-    response = as_("president").post(reverse("home_suggest"), {"q": "Persona"})
-    assert response.status_code == 405
+def test_the_home_picker_refuses_a_post_even_from_the_board(world, as_, effects):
+    client = as_("president")
+    effects.mark()
+    response = client.post(reverse("home_suggest"), {"q": "Persona"})
+    assert response.status_code == 405 and b"Persona Lane" not in response.content
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("home_picker.suggest", persona="treasurer")
@@ -482,17 +431,19 @@ def test_the_director_sets_a_homes_neighbors_by_address(world, as_):
 
 @pytest.mark.scenario("home_picker.suggest")
 @pytest.mark.parametrize("who", ["manager", "sole_owner", "tenant", "arc_reviewer"])
-def test_home_neighbors_are_the_boards_alone(world, as_, who):
+def test_home_neighbors_are_the_boards_alone(world, as_, effects, who):
     from arc import signoffs
 
     lot = world["sole_owner"].lot
     client = as_(who)
+    effects.mark()
     assert client.get(reverse("arc_neighbors")).status_code == 403
     response = client.post(
         reverse("arc_neighbors"), {"lot": str(lot.number), "left": world["joint_a"].lot.label}
     )
     assert response.status_code == 403
     assert signoffs.neighbor_sides(lot)["left"] is None
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("home_picker.suggest", persona="two_lots")
@@ -2365,22 +2316,28 @@ def test_the_manager_views_a_homes_first_owner_from_the_home(world, as_, effects
 
 
 @pytest.mark.scenario("preview.view_as_person", persona="secretary")
-def test_a_board_member_viewed_is_shown_without_board_powers(world, as_, test_system):
+def test_a_board_member_viewed_is_shown_without_board_powers(world, as_, effects, test_system):
     client = as_("secretary")
     _view_as(client, world["treasurer"].person)
+    effects.mark()
     assert (
         "Their board or staff powers are not shown." in client.get(reverse("home")).content.decode()
     )
     assert client.get(reverse("people")).status_code == 403
     assert client.get(reverse("lot_detail", args=[world["treasurer"].lot.pk])).status_code == 200
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("preview.view_as_person", persona="president")
-def test_a_former_owner_is_seen_with_history_only(world, as_, test_system):
+def test_a_former_owner_is_seen_with_history_only(world, as_, effects, test_system):
     client = as_("president")
     _view_as(client, world["former_owner"].person)
-    assert client.get(reverse("my_history")).status_code == 200
+    effects.mark()
+    history = client.get(reverse("my_history"))
+    assert history.status_code == 200
+    assert world["former_owner"].lot.label in history.content.decode()
     assert client.get(reverse("lot_detail", args=[world["former_owner"].lot.pk])).status_code == 404
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("preview.view_as_person", persona="director")
@@ -2571,7 +2528,7 @@ def test_a_new_owner_without_a_login_is_never_emailed_the_letter(world, as_, eff
 
 
 @pytest.mark.scenario("welcome.own_letter")
-@pytest.mark.parametrize("who", DECISIONS["welcome.own_letter"]["allowed"])
+@pytest.mark.parametrize("who", allowed_personas("welcome.own_letter"))
 def test_an_owner_reads_the_welcome_letter_for_their_own_home_only(world, as_, who):
     from community import welcome_letter
 
@@ -2656,7 +2613,7 @@ def test_holding_an_office_grants_no_extra_power(world):
 
 
 @pytest.mark.scenario("offices.read")
-@pytest.mark.parametrize("who", DECISIONS["offices.read"]["allowed"])
+@pytest.mark.parametrize("who", allowed_personas("offices.read"))
 def test_everyone_signed_in_reads_the_board_offices_and_their_duties(world, as_, who):
     from community import services
     from core.policy import SYSTEM
