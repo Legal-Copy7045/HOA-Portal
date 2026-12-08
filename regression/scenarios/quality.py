@@ -48,6 +48,8 @@ STATE_WORDS = {
     "removed",
     "answer",
     "_ballots",
+    "called",
+    "call_count",
 }
 REFUSAL_CODES = {403, 404}
 

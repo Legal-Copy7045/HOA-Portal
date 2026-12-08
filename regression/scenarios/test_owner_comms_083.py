@@ -542,16 +542,23 @@ def test_a_board_member_opens_mail_and_held_mail_is_never_sent_later(
 
 @pytest.mark.scenario("mail.prelaunch_hold")
 @pytest.mark.parametrize("who", ["sysadmin", "secretary", "manager", "sole_owner"])
-def test_a_board_member_or_the_sysadmin_switches_the_hold_back_on(world, as_, production, who):
+def test_a_board_member_or_the_sysadmin_switches_the_hold_back_on(
+    world, as_, effects, production, who
+):
     from comms import mailhold
     from comms.models import MailHold
 
     mailhold.switch_off(actor=world.user("president"))
-    status = as_(who).post(reverse("mail_hold")).status_code
+    client = as_(who)
+    effects.mark()
+    response = client.post(reverse("mail_hold"))
     if who in ("sysadmin", "secretary"):
-        assert status == 302 and MailHold.get().on is True
+        assert response.status_code == 302
+        assert MailHold.get().on is True, f"{who} did not switch the hold back on"
     else:
-        assert status == 403 and MailHold.get().on is False
+        assert response.status_code == 403
+        assert MailHold.get().on is False, f"{who} switched the hold on"
+        assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("mail.prelaunch_hold", persona="phone_only")
@@ -568,3 +575,29 @@ def test_a_text_sign_in_code_for_an_owner_is_held(world, production):
     ):
         verify.start(P.PHONE_NUMBER, "sms")
     assert refused.value.code == "held" and not req.called
+
+
+@pytest.mark.scenario("comms.approval")
+@pytest.mark.parametrize("who", ["auditor", "sysadmin", "sole_owner", "tenant"])
+def test_nobody_off_the_board_and_the_manager_drafts_a_notice(world, effects, who):
+    """Drafting (owner_comms.draft) is the manager's and the board's only."""
+    from django.core.exceptions import PermissionDenied
+
+    from comms import owner_comms
+    from comms.models import OwnerCommunication
+    from core.scoping import system_access
+    from ledger import special_assessments
+
+    sa = _levy(world)
+    effects.mark()
+    with pytest.raises(
+        (
+            PermissionDenied,
+            owner_comms.CommunicationError,
+            special_assessments.SpecialAssessmentError,
+        )
+    ):
+        special_assessments.draft_notice(sa, actor=world.user(who))
+    with system_access("persona communications"):
+        assert not OwnerCommunication.objects.filter(source_id=sa.pk).exists()
+    assert effects.nothing_changed(), effects.changes()

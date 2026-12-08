@@ -59,6 +59,11 @@ def pytest_configure(config):
         "pending_feature(version): a scenario written against a documented feature whose "
         "branch is not merged yet; reconciled when it merges",
     )
+    config.addinivalue_line(
+        "markers",
+        "quality_exempt(reason): a scenario that cannot meet the quality bar of quality.py, "
+        "with the reason",
+    )
 
 
 HERE = Path(__file__).resolve().parent

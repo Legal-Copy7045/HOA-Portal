@@ -493,10 +493,14 @@ def test_the_setup_guide_runs_in_seven_sections_with_the_homes_step(world, as_, 
 
 @pytest.mark.scenario("setup.sections")
 @pytest.mark.parametrize("who", NOT_BOARD)
-def test_the_setup_guide_is_the_boards(world, as_, who):
+def test_the_setup_guide_is_the_boards(world, as_, effects, who):
     client = as_(who)
+    effects.mark()
     for url in (reverse("setup_home"), reverse("setup_step", args=["homes"])):
-        assert client.get(url).status_code in (403, 404), (who, url)
+        response = client.get(url)
+        assert response.status_code in (403, 404), (who, url)
+        assert "Needed before opening" not in response.content.decode()
+    assert effects.nothing_changed(), effects.changes()
 
 
 # --- names.renamed ----------------------------------------------------------------------------

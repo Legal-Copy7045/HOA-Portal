@@ -59,21 +59,28 @@ def test_a_sometimes_needed_permit_is_advice_and_never_blocks_approval(world, wh
 
 @pytest.mark.scenario("community.our_community")
 @pytest.mark.parametrize("who", [k for k in P.LOGINS if k not in ("unenrolled", "former_owner")])
-def test_our_community_shows_cards_by_role_and_no_directory_names(world, as_, who):
+def test_our_community_shows_cards_by_role_and_no_directory_names(world, as_, effects, who):
     response = as_(who).get(_url("our_community"))
+    text = response.content.decode()
     if who == "sysadmin":
         assert response.status_code in (403, 404)
+        assert world.committees["landscaping"].name not in text
+        assert effects.nothing_changed(), effects.changes()
         return
     assert response.status_code == 200, f"{who}: {response.status_code}"
-    text = response.content.decode()
+    # The committees card lists the committees with their purpose (0.81.0).
+    assert world.committees["landscaping"].name in text, f"{who}: no committees card"
     for other in ("joint_a", "mixed_sole", "paper_owner"):
         if other != who:
             assert world[other].person.display_name not in text, f"{who} sees {other}'s name"
 
 
 @pytest.mark.scenario("community.our_community", persona="former_owner")
-def test_a_former_owner_has_no_our_community_page(world, as_):
-    assert as_("former_owner").get(_url("our_community")).status_code in (302, 403, 404)
+def test_a_former_owner_has_no_our_community_page(world, as_, effects):
+    response = as_("former_owner").get(_url("our_community"))
+    assert response.status_code in (302, 403, 404)
+    assert world.committees["landscaping"].name not in response.content.decode()
+    assert effects.nothing_changed(), effects.changes()
 
 
 # --- 0.82.0 special assessment in My account --------------------------------------------------
@@ -118,11 +125,14 @@ def test_a_levied_special_assessment_shows_in_my_account(world, as_, levied, who
 
 @pytest.mark.scenario("special_assessment.my_account")
 @pytest.mark.parametrize("who", ["tenant", "former_owner"])
-def test_tenants_and_former_owners_do_not_see_the_levy_in_an_account(world, as_, levied, who):
+def test_tenants_and_former_owners_do_not_see_the_levy_in_an_account(
+    world, as_, effects, levied, who
+):
+    effects.mark()
     response = as_(who).get(reverse("my_account"))
-    assert (
-        response.status_code in (302, 403, 404) or "Bridge repair" not in response.content.decode()
-    )
+    assert response.status_code in (200, 302, 403, 404)
+    assert "Bridge repair" not in response.content.decode()
+    assert effects.nothing_changed(), effects.changes()
 
 
 # --- 0.82.0 calendar card: no Cancel ---------------------------------------------------------
@@ -187,8 +197,12 @@ def test_the_social_committee_assigns_a_bring_item_and_the_home_is_told(world, e
 
 @pytest.mark.scenario("events.bring_assign")
 @pytest.mark.parametrize("who", ["committee_member", "sole_owner", "tenant"])
-def test_only_the_events_committee_assigns_bring_items(world, who):
+def test_only_the_events_committee_assigns_bring_items(world, effects, who):
+    from django.core.exceptions import PermissionDenied
+
     from comms import social
+    from comms.models import BringItem
+    from core.scoping import system_access
 
     assign = getattr(social, "assign_bring_item", None)
     assert assign, "0.82.0: comms.social has no assign_bring_item on this branch"
@@ -199,7 +213,8 @@ def test_only_the_events_committee_assigns_bring_items(world, who):
         location="Clubhouse",
         actor=world.user("other_committee"),
     )
-    with pytest.raises(Exception):  # noqa: B017
+    effects.mark()
+    with pytest.raises((PermissionDenied, social.SocialError)):
         assign(
             ev,
             person_id=world["joint_a"].person.pk,
@@ -207,6 +222,9 @@ def test_only_the_events_committee_assigns_bring_items(world, who):
             item="Cornbread",
             actor=world.user(who),
         )
+    with system_access("persona bring list"):
+        assert not BringItem.objects.filter(event=ev, item="Cornbread").exists()
+    assert effects.nothing_changed(), effects.changes()
 
 
 # --- 0.82.0 People: sign-in methods ----------------------------------------------------------
@@ -245,20 +263,32 @@ def test_people_shows_sign_in_methods_and_the_csv_lists_every_login_once(world, 
 @pytest.mark.scenario("people.signin_methods")
 @pytest.mark.parametrize("who", ["sole_owner", "phone_only", "manager", "sysadmin", "auditor"])
 def test_the_sign_in_methods_csv_is_the_boards_only(world, as_, effects, who):
-    """Scenarios 3-5: homeowners, the manager and the sysadmin get 403, nothing audited."""
-    assert as_(who).get(reverse("people_signin_methods")).status_code == 403
+    """Scenarios 3-5: homeowners, the manager and the sysadmin get 403, nothing
+    audited; People itself is refused to them too."""
+    client = as_(who)
+    effects.mark()
+    response = client.get(reverse("people_signin_methods"))
+    assert response.status_code == 403
+    assert world["paper_no_login"].person.display_name.encode() not in response.content
+    people = client.get(reverse("people"))
+    assert people.status_code in (403, 404), f"{who} opened People"
+    assert world["paper_no_login"].person.display_name not in people.content.decode()
     assert not effects.audit("people.signin_methods_exported")
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("people.signin_methods", persona="anonymous")
-def test_signed_out_the_csv_and_error_reports_send_you_to_sign_in(world, as_):
+def test_signed_out_the_csv_and_error_reports_send_you_to_sign_in(world, as_, effects):
     """Scenario 6."""
     client = as_("anonymous")
     for url in (reverse("people_signin_methods"), reverse("error_reports")):
         response = client.get(url)
         assert response.status_code == 302 and "login" in response["Location"], url
+        assert b"persona.example.com" not in response.content
     response = client.post(reverse("error_reports_export"), {"format": "json"})
     assert response.status_code == 302 and "login" in response["Location"]
+    assert not effects.audit("system.error_report_exported")
+    assert effects.nothing_changed(), effects.changes()
 
 
 # --- 0.82.0 sysadmin Error reports -----------------------------------------------------------
@@ -343,8 +373,15 @@ def test_a_decline_takes_the_line_off_and_tells_the_committee(world, effects, wh
 
 @pytest.mark.scenario("events.bring_assign")
 @pytest.mark.parametrize("who", ["sole_owner", "view_only", "tenant", "other_committee"])
-def test_nobody_outside_the_home_answers_for_it(world, who):
+def test_nobody_outside_the_home_answers_for_it(world, effects, who):
+    from django.core.exceptions import PermissionDenied
+
     from comms import social
 
-    with pytest.raises(Exception):  # noqa: B017 - PermissionDenied (or read-only refusal)
-        social.answer_assignment(_asked(world), accept=True, actor=world.user(who))
+    line = _asked(world)
+    effects.mark()
+    with pytest.raises((PermissionDenied, social.SocialError)):
+        social.answer_assignment(line, accept=True, actor=world.user(who))
+    line.refresh_from_db()
+    assert line.assignment == "asked", f"{who} answered for another home"
+    assert effects.nothing_changed(), effects.changes()

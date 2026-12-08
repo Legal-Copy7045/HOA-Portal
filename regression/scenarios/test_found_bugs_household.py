@@ -162,14 +162,26 @@ def test_the_board_member_who_joined_answers_for_the_sole_owner_without_a_login(
 
 @pytest.mark.scenario("household.rsvp")
 @pytest.mark.parametrize("who", ["sole_owner", "joint_a", "authorized"])
-def test_nobody_answers_for_another_household(world, as_, event, who):
+def test_nobody_answers_for_another_household(world, as_, effects, event, who):
     """Cross-household: the mixed home's key is 404 for anyone outside it."""
     them = world["mixed_joint"].person.pk
-    response = as_(who).post(
+    client = as_(who)
+    effects.mark()
+    response = client.post(
         reverse("event_rsvp", args=[event.pk]),
         {"household": f"{world.lots['mixed'].pk}-o", f"answer_{them}": "going"},
     )
     assert response.status_code == 404
+    assert _rsvps(event) == 0, f"{who} answered for another household"
+    assert effects.nothing_changed(), effects.changes()
+
+
+def _rsvps(event, **filters) -> int:
+    from comms.models import EventRsvp
+    from core.scoping import system_access
+
+    with system_access("persona rsvps"):
+        return EventRsvp.objects.filter(event=event, **filters).count()
 
 
 @pytest.mark.scenario("household.rsvp")
@@ -184,9 +196,13 @@ def test_the_tenant_answers_on_the_tenants_side_only(world, event, who):
 
 @pytest.mark.scenario("household.rsvp")
 @pytest.mark.parametrize("who", ["view_only", "former_owner"])
-def test_view_only_contacts_and_former_owners_do_not_answer(world, as_, event, who):
+def test_view_only_contacts_and_former_owners_do_not_answer(world, as_, effects, event, who):
     from comms import rsvp
 
     assert rsvp.households_for(world.user(who), event) == []
-    response = as_(who).post(reverse("event_rsvp", args=[event.pk]), {"answer": "going"})
+    client = as_(who)
+    effects.mark()
+    response = client.post(reverse("event_rsvp", args=[event.pk]), {"answer": "going"})
     assert response.status_code in (403, 404)
+    assert _rsvps(event) == 0
+    assert effects.nothing_changed(), effects.changes()
