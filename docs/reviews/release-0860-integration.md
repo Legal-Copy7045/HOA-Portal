@@ -150,19 +150,22 @@ The handback's placeholder check IDs (`FW-*`) were not issued. Its tests got `UN
   - Migration `community/0046` follows `0045` unchanged.
   - The existing manual check "monthly statement email" is reworded for the one choice.
 - **IDs.**
-  - Renamed, keeping their IDs: UNIT-2506, UNIT-2512, UNIT-8299, SCN-1170, SCN-1171, SCN-3175.
+  - Renamed, keeping their IDs: UNIT-2506, UNIT-2512, UNIT-8299, SCN-1170, SCN-1171.
   - New: UNIT-19037..19062, for `test_delivery_choice.py` (26).
-  - Manual checks: MAN-670 and MAN-671, from its block.
-- **Open owner questions.**
-  1. With paper statements off (the default), someone who chose mail gets no monthly statement by email or post; My account always has it.
-  2. A contact who agreed to email and later owns a home has already consented to notices by email (counsel's D44 wording review applies).
-  - The coordinator says a small follow-up may come on the branch.
-
-## Fix found while integrating: query budget (color schemes × test phone)
-
-- **What failed.** After the color schemes merged, every page cost 20 more queries, so `core/tests/test_query_budget.py` and `core/tests/test_board_activity.py` failed.
-- **Why.** `core.env_appearance.key()` called `environment.summary()`, which since the phone branch also reads `comms.TestPhone`, and the color scheme code calls it many times per page.
-- **Fix.** `key()` now reads the same two flags directly (`environment.is_test()`, `testmail.active()`). Bisected: the tree before the color schemes merge passed; the head failed.
+  - Manual checks: MAN-670 to MAN-673, from its block.
+- **Final head `1ce07865` (owner's answers and the rename prompt).** Merged after the first head (`14dd2b79`); its new lines got the same D179 → D183 renumbering.
+  - Mail choosers keep the statement email until paper statements are on.
+  - A choice made before owning is reset on becoming an owner (`ContactProfile.delivery_reset_at`), and they are asked once at the next sign-in.
+  - A co-owner rename that looks like another person asks "Are you trying to change ownership?" (`AccountChangeRequest.name_looks_different`). These are all in `community/0046_one_delivery_choice`.
+  - Conflicts:
+    - docs: the branch's text with D183;
+    - `decisions.md`: D183's answers before D184;
+    - `templates/community/_change_subject.html`: UI wording's card without the repeated reason, plus the new "Name looks like a different person" badge.
+  - IDs: 17 more tests, UNIT-19164..19180, 43 in all for `test_delivery_choice.py`. SCN-3175 keeps its old key (no longer renamed). New manual checks: MAN-672, MAN-673.
+  - Open, from the handback:
+    1. A former owner who buys again is asked again.
+    2. The ask at sign-in is once per session, not a blocking page; My items keeps the to-do.
+  - The builder did not rerun its whole community, comms, ledger and accounts batch after its last two test fixes; those areas ran here after the merge (results in the handback to the coordinator).
 
 ## 7. UI wording and standards (`claude/b086-ui-wording`, Sonnet)
 
@@ -254,7 +257,7 @@ Next free on `main` was UNIT-18824. The branches' placeholders, UNIT-18776 onwar
 
 | Color schemes | UNIT-18966..19036 (71) | `test_appearance.py` (33), `test_palettes.py` (22), `test_scheme_icons.py` (13), the URL matrix's two `site_scheme` cases, the setup wizard guard's color scheme case |
 
-| Delivery choice | UNIT-19037..19062 (26) | `test_delivery_choice.py` |
+| Delivery choice | UNIT-19037..19062 (26) and UNIT-19164..19180 (17) | `test_delivery_choice.py` (43) |
 
 Two renamed tests keep their IDs. Only the key changed:
 
@@ -276,7 +279,7 @@ The branches' MAN-638..642 numbers collided with `main`'s, so they were renumber
 | Phone codes | MAN-642 | MAN-696 | test phone on Testers survives a refresh of the test box |
 | Inbox privacy | MAN-651..659 (its own block) | MAN-651..659 | share with my household; joint owners' private questions; staff emailed reply; held staff reply; other email moved; household private requests hidden; raiser shares after sending; who asked; one place for messages |
 | UI wording | MAN-720..723 (its own block) | MAN-720..723 | approve and decline cards; Server tasks Set up and Run; no 'kind' on screens; collections How to mail it |
-| Delivery choice | MAN-670, MAN-671 (its own block) | MAN-670, MAN-671 | one delivery choice; same as my home for two homes |
+| Delivery choice | MAN-670..673 (its own block) | MAN-670..673 | one delivery choice; same as my home for two homes; rename that looks like another person; delivery choice asked again on becoming an owner |
 | Color schemes | (none) | MAN-697 | color schemes on a phone and a desktop |
 | Color schemes | (none) | MAN-698 | tell production and test apart |
 | Color schemes | (none) | MAN-699 | site default survives a copy and a restore |

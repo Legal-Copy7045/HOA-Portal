@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-19163
+# highest issued: UNIT-19180
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -6406,8 +6406,25 @@ UNIT-19160: "operations/tests/test_request_privacy_settings_086.py::test_an_emai
 UNIT-19161: "operations/tests/test_request_privacy_settings_086.py::test_tenants_have_no_household_to_share_with"
 UNIT-19162: "operations/tests/test_request_privacy_settings_086.py::test_a_former_owner_cannot_change_sharing"
 UNIT-19163: "operations/tests/test_request_privacy_settings_086.py::test_unsharing_stops_the_households_emails"
+UNIT-19164: "community/tests/test_delivery_choice.py::test_mail_choosers_keep_the_statement_email_while_paper_statements_are_off"
+UNIT-19165: "community/tests/test_delivery_choice.py::test_email_choosers_never_see_the_until_line"
+UNIT-19166: "community/tests/test_delivery_choice.py::test_becoming_an_owner_resets_a_choice_made_as_a_household_member"
+UNIT-19167: "community/tests/test_delivery_choice.py::test_an_owner_buying_another_home_keeps_their_choice"
+UNIT-19168: "community/tests/test_delivery_choice.py::test_a_transfer_to_a_contact_resets_their_choice_and_they_are_asked_at_sign_in"
+UNIT-19169: "community/tests/test_delivery_choice.py::test_every_ownership_is_recorded_through_the_one_service_that_resets"
 UNIT-1917: "core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected[payments.StripeBalanceTransaction]"
+UNIT-19170: "community/tests/test_delivery_choice.py::test_the_similarity_rule[Jon Smith-John Smith-False]"
+UNIT-19171: "community/tests/test_delivery_choice.py::test_the_similarity_rule[Jane Doe-Jane Roe-False]"
+UNIT-19172: "community/tests/test_delivery_choice.py::test_the_similarity_rule[Katherine Doe-Catherine Doe-False]"
+UNIT-19173: "community/tests/test_delivery_choice.py::test_the_similarity_rule[Jane Doe-Mark Twain-True]"
+UNIT-19174: "community/tests/test_delivery_choice.py::test_the_similarity_rule[Jane Doe-Jane-False]"
+UNIT-19175: "community/tests/test_delivery_choice.py::test_the_name_of_another_person_in_the_portal_looks_like_them"
+UNIT-19176: "community/tests/test_delivery_choice.py::test_a_different_name_asks_are_you_trying_to_change_ownership"
+UNIT-19177: "community/tests/test_delivery_choice.py::test_yes_opens_the_deed_change_request_for_that_home_prefilled"
+UNIT-19178: "community/tests/test_delivery_choice.py::test_no_sends_the_rename_flagged_for_the_board"
+UNIT-19179: "community/tests/test_delivery_choice.py::test_a_spelling_fix_goes_straight_to_the_board_unflagged"
 UNIT-1918: "core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected[payments.StripePayout]"
+UNIT-19180: "community/tests/test_delivery_choice.py::test_nobody_starts_an_ownership_change_for_a_home_that_is_not_theirs"
 UNIT-1919: "core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected[payments.StripePayoutItem]"
 UNIT-192: "core/tests/test_url_matrix.py::test_member_pages_hide_board_only_content_from_owners[documents]"
 UNIT-1920: "core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected[payments.StripeReconciliation]"

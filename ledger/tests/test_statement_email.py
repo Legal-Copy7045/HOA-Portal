@@ -70,7 +70,12 @@ def _contact(w, kind):
 
 
 def _set_pref(user, on: bool):
-    """The one delivery choice (0.86.0): email, or mail (no statement email)."""
+    """The one delivery choice (0.86.0): email, or mail (no statement email
+    once the association mails statements, owner 2026-12-08)."""
+    if not on:
+        community.set_rule(
+            key="statements.paper_frequency", value="monthly", citation="t", actor=SYSTEM
+        )
     with system_access("t"):
         profile, _ = ContactProfile.objects.get_or_create(person=_person(user))
         profile.electronic_notice_consent = on
@@ -186,6 +191,9 @@ def test_unticking_stops_it(w, mailoutbox, django_capture_on_commit_callbacks):
 
 
 def test_choosing_mail_on_my_profile_stops_the_statement_email(client, w):
+    community.set_rule(
+        key="statements.paper_frequency", value="monthly", citation="t", actor=SYSTEM
+    )
     client.force_login(w["owner"])
     page = client.get(reverse("my_profile")).content.decode()
     assert "Email me a statement when the monthly assessment is charged" not in page

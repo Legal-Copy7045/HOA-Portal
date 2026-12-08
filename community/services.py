@@ -320,6 +320,7 @@ def record_ownership(
             system_access("record_ownership"),
             _periods_change(lot.pk, actor=actor, request=request),
         ):
+            _reset_delivery_on_becoming_owner(person, actor=actor, request=request)
             ownership = Ownership.objects.create(
                 person=person,
                 lot=lot,
@@ -349,6 +350,44 @@ def record_ownership(
 
     ledger_services.post_first_month(lot, actor=actor, request=request)
     return ownership
+
+
+def _reset_delivery_on_becoming_owner(person: Person, *, actor, request=None) -> None:
+    """A delivery choice made before owning a home (as a household member or
+    contact) does not carry over to ownership (D183, owner 2026-12-08): when
+    someone who owns no home today becomes an owner (a deed, a transfer, an
+    approved add-owner request, a register import, all through
+    ``record_ownership``), their choice is "never answered" again: notices go
+    by mail until they choose, and they are asked at their next sign-in.
+    Inside the caller's transaction; audited with ids only."""
+    from community.models import ContactProfile
+
+    if Ownership.objects.active().filter(person=person).exists():
+        return
+    profile = ContactProfile.objects.select_for_update().filter(person=person).first()
+    if profile is None:
+        return
+    had = delivery_choice(profile)
+    if not had:
+        return
+    profile.electronic_notice_consent = False
+    profile.consent_changed_at = None
+    profile.delivery_reset_at = timezone.now()
+    profile.save(
+        update_fields=[
+            "electronic_notice_consent",
+            "consent_changed_at",
+            "delivery_reset_at",
+            "updated_at",
+        ]
+    )
+    _audit(
+        "profile.delivery_reset",
+        actor=actor,
+        request=request,
+        target=profile,
+        metadata={"person_id": person.pk, "had": had},
+    )
 
 
 def _welcome_after_sale(ownership: Ownership) -> None:
@@ -1157,6 +1196,7 @@ def record_notice_choice(
         profile.electronic_notice_consent = bool(consent)
         profile.consent_changed_at = timezone.now()
         profile.notice_consent_version = CONSENT_VERSION
+        profile.delivery_reset_at = None
         profile.save()
         _audit(
             "profile.updated",
@@ -1653,6 +1693,24 @@ def notice_choice_due(user) -> bool:
 
     # Asked by the banner and the dashboard: once per page and person (0.56.0).
     return request_cache.remember(f"notice_choice_due:{roles.person_id}", read)
+
+
+ASK_DELIVERY = "ask_delivery_choice"
+
+
+def delivery_reset_due(user) -> bool:
+    """A current owner whose choice was reset on becoming an owner (D183)
+    and who has not answered since: asked once at their next sign-in."""
+    from community.models import ContactProfile
+
+    if not getattr(user, "is_authenticated", False):
+        return False
+    with system_access("delivery reset due"):
+        return ContactProfile.objects.filter(
+            person__user=user,
+            delivery_reset_at__isnull=False,
+            consent_changed_at__isnull=True,
+        ).exists() and notice_choice_due(user)
 
 
 def notice_choice_counts() -> dict[str, int]:
@@ -2992,7 +3050,16 @@ def request_account_change(
         display, legal, why = name_changes.clean(name, legal_name, reason)
         if display == ownership.person.display_name and legal == ownership.person.legal_name:
             raise CommunityError("That is already the name on record.")
-        fields.update(ownership=ownership, name=display, legal_name=legal, reason=why)
+        fields.update(
+            ownership=ownership,
+            name=display,
+            legal_name=legal,
+            reason=why,
+            # Owner 2026-12-08: the board sees "Name looks like a different person".
+            name_looks_different=name_changes.looks_like_another_person(
+                ownership.person, display, legal
+            ),
+        )
     else:
         raise CommunityError("Choose add or remove.")
     owner_change = action in (AccountChangeAction.ADD_OWNER, AccountChangeAction.REMOVE_OWNER)
@@ -3036,7 +3103,11 @@ def request_account_change(
             actor=actor,
             request=request,
             target=account,
-            metadata={"action": action, "kind": fields.get("kind", "")},
+            metadata={
+                "action": action,
+                "kind": fields.get("kind", ""),
+                **({"name_looks_different": True} if fields.get("name_looks_different") else {}),
+            },
         )
         _board_notice("account_change_requested")
     return change
@@ -3719,21 +3790,35 @@ def delivery_choice(profile) -> str:
     return POST if profile.consent_changed_at else ""
 
 
-def statement_by_post(person, profile) -> bool:
+def paper_statements_on() -> bool:
+    """Whether the association mails statements (``statements.paper_frequency``
+    monthly or quarterly)."""
+    from comms import paper_statements
+
+    return paper_statements.frequency() != paper_statements.OFF
+
+
+def statement_by_post(person, profile, *, paper_on: bool | None = None) -> bool:
     """Whether an owner on the deed gets the periodic statement on paper:
     exactly when they get no statement email (``statement_by_email``). One
     channel per person, never both (0.86.0)."""
-    return not statement_by_email(person, profile)
+    return not statement_by_email(person, profile, paper_on=paper_on)
 
 
-def statement_by_email(person, profile) -> bool:
+def statement_by_email(person, profile, *, paper_on: bool | None = None) -> bool:
     """Whether someone gets the periodic statement email: an active login
-    with an address, unless their delivery choice is mail. Until a person
-    answers, the statement email still reaches a login (D42's default);
-    official notices wait for the consent (D44)."""
+    with an address, unless their delivery choice is mail and the
+    association mails statements. Until a person answers, the statement
+    email still reaches a login (D42's default); official notices wait for
+    the consent (D44). Owner 2026-12-08: a person who chose mail keeps the
+    statement email while paper statements are switched off."""
     user = person.user if person.user_id else None
     has_login = bool(user is not None and user.is_active and user.email)
-    return has_login and delivery_choice(profile) != POST
+    if not has_login:
+        return False
+    if delivery_choice(profile) != POST:
+        return True
+    return not (paper_statements_on() if paper_on is None else paper_on)
 
 
 def statement_emailed_lots(lot_ids) -> set[int]:
@@ -3752,10 +3837,11 @@ def statement_emailed_lots(lot_ids) -> set[int]:
             p.person_id: p
             for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
         }
+    paper_on = paper_statements_on()
     return {
         own.lot_id
         for own in ownerships
-        if statement_by_email(own.person, profiles.get(own.person_id))
+        if statement_by_email(own.person, profiles.get(own.person_id), paper_on=paper_on)
     }
 
 
@@ -3777,6 +3863,7 @@ def paper_statement_groups(lot_ids=None) -> list[dict]:
             p.person_id: p
             for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
         }
+    paper_on = paper_statements_on()
     groups: dict[tuple, dict] = {}
     seen: set[tuple[int, int]] = set()
     for own in ownerships:
@@ -3784,7 +3871,7 @@ def paper_statement_groups(lot_ids=None) -> list[dict]:
         if (lot.pk, person.pk) in seen:
             continue
         seen.add((lot.pk, person.pk))
-        if not statement_by_post(person, profiles.get(person.pk)):
+        if not statement_by_post(person, profiles.get(person.pk), paper_on=paper_on):
             continue
         address, _source = postal_address(person, lot)
         key = (lot.pk, _address_key(address))

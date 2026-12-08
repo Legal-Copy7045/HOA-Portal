@@ -2493,7 +2493,7 @@ SCN-3171: "scenarios: area_bank_payments::test_a_statement_is_previewed_committe
 SCN-3172: "scenarios: area_bank_payments::test_a_statement_is_previewed_committed_once_and_audited_without_descriptions[secretary]"
 SCN-3173: "scenarios: area_bank_payments::test_a_statement_is_previewed_committed_once_and_audited_without_descriptions[treasurer]"
 SCN-3174: "scenarios: area_bank_payments::test_a_statement_sent_as_each_owner_chose_goes_by_email_or_by_post[email-arrears_owner]"
-SCN-3175: "scenarios: area_bank_payments::test_a_statement_sent_as_each_owner_chose_goes_by_email_or_by_post[paper-paper_owner]"
+SCN-3175: "scenarios: area_bank_payments::test_a_statement_sent_as_each_owner_chose_goes_by_email_or_by_post[email-paper_owner]"
 SCN-3176: "scenarios: area_bank_payments::test_a_statement_sent_as_each_owner_chose_goes_by_email_or_by_post[paper-paper_no_login]"
 SCN-3177: "scenarios: area_bank_payments::test_a_ticked_check_is_deposited_once_with_its_amount"
 SCN-3178: "scenarios: area_bank_payments::test_a_transfer_is_never_auto_matched_to_a_check_and_a_person_codes_both_sides[director]"

@@ -38,7 +38,7 @@ def _todo_titles(user):
     return [i.title for i in my_items.items_for(user)]
 
 
-TODO = "Choose how to get official notices"
+TODO = "Choose how to get notices, statements and letters"
 
 
 def _signed_up_owner(client, lot=None, email="newowner@example.com"):

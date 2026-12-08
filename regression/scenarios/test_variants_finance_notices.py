@@ -126,7 +126,14 @@ def test_the_statement_offers_autopay_only_while_it_is_on(world, effects, varian
 def test_the_statement_goes_once_the_way_the_owner_chose(world, effects, variant):
     """One delivery choice (D183, owner 2026-12-08: "if they select email,
     they get email for everything"): email gets the statement email only,
-    mail gets the paper letter only; never both (statement_send.py)."""
+    mail gets the paper letter only once the association mails statements
+    (paper statements on); never both (statement_send.py)."""
+    from community import services
+    from core.policy import SYSTEM
+
+    services.set_rule(
+        key="statements.paper_frequency", value="monthly", citation="Persona", actor=SYSTEM
+    )
     result = _send_statement(world)
     emails, letters = effects.emailed("arrears_owner"), effects.letters_for("arrears_owner")
     if variant["delivery"] == "email":

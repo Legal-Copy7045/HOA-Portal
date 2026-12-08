@@ -1762,3 +1762,11 @@
   check: "As a board member and the manager, on desktop and phone, an owner question's page has the Messages thread and a Status card with Mark as resolved only (no note box, no Ask the owner for more); a first reply moves it to In progress (stepper and history), an internal note does not; Mark as resolved emails the owner a link and they can reopen it (MAN-659)."
   steps: "Test system; a fictional owner asks; post an internal note, then a reply; resolve; reopen as the owner."
   last: "not done yet"
+- key: rename that looks like another person
+  check: "As a demo owner, Change name for a co-owner to a completely different name: the question Are you trying to change ownership? appears; Yes opens the deed-change panel prefilled; No sends it and the board's home page shows Name looks like a different person; a spelling fix goes straight through; on a phone the two buttons fit (MAN-672, D183)."
+  steps: "Test system with demo data; sign in as a demo joint owner on a desktop and a phone; My home, Change name for the co-owner; then sign in as a board member."
+  last: "not done yet"
+- key: delivery choice asked again on becoming an owner
+  check: "Record a household member as an owner of another home; at their next sign-in they land once on How would you like to get notices, statements and letters?; skipping does not ask again at once, and Getting started's step is open again (MAN-673, D183)."
+  steps: "Test system with demo data; as a board member record the ownership; sign in as that person twice."
+  last: "not done yet"
