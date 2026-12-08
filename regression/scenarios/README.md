@@ -169,6 +169,20 @@ pytest "regression/scenarios/test_x.py::test_y[persona]"     # any one alone
 The `scenarios` stage runs with a seeded shuffle (the seed is printed and in the stage's JSON, so a
 failure can be repeated with the same order).
 
+Two leaks the shuffle found (2026-12-08), and the rules they left:
+
+- **State outside the database.** The world's `User` objects are shared by a module's scenarios
+  and a savepoint rollback fires no signal, so roles cached on them (`core.policy`'s roles
+  generation) outlived a scenario that changed a persona's roles. The `world` fixture now bumps the
+  generation and reloads every persona's login before each scenario. Anything else a scenario
+  caches in memory must be reset the same way.
+- **Time of day.** A job that counts calendar days (`timezone.localdate`) was driven with
+  "now + N days + 1 hour", which crosses local midnight in the last hour of the day. Drive such jobs
+  at a fixed local time of a computed date (local noon), never at an offset from now.
+
+Last measured (2026-12-08): every one of the 240 test functions alone; seeds 11, 2026, 7 and 90210
+with `-n 3`; `-n auto`: all 1252 pass.
+
 ## Environment switches (all off unless set)
 
 | Variable | Effect |

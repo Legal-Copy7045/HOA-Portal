@@ -205,11 +205,16 @@ def test_unmailed_letters_remind_on_day_3_then_every_3_days_at_most_3(
 
     _sa, comm = _drafted(world, by="manager")
     _approve(world, comm, "treasurer", background_worker)
-    start = timezone.now()
+    released_on = timezone.localdate()
     effects.mark()
 
     def run(days):
-        return owner_comms.send_reminders(now=start + datetime.timedelta(days=days, hours=1))
+        # Local noon of the release day plus ``days``: the job counts calendar days
+        # (timezone.localdate), so "now + N days + 1 hour" crossed midnight in the
+        # last hour of the local day and counted a day early (found 2026-12-08).
+        day = released_on + datetime.timedelta(days=days)
+        noon = datetime.datetime.combine(day, datetime.time(12))
+        return owner_comms.send_reminders(now=timezone.make_aware(noon))
 
     assert [run(d) for d in (1, 2)] == [0, 0]
     assert run(3) == 1

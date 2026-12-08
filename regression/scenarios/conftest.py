@@ -134,6 +134,22 @@ def world(_persona_world, db, settings):
     # Used authenticator codes and sign-in rate limits live in the cache:
     # each scenario signs its personas in afresh.
     cache.clear()
+    # The world's User objects are shared by every scenario of the module, and
+    # a savepoint rollback fires no signal: roles cached on them (policy's
+    # roles generation) or fields a scenario changed in memory (a suspended
+    # login) would leak into the next scenario in a shuffled order (found by
+    # SCENARIO_SHUFFLE=11). Bump the generation as the role signals do and
+    # reload each persona's login from the database.
+    from core import policy
+
+    policy.invalidate_roles()
+    for persona in _persona_world.personas.values():
+        user = persona.user
+        if user is None:
+            continue
+        for attr in ("_roles_cache", "_preview_roles_cache", "_board_matrix_cache"):
+            user.__dict__.pop(attr, None)
+        user.refresh_from_db()
     return _persona_world
 
 
