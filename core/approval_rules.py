@@ -1303,7 +1303,19 @@ def refusal(key: str, words: str, *, request=None, started_at=None) -> str:
                 f"{words.rstrip('.')}, or confirm it's you (passkey or authenticator app) to "
                 "complete it alone."
             )
-    if FALLBACK_SETUP in REGISTRY[key].settings and value(key, FALLBACK_SETUP) and setup_mode.on():
+    e = REGISTRY[key]
+    if FALLBACK_SOLE in e.settings and value(key, FALLBACK_SOLE):
+        try:
+            from core import sole_board
+
+            user = getattr(request, "user", None) or getattr(
+                sole_board.current_request(), "user", None
+            )
+            if sole_board.asked_without_check(user):
+                return f"{words} {sole_board.fresh_needed_words()}"
+        except ImportError:  # pragma: no cover - before D177
+            pass
+    if FALLBACK_SETUP in e.settings and value(key, FALLBACK_SETUP) and setup_mode.on():
         return setup_mode.refusal(words)
     return words
 
