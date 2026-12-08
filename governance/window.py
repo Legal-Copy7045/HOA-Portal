@@ -262,7 +262,7 @@ def _notify_extension(target, *, old, reason) -> None:
             f"Voting on {target.title} now closes {when(new)} (it was {when(old)}).\n\n"
             f"Why: {reason}\n\n"
             "Ballots already cast stay as they are. If your home has not voted yet, you can "
-            f"vote until the new deadline. Sign in to vote:\n{link}\n\n-- \n{settings.SITE_NAME}"
+            f"vote until the new deadline (sign-in required):\n{link}\n\n-- \n{settings.SITE_NAME}"
         ),
     )
 
@@ -383,10 +383,10 @@ def _remind(target) -> int:
             subject=f"[{short_name()}] Vote by {deadline}: {target.title}"[:200],
             body=(
                 f"Voting on {target.title} closes {deadline}, and your home has not voted "
-                "yet.\n\nTo vote, use this link, which is for you alone. You will sign in and "
-                "confirm it is you before your ballot is recorded. The link works once, so "
+                "yet.\n\nThis link is for you alone. Sign in to cast your ballot; you will be "
+                "asked to confirm it is you before it is recorded. The link works once, so "
                 f"please do not forward it.\n\n{link}\n\n"
-                f"You can also vote from the menu on our website until the deadline.\n\n-- \n"
+                f"You can also vote from the portal menu until the deadline.\n\n-- \n"
                 f"{settings.SITE_NAME}"
             ),
         )

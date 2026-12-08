@@ -307,7 +307,7 @@ def notice_text(cb: ChargeBack, entry) -> tuple[str, str]:
     lines = [
         "Hello,",
         "",
-        f"The board has added a charge to the account for {cb.lot.label}:",
+        f"The board has charged a cost to the account for {cb.lot.label}:",
         "",
         f"  {cb.description}",
         f"  Amount: {format_cents(cb.amount_cents)}",

@@ -202,7 +202,7 @@ def meeting_notice_values(meeting: Meeting) -> dict:
     body = (
         "The {association} gives notice of the {meeting_kind}.\n\n"
         "{meeting_title}\nWhen: {meeting_when}\nWhere: {meeting_where}\n\n"
-        "You can read the agenda and details online (sign in first): "
+        "The agenda and details are on the owners' portal (sign-in required): "
         "{agenda_link}\n\n"
         "If you have questions, please contact {contact}."
     )
@@ -1152,9 +1152,9 @@ def tell_co_owners(target, *, lot_id: int, actor, by_proxy: bool = False) -> int
     link = settings.PORTAL_BASE_URL + reverse(page, args=[target.pk])
     send_now(
         emails,
-        subject=f"[{short_name()}] Your home has voted in {target.title}"[:200],
+        subject=f"[{short_name()}] {lot.label} has voted in {target.title}"[:200],
         body=(
-            f"Your home ({lot.label}) has voted in {target.title}.\n\n"
+            f"{lot.label} has voted in {target.title}.\n\n"
             f"- Cast by: {who}\n- When: {when(timezone.now())}\n\n"
             "Each home has one ballot, so no other ballot can be cast for it. How the "
             "home voted is not shown here.\n\n"

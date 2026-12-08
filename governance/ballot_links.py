@@ -89,12 +89,11 @@ def issue(target: Vote | Election) -> int:
                     f"Voting is open: {title}.\n\n"
                     f"{_window_text(target)}"
                     f"{documents_text}"
-                    "To vote, use this link, which is for you alone. You will sign in and "
-                    "confirm it is you before your ballot is recorded. "
+                    "This link is for you alone. Sign in to the portal to cast your ballot; "
+                    "you will be asked to confirm it is you before it is recorded. "
                     "The link works once and cannot be used by anyone else, so please do "
                     f"not forward it.\n\n{link}\n\n"
-                    "You can also vote from the menu on our website at any time while voting "
-                    "is open."
+                    "You can also vote from the portal menu at any time while voting is open."
                     f"\n\n-- \n{settings.SITE_NAME}"
                 ),
             )

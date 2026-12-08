@@ -89,7 +89,7 @@ def intro_paragraphs(lot, day: datetime.date) -> list:
         ("gap", ""),
         (
             "normal",
-            f"Welcome to the association's website at {pdf.portal_address()}. "
+            f"Welcome to the association's owner portal at {pdf.portal_address()}. "
             "Your account here starts from "
             f"**{_long(day)}**: this first statement shows what was carried over from the "
             "previous records.",
@@ -160,12 +160,12 @@ def email_body(lot, day: datetime.date) -> str:
         pay_link=base + reverse("my_account"),
         check_where="The attached statement says who to make it out to and where to send it.",
     )
-    lines += ["", *(pay or ["See your account online:", base + reverse("my_account")])]
+    lines += ["", *(pay or ["See your account (sign in first):", base + reverse("my_account")])]
     lines += [
         "",
         "Your statement is attached (PDF).",
         "",
-        "You are getting this email because you chose official notices by email. "
+        "You get this email because you accepted official notices by email. "
         "To change that, see My profile:",
         base + reverse("my_profile"),
         "",

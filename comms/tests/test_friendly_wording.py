@@ -42,6 +42,18 @@ TEMPLATE_GLOBS = (
 # Square brackets in a template are a tell for an unrendered internal key.
 TEMPLATE_BRACKET = re.compile(r"\[[^\]\n{}]{1,40}\]")
 EXTRA_FILES = ("comms/sms.py", "comms/push.py")
+# Legal notices whose friendly rewording waits for the owner's approval (0.86.0
+# integration): they keep main's wording, "sign-in required" included, until
+# docs/reviews/friendly-wording-legal-rows.patch is applied, which also empties
+# this list. Only that one phrase is allowed, only in these places.
+AWAITING_LEGAL_APPROVAL = {
+    "governance/elections.py:_email_nominee",
+    "governance/elections.py:_email_new_close",
+    "governance/presidents_letter.py:send_emails",
+    "governance/window.py:_notify_extension",
+    "templates/governance/email/presidents_letter.html",
+}
+WAIVED_PHRASES = ("sign-in required",)
 
 
 def _strings(tree: ast.AST):
@@ -58,9 +70,9 @@ def _strings(tree: ast.AST):
             yield node.lineno, node.value
 
 
-def _problems(text: str) -> list[str]:
+def _problems(text: str, *, waived: tuple[str, ...] = ()) -> list[str]:
     low = text.lower()
-    found = [p for p in BANNED_PHRASES if p in low]
+    found = [p for p in BANNED_PHRASES if p in low and p not in waived]
     found += [m.group(0) for pat in BANNED_PATTERNS for m in [pat.search(text)] if m]
     return found
 
@@ -90,8 +102,10 @@ def test_no_internal_terms_in_sender_code():
             ]
         )
         for scope in scopes:
+            name = f"{rel}:{getattr(scope, 'name', '')}"
+            waived = WAIVED_PHRASES if name in AWAITING_LEGAL_APPROVAL else ()
             for line, text in _strings(scope):
-                for term in _problems(text):
+                for term in _problems(text, waived=waived):
                     bad.append(f"{rel}:{line}: {term!r}")
     assert not bad, "Internal terms in message text (reword them plainly):\n" + "\n".join(bad)
 
@@ -102,7 +116,9 @@ def test_no_internal_terms_in_email_templates():
         for path in sorted(ROOT.glob(pattern)):
             text = re.sub(r"\{% comment %\}.*?\{% endcomment %\}", "", path.read_text(), flags=re.S)
             text = re.sub(r"\{[{%#].*?[}%#]\}", "", text, flags=re.S)
-            for term in _problems(text):
+            rel = str(path.relative_to(ROOT))
+            waived = WAIVED_PHRASES if rel in AWAITING_LEGAL_APPROVAL else ()
+            for term in _problems(text, waived=waived):
                 bad.append(f"{path.relative_to(ROOT)}: {term!r}")
             for m in TEMPLATE_BRACKET.finditer(text):
                 bad.append(f"{path.relative_to(ROOT)}: {m.group(0)!r}")
@@ -113,3 +129,18 @@ def test_the_scan_catches_a_banned_term():
     assert _problems("Co-owner recorded as joint [mixed_joint] changed it")
     assert _problems("Your persona sees this (D117)")
     assert not _problems("Pat from your household changed your RSVP to Going.")
+
+
+def test_the_legal_waiver_is_narrow():
+    """Only "sign-in required", only in the listed legal notices, and every
+    listed place still exists (a stale entry would hide nothing but mislead)."""
+    assert _problems("Open it (sign-in required) [mixed_joint]", waived=WAIVED_PHRASES) == [
+        "[mixed_joint]"
+    ]
+    assert _problems("persona", waived=WAIVED_PHRASES) == ["persona"]
+    senders = _sender_functions()
+    for entry in AWAITING_LEGAL_APPROVAL:
+        path, _, func = entry.partition(":")
+        assert (ROOT / path).exists(), entry
+        if func:
+            assert func in senders.get(path, set()), entry

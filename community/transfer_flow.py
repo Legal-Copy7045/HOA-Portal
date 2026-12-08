@@ -974,8 +974,7 @@ def notice_paragraphs(
     paras = [
         f"The association has recorded the transfer of {lot.street_address} to its new "
         f"owners on {_long(on)}.",
-        f"Your online access to this home, through the owner portal at {_portal()}, ends on "
-        f"{_long(on)}.",
+        f"Your access to this home in the owner portal at {_portal()} ends on {_long(on)}.",
         "Automatic payments for this home have been stopped: nothing more is charged "
         "automatically.",
     ]
@@ -998,9 +997,9 @@ def notice_paragraphs(
             )
         )
     login = (
-        "After that date you can still sign in with your login. You will find My history there, "
-        "with your statements and requests from your time as an owner (view only), and you "
-        "can download your final statement."
+        "After that date you can still sign in with your login: the portal then shows My "
+        "history, your statements and requests from your time as an owner (read only), "
+        "where you can download your final statement."
     )
     ask = f"For your final statement or any question about your balance, contact {contact}."
     if has_login is True:
@@ -1009,9 +1008,9 @@ def notice_paragraphs(
         paras.append(ask)
     else:
         paras += [
-            "If you have an online login, you can still sign in after that date. You will find "
-            "My history there, with your statements and requests from your time as an owner "
-            "(view only), and you can download your final statement.",
+            "If you have a portal login, you can still sign in after that date: the portal "
+            "then shows My history, your statements and requests from your time as an owner "
+            "(read only), where you can download your final statement.",
             ask,
         ]
     paras.append(
@@ -1030,16 +1029,15 @@ def _removed_paragraphs(lot, on, *, has_login: bool | None, contact: str) -> lis
     paras = [
         f"The association has recorded that your name is removed from {lot.street_address} "
         f"on {_long(on)}. The home stays with its remaining owners.",
-        f"Your online access to this home, through the owner portal at {_portal()}, ends on "
-        f"{_long(on)}.",
+        f"Your access to this home in the owner portal at {_portal()} ends on {_long(on)}.",
         "The home's account continues with the remaining owners, with its balance and any "
         "automatic payments.",
     ]
     if has_login is not False:
         paras.append(
-            ("If you have an online login, you" if has_login is None else "You")
-            + " can still sign in after that date. You will find My history there, with your "
-            "statements and requests from your time as an owner (view only)."
+            ("If you have a portal login, you" if has_login is None else "You")
+            + " can still sign in after that date: the portal then shows My history, your "
+            "statements and requests from your time as an owner (read only)."
         )
     paras.append(f"For any question, contact {contact}.")
     paras.append(f"Thank you for being part of {_association()}.")
@@ -1225,7 +1223,7 @@ def _send_notice(person, lot, on, addresses: list[str], *, facts: dict) -> None:
     body = "\n\n".join([f"Dear {person.display_name},", *paras, f"-- \n{settings.SITE_NAME}"])
     for address in addresses:
         message = EmailMessage(
-            subject=f"{settings.SITE_NAME}: the transfer of your home is recorded",
+            subject=f"{settings.SITE_NAME}: your home's transfer is recorded",
             body=body,
             to=[address],
         )

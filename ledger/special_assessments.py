@@ -601,7 +601,7 @@ def notice_wording(sa: SpecialAssessment) -> tuple[str, str, dict]:
         if per_home is not None:
             lines.append(f"Each home's share: {format_cents(per_home)} (the same for every home).")
         else:
-            lines.append("Each home's share is shown on your account page online.")
+            lines.append("Each home's share is shown on your account page in the portal.")
         if sa.installments == 1:
             lines.append(f"Due on {rows[0]['installment'].due_on:%B %-d, %Y}.")
         else:
