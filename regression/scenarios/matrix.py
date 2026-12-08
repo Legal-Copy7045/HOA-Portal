@@ -1940,12 +1940,10 @@ DECISIONS_A = {
         refused=_A_ALL_OTHERS_ACK,  # 403 auditor/applicant, 404 out of scope, sign-in/enroll
         na="",
         permissions=("arc.intake",),
-        equivalent=(
-            (
-                "arc_affected view without policy.require('arc.intake')",
-                "arc.services.set_affected_lots requires arc.intake itself: still 403",
-            ),
-        ),
+        equivalent=(),
+        # The default grant (committee_chair) is outside the request's scope, so 404 either
+        # way; the auditor reads every request, so arc.intake is all that stands between.
+        targets=(("grant", "arc.intake", "auditor"), ("revoke", "arc.intake", "president")),
     ),
     "arc.multiple_choices": Decision(
         # Allowed: every owner with a login files for their own home; staff who read every
@@ -1975,6 +1973,11 @@ DECISIONS_A = {
         na="",
         permissions=("arc.paper_confirm", "arc.intake"),
         equivalent=(),
+        # The manager reads the request (the default grant, committee_chair, does not).
+        targets=(
+            ("grant", "arc.paper_confirm", "manager"),
+            ("revoke", "arc.paper_confirm", "president"),
+        ),
     ),
     "arc.two_votes": Decision(
         # Allowed: ARC reviewers vote (arc_reviewer; committee_chair when appointed to the
@@ -1996,6 +1999,14 @@ DECISIONS_A = {
         na="",
         permissions=("arc.decide", "arc.appeal_decide", "arc.view_all"),
         equivalent=(),
+        # Grants go to personas who read the request (the default, committee_member, is
+        # outside it and gets 404 whatever it holds).
+        targets=(
+            ("grant", "arc.decide", "manager"),
+            ("revoke", "arc.decide", "arc_reviewer"),
+            ("grant", "arc.appeal_decide", "arc_reviewer"),
+            ("revoke", "arc.appeal_decide", "president"),
+        ),
     ),
 }
 
@@ -2104,7 +2115,14 @@ DECISIONS_B = {
             "resolution.record",
             "meeting.manage",
         ),
-        equivalent=(),
+        equivalent=(
+            (
+                "grant:meeting.manage:arc_reviewer",
+                "uploading minutes (governance.services.upload_minutes) needs document.manage "
+                "as well, which only the board and the manager hold; both also hold "
+                "meeting.manage, so no refused persona is stopped by meeting.manage alone",
+            ),
+        ),
     ),
     "board.actions": Decision(
         refused=(
@@ -2253,6 +2271,9 @@ DECISIONS_D = {
         na=_D_NO_LOGIN_NA,
         permissions=("vote.cast", "vote.manage"),
         equivalent=(),
+        # A board member nominates with vote.manage as well: revoking vote.cast is tested on a
+        # plain owner, whose only way to nominate it is.
+        targets=(("grant", "vote.cast", "manager"), ("revoke", "vote.cast", "sole_owner")),
     ),
     "vote.paper_notices": Decision(
         refused=(
@@ -2369,7 +2390,13 @@ DECISIONS_D = {
             "reimbursement.pay",
             "reimbursement.view_all",
         ),
-        equivalent=(),
+        equivalent=(
+            (
+                "grant:reimbursement.pay:auditor",
+                "recording a payment also needs invoice.record_payment, which the auditor lacks "
+                "(operations.services.record_payment): the second permission still refuses (403)",
+            ),
+        ),
         # Approving and paying need the claim in sight: the manager and auditor read every
         # claim but may not approve (both) or pay (auditor); the treasurer pays in the scenarios.
         targets=(

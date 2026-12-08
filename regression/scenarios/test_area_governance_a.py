@@ -655,6 +655,9 @@ def test_a_another_owners_request_and_its_edit_page_follow_the_scope(
     detail = client.get(reverse("arc_detail", args=[req.pk]))
     if reads_all:
         assert detail.status_code == 200 and b"Side and back" in detail.content
+        # arc.view_all: the review list shows every home's request.
+        listed = client.get(reverse("arc_list"), {"show": "all"})
+        assert b"Rear deck (persona)" in listed.content, who
     else:
         assert detail.status_code == 404, who
     edit_code = 403 if reads_all else 404
@@ -1205,6 +1208,8 @@ def test_a_with_too_few_reviewers_the_board_decides_at_its_meeting(
     with system_access("persona"):
         items = AgendaItem.objects.filter(title__startswith=f"ARC request #{a_review.pk}")
         assert items.count() == 1
+    # arc.view_all: the board member finds the referred request on the review list.
+    assert b"Rear deck (persona)" in board.get(reverse("arc_list"), {"show": "all"}).content
     response = _a_vote(board, a_review)  # the minutes reference is required
     assert "minutes" in _a_messages(response).lower() and _a_votes(a_review) == []
     _a_vote(board, a_review, at_meeting=MINUTES)

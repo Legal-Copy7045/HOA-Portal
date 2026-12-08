@@ -1030,7 +1030,15 @@ def test_b_everyone_but_the_board_gets_403_creating_votes_elections_and_surveys(
     assert c.get(reverse("voting")).status_code == expected
 
 
-B_PROXY_GIVERS = ["sole_owner", "joint_b", "mixed_joint", "two_lots", "paper_owner", "phone_only"]
+B_PROXY_GIVERS = [
+    "president",
+    "sole_owner",
+    "joint_b",
+    "mixed_joint",
+    "two_lots",
+    "paper_owner",
+    "phone_only",
+]
 
 
 @pytest.mark.scenario("governance.voting_page")

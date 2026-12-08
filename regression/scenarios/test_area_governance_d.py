@@ -1590,6 +1590,44 @@ def test_d_the_manager_pays_a_committee_members_claim_but_never_a_board_members(
     assert [e.actor_id for e in paid] == [world.user("manager").pk, world.user("treasurer").pk]
 
 
+@pytest.mark.scenario("reimbursement.claim")
+@pytest.mark.parametrize(
+    ("who", "sees_others"),
+    [
+        *((k, True) for k in (*P.BOARD, "manager", "auditor")),
+        ("committee_chair", False),
+        ("other_committee", False),
+    ],
+)
+def test_d_the_claims_list_shows_every_claim_to_the_board_and_staff_and_only_their_own_to_members(
+    world, as_, d_category, who, sees_others
+):
+    """reimbursement.view_all: the board, the manager and the auditor list
+    every claim; a committee member lists only their own."""
+    from operations import reimbursements as rb
+
+    other = _d_claimed(world, "committee_member", d_category)
+    response = as_(who).get(reverse("reimbursements"))
+    assert response.status_code == 200
+    page = response.content.decode()
+    assert (reverse("reimbursement_detail", args=[other.pk]) in page) is sees_others
+    assert rb.state(other)["status"] == "awaiting"
+
+
+@pytest.mark.scenario("reimbursement.claim")
+@pytest.mark.parametrize("who", ["arc_reviewer", "sole_owner", "tenant", "sysadmin"])
+def test_d_people_who_neither_claim_nor_oversee_claims_cannot_list_them_403(
+    world, as_, d_category, who
+):
+    from operations import reimbursements as rb
+
+    claim = _d_claimed(world, "committee_member", d_category)
+    response = as_(who).get(reverse("reimbursements"))
+    assert response.status_code == 403
+    assert "Hardware store (persona)" not in response.content.decode()
+    assert rb.state(claim)["status"] == "awaiting"
+
+
 @pytest.mark.scenario("reimbursement.claim", persona="auditor")
 def test_d_the_auditor_reads_an_approved_claim_but_cannot_record_it_paid_403(
     world, as_, effects, d_category
