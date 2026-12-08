@@ -1,0 +1,105 @@
+# The persona suite's mutation check (regression/scenarios/mutate.py; owner
+# 2026-12-08: "runnable on Bruce when triggered"): does each scenario really
+# check the rule it names? Each mutant grants a permission to a persona the
+# matrix says is refused, or takes one from a persona who is allowed (and,
+# with side_effects, switches off audit, mail, own-matter refusals or
+# scoping), then runs that function's scenarios; a mutant every scenario
+# survives is a weak spot. Manual only (workflow_dispatch): never on pull
+# requests, pushes or the schedule, and not part of ci-result. Fictional data
+# only; nothing leaves the runner.
+name: mutation
+
+on:
+  workflow_dispatch:
+    inputs:
+      functions:
+        description: "Functions to mutate, comma-separated (blank: all; names in regression/scenarios/matrix.py)"
+        required: false
+        default: ""
+      side_effects:
+        description: "Also the four whole-suite side-effect mutants (slower)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation
+  cancel-in-progress: false
+
+jobs:
+  mutate:
+    # Where CI's tests run (D160): the owner's PC (Bruce, labels self-hosted,
+    # hoa-local) for main; any other branch may change pinned dependencies,
+    # which never run on the PC (0.61.0 review EXP-003), so it goes to
+    # GitHub's runner, as does every run while LOCAL_RUNNER is "off".
+    runs-on: ${{ (vars.LOCAL_RUNNER != 'off' && github.ref == 'refs/heads/main') && fromJSON('["self-hosted","hoa-local"]') || 'ubuntu-24.04' }}
+    # Owner 2026-12-04: no limit under 3 hours; GitHub's cap is 6. One job: the
+    # whole check (about 120 mutants) fits well inside it.
+    timeout-minutes: 360
+    services:
+      postgres:
+        image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
+        env:
+          POSTGRES_PASSWORD: ci-superuser
+        # Loopback only, and not CI's 55432 or the simulation's 55433, so it runs beside them on the PC.
+        ports: ["127.0.0.1:55434:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      # CI-only throwaway credentials for a disposable database.
+      PGHOST: localhost
+      PGPORT: "55434"
+      PGPASSWORD: ci-superuser
+      POSTGRES_USER: postgres
+      HOA_DB_NAME: hoa
+      HOA_OWNER_DB_USER: hoa_owner
+      HOA_OWNER_DB_PASSWORD: ci-owner
+      HOA_APP_DB_USER: hoa_app
+      HOA_APP_DB_PASSWORD: ci-app
+      DATABASE_URL: postgres://hoa_owner:ci-owner@localhost:55434/hoa
+      DB_APP_ROLE: hoa_app
+      DB_APP_PASSWORD_FOR_TESTS: ci-app
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      MUT_FUNCTIONS: ${{ inputs.functions }}
+      MUT_SIDE_EFFECTS: ${{ inputs.side_effects && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: {python-version: "3.13", cache: pip, cache-dependency-path: requirements/*.txt}
+      - run: pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
+      - name: Test database (as CI's test job)
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash .github/scripts/test_database.sh
+      - name: Mutation check
+        # The inputs reach the script only through the environment (MUT_*),
+        # never interpolated into the command line.
+        shell: bash
+        run: |
+          case "$MUT_FUNCTIONS" in *[!a-z0-9_.,\ ]*) echo "functions: letters, digits, dots, underscores and commas only"; exit 1;; esac
+          args=(--functions "$MUT_FUNCTIONS" --jobs "$(( $(nproc) / 2 > 2 ? $(nproc) / 2 : 2 ))")
+          [ "$MUT_SIDE_EFFECTS" = 1 ] || args+=(--no-side-effects)
+          python -m regression.scenarios.mutate "${args[@]}"
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f regression/out/mutation-summary.md ]; then
+            cat regression/out/mutation-summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No mutation report (the check stopped before it)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: mutation-report
+          path: |
+            regression/out/mutation-report.json
+            regression/out/mutation-report.md
+            regression/out/mutation-summary.md
+          retention-days: 14
+          if-no-files-found: warn

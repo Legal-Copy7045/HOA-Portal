@@ -18,6 +18,8 @@ Moved from CLAUDE.md when it was cut to its essentials (D90): the same rules and
 
 - Agreed work not yet scheduled: `docs/backlog.md` (add to it when a review or the owner agrees something for later; remove a line when it ships).
 
+- The persona suite's mutation check (B083; `regression/scenarios/mutate.py`, `regression/scenarios/README.md`): each mutant grants a function's permission to a persona the matrix refuses, or takes it from one it allows (optionally audit, mail, own-matter refusals or scoping switched off for the whole suite), and runs that function's scenarios; a survivor is a scenario that does not check its rule. Locally: `python3 -m regression.scenarios.mutate [--functions a,b] [--no-side-effects]`. How to run it on Bruce: GitHub, Actions → mutation → Run workflow (`.github/workflows/mutation.yml`, `workflow_dispatch` only, never on pull requests, pushes or the schedule, not part of `ci-result`; inputs `functions`, blank for all, and `side_effects`, off by default; on `main` the owner's PC like CI's tests, otherwise or with `LOCAL_RUNNER=off` GitHub's runner; one job, 360-minute limit, `contents: read`; database set-up `.github/scripts/test_database.sh`, kept equal to CI's test job by `regression/tests/test_mutation_workflow.py`). The run's summary shows the score per function, the overall score and each survivor (file:line, what was changed); the full report is the `mutation-report` artifact.
+
 ## Commands
 
 (Fill in as they are created; keep this section accurate.)

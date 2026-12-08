@@ -207,11 +207,109 @@ def score(mutants: list[Mutant]) -> dict:
     return counts
 
 
+# Where each side-effect mutant cuts in (file, the line that starts with this text).
+SIDE_WHERE = {
+    "no_audit": ("audit/services.py", "def record_event("),
+    # Django's EmailMessage.send is not in this repository: the mutant's own line.
+    "no_mail": ("regression/scenarios/mutants.py", '    if kind == "no_mail":'),
+    "no_own_matter": ("core/conflicts.py", "def own_matter("),
+    "no_scoping": ("core/scoping.py", "    def for_user("),
+}
+SIDE_CHANGED = {
+    "no_audit": "record_event writes nothing",
+    "no_mail": "EmailMessage.send sends nothing",
+    "no_own_matter": "own-matter refusals (own_matter, refuse) never refuse",
+    "no_scoping": "scoped querysets ignore scope for any login with a role",
+}
+
+
+def _line_of(rel: str, start: str) -> int:
+    path = ROOT / rel
+    try:
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if line.startswith(start) or line.lstrip().startswith(start.lstrip()):
+                return n
+    except OSError:
+        pass
+    return 0
+
+
+def where(m: Mutant) -> str:
+    """file:line of what the mutant changes: the permission's line in the map
+    (core/policy.py PERMISSIONS) or the function a side-effect mutant replaces."""
+    kind = m.spec.get("kind")
+    if kind in ("grant", "revoke"):
+        rel, start = "core/policy.py", f'    "{m.spec["action"]}":'
+    else:
+        rel, start = SIDE_WHERE.get(kind, ("regression/scenarios/mutants.py", "def apply("))
+    n = _line_of(rel, start)
+    return f"{rel}:{n}" if n else rel
+
+
+def changed(m: Mutant) -> str:
+    kind = m.spec.get("kind")
+    if kind == "grant":
+        return f"{m.spec['persona']} given {m.spec['action']}"
+    if kind == "revoke":
+        return f"{m.spec['persona']} loses {m.spec['action']}"
+    return SIDE_CHANGED.get(kind, kind or "")
+
+
+def by_function(mutants: list[Mutant]) -> dict[str, dict]:
+    out: dict[str, list[Mutant]] = {}
+    for m in mutants:
+        out.setdefault(m.function or "whole suite (side effects)", []).append(m)
+    return {k: score(v) for k, v in sorted(out.items())}
+
+
+def summary(mutants: list[Mutant]) -> str:
+    """The job summary: overall score, the score per function, the survivors
+    with where and what was changed."""
+    totals = score(mutants)
+    lines = [
+        "## Persona suite: mutation check",
+        "",
+        f"**Score {totals['score']}%**: {totals['killed']} killed, {totals['survived']} survived, "
+        f"{totals['equivalent']} equivalent (reviewed), {totals['error']} errors, of "
+        f"{totals['total']} mutants.",
+        "",
+        "| Function | Score | Killed | Survived | Equivalent | Errors |",
+        "|---|---|---|---|---|---|",
+    ]
+    for key, t in by_function(mutants).items():
+        lines.append(
+            f"| `{key}` | {t['score']}% | {t['killed']} | {t['survived']} | {t['equivalent']} "
+            f"| {t['error']} |"
+        )
+    bad = [m for m in mutants if m.status in ("survived", "error")]
+    lines += ["", "### Surviving mutants" if bad else "No mutant survived.", ""]
+    if bad:
+        lines += [
+            "| Status | Function | Where | What was changed | Mutant |",
+            "|---|---|---|---|---|",
+        ]
+        for m in sorted(bad, key=lambda m: (m.status, m.function, m.label)):
+            lines.append(
+                f"| {m.status} | `{m.function or 'whole suite'}` | `{where(m)}` | {changed(m)} "
+                f"| `{m.label}` |"
+            )
+    return "\n".join(lines) + "\n"
+
+
 def report(mutants: list[Mutant], path: Path = OUT) -> str:
     totals = score(mutants)
     path.mkdir(parents=True, exist_ok=True)
     (path / "mutation-report.json").write_text(
-        json.dumps({"totals": totals, "mutants": [asdict(m) for m in mutants]}, indent=1),
+        json.dumps(
+            {
+                "totals": totals,
+                "functions": by_function(mutants),
+                "mutants": [
+                    {**asdict(m), "where": where(m), "changed": changed(m)} for m in mutants
+                ],
+            },
+            indent=1,
+        ),
         encoding="utf-8",
     )
     lines = [
@@ -231,6 +329,7 @@ def report(mutants: list[Mutant], path: Path = OUT) -> str:
             detail = f"caught by {len(m.caught_by)} functions: {', '.join(m.caught_by)}"
         lines.append(f"| {m.status} | `{m.label}` | {m.function or 'whole suite'} | {detail} |")
     (path / "mutation-report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (path / "mutation-summary.md").write_text(summary(mutants), encoding="utf-8")
     return (
         f"mutation: {totals['total']} mutants, {totals['killed']} killed, "
         f"{totals['survived']} survived, {totals['equivalent']} equivalent; score {totals['score']}%"
@@ -240,13 +339,26 @@ def report(mutants: list[Mutant], path: Path = OUT) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--function", action="append", help="only this function (repeatable)")
+    parser.add_argument(
+        "--functions", default="", help="comma-separated functions (the workflow's input)"
+    )
     parser.add_argument("--no-side-effects", action="store_true")
     parser.add_argument("--list", action="store_true", help="print the plan and stop")
     parser.add_argument("--jobs", type=int, default=3)
     args = parser.parse_args(argv)
     sys.path.insert(0, str(ROOT))
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "core.settings.test")
-    mutants = plan(args.function, side_effects=not args.no_side_effects)
+    wanted = list(args.function or []) + [
+        f.strip() for f in (args.functions or "").split(",") if f.strip()
+    ]
+    if wanted:
+        from regression.scenarios import matrix
+
+        unknown = sorted(set(wanted) - set(matrix.BY_KEY))
+        if unknown:
+            print(f"mutation: unknown functions {unknown} (see regression/scenarios/matrix.py)")
+            return 2
+    mutants = plan(wanted or None, side_effects=not args.no_side_effects)
     if args.list:
         for m in mutants:
             print(f"{m.function or 'whole suite':32} {m.label}")

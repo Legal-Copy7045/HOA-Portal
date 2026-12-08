@@ -194,3 +194,20 @@ green **survived**: a scenario that does not really check that rule. Four side-e
 `regression/out/mutation-report.md` and `.json`, and one summary line with the score. Run it with
 every `/regression` (the `scenarios` stage's periodic step in `profile.yaml`) and after adding a
 function; fix every survivor, or record it as equivalent with the reason.
+
+`--functions a,b` takes a comma-separated list (the workflow's input). The report also writes
+`regression/out/mutation-summary.md`: the overall score, the score per function, and each surviving
+mutant with where it cuts in (`core/policy.py:<line>` of the permission, or the replaced function)
+and what was changed ("sole_owner given vote.cast").
+
+### How to run it on Bruce
+
+GitHub, **Actions → mutation → Run workflow** (`.github/workflows/mutation.yml`, manual only: never
+on pull requests, pushes or the schedule, and not part of `ci-result`). Inputs: `functions` (blank:
+all; comma-separated names from `matrix.py`) and `side_effects` (off by default; on adds the four
+whole-suite mutants). On `main` it runs on the owner's PC like CI's tests (labels `self-hosted`,
+`hoa-local`); from any other branch, or while the repository variable `LOCAL_RUNNER` is `off`, on
+GitHub's runner. The database is set up by `.github/scripts/test_database.sh`, the same as CI's test
+job (`regression/tests/test_mutation_workflow.py` keeps them equal). The run's summary page shows the
+scores and the survivors; the full report is the `mutation-report` artifact (kept 14 days). The job
+is red while any mutant survives or errors.
