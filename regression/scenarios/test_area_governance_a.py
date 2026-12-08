@@ -181,9 +181,7 @@ def test_a_an_owner_of_two_homes_signs_for_the_home_it_was_asked_of(world, as_, 
         "auditor",
     ],
 )
-def test_a_an_unrelated_person_never_opens_or_answers_the_acknowledgement(
-    world, as_, effects, who
-):
+def test_a_an_unrelated_person_never_opens_or_answers_the_acknowledgement(world, as_, effects, who):
     from arc.models import SignoffState
 
     req = _a_in_review(world)
@@ -238,9 +236,7 @@ def test_a_a_paper_form_is_acknowledged_on_paper_and_is_append_only(world, effec
 
 
 @pytest.mark.scenario("arc.acknowledgements", persona="joint_a")
-def test_a_removing_an_affected_home_withdraws_its_waiting_acknowledgement(
-    world, as_, effects
-):
+def test_a_removing_an_affected_home_withdraws_its_waiting_acknowledgement(world, as_, effects):
     from arc import services as arc
     from arc.models import SignoffState
 
@@ -260,9 +256,7 @@ def test_a_removing_an_affected_home_withdraws_its_waiting_acknowledgement(
 
 
 @pytest.mark.scenario("arc.acknowledgements", persona="president")
-def test_a_view_as_the_neighbor_shows_it_read_only_and_sends_nothing(
-    world, as_, effects, settings
-):
+def test_a_view_as_the_neighbor_shows_it_read_only_and_sends_nothing(world, as_, effects, settings):
     from arc.models import SignoffState
 
     settings.SEED_DEMO_ALLOWED = True  # View as a person: test systems only
@@ -376,9 +370,7 @@ def test_a_another_owners_request_and_its_edit_page_are_404(world, as_, a_types,
 
 @pytest.mark.scenario("arc.multiple_choices")
 @pytest.mark.parametrize("who", ["arc_reviewer", "president", "manager"])
-def test_a_reviewers_read_the_choices_but_never_edit_the_owners_request(
-    world, as_, a_types, who
-):
+def test_a_reviewers_read_the_choices_but_never_edit_the_owners_request(world, as_, a_types, who):
     req = _a_request(
         world, who="two_lots", project_types=["Patio", "Hot tub"], locations=["side", "rear"]
     )
@@ -401,7 +393,6 @@ def a_paper(world, settings, monkeypatch):
     two neighbors asked: the joint owners' home (left) and the paper owner
     without a login (right)."""
     from arc import signoffs
-    from arc import services as arc
     from arc.models import ArcRequest, SignoffRequest
     from comms import inbox
     from comms.models import InboxTopicAddress, InboxTopicKind
@@ -437,7 +428,6 @@ def a_paper(world, settings, monkeypatch):
     with system_access("persona"):
         SignoffRequest.objects.filter(arc_request=req).update(sent_at=timezone.now())
     rows = _a_signoffs(req)
-    assert arc  # imported for the request's services
     return {"req": req, "right": rows[world.lots["paper_no_login"].pk]}
 
 
