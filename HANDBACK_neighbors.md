@@ -18,7 +18,7 @@ Owner decision 2026-12-07: a "Home Neighbors" upload for 0.84.0. Decision entry 
 
 - `arc/neighbor_import.py` (new): read (via the register reader), `check`, `Conflict`, `Check`, `final_sides`, `write`, upload/rescan/load/run_import/remove_file/purge_old_files, export and templates.
 - `arc/neighbor_views.py` (new), `arc/urls.py` (8 routes under `board/arc-neighbors/`: `arc_neighbor_import`, `_template`, `_export`, `_import_detail`, `_import_run`, `_import_rescan`, `_import_remove`, `_import_file`).
-- `arc/models.py` + `arc/migrations/0021_neighbor_import.py`: `NeighborImport` (never deleted), `NeighborImportScan` (append-only, DB trigger).
+- `arc/models.py` + `arc/migrations/0022_neighbor_import.py`: `NeighborImport` (never deleted), `NeighborImportScan` (append-only, DB trigger).
 - Templates: `templates/arc/neighbor_import.html`, `neighbor_import_check.html`, `neighbor_import_done.html`; `templates/arc/neighbors.html` (Import button).
 - `community/register_import.py`: `read`/`read_csv`/`read_xlsx`/`_check_archive` take optional `header_check` and `what` (defaults unchanged, register behaviour identical).
 - `community/tasks.py` (`register_import_files` also purges neighbor files), `core/job_health.py` (task label), `documents/management/commands/rescan_files.py` (kept neighbor files rescanned).

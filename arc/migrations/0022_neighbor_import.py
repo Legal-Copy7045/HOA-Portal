@@ -11,7 +11,7 @@ from core.append_only import append_only_trigger_operations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arc", "0020_permit_rule_sometimes"),
+        ("arc", "0021_household_member_label"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
