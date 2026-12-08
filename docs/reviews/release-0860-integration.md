@@ -1,6 +1,6 @@
 # Release 0.86.0 integration
 
-Integration branch `claude/integ-0860`, from `main` at 0.85.0 (`7a295137`). Seven builder
+Integration branch `claude/integ-0860`, from `main` at 0.85.0 (`7a295137`). Eight builder
 branches merged one at a time, each followed by `python3 regression/run.py gate`. The first four
 were cut from 0.83.0 (`3b2126a`), so each merge also brought them up to 0.85.0; the fifth,
 `claude/b085-color-schemes`, was added by the coordinator once its builder had merged 0.85.0 into it.
@@ -185,6 +185,60 @@ The handback's placeholder check IDs (`FW-*`) were not issued. Its tests got `UN
   - Phone, menu open: ![Board sidebar on a phone](release-0860/board-sidebar-phone.png)
 - **Left by the builder.** UI standards page priorities 1, 3, 5 and 6 and sections 1, 2 and 7-11 had no demonstrated defect without a browser walk.
 
+## 8. Inbox privacy (D184, D185, D186), `claude/b086-inbox-privacy` (Opus)
+
+The branch was built on one-inbox plus 0.85.0. It was merged last, at head `39b1182e`, which includes the owner's answers, the security review's fixes (M1-M3, L1-L3), "who asked" and "one place for messages".
+
+**What it adds**
+
+- **Private owner requests (D184).**
+  - Requests are private to their raiser, unless the raiser checks "Share with my household". The raiser can share or stop sharing after sending.
+  - Existing requests are private to their raiser.
+  - A board setting, "Board members and staff see their own household's private requests", controls the board side. It needs a fresh second factor to change, is audited and tells the board. It is not applied while there is one board member.
+- **A staff member's emailed reply (D185).**
+  - It is posted publicly only from their own login address, with a single checked sender, under the hourly limit.
+  - Otherwise it waits for that staff member alone and is hidden from everyone else.
+  - No internal note can be made from email.
+- **Other email to a topic address (D186).** Mail from an unknown sender stays in Other email until the board or the manager moves it to a topic address in its To or Cc. It then reaches that address's readers.
+- **Who asked.** "Asked by" appears on the board side, never in Anonymous mode, and each owner-side email greets its reader by name.
+- **One place for messages.**
+  - A first public staff reply moves a request to In progress.
+  - "Mark as resolved" has no note, and `ask_owner` is gone.
+  - The "waiting" state reads as In progress (operations 0024, choices only).
+
+**Merge notes**
+
+- **Decisions renumbered.** The branch's D180, D181 and D182 clashed with the compact PDFs, the Approval rules page reference and the color schemes. They are now:
+  - D184: private owner requests;
+  - D185: staff emailed replies;
+  - D186: the topic move.
+
+  Only the lines the branch itself added were renumbered (diff `2529237d..39b1182e`, 94 lines in 40 files).
+- **Migrations.** `operations/0023` and `0024` are as built; `comms/0049_staff_replies_and_topic_moves` now depends on `0048_test_phone`.
+- **Conflicts.**
+  - `comms/threads.py`: friendly wording's "Open it (sign in first):", the branch's staff note, greeting and follower line, and a "marked resolved" line that combines both sides.
+  - `community/tasks.py`: friendly wording's notices plus the branch's `household_private_changed`, without "in the portal".
+  - `ui-navigation.md`: the branch's line.
+  - `glossary.md`: "types", from UI wording.
+  - `docs/manual/board.md`: the branch's text, with "type".
+  - `decisions.md`: D184 to D186 after D183.
+- **US spelling.** The new docs said "tick" and "ticked"; `regression/tools/us_english.py` rewrote them to "check" and "checked" in `docs/glossary.md`, `docs/manual/board.md` and `docs/manual/owners.md`. The manual checks say "check box" too.
+- **Stale references.** A grep for `ask_owner` and "needs more information" finds only the branch's own notes and its tests that prove the step is gone.
+
+**IDs**
+
+- New unit tests: UNIT-19074..19163 (90).
+- Renamed unit tests, keeping their IDs: UNIT-773, UNIT-14350, UNIT-777, UNIT-793, UNIT-14091.
+- New scenarios: SCN-6059..6082 (24).
+- Renamed scenarios: SCN-1312..1314 (internal note only → a reply everyone sees).
+- Manual checks: MAN-651..659, the branch's own block.
+
+**Open, from the handback**
+
+1. The household setting also applies to the auditor and the manager who live at the home.
+2. The Inbox's daily email and the dashboard tile still give counts only (no names).
+3. The new elevated action (changing the household setting) goes to the 0.87.0 Approval rules registry.
+
 ## Regression IDs
 
 ### Unit IDs
@@ -220,6 +274,7 @@ The branches' MAN-638..642 numbers collided with `main`'s, so they were renumber
 | Phone codes | MAN-640 | MAN-694 | board sees why phone codes are not offered |
 | Phone codes | MAN-641 | MAN-695 | phone codes read available after go-live under the mail hold |
 | Phone codes | MAN-642 | MAN-696 | test phone on Testers survives a refresh of the test box |
+| Inbox privacy | MAN-651..659 (its own block) | MAN-651..659 | share with my household; joint owners' private questions; staff emailed reply; held staff reply; other email moved; household private requests hidden; raiser shares after sending; who asked; one place for messages |
 | UI wording | MAN-720..723 (its own block) | MAN-720..723 | approve and decline cards; Server tasks Set up and Run; no 'kind' on screens; collections How to mail it |
 | Delivery choice | MAN-670, MAN-671 (its own block) | MAN-670, MAN-671 | one delivery choice; same as my home for two homes |
 | Color schemes | (none) | MAN-697 | color schemes on a phone and a desktop |
@@ -230,8 +285,8 @@ The manual IDs file's "highest issued" is now MAN-723 (UI wording's block, MAN-7
 
 ### Decisions and catalogue
 
-- **Decisions.** No two branches used the same D number: D179 is the Inbox, D180 the compact PDFs, D182 the color schemes, D183 the one delivery choice (renumbered from its D179), and the phone branch added addenda to D163 and D164 (D181, the Approval rules page, is referenced but belongs to another branch).
-- **New catalogue files.** `one_inbox_086.yaml`, `phone_codes_086.yaml`, `friendly_wording_086.yaml`, `color_schemes_086.yaml`, `ui_wording_086.yaml`, the branch's own `delivery_choice_086.yaml`, plus the renamed `compact_pdfs_086.yaml`.
+- **Decisions.** No two branches used the same D number: D179 is the Inbox, D180 the compact PDFs, D182 the color schemes, D183 the one delivery choice (renumbered from its D179), D184 to D186 the inbox privacy work (renumbered from its D180 to D182), and the phone branch added addenda to D163 and D164 (D181, the Approval rules page, is referenced but belongs to another branch).
+- **New catalogue files.** `one_inbox_086.yaml`, `phone_codes_086.yaml`, `friendly_wording_086.yaml`, `color_schemes_086.yaml`, `ui_wording_086.yaml`, `inbox_privacy_086.yaml`, the branch's own `delivery_choice_086.yaml`, plus the renamed `compact_pdfs_086.yaml`.
 - **Updated catalogue file.** `phone_signin_057.yaml`'s first feature now says "logins without an elevated role".
 
 ## Test results
