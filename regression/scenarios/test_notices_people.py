@@ -139,7 +139,6 @@ def test_a_members_announcement_emails_everyone_who_can_read_it(
 
     from comms import services as comms
     from comms import tasks
-    from core import policy
 
     with (
         mock.patch.object(
@@ -155,10 +154,11 @@ def test_a_members_announcement_emails_everyone_who_can_read_it(
             actor=world.user("director"),
         )
     got = [m for m in effects.emailed(who) if "Pool opens Saturday" in m.subject]
-    reads = policy.can(world.user(who), "announcement.view")
+    # Written from the rule, not read from the code under test: every current
+    # resident, the board side and the committees read members' news; a former
+    # owner and the sysadmin do not.
+    reads = who not in ("former_owner", "sysadmin")
     assert len(got) == (1 if reads else 0), f"{who}: {len(got)} emails, reads={reads}"
-    if who in ("former_owner", "sysadmin"):
-        assert not got
 
 
 @pytest.mark.scenario("notice.announcement")
@@ -185,12 +185,9 @@ def test_a_board_announcement_reaches_the_board_side_only(
             audience="board",
             actor=world.user("director"),
         )
-    from core import policy
-
     got = [m for m in effects.emailed(who) if "counsel" in m.subject]
     # The board audience is the board side: the board, the manager and the auditor.
     staff = who in (*P.BOARD, "manager", "auditor")
-    assert staff == policy.can(world.user(who), "document.view_board"), who
     assert bool(got) == staff, f"{who}: {len(got)}"
 
 
@@ -199,9 +196,10 @@ def test_a_board_announcement_reaches_the_board_side_only(
 
 @pytest.mark.scenario("events.visibility")
 @pytest.mark.parametrize("who", [k for k in P.LOGINS if k != "unenrolled"])
-def test_board_events_stay_on_the_board_side_and_member_events_reach_residents(world, as_, who):
+def test_board_events_stay_on_the_board_side_and_member_events_reach_residents(
+    world, as_, effects, who
+):
     from comms import services as comms
-    from core import policy
 
     board_event = comms.create_event(
         title="Executive session (persona)",
@@ -214,17 +212,25 @@ def test_board_events_stay_on_the_board_side_and_member_events_reach_residents(w
         starts_at=timezone.now() + datetime.timedelta(days=4),
         actor=world.user("president"),
     )
+    effects.mark()
     client = as_(who)
-    board_status = client.get(reverse("event_detail", args=[board_event.pk])).status_code
-    picnic_status = client.get(reverse("event_detail", args=[picnic.pk])).status_code
-    if who in (*P.BOARD, "manager", "auditor"):  # the board side (document.view_board)
-        assert board_status == 200
+    board = client.get(reverse("event_detail", args=[board_event.pk]))
+    picnic_page = client.get(reverse("event_detail", args=[picnic.pk]))
+    # From the rules: the board side (board, manager, auditor) sees board events;
+    # every current member of the community sees members' events; the
+    # sysadmin and a former owner see neither.
+    if who in (*P.BOARD, "manager", "auditor"):
+        assert board.status_code == 200 and "Executive session" in board.content.decode()
     else:
-        assert board_status in (403, 404), f"{who} opened the board event: {board_status}"
-    if policy.can(world.user(who), "calendar.view") and who not in ("sysadmin",):
-        assert picnic_status == 200, f"{who}: {picnic_status}"
+        assert board.status_code in (403, 404), f"{who} opened the board event"
+        assert "Executive session" not in board.content.decode()
+    if who not in ("sysadmin", "former_owner"):
+        assert picnic_page.status_code == 200, f"{who}: {picnic_page.status_code}"
+        assert "Picnic (persona)" in picnic_page.content.decode()
     else:
-        assert picnic_status in (403, 404), f"{who}: {picnic_status}"
+        assert picnic_page.status_code in (403, 404), f"{who}: {picnic_page.status_code}"
+        assert "Picnic (persona)" not in picnic_page.content.decode()
+    assert effects.nothing_changed(), effects.changes()
 
 
 # --- Account change requests (D41) -----------------------------------------------------------
@@ -271,39 +277,75 @@ def test_an_owner_asks_and_a_different_board_member_approves(world, effects, who
     assert effects.audit()
 
 
-@pytest.mark.scenario("account_change.request")
-@pytest.mark.parametrize(
-    "who", ["authorized", "view_only", "tenant", "former_owner", "sysadmin", "manager"]
-)
-def test_people_not_on_the_deed_cannot_ask_for_an_account_change(world, who):
+def _changes(**filters) -> int:
+    from community.models import AccountChangeRequest
+    from core.scoping import system_access
+
+    with system_access("persona account changes"):
+        return AccountChangeRequest.objects.filter(**filters).count()
+
+
+def _ask(world, who, lot_name):
     from community import services
 
-    lot = "sole_owner" if who == "tenant" else "joint"
-    with pytest.raises(Exception):  # noqa: B017 - PermissionDenied or CommunityError
-        services.request_account_change(
-            _account(world, lot),
-            action="add",
-            kind="authorized",
-            name="Fictional Helper",
-            no_login=True,
-            actor=world.user(who),
-        )
-
-
-@pytest.mark.scenario("account_change.request", persona="president")
-def test_a_board_member_never_approves_a_change_to_their_own_account(world):
-    from community import services
-
-    change = services.request_account_change(
-        _account(world, "president"),
+    return services.request_account_change(
+        _account(world, lot_name),
         action="add",
         kind="authorized",
         name="Fictional Helper",
         no_login=True,
-        actor=world.user("president"),
+        actor=world.user(who),
     )
-    with pytest.raises(Exception):  # noqa: B017
+
+
+@pytest.mark.scenario("account_change.request")
+@pytest.mark.parametrize(
+    "who", ["authorized", "view_only", "tenant", "former_owner", "sysadmin", "manager"]
+)
+def test_people_not_on_the_deed_cannot_ask_for_an_account_change(world, effects, who):
+    from django.core.exceptions import PermissionDenied
+
+    from community.services import CommunityError
+
+    lot = "sole_owner" if who == "tenant" else "joint"
+    before = _changes()
+    with pytest.raises((PermissionDenied, CommunityError)):
+        _ask(world, who, lot)
+    assert _changes() == before
+    assert effects.nothing_changed(), effects.changes()
+
+
+@pytest.mark.scenario("account_change.request")
+@pytest.mark.parametrize("who", ["manager", "sole_owner", "auditor"])
+def test_nobody_off_the_board_decides_an_account_change(world, effects, who):
+    """The manager never decides (D41: a board member other than the requester)."""
+    from django.core.exceptions import PermissionDenied
+
+    from community import services
+    from community.services import CommunityError
+
+    change = _ask(world, "two_lots", "two_lots_2")
+    effects.mark()
+    with pytest.raises((PermissionDenied, CommunityError)):
+        services.decide_account_change(change, approve=True, actor=world.user(who))
+    change.refresh_from_db()
+    assert change.state == "pending"
+    assert effects.nothing_changed(), effects.changes()
+
+
+@pytest.mark.scenario("account_change.request", persona="president")
+def test_a_board_member_never_approves_a_change_to_their_own_account(world, effects):
+    from django.core.exceptions import PermissionDenied
+
+    from community import services
+    from community.services import CommunityError
+
+    change = _ask(world, "president", "president")
+    effects.mark()
+    with pytest.raises((PermissionDenied, CommunityError)):
         services.decide_account_change(change, approve=True, actor=world.user("president"))
+    change.refresh_from_db()
+    assert change.state == "pending"
 
 
 # --- Anonymous and the vendor form -----------------------------------------------------------
@@ -320,19 +362,22 @@ def test_nobody_signed_out_reaches_a_portal_page(world, as_, name):
 
 
 @pytest.mark.scenario("vendor.onboarding_form", persona="vendor")
-def test_the_vendor_form_without_its_link_shows_no_one_elses_data(world, as_):
+def test_the_vendor_form_without_its_link_shows_no_one_elses_data(world, as_, effects):
     client = as_("vendor")
     start = client.get(reverse("vendor_onboarding_start", args=["not-a-real-token"]))
     assert start.status_code in (200, 302, 400, 404)
     form = client.get(reverse("vendor_onboarding_form"))
     assert form.status_code in (302, 400, 403, 404), form.status_code
     assert b"Persona Lane" not in start.content + form.content
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("vendor.onboarding_form", persona="anonymous")
-def test_the_vendor_review_pages_need_the_board(world, as_):
-    status = as_("anonymous").get(reverse("vendor_onboarding_list")).status_code
-    assert status == 302
+def test_the_vendor_review_pages_need_the_board(world, as_, effects):
+    response = as_("anonymous").get(reverse("vendor_onboarding_list"))
+    assert response.status_code == 302 and "login" in response["Location"]
+    assert b"Persona" not in response.content
+    assert effects.nothing_changed(), effects.changes()
 
 
 # --- Sign-in rules beyond the happy path ------------------------------------------------------
@@ -348,8 +393,9 @@ def test_a_password_alone_never_signs_a_persona_in(world, client_factory, who):
 
 
 @pytest.mark.scenario("auth.unenrolled_only_enrolls", persona="unenrolled")
-def test_a_login_without_a_second_factor_can_only_enroll(world, as_):
+def test_a_login_without_a_second_factor_can_only_enroll(world, as_, effects):
     client = as_("unenrolled")
+    effects.mark()
     for name in ("my_items", "my_account", "lot_list"):
         response = client.get(reverse(name))
         assert response.status_code in (302, 403, 404), name
@@ -359,3 +405,5 @@ def test_a_login_without_a_second_factor_can_only_enroll(world, as_):
                 or "setup" in response["Location"]
                 or "login" in response["Location"]
             ), response["Location"]
+        assert world.lots["sole_owner"].street_address not in response.content.decode()
+    assert effects.nothing_changed(), effects.changes()

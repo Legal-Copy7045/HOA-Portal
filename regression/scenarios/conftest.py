@@ -236,7 +236,13 @@ class Effects:
     # Nothing changed ---------------------------------------------------------------------
     # Audit actions a refusal or a sign-in may leave behind: refusals are
     # audited by design (ids only), so they are not "a change".
-    QUIET_AUDIT = ("auth.", "policy.", "board.permission_narrowed_refused")
+    QUIET_AUDIT = (
+        "auth.",
+        "phone_signin.",
+        "policy.",
+        "board.permission_narrowed_refused",
+        "sysadmin.request",
+    )
 
     def changes(self) -> dict:
         """What a step changed since the mark: emails, paper mailings,
@@ -421,3 +427,22 @@ def _persona_outputs(request, monkeypatch):
         )
     except OSError as exc:  # a report: never fails the scenario
         print(f"persona outputs not saved ({type(exc).__name__})")
+
+
+@pytest.fixture
+def run_tasks(monkeypatch):
+    """Run every queued worker task at once, as the worker would after the
+    commit (procrastinate's ``Task.defer`` calls the task itself). With
+    ``effects`` the step's after-commit work runs on the next read, so a
+    scenario sees what the task sent."""
+    from procrastinate.tasks import Task
+
+    ran: list[str] = []
+
+    def defer(self, **kwargs):
+        ran.append(self.name)
+        self.func(**kwargs)
+        return 0
+
+    monkeypatch.setattr(Task, "defer", defer)
+    return ran

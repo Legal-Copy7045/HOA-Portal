@@ -93,24 +93,40 @@ def test_a_board_member_never_approves_a_reversal_on_their_own_home(world, effec
 
 @pytest.mark.scenario("ledger.charge_reversal")
 @pytest.mark.parametrize("who", ["manager", "auditor", "sole_owner", "arc_reviewer", "sysadmin"])
-def test_nobody_off_the_board_approves_a_reversal(world, who):
+def test_nobody_off_the_board_approves_a_reversal(world, effects, who):
+    from django.core.exceptions import PermissionDenied
+
     from ledger import charge_reversals
 
     entry = _charge(world, "two_lots_1")
     req = charge_reversals.propose(entry, reason="Persona", actor=world.user("manager"))
-    with pytest.raises(Exception):  # noqa: B017
+    effects.mark()
+    with pytest.raises((PermissionDenied, charge_reversals.ReversalError)):
         charge_reversals.approve(req, note="", actor=world.user(who))
+    assert not _reversed(entry), f"{who} reversed the charge"
+    assert effects.nothing_changed(), effects.changes()
+
+
+def _reversed(entry) -> bool:
+    from core.scoping import system_access
+    from ledger.models import LedgerEntry
+
+    with system_access("persona reversal"):
+        return LedgerEntry.objects.filter(reverses_id=entry.pk).exists()
 
 
 @pytest.mark.scenario("ledger.charge_reversal")
 @pytest.mark.parametrize("who", ["sole_owner", "tenant", "auditor", "sysadmin", "committee_chair"])
-def test_only_the_manager_and_board_propose_a_reversal(world, who):
+def test_only_the_manager_and_board_propose_a_reversal(world, effects, who):
+    from django.core.exceptions import PermissionDenied
+
     from ledger import charge_reversals
 
-    with pytest.raises(Exception):  # noqa: B017
-        charge_reversals.propose(
-            _charge(world, "two_lots_1"), reason="Persona", actor=world.user(who)
-        )
+    entry = _charge(world, "two_lots_1")
+    with pytest.raises((PermissionDenied, charge_reversals.ReversalError)):
+        charge_reversals.propose(entry, reason="Persona", actor=world.user(who))
+    assert _reversal_requests(entry) == 0
+    assert effects.nothing_changed(), effects.changes()
 
 
 # --- Special assessment levy (D75) ----------------------------------------------------------
@@ -153,13 +169,13 @@ def test_a_board_member_levies_and_every_home_is_charged_its_share(world, as_, e
 
 @pytest.mark.scenario("special_assessment.levy")
 @pytest.mark.parametrize("who", [k for k in P.LOGINS if k not in P.BOARD and k != "unenrolled"])
-def test_nobody_off_the_board_levies(world, as_, who):
-    status = (
-        as_(who)
-        .post(reverse("special_assessment_new"), _levy_form(timezone.localdate()))
-        .status_code
-    )
-    assert status in (403, 404), f"{who}: {status}"
+def test_nobody_off_the_board_levies(world, as_, effects, who):
+    from ledger.models_finance_gaps import SpecialAssessment
+
+    response = as_(who).post(reverse("special_assessment_new"), _levy_form(timezone.localdate()))
+    assert response.status_code in (403, 404), f"{who}: {response.status_code}"
+    assert not SpecialAssessment.objects.filter(title="Gate repair (persona)").exists()
+    assert effects.nothing_changed(), effects.changes()
 
 
 # --- Collections ---------------------------------------------------------------------------
@@ -173,30 +189,61 @@ def _case(world):
         return CollectionCase.objects.get(lot=world.lots["arrears_owner"])
 
 
+def _cases(lot):
+    from core.scoping import system_access
+    from ledger.models import CollectionCase
+
+    with system_access("persona cases"):
+        return CollectionCase.objects.filter(lot=lot).count()
+
+
 @pytest.mark.scenario("collections.case")
 @pytest.mark.parametrize("who", [*P.BOARD, "manager", "auditor"])
 def test_the_board_and_staff_see_the_open_case_on_the_home_in_arrears(world, as_, who):
     response = as_(who).get(reverse("lot_detail", args=[world.lots["arrears_owner"].pk]))
     assert response.status_code == 200
+    assert world.lots["arrears_owner"].street_address in response.content.decode()
     assert _case(world).state != "closed"
 
 
 @pytest.mark.scenario("collections.case")
-@pytest.mark.parametrize("who", ["arrears_owner", "sole_owner", "tenant", "sysadmin"])
-def test_owners_and_the_sysadmin_cannot_open_a_second_case_or_step_it(world, who):
+@pytest.mark.parametrize("who", [*P.BOARD, "manager"])
+def test_the_board_and_manager_open_a_case_on_another_home(world, effects, who):
     from ledger import services as ledger
 
-    with pytest.raises(Exception):  # noqa: B017
-        ledger.open_case(lot=world.lots["arrears_owner"], actor=world.user(who))
+    lot = world.lots["two_lots_1"]
+    case = ledger.open_case(lot=lot, notes="Persona", actor=world.user(who))
+    assert case.lot_id == lot.pk and _cases(lot) == 1
+    opened = effects.audit("collection.opened")
+    assert opened and opened[-1].actor_id == world.user(who).pk
+
+
+@pytest.mark.scenario("collections.case")
+@pytest.mark.parametrize("who", ["arrears_owner", "sole_owner", "tenant", "sysadmin"])
+def test_owners_and_the_sysadmin_open_no_case(world, effects, who):
+    """On a home with no case, so the refusal is the permission's, not "a
+    case is already open"."""
+    from django.core.exceptions import PermissionDenied
+
+    from ledger import services as ledger
+
+    lot = world.lots["two_lots_1"]
+    with pytest.raises((PermissionDenied, ledger.LedgerError)):
+        ledger.open_case(lot=lot, actor=world.user(who))
+    assert _cases(lot) == 0
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("collections.case", persona="treasurer")
 def test_a_board_member_cannot_open_a_case_on_their_own_home(world, effects):
+    from django.core.exceptions import PermissionDenied
+
     from ledger import services as ledger
 
-    with pytest.raises(Exception):  # noqa: B017
+    with pytest.raises((PermissionDenied, ledger.LedgerError)):
         ledger.open_case(lot=world.lots["treasurer"], actor=world.user("treasurer"))
     assert effects.audit("policy.own_matter_refused")
+    assert _cases(world.lots["treasurer"]) == 0
 
 
 # --- Automatic payments ----------------------------------------------------------------------
@@ -210,22 +257,50 @@ def test_automatic_payments_are_on_for_the_autopay_owner_only(world, who):
 
     with system_access("persona autopay"):
         for lot in world[who].lots:
-            status = autopay.state(autopay._current_account(lot.pk).pk).status
-            assert status == ("on" if who == "autopay_owner" else "off"), f"{who}: {status}"
+            state = autopay.state(autopay._current_account(lot.pk).pk).status
+            assert state == ("on" if who == "autopay_owner" else "off"), f"{who}: {state}"
+
+
+@pytest.mark.scenario("autopay.state")
+@pytest.mark.parametrize(
+    "who", [*P.OWNER_LOGINS, "authorized", "view_only", "tenant", "former_owner", "manager"]
+)
+def test_each_person_may_pay_for_exactly_their_own_homes(world, who):
+    """Who may pay, or set up automatic payments, for which home
+    (payments.checkout.payable_lot_ids): the owners on the deed and the
+    household members; never a view-only contact, a tenant, a former owner
+    or the manager. (Online payments need a provider: the pages are covered
+    by payments/tests with the Stripe fake.)"""
+    from payments.checkout import payable_lot_ids
+
+    payable = set(payable_lot_ids(world.user(who)))
+    if who in (*P.OWNERS, "authorized"):
+        current = {
+            lot.pk for lot in world[who].lots if lot.pk != world.lots["sold"].pk or who == "buyer"
+        }
+        assert payable == current, f"{who} may pay for {payable}, expected {current}"
+    else:
+        assert payable == set(), f"{who} may pay for {payable}"
 
 
 @pytest.mark.scenario("autopay.state")
 @pytest.mark.parametrize(
     "who", ["sole_owner", "tenant", "view_only", "former_owner", "manager", "sysadmin"]
 )
-def test_another_homes_automatic_payments_page_is_404(world, as_, who):
+def test_another_homes_automatic_payments_page_is_404(world, as_, effects, who):
     lot = world.lots["autopay_owner"]
-    status = as_(who).get(reverse("autopay", args=[lot.pk])).status_code
-    assert status in (302, 403, 404), f"{who}: {status}"
-    if status == 302:
-        assert (
-            str(lot.pk)
-            not in as_(who)
-            .get(reverse("autopay", args=[lot.pk]), follow=True)
-            .redirect_chain[-1][0]
-        )
+    response = as_(who).get(reverse("autopay", args=[lot.pk]))
+    assert response.status_code in (302, 403, 404), f"{who}: {response.status_code}"
+    if response.status_code == 302:
+        followed = as_(who).get(reverse("autopay", args=[lot.pk]), follow=True)
+        assert str(lot.pk) not in followed.redirect_chain[-1][0]
+    assert "4242" not in response.content.decode(), "the card's last four showed"
+    assert effects.nothing_changed(), effects.changes()
+
+
+def _reversal_requests(entry) -> int:
+    from core.scoping import system_access
+    from ledger.models import ChargeReversalRequest
+
+    with system_access("persona reversal requests"):
+        return ChargeReversalRequest.objects.filter(entry=entry).count()

@@ -232,30 +232,42 @@ def _status(client, url):
 
 @pytest.mark.scenario("access.home_pages")
 @pytest.mark.parametrize("who", [k for k in P.LOGINS if k != "unenrolled"])
-def test_another_homes_page_is_404_unless_the_board_or_staff_reads_every_home(world, as_, who):
+def test_another_homes_page_is_404_unless_the_board_or_staff_reads_every_home(
+    world, as_, effects, who
+):
     """Owner A never reaches owner B's home (cross-owner rule); the board,
     manager and auditor read every home (lot.view_all)."""
     target = world.lots["mixed"]  # nobody in PERSONAS but the mixed pair is on it
-    status = _status(as_(who), reverse("lot_detail", args=[target.pk]))
+    response = as_(who).get(reverse("lot_detail", args=[target.pk]))
+    text = response.content.decode()
     if who in (*P.BOARD, "manager", "auditor"):
-        assert status == 200, f"{who}: {status}"
+        assert response.status_code == 200, f"{who}: {response.status_code}"
+        assert target.street_address in text
+        assert world["mixed_sole"].person.display_name in text
     elif who in ("mixed_sole", "mixed_joint"):
-        assert status in (200, 302, *REFUSED)
+        assert response.status_code in (200, 302, *REFUSED)
+        assert world["sole_owner"].person.display_name not in text
     else:
-        assert status in REFUSED, f"{who} opened another home's page: {status}"
+        assert response.status_code in REFUSED, f"{who} opened another home's page"
+        assert target.street_address not in text
+        assert world["mixed_sole"].person.display_name not in text
+        assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("access.home_pages")
 @pytest.mark.parametrize(
     "who", [*P.OWNER_LOGINS, "authorized", "view_only", "tenant", "former_owner", "sysadmin"]
 )
-def test_my_account_shows_only_the_personas_own_homes(world, as_, who):
+def test_my_account_shows_only_the_personas_own_homes(world, as_, effects, who):
     response = as_(who).get(reverse("my_account"))
+    text = response.content.decode()
     if who in ("tenant", "former_owner", "sysadmin"):
         assert response.status_code in (*REFUSED, 302), f"{who}: {response.status_code}"
+        for lot in world.lots.values():
+            assert lot.street_address not in text, f"{who} sees an account"
+        assert effects.nothing_changed(), effects.changes()
         return
     assert response.status_code == 200, f"{who}: {response.status_code}"
-    text = response.content.decode()
     mine = {lot.pk for lot in world[who].lots}
     for name, lot in world.lots.items():
         if lot.pk in mine:
@@ -274,22 +286,30 @@ def test_the_former_owner_sees_their_own_history_and_not_the_buyers(world, as_):
 
 @pytest.mark.scenario("access.board_pages")
 @pytest.mark.parametrize("who", [k for k in P.LOGINS if k != "unenrolled"])
-def test_the_homes_list_is_for_the_board_and_staff_only(world, as_, who):
-    status = _status(as_(who), reverse("lot_list"))
+def test_the_homes_list_is_for_the_board_and_staff_only(world, as_, effects, who):
+    response = as_(who).get(reverse("lot_list"))
+    text = response.content.decode()
     if who in (*P.BOARD, "manager", "auditor"):
-        assert status == 200, f"{who}: {status}"
+        assert response.status_code == 200, f"{who}: {response.status_code}"
+        assert (
+            world.lots["mixed"].street_address in text and world.lots["sold"].street_address in text
+        )
     else:
-        assert status in REFUSED, f"{who} opened the homes list: {status}"
+        assert response.status_code in REFUSED, f"{who} opened the homes list"
+        assert world.lots["mixed"].street_address not in text
+        assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("access.board_pages")
 @pytest.mark.parametrize("who", [k for k in P.LOGINS if k != "unenrolled"])
-def test_system_status_is_for_the_sysadmin_only(world, as_, who):
-    status = _status(as_(who), reverse("system_status"))
+def test_system_status_is_for_the_sysadmin_only(world, as_, effects, who):
+    response = as_(who).get(reverse("system_status"))
     if who == "sysadmin":
-        assert status == 200
+        assert response.status_code == 200
+        assert "<h1" in response.content.decode() and "status" in response.content.decode().lower()
     else:
-        assert status in REFUSED, f"{who} opened System status: {status}"
+        assert response.status_code in REFUSED, f"{who} opened System status"
+        assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("sysadmin.no_owner_data", persona="sysadmin")
@@ -297,5 +317,11 @@ def test_system_status_is_for_the_sysadmin_only(world, as_, who):
     "name",
     ["lot_list", "people", "my_account", "finance_overview", "ledger_home"],
 )
-def test_the_sysadmin_opens_no_owner_data_page(world, as_, name):
-    assert _status(as_("sysadmin"), reverse(name)) in REFUSED, name
+def test_the_sysadmin_opens_no_owner_data_page(world, as_, effects, name):
+    response = as_("sysadmin").get(reverse(name))
+    assert response.status_code in REFUSED, name
+    text = response.content.decode()
+    for key in ("sole_owner", "arrears_owner", "joint_a"):
+        assert world[key].person.display_name not in text, (name, key)
+    assert world.lots["sole_owner"].street_address not in text
+    assert effects.nothing_changed(), effects.changes()

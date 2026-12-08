@@ -776,7 +776,8 @@ BY_KEY = {f.key: f for f in FUNCTIONS}
 # for the reason ``na``. ``permissions``: the ``core.policy`` actions the function's scenarios
 # exercise; ``mutate.py`` grants each to a refused persona and takes it from an allowed one.
 # ``equivalent``: mutants reviewed as unkillable by design (the persona is refused, or allowed,
-# for another reason the scenarios do check), as {mutant label: reason}.
+# for another reason the scenarios do check), as {mutant label: reason}. ``targets``: the
+# mutants to make instead of mutate.py's default choice of persona, for an action.
 # test_catalogue_guard.py checks every function has a decision and that it covers everyone.
 
 
@@ -786,6 +787,9 @@ class Decision:
     na: str = ""
     permissions: tuple[str, ...] = ()
     equivalent: tuple[tuple[str, str], ...] = ()
+    # Mutants to make instead of the default choice, as (kind, action, persona): the persona who
+    # actually takes the step in the scenarios (e.g. the board member who approves a notice).
+    targets: tuple[tuple[str, str, str], ...] = ()
 
 
 _NO_LOGIN = (
@@ -863,23 +867,56 @@ DECISIONS: dict[str, Decision] = {
     ),
     "household.rsvp": D(("view_only", "former_owner"), _NOT_WALKED, ("event.rsvp",)),
     "events.visibility": D(
-        ("sysadmin", "former_owner"), _NO_LOGIN, ("calendar.view", "document.view_board")
+        ("sysadmin", "former_owner"),
+        _NO_LOGIN,
+        ("calendar.view", "document.view_board"),
+        targets=(
+            ("grant", "document.view_board", "sole_owner"),
+            ("grant", "calendar.view", "sysadmin"),
+            ("revoke", "calendar.view", "sole_owner"),
+        ),
+        equivalent=(
+            (
+                "grant:calendar.view:sysadmin",
+                "An event also needs announcement.view in its own queryset (comms Event.for_user), which the sysadmin lacks: refused either way, and the sysadmin scenario asserts it",
+            ),
+        ),
     ),
     "account_change.request": D(
         ("authorized", "view_only", "tenant", "former_owner", "sysadmin", "manager", "president"),
         _NOT_WALKED,
         ("account.request_change", "account.approve_change"),
+        targets=(
+            ("grant", "account.request_change", "authorized"),
+            ("revoke", "account.request_change", "sole_owner"),
+            ("grant", "account.approve_change", "manager"),
+            ("revoke", "account.approve_change", "secretary"),
+        ),
+        equivalent=(
+            (
+                "grant:account.request_change:authorized",
+                "request_account_change also requires an owner on the deed of that account; the household member's refusal is asserted either way",
+            ),
+        ),
     ),
     "notice.recipients": D((*_NOT_DEED_STAFF, "auditor", "sysadmin"), _RECIPIENT_NA),
     "notice.special_assessment": D(
         _NOT_DEED_STAFF,
         _RECIPIENT_NA + "; the sysadmin and auditor: notice.recipients",
         ("special_assessment.levy", "owner_comms.approve"),
+        targets=(
+            ("revoke", "special_assessment.levy", "president"),
+            ("revoke", "owner_comms.approve", "treasurer"),
+        ),
     ),
     "notice.meeting": D(
         (*_NOT_DEED_STAFF, "sysadmin"),
         _RECIPIENT_NA + "; the auditor: notice.recipients",
         ("meeting.manage", "owner_comms.approve"),
+        targets=(
+            ("revoke", "meeting.manage", "secretary"),
+            ("revoke", "owner_comms.approve", "president"),
+        ),
     ),
     "notice.announcement": D(("former_owner", "sysadmin"), _NO_LOGIN, ("announcement.view",)),
     "ledger.balances": D((), "Not an owner or former owner: no balance of their own"),
@@ -887,6 +924,16 @@ DECISIONS: dict[str, Decision] = {
         ("auditor", "sole_owner", "arc_reviewer", "sysadmin", "tenant", "committee_chair"),
         _NOT_WALKED,
         ("ledger.propose_reversal", "ledger.reverse_charge"),
+        targets=(
+            ("revoke", "ledger.propose_reversal", "manager"),
+            ("grant", "ledger.propose_reversal", "sole_owner"),
+        ),
+        equivalent=(
+            (
+                "grant:ledger.propose_reversal:sole_owner",
+                "propose() also requires ledger.manage, which no owner holds; the refusal is asserted either way",
+            ),
+        ),
     ),
     "special_assessment.levy": D(
         tuple(
@@ -898,15 +945,35 @@ DECISIONS: dict[str, Decision] = {
         ("special_assessment.levy",),
     ),
     "collections.case": D(
-        ("arrears_owner", "sole_owner", "tenant", "sysadmin"), _NOT_WALKED, ("collections.manage",)
+        ("arrears_owner", "sole_owner", "tenant", "sysadmin"),
+        _NOT_WALKED,
+        ("collections.manage",),
+        targets=(
+            ("grant", "collections.manage", "sole_owner"),
+            ("revoke", "collections.manage", "president"),
+        ),
     ),
     "autopay.state": D(
         ("tenant", "view_only", "former_owner", "manager", "sysadmin"),
         _NOT_WALKED,
         ("payments.pay",),
+        equivalent=(
+            (
+                "grant:payments.pay:tenant",
+                "The page is for the payer's own home; a tenant pays for none, so it is 404 either way (asserted)",
+            ),
+        ),
     ),
     "vote.ballots": D(
-        _NON_OWNERS, "No login to vote with, or no second factor (unenrolled)", ("vote.cast",)
+        _NON_OWNERS,
+        "No login to vote with, or no second factor (unenrolled)",
+        ("vote.cast",),
+        equivalent=(
+            (
+                "grant:vote.cast:tenant",
+                "A formal ballot is per home owned (ballot_choices_for reads owned homes); a tenant owns none, refused either way (asserted)",
+            ),
+        ),
     ),
     "arc.request": D(
         (
@@ -920,16 +987,40 @@ DECISIONS: dict[str, Decision] = {
         ),
         _NOT_WALKED,
         ("arc.submit", "arc.view_all", "arc.decide"),
+        targets=(
+            ("grant", "arc.submit", "authorized"),
+            ("revoke", "arc.submit", "sole_owner"),
+            ("grant", "arc.decide", "manager"),
+            ("revoke", "arc.decide", "arc_reviewer"),
+        ),
+        equivalent=(
+            (
+                "grant:arc.submit:authorized",
+                "create_request also requires an owner of the home; a household member is refused either way (asserted)",
+            ),
+        ),
     ),
     "owner_request.submit": D(
         ("view_only", "former_owner", "sysadmin", "manager", "auditor", "committee_chair"),
         _NOT_WALKED,
         ("request.submit",),
+        equivalent=(
+            (
+                "grant:request.submit:view_only",
+                "submit_request also requires that the person may raise requests for that home (_may_raise_for); a view-only contact may not, refused either way (asserted)",
+            ),
+        ),
     ),
     "committee.space": D(
         ("other_committee", "sole_owner", "tenant", "former_owner", "sysadmin"),
         _NOT_WALKED,
-        ("committee.view", "survey.committee_manage"),
+        ("committee.view_all", "survey.committee_manage"),
+        equivalent=(
+            (
+                "grant:survey.committee_manage:sole_owner",
+                "create_committee_survey also requires an active member of that committee; a non-member is refused either way (asserted)",
+            ),
+        ),
     ),
     "vendor.onboarding_form": D(
         ("vendor", "anonymous"), "Signed-in personas never use the vendor form"
@@ -947,6 +1038,12 @@ DECISIONS: dict[str, Decision] = {
         ),
         _NOT_WALKED,
         ("violation.manage", "violation.decide"),
+        targets=(
+            ("grant", "violation.decide", "arc_reviewer"),
+            ("revoke", "violation.decide", "president"),
+            ("grant", "violation.manage", "sole_owner"),
+            ("revoke", "violation.manage", "president"),
+        ),
     ),
     "records_request.submit": D(
         (
@@ -978,6 +1075,18 @@ DECISIONS: dict[str, Decision] = {
         ("view_only", "authorized", "former_owner", "sysadmin"),
         _NOT_WALKED,
         ("reservation.request", "reservation.manage"),
+        targets=(
+            ("grant", "reservation.request", "view_only"),
+            ("revoke", "reservation.request", "sole_owner"),
+            ("grant", "reservation.manage", "sole_owner"),
+            ("revoke", "reservation.manage", "director"),
+        ),
+        equivalent=(
+            (
+                "grant:reservation.request:view_only",
+                "A booking is for a home the person may act for; a view-only contact may not act for one, refused either way (asserted)",
+            ),
+        ),
     ),
     "login.suspension": D(
         ("manager", "auditor", "sole_owner", "committee_chair", "tenant"),
@@ -988,20 +1097,48 @@ DECISIONS: dict[str, Decision] = {
         ("manager", "sole_owner", "sysadmin", "auditor"),
         _NOT_WALKED,
         ("role.sysadmin.nominate", "role.sysadmin.approve"),
+        targets=(
+            ("revoke", "role.sysadmin.nominate", "president"),
+            ("grant", "role.sysadmin.nominate", "sole_owner"),
+            ("revoke", "role.sysadmin.approve", "secretary"),
+            ("grant", "role.sysadmin.approve", "manager"),
+        ),
     ),
-    "transfer.sale": D(("manager", "sysadmin"), _NOT_WALKED, ("ownership.manage",)),
+    "transfer.sale": D(
+        ("manager", "sysadmin"),
+        _NOT_WALKED,
+        ("ownership.manage",),
+        targets=(
+            ("revoke", "ownership.manage", "treasurer"),
+            ("grant", "ownership.manage", "manager"),
+        ),
+    ),
     "invoice.approve": D(
         ("auditor", "sysadmin", "sole_owner", "tenant", "committee_chair"),
         _NOT_WALKED,
         ("invoice.approve", "invoice.enter"),
     ),
     "disbursement.board_member_payee": D(
-        ("manager",), _NOT_WALKED, ("disbursement.approve", "disbursement.issue")
+        ("manager",),
+        _NOT_WALKED,
+        ("disbursement.approve", "disbursement.issue"),
+        targets=(
+            ("revoke", "disbursement.approve", "director"),
+            ("grant", "disbursement.approve", "manager"),
+            ("revoke", "disbursement.issue", "secretary"),
+            ("grant", "disbursement.issue", "manager"),
+        ),
     ),
     "payment_plan": D(
         ("auditor", "sysadmin", "sole_owner", "tenant"),
         _NOT_WALKED,
         ("payment_plan.prepare", "payment_plan.approve"),
+        targets=(
+            ("revoke", "payment_plan.prepare", "treasurer"),
+            ("grant", "payment_plan.prepare", "sole_owner"),
+            ("revoke", "payment_plan.approve", "director"),
+            ("grant", "payment_plan.approve", "auditor"),
+        ),
     ),
     "statements.send": D(
         ("tenant", "view_only", "former_owner", "auditor", "sysadmin"),
@@ -1012,11 +1149,20 @@ DECISIONS: dict[str, Decision] = {
         ("arrears_owner", "sole_owner", "auditor", "sysadmin", "tenant"),
         _NOT_WALKED,
         ("collections.manage",),
+        targets=(
+            ("grant", "collections.manage", "sole_owner"),
+            ("revoke", "collections.manage", "director"),
+        ),
     ),
     "budget.notice": D(
         ("tenant", "former_owner", "manager", "auditor", "sysadmin"),
         _RECIPIENT_NA + "; household contacts: notice.recipients",
         ("budget.manage", "owner_comms.approve"),
+        targets=(
+            ("revoke", "budget.manage", "treasurer"),
+            ("revoke", "owner_comms.approve", "secretary"),
+            ("grant", "owner_comms.approve", "manager"),
+        ),
     ),
     "security_level.change": D(
         ("manager", "auditor", "sysadmin", "sole_owner", "committee_chair"),
@@ -1051,6 +1197,12 @@ DECISIONS: dict[str, Decision] = {
         ("manager", "auditor", "sole_owner", "paper_owner", "tenant", "phone_only"),
         _NOT_WALKED,
         ("mail_hold.open", "mail_hold.close"),
+        targets=(
+            ("revoke", "mail_hold.close", "secretary"),
+            ("grant", "mail_hold.close", "sole_owner"),
+            ("revoke", "mail_hold.open", "president"),
+            ("grant", "mail_hold.open", "sole_owner"),
+        ),
     ),
     "register.import": D(
         ("manager", "auditor", "sysadmin", "sole_owner", "authorized", "tenant"),
@@ -1079,7 +1231,15 @@ DECISIONS: dict[str, Decision] = {
     ),
     "community.our_community": D(("sysadmin", "former_owner"), _NO_LOGIN, ("community.overview",)),
     "special_assessment.my_account": D(
-        ("tenant", "former_owner"), _NOT_WALKED, ("ledger.view_own",)
+        ("tenant", "former_owner"),
+        _NOT_WALKED,
+        ("ledger.view_own",),
+        equivalent=(
+            (
+                "grant:ledger.view_own:tenant",
+                "My account lists the homes on the person's own accounts (roles.account_lot_ids); a tenant has none, so nothing is shown either way (asserted)",
+            ),
+        ),
     ),
     "events.calendar_card": D(("sole_owner", "tenant"), _NOT_WALKED),
     "events.bring_assign": D(

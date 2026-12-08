@@ -77,18 +77,31 @@ def plan(functions: list[str] | None = None, side_effects: bool = True) -> list[
         logins = [p for p in dict.fromkeys(f.who) if BY_KEY[p].login and p != "unenrolled"]
         refused = [p for p in logins if p in d.refused]
         allowed = [p for p in logins if p not in d.refused]
+        chosen = {t[1] for t in d.targets}  # an action with targets uses only those
+        for kind, action, persona in d.targets:
+            out.append(
+                Mutant(
+                    f"{kind}:{action}:{persona}",
+                    {"kind": kind, "action": action, "persona": persona},
+                    key,
+                )
+            )
         for action in d.permissions:
-            target = next((p for p in refused if not holds(p, action)), None)
-            if target:
+            # Grant: the refused persona closest to those allowed (most role groups in
+            # common with the allowed holders), so the permission is what stands between.
+            holders = set().union(*(GROUPS[p] for p in allowed if holds(p, action)))
+            lacking = [p for p in refused if not holds(p, action)]
+            lacking.sort(key=lambda p: -len(GROUPS[p] & holders))
+            if action not in chosen and lacking:
                 out.append(
                     Mutant(
-                        f"grant:{action}:{target}",
-                        {"kind": "grant", "action": action, "persona": target},
+                        f"grant:{action}:{lacking[0]}",
+                        {"kind": "grant", "action": action, "persona": lacking[0]},
                         key,
                     )
                 )
             target = next((p for p in allowed if holds(p, action)), None)
-            if target:
+            if action not in chosen and target:
                 out.append(
                     Mutant(
                         f"revoke:{action}:{target}",
