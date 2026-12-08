@@ -6,7 +6,7 @@
 3. Relayed by the coordinator: "make the courier tables space out so they align properly."
 
 ## What changed
-Only layout, spacing, placement and table alignment changed. No letter sentence was changed, so this should not conflict with claude/b085-friendly-wording. Two pieces of UI help text were reworded: the Paper mail settings help and the extra-page price rule's help.
+Only layout, spacing, placement and table alignment changed. No letter sentence was changed, so this should not conflict with claude/b085-friendly-wording. One piece of UI help text was reworded: the extra-page price rule's help.
 
 ### 1. Compact house style
 This lives in `core/pdf.py` and applies to every generator.
@@ -28,19 +28,14 @@ This lives in `core/pdf.py` and applies to every generator.
 - **PLAIN** puts the recipient under the letterhead with the side lines beside it, and the content follows immediately. It is used for:
   - emailed, downloaded and portal copies (a statement not printed for mailing, the after-sale welcome letter, `document_send`'s emailed copy, ARC decision letters' emailed copies);
   - the statement behind a delinquency notice, and every Paper mail enclosure (only the first page ever sits in a window);
-  - **a print-and-mail service's copy when it adds its own address sheet, which is now the default** (owner's second message).
+  - **a print-and-mail service's copy**, which goes behind the service's own address sheet (owner's second message).
 
 ### 3. Print-and-mail services
-- **Default**: PostGrid gets `insert_blank_page` and Click2Mail gets "Address on Separate Page". Our letter is PLAIN, with no window gap.
-- **New Paper mail setting**, "where it prints the address". Choosing **"On the letter's first page"** (not the default) does this:
-  - PostGrid gets `top_first_page` and Click2Mail gets "Address on First Page".
-  - The window layout leaves their clear zone empty (`CLEAR_ZONE`: 0–4.75 in from the left, 0–3.4 in from the top).
-  - The logo, the wrapped association name and the date go to the right of the zone.
-- **For the owner's decision**: the first-page option saves one sheet and one extra-page fee per letter ($0.10 at PostGrid's published price; 44 homes → about $4.40 per monthly statement batch, about $53 a year). It also keeps more notices within First-Class's one-ounce step.
-- **DocuPost** is not affected: it is sent HTML and lays out its own page.
-- **Cost**: `print_mail.price` counts the address sheet only when the service adds one.
-- `ProviderMailing.address_on_first_page` is recorded on each service mailing.
-- **Migration**: `comms/0045_compact_pdfs`. This is the next free number on main; renumber at integration.
+- PostGrid (`insert_blank_page`) and Click2Mail ("Address on Separate Page") keep adding their own address sheet, as before.
+- Our letter behind it is now PLAIN: no window gap, content from the top (`print_mail.letter_layout`, `service_pdf`). The statement enclosed behind it is plain too.
+- The cost estimate is unchanged: the address sheet still counts as a page.
+- DocuPost is not affected: it is sent HTML and lays out its own page.
+- **Migration**: `comms/0045_compact_pdfs`. It only changes the both-sides default; renumber at integration.
 
 ### 4. Double-sided printing
 - "Print on both sides" is now on by default. The migration switches it on only where no person ever saved the Paper mail settings row.
@@ -64,36 +59,28 @@ This lives in `core/pdf.py` and applies to every generator.
   - the audit export summary, the treasurer handover, the cash-flow forecast, the referral packet.
 - Report PDFs (`core/report_pdf.py`) are proportional-font tables and were left alone.
 
-## Vendor research: NOT verified
-The build environment could not read the vendors' pages on 2026-12-08:
-- PostGrid's create-letter reference returned 404, its guidelines page answered empty, and docs.postgrid.com did not resolve.
-- Click2Mail's developer and help pages returned 403.
-- DocuPost's openapi.yaml was read: it has no address placement option and no letter clear zone.
-
-The first-page option words and the clear zone come from the code's notes and the envelope geometry, not from the vendors' published templates. Because of that, the first-page option stays off by default and has a manual proof check. Double-sided pricing is still counted per page.
+## Vendor documentation
+The vendors' pages could not be read from the build environment on 2026-12-08. Nothing shipped depends on them: each service is sent the same address placement it already used.
 
 ## Measurements (before → after)
 Pages come from the real generators, with fictional data, measured before the table-grid change. The new tests guard these counts as "at most". "Mailed" means the window layout plus the prefer-email box; "email" means `mailed=False`.
 
 Sheets are worked out from the pages:
 - **Printed here**: before, one side per page (the old default); after, both sides.
-- **Service piece**:
-  - With the default, the service's address sheet (a sheet of its own) plus our plain letter on both sides.
-  - "(first page)" means the opt-in, without the address sheet.
-  - A service statement piece is the covering letter plus the plain statement.
+- **Service piece**: the service's address sheet (a sheet of its own) plus our letter, before one-sided in the window layout, after plain and on both sides. A service statement piece is the covering letter plus the statement.
 
-| Document | Pages | Sheets, printed here | Sheets, service: default (first page) |
+| Document | Pages | Sheets, printed here | Sheets, service piece |
 |---|---|---|---|
-| Statement, 3 lines, mailed | 2 → 1 | 2 → 1 | 4 → 2 (1) |
+| Statement, 3 lines, mailed | 2 → 1 | 2 → 1 | 4 → 2 |
 | Statement, 3 lines, email/download | 1 → 1 | — | — |
-| Statement, 12 lines, mailed | 3 → 2 | 3 → 1 | 5 → 2 (1) |
+| Statement, 12 lines, mailed | 3 → 2 | 3 → 1 | 5 → 2 |
 | Statement, 12 lines, email/download | 2 → 1 | — | — |
-| Statement, 30 lines, mailed | 3 → 3 | 3 → 2 | 5 → 3 (2) |
+| Statement, 30 lines, mailed | 3 → 3 | 3 → 2 | 5 → 3 |
 | Statement, 30 lines, email/download | 3 → 2 | — | — |
-| Delinquency notice (first or final) + statement | 2 → 2 | 2 → 1 | 3 → 2 (1) |
-| Violation notice | 1 → 1 | 1 → 1 | 2 → 2 (1) |
-| Welcome letter (mailed / email) | 1 → 1 | 1 → 1 | 2 → 2 (1) |
-| Paper mail letter (meeting wording) | 1 → 1 | 1 → 1 | 2 → 2 (1) |
+| Delinquency notice (first or final) + statement | 2 → 2 | 2 → 1 | 3 → 2 |
+| Violation notice | 1 → 1 | 1 → 1 | 2 → 2 |
+| Welcome letter (mailed / email) | 1 → 1 | 1 → 1 | 2 → 2 |
+| Paper mail letter (meeting wording) | 1 → 1 | 1 → 1 | 2 → 2 |
 | Payment slips, one home, a year | 4 → 2 | 4 → 2 (owners print these one-sided, for cutting) | — |
 
 Before/after images of a fictional statement (three dues lines and one long description) and a first delinquency notice are in `HANDBACK_compact_pdfs/`:
@@ -103,8 +90,8 @@ Before/after images of a fictional statement (three dues lines and one long desc
 
 ## Tests
 - **New**:
-  - `core/tests/test_pdf_compact.py` (10 tests): sizes and edges, the window, clear-zone and plain layouts.
-  - `comms/tests/test_print_mail_compact.py` (14 tests): vendor defaults and the first-page option, the plain vendor letter, the empty clear zone, the cost estimate, sheets, both sides, settings, the setup wizard.
+  - `core/tests/test_pdf_compact.py` (9 tests): sizes and edges, the window and plain layouts.
+  - `comms/tests/test_print_mail_compact.py` (10 tests): the vendors' own address sheet with a plain letter and plain enclosed statement, the cost estimate, sheets, both sides, settings, the setup wizard.
   - `ledger/tests/test_statement_compact.py` (11 tests): statement pages for 3, 12 and 30 lines; every required element in the text; mailed against plain; cross-owner 404s; column x-positions measured in the PDF for short and long descriptions; slip alignment; ellipsis.
 - **Updated**:
   - House-style tests: the date is beside the window, and window checks use mailed copies.
@@ -112,16 +99,15 @@ Before/after images of a fictional statement (three dues lines and one long desc
   - The test helpers now read the side lines.
 - `python3 regression/run.py --stage ci` (final): 14 passed, 0 failed.
 - `pytest core comms ledger governance compliance`: 10,313 passed, 6 skipped, 18 failed on the first full run. All 18 were fixed:
-  - `address_placement` was not classified in `core/maskcopy_fields.py` (14 maskcopy tests);
+  - a new setting was not classified in `core/maskcopy_fields.py` (14 maskcopy tests; the setting is no longer part of this change);
   - "untick" in the manual failed the US spelling check;
   - two assertions were written for the old layout: "partly paid" now sits in the description column, and the long Paper mail letter now spills onto page 2 sooner.
   - Those test files were re-run after the fixes: 96 passed.
 - `pytest arc community payments accounts operations documents reports`: 4,045 passed.
 
 ## Proposals for the owner (not done)
-- Make the first-page address placement the default once a test proof confirms the clear zone. It saves a sheet and a page fee per letter.
 - A statement sent through a service is a covering letter plus the statement. Letting the statement itself be the letter would save one more page per home. That is a content change.
 - Report PDFs shrink wide tables down to 6 pt, below the 7.5 pt small-print floor. That was there before this change and is left as is.
 - Persona scenario outputs (claude/b083-persona-suite) were not regenerated on this branch.
 
-IDs and manual checks are proposed in `HANDBACK_compact_pdfs_ids.yaml`.
+IDs and the manual check are proposed in `HANDBACK_compact_pdfs_ids.yaml`.

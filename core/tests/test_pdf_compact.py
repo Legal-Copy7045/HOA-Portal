@@ -3,9 +3,8 @@ we send as little paper as possible"): tighter top and foot, denser spacing,
 never below the readable sizes, and two layouts chosen by what a copy is
 for: WINDOW (folded into a window envelope: the recipient exactly at Paper
 mail's window, the date and references beside the window, the letter
-straight below it; or, for a print-and-mail service that prints the address
-itself, its clear zone left empty) and PLAIN (emailed, downloaded, portal:
-no window gap). Fictional data only."""
+straight below it) and PLAIN (emailed, downloaded, portal and print-and-mail
+service copies: no window gap). Fictional data only."""
 
 from __future__ import annotations
 
@@ -24,7 +23,6 @@ from core.tests.pdftext import pdf_text
 pytestmark = pytest.mark.django_db
 NAME = "Oak Creek Farms Homeowners Association"
 CONTACT = "c/o Example Management Co. (demo)"
-ZONE = pdf.ClearZone(0.0, 0.0, 4.75 * 72, 3.4 * 72)
 
 
 @pytest.fixture
@@ -160,32 +158,9 @@ def test_a_window_at_the_far_right_puts_the_date_below_it(house):
     assert dy < pdf.PAGE_H - win["top"] - pdf.WINDOW_H
 
 
-def test_a_service_clear_zone_is_left_empty_and_the_letter_starts_below_it(house):
-    with pdf.layout(pdf.WINDOW, clear_zone=ZONE):
-        paras = _letter()
-    data = pdf.render(paras)
-    runs = _runs(data)
-    for x, y, t in runs:
-        in_zone = x < ZONE.right and pdf.PAGE_H - y < ZONE.bottom
-        assert not in_zone, t
-    assert "1 Example Lane" not in pdf_text(data)  # the service prints the address
-    # The letterhead and the date beside the zone, at the top right.
-    dx, dy = _at(runs, "December 1, 2026")
-    assert dx > ZONE.right and pdf.PAGE_H - dy < ZONE.bottom
-    nx, _ny = _at(runs, "Oak Creek Farms")
-    assert nx == pytest.approx(dx)  # the name, wrapped, never cut
-    assert NAME in pdf_text(data)
-    _sx, sy = _at(runs, "RE: A fictional notice")
-    assert pdf.PAGE_H - ZONE.bottom - 2 * pdf.LEADING < sy < pdf.PAGE_H - ZONE.bottom
-
-
-def test_a_clear_zone_belongs_to_the_window_layout_only():
-    with pytest.raises(ValueError), pdf.layout(pdf.PLAIN, clear_zone=ZONE):
-        pass
+def test_a_layout_is_window_or_plain():
     with pytest.raises(ValueError), pdf.layout("folded"):
         pass
-    with pytest.raises(ValueError):
-        pdf.ClearZone(0, 0, 10, 10)  # too small to hold an address
 
 
 # --- The plain layout --------------------------------------------------------------------------
@@ -212,10 +187,10 @@ def test_plain_layout_has_no_window_gap(house):
 
 def test_default_layout_does_not_override_a_chosen_one(house):
     with pdf.layout(pdf.WINDOW), pdf.default_layout(pdf.PLAIN):
-        assert pdf.current_layout() == (pdf.WINDOW, None)
+        assert pdf.current_layout() == pdf.WINDOW
     with pdf.default_layout(pdf.PLAIN):
-        assert pdf.current_layout() == (pdf.PLAIN, None)
-    assert pdf.current_layout() == (pdf.WINDOW, None)  # outside: the window
+        assert pdf.current_layout() == pdf.PLAIN
+    assert pdf.current_layout() == pdf.WINDOW  # outside: the window
 
 
 def test_user_text_beside_the_window_is_escaped(house):

@@ -32,7 +32,6 @@ from django.utils import timezone
 
 from audit.services import record_event
 from comms.models import (
-    AddressPlacement,
     CaseLetterCopy,
     ImbSerial,
     Mailing,
@@ -158,11 +157,6 @@ def save_settings(*, actor, request=None, **values) -> PaperMailSettings:
             setattr(current, field, value)
         if "duplex" in values:
             current.duplex = bool(values["duplex"])
-        if "address_placement" in values:
-            if values["address_placement"] not in AddressPlacement.values:
-                problems.append("Choose where the service prints the address.")
-            else:
-                current.address_placement = values["address_placement"]
         if "mailer_id" in values:
             mid = (values["mailer_id"] or "").strip()
             if mid and not re.fullmatch(r"[0-9]{6}|[0-9]{9}", mid):
@@ -790,36 +784,21 @@ def _f(value) -> float:
 
 def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | None) -> list:
     """One placed letter's pages, laid out for the copy being made (D180):
-    the recipient at Paper mail's window with the date beside it, or, when
-    a print-and-mail service prints the address on our first page
-    (``pdf.layout`` with its clear zone), nothing in that zone and the
-    letterhead and date to its right. The letter starts right below."""
+    the recipient at Paper mail's window with the date beside it and the
+    letter right below the window; or, plain (a print-and-mail service's
+    copy, behind its own address sheet), the recipient under the letterhead
+    and the letter straight after."""
     values = letter_values(letter, mailing, profile)
     subject = fill(mailing.subject, values)
     body = fill(mailing.body, values)
     first: list = []
-    kind, zone = pdf.current_layout()
+    kind = pdf.current_layout()
     right = W - MARGIN
     # House style (0.58.0): the shared letterhead (logo beside the name), the
     # contact lines and page numbers in the footer.
     (_style, block), *_rest = pdf.letterhead()
     side_x = None
-    if zone is not None:
-        # The service prints both addresses in its zone: our letterhead at
-        # the top right beside it, the date below the letterhead.
-        side_x = zone.right + 12
-        top = H - pdf.TOP_EDGE
-        # The column is narrow: the logo alone, the name below it wrapped.
-        small = pdf.Letterhead("", block.logo, 26, 11, block.footer)
-        first.append(pdf.PlacedLetterhead(side_x, top - small.height, small, right - side_x))
-        side_top = top - (small.height + 6 if block.logo is not None else 0)
-        for part in (
-            pdf.wrap_text(block.name, BODY_SIZE, right - side_x, True) if block.name else ()
-        ):
-            first.append(pdf.Text(side_x, side_top - BODY_SIZE, part, size=BODY_SIZE, bold=True))
-            side_top -= BODY_LEAD
-        body_top = H - zone.bottom - 6
-    elif kind == pdf.PLAIN:
+    if kind == pdf.PLAIN:
         # A service's copy with its own address sheet in front (owner
         # 2026-12-08): no window gap; the recipient under the letterhead,
         # the date beside it, the letter straight after.
@@ -861,7 +840,7 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
         side_top = H - window_top
         body_top = min(H - window_top - pdf.WINDOW_H - 6, _lowest(first) - 0.2 * IN)
     # Fold marks for a letter folded in thirds here (a service folds its own).
-    if kind == pdf.WINDOW and zone is None:
+    if kind == pdf.WINDOW:
         for third in (H * 2 / 3, H / 3):
             first.append(pdf.Line(0.15 * IN, third, 0.4 * IN, third))
 

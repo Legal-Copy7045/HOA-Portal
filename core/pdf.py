@@ -329,7 +329,6 @@ class Letterhead:
     # address) in small type below it; it then takes no room in the flow.
     place: tuple | None = None
     under: tuple = ()
-    place_width: float = 3.4 * 72  # a placed letterhead's width
     # A later page of the same letter (the printed invitation's page 2): its
     # pages are numbered with the letter's, not as a new document.
     continues: bool = False
@@ -548,68 +547,35 @@ PLAIN_SIDE_LEFT = 4.6 * 72
 PLAIN_ADDRESS_W = 3.6 * 72
 
 # The two layouts (D180), chosen by what the copy is for: WINDOW for a letter
-# folded into a window envelope (printed here and mailed, or printed by a
-# print-and-mail service onto our first page), PLAIN for every copy that is
-# never folded into an envelope (emailed, downloaded, shown on the portal).
-# BLANK is the window layout's recipient block when a service prints the
-# address itself into its clear zone: the zone stays empty.
-WINDOW, PLAIN, BLANK = "window", "plain", "blank"
-
-
-@dataclass(frozen=True)
-class ClearZone:
-    """Where a print-and-mail service prints the recipient and the return
-    address on the first page of the portal's PDF (D180: "address on our
-    first page" instead of a separate address sheet). Points from the
-    page's left and top edges. The portal prints nothing inside it; the
-    letterhead and the side lines go to its right and the letter starts
-    below it."""
-
-    left: float
-    top: float
-    width: float
-    height: float
-
-    def __post_init__(self):
-        _number(self.left, 0, PAGE_W / 2, "Zone left")
-        _number(self.top, 0, PAGE_H / 2, "Zone top")
-        _number(self.width, 72, PAGE_W - self.left - 72, "Zone width")
-        _number(self.height, 36, PAGE_H / 2, "Zone height")
-
-    @property
-    def right(self) -> float:
-        return self.left + self.width
-
-    @property
-    def bottom(self) -> float:
-        return self.top + self.height
+# folded into a window envelope (printed here and mailed), PLAIN for every
+# copy that is never folded into a window envelope (emailed, downloaded,
+# shown on the portal, enclosures, and a print-and-mail service's copy, which
+# goes behind the service's own address sheet).
+WINDOW, PLAIN = "window", "plain"
 
 
 _LAYOUT: contextvars.ContextVar = contextvars.ContextVar("pdf_layout", default=None)
 
 
 @contextlib.contextmanager
-def layout(kind: str, *, clear_zone: ClearZone | None = None):
+def layout(kind: str):
     """Lay out every letter made inside this block for ``kind`` (D180):
-    WINDOW (a window envelope; ``clear_zone``: a print-and-mail service
-    prints the address there itself) or PLAIN (emailed, downloaded, portal
-    copies: no window gap). Outside any block a letter is laid out for the
-    window, so a copy that will be mailed is never left without its window
-    address."""
+    WINDOW (a window envelope) or PLAIN (emailed, downloaded, portal and
+    print-and-mail service copies: no window gap). Outside any block a
+    letter is laid out for the window, so a copy that will be mailed is
+    never left without its window address."""
     if kind not in (WINDOW, PLAIN):
         raise ValueError("A layout is window or plain.")
-    if clear_zone is not None and (kind != WINDOW or not isinstance(clear_zone, ClearZone)):
-        raise ValueError("A clear zone belongs to the window layout.")
-    token = _LAYOUT.set((kind, clear_zone))
+    token = _LAYOUT.set(kind)
     try:
         yield
     finally:
         _LAYOUT.reset(token)
 
 
-def current_layout() -> tuple[str, ClearZone | None]:
-    """(WINDOW or PLAIN, the service's clear zone or None)."""
-    return _LAYOUT.get() or (WINDOW, None)
+def current_layout() -> str:
+    """WINDOW or PLAIN."""
+    return _LAYOUT.get() or WINDOW
 
 
 def plain_layout():
@@ -630,11 +596,10 @@ class AddressBlock:
     """The recipient's name and address: at the envelope window (``mode``
     WINDOW: ``left`` points from the page's left edge, ``top`` points from
     its top edge, where the first line's cap height starts; what follows
-    starts below the window), left blank for a print-and-mail service
-    (BLANK: ``left``/``top``/``zone_h`` are its clear zone) or under the
-    letterhead at the margin (PLAIN). ``side`` lines (wrapped, ``**bold**``
-    allowed) print in a column at ``side_left``, ``side_top`` points below
-    the block's top. Lines are escaped when drawn and cut to the width."""
+    starts below the window) or under the letterhead at the margin
+    (PLAIN). ``side`` lines (wrapped, ``**bold**`` allowed) print in a
+    column at ``side_left`` from the block's top. Lines are escaped when
+    drawn and cut to the width."""
 
     lines: tuple
     left: float = 72.0
@@ -644,7 +609,6 @@ class AddressBlock:
     side_left: float = 0.0
     mode: str = WINDOW
     zone_h: float = WINDOW_H
-    side_top: float = 0.0
 
     def __post_init__(self):
         for lines in (self.lines, self.side):
@@ -654,28 +618,21 @@ class AddressBlock:
             raise ValueError("An address is at most six lines.")
         if len(self.side) > 14:
             raise ValueError("At most fourteen lines beside the address.")
-        if self.mode not in (WINDOW, PLAIN, BLANK):
-            raise ValueError("An address block is window, plain or blank.")
-        if self.mode == BLANK:
-            _number(self.left, 0, PAGE_W / 2, "Address left")
-            _number(self.top, 0, ADDRESS_TOP_MAX, "Address top")
-        else:
-            _number(self.left, ADDRESS_LEFT_MIN, ADDRESS_LEFT_MAX, "Address left")
-            _number(self.top, ADDRESS_TOP_MIN, ADDRESS_TOP_MAX, "Address top")
+        if self.mode not in (WINDOW, PLAIN):
+            raise ValueError("An address block is window or plain.")
+        _number(self.left, ADDRESS_LEFT_MIN, ADDRESS_LEFT_MAX, "Address left")
+        _number(self.top, ADDRESS_TOP_MIN, ADDRESS_TOP_MAX, "Address top")
         _number(self.width, 72, PAGE_W - 18 - self.left, "Address width")
         if self.side_left:
             _number(self.side_left, 72, PAGE_W - 72, "Side column")
         _number(self.zone_h, 0, PAGE_H / 2, "Window height")
-        _number(self.side_top, 0, PAGE_H / 2, "Side column top")
 
     @property
     def box_height(self) -> float:
         lines_h = len(self.lines) * ADDRESS_LEAD
-        side_h = self.side_top + len(self.side) * SIDE_LEAD if self.side else 0
+        side_h = len(self.side) * SIDE_LEAD
         if self.mode == PLAIN:
             return max(lines_h, side_h) + 6
-        if self.mode == BLANK:
-            return max(self.zone_h, side_h) + 4
         return max(lines_h, self.zone_h, side_h) + 4
 
 
@@ -683,13 +640,13 @@ def _address_ops(block: AddressBlock, top: float, margin: float = HOUSE_MARGIN) 
     ops: list[str] = []
     x = margin if block.mode == PLAIN else block.left
     y = top - ADDRESS_SIZE
-    for line in () if block.mode == BLANK else block.lines:
+    for line in block.lines:
         text = fit_text(line, ADDRESS_SIZE, block.width)
         if text:
             ops += ["BT", f"/F1 {ADDRESS_SIZE} Tf", f"{_num(x)} {_num(y)} Td"]
             ops += [f"({_escape(text)}) Tj", "ET"]
         y -= ADDRESS_LEAD
-    y = top - block.side_top - SIZE
+    y = top - SIZE
     for line in block.side:
         if line:
             ops += _text_ops("normal", line, block.side_left, y)
@@ -699,9 +656,9 @@ def _address_ops(block: AddressBlock, top: float, margin: float = HOUSE_MARGIN) 
 
 def _placed_letterhead_ops(block: Letterhead, image: str) -> list[str]:
     """A letterhead in the upper window of a double-window envelope, with
-    the return address below it (or, D180, beside a service's clear zone)."""
+    the return address below it."""
     x, top = block.place
-    width = block.place_width
+    width = 3.4 * 72
     ops = _letterhead_ops(block, x, top - block.height, width, image)
     y = top - block.height - _RETURN_SIZE - 2
     for line in block.under:
@@ -743,12 +700,12 @@ def _wrap_side(side, width: float) -> tuple:
     return tuple(out)
 
 
-def address_block(lines, *, side=(), side_top: float = 0.0) -> list:
+def address_block(lines, *, side=()) -> list:
     """[("address", AddressBlock)]: the recipient, laid out for the copy
     being made (``layout``, D180). For the window (the default): at the
     position the board set on Paper mail (single window by default: 1 inch
-    from the left, 2.13 inches from the top); with a service's clear zone:
-    the zone left empty. A plain copy: under the letterhead. ``side``: short
+    from the left, 2.13 inches from the top). A plain copy: under the
+    letterhead. ``side``: short
     lines (date, account, reference; ``**bold**`` allowed) printed beside
     the window, or below it when the window leaves no room. Blank lines are
     dropped; at most six. Inside ``window_recipient`` the lines given there
@@ -757,21 +714,13 @@ def address_block(lines, *, side=(), side_top: float = 0.0) -> list:
     if override is not None:
         lines = override
     clean = tuple(" ".join(str(x).split()) for x in lines if str(x or "").strip())[:6]
-    kind, zone = current_layout()
+    kind = current_layout()
     right = PAGE_W - HOUSE_MARGIN
     if kind == PLAIN:
         wrapped = _wrap_side(side, right - PLAIN_SIDE_LEFT)
         block = AddressBlock(
             clean, HOUSE_MARGIN, ADDRESS_TOP_MIN, PLAIN_ADDRESS_W,
             wrapped, PLAIN_SIDE_LEFT if wrapped else 0.0, PLAIN, 0.0,
-        )  # fmt: skip
-        return [("address", block)]
-    if zone is not None:
-        top = max(zone.top, TOP_EDGE)
-        sx = zone.right + _SIDE_GAP
-        block = AddressBlock(
-            clean, zone.left, top, max(zone.width, 72.0),
-            _wrap_side(side, right - sx), sx, BLANK, zone.bottom - top, side_top,
         )  # fmt: skip
         return [("address", block)]
     window = _envelope_window()
@@ -826,41 +775,13 @@ def letter_top(
     * window, single: letterhead at the top, ``above``, the recipient at
       Paper mail's window, the side lines to the right of the window;
     * window, double: the letterhead and return address in the upper window;
-    * window with a service's clear zone: nothing in the zone; the
-      letterhead at the top right beside it, then ``above`` (as bold side
-      lines) and the side lines; the document starts below the zone;
     * plain: letterhead, ``above``, the recipient at the left with the side
       lines at the right, and the document straight after."""
     import re
 
     head = letterhead(name, footer=footer)
-    kind, zone = current_layout()
+    kind = current_layout()
     (_s, block), *_ = head
-    if kind == WINDOW and zone is not None:
-        right = PAGE_W - HOUSE_MARGIN
-        sx = zone.right + _SIDE_GAP
-        # The column is narrow: the logo alone at its top, the name below it
-        # in bold, wrapped rather than cut.
-        placed = Letterhead(
-            "",
-            block.logo,
-            min(block.height_pt, 28),
-            min(block.name_pt, 11),
-            block.footer,
-            (sx, PAGE_H - TOP_EDGE),
-            (),
-            place_width=right - sx,
-        )
-        names = [f"**{plain(block.name)}**"] if block.name else []
-        lines = [f"**{plain(t)}**" if s in ("title", "subheading", "big") else t for s, t in above]
-        return [
-            ("letterhead", placed),
-            *address_block(
-                recipient,
-                side=[*names, *lines, *side],
-                side_top=placed.height + 6 if block.logo is not None else 0.0,
-            ),
-        ]
     out: list = []
     window = _envelope_window() if kind == WINDOW else {}
     if window.get("double"):
@@ -1518,9 +1439,9 @@ def _layout(items: list, margin: float) -> list[list[tuple[str, object, float]]]
             y = min(y, floor + rest)
             continue
         if style == "address" and payload.mode != PLAIN:
-            # The recipient at the envelope window (or a service's clear
-            # zone): its top at the window's top (unless what came before
-            # already reaches below it). A plain copy's recipient just flows.
+            # The recipient at the envelope window: its top at the window's
+            # top (unless what came before already reaches below it). A
+            # plain copy's recipient just flows.
             y = min(y, PAGE_H - payload.top)
         h = heights[i]
         if y - h < floor and pages[-1]:

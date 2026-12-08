@@ -184,49 +184,18 @@ def active() -> bool:
 
 # --- Layout of the letters a service prints (D180) ---------------------------------------
 #
-# By default the service puts its own address sheet in front of our letter
-# (PostGrid insert_blank_page, Click2Mail "Address on Separate Page"), so the
-# letter is laid out plain: no window gap (owner 2026-12-08). Paper mail
-# settings can choose "address on our first page" instead (PostGrid
-# top_first_page, Click2Mail "Address on First Page": one sheet less per
-# letter); the portal then leaves their clear zone empty (``core.pdf.layout``
-# with the zone). DocuPost is sent the letter as HTML and lays out its own
-# page, so neither applies to it.
-
-FIRST_PAGE_SERVICES = (POSTGRID, CLICK2MAIL)
+# The service puts its own address sheet in front of our letter (PostGrid
+# insert_blank_page, Click2Mail "Address on Separate Page"), so the letter is
+# laid out plain: no window gap (owner 2026-12-08: "tighten it up the same way
+# as the email / download version"). DocuPost is sent the letter as HTML and
+# lays out its own page.
 
 
-def address_on_first_page(which: str | None = None) -> bool:
-    """Whether ``which`` (default: the chosen service) prints the address
-    on the letter's first page (Paper mail setting, D180)."""
-    from comms.models import AddressPlacement
-
-    which = provider() if which is None else which
-    if which not in FIRST_PAGE_SERVICES:
-        return False
-    return papermail.settings().address_placement == AddressPlacement.FIRST_PAGE
-
-
-def clear_zone(which: str | None = None):
-    """The service's clear zone on our first page, or None."""
-    which = provider() if which is None else which
-    if not address_on_first_page(which):
-        return None
-    return postgrid.CLEAR_ZONE if which == POSTGRID else click2mail.CLEAR_ZONE
-
-
-def letter_layout(which: str | None = None):
-    """The layout a service's copy of a letter is made in (D180): the
-    service puts its own address sheet in front by default, so our letter
-    is plain (no window gap, owner 2026-12-08: "tighten it up the same way
-    as the email / download version"); the window layout with the service's
-    clear zone only when the board chose the address on our first page."""
+def letter_layout():
+    """The layout a service's copy of a letter is made in: plain."""
     from core import pdf
 
-    zone = clear_zone(which)
-    if zone is None:
-        return pdf.layout(pdf.PLAIN)
-    return pdf.layout(pdf.WINDOW, clear_zone=zone)
+    return pdf.layout(pdf.PLAIN)
 
 
 def double_sided_default() -> bool:
@@ -235,13 +204,13 @@ def double_sided_default() -> bool:
     return bool(papermail.settings().duplex)
 
 
-def service_pdf(mailing: Mailing, letter: dict, *, which: str | None = None, final=False):
-    """(PDF, pages) of one letter as the service prints it."""
-    with letter_layout(which):
+def service_pdf(mailing: Mailing, letter: dict, *, final=False):
+    """(PDF, pages) of one letter as the service prints it (plain)."""
+    with letter_layout():
         return papermail.one_letter_pdf(mailing, letter, final=final)
 
 
-def sheets(pages: int, *, double_sided: bool, address_page: bool) -> int:
+def sheets(pages: int, *, double_sided: bool, address_page: bool = True) -> int:
     """Sheets of paper in one piece: the letter's pages (two to a sheet on
     both sides) and the service's address sheet, a sheet of its own."""
     pages = max(pages, 1)
@@ -252,20 +221,14 @@ def sheets(pages: int, *, double_sided: bool, address_page: bool) -> int:
 # --- Prices -------------------------------------------------------------------------------
 
 
-def price(pages: int, copy: str, *, receipt: bool, address_page: bool | None = None) -> int:
-    """Cents for one piece of ``pages`` pages, from the board's price rules:
-    the letter price covers its first sheet; every further page costs the
-    extra page price. ``address_page``: the service adds its own address
-    page in front (D180: only when the address cannot go on our first page;
-    default: what the chosen service does now)."""
+def price(pages: int, copy: str, *, receipt: bool) -> int:
+    """Cents for one piece of ``pages`` pages (plus the service's address
+    page), from the board's price rules."""
     from community.rules import rule
 
-    if address_page is None:
-        address_page = not address_on_first_page()
     letter = int(rule("print_mail.letter_cents") or 0)
     extra = int(rule("print_mail.extra_page_cents") or 0)
-    further = max(pages, 1) if address_page else max(pages, 1) - 1
-    cents = letter + extra * further
+    cents = letter + extra * max(pages, 1)  # pages after the address page
     if copy == ProviderPiece.CERTIFIED:
         key = "print_mail.certified_receipt_cents" if receipt else "print_mail.certified_cents"
         cents += int(rule(key) or 0)
@@ -713,12 +676,11 @@ def _send_postgrid(
                     sent.append(prior)
                     continue
                 job.starting(piece)
-            pdf_bytes, pages = service_pdf(mailing, letter, which=POSTGRID, final=True)
+            pdf_bytes, pages = service_pdf(mailing, letter, final=True)
             piece.pages = pages
             piece.cost_cents = price(pages, piece.copy, receipt=receipt)
             key = job.key(piece) if job is not None else uuid.uuid4().hex
             order = _create_with_retry(
-                address_on_first_page=address_on_first_page(POSTGRID),
                 to=_recipient(letter),
                 sender=sender,
                 pdf_bytes=pdf_bytes,
@@ -817,7 +779,6 @@ def _record_estimated(
             live=live,
             certified_receipt=receipt,
             double_sided=double_sided,
-            address_on_first_page=address_on_first_page(which),
             pieces_count=len(sent),
             estimated_cents=estimated,
             category=category,
@@ -965,12 +926,11 @@ def _send_click2mail(
                     sent.append(prior)
                     continue
                 job.starting(piece)
-            pdf_bytes, pages = service_pdf(mailing, letter, which=CLICK2MAIL, final=True)
+            pdf_bytes, pages = service_pdf(mailing, letter, final=True)
             piece.pages = pages
             piece.cost_cents = price(pages, piece.copy, receipt=receipt)
             key = job.key(piece) if job is not None else uuid.uuid4().hex
             order = click2mail.create_letter(
-                address_on_first_page=address_on_first_page(CLICK2MAIL),
                 to=_recipient(letter),
                 sender=sender,
                 pdf_bytes=pdf_bytes,
@@ -1320,7 +1280,6 @@ def _send_docupost(
             live=False,
             certified_receipt=receipt,
             double_sided=double_sided,
-            address_on_first_page=False,  # DocuPost lays out its own page
             pieces_count=len(sent),
             estimated_cents=the_quote.total_cents,
             category=category,

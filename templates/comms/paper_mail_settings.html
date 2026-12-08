@@ -11,7 +11,7 @@
         {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|join:" " }}</span></div>{% endif %}
         <h2>Letters and envelopes</h2>
         {{ form.window.as_field_group }}{{ form.address_left_in.as_field_group }}{{ form.address_top_in.as_field_group }}{{ form.return_left_in.as_field_group }}{{ form.return_top_in.as_field_group }}
-        {{ form.envelope_shift_x_in.as_field_group }}{{ form.envelope_shift_y_in.as_field_group }}{{ form.label_shift_x_in.as_field_group }}{{ form.label_shift_y_in.as_field_group }}{{ form.duplex.as_field_group }}{{ form.address_placement.as_field_group }}
+        {{ form.envelope_shift_x_in.as_field_group }}{{ form.envelope_shift_y_in.as_field_group }}{{ form.label_shift_x_in.as_field_group }}{{ form.label_shift_y_in.as_field_group }}{{ form.duplex.as_field_group }}
         <h2>USPS tracking barcode</h2>
         <p class="small">The Intelligent Mail barcode lets you see where each letter is in the mail. It costs nothing extra and needs no special postage. Get a free Mailer ID by creating a USPS Business Customer Gateway account; then sign up for Informed Visibility to see delivery scans. The Mailer ID is printed on the mail; it is not a secret.</p>
         {{ form.mailer_id.as_field_group }}{{ form.barcode_id.as_field_group }}{{ form.service_type.as_field_group }}

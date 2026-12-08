@@ -16,10 +16,8 @@ Logic", "Tracking", "Carrier Tracking"; www.postgrid.com/pricing-print-mail):
 * A letter from a PDF: ``POST /letters`` as ``multipart/form-data`` with
   ``to`` and ``from`` (contact ids), the ``pdf`` file, ``mailingClass``
   (``first_class``; ``certified``; ``certified_return_receipt``),
-  ``addressPlacement`` (``insert_blank_page``: PostGrid adds an address page
-  in front, the default, our letter then laid out plain, D180;
-  ``top_first_page``: PostGrid prints the addresses on the top of our first
-  page, a Paper mail setting), ``color``,
+  ``addressPlacement`` (``insert_blank_page``: PostGrid adds an address page,
+  so the portal's own layout never has to match their window), ``color``,
   ``doubleSided``, ``description`` and ``metadata``. An ``Idempotency-Key``
   header makes a retry within 24 hours return the first answer without a
   second order: the portal uses one key per piece, so a piece is never mailed
@@ -431,27 +429,6 @@ def _order(answer: dict) -> Order:
     )
 
 
-# Where PostGrid prints the addresses with ``top_first_page`` (D180): the
-# portal leaves this part of its first page empty (points from the page's
-# left and top edges). NOT VERIFIED against PostGrid's current guide (its
-# pages could not be fetched on 2026-12-08): it is the area both windows of
-# a #10 double-window envelope show, with a margin round it (upper window
-# about 0.5-1.4 in from the top, lower window about 2.0-3.2 in, both within
-# 0.6-4.6 in from the left). Check a test-mode proof before going live
-# (manual check "print-and-mail proof"); if the address overlaps, choose a
-# separate address page on Paper mail settings.
-TOP_FIRST_PAGE, INSERT_BLANK_PAGE = "top_first_page", "insert_blank_page"
-
-
-def _zone():
-    from core.pdf import ClearZone
-
-    return ClearZone(0.0, 0.0, 4.75 * 72, 3.4 * 72)
-
-
-CLEAR_ZONE = _zone()
-
-
 def create_letter(
     *,
     to: Address,
@@ -462,12 +439,9 @@ def create_letter(
     idempotency_key: str,
     description: str,
     metadata: dict[str, str],
-    address_on_first_page: bool = False,
 ) -> Order:
     """One letter from a PDF. ``idempotency_key`` is the piece's own key:
-    sending again returns the first order, never a second one.
-    ``address_on_first_page``: PostGrid prints the addresses into the PDF's
-    clear zone (``CLEAR_ZONE``) instead of adding an address page."""
+    sending again returns the first order, never a second one."""
     if mailing_class not in MAILING_CLASSES:
         raise ValueError("mailing class")
     if len(pdf_bytes) > MAX_PDF:
@@ -484,7 +458,7 @@ def create_letter(
         "to": to_id,
         "from": from_id,
         "mailingClass": mailing_class,
-        "addressPlacement": TOP_FIRST_PAGE if address_on_first_page else INSERT_BLANK_PAGE,
+        "addressPlacement": "insert_blank_page",
         "color": "false",
         "doubleSided": "true" if double_sided else "false",
         "description": _line(description, 200),

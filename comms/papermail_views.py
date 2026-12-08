@@ -21,7 +21,7 @@ from django.views.decorators.http import require_POST
 
 from audit.services import record_event
 from comms import paper_statements, papermail
-from comms.models import AddressPlacement, Mailing, MailingAudience, MailingKind, WindowStyle
+from comms.models import Mailing, MailingAudience, MailingKind, WindowStyle
 from community.home_picker import HomeField
 from core import policy
 from core.money import format_cents
@@ -86,14 +86,6 @@ class SettingsForm(forms.Form):
         required=False,
         help_text="A print-and-mail service prints both sides of the sheet; letters printed "
         "here each start on a front side.",
-    )
-    address_placement = forms.ChoiceField(
-        label="Print-and-mail service: where it prints the address",
-        choices=AddressPlacement.choices,
-        widget=forms.RadioSelect,
-        help_text="By default the service adds its own address sheet in front of each "
-        "letter. Printing the address on the letter's first page saves that sheet; "
-        "check the service's test proof before choosing it.",
     )
     imb_enabled = forms.BooleanField(label="Print the tracking barcode", required=False)
     mailer_id = forms.CharField(label="USPS Mailer ID", max_length=9, required=False)
@@ -573,7 +565,6 @@ def _service_context(request, mailing, closing) -> dict | None:
         "case_letter": letter,
         # A text-only service cannot carry what goes with each letter (a
         # statement): said before anyone tries (owner 2026-12-04).
-        "address_first_page": print_mail.address_on_first_page(which),
         "refused": ""
         if sent is not None
         or print_mail.takes_enclosures(which)
