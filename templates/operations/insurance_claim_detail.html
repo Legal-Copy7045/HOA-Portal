@@ -31,7 +31,7 @@
         <div class="form-actions"><button type="submit">Record the payment</button></div>{% else %}<p class="small muted">No bank deposit is waiting to be coded. Import or sync the bank first.</p>{% endif %}</form>
         <p class="small muted">The deposit is coded to Insurance claim proceeds (4850) in the fund you choose, shown as income beside the repair's expense, so the budget still shows what the repair cost.</p></div></details>{% endif %}
       {% if can_record %}<details class="panel"><summary>Record money expected or received</summary><div class="panel-body"><form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="do" value="money">
-        <div class="field"><label for="m-kind">Kind</label><select id="m-kind" name="kind">{% for k, l in money_kinds %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="m-kind">Type</label><select id="m-kind" name="kind">{% for k, l in money_kinds %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
         <div class="field"><label for="m-amount">Amount ($, negative corrects an earlier line)</label><input id="m-amount" name="amount" required inputmode="decimal"></div>
         <div class="field"><label for="m-on">Date</label><input id="m-on" name="on" type="date" required></div>
         <div class="field"><label for="m-ref">Check or reference</label><input id="m-ref" name="reference" maxlength="80"></div>

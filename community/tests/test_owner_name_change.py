@@ -304,3 +304,20 @@ def test_system_may_record_for_the_import(w):
         actor=SYSTEM,
     )
     assert row.changed_by is None
+
+
+def test_the_boards_card_shows_the_reason_once_and_lines_up_approve_and_decline(client, w):
+    """UI wording 0.86.0: the owner's reason is on the "Asked" line only, and
+    Approve, the reason box and Decline sit in one row."""
+    assert _ask(client, w).status_code == 302
+    with system_access("t"):
+        change = AccountChangeRequest.objects.get(action="rename_owner")
+    client.force_login(w["board"])
+    page = client.get(reverse("lot_detail", args=[w["lot"].pk])).content.decode()
+    card = page.split("Changes requested by the owners")[1].split("</section>")[0]
+    assert card.count("Married name") == 1
+    assert "· Married name" in card
+    row = card.split('class="decide-row"')[1]
+    approve = reverse("account_change_decide", args=[change.pk, "approve"])
+    decline = reverse("account_change_decide", args=[change.pk, "decline"])
+    assert row.index(approve) < row.index(decline) < row.index('for="decline-note-')

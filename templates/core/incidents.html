@@ -9,8 +9,8 @@
     <p class="small muted">The board and the sysadmins are emailed at once (severity and a link only). First hour: the checklist in the procedure, section 4.</p>
     <form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Declare</button></div></form></section>{% endif %}
   <section class="card">
-    {% if rows %}<table class="stack-sm"><thead><tr><th>Incident</th><th>Kind</th><th>Severity</th><th>Declared</th><th>State</th></tr></thead><tbody>
-      {% for i, sev, closed in rows %}<tr class="row-link"><td class="cell-title" data-label="Incident"><a class="row-main" href="{% url 'incident_detail' i.pk %}">#{{ i.pk }} {{ i.title }}</a></td><td data-label="Kind">{{ i.get_kind_display }}</td><td data-label="Severity">{{ sev }}</td><td data-label="Declared">{{ i.declared_at|short_date }}</td><td data-label="State"><span class="status tone-{% if closed %}success{% else %}danger{% endif %}">{% if closed %}Closed{% else %}Open{% endif %}</span></td></tr>{% endfor %}
+    {% if rows %}<table class="stack-sm"><thead><tr><th>Incident</th><th>Type</th><th>Severity</th><th>Declared</th><th>State</th></tr></thead><tbody>
+      {% for i, sev, closed in rows %}<tr class="row-link"><td class="cell-title" data-label="Incident"><a class="row-main" href="{% url 'incident_detail' i.pk %}">#{{ i.pk }} {{ i.title }}</a></td><td data-label="Type">{{ i.get_kind_display }}</td><td data-label="Severity">{{ sev }}</td><td data-label="Declared">{{ i.declared_at|short_date }}</td><td data-label="State"><span class="status tone-{% if closed %}success{% else %}danger{% endif %}">{% if closed %}Closed{% else %}Open{% endif %}</span></td></tr>{% endfor %}
     </tbody></table>
     {% else %}<p class="muted">No incident has been declared.</p>{% endif %}
   </section>

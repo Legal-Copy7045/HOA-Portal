@@ -654,7 +654,11 @@ def _check_row(pkg: Package, name: str, line: int, cells: dict, seen: set) -> Ro
         values["account"] = cells["account"]
     if "kind" in cells:
         if cells["kind"] and cells["kind"] not in KINDS:
-            bad("kind", "kind must be income, expense, transfer_in or transfer_out.")
+            bad(
+                "kind",
+                # us-english: keep (names the import's kind column)
+                "kind must be income, expense, transfer_in or transfer_out.",
+            )
         values["kind"] = cells["kind"]
     if "item" in cells:
         if cells["item"] and cells["item"] not in ITEMS:

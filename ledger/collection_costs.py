@@ -78,7 +78,7 @@ def charge(letter, amount_cents: int, *, how: str, mailing_id=None, actor, reque
     if not ok:
         raise MailingCostError(explanation())
     if how not in (CollectionMailingCost.SERVICE, CollectionMailingCost.BY_HAND):
-        raise MailingCostError("Unknown kind of mailing cost.")
+        raise MailingCostError("Unknown type of mailing cost.")
     if amount_cents <= 0:
         raise MailingCostError("Enter the postage paid.")
     if how == CollectionMailingCost.BY_HAND and amount_cents > MAX_BY_HAND_CENTS:

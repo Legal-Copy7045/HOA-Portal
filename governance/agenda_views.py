@@ -81,7 +81,7 @@ def _ids(values) -> list[int]:
 class ItemForm(forms.Form):
     title = forms.CharField(max_length=200)
     description = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 3}))
-    kind = forms.ChoiceField(choices=BOARD_ITEM_KINDS, initial="other", label="Kind of item")
+    kind = forms.ChoiceField(choices=BOARD_ITEM_KINDS, initial="other", label="Item type")
     needs_decision = forms.BooleanField(
         required=False, label="Needs a decision (the board votes on a motion)"
     )

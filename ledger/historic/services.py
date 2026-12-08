@@ -1178,6 +1178,7 @@ HOWTO = [
     (
         "lines.csv",
         "One row per income or spending line in a month: the month (YYYY-MM), the fund "
+        # us-english: keep (names the import's kind column)
         "(operating or reserve), the kind (income, expense, transfer_in, transfer_out), the "
         "source's category code and label, the amount (two decimal places, never zero; a minus "
         "sign only on an income or expense line, for a credit or reversal of that category, "
@@ -1193,6 +1194,7 @@ HOWTO = [
     (
         "budgets.csv",
         "One row per budget line: the fiscal year, the month (1 to 12, the calendar month; "
+        # us-english: keep (names the import's kind column)
         "empty for an annual amount, spread evenly), the fund, kind, category and amount.",
     ),
     (

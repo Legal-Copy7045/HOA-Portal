@@ -452,7 +452,7 @@ def validate(data) -> dict:
             raise BooksConfigError("a books category's key")
         _text(entry["name"], f"the name of category {key}", 80, required=True)
         if entry["kind"] not in CategoryKind.values:
-            raise BooksConfigError(f"the kind of category {key}")
+            raise BooksConfigError(f"the type of category {key}")
         check_fund(entry["fund"], f"category {key}")
         _flag(entry["exempt_function"], f"category {key}")
         _flag(entry["active"], f"category {key}")

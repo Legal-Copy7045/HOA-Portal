@@ -12,7 +12,7 @@
       {% if checklist %}<li id="getting-started"><a class="tile" href="{% url 'getting_started_flow' %}" data-testid="help-tile-getting-started">{% icon "check-circle" %}<div><strong>Getting started</strong><span>{% if checklist.complete %}All {{ checklist.total }} steps done.{% else %}{{ checklist.done }} of {{ checklist.total }} done: one step at a time.{% endif %}</span></div></a></li>{% endif %}
       {% if not checklist %}<li><a class="tile" href="{% url 'welcome' %}" data-testid="help-tile-welcome">{% icon "leaf" %}<div><strong>Welcome</strong><span>What the portal does for you.</span></div></a></li>{% endif %}
       {% if faq_on and user|can:"announcement.view" %}<li><a class="tile" href="{% url 'faq' %}" data-testid="help-tile-faq">{% icon "info" %}<div><strong>Frequently asked questions</strong><span>Quick answers about living here.</span></div></a></li>{% endif %}
-      {% if user|can:"rolemap.view_simple" %}<li><a class="tile" href="{% url 'who_can_do_what' %}" data-testid="help-tile-who">{% icon "users" %}<div><strong>Who can do what</strong><span>What each kind of access allows here.</span></div></a></li>{% endif %}
+      {% if user|can:"rolemap.view_simple" %}<li><a class="tile" href="{% url 'who_can_do_what' %}" data-testid="help-tile-who">{% icon "users" %}<div><strong>Who can do what</strong><span>What each type of access allows here.</span></div></a></li>{% endif %}
     </ul>
   </section>
 
@@ -32,7 +32,7 @@
 
   <section class="card" aria-labelledby="privacy-h" id="privacy" data-testid="help-privacy">
     <h2 id="privacy-h">How the portal counts its use</h2>
-    <p>To see which pages help and which get in the way, the portal counts how often each kind of page is opened and which page people go to next, by role and by phone or computer. These are daily totals: never who you are, what you typed or which home or record you looked at, and they are deleted after 13 months.</p>
+    <p>To see which pages help and which get in the way, the portal counts how often each type of page is opened and which page people go to next, by role and by phone or computer. These are daily totals: never who you are, what you typed or which home or record you looked at, and they are deleted after 13 months.</p>
     {% if clarity_on %}<p data-testid="help-clarity">The board also uses Microsoft Clarity to see how pages are used (where people click, tap and scroll). {% if clarity_wording %}Everything you type and everything about people, homes and money (names, addresses, amounts, dates and document titles) is masked before it leaves your browser; only the portal's own menus, labels and headings are shown,{% else %}Everything you read or type is masked before it leaves your browser,{% endif %} and Clarity never runs on sign-in, payment, voting, document, inbox or system pages. Microsoft's privacy statement applies to what Clarity receives.</p>{% endif %}
   </section>
 

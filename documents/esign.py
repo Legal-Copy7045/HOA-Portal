@@ -415,7 +415,7 @@ def send(
     policy.require(actor, "esign.send")
     title = " ".join((title or "").split())[:200]
     if kind not in EnvelopeKind.values:
-        raise EsignError("Choose what kind of document this is.")
+        raise EsignError("Choose what type of document this is.")
     if order not in SigningOrder.values:
         raise EsignError("Choose the signing order.")
     if due_on is not None and due_on < timezone.localdate():
@@ -1158,7 +1158,7 @@ def complete_due() -> int:
 def add_standing(*, document: Document, kind: str, actor, request=None) -> StandingAcknowledgement:
     policy.require(actor, "esign.send")
     if kind not in EnvelopeKind.values:
-        raise EsignError("Choose what kind of document this is.")
+        raise EsignError("Choose what type of document this is.")
     if document.current_version is None:
         raise EsignError("That document has no file yet.")
     _sendable(document.current_version)

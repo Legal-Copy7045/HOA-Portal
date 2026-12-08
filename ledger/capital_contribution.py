@@ -258,7 +258,7 @@ def record_on_transfer(
             )
         if exemption not in dict(t.exemptions):
             raise ContributionError(
-                "Choose the kind of transfer the exemption is for, from the Declaration's list."
+                "Choose the type of transfer the exemption is for, from the Declaration's list."
             )
         if not reason:
             raise ContributionError("Give the reason for the exemption.")

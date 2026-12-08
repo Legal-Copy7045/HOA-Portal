@@ -552,7 +552,7 @@ POLICY_FIELDS = (
 
 def _check_policy(fields: dict) -> None:
     if fields["kind"] not in PolicyKind.values:
-        raise RenewalError("Choose the kind of policy.")
+        raise RenewalError("Choose the type of policy.")
     if not (fields.get("carrier") or "").strip():
         raise RenewalError("Enter the insurance company.")
     if not fields.get("coverage_cents") or fields["coverage_cents"] <= 0:

@@ -237,7 +237,7 @@ def _gl_files(start, end, basis: str = "modified_cash") -> dict[str, bytes]:
             [
                 "Fund",
                 "Account",
-                "Kind",
+                "Type",
                 "Opening",
                 "Debits",
                 "Credits",
@@ -663,7 +663,7 @@ def _document_index(start, end, docs: list) -> bytes:
                 ]
             )
     return _csv(
-        ["Kind", "Record", "File", "Bytes", "SHA-256", "Uploaded", "Scan", "In this export"], rows
+        ["Type", "Record", "File", "Bytes", "SHA-256", "Uploaded", "Scan", "In this export"], rows
     )
 
 

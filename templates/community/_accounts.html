@@ -4,8 +4,8 @@
     <div class="small muted">Asked {{ ch.created_at|date:"M j, Y" }}{% if ch.reason %} · {{ ch.reason }}{% endif %}</div>
     {% include "community/_change_details.html" with board=True %}</div>
     {% if ch.own_note %}<p class="board-note" data-testid="own-home-note">{{ ch.own_note }}</p>
-    {% elif can_approve_changes %}<form method="post" action="{% url 'account_change_decide' ch.pk 'approve' %}" data-confirm="{% acting_confirm "Approve this change to the account?" %}">{% csrf_token %}<button type="submit" class="small">{% for_board "Approve" %}</button></form>
-    <form method="post" action="{% url 'account_change_decide' ch.pk 'decline' %}" class="inline-form" data-confirm="{% acting_confirm "Decline this change?" %}">{% csrf_token %}<div class="grow"><label for="decline-note-{{ ch.pk }}">Reason for declining</label><input id="decline-note-{{ ch.pk }}" type="text" name="note" maxlength="500"></div><button type="submit" class="secondary small">{% for_board "Decline" %}</button></form>{% endif %}</li>{% endfor %}</ul>
+    {% elif can_approve_changes %}<div class="decide-row"><form method="post" action="{% url 'account_change_decide' ch.pk 'approve' %}" data-confirm="{% acting_confirm "Approve this change to the account?" %}">{% csrf_token %}<button type="submit" class="small">{% for_board "Approve" %}</button></form>
+    <form method="post" action="{% url 'account_change_decide' ch.pk 'decline' %}" class="inline-form" data-confirm="{% acting_confirm "Decline this change?" %}">{% csrf_token %}<div class="grow"><label for="decline-note-{{ ch.pk }}">Reason for declining</label><input id="decline-note-{{ ch.pk }}" type="text" name="note" maxlength="500"></div><button type="submit" class="secondary small">{% for_board "Decline" %}</button></form></div>{% endif %}</li>{% endfor %}</ul>
 </section>{% endif %}
 <section class="card" id="accounts"><h2>Accounts</h2>
   <p class="muted small">An account is one ownership period of this home. It goes dormant when the home is sold; its history stays here.</p>
@@ -29,7 +29,7 @@
         <details class="panel"><summary>Add someone to this account</summary><div class="panel-body">
           <ul class="small muted">{% for value, label, help in contact_kinds %}<li><strong>{{ label }}</strong>: {{ help }}</li>{% endfor %}</ul>
           <form method="post" action="{% url 'lot_account_contact_add' account.pk %}">{% csrf_token %}
-            <p><label>Kind <select name="kind" required>{% for value, label, help in contact_kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label></p>
+            <p><label>Type <select name="kind" required>{% for value, label, help in contact_kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label></p>
             <p><label>Existing person <select name="person"><option value="">(new person below)</option>{% for p in people_choices %}<option value="{{ p.pk }}">{{ p.display_name }}</option>{% endfor %}</select></label></p>
             <p><label>Or new person's name <input type="text" name="name" maxlength="200"></label></p>
             <p><label>Their email (for an invitation later) <input type="email" name="email" maxlength="254"></label></p>

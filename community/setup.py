@@ -456,7 +456,7 @@ STEPS: list[Step] = [
         "vendors",
         "Vendors",
         "How vendors are onboarded: the emailed form's link life, the insurance the "
-        "board expects, how long W-9s are kept, which documents each kind of vendor provides "
+        "board expects, how long W-9s are kept, which documents each type of vendor provides "
         "and the association's vendor terms. Two board members approve every new vendor. "
         "Vendor tax forms: the W-9 comes with the form (or the board records one received by "
         "mail), with only the last 4 digits of the vendor's number; a vendor without one gets "
@@ -478,13 +478,13 @@ STEPS: list[Step] = [
         "Review deadlines from the Declaration, deemed approval, appeals and neighbor "
         "acknowledgments. Required submittals and the township permit rule (not needed, "
         "always needed, sometimes needed as advice only, or needed above a size) are set per "
-        "kind of project. The approval wording owners acknowledge, and how often they are "
+        "type of project. The approval wording owners acknowledge, and how often they are "
         "reminded. Each home's neighbors from the development plan: one home at a time, or "
         "all at once from a spreadsheet (Import home neighbors, with a template).",
         groups=("Architectural review",),
         links=(
             ("ARC request types (required submittals)", "arc_project_types", "arc.configure"),
-            ("Township permit rules by kind of project", "arc_project_types", "arc.configure"),
+            ("Township permit rules by type of project", "arc_project_types", "arc.configure"),
             ("ARC approval wording (owners acknowledge)", "arc_approval_wording", "arc.configure"),
             ("Home neighbors", "arc_neighbors", "arc.configure"),
             ("Import home neighbors", "arc_neighbor_import", "arc.configure"),
@@ -510,7 +510,7 @@ STEPS: list[Step] = [
     Step(
         "requests",
         "Owner requests",
-        "How quickly the board aims to answer each kind of owner request, and how long new "
+        "How quickly the board aims to answer each type of owner request, and how long new "
         "owners, contacts and tenants see their getting-started checklist.",
         groups=("Owner requests",),
         features=("owner_help",),
@@ -561,7 +561,7 @@ STEPS: list[Step] = [
         "records",
         "Renewals and records retention",
         "When the board is reminded of insurance renewals, vendors' insurance certificates "
-        "and contract notice deadlines, and how long each kind of document is kept before "
+        "and contract notice deadlines, and how long each type of document is kept before "
         "two board members may dispose of it.",
         groups=("Renewals", "Document retention"),
         features=("renewals", "records_retention"),
@@ -584,7 +584,7 @@ STEPS: list[Step] = [
         "committees",
         "Committees and the social committee",
         "On each committee's page (Change settings) the board chooses its "
-        "kind (a social committee runs its own community events: it adds them to everyone's "
+        "type (a social committee runs its own community events: it adds them to everyone's "
         "calendar, takes RSVPs, keeps a bring list and announces them without board sign-off), "
         'the sender name on its emails (for example "Oak Creek Social Committee"; the '
         "sending address stays the association's, the name may not contain Board or Manager "

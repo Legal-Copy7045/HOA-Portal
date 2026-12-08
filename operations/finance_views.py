@@ -53,13 +53,13 @@ class AddVendorForm(VendorForm):
         required=False,
         initial=True,
         help_text=(
-            "Emails the vendor a link to the vendor information form (kind of work, W-9, "
+            "Emails the vendor a link to the vendor information form (type of work, W-9, "
             "insurance certificate). The vendor stays inactive until two board members "
             "approve it. Needs the vendor's email address above."
         ),
     )
     vendor_type = forms.ChoiceField(
-        label="Kind of work",
+        label="Work type",
         required=False,
         choices=[("", "Choose..."), *VendorType.choices],
         help_text="Decides which documents the form asks for. Needed to send the form.",
@@ -85,7 +85,7 @@ class AddVendorForm(VendorForm):
             if not data.get("email"):
                 self.add_error("email", "Add the vendor's email so the form can be sent.")
             if not data.get("vendor_type"):
-                self.add_error("vendor_type", "Choose the kind of work to send the form.")
+                self.add_error("vendor_type", "Choose the type of work to send the form.")
             if not self.key_ready:
                 self.add_error(None, vendor_crypto.MISSING_TEXT)
         return data

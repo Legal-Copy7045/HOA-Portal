@@ -86,7 +86,7 @@ def test_the_form_needs_an_email_and_a_kind_of_work(w):
         "Add the vendor&#x27;s email so the form can be sent" in body
         or "so the form can be sent" in body
     )
-    assert "Choose the kind of work" in body
+    assert "Choose the type of work" in body
 
 
 def test_without_the_server_key_the_vendor_is_not_half_added(w, settings):

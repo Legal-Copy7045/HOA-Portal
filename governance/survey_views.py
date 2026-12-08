@@ -85,7 +85,7 @@ def settings_form_class(survey):
 
 class QuestionForm(forms.Form):
     prompt = forms.CharField(label="Question", max_length=300)
-    kind = forms.ChoiceField(label="Kind of answer", choices=QuestionKind.choices)
+    kind = forms.ChoiceField(label="Answer type", choices=QuestionKind.choices)
     choices = forms.CharField(
         label="Choices",
         required=False,

@@ -35,16 +35,16 @@
   </nav>
   {% if not mine %}{% include "partials/list_tools.html" %}{% endif %}
   {# D-MENUS: what kind of item, with counts under the Open / Closed / All tab above. #}
-  {% if combined.chips %}<nav class="filters" aria-label="Kind" data-swap data-testid="my-requests-kinds">{% for c in combined.chips %}<a href="?mine=1&amp;show={{ show }}{% if c.key != "all" %}&amp;kind={{ c.key }}{% endif %}#results"{% if combined.kind == c.key %} aria-current="true"{% endif %} data-kind="{{ c.key }}">{{ c.label }} <span class="badge">{{ c.count }}</span></a>{% endfor %}</nav>{% endif %}
+  {% if combined.chips %}<nav class="filters" aria-label="Type" data-swap data-testid="my-requests-kinds">{% for c in combined.chips %}<a href="?mine=1&amp;show={{ show }}{% if c.key != "all" %}&amp;kind={{ c.key }}{% endif %}#results"{% if combined.kind == c.key %} aria-current="true"{% endif %} data-kind="{{ c.key }}">{{ c.label }} <span class="badge">{{ c.count }}</span></a>{% endfor %}</nav>{% endif %}
   {% if asked_count %}<p class="small" data-testid="asked-of-me"><a href="{% url 'signoffs_mine' %}">{% icon "users" %} Neighbors' projects asked of you ({{ asked_count }})</a></p>{% endif %}
   <section class="card">
     {% if combined %}
       {% if page.object_list %}
       <div class="table-wrap"><table class="stack-sm" data-testid="my-requests-rows">
-        <thead><tr><th>Subject</th><th>Kind</th>{% if combined.homes %}<th>Home</th>{% endif %}<th>Date</th><th>Due</th><th>Status</th></tr></thead>
+        <thead><tr><th>Subject</th><th>Type</th>{% if combined.homes %}<th>Home</th>{% endif %}<th>Date</th><th>Due</th><th>Status</th></tr></thead>
         <tbody>{% for r in page.object_list %}<tr class="row-link" data-kind="{{ r.kind }}">
           <td class="cell-title"><a class="row-main" href="{{ r.url }}">{{ r.title }}</a>{% if r.detail %}<div class="small muted">{{ r.detail }}</div>{% endif %}</td>
-          <td class="muted-sm" data-label="Kind">{{ r.kind_label }}</td>
+          <td class="muted-sm" data-label="Type">{{ r.kind_label }}</td>
           {% if combined.homes %}<td data-label="Home">{{ r.home }}</td>{% endif %}
           <td class="nowrap" data-label="Date">{{ r.date|short_date|default:"—" }}</td>
           <td class="nowrap" data-label="{{ r.due_label }}">{% if r.due %}{{ r.due|short_date }}{% if r.overdue %} <span class="badge tone-danger">overdue</span>{% endif %}{% else %}—{% endif %}</td>

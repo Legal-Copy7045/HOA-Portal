@@ -217,7 +217,7 @@ FEATURES: list[Feature] = [
     _f(
         "records_retention",
         "Records retention",
-        "Each kind of document kept for its retention period, then listed for two board "
+        "Each type of document kept for its retention period, then listed for two board "
         "members to dispose of; legal holds stop disposal.",
         {
             "records_retention",
