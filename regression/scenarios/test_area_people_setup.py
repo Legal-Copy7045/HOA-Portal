@@ -161,16 +161,20 @@ def refused_personas(function: str) -> list[str]:
 # =============================================================================================
 
 
-def _assert_refused(response, who: str, *, unenrolled_to: str = "account_login") -> None:
+def _assert_refused(response, who: str) -> None:
     """The exact refusal: a signed-in persona without the permission gets 403;
-    anonymous visitors and the unenrolled login are sent to sign in (the
-    unenrolled login to ``unenrolled_to``)."""
+    anonymous visitors are sent to sign in. The invited login with no second
+    factor yet is signed out by the first page it opens (its setup window
+    closes: "setup expired") and every later page sends it to sign in."""
     if who == "anonymous":
         assert response.status_code == 302, f"{who}: {response.status_code}"
         assert response["Location"].startswith(reverse("account_login")), response["Location"]
     elif who == "unenrolled":
         assert response.status_code == 302, f"{who}: {response.status_code}"
-        assert response["Location"].startswith(reverse(unenrolled_to)), response["Location"]
+        where = response["Location"]
+        assert where.startswith(reverse("account_setup_expired")) or where.startswith(
+            reverse("account_login")
+        ), where
     else:
         assert response.status_code == 403, f"{who}: {response.status_code}"
 
@@ -396,8 +400,12 @@ def test_no_current_community_role_gets_no_homes(world, as_, effects, who):
     if who in ("former_owner", "sysadmin"):
         assert response.status_code == 200 and response.json() == {"results": []}
     else:
-        _assert_refused(response, who, unenrolled_to="account_setup_expired")
-    assert effects.audit() == []
+        _assert_refused(response, who)
+    # Nothing about the query is audited (a sysadmin's requests and the
+    # unenrolled login's closed setup window are audited by their own rules).
+    assert [
+        e.action for e in effects.audit() if not e.action.startswith(("auth.", "sysadmin.request"))
+    ] == []
 
 
 @pytest.mark.scenario("home_picker.suggest", persona="president")
@@ -594,7 +602,7 @@ def _phone(person, value="+12155550161"):
     from core.policy import SYSTEM
 
     return services.add_contact_method(
-        person, kind="phone", value=value, phone_type="cell", actor=SYSTEM
+        person, kind="phone", value=value, phone_type="mobile", actor=SYSTEM
     )
 
 
@@ -668,7 +676,7 @@ def test_a_fresh_board_member_still_cannot_grant_themselves_a_role_office_or_hom
 ):
     """No self-grants: a fresh check proves who is acting, never that they may
     appoint or record themselves. Each refusal says so and records nothing."""
-    from community.models import Office, OfficeTerm, Ownership, Role, RoleAssignment
+    from community.models import Office, OfficeHolding, Ownership, Role, RoleAssignment
 
     me = world[who]
     client = as_(who)
@@ -681,14 +689,17 @@ def test_a_fresh_board_member_still_cannot_grant_themselves_a_role_office_or_hom
             {"lot": world["paper_owner"].lot.label, "ownership_type": "sole", "start_date": today},
         ),
     )
-    roles, offices = _count(RoleAssignment, person=me.person), _count(OfficeTerm, person=me.person)
+    roles, offices = (
+        _count(RoleAssignment, person=me.person),
+        _count(OfficeHolding, person=me.person),
+    )
     homes = _count(Ownership, person=me.person)
     for name, data in attempts:
         response = client.post(reverse(name, args=[me.person.pk]), data)
         assert response.status_code == 302, name
         assert any("yourself" in m for m in _messages(response)), (name, _messages(response))
     assert _count(RoleAssignment, person=me.person) == roles
-    assert _count(OfficeTerm, person=me.person) == offices
+    assert _count(OfficeHolding, person=me.person) == offices
     assert _count(Ownership, person=me.person) == homes
     assert not effects.audit("role.granted") and not effects.audit("ownership.recorded")
 
@@ -1499,7 +1510,7 @@ def test_an_imported_homes_first_owner_pays_the_first_month_by_the_day_only_when
 ):
     """D175 addendum: a home loaded address-only gets its first owner from the
     10th of next month; with "Prorate a new home's first month" on that
-    month's charge is by the day, off it is whole."""
+    month's charge is by the day; off, charges start the month after."""
     from community import services
     from core.policy import SYSTEM
     from core.scoping import system_access
@@ -1525,19 +1536,29 @@ def test_an_imported_homes_first_owner_pays_the_first_month_by_the_day_only_when
         reverse("person_add_ownership", args=[buyer.pk]),
         {"lot": lot.label, "ownership_type": "sole", "start_date": start.isoformat()},
     )
-    assert response.status_code == 302 and _active_owners(626) == [(buyer.pk, "sole")]
+    assert response.status_code == 302
+    from community.models import Ownership
+
+    deed = _get(Ownership, person=buyer, lot=lot)
+    assert (deed.start_date, deed.ownership_type) == (start, "sole")
     client.post(reverse("ledger_home"), {"period": f"{year}-{month:02d}"})
     with system_access("persona"):
         charges = list(LedgerEntry.objects.filter(lot=lot, kind="assessment"))
-    assert len(charges) == 1
     days = calendar.monthrange(year, month)[1]
     if prorate == "on":
+        assert len(charges) == 1
         want = ledger.prorated_cents(P.MONTHLY_CENTS, start)[0]
         assert charges[0].amount_cents == want < P.MONTHLY_CENTS
         assert f"(Prorated: {days - 9} of {days} days)" in charges[0].description
     else:
-        assert charges[0].amount_cents == P.MONTHLY_CENTS
-        assert "Prorated" not in charges[0].description
+        # Off, charges begin with the first month that starts on or after the deed
+        # date (D175): nothing for this month, then the whole charge.
+        assert charges == []
+        after = (start.replace(day=1) + datetime.timedelta(days=32)).replace(day=1)
+        client.post(reverse("ledger_home"), {"period": f"{after.year}-{after.month:02d}"})
+        with system_access("persona"):
+            (charge,) = LedgerEntry.objects.filter(lot=lot, kind="assessment")
+        assert charge.amount_cents == P.MONTHLY_CENTS and "Prorated" not in charge.description
 
 
 # =============================================================================================
@@ -1808,7 +1829,7 @@ def test_a_board_member_or_the_sysadmin_uploads_a_logo(world, as_, effects, memo
     assert response["Location"] == reverse("branding_settings")
     branding._forget_logo()
     logo = BrandLogo.objects.get()
-    assert logo.kind == "png"
+    assert logo.uploaded_by == world.user(who) and (logo.width, logo.height) == (300, 150)
     event = effects.audit("branding.logo_set")[-1]
     assert event.actor_id == world.user(who).pk
     assert event.metadata["kind"] == "png" and "logo.png" not in str(event.metadata)
@@ -1934,8 +1955,10 @@ def test_a_loosening_waits_on_its_row_and_only_at_high_another_member_may_agree(
 
     _set_level(level)
     before = rule(LIMIT)
+    higher = (before + 150_000) // 100  # a higher limit is a loosening at every level
     response = as_("treasurer").post(
-        reverse("community_rule_save"), {"key": LIMIT, "value": "4000", "citation": "R1 (persona)"}
+        reverse("community_rule_save"),
+        {"key": LIMIT, "value": str(higher), "citation": "R1 (persona)"},
     )
     assert response.status_code == 302 and response["Location"].endswith(f"#rule-{LIMIT}")
     assert rule(LIMIT) == before, "a loosening waits"
@@ -2076,11 +2099,9 @@ def test_switching_phone_codes_off_on_a_stale_session_is_refused(world, as_, eff
     client = as_("secretary")
     _stale(client)
     effects.mark()
-    client.post(_step("people"), _people_step_features(phone=False))
+    _asks_for_the_check(client.post(_step("people"), _people_step_features(phone=False)))
     assert features.enabled("phone_signin")
-    refused = effects.audit("feature.switch_refused")[-1]
-    assert refused.metadata == {"feature": "phone_signin", "reason": "not_fresh"}
-    assert effects.emails == []
+    assert not effects.audit("feature.switched") and effects.emails == []
 
 
 @covers("setup.wizard", "phone_signin", "off")
