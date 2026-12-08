@@ -621,8 +621,8 @@ def _requests(request=None) -> list[Section]:
         out.append(mail)
     who = Section("Who can ask")
     who.paras.append(
-        "Owners, authorized contacts and tenants can ask. View-only contacts read the "
-        "requests on the account they follow; an owner or authorized contact asks for them."
+        "Owners, household members and tenants can ask. View-only contacts read the "
+        "requests on the account they follow; an owner or household member asks for them."
     )
     out.append(who)
     if features.enabled("records_requests", request):

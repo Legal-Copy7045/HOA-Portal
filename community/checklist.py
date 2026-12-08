@@ -218,13 +218,13 @@ def steps(user, request=None) -> list[Step]:
             )
     if policy.can(user, "lot.view_own") and roles.account_lot_ids:
         # Owner, 2026-11-30: check the home's page (its address, co-owners and
-        # contacts) and know how to add an authorized contact.
+        # contacts) and know how to add a household member.
         out.append(
             Step(
                 "home",
                 "Check your home's details",
                 "Your home's address and the people on its account: co-owners and contacts. "
-                "An owner can add someone they trust as an authorized contact on My home.",
+                "An owner can add someone they trust as a household member on My home.",
                 reverse("my_lot"),
                 (K.CONFIRMED, "home") in marks,
                 "My home",

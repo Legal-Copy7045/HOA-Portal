@@ -133,7 +133,7 @@ urlpatterns = [
         pv.meeting_packet_zip,
         name="meeting_packet_zip",
     ),
-    # The President's letter (D128): board pages only.
+    # The Annual Board Letter (D128): board pages only.
     path("board/presidents-letter/", lv.presidents_letters, name="presidents_letters"),
     path("board/presidents-letter/<int:pk>/", lv.presidents_letter, name="presidents_letter"),
     re_path(

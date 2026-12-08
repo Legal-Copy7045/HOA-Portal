@@ -262,7 +262,7 @@ def test_sysadmin_activity_is_compact_with_plain_words(client, w):
 
 
 def test_sysadmin_activity_shows_details_named_items(client, w):
-    # 0.50.0 crash: the President's letter records {"items": 12}, and the
+    # 0.50.0 crash: the Annual Board Letter records {"items": 12}, and the
     # template's metadata.items looked up that key instead of the pairs.
     from audit.models import AuditEvent
 

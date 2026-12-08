@@ -28,7 +28,7 @@ All examples use the fictional demo community (homes such as "100 Makebelieve Cr
 4. Read what initial setup mode allows and choose the security level ([4](#4-initial-setup-mode-and-the-security-level)).
 5. On **Keys and connections**: email first and a test email, then Stripe test keys, the SimpleFIN bank feed, Gemini (key and AI model), off-site backups and their read-only key, the document seal certificate, and any other service you use ([5](#5-keys-and-connections-service-by-service)).
 6. Import the homes and owners, invite a second board member and a second sysadmin ([6](#6-load-the-homes-and-owners-and-invite-a-second-board-member)).
-7. Work through the **Setup guide**'s 30 steps, Branding included ([7](#7-the-setup-guide-step-by-step)), then invite everyone (Homes and owners → Sign-ups).
+7. Work through the **Setup guide**'s 36 steps, Branding included ([7](#7-the-setup-guide-step-by-step)), then invite everyone (Homes and owners → Sign-ups).
 8. On **Server tasks**: the backup schedule, **Back up now**, **Check the off-site lock**, a **Restore drill**, the **Disaster recovery test**, and download the **Recovery kit** ([8](#8-server-tasks)).
 9. Check **System status** is green ([9](#9-system-status-and-the-health-checks)).
 10. Let initial setup mode end (every work step of the wizard completed) or end it early ([10](#10-turning-initial-setup-mode-off)).
@@ -97,6 +97,8 @@ Then it runs by itself for 15 to 25 minutes:
 
 **Connected over SSH instead of the console?** The install closes inbound SSH, so it stops and asks you to choose: `--admin-cidr <your address>/32` keeps SSH from your address only (keys only), or `--close-ssh` closes it. With curl, options go after `bash -s --`, for example `... | sudo bash -s -- --close-ssh`.
 
+**What you see while it works.** Long steps print a plain line first, then "Still working: ... (2 min so far)" every 30 seconds, naming what is still pending (for example the database set-up or the virus scanner), and "Finished: ... (took ...)" at the end. Expect, on a first install: building the portal image 5-10 minutes; setting up the database 2-5 minutes; ClamAV downloading its virus signatures up to 10 minutes. Nothing is cut short: a slow first install just keeps showing these lines. If the lines keep coming, it is working; only a "Stopped:" line or an error message means a step failed.
+
 **Running it again is safe.** Finished steps are skipped, `.env` and its secrets are kept, no data is touched. If a step failed, the message says what to do; fix it and run the same command again. `--repair` runs every step again; `--new-token` replaces only the tunnel token. The log, with no secrets, is `/var/log/hoa-portal-install.log`. `--help` lists every option (including `--token-file` for automation: the token never goes on a command line).
 
 ### 2.3 After the install
@@ -144,6 +146,20 @@ While it is on:
 It **ends by itself** when every work step of the Setup guide is **completed** (a skipped step does not count), for good, and the board is told. A board member can end it early. See section 10.
 
 **Where to see it:** Server → System status → the "Security level and setup mode" card → **Details**. The page is titled "Initial setup mode: on" (or "off") and keeps a history of every start and end.
+
+### 4.3 The pre-launch mail hold (D173)
+
+A production portal also starts with the **pre-launch mail hold** on, so you can load the real register and finish setup without any message reaching the community. A banner on every board, staff and sysadmin page says: "Pre-launch mail hold is on: only the board and sysadmins receive messages. N messages held." Owners never see it.
+
+While it is on:
+
+- **Board members and sysadmins** get their own email, texts and phone notifications as usual: sign-in, invitations, recovery and board mail.
+- **Everything else is held and never sent, not even later**: email, texts and phone notifications to anyone else, and sign-in codes by phone. An email to a board member and an owner goes to the board member only. Each held message is counted (by kind and area, never who) and its delivery shows "Held (pre-launch)".
+- **Live paper letters are refused** (PostGrid live, Click2Mail production, DocuPost). You can still save live keys and test them on Keys and connections, and test mode mails nothing.
+
+**Where to see it:** Board Mode → Settings → **Pre-launch mail hold** (the banner links there), the "Pre-launch mail hold" box on System status, and the Setup guide's Review step.
+
+**Opening mail:** only a **board member** can switch it off, with **Open mail to the community** and a confirm page (no fresh check, except in initial setup mode, where a fresh passkey or authenticator check is needed). A sysadmin who is not on the board cannot, nor can the manager. A board member or a sysadmin can switch it back on. Each change is recorded in the audit log and every board member is emailed. Do it last, after the register's email addresses are checked (section 11).
 
 ### 4.2 The security level (D111)
 
@@ -348,7 +364,7 @@ Keep both keys in the password manager too. Changing either marks the recovery k
 
 ### 5.6 Gemini: the key and the AI model
 
-**Reading documents (Gemini)** reads the governing documents for the setup wizard, scanned neighbor acknowledgment forms and PDF bank statements; it also drafts the President's letter. A person confirms everything it reads (D103).
+**Reading documents (Gemini)** reads the governing documents for the setup wizard, scanned neighbor acknowledgment forms and PDF bank statements; it also drafts the Annual Board Letter. A person confirms everything it reads (D103).
 
 1. In Google AI Studio, create an API key for a Google Cloud project the association owns. Use terms that **do not use submitted data for training** (a paid tier or an agreement that says so) before sending real signed documents; until then leave the key empty and read forms by hand. The portal calls only the Gemini API (`generativelanguage.googleapis.com`, the "Generative Language API" in Google Cloud), so you can restrict the key to that one API in the Google Cloud console's credentials page.
 2. Keys and connections → **Reading documents (Gemini)** → **Gemini API key**. The test asks Gemini to look up the model; nothing is sent.
@@ -404,24 +420,32 @@ See section 5.3 step 7. "Not allowed" until the production portal is out of setu
 
 ## 6. Load the homes and owners and invite a second board member
 
-Do this before the wizard's People step, and invite a second board member as early as you can: until another board member has a second factor, several protections (approvals of email and Gemini key changes, two-person coverage) cannot work, and My items shows a warning.
+The pre-launch mail hold (section 4.3) keeps every message from the owners you import until a board member opens mail, so the import is safe before the portal is finished. Do this before the wizard's People step, and invite a second board member as early as you can: until another board member has a second factor, several protections (approvals of email and Gemini key changes, two-person coverage) cannot work, and My items shows a warning.
 
 ### 6.1 Import homes and owners (D54)
 
-**Where:** Board Mode → Association → **Homes and owners** → **Import homes and owners** (also linked from the wizard's People and access step). Board only.
+**Where:** Board Mode → Association → **Homes and owners** → **Import homes and owners** (also linked from the Setup guide's **Homes and owners** step (second step), which is done once homes are loaded and at least one has a current owner (homes without an owner or an address yet are normal and only shown as information), and from the People and sign-in step). Board only.
 
 1. Download the Excel or CSV template.
-2. Fill one row per owner; delete the two EXAMPLE rows. Put **yourself** in it as a homeowner too, with the email you signed up with, so your ownership attaches to your login. Board members are homeowners first; the board seat is added on top (D20).
+2. Fill one row per owner; delete the two EXAMPLE rows. **Joint owners** (a husband and wife, for example) are one row each with the same lot and address; small differences in the address ("Lane" or "Ln", capitals, a full stop) are fine and the first row's spelling is kept; if they share one email it goes to the first of them listed and the others can add their own later (the check page says so); the same owner typed twice is skipped. A **home with no owner yet** is one row with only the lot and address (or only the lot while it is still being built: it shows as "Lot 41 (no address yet)" until a later upload adds the address); it is charged nothing and not counted for quorum until it has an owner. Put **yourself** in it as a homeowner too, with the email you signed up with, so your ownership attaches to your login. Board members are homeowners first; the board seat is added on top (D20).
 3. Upload it (CSV UTF-8 or .xlsx, up to 2 MB; it is type-checked and scanned for malware).
 4. Read the check: new homes, new and matched people, rows with problems, homes left alone. Then press **Import**.
 5. Nobody records their own ownership (no self-grants): the home that lists you is added, but its owners are left for another board member, and the check shows it under "Homes left alone" ("list you: another board member imports those owners"). That member uploads the same file again later, which is safe: homes that already have owners are left alone.
-6. Delete the uploaded file on the import's page when done (it is removed automatically after `REGISTER_IMPORT_FILE_DAYS`, 30 by default).
+6. **Emails missing?** If you loaded the register without most emails, add them to your copy of the spreadsheet and upload it again. For a home that already has its owners, the check fills in an email only for an owner whose name matches the file (case and spacing do not matter), who has no email on record and has not signed up, when nobody else in the portal has that email and the file gives it to nobody else. Nothing else on those homes changes. The check's headline says "N emails to add" and "N conflicts to look at"; each conflict names only the lot and changes nothing:
+   - the owners in the file differ from the current owners on record (if the home was sold, record the sale as a transfer on the home's page);
+   - an email is already on record (the recorded one is kept; change it on the person's page);
+   - the owner has signed up (their email is theirs to change);
+   - the email belongs to someone else in the portal, or the file gives it to two different owners.
+   Your own home's emails are left for another board member, like its owners. For a single person, the person's page has an **Email on record** box instead.
+   **Conflicts** are listed per home and field with the portal's value beside the file's. Each starts at **Keep the portal's (recommended: it is the up-to-date record)**. Where it is safe you may choose **Use the file's**: the home's street address, the email of someone who has not signed up, a phone (added to their phones), the mailing address for post, and an ownership type the deed rules allow (sole for one owner, joint for two or more, trust or entity). An email, phone or mailing address asks you to confirm it's you with your passkey or app first. Owners who differ are never changed by an import: record the sale as a transfer on the home's page (the link is beside it). A signed-up owner's email always stays theirs. The done page lists what was kept and what was changed.
+   **Download the current register** (on the same page, Excel or CSV) gives every home with its current owners in the template's format, to edit and upload again; uploading it unedited shows "Nothing to change". It holds owners' names, emails and phones: keep it private and delete your copy afterwards.
+7. Delete the uploaded file on the import's page when done (it is removed automatically after `REGISTER_IMPORT_FILE_DAYS`, 30 by default).
 
 Real register files never go into the repository.
 
 ### 6.2 Invite people
 
-**Where:** Board Mode → Association → **Homes and owners** → **Sign-ups** view. Use **Invite everyone not yet invited**, then **Remind those who haven't signed up** a few days later. Do this once email works (section 5.2) and the wizard is done, so owners arrive at a finished portal. Invitations go only to the email on the person's record; owners with no email get a printable letter. An invitation grants nothing by itself: it only links a login to an existing person.
+**Where:** Board Mode → Association → **Homes and owners** → **Sign-ups** view. Use **Invite everyone not yet invited**, then **Remind those who haven't signed up** a few days later. Do this once email works (section 5.2), the wizard is done and a board member has opened mail to the community (section 4.3: while the hold is on, owners' invitations are held and never sent), so owners arrive at a finished portal. Invitations go only to the email on the person's record; owners with no email get a printable letter. An invitation grants nothing by itself: it only links a login to an existing person.
 
 For a go-live, use the **Roll-out** (Invitations, board only): send invitations in batches of 10 or 20 after previewing the email, under the daily limit set in the Setup guide → People and access (*Most invitation emails sent in one day*, default 40), and remind those who haven't signed up with one click after *invitations.reminder_days* (default 7). Owners with no email or a bouncing one get a printed letter with a one-time sign-up code and a QR code once the board switches on **Printed invitation letters** (Setup guide → Features or People and access); record the letters as mailed after posting them. My items and a Monday board email say how many owners haven't signed up after *invitations.board_nudge_days* (default 14). A sysadmin who is not on the board keeps the plain Invitations page (re-send and cancel) and never sees the roll-out (D9). Before a batch, check that outgoing email works (section 5.2): a failed relay leaves invitations queued, not lost.
 
@@ -439,7 +463,7 @@ For a go-live, use the **Roll-out** (Invitations, board only): send invitations 
 
 **How it works.**
 
-- 30 steps (a step for a part switched off on the Features step is left out). Features come right after Branding: decide what is on, then set it up. Each rule step shows every setting with its default (grayed) or an "e.g." example, where it usually comes from, **what Pennsylvania and federal law say** about it (with citations and a "confirm with counsel" note), and, after the Governing documents step, the value the portal read from your documents.
+- 36 steps in seven sections: Your community (including Homes and owners); People and sign-in; Email and notices; Money: charges and payments; Money: books and planning; Running the community; Server extras (for the sysadmin); then Review. Seven steps carry a **Needed before opening** tag (community details, homes and owners, server and email, people, security level, the monthly charge, online payments); the rest keep working on their defaults until you reach them. The progress line reads "Needed before opening: N of 7 done · All steps: M of 36 done" and then "Ready to open" once the six are done. A step for a part switched off on the Features step is left out; Features is the last step of the first section: decide what is on, then set it up. Each rule step shows every setting with its default (grayed) or an "e.g." example, where it usually comes from, **what Pennsylvania and federal law say** about it (with citations and a "confirm with counsel" note), and, after the Governing documents step, the value the portal read from your documents.
 - **Save and next** records the step as completed; **Skip for now** records it as skipped; **Back** goes back. Leave a value empty to keep its default. Money is typed in dollars; percentages with a % after the box.
 - Every value can carry a **citation** (for example "Declaration Art. VI, §6.3"). Some values refuse to save without one (for example "majority" for decisions without a meeting needs the Bylaws section).
 - Saving goes through the same services as Community settings, Letters and certificates and Features, so every change is checked and audited. Progress is append-only.
@@ -776,7 +800,7 @@ The health checks run every 10 minutes on the server; a change (failure or recov
 | **Background worker** | No report for 20 minutes. | Restart the portal. |
 | **Disk space** | 90% or more used. | Lower backup retention (two people below defaults), move files to R2, or give the server more disk. |
 | **File store** | A probe write and delete fails. | Check the R2 keys (Keys and connections → File store) or the local store; Restart the portal. |
-| **Malware scanner** | Scanning off, the scanner not answering, or signatures older than 3 days. | Restart the portal; check outbound HTTPS (the scanner fetches signatures). |
+| **Malware scanner** | Scanning off, the scanner not answering, or signatures older than 3 days. | The scanner downloads new signatures twice a day and loads each download within about 10 minutes, without a restart. Signatures that stay old mean the downloads fail: check outbound HTTPS (the scanner fetches signatures). If they still stay old, **Server tasks → Restart the server** loads what was downloaded. |
 | **Files waiting for a malware scan** | A file has waited over 30 minutes (it cannot be downloaded until scanned). | Fix the scanner, then **Scan waiting files now**. |
 | **Server errors** | 20 or more server errors in the last hour. | Read Recent server errors (plain words with the technical line); Clear once fixed. |
 | **Background jobs** | A job failed in a day, retried over 3 times, ran over 45 minutes, or waited over 20. | Read the job names; Restart the portal; Clear once fixed. |
@@ -842,6 +866,7 @@ Work through it with the board before real owners, real data or live payments.
 - [ ] `DEPLOYMENT_STAGE=production` and fresh production secrets (never reuse a test portal's).
 - [ ] Malware scanning on and enforced; nothing waiting for a scan.
 - [ ] `EMAIL_REDIRECT_ALL_TO` empty; HSTS at least a year; `SEED_DEMO_ALLOWED=false`; Django admin off.
+- [ ] Last, once the register's email addresses are checked: a board member switches off the mail hold (Settings → Pre-launch mail hold → **Open mail to the community**, section 4.3).
 - [ ] System status all green, including Outbound firewall, Tunnel network and Server restart.
 - [ ] A test email delivered with SPF, DKIM and DMARC passing; **Send a test alert** received.
 

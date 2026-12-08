@@ -7,6 +7,7 @@ import datetime
 import imaplib
 import io
 import ssl
+from unittest import mock
 
 import pytest
 from django.core import mail
@@ -18,6 +19,7 @@ from django.utils import timezone
 from audit.models import AuditEvent
 from comms import bounces
 from comms.models import BounceFollowUp, BouncePollState, EmailBounce
+from comms.tests.notice_helpers import send_meeting_notice
 from community import services as community
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
@@ -441,7 +443,7 @@ def _notice_world(tagging):
         actor=board,
     )
     mail.outbox = []
-    gov.send_notice(meeting, actor=board)
+    send_meeting_notice(meeting, actor=board)
     (sent,) = [m for m in mail.outbox if OWNER_EMAIL in m.to]
     return lot, owner, board, sent.extra_headers["X-Portal-Ref"]
 
@@ -452,9 +454,32 @@ def _titles(user):
     return [i.title for i in items_for(user)]
 
 
+def test_an_owner_notice_that_bounces_is_mailed_on_paper_by_itself(tagging, mailbox, fake_imap):
+    """0.83.0 (owner 2026-12-07): an owner communication's email that bounces
+    queues the same notice on paper for that home at once; the board's
+    "Send a paper copy" item is then closed by that mailing."""
+    from comms import owner_comms
+    from comms.models import Mailing
+
+    lot, _owner, board, ref = _notice_world(tagging)
+    fake_imap.messages = {b"7": dsn(ref, OWNER_EMAIL)}
+    bounces.poll(factory=fake_imap)
+    with system_access("t"):
+        copy = Mailing.objects.filter(only_lot_id=lot.pk).get()
+    comm = owner_comms.for_mailing(copy)
+    assert comm is not None and copy.body == comm.body
+    assert not bounces.paper_copies_needed()
+    titles = _titles(board)
+    assert "Send a paper copy to 12 Bounce Lane" not in titles
+    assert any(t.startswith("Mail the paper copy of the notice of Annual meeting") for t in titles)
+
+
+@mock.patch("comms.owner_comms.on_bounce", return_value=[])
 def test_a_bounced_official_notice_asks_the_board_for_a_paper_copy(
-    client, tagging, mailbox, fake_imap
+    _on_bounce, client, tagging, mailbox, fake_imap
 ):
+    # An official notice outside the owner communications (an ARC decision,
+    # a notice sent before 0.83.0): the board is asked for the paper copy.
     lot, owner, board, ref = _notice_world(tagging)
     assert bounces.read_ref(ref).kind == "notice"
     fake_imap.messages = {b"7": dsn(ref, OWNER_EMAIL)}
@@ -482,7 +507,8 @@ def test_a_bounced_official_notice_asks_the_board_for_a_paper_copy(
     assert event.metadata == {"lot_id": lot.pk, "bounces": 1}
 
 
-def test_a_mailing_for_the_home_closes_it(tagging, mailbox, fake_imap):
+@mock.patch("comms.owner_comms.on_bounce", return_value=[])
+def test_a_mailing_for_the_home_closes_it(_on_bounce, tagging, mailbox, fake_imap):
     from comms import papermail
 
     lot, _owner, board, ref = _notice_world(tagging)

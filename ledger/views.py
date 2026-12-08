@@ -15,7 +15,7 @@ from community.home_picker import HomeField
 from community.models import Lot
 from community.rules import rule, rule_with_citation
 from community.terms import term_text
-from core import background, conflicts, features, policy
+from core import conflicts, features, policy
 from core.money import MoneyField, format_cents, parse_cents
 from core.workflow import WorkflowError
 from documents import attachments
@@ -388,7 +388,7 @@ def my_statement_pdf(request, lot_id):
 
 
 def _account_opened(lot_id: int):
-    """When today's account of the home opened (an authorized contact has
+    """When today's account of the home opened (a household member has
     no ownership start of their own)."""
     from community.models import Account
     from core.scoping import system_access
@@ -458,12 +458,16 @@ def ledger_home(request):
         if not year:
             messages.error(request, "Choose the month to charge.")
             return redirect("ledger_home")
+        from community import owned_homes
+
+        without = owned_homes.uncounted_homes(datetime.date(year, month, 1))
         _flash(
             request,
             lambda: services.post_monthly_assessments(
                 year=year, month=month, actor=request.user, request=request
             ),
-            term_text("Monthly {term} posted (homes already charged for that month were skipped)."),
+            term_text("Monthly {term} posted (homes already charged for that month were skipped).")
+            + (f" {owned_homes.no_charge_words(without)}." if without else ""),
         )
         return redirect("ledger_home")
     bal = services.balances()
@@ -1430,25 +1434,23 @@ def budget_detail(request, pk):
     if request.method == "POST":
         policy.require(request.user, "budget.draft")
         if request.POST.get("notice") in ("proposed", "adopted"):
-            # The emails go out on the worker (owner 2026-12-04); this page
-            # shows the progress. The form's token makes a double press or a
-            # reload find the same run.
-            policy.require(request.user, "budget.manage")
-            page = reverse("budget_detail", args=[budget.pk])
+            # Drafted for the board's approval (owner 2026-12-07): the manager
+            # or a board member drafts; a board member other than the drafter
+            # approves; then email and paper go out together.
+            policy.require(request.user, "owner_comms.draft")
             try:
-                _, created = services.queue_budget_notice(
-                    budget,
-                    stage=request.POST["notice"],
-                    actor=request.user,
-                    press=background.token_from(request),
-                    page=page,
+                comm = services.draft_budget_notice(
+                    budget, stage=request.POST["notice"], actor=request.user, request=request
                 )
             except services.LedgerError as exc:
                 messages.error(request, str(exc))
-            else:
-                if created:
-                    messages.success(request, "The notice is being sent: progress is shown below.")
-            return redirect(f"{page}#notice-run")
+                return redirect("budget_detail", pk=budget.pk)
+            messages.success(
+                request,
+                "The notice is drafted. A board member other than you approves it; then the "
+                "emails go out and the paper letters are queued.",
+            )
+            return redirect("owner_communication", pk=comm.pk)
         if request.POST.get("adopt"):
             # 0.48.0: the board adopts a budget through the board agenda (a
             # written consent, or the next meeting where the rule
@@ -1518,15 +1520,18 @@ def _budget_detail_context(request, budget, *, line_forms=None, form=None, resta
         "form": form or LineForm(),
         "form_open": form is not None,
         "can_manage": policy.can(request.user, "budget.manage"),
-        "run_key": background.form_token(),
-        "notice_run": background.shown(services.budget_notice_run(budget))
-        if policy.can(request.user, "budget.manage")
-        else None,
+        # Owner notices (owner 2026-12-07): drafted here, approved on their page.
+        "can_draft_notice": policy.can(request.user, "owner_comms.draft"),
+        "notices": {
+            stage: services.budget_notice_status(budget, stage) for stage in ("proposed", "adopted")
+        },
         **extra,
         "reserve": _reserve_suggestion(request),
-        # Paper copies of a notice already emailed (D55).
+        # Paper copies of a notice emailed before 0.83.0 (D55); since then the
+        # notice's own letters go out with it.
         "paper_homes": _paper_homes(request.user)
-        if budget.proposed_notice_sent_at or budget.adopted_notice_sent_at
+        if (budget.proposed_notice_sent_at or budget.adopted_notice_sent_at)
+        and not any(services.budget_notice_status(budget, s) for s in ("proposed", "adopted"))
         else None,
     }
 

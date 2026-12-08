@@ -256,3 +256,82 @@ def pytest_sessionfinish(session):
         )
     except OSError as exc:
         print(f"persona suite: coverage results not written ({type(exc).__name__})")
+
+
+@pytest.fixture
+def approve_communication(as_, background_worker):
+    """Approve an owner communication on its page as a board member (0.83.0:
+    one record, one approval by someone other than the writer), running the
+    worker's email run as the worker would. Returns the communication."""
+    from django.urls import reverse
+
+    def go(who: str, comm=None):
+        from comms.models import OwnerCommunication
+        from core.scoping import system_access
+
+        if comm is None:
+            with system_access("persona communication"):
+                comm = OwnerCommunication.objects.latest("id")
+        with background_worker():
+            response = as_(who).post(reverse("owner_communication_approve", args=[comm.pk]))
+        assert response.status_code == 302, response.status_code
+        return comm
+
+    return go
+
+
+@pytest.fixture(autouse=True)
+def _persona_outputs(request, monkeypatch):
+    """With PERSONA_OUTPUTS=<dir> set, save this scenario's emails and the PDFs
+    its pages returned (regression/scenarios/outputs.py); otherwise nothing."""
+    from regression.scenarios import outputs
+
+    folder = outputs.root()
+    if folder is None:
+        yield
+        return
+    from django.test import Client
+
+    pdfs: list[tuple[str, bytes]] = []
+    original = Client.request
+
+    def recording(self, **req):
+        response = original(self, **req)
+        if (response.get("Content-Type") or "").startswith("application/pdf"):
+            if getattr(response, "streaming", False):
+                data = b"".join(response.streaming_content)
+                response.streaming_content = [data]  # still readable by the test
+            else:
+                data = response.content
+            pdfs.append((req.get("PATH_INFO", ""), data))
+        return response
+
+    monkeypatch.setattr(Client, "request", recording)
+    yield
+    from django.core import mail
+
+    info = _scenario_of(request.node) or {"function": "", "persona": "*"}
+    persona = info["persona"] if info["persona"] != "*" else ""
+    labels = {}
+    world = request.node.funcargs.get("world") if hasattr(request.node, "funcargs") else None
+    if world is not None:
+        labels = {p.email.lower(): key for key, p in world.personas.items() if p.email}
+    from regression.scenarios import matrix
+
+    function = matrix.BY_KEY.get(info["function"])
+    meta = {
+        "test": request.node.nodeid,
+        "persona": persona,
+        "function": info["function"],
+        "area": function.area if function else "",
+    }
+    try:
+        outputs.save(
+            folder / outputs.folder_name(request.node.nodeid, persona),
+            meta=meta,
+            messages=list(getattr(mail, "outbox", [])),
+            pdfs=pdfs,
+            labels=labels,
+        )
+    except OSError as exc:  # a report: never fails the scenario
+        print(f"persona outputs not saved ({type(exc).__name__})")

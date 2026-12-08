@@ -290,10 +290,18 @@ def test_duplicate_rows_two_addresses_and_repeated_emails():
         "2,102 Fictional Lane,Sam,sam@example.com,2019-06-14,\n"
         "2,102 Fictional Lane,Sammy,SAM@example.com,2019-06-14,\n"
     )
-    problems = [str(p) for p in ri.check(ri.read_csv(text.encode())).problems]
-    assert "row 3: repeats row 2; delete one of them" in problems
-    assert "row 4: lot 1 has two different addresses" in problems
-    assert "lot 2: the same email is listed twice" in problems
+    result = ri.check(ri.read_csv(text.encode()))
+    problems = [str(p) for p in result.problems]
+    notes = [str(n) for n in result.notes]
+    # Owner 2026-12-07: a repeat is skipped and a shared email within a home
+    # goes to the first owner (notes); truly different addresses stay a problem.
+    assert problems == [
+        "row 4: lot 1 has two different addresses: 100 Fictional Lane and 999 Other Road"
+    ]
+    assert "lot 1: row 3 repeats row 2; it was skipped" in notes
+    assert (
+        "lot 2: Sam and Sammy share one email; it was given to Sam. Sammy can add their own later"
+    ) in notes
 
 
 def test_unknown_columns_are_reported_and_ignored():
@@ -347,7 +355,9 @@ def test_lots_with_current_owners_are_left_alone(client, board):
     _upload(client, _csv_file(GOOD))
     page = _check_page(client)
     assert page.context["result"].skip == [1]
-    assert b"Already has owners: left alone" in page.content
+    # The file names someone else as the owner: a conflict to look at (D54
+    # addendum), and the home's owners are still left alone.
+    assert b"Already has owners: a conflict to look at" in page.content
     _import(client)
     with system_access("t"):
         assert Ownership.objects.active().filter(lot=lot).count() == 1
@@ -376,7 +386,7 @@ def test_reimporting_the_same_file_changes_nothing(client, board):
     _upload(client, _csv_file(GOOD))
     page = _check_page(client)
     assert page.context["nothing_to_do"]
-    assert b"Nothing to import" in page.content
+    assert b"Nothing to change" in page.content
     with system_access("t"):
         after = (Lot.objects.count(), Person.objects.count(), Ownership.objects.count())
     assert before == after
@@ -756,6 +766,9 @@ def test_audit_metadata_is_counts_only(client, board):
         "people_matched",
         "rows",
         "stages",  # D169: collection stages carried over (a count)
+        "emails",  # D54 addendum: missing emails filled in (a count)
+        "conflicts",  # D54 addendum: conflicts to look at (a count)
+        "changed",  # D54 addendum: conflicts changed to the file's value (a count)
     }
     assert all(isinstance(v, int) for v in imported.metadata.values())
     assert imported.actor == board
@@ -779,12 +792,15 @@ def test_command_prints_the_same_summary(tmp_path):
     path.write_text(GOOD, encoding="utf-8")
     out = StringIO()
     call_command("import_register", str(path), stdout=out)
-    assert out.getvalue().splitlines() == [
+    lines = out.getvalue().splitlines()
+    assert lines[:2] == [
         "Lots to create: 1. Lots to fill: 1. Lots skipped (already have owners): 1. "
         "Owners to record: 2.",
         "  lot 1: already has current owners; left as is",
-        "Check only. Run again with --commit to write.",
     ]
+    # D54 addendum: conflicts are printed by lot and field, the portal's kept.
+    assert "  lot 1: owners: " + ri.CONFLICT_OWNERS in lines
+    assert lines[-1] == "Check only. Run again with --commit to write."
     out = StringIO()
     call_command("import_register", str(path), "--commit", stdout=out)
     assert out.getvalue().splitlines()[-1] == "Register loaded."

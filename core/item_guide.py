@@ -37,7 +37,7 @@ AREAS: dict[str, Guide] = {
     ),
     "Board agenda": Guide(10, "the board's agenda cannot move on until this is settled."),
     "Resolutions and policies": Guide(10, "a resolution needs the board's vote, and yours counts."),
-    "President's letter": Guide(5, "a letter to owners waits for a board member to approve it."),
+    "Annual Board Letter": Guide(5, "a letter to owners waits for a board member to approve it."),
     "Invoices": Guide(4, "a bill cannot be paid until board members approve it."),
     "Homes and owners": Guide(5, "a home's record needs a board member to confirm a change."),
     "Common area bookings": Guide(3, "a neighbor is waiting to hear if their booking is approved."),

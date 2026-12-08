@@ -118,6 +118,14 @@ HUBS = {
             "Where the address prints for window envelopes, and the USPS tracking barcode.",
         ),
         (
+            "Pre-launch mail hold",
+            "mail_hold",
+            "mail",
+            "mail_hold.view",
+            "Before opening: only the board and the sysadmins get email, texts and push; "
+            "open mail to the community here.",
+        ),
+        (
             "Common area booking rules",
             "reservation_settings",
             "calendar",
@@ -208,6 +216,8 @@ TILE_GROUPS = {
     # D-CONFIG: the sysadmin's Site settings keeps Branding alone (its menu
     # links straight there); the sysadmin exports from Keys and connections.
     "config_export": frozenset({policy.BOARD}),
+    # D173: the board's and the sysadmin's Settings; staff reach it from the banner.
+    "mail_hold": frozenset({policy.BOARD, policy.SYSADMIN}),
 }
 
 # Pages the board's Settings front (the Community setup steps, WT-004) already
@@ -227,7 +237,7 @@ COVERED_BY_SETUP = frozenset(
 SETTINGS_GROUPS = (
     ("Setup", ("community_settings",)),
     ("Home requests (ARC)", ("arc_project_types", "arc_approval_wording", "arc_neighbors")),
-    ("Letters and mail", ("letters_settings", "paper_mail_settings")),
+    ("Letters and mail", ("letters_settings", "paper_mail_settings", "mail_hold")),
     ("Places and bookings", ("reservation_settings",)),
     ("Records and privacy", ("records_retention", "retention", "site_use", "clarity_settings")),
     ("Look and features", ("branding_settings", "feature_settings")),
@@ -319,7 +329,7 @@ SUBPAGES = {
     ],
     # D124: a meeting's board agenda opens from the Board agenda.
     "board_agenda": ["agenda_item", "meeting_agenda"],
-    # The President's letter (D128): a year's letter and its sign-off page.
+    # The Annual Board Letter (D128): a year's letter and its sign-off page.
     "presidents_letters": ["presidents_letter", "presidents_letter_sign"],
     # D134: Decisions waiting for you opens from My items, the dashboard and
     # the board agenda; My items counts the same list.
@@ -342,7 +352,13 @@ SUBPAGES = {
     "community_info": ["committees"],
     # 0.78.0: a committee's setup page opens from the board's Committees.
     "committees_manage": ["committee_manage"],
-    "paper_mail": ["paper_mail_settings", "print_mail_choice", "postgrid_bill"],
+    "paper_mail": [
+        "paper_mail_settings",
+        "print_mail_choice",
+        "postgrid_bill",
+        "owner_communications",
+        "owner_communication",
+    ],
     # The incident timeline opens from System status (D74).
     # A sysadmin re-sends and revokes invitations from System status (0.69.0:
     # no menu entry of its own, it was empty most of the time).
@@ -631,9 +647,9 @@ SECTION_HUBS = {
                 "Resolutions the board has passed and the policies in force.",
                 True,
             ),
-            # The President's letter (D128): once a year, so not in the menu.
+            # The Annual Board Letter (D128): once a year, so not in the menu.
             (
-                "President's letter",
+                "Annual Board Letter",
                 "presidents_letters",
                 "feather",
                 "letter.manage",
@@ -1013,7 +1029,7 @@ for _hub in SECTION_HUBS:
 
 
 # The owner's menu (WP-010, the owner's decision of 2026-11-30): for owners,
-# authorized contacts and view-only contacts the personal entries are grouped
+# household members and view-only contacts the personal entries are grouped
 # by what people come to do. Built from the same entries (SECTIONS keeps
 # every other reader's list), so a contact sees exactly what they saw before,
 # in these groups. Tenants keep the plain My home and Community (WD-011);

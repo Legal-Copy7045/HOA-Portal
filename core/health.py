@@ -122,7 +122,13 @@ def _signatures():
         return True, "Answering (signature date unknown)"
     age = (timezone.now().replace(tzinfo=None) - stamp).days
     if age > SIGNATURES_STALE_DAYS:
-        return False, f"Signatures are {age} days old"
+        # The scanner loads each download within about 10 minutes, even one
+        # that landed while it was starting (B083). Still old means the
+        # downloads fail, or the load did not happen and a restart forces it.
+        return False, (
+            f"Signatures are {age} days old: downloads are failing or were not loaded "
+            "(Server tasks, Restart the server, loads what was downloaded)"
+        )
     return True, f"Signatures {age} day(s) old"
 
 

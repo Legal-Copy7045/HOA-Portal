@@ -9,7 +9,7 @@ changelog: CHANGELOG.md
 security_tools: "bandit -q -c pyproject.toml -r ., pip-audit --strict -r requirements/base.txt -r requirements/dev.txt"
 # The walkthrough's roles (regression/page_setup.py walk-sessions); the page stage signs in as six of them
 # (board, owner, manager, auditor, tenant, former owner).
-roles: [owner, authorized contact, view-only contact, tenant, former owner, board member, officer, manager,
+roles: [owner, household member, view-only contact, tenant, former owner, board member, officer, manager,
         ARC reviewer, auditor, sysadmin]
 
 # The stages are this project's own code in regression/run.py (not profile commands); `commands` below only say what

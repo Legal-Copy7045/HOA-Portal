@@ -7,8 +7,8 @@ on paper, and so does an owner who asked for paper as well as the email
 ``community.services.statement_by_post``. Never both unless asked.
 
 How often is the rule ``statements.paper_frequency`` (off, monthly or
-quarterly); ``statements.paper_only_due_or_activity`` limits a batch to
-homes with an amount due or activity on their account in the period. When a
+quarterly); a batch holds only homes with a balance owed unless
+``statements.paper_every_home`` says every paper home (0.83.0). When a
 period's batch is due, My items says so (once the period's first monthly
 charge is posted, so the statement shows it); the board or manager prepares
 it on Paper mail. It is an ordinary append-only ``Mailing`` (kind
@@ -36,7 +36,7 @@ from comms.papermail import PaperMailError
 from core import pdf
 from core.locks import lock
 from core.money import format_cents
-from core.policy import require
+from core.policy import SYSTEM, require
 from core.scoping import system_access
 
 OFF, MONTHLY, QUARTERLY = "off", "monthly", "quarterly"
@@ -70,11 +70,12 @@ def frequency() -> str:
     return value if value in (MONTHLY, QUARTERLY) else OFF
 
 
-def only_due_or_activity() -> bool:
+def every_paper_home() -> bool:
+    """Owner 2026-12-07: "Monthly statements only for people with a balance
+    by default, all by option" (rule ``statements.paper_every_home``)."""
     from community.rules import rule
 
-    value = rule("statements.paper_only_due_or_activity")
-    return True if value is None else bool(value)
+    return bool(rule("statements.paper_every_home"))
 
 
 def _month_end(year: int, month: int) -> datetime.date:
@@ -144,16 +145,65 @@ def batch_for(key: str) -> Mailing | None:
 def recipients(period: dict) -> list[dict]:
     """The letters this period's batch would hold now: one per home and
     postal address (``community.services.paper_statement_groups``), only
-    homes with an amount due or activity since the period began when the
-    rule says so. Internal: the caller checks ``mail.print``."""
+    homes with a balance owed unless the board chose every paper home
+    (owner 2026-12-07). Internal: the caller checks ``mail.print``."""
     from community.services import paper_statement_groups
-    from ledger.services import homes_due_or_active
+    from ledger.services import homes_owing
 
     groups = paper_statement_groups()
-    if groups and only_due_or_activity():
-        keep = homes_due_or_active({g["lot"].pk for g in groups}, period["start"])
+    if groups and not every_paper_home():
+        keep = homes_owing({g["lot"].pk for g in groups})
         groups = [g for g in groups if g["lot"].pk in keep]
-    return groups
+    return _one_owner(groups)[0]
+
+
+def covered(period: dict) -> list[tuple[int, list[int]]]:
+    """(lot id, person ids) left out of this period's paper statements
+    because another owner of the home gets the statement email and the rule
+    "one owner by email is enough" is on (owner 2026-12-07)."""
+    from community.services import paper_statement_groups
+    from ledger.services import homes_owing
+
+    groups = paper_statement_groups()
+    if groups and not every_paper_home():
+        keep = homes_owing({g["lot"].pk for g in groups})
+        groups = [g for g in groups if g["lot"].pk in keep]
+    return _one_owner(groups)[1]
+
+
+def _one_owner(groups: list[dict]) -> tuple[list[dict], list[tuple[int, list[int]]]]:
+    """With the rule on, a home where an owner gets the statement email gets
+    no paper statement for its other owners, wherever they live; an owner
+    who asked for paper as well as the email keeps their own."""
+    from comms.owner_comms import one_owner_rule
+    from community.models import ContactProfile
+    from community.services import statement_emailed_lots
+
+    on, _citation = one_owner_rule()
+    if not on or not groups:
+        return groups, []
+    emailed = statement_emailed_lots({g["lot"].pk for g in groups})
+    if not emailed:
+        return groups, []
+    with system_access("paper statement recipients"):
+        both = set(
+            ContactProfile.objects.filter(statement_paper=True).values_list("person_id", flat=True)
+        )
+    kept, left_out = [], []
+    for g in groups:
+        if g["lot"].pk not in emailed:
+            kept.append(g)
+            continue
+        own = [p for p in g["people"] if p in both]
+        out = [p for p in g["people"] if p not in both]
+        if out:
+            left_out.append((g["lot"].pk, out))
+        if own:
+            from community.services import _names
+
+            names = [n for p, n in zip(g["people"], g["names"], strict=False) if p in both]
+            kept.append({**g, "people": own, "names": names, "owner_names": _names(names)})
+    return kept, left_out
 
 
 def ready(period: dict) -> bool:
@@ -204,9 +254,9 @@ def prepare(*, actor, request=None, on: datetime.date | None = None) -> Mailing:
         groups = recipients(period)
         if not groups:
             raise PaperMailError(
-                f"No home gets a paper statement for {period['label']}: no owner who gets "
-                "paper has an amount due or activity in the period."
-                if only_due_or_activity()
+                f"No home gets a paper statement for {period['label']}: no home whose owners "
+                "get paper owes a balance."
+                if not every_paper_home()
                 else f"No home gets a paper statement for {period['label']}."
             )
         mailing = Mailing.objects.create(
@@ -220,11 +270,11 @@ def prepare(*, actor, request=None, on: datetime.date | None = None) -> Mailing:
             letters_count=len(groups),
             consent_version=CONSENT_VERSION,
             letter_date=timezone.localdate(),
-            created_by=actor,
+            created_by=None if actor is SYSTEM else actor,
         )
         record_event(
             "mailing.created",
-            actor=actor,
+            actor=None if actor is SYSTEM else actor,
             request=request,
             target=mailing,
             metadata={

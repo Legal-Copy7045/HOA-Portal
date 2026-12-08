@@ -132,21 +132,15 @@ def _adopt_budget(budget, resolution, actor, request, fingerprint="") -> str:
         resolution=resolution,
     )
     budget.refresh_from_db()
-    # The owners' emails go out on the worker (owner 2026-12-04); the budget
-    # page shows the progress and how many need a paper copy.
-    from django.urls import reverse
-
-    from core import background
-
-    ledger.queue_budget_notice(
-        budget,
-        stage="adopted",
-        actor=actor,
-        press=background.form_token(),
-        page=reverse("budget_detail", args=[budget.pk]),
-    )
+    # The owners' notice is drafted for the board's approval (owner
+    # 2026-12-07): email and paper go out together once another board
+    # member approves it.
+    ledger.draft_budget_notice(budget, stage="adopted", actor=actor, request=request)
     number = f", Resolution {resolution.number}" if resolution else ""
-    return f"Adopted{number}; the owners' notice is being sent (progress on the budget page)"
+    return (
+        f"Adopted{number}; the owners' notice is drafted for another board member to approve "
+        "(Owner notices)"
+    )
 
 
 def _budget_blocked(budget) -> str:

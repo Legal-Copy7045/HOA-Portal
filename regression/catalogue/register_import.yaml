@@ -3,3 +3,19 @@
   since: M5
   docs: docs/decisions.md
   match: ["^unit:community/tests/test_register_import\\.py::test_", "^unit:community/tests/test_register_and_board_owners\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[register_", "^manual:import the register template from a phone and a laptop"]
+- feature: "Register re-upload fills in missing emails (D54 addendum, owner 2026-12-07): only for a current owner whose name matches, with no email and no login, an address nobody else has and the file gives nobody else; conflicts (owners differ or a sale not recorded, a different email on record, signed up, someone else's email, given to two owners) listed per lot on the check and done pages and change nothing; own home left for another board member; count-only audit; edited file imports; Email on record box on the person's page (board only, before sign-up, cancels open invitation links, own and household refused, ids-only audit); Invitations' No email on record links to it"
+  since: "0.83.0"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_register_emails\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[person_email", "^manual:fill in missing emails by uploading the register again"]
+- feature: "Register conflicts with a choice and the current register (D54 second addendum, owner 2026-12-07): per lot and field, the portal's and the file's values, default Keep the portal's; Use the file's only for the home's address, a not-signed-up owner's email, a phone, the mailing address and an allowed ownership type, through each field's own service (fresh check for contact details); owners never changed by import (link to a transfer); a signed-up owner's email never; own home no choice; per-field count audit; done page lists kept and changed; Download the current register (CSV and Excel, template format, board only, formula-safe, never stored, count audit); an unedited export changes nothing"
+  since: "0.83.0"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_register_export\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[register_export", "^manual:download the current register, edit it and upload it again"]
+- feature: "Register rows the owner needs (owner 2026-12-07): joint owners sharing one email (first owner gets it, note), small address differences on one home (USPS suffixes, case, punctuation), the same owner twice skipped; homes with no owner yet (address-only rows, blank address while being built, Lot N (no address yet)), mixed lots refused, a later upload adds the address (a blank never wipes), owners added later are a normal import; export round-trip; no letter to a home with no address"
+  since: "0.83.0"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_register_homes\\.py::test_", "^unit:core/tests/test_addresses\\.py::test_", "^manual:upload an address-only register with joint owners"]
+- feature: "D175 homes with no current owner (owner 2026-12-07): no monthly charge, special assessment installment or late fee until an owner is assigned, first period on or after the start, no back-charge, the home's note; first owner's first month prorated by day (setting on by default, board told), sales whole months; not counted for quorum or turnout (votes and elections fixed when they open, meeting on its date), pages say how many"
+  since: "0.83.0"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_ownerless_homes\\.py::test_", "^unit:governance/tests/test_ownerless_homes\\.py::test_", "^manual:a home with no owner gets no charge and is not counted"]

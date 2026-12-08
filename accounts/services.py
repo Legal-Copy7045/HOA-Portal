@@ -267,6 +267,52 @@ def revoke_invitation(invitation: Invitation, *, actor, request=None) -> Invitat
     return invitation
 
 
+def revoke_for_new_address(person: Person, *, actor, request=None) -> int:
+    """The board set or changed the email on the record of someone who has
+    not signed up (D54 addendum, owner 2026-12-07): every open emailed
+    invitation stops working at once, so a link sent to the old address can
+    never be used. Called by ``community.services.set_email_by_board`` inside
+    its transaction (it holds the permission check). A printed letter is
+    left open: it went to the postal address, not to an email, and its
+    sign-up confirms an address of the owner's own. Returns how many were
+    revoked; each is audited ``invite.revoked`` with ids and the reason."""
+    now = timezone.now()
+    count = 0
+    with transaction.atomic(), system_access("invitations: email on record changed"):
+        open_ = (
+            Invitation.objects.select_for_update()
+            .filter(person=person, channel=InvitationChannel.EMAIL)
+            .pending()
+        )
+        for invitation in open_:
+            invitation.revoked_at = now
+            invitation.revoked_by = _actor_user(actor)
+            invitation.token_hash = ""  # nosec B105 - clearing a hash, not a secret
+            invitation.save(update_fields=["revoked_at", "revoked_by", "token_hash"])
+            record_event(
+                "invite.revoked",
+                actor=_actor_user(actor),
+                request=request,
+                target=invitation,
+                metadata={"person_id": person.pk, "reason": "email_changed"},
+            )
+            count += 1
+    return count
+
+
+def email_on_a_login(email: str) -> bool:
+    """Whether ``email`` is a login's address (its own or a further address
+    on it), any case."""
+    email = normalize_email_address(email)
+    if not email:
+        return False
+    with system_access("email on a login"):
+        return (
+            User.objects.filter(email__iexact=email).exists()
+            or EmailAddress.objects.filter(email__iexact=email).exists()
+        )
+
+
 def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
     """Worker side: mint a fresh token, store its hash, email the link.
 

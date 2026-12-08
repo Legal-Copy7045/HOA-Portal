@@ -45,8 +45,11 @@ services:
     volumes:
       - clamdata:/var/lib/clamav
       - ./docker/clamav/clamd.conf:/etc/clamav/clamd.conf:ro   # reload in place (D26)
+      - ./docker/clamav/clamd-check.sh:/opt/portal/clamd-check.sh:ro
+    # Answers PING, and reloads signatures freshclam downloaded while clamd
+    # was still loading at start, which clamd itself never notices (B083).
     healthcheck:
-      test: ["CMD", "clamdcheck.sh"]
+      test: ["CMD", "sh", "/opt/portal/clamd-check.sh"]
       interval: 5m
       timeout: 10s
       start_period: 300s

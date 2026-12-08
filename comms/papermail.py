@@ -44,7 +44,7 @@ from comms.models import (
     WindowStyle,
 )
 from core import imb, pdf
-from core.policy import require
+from core.policy import SYSTEM, require
 from core.scoping import system_access
 
 
@@ -297,6 +297,56 @@ def source_defaults(*, meeting=None, budget=None, stage: str = "", template: str
     return {"kind": MailingKind.LETTER, "values": {}, "subject": "", "body": ""}
 
 
+def _no_live_mailing(**source) -> bool:
+    """No mailing of this source that is open or was mailed (one marked not
+    sent may be prepared again)."""
+    with system_access("legacy notices"):
+        discarded = MailingEvent.objects.filter(kind=MailingEventKind.DISCARDED).values(
+            "mailing_id"
+        )
+        return not Mailing.objects.filter(**source).exclude(pk__in=discarded).exists()
+
+
+def _on_the_layer(kind: str, source_id: int) -> bool:
+    from comms.models import OwnerCommunication
+
+    with system_access("legacy notices"):
+        return OwnerCommunication.objects.filter(kind=kind, source_id=source_id).exists()
+
+
+def legacy_meetings(meetings) -> list:
+    """Of ``meetings`` (fetched through the caller's scoping), those whose
+    owner notice went out before 0.83.0 (sent, not an owner communication)
+    and whose paper notice is still to prepare: the only ones Paper mail
+    still offers by hand (owner 2026-12-07: the hand-run option disappears
+    once no such notice waits)."""
+    return [
+        m
+        for m in meetings
+        if m.notice_sent_at is not None
+        and not _on_the_layer("meeting", m.pk)
+        and _no_live_mailing(meeting_id=m.pk)
+    ]
+
+
+def legacy_budget_notices(budgets) -> list[tuple]:
+    """(budget, stage) pairs whose owner notice went out before 0.83.0 and
+    whose paper notice is still to prepare (see :func:`legacy_meetings`)."""
+    out = []
+    for budget in budgets:
+        for stage, sent in (
+            ("proposed", budget.proposed_notice_sent_at),
+            ("adopted", budget.adopted_notice_sent_at),
+        ):
+            if (
+                sent is not None
+                and not _on_the_layer(f"budget_{stage}", budget.pk)
+                and _no_live_mailing(budget_id=budget.pk, budget_stage=stage)
+            ):
+                out.append((budget, stage))
+    return out
+
+
 def placeholders_for(kind: str) -> dict[str, str]:
     extra = {
         MailingKind.MEETING: MEETING_PLACEHOLDERS,
@@ -342,6 +392,20 @@ def preview(
     return {"groups": groups, "counts": counts(groups), "first": first}
 
 
+def refuse_unaddressed(groups) -> None:
+    """Owner 2026-12-07: never print or mail a letter with no address: a home
+    still being built has no street address yet, and if its owner has no
+    mailing address of their own there is nowhere to send it."""
+    missing = [g["lot"].label for g in groups if not (g.get("address") or "").strip()]
+    if missing:
+        raise PaperMailError(
+            f"No address to mail to for {', '.join(missing[:5])}"
+            + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
+            + ": the home has no street address yet and its owner has no mailing address. "
+            "Add the owner's mailing address on their page (or the home's address) first."
+        )
+
+
 def preview_pdf(
     *, actor, defaults: dict, subject: str, body: str, everyone: bool, lot_id: int | None
 ) -> tuple[bytes, int]:
@@ -353,6 +417,7 @@ def preview_pdf(
     groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
     if not groups:
         raise PaperMailError("Nobody to write to: no owner here gets paper.")
+    refuse_unaddressed(groups)
     draft = _unsaved(defaults, subject, body, everyone, lot_id, groups)
     conf, profile = settings(), _profile()
     parts: list = []
@@ -454,15 +519,16 @@ def create_mailing(
         groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
     if not groups:
         raise PaperMailError("Nobody to write to: no owner here gets paper.")
+    refuse_unaddressed(groups)
     mailing = _unsaved(
         defaults, subject, body, everyone, lot_id, groups, enclosure, certified, document, receipt
     )
-    mailing.created_by = actor
+    mailing.created_by = None if actor is SYSTEM else actor
     with transaction.atomic():
         mailing.save()
         record_event(
             "mailing.created",
-            actor=actor,
+            actor=None if actor is SYSTEM else actor,
             request=request,
             target=mailing,
             metadata={
@@ -766,6 +832,14 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
     pages = [first]
     y = min(H - 3.5 * IN, _lowest(first) - 0.35 * IN)
     floor = pdf.footer_baseline(MARGIN) + 30
+    # The email invitation box (owner 2026-12-07): on the first page, above
+    # the letter, for a mailing whose kind could have gone by email (core.pdf's
+    # one rule); the letter's own text follows unchanged, onto a further
+    # page when it needs one.
+    box = pdf.prefer_email_block(prefer_email_kind(mailing))
+    if box is not None:
+        first.append(pdf.PlacedPreferEmail(MARGIN, y + BODY_SIZE, W - 2 * MARGIN, box))
+        y -= box.height + pdf.PREFER_EMAIL_GAP
     for text, bold in lines:
         if y < floor:
             pages.append([_continued(letter, mailing)])
@@ -773,15 +847,6 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
         if text:
             pages[-1].append(pdf.Text(MARGIN, y, text, size=BODY_SIZE, bold=bold))
         y -= BODY_LEAD if text else BODY_LEAD / 2
-    # "Prefer to get these by email?" after the signature, for a mailing
-    # whose kind could have gone by email (core.pdf's one rule).
-    box = pdf.prefer_email_block(prefer_email_kind(mailing))
-    if box is not None:
-        top = y - 2
-        if top - box.height < floor - BODY_SIZE:
-            pages.append([_continued(letter, mailing)])
-            top = H - MARGIN
-        pages[-1].append(pdf.PlacedPreferEmail(MARGIN, top, W - 2 * MARGIN, box))
     for n, page in enumerate(pages, start=1):
         page += pdf.footer_items(block.footer, n, len(pages), MARGIN)
     return pages

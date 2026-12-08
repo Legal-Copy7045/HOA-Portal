@@ -68,11 +68,11 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Who can do what / Role map | Help; Board and committees | core | everyone / board, manager, auditor, sysadmin | [security](security.md#who-can-do-what-d113) |
 | My home, account changes | HM → My home → My home | core | owners (contacts read) | [owners](owners.md#my-home) |
 | My account, statements, receipts (OP numbers) | HM → My home → My account | core | owners, authorized and view-only contacts | [owners](owners.md#my-account-and-paying) |
-| One-time online payment, bank payments processing | My account → Make a payment → Make a one-time payment | Online payments | owners, authorized contacts | [owners](owners.md#my-account-and-paying), [finance](finance.md#payments-and-automatic-payments) |
-| Automatic payments | My account → Make a payment → monthly or annual auto-pay | Automatic payments | owners, authorized contacts; board reviews | same |
+| One-time online payment, bank payments processing | My account → Make a payment → Make a one-time payment | Online payments | owners, household members | [owners](owners.md#my-account-and-paying), [finance](finance.md#payments-and-automatic-payments) |
+| Automatic payments | My account → Make a payment → monthly or annual auto-pay | Automatic payments | owners, household members; board reviews | same |
 | Home change requests (ARC) | HM → My home → My requests (ARC chip) | core | owners | [arc](arc.md) |
 | My violations | HM → My home → My requests (Violations chip) | Violations | owners, contacts | [owners](owners.md#architectural-requests-and-violations) |
-| My requests, Ask for records, board meeting topics | HM → My home → My requests | core / Records requests | owners, authorized contacts, tenants | [owners](owners.md#requests) |
+| My requests, Ask for records, board meeting topics | HM → My home → My requests | core / Records requests | owners, household members, tenants | [owners](owners.md#requests) |
 | My history | My history | core | former owners | [owners](owners.md#my-account-and-paying) |
 | My profile, notices, texts, push | account block → My profile | core / Urgent text messages / Push | everyone | [owners](owners.md#my-profile-and-notices) |
 | Sign-in and security | My profile → Sign-in and security | core | everyone | [security](security.md#sign-in-and-security-page) |
@@ -134,7 +134,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Anomaly checks | Finance overview → Anomaly checks | Financial anomaly checks | board decides | [finance](finance.md#anomaly-checks-d106) |
 | Historic data, start the books where the history ends | Finance overview → Historic data | Historic data | manager uploads; board imports | [finance](finance.md#historic-data-and-start-the-books-where-the-history-ends) |
 | Finance insights (year selector, operating working, imported lines) | Finance overview → Finance insights | Finance insights | board, manager, auditor | [finance](finance.md#finance-insights-d130) |
-| President's letter | Finance overview → Year end and tax → President's letter | core | board | [board](board.md#presidents-letter-d128) |
+| Annual Board Letter | Finance overview → Year end and tax → Annual Board Letter | core | board | [board](board.md#presidents-letter-d128) |
 | Resale certificates | Finance overview → Resale certificates | Resale certificates | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
 | System status | BM → Server → System status | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#9-system-status-and-the-health-checks) |
 | Keys and connections (email, Stripe, SimpleFIN, Gemini key and AI model, off-site backups and read-only key, seal certificate, and the rest) | System status → Keys and connections | core | sysadmins; board approves where the rule says | [sysadmin-setup](sysadmin-setup.md#5-keys-and-connections-service-by-service) |

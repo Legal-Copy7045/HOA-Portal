@@ -18,6 +18,6 @@
 - feature: "Help and the FAQ in portal search, scoped by role and switched off with the feature"
   since: D73
   match: ["^unit:community/tests/test_owner_help.py::test_(search_|faq_is_searchable)"]
-- feature: "Ask the board: opens a new request for owners, authorized contacts and tenants (kind preselected from the help page), explains what to do for view-only contacts and staff, linked on every page; no anonymous access to any help page"
+- feature: "Ask the board: opens a new request for owners, household members and tenants (kind preselected from the help page), explains what to do for view-only contacts and staff, linked on every page; no anonymous access to any help page"
   since: D73
   match: ["^unit:community/tests/test_owner_help.py::test_(ask_|view_only_contacts_and_staff|no_anonymous_access)", "^unit:core/tests/test_url_matrix.py::test_.*\\[(help|welcome|getting_started|ask_board|help_topic|help_text_save)\\]"]

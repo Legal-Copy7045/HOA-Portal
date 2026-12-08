@@ -61,63 +61,70 @@ def meeting(world):
     )
 
 
-def _notice(as_, meeting, background_worker):
-    with background_worker():
-        response = as_("secretary").post(reverse("meeting_action", args=[meeting.pk, "notice"]))
-    assert response.status_code in (200, 302), response.status_code
+def _draft(as_, meeting, who="secretary"):
+    response = as_(who).post(reverse("meeting_action", args=[meeting.pk, "notice"]))
+    assert response.status_code == 302, response.status_code
+    return _latest_comm()
+
+
+def _latest_comm():
+    from comms.models import OwnerCommunication
+    from core.scoping import system_access
+
+    with system_access("persona communication"):
+        return OwnerCommunication.objects.latest("id")
 
 
 @pytest.mark.scenario("notice.meeting")
 @pytest.mark.parametrize("who", [*EMAIL_OWNERS, *PAPER_OWNERS, *NOT_ON_A_DEED])
 def test_the_meeting_notice_reaches_each_owner_once_by_email_or_paper(
-    world, as_, effects, meeting, background_worker, who
+    world, as_, effects, meeting, approve_communication, who
 ):
-    _notice(as_, meeting, background_worker)
-    runs = effects.runs("governance.meeting_notice")
-    assert runs and runs[-1].state == "done", runs and (runs[-1].state, runs[-1].error)
-    assert effects.audit("meeting.noticed")
-    got = [m for m in effects.emailed(who) if "Meeting notice" in m.subject]
-    # The paper step the run asks for: Prepare paper notices, as the secretary.
-    page = as_("secretary").get(reverse("paper_mail_new"), {"meeting": meeting.pk})
-    assert page.status_code == 200
-    response = as_("secretary").post(
-        reverse("paper_mail_new") + f"?meeting={meeting.pk}",
-        {
-            "meeting": meeting.pk,
-            "subject": page.context["form"].initial.get("subject") or "Annual meeting",
-            "body": page.context["form"].initial.get("body") or "Notice of the annual meeting.",
-            "audience": "paper",
-            "home": "",
-            "step": "create",
-        },
-    )
-    assert response.status_code == 302, response.content[:1500]
+    """0.83.0: the secretary drafts, the president approves; email and paper go
+    out together from the one record (no separate paper step)."""
+    comm = _draft(as_, meeting)
+    assert not effects.emailed(who), "nothing goes out before the approval"
+    effects.mark()
+    approve_communication("president", comm)
+    got = [m for m in effects.emailed(who) if comm.subject[:40] in m.subject]
     letters = effects.letters_for(who) if world[who].person else []
     if who in EMAIL_OWNERS:
         assert len(got) == 1 and not letters, f"{who}: {len(got)} emails, {len(letters)} letters"
     elif who in PAPER_OWNERS:
         assert not got and len(letters) == 1, f"{who}: {len(got)} emails, {len(letters)} letters"
-        assert effects.mailings[-1].meeting_id == meeting.pk
     else:
         assert not got and not letters, who
 
 
 @pytest.mark.scenario("notice.meeting")
 @pytest.mark.parametrize("who", ["manager", "sole_owner", "tenant", "committee_chair", "sysadmin"])
-def test_only_the_board_and_manager_notice_a_meeting(world, as_, meeting, who):
+def test_the_manager_drafts_a_meeting_notice_but_never_approves_it(
+    world, as_, effects, meeting, who
+):
+    """The manager drafts; only a board member (never the writer) approves;
+    nobody else drafts."""
+    from comms import owner_comms
     from governance import services as governance
 
-    allowed = who == "manager"
-    try:
-        governance.queue_notice(meeting, actor=world.user(who))
-        refused = False
-    except Exception:
-        refused = True
-    from core import policy
+    if who == "manager":
+        comm = governance.draft_notice(meeting, actor=world.user(who))
+        as_(who).post(reverse("owner_communication_approve", args=[comm.pk]))
+        assert owner_comms.status(comm).state == owner_comms.WAITING
+        assert not effects.mailings
+    else:
+        with pytest.raises(Exception):  # noqa: B017 - PermissionDenied or GovernanceError
+            governance.draft_notice(meeting, actor=world.user(who))
 
-    assert refused != policy.can(world.user(who), "meeting.manage")
-    if not allowed:
-        assert refused, who
+
+@pytest.mark.scenario("notice.meeting", persona="secretary")
+def test_the_writer_never_approves_their_own_meeting_notice(world, as_, effects, meeting):
+    from comms import owner_comms
+
+    comm = _draft(as_, meeting)
+    effects.mark()
+    as_("secretary").post(reverse("owner_communication_approve", args=[comm.pk]))
+    assert owner_comms.status(comm).state == owner_comms.WAITING
+    assert not effects.mailings and not effects.emails
 
 
 # --- Announcements ---------------------------------------------------------------------------

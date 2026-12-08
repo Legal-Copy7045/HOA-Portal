@@ -351,6 +351,11 @@ class RedirectingBackend(BaseEmailBackend):
         email_messages = elevation.guard_messages(list(email_messages), _kind_of)
         if not email_messages:
             return 0
+        from comms import mailhold
+
+        # D173: the association inbox's own connection test passes the
+        # pre-launch mail hold; it is recognised before tagging changes it.
+        mailhold.mark_inbox_tests(email_messages)
         email_messages = _tagged(email_messages)
         if not target:
             return self._send_and_record(email_messages)
@@ -367,7 +372,16 @@ class RedirectingBackend(BaseEmailBackend):
         """Send, and record what the relay accepted, also when a later
         message of the batch fails (review BUG-008, 0.44.0): SMTP2Go marks
         each accepted message, so its delivery reports still match and a
-        retry is not taken for a first send."""
+        retry is not taken for a first send.
+
+        The pre-launch mail hold (D173, ``comms.mailhold``) is the last
+        word here, the one point every backend's send goes through: only
+        the recipients it allows are handed to the relay."""
+        from comms import mailhold
+
+        messages = mailhold.hold_emails(messages)
+        if not messages:
+            return 0
         try:
             sent = self._inner.send_messages(messages)
         except Exception:

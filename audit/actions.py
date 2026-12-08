@@ -206,7 +206,7 @@ _SPECS = [
     # setup_again: a new setup link for a login that never enrolled (D59).
     _spec("invite.created", "Invitation created", "person_id", "setup_again", "channel"),
     _spec("invite.resent", "Invitation re-sent", "person_id", "reminder"),
-    _spec("invite.revoked", "Invitation revoked", "person_id"),
+    _spec("invite.revoked", "Invitation revoked", "person_id", "reason"),
     _spec("invite.sent", "Invitation email sent", "person_id", "send_count", "reminder"),
     _spec(
         "invite.accepted",
@@ -364,6 +364,13 @@ _SPECS = [
     ),
     _spec("invite.email_code_sent", "Sign-up email check code sent", "person_id"),
     _spec("invite.rollout_nudge", "Roll-out reminder to the board", "count", "days"),
+    _spec(
+        "person.email_set_by_board",
+        "Email on record set by a board member before sign-up (never the address)",
+        "person_id",
+        "replaced",
+        "invitations_cancelled",
+    ),
     _spec(
         "person.email_set_at_signup",
         "Email set by the owner while signing up from a printed letter",
@@ -694,6 +701,33 @@ _SPECS = [
         "rows",
         # D169: how many collection stages were carried over.
         "stages",
+        # D54 addendum (owner 2026-12-07): missing emails filled in, conflicts
+        # found, and conflicts where the board chose the file's value.
+        "emails",
+        "conflicts",
+        "changed",
+    ),
+    _spec(
+        "register.changes_applied",
+        "Register import: conflicts kept or changed to the file's value (counts per field)",
+        "street_address",
+        "email",
+        "phone",
+        "mailing",
+        "ownership_type",
+        "kept",
+    ),
+    _spec(
+        "register.exported",
+        "Current register downloaded in the import template's format (count only)",
+        "rows",
+        "kind",
+    ),
+    _spec("lot.address_changed", "A home's street address corrected", "lot_id"),
+    _spec(
+        "register.emails_filled",
+        "Missing owner emails filled in from the register (count only)",
+        "emails",
     ),
     # Register import in the portal (D54). Counts and scan results only.
     _spec("lot.recorded", "Home added to the register", "lot_id"),
@@ -1250,6 +1284,53 @@ _SPECS = [
     ),
     _spec("mailing.printed", "Paper mailing printed", "format", "letters", "pages", "barcode"),
     _spec("mailing.mailed", "Paper mailing marked mailed", "kind", "letters", "homes"),
+    # Owner communications (owner 2026-12-07, comms/owner_comms.py): one
+    # record, one approval, email and paper. Ids and counts only.
+    _spec(
+        "owner_comm.drafted",
+        "Owner notice drafted for approval",
+        "communication_id",
+        "kind",
+        "replaces",
+        "approval_required",
+    ),
+    _spec(
+        "owner_comm.approved",
+        "Owner notice approved",
+        "communication_id",
+        "kind",
+        "have",
+        "need",
+        "complete",
+        "alone",
+    ),
+    _spec("owner_comm.withdrawn", "Approval of an owner notice withdrawn", "communication_id"),
+    _spec("owner_comm.cancelled", "Owner notice canceled before sending", "communication_id"),
+    _spec(
+        "owner_comm.released",
+        "Owner notice sent: emails queued and paper letters queued for mailing",
+        "communication_id",
+        "kind",
+        "email_people",
+        "email_addresses",
+        "paper_people",
+        "paper_letters",
+        "mailing_id",
+    ),
+    _spec(
+        "owner_comm.paper_copy",
+        "Paper copy of an owner notice queued after a bounced email",
+        "communication_id",
+        "lot_id",
+        "mailing_id",
+    ),
+    _spec(
+        "owner_comm.reminder_sent",
+        "Board reminded to mail an owner notice's paper letters",
+        "communication_id",
+        "number",
+        "recipients",
+    ),
     _spec("mailing.settings_changed", "Paper mail settings changed", "window", "barcode"),
     # D155: sent through the print-and-mail service; counts only.
     _spec(
@@ -1492,7 +1573,15 @@ _SPECS = [
     _spec("invoice.approval_given", "Invoice approval given", "have", "need", "warnings"),
     _spec("invoice.payment_recorded", "Invoice payment recorded", "amount_cents", "method"),
     _spec(
-        "ledger.assessments_posted", "Monthly assessments posted", "period", "lots", "amount_cents"
+        "ledger.assessments_posted",
+        "Monthly assessments posted",
+        "period",
+        "lots",
+        "amount_cents",
+        # D175: homes left uncharged because they had no owner (a count), and
+        # first owners charged by day for their first month (a count).
+        "without_owner",
+        "prorated",
     ),
     _spec("ledger.payment_recorded", "Owner payment recorded", "lot_id", "amount_cents"),
     _spec("ledger.charge_posted", "Charge posted", "lot_id", "kind", "amount_cents"),
@@ -2635,6 +2724,16 @@ _SPECS = [
     # D163: the Testers list of a test system, by count only (never an address).
     _spec("testers.added", "A tester added to a test system's Testers list", "count"),
     _spec("testers.removed", "A tester removed from a test system's Testers list", "count"),
+    # D173: the pre-launch mail hold switched off (mail opened) or back on;
+    # the setting's name, its new state and how many were held (a count).
+    _spec(
+        "comms.mail_hold_changed",
+        "Pre-launch mail hold switched on or off",
+        "setting",
+        "on",
+        "held",
+        "setup_mode",
+    ),
     _spec("system.paused_job_run", "Paused scheduled job run by hand on the test box", "job"),
     _spec("testcopy.loaded", "Masked production copy loaded on the test box", "stamp", "release"),
     _spec(

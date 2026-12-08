@@ -5,4 +5,5 @@
   <div class="crumbs"><a href="{% url 'announcements' %}">Announcements</a> / {{ a.published_at|date:"M j, Y" }}</div>
   <div class="page-head"><div><h1>{{ a.title }}</h1><div class="meta">{% if a.urgent %}<span class="status tone-danger">Urgent</span>{% endif %}<span>{{ a.published_at|date:"F j, Y g:i A" }}</span>{% if a.audience == "board" %}<span>{% icon "lock" %}Board only</span>{% endif %}{% if a.from_committee_id %}<span data-testid="from-committee">From the {{ a.from_committee.name }} committee</span>{% endif %}{% if a.event_id %}<span><a href="{% url 'event_detail' a.event_id %}">{% icon "calendar" %}The event</a></span>{% endif %}</div></div></div>
   <article class="card prose">{{ a.body|linebreaks }}</article>
+  {% if a.communication_id %}<p class="small muted" data-testid="announcement-mailed">This announcement was also mailed to the homes that get paper. <a class="btn secondary small" href="{% url 'announcement_pdf' a.pk %}" data-testid="announcement-pdf">{% icon "download" %} Download as PDF</a></p>{% endif %}
 {% endblock %}

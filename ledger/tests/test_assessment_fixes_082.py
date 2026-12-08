@@ -18,7 +18,6 @@ from unittest import mock
 
 import pytest
 import time_machine
-from django.core import mail
 from django.urls import reverse
 
 from audit.models import AuditEvent
@@ -26,8 +25,6 @@ from comms import papermail
 from comms.models import Mailing, MailingAudience
 from community import services as community
 from community.models import ContactProfile, Person
-from core import background
-from core.models import BackgroundRun
 from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import services as ledger
@@ -79,68 +76,64 @@ def _mailings():
         return list(Mailing.objects.order_by("id"))
 
 
-# --- 1. The paper copy is queued with the notice -------------------------------------------
+# --- 1. The paper copy goes with the notice --------------------------------------------------
+# Since 0.83.0 the notice is an owner communication (comms.owner_comms): the
+# paper letters are queued when a board member other than the drafter
+# approves it, with the emails (comms/tests/test_owner_comms_083.py covers
+# approval, reminders and bounces).
+
+
+def _send(w, sa):  # noqa: F811
+    from comms import owner_comms
+
+    comm = sa_service.draft_notice(sa, actor=w["board"])
+    with mock.patch("core.background._defer"):
+        owner_comms.approve(comm, actor=w["board2"])
+    return comm
 
 
 def test_notice_queues_the_paper_mailing_once(w):  # noqa: F811
     _consent(w["owners"][0])  # the others (and the board member's home) get paper
     sa = _levy(w, [DAY + datetime.timedelta(days=10)])
-    with mock.patch("django.db.transaction.on_commit", lambda fn: fn()):
-        result = sa_service.send_notice(sa, actor=w["board"])
-    assert result["emailed"] == 1 and result["paper"] >= 2
+    comm = _send(w, sa)
     [mailing] = _mailings()
     notice = SpecialAssessmentNotice.objects.get(assessment=sa)
-    assert notice.mailing_id == mailing.pk == result["mailing_id"]
+    assert notice.mailing_id == mailing.pk and notice.emailed == 1 and notice.paper >= 2
     assert mailing.audience == MailingAudience.PAPER
     assert "Pond dredging" in mailing.subject and "[" not in mailing.subject
     assert "Dredge the pond" in mailing.body and "\n-- \n" not in mailing.body
+    assert mailing.body == comm.body
     lots = {g["lot"] for g in mailing.groups}
     assert w["lots"][0].pk not in lots  # agreed to email: no letter
     assert {w["lots"][1].pk, w["lots"][2].pk} <= lots
-    # Waiting where the board and manager find mailings (Paper mail, My items).
     assert mailing in papermail.open_mailings()
-    # Pressed again: refused, and no second mailing or email.
-    sent = len(mail.outbox)
+    # Drafted again: refused, and no second mailing.
     with pytest.raises(sa_service.SpecialAssessmentError):
-        sa_service.send_notice(sa, actor=w["board"])
-    assert len(_mailings()) == 1 and len(mail.outbox) == sent
-    assert SpecialAssessmentNotice.objects.count() == 1
+        sa_service.draft_notice(sa, actor=w["board"])
+    assert len(_mailings()) == 1 and SpecialAssessmentNotice.objects.count() == 1
 
 
 def test_nobody_on_paper_means_no_mailing(w):  # noqa: F811
     _consent(*w["owners"], w["board_owner"])
     sa = _levy(w, [DAY + datetime.timedelta(days=10)])
-    result = sa_service.send_notice(sa, actor=w["board"], on_worker=True)
-    assert result["paper"] == 0 and result["mailing_id"] is None
+    _send(w, sa)
     assert _mailings() == []
     assert SpecialAssessmentNotice.objects.get(assessment=sa).mailing_id is None
 
 
-def test_the_worker_run_queues_one_mailing_even_when_it_resumes(client, w):  # noqa: F811
+def test_the_assessment_page_links_the_notice_and_its_letters(client, w):  # noqa: F811
     _consent(w["owners"][0])
     sa = _levy(w, [DAY + datetime.timedelta(days=10)])
+    comm = _send(w, sa)
     client.force_login(w["board"])
-    url = reverse("special_assessment_action", args=[sa.pk, "notice"])
-    with mock.patch("core.background._defer"):
-        client.post(url)
-    run = BackgroundRun.objects.get()
-    with mock.patch("django.core.mail.send_mail", side_effect=ConnectionError("relay")):
-        assert background.execute(run.pk) == "failed"
-    with mock.patch("core.background._defer"):
-        client.post(url)  # pressed again to finish
-    assert background.execute(run.pk) == "done"
-    run.refresh_from_db()
-    assert "waiting on Paper mail" in run.message
-    [mailing] = _mailings()
-    assert SpecialAssessmentNotice.objects.get(assessment=sa).mailing_id == mailing.pk
-    # The detail page links the board to it.
     page = client.get(reverse("special_assessment_detail", args=[sa.pk])).content.decode()
-    assert reverse("paper_mail_detail", args=[mailing.pk]) in page
+    assert reverse("owner_communication", args=[comm.pk]) in page
+    assert "queued for mailing" in page
 
 
 def test_audit_unchanged_and_without_personal_data(w):  # noqa: F811
     sa = _levy(w, [DAY + datetime.timedelta(days=10)])
-    sa_service.send_notice(sa, actor=w["board"], on_worker=True)
+    _send(w, sa)
     event = AuditEvent.objects.get(action="special_assessment.notice_sent")
     assert set(event.metadata) == {"assessment_id", "emailed", "paper"}
     created = AuditEvent.objects.get(action="mailing.created")
@@ -158,11 +151,17 @@ def test_audit_unchanged_and_without_personal_data(w):  # noqa: F811
         assert person.display_name not in text and owner.email not in text
 
 
-def test_only_the_board_sends_and_owners_never_reach_the_mailing(client, w):  # noqa: F811
+def test_only_the_board_approves_and_owners_never_reach_the_mailing(client, w):  # noqa: F811
+    from django.core.exceptions import PermissionDenied
+
+    from comms import owner_comms
+
     sa = _levy(w, [DAY + datetime.timedelta(days=10)])
-    with pytest.raises(Exception):  # noqa: B017 (PermissionDenied from policy.require)
-        sa_service.send_notice(sa, actor=w["manager"])
-    sa_service.send_notice(sa, actor=w["board"], on_worker=True)
+    comm = sa_service.draft_notice(sa, actor=w["manager"])
+    with pytest.raises(PermissionDenied):
+        owner_comms.approve(comm, actor=w["manager"])
+    with mock.patch("core.background._defer"):
+        owner_comms.approve(comm, actor=w["board"])
     [mailing] = _mailings()
     client.force_login(w["owners"][1])
     response = client.get(reverse("paper_mail_detail", args=[mailing.pk]))

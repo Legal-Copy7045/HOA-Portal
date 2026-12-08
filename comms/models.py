@@ -54,6 +54,17 @@ class Announcement(models.Model):
     event = models.ForeignKey(
         "comms.Event", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # 0.83.0 (owner 2026-12-07): an announcement also mailed to the paper
+    # homes is an owner communication: each home gets it by its chosen
+    # method (the full text by email or by letter), and its page offers the
+    # letter as a PDF.
+    communication = models.OneToOneField(
+        "comms.OwnerCommunication",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
 
     objects = AudienceQuerySet.as_manager()
 
@@ -731,8 +742,10 @@ class Mailing(ScopedAppendOnlyModel):
     letters_count = models.PositiveIntegerField()
     consent_version = models.CharField(max_length=20, blank=True)
     letter_date = models.DateField()
+    # None: made by the portal itself (owner 2026-12-07: the monthly paper
+    # statements, and an owner notice's paper copy after a bounced email).
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -2146,7 +2159,75 @@ class InboxDigestChoice(models.Model):
         return f"inbox digest choice #{self.pk}"
 
 
+# --- Pre-launch mail hold (D173, owner 2026-12-07) -------------------------
+
+
+class MailHold(models.Model):
+    """The pre-launch mail hold on the production stage (one row,
+    ``comms/mailhold.py``). While ``on``, only logins holding a board seat
+    and sysadmins receive email, texts and push; everything else is held and
+    never sent, and live paper mail is refused. On for a fresh install and
+    on upgrade (migration 0040) until a board member opens mail to the
+    community. A setting, not a record: each change is audited by name."""
+
+    on = models.BooleanField(default=True)
+    # When it was last switched on (or created): what the banner counts from.
+    since = models.DateTimeField(default=timezone.now)
+    changed_at = models.DateTimeField(null=True, blank=True)
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+
+    def __str__(self) -> str:
+        return "Pre-launch mail hold"
+
+    @classmethod
+    def get(cls) -> "MailHold":
+        found, _ = cls.objects.get_or_create(pk=1, defaults={"on": True})
+        return found
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("The mail hold setting is kept.")
+
+
+class HeldMessage(models.Model):
+    """One message the pre-launch mail hold kept back (never sent later):
+    the channel, the kind and the area only. No address, number, name,
+    subject or text (``comms/mailhold.py``)."""
+
+    class Channel(models.TextChoices):
+        EMAIL = "email", "Email"
+        TEXT = "text", "Text"
+        PUSH = "push", "Push"
+        PAPER = "paper", "Paper mail"
+        CODE = "code", "Sign-in code by phone"
+
+    channel = models.CharField(max_length=8, choices=Channel.choices)
+    kind = models.CharField(max_length=20, blank=True)
+    area = models.CharField(max_length=40, blank=True)
+    held_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-held_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Held message #{self.pk}"
+
+
 # Replies to several people on a thread (0.73.0, D-MULTI-REPLY).
+# Owner communications: one record, one approval, email and paper as
+# delivery channels (owner 2026-12-07, comms/owner_comms.py).
+from comms.models_owner_comms import (  # noqa: E402,F401
+    CommunicationDecision,
+    CommunicationDecisionKind,
+    CommunicationDelivery,
+    CommunicationKind,
+    CommunicationRelease,
+    CommunicationReminder,
+    DeliveryChannel,
+    DeliveryReason,
+    OwnerCommunication,
+)
 from comms.models_threads import (  # noqa: E402,F401
     DiscardWhy,
     RevokeWhy,
