@@ -27,7 +27,7 @@ Decisions recorded: **D180**, **D181**, **D182** (`docs/decisions.md`). Roadmap:
   - An emailed message's `as_board` is now always explicit, never None.
 - Confirm page `inbox_staff_reply` at `/board/inbox/my-reply/<id>/` (`comms/inbox_staff_reply.py`, `templates/comms/inbox_staff_reply.html`). Only that staff member can open it; everyone else gets 404, the auditor included.
   - It is listed in My items as "Your emailed reply waits for you to confirm".
-  - Choices: **Post as my reply**, **Post as an internal note** (written in the portal), or **Not from me** (the email stays in Held replies).
+  - Choices: **Post as my reply** or **Not from me** (the email stays in Held replies). The internal-note choice was removed after the security review.
   - Every check runs again when they confirm.
 - Nobody else posts a waiting staff reply. `add_to_thread` refuses it, so bulk File under and "Confirm and add" refuse it too. The Inbox never writes in a staff member's name: another staff member's add becomes the actor's own internal note, marked "Received by email and added by staff".
 - Thread emails to the board side carry `threads.STAFF_REPLY_NOTE`: "If you reply to this email, your reply is posted on the thread and seen by everyone on it, the owner included. Internal notes can only be written in the portal." Emails to owners do not carry it.
@@ -87,6 +87,25 @@ Decisions recorded: **D180**, **D181**, **D182** (`docs/decisions.md`). Roadmap:
 **New elevated action for the 0.87.0 Approval rules registry:** changing `requests.household_staff_see_private` (board, fresh second factor, audited, board told; one person, no second approver).
 
 Migrations unchanged by the follow-ups; operations 0024 not needed.
+
+## Security review fixes (review of 0654093)
+
+- **M1**: no "Post as an internal note" choice; `InboundEmail.scope_for_staff` (via the new board-side hook in `ScopedQuerySet.for_user`) hides a waiting `staff_confirm` email from every `lot.view_all` reader except its staff member (the auditor included). That covers list, email page, files, search, person communication, Filed and counts. It also hides any email whose words became an internal note from readers without that thread kind's internal-read permission.
+- **M2**: auto-post only from the staff member's own login address, when `people_for_address` is exactly them. Contact methods never auto-post, because there is no record of who confirmed them. Otherwise held with reason `shared_address`.
+- **M3** (the setting): verified on the request list and detail, thread, Inbox, board search, lot timeline, dashboard, My items and CSV. All read through `OwnerRequest.objects.for_user`, so all hide the request; tests cover each. Staff emails already skip one's own matter. The meeting-packet count (`governance/packets.py`) is a count only.
+- **L1**: `held_for` now picks the same person as `person_of` (the reply code's person first).
+- **L2**: `confirm` and `not_mine` take `pg_advisory_xact_lock` and re-read the email inside it.
+- **L3**: more than one From header or address is never checked (`inbox_parse.several_senders`); a staff reply is held with reason `several_senders`.
+- **L4** (thread_people.py:807): no change needed. `EmailBounce.received_at` is set from the portal's clock in `bounces.record` (`now or timezone.now()`), never from the report's Date header; `sent_at` is the token's. A test proves it.
+
+## Who asked (owner item, 2026-12-08)
+
+- The board side (`request.manage`) sees "Asked by <name>" on the request header, in My items lines ("#N subject (name, home)", names fetched in one query), the CSV export ("Asked by" column) and staff thread emails ("Asked by <name>.").
+- The message box says "Replying to <name>", adding "(their household follows it too)" when the request is shared.
+- Each owner-side email of a request goes to one person and greets them by name ("Hello <name>,").
+- Followers of a shared request are told "You get this because it was shared with your household." and are never given the raiser's name.
+- Anonymous mode is unchanged (tested).
+- **Not done**: the Inbox's daily email keeps its earlier owner rule (counts only, no subject or names), and the dashboard tile is a count. I did not reverse those without asking.
 
 ## Open questions for the coordinator / owner
 
