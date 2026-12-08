@@ -1296,7 +1296,7 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
             from audit.services import record_event
             from core.policy import SYSTEM
 
-            per_field = {f: 0 for f in FIELD_LABELS if f != "owners"}
+            per_field = {f: 0 for f in FIELD_LABELS if f not in ("owners", "delivery")}
             for conflict in applied:
                 per_field[conflict.field] += 1
             record_event(
