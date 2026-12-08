@@ -3051,7 +3051,7 @@ def _transfer(client, lot, *, forward="", choices=None):
 
 
 def _notices_to(effects, key):
-    return [m for m in effects.emailed(key) if "transfer is recorded" in m.subject]
+    return [m for m in effects.emailed(key) if "transfer of your home is recorded" in m.subject]
 
 
 def _sold(world, key, lot) -> bool:

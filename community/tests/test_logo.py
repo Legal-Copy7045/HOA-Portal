@@ -177,9 +177,16 @@ def test_the_default_leaf_logo_is_used_until_one_is_uploaded(client, board):
     with Image.open(io.BytesIO(branding.icon_png(32))) as icon:
         assert icon.size == (32, 32)
     # Anonymous: the sign-in page shows it, from the portal itself.
+    # Since D182 (0.86.0) the page draws the default leaf in the viewer's color
+    # scheme (Oak Green on the live portal), and the tab icon follows it.
+    from django.templatetags.static import static
+
+    from core import scheme_icons
+
     page = client.get(reverse("account_login")).content.decode()
-    assert f'src="{reverse("branding_logo")}"' in page and "Oak Creek Farms HOA" in page
-    assert 'rel="icon" href="/static/img/favicon.svg"' in page
+    leaf = static(scheme_icons.static_path("oak", "logo.svg"))
+    assert f'src="{leaf}"' in page and "Oak Creek Farms HOA" in page
+    assert f'rel="icon" href="{reverse("scheme_favicon")}?s=oak' in page
 
 
 def test_removing_a_logo_goes_back_to_the_default_and_keeps_the_history(board):

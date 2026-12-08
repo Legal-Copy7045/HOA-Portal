@@ -2567,8 +2567,10 @@ def test_the_statement_email_says_how_to_pay_by_the_check_and_online_settings(
     assert "Your account statement" in email.subject
     assert f"Amount due now: {dollars(ARREARS)}" in email.body
     assert "https://portal.example.com/my-account/" in email.body
-    assert ("Pay online" in email.body) is variant.on("feature:online_payments")
-    assert ("Paying by check?" in email.body) is _checks_ok(variant)
+    online_line = "The quickest way to pay is online"  # friendly wording, 0.86.0
+    assert (online_line in email.body) is variant.on("feature:online_payments")
+    check_line = any(x in email.body for x in ("Paying by check?", "To pay, mail a check."))
+    assert check_line is _checks_ok(variant)
     [(name, data, mimetype)] = email.attachments
     assert name == "statement.pdf" and mimetype == "application/pdf" and data[:4] == b"%PDF"
 
