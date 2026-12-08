@@ -1682,7 +1682,9 @@ FUNCTIONS += (
         "Board meetings",
         "Board agenda: written consent, own-home abstention, manager prepares only, private "
         "items, publishing, owners' topics",
-        ("board_agenda.yaml",),
+        # review_fixes_0850.yaml: the 0.85.0 review fixes; its auditor case (M1) is
+        # walked here (test_b_auditor_gets_404_on_an_open_meetings_executive_session_minutes).
+        ("board_agenda.yaml", "review_fixes_0850.yaml"),
         (*SIGNED_IN, "anonymous"),
     ),
     F(
