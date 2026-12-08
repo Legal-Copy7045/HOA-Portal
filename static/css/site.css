@@ -2452,3 +2452,20 @@ details.bring-change .change-body form { margin: 0; }
   table.bring tr.remaining td[colspan] { order: 1; }
   details.bring-change { display: block; }
 }
+
+/* 0.84.0 (owner 2026-12-08): a tighter desktop menu, about a third less
+   vertical space for entries, headings and the gaps between sections. The
+   phone drawer (820px and under) keeps its 44px touch targets. */
+@media (min-width: 821px) {
+  .nav a { min-height: 32px; padding-top: .2rem; padding-bottom: .2rem; }
+  details.nav-group > summary { min-height: 32px; }
+  .nav-section, details.nav-group:not(.panel) { margin-top: .6rem; }
+  .nav-hub-group { min-height: 32px; margin-top: .6rem; }
+  .nav-work .nav-hub-group { margin-top: .35rem; }
+  .nav .nav-hub-group > a.nav-hub-link { min-height: 32px; }
+  .nav details.nav-group > summary.nav-toggle { width: 36px; min-width: 36px; }
+  .nav .nav-hub-group > a.nav-hub-link { right: 40px; }
+  .nav-work { margin-top: .8rem; }
+  .nav-work details.nav-group:not(.panel) { margin-top: .35rem; }
+  .nav-own { margin-top: .3rem; }
+}

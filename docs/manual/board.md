@@ -2,6 +2,8 @@
 
 For board members. Most pages here are on the **Board** side of the menu (Board Mode). Owners see the published results on the Homeowner side. Rules referred to by decision number are in `docs/decisions.md`.
 
+Menu order (0.84.0): Association, Publish and decide, Property and vendors, Finance, Settings, then Community, and, for a board member who is also a sysadmin, **Server** after Community, just above My profile. In Board Mode, which has no Community, Server follows Settings.
+
 Three rules apply to everything on this page:
 
 - **Own matters (D65).** Board members are homeowners first. You may read every owner's matter, your own included, but you never advance your own matter (your home, your request, your account, a payment to you) with board powers. The page says so before any button, and My items leaves your own matters out.
@@ -46,7 +48,7 @@ ARC requests are decided by two matching votes of committee members not recused 
 
 ## Meetings
 
-**Where:** Board Mode → Board tools → **Manage calendar** (meetings live on the Calendar, D49). Owners: Vote and meetings → Calendar. With the Calendar feature off, Community → Meetings returns.
+**Where:** Board Mode → Board tools → **Calendar** (meetings live on the Calendar, D49). Owners: Vote and meetings → Calendar. With the Calendar feature off, Community → Meetings returns.
 
 1. **New meeting**: a place and/or an https join link (never put in emails), date and time, type. An executive session never appears on owners' calendar.
 2. **Notice**: the meeting page's notice step **Draft the notice** (a board member or the manager). A board member other than the one who drafted it approves it on its page (see Owner notices below); then owners who chose email get it by email and everyone else by letter, with the same words. Delivered / bounced / pending counts show to the board. Rule: `meeting.owner_notice_days`: mail the paper letters by the date shown (the board is warned the day before).
@@ -65,7 +67,7 @@ Owners read the archive at Documents → Resolutions and policies → **Board me
 
 ## Votes, elections and surveys
 
-**Where:** Board Mode → Publish and decide → **Manage votes and surveys** (create, draft, tally). Owners vote at Votes and meetings → **Votes and surveys**. Features: Votes, Elections and proxies, Surveys.
+**Where:** Board Mode → Publish and decide → **Votes and surveys** (create, draft, tally). Owners vote at Votes and meetings → **Votes and surveys**. Features: Votes, Elections and proxies, Surveys.
 
 **Formal votes** (binding, D21):
 
@@ -92,7 +94,7 @@ Owners ask to inspect association records (My requests → Ask for records). **W
 
 ## Communications
 
-- **Announcements**: Board tools → **Manage announcements** (board and manager publish). Owners read Vote and meetings → Announcements.
+- **Announcements**: Board tools → **Announcements** (board and manager publish). Owners read Vote and meetings → Announcements.
 - **Urgent texts** (feature Urgent text messages, needs Twilio): from the announcement form; board only (`sms.send_urgent`). Only owners who opted in with a texted code receive them.
 - **Push notifications** (feature, needs the push keys): owners turn them on per device.
 - **Official notices** go by email only to owners who agreed (D44); everyone else gets paper. A bounced official notice puts "Send a paper copy to <address>" on My items.

@@ -598,7 +598,7 @@ SECTION_HUBS = {
                 True,
             ),
             (
-                "Manage votes and surveys",
+                "Votes and surveys",
                 "voting_manage",
                 "vote",
                 "vote.manage",
@@ -616,7 +616,7 @@ SECTION_HUBS = {
                 False,
             ),
             (
-                "Manage announcements",
+                "Announcements",
                 "announcements?manage=1",
                 "megaphone",
                 "announcement.publish",
@@ -624,7 +624,7 @@ SECTION_HUBS = {
                 True,
             ),
             (
-                "Manage calendar",
+                "Calendar",
                 "calendar?manage=1",
                 "calendar",
                 "meeting.manage",
@@ -632,7 +632,7 @@ SECTION_HUBS = {
                 True,
             ),
             (
-                "Manage documents",
+                "Documents",
                 "documents?manage=1",
                 "folder",
                 "document.manage",
@@ -640,7 +640,7 @@ SECTION_HUBS = {
                 True,
             ),
             (
-                "Manage resolutions and policies",
+                "Resolutions and policies",
                 "resolutions?manage=1",
                 "file",
                 "resolution.record",
@@ -838,14 +838,14 @@ SECTIONS = [
             # D-MENUS: the board's manage page for votes, elections and
             # surveys (kept as separate kinds inside it); the overview's
             # Surveys tile is the same list filtered to surveys.
-            ("Manage votes and surveys", "voting_manage", "vote", "vote.manage"),
-            ("Manage announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
-            ("Manage calendar", "calendar?manage=1", "calendar", "meeting.manage"),
-            ("Manage documents", "documents?manage=1", "folder", "document.manage"),
+            ("Votes and surveys", "voting_manage", "vote", "vote.manage"),
+            ("Announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
+            ("Calendar", "calendar?manage=1", "calendar", "meeting.manage"),
+            ("Documents", "documents?manage=1", "folder", "document.manage"),
             # Owner 2026-12-02: passed resolutions from Board Mode too (the
             # Community entry is its twin, dropped where both are drawn).
             (
-                "Manage resolutions and policies",
+                "Resolutions and policies",
                 "resolutions?manage=1",
                 "file",
                 "resolution.record",
@@ -1848,6 +1848,16 @@ def build(request) -> dict:
         here["current"] = True
         board_page = here["work"]
     personal = [s for s in sections if not s["work"]]
+    # 0.84.0 (owner 2026-12-07, D100): a board member's menu reads the work
+    # sections, Community (and My home), then Settings, then Server, just above
+    # My profile. Every other role keeps its order. Still work sections: page
+    # badge, counts and open rules.
+    tail = []
+    if policy.BOARD in roles.groups:
+        tail = [s for s in work if s["title"] in (SETTINGS_SECTION, SERVER_SECTION)]
+        tail.sort(key=lambda s: s["title"] == SERVER_SECTION)
+        work = [s for s in work if s not in tail]
+        sections = [s for s in sections if s not in tail] + tail
     return {
         "sections": sections,
         # The menu as drawn: the untitled lead section (Dashboard, My items),
@@ -1860,9 +1870,10 @@ def build(request) -> dict:
         "own_sections": [s for s in personal if s["title"]],
         "work_first": staff and bool(work),
         "work_sections": work,
+        "tail_sections": tail,
         "work_label": work_label(roles.groups),
         # Each waiting item once, though an overview repeats other entries (WD-014).
-        "work_count": section_total([i for s in work for i in entries(s)]),
+        "work_count": section_total([i for s in work + tail for i in entries(s)]),
         # The page is one of the work sections' pages: base.html shows the
         # "Board" (or "Staff") badge and the accent strip (D64).
         "board_page": board_page,

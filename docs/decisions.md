@@ -1325,6 +1325,10 @@ The 0.45.0 walkthrough (31 findings) and the owner's rule: fix every finding wit
 
 **Review fixes (0.46.0).** A home's ledger pages its entries newest first (BUG-002): the first page holds the recent charges and payments with their Reverse and Move actions, the heading says "newest first", and the Statement PDF keeps every entry in date order.
 
+**Addendum (owner 2026-12-07, 0.84.0).** "Server should appear below Community for the Board members." For a login holding a board seat (a board member who is also a sysadmin included) the Server section is drawn after Community and My home, just above My profile; in Board Mode, which shows no Community, it follows Settings. Server stays a work section (Board badge, counts, open rules). Everyone else keeps the earlier order.
+
+**Addendum 2 (owner 2026-12-08, 0.84.0).** Settings now comes before Server (Community, then Settings, then Server). The desktop menu's vertical spacing is about a third tighter (the phone drawer keeps its 44 px targets), and the "Manage " prefix is dropped from Publish and decide to reduce line spill: Votes and surveys, Announcements, Calendar, Documents, Resolutions and policies. Page headings follow the menu label.
+
 ## D101. An outbound firewall for the portal's containers (2026-11-28)
 
 The 0.45.0 review (D93 and D98 review fixes, EXP-003) left one gap open: the mail and bounce paths connect by name at send time, so a saved SMTP or IMAP host whose DNS answer changes after its test (DNS rebinding), or any server-side request forgery in the future, could reach the home network, Proxmox or a cloud metadata service from inside web or worker. The review recommended an egress firewall as the stronger guard. **Owner decision (2026-11-28)**: add one, applied with no OS work by the owner.

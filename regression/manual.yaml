@@ -966,7 +966,7 @@
   steps: "Test site (POC), fictional data, the SimpleFIN demo bridge only; a demo board member for the bank pages and a demo sysadmin with a passkey for Keys and connections; the worker running (System status)."
   last: ""
 - key: menus d-menus on a phone
-  check: "On a 390 px phone and a desktop, the board's menu headings (Association, Publish and decide, Property and vendors, Finance) open their overview when tapped and the chevron beside each opens and closes the section; both are easy to hit (44 px), a keyboard reaches the link and the chevron separately and a screen reader announces 'Association overview' and 'Association pages, expanded/collapsed'; owners read 'Votes and surveys' (tab 'Votes'), the board 'Manage votes and surveys'; an owner's My requests shows requests, ARC requests and violations with All / Requests / ARC / Violations chips; What you need to do shows at most three rows with one 'Votes and surveys: N open' row and See all N (D-MENUS)."
+  check: "On a 390 px phone and a desktop, the board's menu headings (Association, Publish and decide, Property and vendors, Finance) open their overview when tapped and the chevron beside each opens and closes the section; both are easy to hit (44 px), a keyboard reaches the link and the chevron separately and a screen reader announces 'Association overview' and 'Association pages, expanded/collapsed'; owners read 'Votes and surveys' (tab 'Votes'), the board 'Votes and surveys' under Publish and decide; an owner's My requests shows requests, ARC requests and violations with All / Requests / ARC / Violations chips; What you need to do shows at most three rows with one 'Votes and surveys: N open' row and See all N (D-MENUS)."
   steps: "POC or local demo data; sign in as a board member (Board Mode), an owner and an authorized contact on a phone and a desktop; tab through the menu with a keyboard and once with VoiceOver or TalkBack."
   last: "not done yet"
 - key: first-time homeowner five tasks
@@ -1114,7 +1114,7 @@
   last: "not done yet"
 - key: binding vote rule warning points to the rule (0.69.0)
   check: "With the demo data's 'DEMO - replace' citations, a demo board member opening a draft formal vote sees at Open voting a yellow warning naming the quorum and pass rules, each with Fix this rule; the link opens Community settings at that rule with its form open. Voting still opens. On the open vote the warning stays for the board; a demo owner sees no warning. Desktop and a 390 px phone."
-  steps: "Local demo or POC with fictional data (demo citations not yet replaced); demo board member and owner; Manage votes and surveys -> a draft formal vote."
+  steps: "Local demo or POC with fictional data (demo citations not yet replaced); demo board member and owner; Publish and decide -> Votes and surveys -> a draft formal vote."
   last: "not done yet"
 - key: one dashboard per mode on desktop and phone
   check: "As a board member who owns a home, a committee member who owns a home and an auditor (desktop 1280 px and a 390 px phone): the dashboard shows only the mode you are in, the switch moves between Board and My home, a board page has a one-line chip with the switch, the committee member's balance (when owed) is one line above Requests to review, and the auditor's start is read-only with Audit export, Reports and General ledger (0.69.0)."

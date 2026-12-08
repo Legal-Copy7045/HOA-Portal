@@ -9,7 +9,7 @@
       {% if new.survey and open_panel != "survey" %}<a class="btn secondary" href="?new=survey#new-survey" data-opens="new-survey">{% icon "plus" %} New survey</a>{% endif %}
     </div>{% endif %}
   </div>
-  {% if manage_hint %}<p class="small muted" data-testid="manage-hint">You are in Homeowner Mode. Create and review votes, elections and surveys in Board Mode (Manage votes and surveys).</p>{% endif %}
+  {% if manage_hint %}<p class="small muted" data-testid="manage-hint">You are in Homeowner Mode. Create and review votes, elections and surveys in Board Mode (Votes and surveys).</p>{% endif %}
   {# One control per form (WT-009): the header button opens its panel here; a closed panel is not shown. #}
   {% if vote_form %}<details class="panel board-panel"{% if open_panel == "vote" %} open{% else %} hidden{% endif %} id="new-vote" data-hide-closed><summary>{% include "partials/board_cue.html" %} New vote</summary><div class="panel-body">
     <div class="alert info">{% icon "vote" %}<span>A vote here is a formal, binding vote of the owners, one ballot per home, using the quorum and pass rules from Community settings (each with its citation). To ask owners' opinions, make a survey instead: one question is fine.</span></div>
