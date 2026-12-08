@@ -1059,7 +1059,7 @@ def _notices(w):
     return [
         m
         for m in mail.outbox
-        if m.to == [w["seller"].email] and "transfer is recorded" in m.subject
+        if m.to == [w["seller"].email] and "transfer of your home is recorded" in m.subject
     ]
 
 

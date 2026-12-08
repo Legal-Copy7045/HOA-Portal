@@ -503,8 +503,8 @@ def statement_paragraphs(
         paras.append(
             (
                 "note",
-                "Questions about this statement? Go to "
-                f"{pdf.portal_address()}, sign in and use Ask the board.",
+                "Questions about this statement? Sign in at "
+                f"{pdf.portal_address()} and use Ask the board.",
             )
         )
     elif profile.letter_contact.strip() and not past_due_amount:  # else in the box
@@ -861,8 +861,8 @@ def period_statement_paragraphs(
         paras.append(
             (
                 "normal",
-                "Questions about this balance? Go to "
-                f"{pdf.portal_address()}, sign in and use Ask the board.",
+                "Questions about this balance? Sign in at "
+                f"{pdf.portal_address()} and use Ask the board.",
             )
         )
     elif ask["contact"]:
