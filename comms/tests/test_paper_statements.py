@@ -1,7 +1,8 @@
 """Paper statements (0.55): who gets paper and who gets email (one delivery
-choice per person since 0.86.0, never both), the period batch (frequency, only homes with an amount due
-or activity, once per period), the printable batch with its cover list, the
-paper mail log per home, My items, My profile and access. Synthetic data."""
+choice per person since 0.86.0, never both), the period batch (frequency,
+only homes with an amount due or activity, once per period), the printable
+batch with its cover list, the paper mail log per home, My items, My profile and
+access. Synthetic data."""
 
 import datetime
 
