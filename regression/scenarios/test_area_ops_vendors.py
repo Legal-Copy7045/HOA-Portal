@@ -151,13 +151,14 @@ OUTCOMES: dict[str, dict[str, str]] = {
     # Ask the board: a new request for those who may raise one; a page that says what to
     # do for the others (both allowed, different outcomes).
     "help.ask_board": _decide(SIGNED_IN),
-    # My profile offers the person's own home as the mailing address.
+    # My profile offers the person's own homes as the mailing address: every
+    # current home, a household member's household home too (D183, 0.86.0).
     "people.profile_home_address": _decide(
-        OWNER_LOGINS,
+        (*OWNER_LOGINS, "authorized"),
         na={
-            k: "not on a deed: no home address to offer (asserted absent)"
+            k: "no current home of theirs: no home address to offer (asserted absent)"
             for k in SIGNED_IN
-            if k not in OWNER_LOGINS
+            if k not in (*OWNER_LOGINS, "authorized")
         },
     ),
 }
@@ -1808,9 +1809,10 @@ def _mailing(client) -> str:
 @pytest.mark.parametrize("who", allowed("people.profile_home_address"))
 def test_owner_is_offered_their_own_home_with_the_town_line(world, as_, town_line, who):
     section = _mailing(as_(who))
-    offered = [lot for lot in world[who].lots if f"({lot.street_address}, {TOWN})" in section]
-    # One home is offered: an owner of two homes gets their first.
-    assert offered == world[who].lots[:1], [lot.street_address for lot in world[who].lots]
+    offered = [lot for lot in world[who].lots if f"{lot.street_address}, {TOWN}" in section]
+    # Every current home is offered (D183, 0.86.0): an owner of two homes gets one
+    # option each, with its address; a household member their household's home.
+    assert offered == world[who].lots, [lot.street_address for lot in world[who].lots]
     owned = {lot.street_address for lot in world[who].lots}
     for address in _addresses_not_of(world, who):
         assert address not in section or address in owned, address

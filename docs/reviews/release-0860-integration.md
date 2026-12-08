@@ -280,6 +280,18 @@ Only tests, `conftest` and `.github/scripts/test_database.sh` changed; no workfl
   - A schema change outside migrations, their imports and packages would reuse a stale template. `HOA_TEST_DB_TEMPLATE=0` turns reuse off, and the fingerprint has a `FORMAT` constant to bump.
   - The docker-exec path could not be run in the build container. Read the `[template_db]` lines in the first two Bruce runs: the first should say "migrated and stored", the second "restored from".
 
+## Persona suite follow-ups at integration
+
+- **Profile home address.**
+  - The scenarios `people.profile_home_address` (`test_area_ops_vendors.py`) followed 0.85.0's one-home rule. They now follow D183: every current home is offered, and the household member (`authorized`) gets their household's home.
+  - The matrix decision and the scenario outcomes are updated together.
+- **Catalogue map.** New catalogue files are mapped for the catalogue guard:
+  - `one_inbox_086.yaml` → `inbox.access`;
+  - `inbox_privacy_086.yaml` → `owner_request.submit` and `inbox.receive_reply`;
+  - `phone_codes_086.yaml` → `signin.stronger`;
+  - compact PDFs, friendly wording, UI wording and color schemes: `not_persona` (`layout_or_wording`).
+- **Open.** No persona scenario walks phone-code eligibility by role yet; its unit tests cover every elevated role. Color schemes' sysadmin-only site default is likewise covered by unit tests only.
+
 ## Regression IDs
 
 ### Unit IDs
