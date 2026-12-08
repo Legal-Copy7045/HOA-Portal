@@ -2098,7 +2098,13 @@ DECISIONS_B = {
         ),
         na="vendor has no login and gets no notice; sole_no_login and paper_no_login are "
         "walked as paper-notice recipients, household_no_login as a non-recipient",
-        permissions=("meeting.manage", "meeting.view", "owner_comms.approve", "owner_comms.draft"),
+        permissions=(
+            "meeting.manage",
+            "meeting.view",
+            "meeting.view_executive",
+            "owner_comms.approve",
+            "owner_comms.draft",
+        ),
         equivalent=(
             (
                 "grant:owner_comms.draft:arc_reviewer",
@@ -2113,6 +2119,8 @@ DECISIONS_B = {
         targets=(
             ("grant", "owner_comms.approve", "manager"),
             ("revoke", "owner_comms.approve", "secretary"),
+            # Owner 2026-12-08: the auditor never sees an executive session.
+            ("grant", "meeting.view_executive", "auditor"),
         ),
     ),
     "governance.voting_page": Decision(

@@ -1,9 +1,11 @@
 # Handback: governance area of the persona walk (B084)
 
 Branch `claude/b084-area-governance`, rebased onto `claude/b083-persona-suite` at 77b62e0 (0.83.0,
-with output capture, settings variants, decisions, the quality lint and the mutation check). This
-branch has tests and the matrix only, and no product code. VERSION, CHANGELOG.md, CLAUDE.md,
-regression/ids/*, regression/manual.yaml and RUNS.md are untouched. No PR.
+with output capture, settings variants, decisions, the quality lint and the mutation check). The
+scenarios and the matrix came first, with no product change; then the owner's decisions of
+2026-12-08 on the questions below (relayed by the coordinator) were built as product fixes with
+tests (see "Owner decisions built"). VERSION, CHANGELOG.md, CLAUDE.md, regression/ids/*,
+regression/manual.yaml and RUNS.md are untouched. No PR.
 
 ## Status
 
@@ -115,40 +117,69 @@ regression/ids/*, regression/manual.yaml and RUNS.md are untouched. No PR.
 
 ## Bugs
 
-None found, so nothing was fixed and there are no xfails. Questions for the owner follow; each
-touches a governance or authorization rule, so none was changed. The scenarios assert today's
-behavior.
+None found by the walk. Seven questions went to the owner, who decided them on 2026-12-08.
 
-1. **An own-home signature refusal on a written consent is not audited.** A board member left out
-   of a written consent about their own home who presses Sign is refused ("This is your own
-   matter"), but no audit row is written. Sending such an item is audited
-   (`policy.own_matter_refused`). If D65's audited refusal should cover signing, the fix is a
-   one-line `conflicts.audit_refusal` before the raise.
-2. **A home added by hand to an ARC acknowledgement list does not recuse its owners.** Recusal
-   covers the request's home, its affected homes and its recorded neighbors. Should "asked to
-   acknowledge" recuse too?
-3. **An ARC reviewer's attempt to add their own home as affected is refused but not audited** as
-   an own-matter refusal. It is refused before they are a party, which fits BUG-002's wording.
-4. **ARC reviewers can open "Print a blank paper application" but see an empty owner list.** The
-   owners are scoped by `lot.view_all`, which reviewers lack. Widening it would show reviewers the
-   register.
-5. **The manager is asked on My items to send the paper voting notices.** That matches the
-   manager's `mail.print` permission; the catalogue says "asks the board".
-6. **A tenant gets no daily resolutions summary.** Only owners and account contacts get it, which
-   matches "homeowner login".
-7. **The auditor can read executive-session meeting pages** (`document.view_board`), with every
-   action refused. "Board only" is read as "never owners".
+## Owner decisions built (2026-12-08)
 
-## Catalogue wording to update (not bugs)
+Each touches a governance or authorization rule. Each was built with unit tests, the persona
+scenarios moved to the new behavior, and the docs updated: the D87 addendum in
+`docs/decisions.md`, `docs/claude/authorization.md`, `docs/claude/governance.md`,
+`docs/manual/arc.md`, `board.md` and `README.md`.
 
-- **board_agenda, one confirmation for several decisions:** D168 (2026-12-01) removed the fresh
-  check from the batch, and each vote now records whether there was one. The line "one fresh check
-  ... the window expiring and asking again" describes behavior that no longer exists. The scenarios
-  walk a recent and a stale session instead.
-- **resolutions_read_060:** the page says "New" / "Clear the new badge", where the catalogue says
-  "Unread" / "Mark as read".
-- **meeting_workspace_069:** since 0.83.0 the meeting notice is drafted in the workspace and
-  approved by a different board member on the notice page; it is walked that way.
+1. **A refused own-home signature on a written consent is audited.** It writes
+   `policy.own_matter_refused` (area `agenda`, action `sign`) before any transaction
+   (`governance/agenda.py` `sign`).
+2. **A home on the ARC acknowledgement list recuses its people.** This covers a home added by hand,
+   while it is still asked; a withdrawn one no longer recuses (`arc.services.is_recused`). Staff
+   adding a home they are part of to the list is refused and audited (`signoffs.add_signoff_lot`,
+   action `signoff_add`). The homeowner may still list a neighbor.
+   - **Consequence for review:** an applicant who lists a reviewer's home takes that reviewer out of
+     the review. With too few eligible reviewers left, the request goes to the board meeting (the
+     D119 addendum). Worth knowing; it was not changed.
+3. **Adding one's own home to the Affected homes card is audited** as an own-matter refusal (action
+   `affected_lots`). It is checked before the transaction, so the audit row stays.
+4. **An ARC reviewer's blank paper application is truly blank.** Reviewers get no owner picker and
+   no register data. A person posted anyway is ignored, and the service refuses a named person
+   from anyone without `lot.view_all`. The board and the manager are unchanged, and the home's
+   address stays (public, D96).
+5. **Kept: the manager is asked to send the paper voting notices** (`mail.print`). The catalogue
+   wording is fixed.
+6. **Kept: tenants get no daily resolutions summary.**
+7. **The auditor no longer sees executive sessions.** A new permission, `meeting.view_executive`
+   (board, manager), now gates them:
+   - The meeting pages (`Meeting.objects.for_user`) return 404 to the auditor.
+   - An executive session's minutes and packets are left out of the auditor's library
+     (`documents.models.executive_session_document_ids`).
+   - Its resolutions are left out of the activity view.
+   - The auditor keeps `document.view_board` for everything else.
+   - The packet builder stays 403 for the auditor on every meeting.
+   - Tests: `governance/tests/test_executive_auditor.py` and the URL-matrix test
+     `test_the_auditor_never_reaches_an_executive_session`.
+   - Matrix: `board.meeting_workspace` now lists the permission, with a grant-to-auditor target for
+     the mutation check.
+
+**Unit tests added:**
+- `arc/tests/test_affected_acknowledgements.py`: 5 tests.
+- `arc/tests/test_paper_inbox.py`: 4 tests.
+- `governance/tests/test_executive_auditor.py`: 13 tests.
+- `core/tests/test_url_matrix.py`: the executive pages, one per page.
+- `governance/tests/test_board_agenda.py`: an extended own-home test.
+
+They need unit check IDs; `regression/ids` is untouched. Catalogue entries were added to
+`arc_affected_acknowledgements_062`, `arc_paper_inbox_071` and `board_agenda`.
+
+## Catalogue wording updated (not bugs)
+
+All four are now edited in `regression/catalogue/`:
+
+- **board_agenda, one confirmation for several decisions:** now matches D168 (2026-12-01). The
+  batch asks for no fresh check, and each vote records whether the session had a recent one. The
+  scenarios walk a recent and a stale session.
+- **resolutions_read_060:** now says "New" / "Clear the new badge" / "Clear all".
+- **meeting_workspace_069:** the meeting notice is drafted in the workspace and sent once a
+  different board member approves it on the notice page (0.83.0).
+- **nominations_060:** My items asks those who print and mail Paper mail (the board and the
+  manager, `mail.print`) to send the voting notices.
 
 ## Not walked, and why
 

@@ -223,8 +223,68 @@ def test_a_reviewer_adding_their_own_home_is_refused_and_nothing_changes(
     assert "would recuse you" in _a_messages(response)
     assert _a_signoffs(a_review) == {}
     assert effects.emails == [] and effects.audit("arc.affected_lots_set") == []
-    # Refused before anything changed, so the reviewer is not recused (and
-    # nothing they did is an own-matter step to audit).
+    # Refused before anything changed, so the reviewer is not recused; the
+    # attempt is audited as an own-matter refusal (owner 2026-12-08), ids only.
+    [refusal] = effects.audit("policy.own_matter_refused")
+    assert refusal.actor_id == world.user("arc_reviewer").pk and refusal.outcome == "denied"
+    assert refusal.metadata == {
+        "area": "ARC",
+        "object_id": str(a_review.pk),
+        "action": "affected_lots",
+    }
+    assert not arc.is_recused(world.user("arc_reviewer"), a_review)
+
+
+def _a_add_by_hand(client, req, lot):
+    return client.post(reverse("arc_signoff_action", args=[req.pk, "add_lot"]), {"lot": lot.label})
+
+
+@pytest.mark.scenario("arc.acknowledgements", persona="president")
+def test_a_a_home_the_board_adds_by_hand_to_the_list_recuses_its_owner_from_the_review(
+    world, as_, effects, a_review
+):
+    """Owner 2026-12-08 (D87 addendum): a home still asked to acknowledge, added
+    by hand included, recuses its people like an affected home: the ARC reviewer
+    who owns it can no longer decide the request, and the refusal is audited."""
+    from arc import services as arc
+    from arc.models import DecisionVote
+    from core.scoping import system_access
+
+    reviewer = world.user("arc_reviewer")
+    assert not arc.is_recused(reviewer, a_review)
+    effects.mark()
+    response = _a_add_by_hand(as_("president"), a_review, world.lots["arc_reviewer"])
+    assert response.status_code == 302 and "Neighbor added" in _a_messages(response)
+    assert world.lots["arc_reviewer"].pk in _a_signoffs(a_review)
+    assert [e.action for e in effects.audit("arc.signoff_added")] == ["arc.signoff_added"]
+    assert arc.is_recused(reviewer, a_review)
+    effects.mark()
+    vote = _a_vote(as_("arc_reviewer"), a_review)
+    assert vote.status_code == 302 and "recused" in _a_messages(vote)
+    with system_access("persona votes"):
+        assert not DecisionVote.objects.filter(request=a_review).exists()
+    [refusal] = effects.audit("policy.own_matter_refused")
+    assert refusal.actor_id == reviewer.pk and refusal.metadata["area"] == "arc"
+
+
+@pytest.mark.scenario("arc.acknowledgements", persona="arc_reviewer")
+def test_a_reviewer_adding_their_own_home_to_the_list_by_hand_is_refused_and_audited(
+    world, as_, effects, a_review
+):
+    from arc import services as arc
+
+    effects.mark()
+    response = _a_add_by_hand(as_("arc_reviewer"), a_review, world.lots["arc_reviewer"])
+    assert response.status_code == 302 and "would recuse you" in _a_messages(response)
+    assert world.lots["arc_reviewer"].pk not in _a_signoffs(a_review)
+    assert effects.audit("arc.signoff_added") == [] and effects.emails == []
+    [refusal] = effects.audit("policy.own_matter_refused")
+    assert refusal.actor_id == world.user("arc_reviewer").pk
+    assert refusal.metadata == {
+        "area": "ARC",
+        "object_id": str(a_review.pk),
+        "action": "signoff_add",
+    }
     assert not arc.is_recused(world.user("arc_reviewer"), a_review)
 
 
@@ -975,28 +1035,31 @@ def test_a_a_blank_application_never_names_someone_who_does_not_own_the_home(
 
 
 @pytest.mark.scenario("arc.paper_inbox", persona="arc_reviewer")
-def test_a_an_arc_reviewer_prints_a_blank_application_for_a_home_but_names_no_owner(
-    world, as_, a_paper
-):
-    """An ARC reviewer does not read the owner register (no lot.view_all):
-    the application is printed for the home; naming an owner is refused."""
+def test_a_an_arc_reviewer_prints_a_truly_blank_application_for_a_home(world, as_, a_paper):
+    """An ARC reviewer does not read the owner register (no lot.view_all): the
+    page offers no owner picker and no register data (owner 2026-12-08); the
+    form is printed for the home (addresses are public, D96) with no owner named,
+    even when a person is posted."""
     from arc.models import ArcPaperReference
     from core.scoping import system_access
+    from core.tests.pdftext import pdf_text
 
     client = as_("arc_reviewer")
+    page = client.get(reverse("arc_paper_application")).content.decode()
+    assert 'name="person"' not in page
+    assert 'data-testid="paper-application-blank-owner"' in page
+    assert world["two_lots"].person.display_name not in page
     lot = world.lots["two_lots_1"]
-    response = client.post(reverse("arc_paper_application"), {"lot": lot.label})
-    assert response["Content-Type"] == "application/pdf"
-    with system_access("persona"):
-        ref = ArcPaperReference.objects.filter(kind="application").latest("pk")
-    assert ref.lot_id == lot.pk and ref.person_id is None
-    named = client.post(
-        reverse("arc_paper_application"),
+    for data in (
+        {"lot": lot.label},
         {"lot": lot.label, "person": str(world["two_lots"].person.pk)},
-    )
-    assert named["Content-Type"].startswith("text/html")
+    ):
+        response = client.post(reverse("arc_paper_application"), data)
+        assert response["Content-Type"] == "application/pdf"
+        assert world["two_lots"].person.display_name not in pdf_text(response.content)
     with system_access("persona"):
-        assert ArcPaperReference.objects.filter(kind="application").count() == 1
+        refs = list(ArcPaperReference.objects.filter(kind="application").order_by("pk"))
+    assert [(r.lot_id, r.person_id) for r in refs] == [(lot.pk, None), (lot.pk, None)]
 
 
 @pytest.mark.scenario("arc.paper_inbox")
@@ -1800,8 +1863,11 @@ def test_b_treasurer_cannot_sign_on_their_own_home_and_the_others_decide_without
     _b_sign(as_, "treasurer", item)
     assert _b_count(BoardVote, person=me) == 0
     # Excluded when the consent was sent (recorded on the decision); the refused signature
-    # itself records nothing (no vote, no vote_signed event; see the notes).
+    # records no vote and is audited as an own-matter refusal (owner 2026-12-08, D65).
     assert effects.audit("agenda.vote_signed") == []
+    [refusal] = effects.audit("policy.own_matter_refused")
+    assert refusal.actor_id == world.user("treasurer").pk and refusal.outcome == "denied"
+    assert (refusal.metadata["area"], refusal.metadata["action"]) == ("agenda", "sign")
     for k in ("president", "secretary", "director"):
         _b_sign(as_, k, item)
     with system_access("persona: result"):
@@ -2427,10 +2493,16 @@ def test_b_president_sees_that_an_executive_session_is_not_noticed(world, as_):
 
 
 @pytest.mark.scenario("board.meeting_workspace", persona="auditor")
-def test_b_auditor_reads_an_executive_session_and_gets_403_on_every_step(world, as_, effects):
-    """The auditor reads board records (document.view_board) but runs no step."""
+def test_b_auditor_gets_404_on_an_executive_session_and_403_on_every_step(world, as_, effects):
+    """The auditor keeps board records (document.view_board) but never sees an
+    executive session (owner 2026-12-08: meeting.view_executive is the board's and
+    the manager's), and runs no step."""
     m = _b_meeting(world, kind="executive", days=20)
-    assert as_("auditor").get(reverse("meeting_detail", args=[m.pk])).status_code == 200
+    _b_item(world, title=B_PRIVATE, meeting=m, private=True)
+    for query in ("", "?step=agenda"):
+        response = as_("auditor").get(reverse("meeting_detail", args=[m.pk]) + query)
+        assert response.status_code == 404
+        assert "Zebra" not in response.content.decode()
     effects.mark()
     for action in ("notice", "held", "minutes"):
         response = as_("auditor").post(reverse("meeting_action", args=[m.pk, action]))
