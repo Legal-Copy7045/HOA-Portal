@@ -69,7 +69,9 @@ STATES = [
     (
         "operations.OwnerRequest",
         "state",
-        {"submitted", "in_progress", "waiting", "resolved", "closed", "withdrawn"},
+        # "waiting" (the old "Ask the owner for more") can no longer be
+        # reached (owner 2026-12-08): kept only for older rows.
+        {"submitted", "in_progress", "resolved", "closed", "withdrawn"},
     ),
     (
         "operations.WorkOrder",

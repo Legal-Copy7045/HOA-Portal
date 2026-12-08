@@ -391,6 +391,34 @@ def test_the_board_can_hide_a_households_private_requests_from_its_board_member(
     assert response.status_code == 404
     assert "Household private (persona)" not in response.content.decode()
     assert as_("president").get(url).status_code == 200
+    # Nothing about the request changed: still submitted, still private.
+    req.refresh_from_db()
+    assert req.state == "submitted" and not req.shared_with_household
+
+
+@pytest.mark.scenario("owner_request.submit")
+@pytest.mark.parametrize("who", ["president", "manager"])
+def test_a_staff_reply_moves_a_request_to_in_progress_and_resolve_needs_no_note(
+    world, as_, effects, who
+):
+    """Owner 2026-12-08: one place for messages; the first public reply moves
+    it to In progress (history and audit); an internal note does not; Mark as
+    resolved needs no note and emails the owner."""
+    from operations.models import OwnerRequest
+
+    req = _file(world, "sole_owner")
+    as_(who).post(
+        reverse("thread_post", args=["request", req.pk]),
+        {"body": "Internal (persona)", "internal": "on"},
+    )
+    assert OwnerRequest.objects.unscoped("t").get(pk=req.pk).state == "submitted"
+    as_(who).post(reverse("thread_post", args=["request", req.pk]), {"body": "On it (persona)"})
+    assert OwnerRequest.objects.unscoped("t").get(pk=req.pk).state == "in_progress"
+    assert effects.audit("request.start")[-1].actor_id == world.user(who).pk
+    effects.mark()
+    assert as_(who).post(reverse("request_action", args=[req.pk, "resolve"])).status_code == 302
+    assert OwnerRequest.objects.unscoped("t").get(pk=req.pk).state == "resolved"
+    assert [m for m in effects.emailed("sole_owner") if "resolved" in m.subject]
 
 
 # --- Committee spaces (D114) -----------------------------------------------------------------
