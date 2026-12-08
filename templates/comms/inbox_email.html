@@ -51,6 +51,7 @@
       <p class="small muted">Matching items show as you type.</p>
       <div id="add-found" aria-live="polite" data-testid="add-found">{% include "comms/inbox/_add_found.html" %}</div>
     </div></details>{% endif %}
+    {% if to_question %}<div class="alert info" data-testid="to-question"><form method="post" action="{% url 'inbox_to_question' email.pk %}">{% csrf_token %}<p class="small">From {{ to_question.0.display_name }} ({{ to_question.1.label }}). One step: it becomes their owner question with this email's subject and text, and your reply there reaches them on the portal and their usual way.</p><button type="submit" data-testid="to-question-button">Turn into an owner question</button></form></div>{% endif %}
     {% if new_kinds %}<details class="panel"><summary>Make it a new item</summary><div class="panel-body"><p class="small">The form opens filled in from the email. Nothing is saved until you press Save.</p>
       <ul class="list">{% for k, label in new_kinds %}<li><a href="{% url 'inbox_new_item' email.pk %}?kind={{ k }}"{% if k == default_kind %} class="title"{% endif %}>{{ label }}</a></li>{% endfor %}</ul></div></details>{% endif %}
     {% if link_to == "anyone" or link_to == "shared" %}<details class="panel" data-testid="inbox-link"><summary>Link to a person</summary><div class="panel-body">{% if link_to == "shared" %}<p class="small">These people share this address: pick the one who wrote it.</p>{% endif %}

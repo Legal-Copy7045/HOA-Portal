@@ -1031,6 +1031,9 @@ PROTECTED = {
     "inbox_email": ("GET", None),
     "inbox_add": ("POST", None),
     "inbox_new_item": ("GET", None),
+    # D179: turn an owner's email into an owner question in one step (board,
+    # manager; comms/tests/test_one_inbox.py).
+    "inbox_to_question": ("POST", None),
     "inbox_link": ("POST", None),
     "inbox_file": ("POST", None),
     "inbox_block": ("POST", None),
@@ -1101,6 +1104,7 @@ PK_ONE = {
     "inbox_email",
     "inbox_add",
     "inbox_new_item",
+    "inbox_to_question",
     "inbox_link",
     "inbox_file",
     "inbox_retag",

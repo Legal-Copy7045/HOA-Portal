@@ -500,6 +500,28 @@ def claim_counts(queryset, user) -> dict:
     }
 
 
+def conversation_counts(queryset, user, *, with_claims: bool) -> dict:
+    """D179 (owner 2026-12-08): the waiting count is conversations, each
+    once (``group``), never emails. ``{"total", "mine", "others", "nobody"}``;
+    a conversation is someone's when any of its emails is held. Reads at most
+    ``GROUP_ROWS_MAX`` rows (two queries)."""
+    light = list(queryset.values(*LIGHT)[:GROUP_ROWS_MAX])
+    groups = group(light)
+    out = {"total": len(groups), "mine": 0, "others": 0, "nobody": 0}
+    if not with_claims:
+        return out
+    claims = claims_for([r["pk"] for r in light])
+    for g in groups:
+        holder = next((claims[i] for i in g.ids if i in claims), None)
+        if holder is None:
+            out["nobody"] += 1
+        elif holder.actor_id == user.pk:
+            out["mine"] += 1
+        else:
+            out["others"] += 1
+    return out
+
+
 # --- 6. Snooze and follow-up ------------------------------------------------------------------
 
 SNOOZE_KINDS = (InboxActionKind.SNOOZE, InboxActionKind.SNOOZE_END)

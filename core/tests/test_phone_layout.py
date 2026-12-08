@@ -191,7 +191,7 @@ def test_opener_script_hides_the_button_while_open():
     "who,url",
     [
         ("owner", "/requests/?mine=1"),
-        ("board", "/requests/"),
+        ("board", "/board/inbox/"),  # D179: was /requests/
         ("board", "/voting/"),
         ("board", "/resolutions/"),
         ("board", "/lots/"),

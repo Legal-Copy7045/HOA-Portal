@@ -520,7 +520,10 @@ FEATURES: list[Feature] = [
     # association's IMAP mailbox every 2 minutes; replies land on their
     # thread, everything else waits in the Inbox. Off until the board turns
     # it on; also needs the "Association inbox" card on Keys and connections.
-    # The Inbox pages (part 3) add their URL names here.
+    # The Inbox pages (part 3) add their URL names here. D179 (owner
+    # 2026-12-08): the Inbox list itself ("inbox") is also the board's list of
+    # owner questions, so it stays open with this off; its email parts follow
+    # the feature in the view (comms.inbox_one).
     _f(
         "inbox",
         "Association inbox",
@@ -531,8 +534,8 @@ FEATURES: list[Feature] = [
         "inbox's login on Keys and connections).",
         {
             "thread_email_confirm",
-            "inbox",
             "inbox_email",
+            "inbox_to_question",
             "inbox_add",
             "inbox_new_item",
             "inbox_link",

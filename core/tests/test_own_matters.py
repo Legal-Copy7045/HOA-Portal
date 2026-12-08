@@ -200,7 +200,7 @@ def test_board_members_see_every_owners_requests_including_board_members(client,
         lot=lot2, request_type="maintenance", subject="Fence", description="Down", actor=w["board2"]
     )
     client.force_login(w["bm"])
-    page = _page(client, reverse("requests"))
+    page = _page(client, reverse("inbox") + "?f=owners")  # D179: the one Inbox
     assert mine.subject in page
     assert client.get(reverse("request_detail", args=[board2s.pk])).status_code == 200
 

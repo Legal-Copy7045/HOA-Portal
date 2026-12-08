@@ -2882,3 +2882,26 @@ Each completion is an append-only `core.SoloApproval` with `basis = sole_board`,
 - *Messages held before this release* have no kept copy and are discarded ("held before kept copies existed").
 - Independent of the sole board member rule being built in parallel (D177).
 - *Expiry* (owner 2026-12-08, release review 0.85.0 L3: "yes" to held messages expiring after about 60 days): a hold left on for months would otherwise keep every message's content in the database and its backups. The maintenance job gives a message held over 60 days an append-only `HeldOutcome` "expired" (no release, nobody deciding) and clears its payload, under the same lock as the decision; audited by count. A constant, not a setting, so the Setup guide gains nothing to configure.
+
+## D179. One Inbox: owner questions and email in one list (owner, 2026-12-08)
+
+**Owner's decision**, verbatim: "I think we should combine the Owner Questions and Problems, and Inbox feature into one Inbox - the method of communication converges". The coordinator's proposal (one board-side Inbox, source labels, filters, what stays separate) was approved in the words "yes, build it in 85".
+
+**What changes.**
+- One board-side **Inbox** entry in the Association section (and one tile on its overview) replaces "Owner questions and problems" and "Inbox". It keeps the address `/board/inbox/` (url name `inbox`); its filters (`?f=`) are **Needs reply** (owner questions not waiting on the owner, and email waiting to be sorted), **Mine** (questions assigned to me, email I'm handling), **Owners** (open questions, closed ones under "Closed questions", and email from matched owners), **Vendors and other** (email from a vendor's address or from a matched person who is not an owner today: tenant, former owner), **Unmatched senders**, **Records requests**, plus search. The email folders (topic addresses, Held replies, Other email, Filed, Snoozed: `?tab=`) stay as they were, under the filters (`comms/inbox_one.py`, `templates/comms/inbox_one.html`).
+- Every row shows where it came from: "Portal form", "Email", or both when an email joined a question (a reply to a question's code or thread lands on it, as since 0.70.0). Later sources (scanned letter, text) add a label.
+- **Turn into an owner question** (one step): on a waiting email from exactly one person confirmed as its sender (the portal's own match, checked or from an address known for them; never one linked by hand) with one home, one button makes their owner question from the email's subject and text, through the same `inbox_ui.make_new_item` as "Make it a new item"'s Save. Otherwise the prefilled form is the way. Attaching an email to a person's open question stays "Add to an item" (and the one-click suggestion).
+- One reply box: the question's own thread. The owner sees the reply on the portal and is told their usual way (email, paper per the existing rules) through the existing outgoing machinery.
+- Old addresses: the board's `/requests/` redirects to `/board/inbox/?f=owners` (`assigned=1`: Mine; `show=closed`: Closed questions; `q` kept); the CSV download stays at `/requests/?export=csv` (linked from the Inbox). Deep links to a question (`/requests/<pk>/`) or an email (`/board/inbox/<pk>/`) work as before; a question's page marks the Inbox current and its breadcrumb is "Inbox".
+- Counts: the Inbox entry's bubble is the owner-question My items (area "Owner requests", now `nav` "inbox") plus waiting email **conversations**, each once (`inbox_speed.conversation_counts`; before D179 each email counted). An email on a question's thread no longer waits, so nothing counts twice.
+
+**What stays separate, and why.**
+- **Records requests** are their own type and filter with the statutory deadline (68 Pa.C.S. § 5316) on every row, never in "Needs reply": the Act's deadline, reply and fee rules differ from a question's, and a deadline must never hide among ordinary replies. Their own list and pages are unchanged.
+- **ARC applications** stay in the ARC review queue; an email about one stays linked to it; an ARC reviewer who is nothing else sees only the ARC email tabs, as before (no filters, no owner questions).
+- **Unmatched senders** and the phishing check are exactly as strict: nothing from an unmatched sender is treated as an owner's until a person is matched or linked, and a hand-made link never lets the email be written in the person's name.
+
+**Permissions unchanged in substance.** `request.manage` (owner questions), `inbox.view` / `inbox.act` (email; the auditor reads), `records_request.manage`, ARC scope by scoping; the manager reads, drafts and turns email into questions but decides nothing; own matters (D65): one's own household's questions are marked on the list and its email cannot be turned into a question by that board member (audited `policy.own_matter_refused`, action `to_question`); scoped querysets, out of scope 404. The Inbox list opens with feature `inbox` off for those with `request.manage` (owner questions only); email alone (ARC reviewers, the auditor) still needs the feature (`navigation.FEATURE_PERMISSIONS`).
+
+**Homeowner side unchanged**: "Ask the board", My requests, replies on the portal and by email.
+
+Audit: `inbox.to_question` (email id, item id) beside `inbox.new_item`.

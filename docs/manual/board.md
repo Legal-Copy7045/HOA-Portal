@@ -90,7 +90,7 @@ Owners read the archive at Documents → Resolutions and policies → **Board me
 
 ## Records requests
 
-Owners ask to inspect association records (My requests → Ask for records). **Where:** Board Mode → Association → **Owner questions and problems** → the **Records requests** tab (board and manager; D144). Someone who may see only records requests has its own Records requests entry. Stages: Submitted → In progress → Fulfilled ("The board: acknowledge the request", then "provide the records"). Deadline: `records.response_days`. Feature: Records requests.
+Owners ask to inspect association records (My requests → Ask for records). **Where:** Board Mode → Association → **Inbox** → the **Records requests** filter, each with its deadline (D179), or Association → **Records requests** for the whole list, closed ones too (board and manager). Records requests are never mixed into Needs reply. Stages: Submitted → In progress → Fulfilled ("The board: acknowledge the request", then "provide the records"). Deadline: `records.response_days`. Feature: Records requests.
 
 ## Communications
 
@@ -196,7 +196,7 @@ While the pre-launch mail hold is on (Communications, above), invitations to own
 
 ## Owner requests, violations and tasks
 
-- **Owner requests**: Board Mode → Association → **Owner questions and problems** → the **Questions and problems** tab (board and manager; one count for both tabs, D144). Stages Submitted → In progress → Closed; first-response targets per kind (wizard: Owner requests). A request can become a work order.
+- **Inbox** (D179): Board Mode → Association → **Inbox** (board and manager; the auditor reads the email; an ARC reviewer sees the ARC email only). Owners' questions from the portal and email to the association in one list, each row labeled "Portal form" or "Email" (both when an owner's email joined their question). Filters: **Needs reply**, **Mine**, **Owners** (with Closed questions), **Vendors and other**, **Unmatched senders** (never treated as an owner until you match or link a person), **Records requests** (with each deadline), and search; the email folders (topic addresses, Held replies, Other email, Filed, Snoozed) are below the filters. On an owner's email, **Turn into an owner question** makes their question in one step when the portal is sure who sent it and they have one home; otherwise use "Make it a new item". Reply on the question's page: the owner sees it on the portal and is told their usual way. Questions: Submitted → In progress → Closed; first-response targets per kind (wizard: Owner requests). A question can become a work order. Your own household's questions and email are another board member's or the manager's.
 - **Violations**: Association → **Violations**. Reported → Notice sent → Owner responded → Hearing → Decided (cured or upheld) → Closed. The manager records; **only the board decides** ("Mark cured" too). Rules: `violation.cure_days`, `violation.hearing_notice_days`.
 - **Tasks and deadlines**: Association → **Tasks and deadlines**, with Recurring deadlines (filing and renewal reminders).
 - **Resale certificates**: Finance overview → Resale certificates (board and manager): Requested → Being prepared → Issued.

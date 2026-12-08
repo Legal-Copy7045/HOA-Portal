@@ -188,7 +188,7 @@ def test_an_overview_page_marks_its_heading_current_and_opens_it(client, board):
 def test_section_heading_counts_the_hidden_pages_once(client, board, monkeypatch):
     items = [
         Item("Paper mail", "Mail a notice", "x", "/paper-mail/", nav="paper_mail"),
-        Item("Owner requests", "Reply", "x", "/requests/1/", nav="requests"),
+        Item("Owner requests", "Reply", "x", "/requests/1/", nav="inbox"),
     ]
     monkeypatch.setattr(my_items, "items_for", lambda user: list(items))
     nav = _get(client, board, mode="board").context["nav"]
@@ -197,7 +197,7 @@ def test_section_heading_counts_the_hidden_pages_once(client, board, monkeypatch
     # the overview's), Requests keeps its own on its row.
     assert section["count"] == 2
     assert section["hub"]["count"] == 2
-    assert {i["label"]: i["count"] for i in section["items"]}["Owner questions and problems"] == 1
+    assert {i["label"]: i["count"] for i in section["items"]}["Inbox"] == 1  # D179
 
 
 def test_toggle_targets_are_44px_and_keyboard_reachable():

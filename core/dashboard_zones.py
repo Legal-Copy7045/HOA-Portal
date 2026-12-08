@@ -318,7 +318,8 @@ def since_lines(user, since: datetime.datetime | None) -> list[dict]:
 
         qs = qs.filter(state__in=(RequestState.SUBMITTED, RequestState.IN_PROGRESS))
     if qs is not None and (n := qs.count()):
-        add(f"{_plural(n, 'new owner request', 'new owner requests')}", "requests")
+        # D179: owner questions are in the one Inbox.
+        add(f"{_plural(n, 'new owner request', 'new owner requests')}", "inbox")
     qs = activity.arc_submissions(user, since)
     if qs is not None:
         # Owner 2026-12-04: as owner requests, only ARC submissions still
@@ -1096,7 +1097,7 @@ def waiting_on_others(user, items, *, today: datetime.date | None = None) -> lis
                         else f"have not yet replied to {n} questions from the board"
                     ),
                     "detail": f"Asked {short_date(_day_of(oldest), today)}" if oldest else "",
-                    "url": reverse("requests"),
+                    "url": reverse("inbox") + "?f=owners",  # D179
                 }
             )
 
