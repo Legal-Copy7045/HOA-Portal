@@ -2282,21 +2282,27 @@ class HeldRelease(AppendOnlyModel):
 
 class HeldOutcome(AppendOnlyModel):
     """What became of one held message (D178), once: released (sent
-    through its normal channel), discarded (not chosen, or never kept) or
+    through its normal channel), discarded (not chosen, or never kept),
     skipped (chosen, but the recipient re-check refused it; ``reason`` is a
-    code, never an address). Append-only."""
+    code, never an address) or expired (held over 60 days, discarded by the
+    maintenance job with no release and no person deciding; owner
+    2026-12-08, review 0.85.0 L3). Append-only."""
 
     class Outcome(models.TextChoices):
         RELEASED = "released", "Sent"
         DISCARDED = "discarded", "Not sent"
         SKIPPED = "skipped", "Skipped"
+        EXPIRED = "expired", "Expired"
 
     held = models.OneToOneField(HeldMessage, on_delete=models.PROTECT, related_name="outcome")
-    release = models.ForeignKey(HeldRelease, on_delete=models.PROTECT, related_name="outcomes")
+    # Empty for "expired": no board decision (the maintenance job).
+    release = models.ForeignKey(
+        HeldRelease, on_delete=models.PROTECT, related_name="outcomes", null=True, blank=True
+    )
     outcome = models.CharField(max_length=10, choices=Outcome.choices)
     reason = models.CharField(max_length=20, blank=True)
     decided_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", null=True, blank=True
     )
     at = models.DateTimeField(default=timezone.now)
 

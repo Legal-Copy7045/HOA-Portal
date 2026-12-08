@@ -623,3 +623,156 @@ def _decide_with(user, choice, *, shown, selected=()):
             shown=shown,
         )
     return release, queued
+
+
+# --- Expiry (review 0.85.0 L3, owner 2026-12-08: about 60 days) -------------------------------
+
+
+def _age(held_id: int, days: int) -> None:
+    from django.utils import timezone
+
+    when = timezone.now() - timezone.timedelta(days=days)
+    MailHold.objects.filter(pk=1).update(since=when - timezone.timedelta(days=1))
+    HeldMessage.objects.filter(pk=held_id).update(held_at=when)
+
+
+def _two_held(old_days=61, young_days=59):
+    _send("owner.a@example.com", subject="Private old subject")
+    _send("owner.b@example.com", subject="Private young subject")
+    old, young = HeldMessage.objects.order_by("id")
+    _age(young.pk, young_days)
+    _age(old.pk, old_days)
+    return old, young
+
+
+def test_the_limit_is_sixty_days():
+    assert mailhold_release.EXPIRE_DAYS == 60
+
+
+def test_a_message_held_over_sixty_days_expires_and_a_younger_one_is_kept(production, people):
+    old, young = _two_held()
+    assert mailhold_release.expire_old() == 1
+    outcome = HeldOutcome.objects.get(held=old)
+    assert (outcome.outcome, outcome.reason) == ("expired", "age")
+    assert outcome.release_id is None and outcome.decided_by_id is None
+    assert not HeldPayload.objects.filter(held=old).exists()  # the content is gone
+    assert HeldPayload.objects.filter(held=young).exists()
+    assert not HeldOutcome.objects.filter(held=young).exists()
+    assert HeldMessage.objects.count() == 2  # the count rows stay
+    assert MailHold.get().on is True  # the hold itself is untouched
+    event = AuditEvent.objects.get(action="comms.held_mail_expired")
+    assert event.metadata == {"expired": 1, "days": 60} and event.actor_id is None
+
+
+def test_expiry_runs_from_the_maintenance_job(production, people):
+    from comms import tasks
+
+    _two_held()
+    with mock.patch.object(mailhold_release, "resume_stalled", return_value=0):
+        assert tasks.resume_held_mail(timestamp=0) == 1
+    assert HeldOutcome.objects.filter(outcome="expired").count() == 1
+
+
+def test_expiry_is_idempotent(production, people):
+    _two_held()
+    assert mailhold_release.expire_old() == 1
+    assert mailhold_release.expire_old() == 0
+    assert HeldOutcome.objects.filter(outcome="expired").count() == 1
+    assert AuditEvent.objects.filter(action="comms.held_mail_expired").count() == 1
+
+
+def test_nothing_to_expire_writes_nothing(production, people):
+    _send("owner.a@example.com")
+    assert mailhold_release.expire_old() == 0
+    assert not HeldOutcome.objects.exists()
+    assert not AuditEvent.objects.filter(action="comms.held_mail_expired").exists()
+
+
+def test_opening_mail_after_expiry_never_sends_the_expired_one(production, people):
+    old, young = _two_held()
+    mailhold_release.expire_old()
+    review = mailhold_release.review()
+    assert review["ids"] == [young.pk]
+    release, _told = _decide_and_run(people["board"], "all")
+    assert release.chosen_ids == [young.pk]
+    assert [m.to for m in mail.outbox] == [["owner.b@example.com"]]
+    assert _outcomes()[old.pk] == ("expired", "age")
+    assert _outcomes()[young.pk] == ("released", "")
+
+
+def test_expiry_leaves_messages_the_worker_is_sending(production, people):
+    old, _young = _two_held(old_days=61, young_days=61)
+    with mock.patch("comms.mailhold_release._queue"):
+        mailhold_release.decide(
+            actor=people["board"],
+            request=fresh_request(people["board"]),
+            choice="selected",
+            selected=[old.pk],
+        )
+    assert mailhold_release.expire_old() == 0  # the other one was discarded by the decision
+    release = HeldRelease.objects.get()
+    mail.outbox.clear()
+    with mock.patch("comms.notify.mail_board"):
+        mailhold_release.run(release.pk)
+    assert _outcomes()[old.pk] == ("released", "")
+    assert mailhold_release.progress(release)["finished"]
+
+
+def test_expiry_waits_for_the_hold_row_lock(production, people):
+    """The same lock as a board member's decision: expiry under it sees
+    the decision's outcomes, never a half-made one."""
+    from comms.models import MailHold as Row
+
+    _two_held()
+    calls = []
+    real = Row.objects.select_for_update
+
+    def spy(*args, **kwargs):
+        calls.append(kwargs)
+        return real(*args, **kwargs)
+
+    with mock.patch.object(Row.objects, "select_for_update", side_effect=spy):
+        mailhold_release.expire_old()
+    assert calls, "expiry takes the MailHold row lock decide takes"
+
+
+def test_expired_outcomes_are_append_only(production, people):
+    old, _young = _two_held()
+    mailhold_release.expire_old()
+    outcome = HeldOutcome.objects.get(held=old)
+    with pytest.raises(AppendOnlyError):
+        outcome.save()
+    with pytest.raises(AppendOnlyError):
+        HeldOutcome.objects.filter(pk=outcome.pk).delete()
+    from django.db import connection, transaction
+    from django.db.utils import DatabaseError
+
+    with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cur:
+        cur.execute("UPDATE comms_heldoutcome SET outcome = 'released' WHERE id = %s", [outcome.pk])
+
+
+def test_expiry_audit_and_logs_carry_no_personal_data(production, people, caplog):
+    _two_held()
+    with caplog.at_level("INFO"):
+        mailhold_release.expire_old()
+    event = AuditEvent.objects.get(action="comms.held_mail_expired")
+    text = json.dumps(event.metadata) + caplog.text
+    for secret in ("owner.a", "owner.b", "Private old subject", "Private young subject"):
+        assert secret not in text
+    assert set(event.metadata) == {"expired", "days"}
+
+
+def test_the_review_page_shows_the_oldest_age_and_the_limit(client, production, people):
+    _two_held(old_days=40, young_days=3)
+    review = mailhold_release.review()
+    assert review["oldest_days"] == 40 and review["expire_days"] == 60
+    _fresh_client(client, people["board"])
+    page = client.get(reverse("mail_hold_open")).content.decode()
+    assert 'data-testid="mail-hold-oldest"' in page and "held 40 days ago" in page
+    assert "over 60 days old are discarded automatically" in page
+    settings_page = client.get(reverse("mail_hold")).content.decode()
+    assert "over 60 days is discarded automatically" in settings_page
+
+
+def test_the_review_with_nothing_waiting_shows_no_age(client, production, people):
+    assert mailhold_release.review()["oldest_days"] is None

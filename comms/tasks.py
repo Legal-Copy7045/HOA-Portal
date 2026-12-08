@@ -239,9 +239,12 @@ def release_held_mail(release_id: int) -> dict:
 @app.periodic(cron="*/10 * * * *")  # a release a stopped worker left unfinished
 @app.task(queue="maintenance", queueing_lock="resume_held_mail")
 def resume_held_mail(timestamp: int) -> int:
+    """Re-queue an unfinished release, then discard held messages kept over
+    60 days (``mailhold_release.expire_old``, review 0.85.0 L3)."""
     from comms import mailhold_release
 
-    return mailhold_release.resume_stalled()
+    queued = mailhold_release.resume_stalled()
+    return queued + mailhold_release.expire_old()
 
 
 @app.periodic(cron="*/5 * * * *")  # every 5 minutes: a send a stopped worker left
