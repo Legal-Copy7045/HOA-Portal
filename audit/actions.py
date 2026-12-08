@@ -53,7 +53,7 @@ _SPECS = [
     _spec(
         "seat.recorded", "Board seat recorded", "person_id", "seat_type", "term_start", "term_end"
     ),
-    _spec("seat.ended", "Board seat ended", "person_id", "ended_on", "reason"),
+    _spec("seat.ended", "Board seat ended", "person_id", "ended_on", "reason", "kept_by"),
     _spec("office.recorded", "Office holding recorded", "person_id", "office", "start_date"),
     _spec("office.ended", "Office holding ended", "person_id", "office", "end_date"),
     _spec(
@@ -2775,6 +2775,35 @@ _SPECS = [
         "on",
         "held",
         "setup_mode",
+    ),
+    # D178: opening mail with the held messages reviewed (counts only), and
+    # the background sending's result (counts only).
+    _spec(
+        "comms.held_mail_decided",
+        "Held messages decided when mail to the community was opened",
+        "choice",
+        "chosen",
+        "discarded",
+    ),
+    _spec(
+        "comms.held_mail_released",
+        "Held messages sent after the recipients were checked again",
+        "released",
+        "skipped",
+        "discarded",
+    ),
+    # D178: Make this the production site (the server settings by name).
+    _spec(
+        "system.production_requested",
+        "Asked for this server to become the production site",
+        "settings",
+        "mail_hold_switched_on",
+    ),
+    _spec(
+        "system.production_switched",
+        "This server became the production site",
+        "settings",
+        "testers_removed",
     ),
     _spec("system.paused_job_run", "Paused scheduled job run by hand on the test box", "job"),
     _spec("testcopy.loaded", "Masked production copy loaded on the test box", "stamp", "release"),

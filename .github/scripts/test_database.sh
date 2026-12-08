@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# The suite's throwaway Postgres, for ci.yml's test job and mutation.yml
+# (0.85.0, owner 2026-12-08: the database in memory). A plain container, not a
+# job service: its data directory is a tmpfs, and the settings are given at
+# start because a restart would empty it. No durability; the server logs FATAL
+# and worse only (0.54.0: the suite's expected refusals would bury pytest's
+# summary); room for every worker's locks and connections (0.57.0: 14 workers
+# gave "out of shared memory"). Loopback only, on the workflow's own port (not
+# 5432), so a Postgres of your own on the PC is left alone. The name carries
+# the run's id (0.85.0 review), so another runner's job is never removed; a
+# container of the same name is removed first; the workflow removes it at the
+# end (also when the run is canceled). Then the two roles. Needs PG_IMAGE (the docker-compose.yml pin),
+# PG_NAME, PGHOST, PGPORT, PGPASSWORD and the HOA_* role variables.
+set -euo pipefail
+: "${PG_IMAGE:?}" "${PG_NAME:?}" "${PGPORT:?}" "${PGPASSWORD:?}"
+docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
+docker run -d --name "$PG_NAME" \
+  -p "127.0.0.1:${PGPORT}:5432" \
+  -e POSTGRES_PASSWORD="$PGPASSWORD" \
+  --tmpfs /var/lib/postgresql/data:rw,size=16g \
+  --shm-size=2g \
+  "$PG_IMAGE" \
+  -c fsync=off -c synchronous_commit=off -c full_page_writes=off \
+  -c log_min_messages=fatal -c log_min_error_statement=fatal \
+  -c max_locks_per_transaction=512 -c max_connections=300 \
+  -c shared_buffers=1GB >/dev/null
+for _ in $(seq 1 60); do
+  pg_isready -h "$PGHOST" -p "$PGPORT" -U postgres && break
+  sleep 2
+done
+pg_isready -h "$PGHOST" -p "$PGPORT" -U postgres
+psql -U postgres -tAc "SHOW max_locks_per_transaction" | grep -qx 512
+psql -U postgres -tAc "SHOW fsync" | grep -qx off
+bash docker/postgres/init-roles.sh

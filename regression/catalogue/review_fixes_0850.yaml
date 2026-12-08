@@ -1,0 +1,32 @@
+# Release 0.85.0 security review fixes (regression/reviews/release-0850.md).
+# `match` runs over "<stage>:<check>".
+- feature: "Review M1: the auditor never reads executive-session content filed for an open board meeting: the published Executive session minutes and documents attached only to private agenda items are left out of the auditor's library, search and downloads (404) and out of the board packet's .zip for them; the board and the manager still read them"
+  since: "0.85.0"
+  match: ["^unit:governance/tests/test_executive_auditor_open_meeting.py::", "^scenarios:scenarios: area_governance::test_b_auditor_gets_404_on_an_open_meetings"]
+- feature: "Review finding 6 (0.84.0 L4): an own-matter check is pure: a check-only form (the register import's check step, list filters, a shared-home check) records no approved-alone step and never fails when a second board member was seated meanwhile; the sole board member's step is recorded where it is taken (own-matter refusal check, workflow step, services that record their step)"
+  since: "0.85.0"
+  match: ["^unit:core/tests/test_sole_board_pure_checks.py::", "^unit:core/tests/test_sole_board.py::"]
+- feature: "Review finding 4: opening mail with the held messages reviewed decides about exactly the messages the review showed; a message held after the review loaded refuses with More messages arrived: review again, and nothing changes; Send all sends only the messages shown"
+  since: "0.85.0"
+  match: ["^unit:comms/tests/test_mailhold_release.py::test_(the_review_page_posts_back|a_message_held_after_the_review|a_post_without_the_list|decide_refuses_a_changed|send_all_sends_exactly)"]
+- feature: "Review Info 10: the held-mail review page says plainly that mail for people not on the register (vendors, outside addresses) can only be skipped"
+  since: "0.85.0"
+  match: ["^unit:comms/tests/test_mailhold_release.py::test_the_page_says_mail_for_people_not_on_the_register"]
+- feature: "Review finding 5: an ARC reviewer's blank paper application gives the neighbors' homes by address only, with no owner names from the register; the board's and the manager's form still names them"
+  since: "0.85.0"
+  match: ["^unit:arc/tests/test_paper_inbox.py::test_(an_arc_reviewers_blank_application_leaves|the_board_and_managers_blank_application_still)"]
+- feature: "Review finding 7: a pull request that changes a workflow script (the test database script among them) runs its tests on GitHub's runners, never the owner's PC; each run's throwaway test database container carries the run's id, so a second runner never removes it"
+  since: "0.85.0"
+  match: ["^unit:core/tests/test_ci_local_runner.py::test_(the_pins_group_covers|a_change_to_the_test_database_script)", "^unit:core/tests/test_fixes_054_fo.py::", "^unit:regression/tests/test_mutation_workflow.py::test_the_database_set_up_is_cis_own"]
+- feature: "Review finding 8: free-text governing rules refuse control characters, line and paragraph separators and invisible formatting (direction overrides, zero-width characters) with a plain message; nothing is stored or audited"
+  since: "0.85.0"
+  match: ["^unit:community/tests/test_rule_text_values.py::"]
+- feature: "Review Info 14: a capital contribution exemption recorded by the portal itself (no recorder) is refused, so one board member never decides an exemption alone; a charged contribution may still be recorded by the portal"
+  since: "0.85.0"
+  match: ["^unit:ledger/tests/test_capital_contribution.py::test_the_portal_(itself_never_records|still_records)"]
+- feature: "0.85.0 review follow-up: a board packet of an open meeting with executive-session content is built with a copy without it (no private item titles, no attachments only on private items); the auditor gets that copy as the board packet (page, PDF, .zip) and never the full one; the board and the manager get the full packet and never the copy; a packet with nothing private gets no copy"
+  since: "0.85.0"
+  match: ["^unit:governance/tests/test_executive_auditor_open_meeting.py::test_(the_auditor_gets_the_board_packet|the_auditor_reaches_only_the_copy|the_auditors_packet_zip|the_board_and_manager_get_the_full_packet|a_board_packet_with_nothing_private|the_builder_never_offers)"]
+- feature: "0.85.0 follow-up: the persona suite opens mail the D178 way (a board member's review with a fresh check, Send none or all, confirmed), held mail is released only after review and sign-in mail is never kept; welcome-letter scenarios follow the D157 addendum (owners get the welcome letter as their invitation, household members and tenants the household version)"
+  since: "0.85.0"
+  match: ["^scenarios:scenarios: owner_comms_083::test_(a_board_member_opens_mail|a_board_member_sends_the_held_mail|sign_in_mail_is_counted|a_board_member_or_the_sysadmin)", "^scenarios:scenarios: variants_finance_notices::test_opening_mail_always_needs", "^scenarios:scenarios: area_people_setup::test_(a_batch_invites|people_not_on_a_deed)"]

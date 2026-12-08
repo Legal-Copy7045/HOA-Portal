@@ -224,6 +224,19 @@ def add_signoff_lot(
     _require_arrange(actor, req)
     if lot.pk == req.lot_id:
         raise SignoffError("That is the applicant's own home.")
+    if actor is not SYSTEM and not _is_applicant(actor, req):
+        from core import conflicts
+
+        if conflicts.party_to_lots(actor, {lot.pk}, conflicts.matter_date(req)):
+            # A home on the list recuses its people (owner 2026-12-08, D87
+            # addendum): staff adding one they are part of would recuse
+            # themselves. Refused and audited as an own-matter refusal, like
+            # the Affected homes card (BUG-002).
+            conflicts.audit_refusal(actor, req, area="ARC", action="signoff_add", request=request)
+            raise SignoffError(
+                "You are part of that home, so adding it would recuse you from this request. "
+                "Nothing was changed: ask another committee member or the board."
+            )
     try:
         with transaction.atomic(), system_access("add signoff lot"):
             existing = SignoffRequest.objects.filter(arc_request=req, lot=lot).first()
@@ -851,11 +864,14 @@ def signoff_form_pdf(req: ArcRequest, *, actor=None) -> bytes:
     )
 
 
-def application_form_pdf(ref, *, owner_name: str = "") -> bytes:
+def application_form_pdf(ref, *, owner_name: str = "", neighbor_names: bool = True) -> bytes:
     """A blank paper application for one home (0.71.0): the same form with
     the home's address (and the owner's name when one was chosen) filled in,
     everything else to write by hand, and the reference ``ARC-A<n>-<code>``
-    so the filled-in scan emailed to the inbox is matched to it."""
+    so the filled-in scan emailed to the inbox is matched to it.
+    ``neighbor_names=False`` (an ARC reviewer's form, review 0.85.0 finding
+    5): the neighbors' homes by address only, no owner names from the
+    register."""
     from arc import form_pdf, paper
     from arc.models import ArcProjectType
     from community.models import CommunityProfile
@@ -864,7 +880,7 @@ def application_form_pdf(ref, *, owner_name: str = "") -> bytes:
     with system_access("blank application form"):
         lot = ref.lot
         sides = {n.neighbor_id: n.side for n in LotNeighbor.objects.filter(lot=lot)}
-    names = owner_names(list(sides))
+    names = owner_names(list(sides)) if neighbor_names else {}
     neighbors = []
     with system_access("blank application neighbors"):
         lots = {x.pk: x for x in Lot.objects.filter(pk__in=list(sides))}

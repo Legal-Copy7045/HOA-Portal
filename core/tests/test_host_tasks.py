@@ -52,6 +52,8 @@ def test_every_kind_has_wording_and_offsite_tasks_wait_for_offsite(settings):
     assert {spec.kind for spec in host_tasks.offered()} == set(HostTask.Kind.values) - {
         "reseed_demo",
         "refresh_test_copy",
+        # D178: only on a POC install (core/tests/test_make_production.py).
+        "make_production",
     }
 
 

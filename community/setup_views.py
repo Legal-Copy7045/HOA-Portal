@@ -573,6 +573,9 @@ def _server_status():
     return {
         # The test box (D132): which environment, and what is redirected.
         "environment": environment.summary(),
+        # D178: a POC install can be made the production site (Server tasks).
+        "stage": getattr(settings, "DEPLOYMENT_STAGE", "local"),
+        "production_offered": _production_offered(),
         # D163: who a test system's mail reaches (None in production).
         "testers": _testers_status(),
         "provider_tests": provider_tests,
@@ -1600,6 +1603,15 @@ def _review(request, s, run, states):
             mail_hold=_mail_hold(),
         ),
     )
+
+
+def _production_offered() -> bool:
+    from core import make_production
+
+    try:
+        return make_production.offered()
+    except Exception:  # shown as not offered
+        return False
 
 
 def _mail_hold():

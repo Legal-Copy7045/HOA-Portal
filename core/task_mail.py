@@ -135,11 +135,23 @@ def task_finished(task) -> int:
             "again. Anything entered after the backup is in the safety backup named in "
             "the result.",
         ]
+    production = task.kind == HostTask.Kind.MAKE_PRODUCTION
+    if production and task.state == HostTask.State.SUCCEEDED:
+        lines += [
+            "",
+            "This server is now the production site. The pre-launch mail hold is on: only "
+            "the board and the sysadmins get messages. Next, a board member opens mail to "
+            "the community and decides which held messages to send (none, all or some): "
+            f"{_url('mail_hold_open')}",
+        ]
+    elif production:
+        lines += ["", "The server put its earlier settings back: it is still the test system."]
     lines += ["", f"Details: {_url(page)}", "", "-- ", settings.SITE_NAME]
     recipients = [_active_email(task.requested_by), *_sysadmins()]
     from core.browser_ops import GUARDED
 
-    if restore or (task.kind in GUARDED and GUARDED[task.kind].approval):
+    # D178: the board hears of the production switch's result too.
+    if restore or production or (task.kind in GUARDED and GUARDED[task.kind].approval):
         # The board is told of every guarded server task's result (D136).
         recipients += _board()
     subject = f"[{short_name()}] Server task {outcome}: {label}"

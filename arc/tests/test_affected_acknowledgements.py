@@ -329,3 +329,77 @@ def test_view_as_an_unrelated_owner_does_not_show_it(client, w, django_capture_o
     assert b"Rear deck" not in client.get(reverse("home")).content
     link = reverse("signoff_detail", args=[rows[w["far_lot"].pk].pk])
     assert client.get(link).status_code == 404
+
+
+# --- Owner 2026-12-08 (D87 addendum): the acknowledgement list recuses; own homes audited ---
+
+
+def _own_matter_refusals():
+    return AuditEvent.objects.filter(action="policy.own_matter_refused").order_by("id")
+
+
+def test_adding_your_own_home_to_the_affected_homes_is_audited_as_an_own_matter_refusal(w):
+    req = _in_review(w)
+    own_lot = LotFactory()
+    reviewer = make_member(roles=[Role.ARC_REVIEWER], lots=[own_lot])
+    before = _own_matter_refusals().count()
+    with pytest.raises(arc.ArcError, match="recuse you"):
+        arc.set_affected_lots(req, [w["side_lot"], own_lot], actor=reviewer)
+    rows = list(_own_matter_refusals())
+    assert len(rows) == before + 1
+    row = rows[-1]
+    assert row.actor_id == reviewer.pk and row.outcome == "denied"
+    assert row.metadata == {"area": "ARC", "object_id": str(req.pk), "action": "affected_lots"}
+    with system_access("t"):
+        assert own_lot not in set(req.affected_lots.all())
+
+
+def test_a_home_added_by_hand_to_the_acknowledgement_list_recuses_its_owners(w):
+    req = _in_review(w)
+    hand_lot = LotFactory()
+    reviewer = make_member(roles=[Role.ARC_REVIEWER], lots=[hand_lot])
+    assert not arc.is_recused(reviewer, req)
+    signoffs.add_signoff_lot(req, hand_lot, actor=w["board"])
+    assert arc.is_recused(reviewer, req)
+    # The recused reviewer's decision vote is refused, audited and never counted.
+    before = _own_matter_refusals().count()
+    from core.workflow import WorkflowError
+
+    with pytest.raises(WorkflowError, match="recused"):
+        arc.decide(req, outcome=ArcState.APPROVED, citation="Decl §9.3", actor=reviewer)
+    assert _own_matter_refusals().count() == before + 1
+    with system_access("t"):
+        assert not arc.DecisionVote.objects.filter(request=req).exists()
+
+
+def test_a_home_taken_off_the_acknowledgement_list_no_longer_recuses(w):
+    req = _in_review(w)
+    signoff = signoffs.add_signoff_lot(req, w["far_lot"], actor=w["board"])
+    assert arc.is_recused(w["far_owner"], req)
+    signoffs.withdraw_signoff(signoff, actor=w["board"])
+    assert not arc.is_recused(w["far_owner"], req)
+
+
+def test_staff_adding_their_own_home_to_the_acknowledgement_list_is_refused_and_audited(w):
+    req = _in_review(w)
+    own_lot = LotFactory()
+    reviewer = make_member(roles=[Role.ARC_REVIEWER], lots=[own_lot])
+    before = _own_matter_refusals().count()
+    with pytest.raises(signoffs.SignoffError, match="recuse you"):
+        signoffs.add_signoff_lot(req, own_lot, actor=reviewer)
+    assert own_lot.pk not in _rows(req)
+    rows = list(_own_matter_refusals())
+    assert len(rows) == before + 1
+    assert rows[-1].metadata == {
+        "area": "ARC",
+        "object_id": str(req.pk),
+        "action": "signoff_add",
+    }
+    assert not arc.is_recused(reviewer, req)
+
+
+def test_the_applicant_may_still_put_a_neighbor_on_their_own_list(w):
+    req = arc.create_request(lot=w["lot"], title="Shed", description="8 by 10 ft", actor=w["owner"])
+    signoffs.add_signoff_lot(req, w["far_lot"], actor=w["owner"])
+    assert w["far_lot"].pk in _rows(req)
+    assert arc.is_recused(w["far_owner"], req)

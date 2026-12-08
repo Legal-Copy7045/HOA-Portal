@@ -12,3 +12,6 @@
 - feature: "Review BUG-002: changing the affected homes checks the person against the homes wanted before saving (adding a home they are part of would recuse them: refused, nothing changed, nobody asked); the change, the asking and the audit event are one transaction (a failure leaves nothing saved; emails only after it commits), audited once"
   since: "0.62.0"
   match: ["^unit:arc/tests/test_affected_acknowledgements.py::test_(adding_a_home_that_would_recuse|a_failure_while_asking|a_change_is_audited_once)"]
+- feature: "Owner 2026-12-08 (D87 addendum): a home on the acknowledgement list while still asked, added by hand included, recuses its owners, account contacts and tenants from reviewing and deciding the request (a withdrawn one no longer does; the applicant may still put a neighbor on their own list); staff adding a home they are part of, to the Affected homes card or the list, is refused before anything is saved and audited as an own-matter refusal (area ARC, ids only)"
+  since: "0.85.0"
+  match: ["^unit:arc/tests/test_affected_acknowledgements.py::test_(adding_your_own_home_to_the_affected|a_home_added_by_hand|a_home_taken_off|staff_adding_their_own_home|the_applicant_may_still)"]

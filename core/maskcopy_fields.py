@@ -138,6 +138,8 @@ DROPPED: frozenset[str] = frozenset(
         # 0.78.0: search words (a searched name may be a person's): never
         # copied to the test box.
         "analytics.SearchWord",
+        # D178: held messages' sealed content (production's keys): never copied.
+        "comms.HeldPayload",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -172,6 +174,7 @@ DROP_ORDER: tuple[str, ...] = (
     "core.ChainAnchor",
     "core.ChainVerification",
     "analytics.SearchWord",
+    "comms.HeldPayload",
 )
 
 K = KEEP
@@ -538,6 +541,9 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     # D173: what the pre-launch mail hold held, by channel, kind and area only.
     "comms.HeldMessage": {"channel": K, "kind": K, "area": K},
+    # D178: the board's decision and each held message's outcome (codes only).
+    "comms.HeldRelease": {"choice": K, "chosen_ids": K},
+    "comms.HeldOutcome": {"outcome": K, "reason": K},
     # --- operations ----------------------------------------------------------------------
     "operations.BoardTask": {"title": TEXT, "description": TEXT, "status": K},
     "operations.ExpenseCategory": {"code": K, "name": K},

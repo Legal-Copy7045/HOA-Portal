@@ -221,6 +221,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "esign.verify": "Check a signed document",
             "document.access_history": "See who opened a document",
             "meeting.manage": "Plan meetings, notices and minutes",
+            "meeting.view_executive": "See executive sessions, their minutes and packets",
             "meeting.packet_build": "Build a meeting packet",
             "minutes.adopt": "Record that the board approved minutes",
             "resolution.record": "Record a resolution or written consent",
@@ -655,8 +656,11 @@ FRESH_MFA_ACTIONS = {
     "system.approve_keys": "approving or refusing a key change, and deciding a server task "
     "that changes a server secret, the recovery kit, Ubuntu Pro or removes files",
     "system.run_task": "changing a server secret, making, downloading or restoring a recovery "
-    "kit, restoring a backup, removing the local copies of files, Ubuntu Pro, and keeping "
-    "fewer backups than the defaults (routine tasks never ask)",
+    "kit, restoring a backup, removing the local copies of files, Ubuntu Pro, keeping "
+    "fewer backups than the defaults, and making this the production site (routine tasks "
+    "never ask)",
+    # D178: opening mail may send what waited to the whole community.
+    "mail_hold.open": "opening mail to the community and choosing which held messages are sent",
     "records_retention.manage": "proposing or confirming a disposal of records",
     "vendor.w9_dispose": "proposing or confirming the disposal of a W-9",
     "security.change_level": "proposing or agreeing to lower the security level",

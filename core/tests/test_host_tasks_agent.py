@@ -275,9 +275,9 @@ def test_a_strange_id_stops_the_agent(vm):
 
 def test_the_case_statement_is_the_only_mapping():
     # the reset plus one per kind (D136 17, D137 1, D132 2, update_log 0.80.0 1)
-    assert TASKS.count("TASK_CMD=(") == 32
+    assert TASKS.count("TASK_CMD=(") == 33
     body = TASKS.split("host_task_command() {", 1)[1].split("\n}\n", 1)[0]
-    assert body.count("TASK_CMD=(") == 32 and "*)\n      return 1 ;;" in body
+    assert body.count("TASK_CMD=(") == 33 and "*)\n      return 1 ;;" in body
     from core.models import HostTask
 
     mapped = set(re.findall(r"^    ([a-z0-9_]+)\)$", body, re.M))

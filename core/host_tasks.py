@@ -122,6 +122,8 @@ class TaskSpec:
     # The test box (D132): offered only on production, or only on the test box.
     production_only: bool = False
     test_only: bool = False
+    # D178: only on a POC install that is not the test box.
+    poc_only: bool = False
 
 
 TASKS = [
@@ -270,6 +272,7 @@ def _guarded_specs() -> list[TaskSpec]:
             own_page=guarded_tasks.page_for(g.kind),
             production_only=g.production_only,
             test_only=g.test_only,
+            poc_only=g.poc_only,
         )
         for g in guarded_tasks.GUARDED.values()
     ]
@@ -293,6 +296,9 @@ def offered() -> list[TaskSpec]:
     has_offsite = offsite.configured()
     demo = demo_reseed.allowed()
     test = environment.is_test()
+    from core import make_production
+
+    poc = make_production.offered()
     return [
         spec
         for spec in TASKS
@@ -300,6 +306,7 @@ def offered() -> list[TaskSpec]:
         and (demo or not spec.demo_only)
         and not (spec.production_only and test)
         and not (spec.test_only and not test)
+        and (poc or not spec.poc_only)
     ]
 
 
@@ -597,6 +604,10 @@ def record_finished() -> int:
             locked.audited_at = timezone.now()
             locked.save(update_fields=["audited_at"])
             done += 1
+            if kind == Kind.MAKE_PRODUCTION and locked.state == State.SUCCEEDED:
+                from core import make_production
+
+                make_production.after_switch(locked)
     notify_finished()
     return done
 

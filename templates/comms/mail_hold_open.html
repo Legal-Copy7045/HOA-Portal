@@ -3,21 +3,40 @@
 {% block title %}Open mail to the community · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}<a href="{% url 'mail_hold' %}">Pre-launch mail hold</a> / Open mail</nav>
-  <div class="page-head"><div><h1>Open mail to the community</h1><p class="subtitle">This switches the pre-launch mail hold off.</p></div></div>
-  <section class="card" data-testid="mail-hold-confirm">
+  <div class="page-head"><div><h1>Open mail to the community</h1><p class="subtitle">This switches the pre-launch mail hold off. First decide what happens to the messages waiting to be sent.</p></div></div>
+  <section class="card" data-testid="mail-hold-before">
     <h2>{% icon "alert" %} Before you go on</h2>
     <ul class="list">
-      <li><strong>Held messages are not sent.</strong> The {{ hold.count }} message{{ hold.count|pluralize }} held so far stay unsent; send again anything owners still need.</li>
       <li><strong>From now on owners get email, texts and paper mail</strong> from the portal, and phone notifications on their devices.</li>
       <li><strong>Check the register's email addresses first</strong> on <a href="{% url 'people' %}">People</a>: every address there will start getting mail.</li>
+      <li>Each message you choose is sent through its normal channel only after its recipient is checked again now: still an owner, contact, board member or staff; the address or number still theirs and not bouncing; their agreement to official notices, statements or texts by email or phone. Otherwise it is skipped and counted.</li>
+      <li data-testid="mail-hold-not-on-register"><strong>Mail to people who aren't on the register</strong> (vendors, outside email addresses) can't be sent from here: it is skipped and counted. Send it again yourself if they still need it.</li>
+      <li>If more messages are held while you review, you'll be asked to review again before anything is sent.</li>
     </ul>
-    {% if fresh_needed %}
-      <p class="alert warning" data-testid="mail-hold-fresh">{{ fresh_words }}</p>
-      <div class="form-actions"><a class="btn" href="{{ fresh_url }}">Confirm it's you</a><a class="btn secondary" href="{% url 'mail_hold' %}">Cancel</a></div>
-    {% else %}
-      <form method="post">{% csrf_token %}
-        <div class="form-actions"><button type="submit" data-testid="mail-hold-open-confirm">Open mail to the community</button><a class="btn secondary" href="{% url 'mail_hold' %}">Cancel</a></div>
-      </form>
-    {% endif %}
   </section>
+  <form method="post" data-testid="mail-hold-review">{% csrf_token %}<input type="hidden" name="shown" value="{{ review.shown }}">
+    <section class="card" data-testid="mail-hold-waiting"><h2>{% icon "mail" %} Waiting to be sent</h2>
+      {% if review.total == 0 %}<p data-testid="mail-hold-nothing">Nothing is waiting.</p>{% endif %}
+      {% if review.signin %}<p class="small" data-testid="mail-hold-signin">Sign-in messages: {{ review.signin }}, not sent (codes and links expire); invite again from <a href="{% url 'people' %}">People</a> if needed.</p>{% endif %}
+      {% if review.not_kept %}<p class="small muted" data-testid="mail-hold-not-kept">{{ review.not_kept }} held message{{ review.not_kept|pluralize }} cannot be sent (no copy was kept); send again anything owners still need.</p>{% endif %}
+      {% for g in review.groups %}
+        <fieldset class="held-group" data-testid="held-group" data-group="{{ g.key }}"><legend><strong>{{ g.label }}</strong> · {{ g.items|length }}{% if g.sendable %} <label class="small"><input type="checkbox" name="group" value="{{ g.key }}" data-select-all="held-{{ forloop.counter }}"> Select all in this group</label>{% endif %}</legend>
+          <ul class="list">
+            {% for i in g.items %}<li data-testid="held-item" data-held="{{ i.id }}">
+              {% if i.kept %}<input type="checkbox" name="held" value="{{ i.id }}" id="held-{{ i.id }}" data-select-item="held-{{ forloop.parentloop.counter }}" aria-label="Send this message">{% endif %}
+              <div class="grow"><div class="title">{% if i.kept %}<label for="held-{{ i.id }}">{{ i.subject }}</label>{% else %}Not kept{% endif %}</div>
+                <div class="small muted">{{ i.channel_words }} · {% if i.name %}{{ i.name }}{% if i.role %} ({{ i.role }}){% endif %} · {% endif %}held {{ i.held_at|date:"M j, g:i A" }} ({{ i.age_days }} day{{ i.age_days|pluralize }} ago)</div>
+                {% for w in i.warnings %}<div class="small alert warning" data-testid="held-warning">{% icon "alert" %} {{ w }}</div>{% endfor %}
+              </div></li>{% endfor %}
+          </ul>
+        </fieldset>
+      {% endfor %}
+    </section>
+    <section class="card" data-testid="mail-hold-choice"><h2>What to send</h2>
+      <div class="field"><label><input type="radio" name="choice" value="none" checked> Send none: open mail, discard everything that waited</label></div>
+      <div class="field"><label><input type="radio" name="choice" value="all"{% if not review.sendable %} disabled{% endif %}> Send all {{ review.sendable }} that can be sent</label></div>
+      <div class="field"><label><input type="radio" name="choice" value="selected"{% if not review.sendable %} disabled{% endif %}> Send selected (the checked ones)</label></div>
+      <div class="form-actions"><button type="submit" data-testid="mail-hold-next">Next: confirm</button><a class="btn secondary" href="{% url 'mail_hold' %}">Cancel</a></div>
+    </section>
+  </form>
 {% endblock %}

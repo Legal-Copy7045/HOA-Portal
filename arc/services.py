@@ -85,6 +85,16 @@ def is_recused(user, req: ArcRequest) -> bool:
         lots |= set(
             LotNeighbor.objects.filter(lot_id=req.lot_id).values_list("neighbor_id", flat=True)
         )
+        # Owner 2026-12-08 (D87 addendum): a home added by hand to the
+        # acknowledgement list is affected too, while it is still asked
+        # (a withdrawn one, taken off the list, no longer recuses).
+        from arc.models import SignoffRequest, SignoffState
+
+        lots |= set(
+            SignoffRequest.objects.filter(arc_request_id=req.pk, lot__isnull=False)
+            .exclude(state=SignoffState.WITHDRAWN)
+            .values_list("lot_id", flat=True)
+        )
     return conflicts.party_to_lots(user, lots, conflicts.matter_date(req))
 
 
@@ -941,6 +951,9 @@ def create_request_for_owner(
             "This email is about your own home, so you can't make it into an item. "
             "Another board member will need to do it."
         )
+    conflicts.record_own_step(
+        actor, person, area="Inbox", action="new_item", request=request, household=True
+    )
     fields = _clean_request_fields(
         title=title,
         description=description,
@@ -1149,6 +1162,20 @@ def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> int:
     _refuse_recused(actor, req, "affected_lots", request)
     from arc.signoffs import ask_affected_homes, withdraw_removed_affected
 
+    _ADD_OWN_HOME = (
+        "You are part of one of those homes, so adding it would recuse you from "
+        "this request. Nothing was changed: ask another committee member or the board."
+    )
+    with system_access("affected lots: own-matter check"):
+        before = set(req.affected_lots.values_list("pk", flat=True))
+    adding = {lot.pk for lot in lots} - {req.lot_id} - before
+    if conflicts.party_to_lots(actor, adding, conflicts.matter_date(req)):
+        # Adding a home the actor is part of would make the request their own
+        # matter: refused and audited as an own-matter refusal (owner
+        # 2026-12-08), before any transaction so the audit row stays.
+        conflicts.audit_refusal(actor, req, area="ARC", action="affected_lots", request=request)
+        raise ArcError(_ADD_OWN_HOME)
+
     with transaction.atomic(), system_access("set affected lots"):
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in AFFECTED_LOTS_STATES:
@@ -1164,10 +1191,7 @@ def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> int:
                 "Ask the board if one was added by mistake."
             )
         if conflicts.party_to_lots(actor, wanted - current, conflicts.matter_date(req)):
-            raise ArcError(
-                "You are part of one of those homes, so adding it would recuse you from "
-                "this request. Nothing was changed: ask another committee member or the board."
-            )
+            raise ArcError(_ADD_OWN_HOME)  # changed since the check above
         req.affected_lots.set(wanted)
         lots = [lot for lot in lots if lot.pk in wanted]
         asked = ask_affected_homes(

@@ -123,6 +123,8 @@ FRESH_ACTIONS = {
     "meeting.check_in",
     # D-INBOX-ADDRESS (owner 2026-12-04): saving it alone, with a fresh check.
     "inbox.save_address_propose",
+    # D178 (owner 2026-12-08): opening mail with the held messages reviewed.
+    "mail_hold.open",
 }
 
 
