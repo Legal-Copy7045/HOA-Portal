@@ -320,4 +320,4 @@ def test_the_boards_card_shows_the_reason_once_and_lines_up_approve_and_decline(
     row = card.split('class="decide-row"')[1]
     approve = reverse("account_change_decide", args=[change.pk, "approve"])
     decline = reverse("account_change_decide", args=[change.pk, "decline"])
-    assert row.index(approve) < row.index('for="decline-note-') < row.index(decline)
+    assert row.index(approve) < row.index(decline) < row.index('for="decline-note-')
