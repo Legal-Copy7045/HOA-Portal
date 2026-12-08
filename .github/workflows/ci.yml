@@ -238,6 +238,18 @@ jobs:
         run: |
           set -o pipefail
           pytest -p no:cacheprovider -rfE --shard "$SHARD" -n auto --dist worksteal 2>&1 | tee pytest-output.txt
+      # The persona suite (regression/scenarios, B083) runs inside the pytest
+      # step above, as part of the whole suite; this turns its per-worker
+      # results into the role x function coverage table (this shard's part
+      # when the suite is split over GitHub's runners). Report only: the
+      # scenarios' own pass or fail is the pytest step's.
+      - name: Persona suite coverage
+        if: always()
+        shell: bash
+        run: |
+          [ -d regression/out/scenarios ] || { echo "No persona scenarios ran in this shard."; exit 0; }
+          python -m regression.scenarios.matrix
+          sed -n '1,80p' regression/out/scenarios-coverage.md >> "$GITHUB_STEP_SUMMARY"
       - name: Test summary
         if: always()
         shell: bash
