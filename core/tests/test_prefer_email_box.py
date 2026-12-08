@@ -438,7 +438,10 @@ def test_signed_in_the_short_link_opens_the_notices_choice_with_email_first(clie
     assert response["Location"] == reverse("my_profile") + "?from=letter#notices"
     assert client.post("/email").status_code == 405
     page = client.get(reverse("my_profile") + "?from=letter").content.decode()
-    assert 'data-testid="prefer-email"' in page and "Yes, email me official notices" in page
+    assert (
+        'data-testid="prefer-email"' in page
+        and "Yes, email me notices, statements and letters" in page
+    )
     assert page.index('data-testid="prefer-email"') < page.index('id="notices"')
     # One click: the consent is recorded like the choice on My profile (D44).
     response = client.post(reverse("my_profile"), {"section": "notices", "choice": "email"})
@@ -447,7 +450,7 @@ def test_signed_in_the_short_link_opens_the_notices_choice_with_email_first(clie
         profile = ContactProfile.objects.get(person=Person.objects.get(user=owner))
     assert profile.electronic_notice_consent and profile.consent_changed_at
     page = client.get(reverse("my_profile") + "?from=letter").content.decode()
-    assert "You already get official notices by email" in page
+    assert "You already get official notices, statements and letters by email" in page
     # Without the short link the card is not shown.
     assert 'data-testid="prefer-email"' not in client.get(reverse("my_profile")).content.decode()
 

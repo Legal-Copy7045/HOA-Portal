@@ -2941,3 +2941,28 @@ The owner, verbatim: "I'd also like you to build a color scheme switcher - It wo
 **The leaf in each scheme.** `static/img/schemes/<scheme>/` holds the rounded tile in the scheme's accent with the white leaf: `logo.svg`, `favicon.svg`, and the PNGs the site already ships (`logo.png` 512, `apple-touch-icon.png` 180, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`), drawn by `scripts/make_scheme_icons.py` (Pillow) so they can be regenerated. The header logo and the tab icon (`/scheme-icon.svg`) follow the person's scheme (an uploaded logo is shown as uploaded); the installed app's manifest, icons and home-screen icon follow the site default (an installed app cannot change per person). PDFs, emails and printed letters keep the Oak Green letterhead (house style).
 
 **Not an elevated action.** None of this loosens or tightens security, so none of it is on the Approval rules page (D181).
+
+## D183. One delivery choice for notices, statements and letters (owner, 2026-12-08)
+
+**Owner's request** (2026-12-08, verbatim): "One setting for communications, if they select email, they get email for everything." Context: three choices decided what reached an owner: the notices choice (D44, email or post), the statement email (D42, on unless unticked) and "Also mail me a paper statement" (0.55). An owner could get notices on paper, statements by email and a paper statement as well, and the pages explained each separately.
+
+**Decision.**
+- One choice per person, "Notices, statements and letters" on My profile and the sign-up step: **email** (everything the association sends by email: official notices, statements, owner communications, letters) or **mail** (official notices, statements and letters on paper). Kept where the notices choice always was (`ContactProfile.electronic_notice_consent` with `consent_changed_at` and the wording's version; `community.services.delivery_choice` reads it as "email", "post" or "" for never answered). The wording names statements and letters, so the version is new (`CONSENT_VERSION` 2026-12-08); answers already given keep the version they agreed to.
+- The email-consent rules do not change (D44): nothing legally required goes by email without the person's own consent, recorded with its time and wording. Never answered still means notices by mail; until a person answers, the monthly statement email still reaches a login (D42's default), and an owner with no login still gets paper.
+- Statements follow it: chose email, the statement email (never paper); chose mail, the paper statement (never the email); no login, paper. One channel per person, never both. `statement_emails` and `statement_paper` are removed (community migration 0046).
+- Household members and view-only contacts get no notices and no paper; their choice decides only the statement email (mail = no statement email; My account always has it). The wording they agree to is the same, so a contact who later owns a home has agreed to the same thing.
+- The one-owner-by-email rule (D174) is unchanged; its "an owner who asked for paper as well keeps theirs" exception has nothing left to apply to and is gone.
+- The register download gains a `delivery` column (email, post or blank). An upload never changes anyone's choice (it is the owner's consent): a different value is a difference to look at, never choosable; one for a new owner is noted and not used.
+- The board's person page shows the one choice; only the person changes it.
+
+**Moving each person's choices to one, safely** (community migration 0046). Where the old choices disagree, paper wins if the person chose paper for either; nobody is moved from mail to email.
+- "Also mail me a paper statement" ticked: mail.
+- Statement email unticked while notices came by mail (the statement then came on paper): mail.
+- Notices by email and only the statement email unticked (no paper either): email, as they agreed for notices. They get the statement email again; noted in the release.
+- Notices by mail answered, statement email kept: mail (paper statements instead of the email).
+- Not an owner today: unticked statement email becomes "mail" (no statement email); an old "mail" answer with the statement email kept is cleared, so the statement email continues (notices still go by mail until they answer, should they own a home again).
+- Never answered and no change: unchanged.
+
+**Also in this release** (owner 2026-12-08): My profile's "Same as my home's address" offered only the first home's address to an owner of two homes. It now offers every current home of the person, one option each with its address (owners on the deed and household members; never a home they sold or left). The pick is kept (`ContactProfile.mail_lot`); with one home, or when the board records "the home's address", each letter goes to the home it is about, as before.
+
+**Trade-off noted.** With paper statements switched off (`statements.paper_frequency` off, the default), an owner who chose mail gets no monthly statement in the post or by email; My account always has it. The board sees the paper homes on Paper mail before switching paper statements on.

@@ -477,7 +477,7 @@ FUNCTIONS: tuple[Function, ...] = (
         "statements.send",
         "Finance",
         "Send a home's statement: each owner exactly once (email or Paper mail), contacts/tenant/former owner no letter, never own home",
-        ("statement_send_064.yaml", "paper_statements_055.yaml"),
+        ("statement_send_064.yaml", "paper_statements_055.yaml", "delivery_choice_086.yaml"),
         (
             "sole_owner",
             "joint_a",
@@ -1902,7 +1902,10 @@ _CHECKS = A("rule:payments.accept_checks", why="how to pay by check: yes, no, au
 _ONLINE = A("feature:online_payments", why="online payments usable (feature and provider)")
 _ONLINE_ON = A("feature:online_payments", ("on",))
 _AUTOPAY = A("feature:autopay", why="the autopay line and button")
-_DELIVERY = A("delivery", why="the owner's own choice: notices by email or on paper")
+_DELIVERY = A(
+    "delivery",
+    why="the owner's one choice (D183): notices, statements and letters by email or paper",
+)
 _ONE_OWNER = A("rule:notices.one_owner_by_email_is_enough", why="D174 one-owner rule")
 _SETUP = A("setup_mode", why="D112: one board member completes two-person steps alone")
 _LEVEL = A("security_level", why="D111: approvals needed follow the level")

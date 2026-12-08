@@ -103,7 +103,7 @@
     {% endif %}
     {% if step.key == "notices" %}
       <section class="card setup-group"><h2>Statements and the weekly summary</h2>
-        <p>The monthly statement email goes out when the month's {% term "term" %} is posted. It is on for everyone by default; each owner can uncheck it on My profile. There is no community-wide switch.</p>
+        <p data-testid="setup-delivery-choice">Each person makes one choice on My profile for notices, statements and letters: by email or by mail. With email, everything comes by email; with mail, official notices and statements come on paper. Until an owner answers, notices go by mail and the monthly statement email (when the month's {% term "term" %} is posted) still goes to a login. There is no community-wide switch.</p>
         <p>Routine updates go one email per update unless a person chooses a weekly summary on My profile (only sent in weeks with something new). Official notices are never held for the summary.</p>
         {% if not sms_ready %}<p class="small muted">Text alerts also need an SMS provider: a sysadmin enters it on System status, Keys and connections, Text messages. Until then switching them on shows nothing to owners.</p>{% endif %}
       </section>

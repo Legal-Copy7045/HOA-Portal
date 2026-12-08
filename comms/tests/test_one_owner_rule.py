@@ -255,10 +255,10 @@ def test_paper_statements_follow_the_rule(w):  # noqa: F811
     # On: owner 0 gets the statement email, so the home gets no paper.
     assert not any(co.pk in g["people"] for g in paper_statements.recipients(period))
     assert paper_statements.covered(period) == [(lot.pk, [co.pk])]
-    # An owner who asked for paper as well as the email keeps their own.
-    with system_access("t"):
-        ContactProfile.objects.update_or_create(
-            person=_person(w["owners"][0]), defaults={"statement_paper": True}
-        )
+    # One delivery choice (0.86.0): owner 0 chooses mail, so nobody in the
+    # home gets the email and both owners get paper; nobody gets both.
+    community.record_notice_choice(user=w["owners"][0], consent=False)
     kept = [g for g in paper_statements.recipients(period) if g["lot"].pk == lot.pk]
-    assert [g["people"] for g in kept] == [[_person(w["owners"][0]).pk]]
+    people = {p for g in kept for p in g["people"]}
+    assert people == {_person(w["owners"][0]).pk, co.pk}
+    assert paper_statements.covered(period) == []

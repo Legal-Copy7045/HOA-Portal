@@ -110,7 +110,7 @@ def test_a_tenants_dashboard_says_whose_home_it_is(client):
 def test_profile_for_a_tenant_has_no_directory_statement_notices_or_finance_words(client):
     page = _page(client, contact_of("tenant"), reverse("my_profile"))
     assert "owner directory" not in page and 'name="in_directory"' not in page
-    assert 'name="statement_emails"' not in page
+    assert 'data-testid="statement-follows-choice"' not in page
     assert 'id="notices"' not in page
     assert 'data-testid="explain-words-card"' not in page
     assert "<h2>Email updates</h2>" in page and 'name="weekly_digest"' in page
@@ -119,8 +119,9 @@ def test_profile_for_a_tenant_has_no_directory_statement_notices_or_finance_word
 def test_profile_for_a_view_only_contact_has_no_directory_but_keeps_the_rest(client):
     page = _page(client, contact_of("view_only"), reverse("my_profile"))
     assert 'name="in_directory"' not in page
-    # They read the account and the budget, so statements and finance words stay.
-    assert 'name="statement_emails"' in page
+    # They read the account and the budget, so statements and finance words
+    # stay; the statement follows their one delivery choice (0.86.0).
+    assert 'data-testid="statement-follows-choice"' in page and 'name="choice"' in page
     assert 'data-testid="explain-words-card"' in page
     assert "Official notices go to the owners on the deed." in page
 
@@ -140,7 +141,7 @@ def test_a_tenant_saving_choices_keeps_their_statement_setting(client):
     assert response.status_code == 302
     with system_access("t"):
         profile = ContactProfile.objects.get(person__user=tenant)
-    assert profile.weekly_digest is True and profile.statement_emails is True
+    assert profile.weekly_digest is True and profile.consent_changed_at is None
 
 
 # --- 3. One portal name (WP-HOME-027) ----------------------------------------------------

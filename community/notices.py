@@ -1,4 +1,7 @@
-"""Official notices by email or by post (D44).
+"""Official notices by email or by post (D44): since 0.86.0 the one delivery
+choice for notices, statements and letters alike (owner 2026-12-08: "One
+setting for communications, if they select email, they get email for
+everything"; ``community.services.delivery_choice``).
 
 The wording an owner agrees to lives here, in one place, with a version.
 When the wording changes, bump ``CONSENT_VERSION``: answers already given
@@ -12,7 +15,7 @@ portal is used with real owners (see docs/decisions.md, D44).
 
 from __future__ import annotations
 
-CONSENT_VERSION = "2026-11-26"
+CONSENT_VERSION = "2026-12-08"
 
 NOTICE_KINDS = (
     "Notices of owners' meetings and the annual meeting",
@@ -25,14 +28,15 @@ NOTICE_KINDS = (
 # The paragraphs shown on the sign-up step and on My profile.
 CONSENT_TEXT = (
     "Official notices are the formal notices the association must send every owner.",
-    "If you agree, we email them to you instead of mailing paper copies. This saves the "
-    "association postage and printing.",
+    "One choice covers everything the association sends you: official notices, your "
+    "account statements and other letters. If you agree, we email them to you instead of "
+    "mailing paper copies. This saves the association postage and printing.",
     "You can change your choice at any time on My profile. A paper copy of any notice is "
     "still available on request.",
 )
 
-YES_LABEL = "Yes, email me official notices"
-NO_LABEL = "No, keep sending them by mail"
+YES_LABEL = "Yes, email me notices, statements and letters"
+NO_LABEL = "No, mail them to me on paper"
 
 
 def consent_text() -> str:

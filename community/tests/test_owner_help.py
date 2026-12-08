@@ -117,8 +117,8 @@ def test_steps_are_done_only_by_what_is_recorded(client, w):
     with mock.patch("community.tasks.notify_board.defer"):
         services.set_mailing_address(user=owner, to_home=True)
     assert _step(owner, "contact").done
-    # The statement email choice, saved on My profile.
-    services.update_my_profile(user=owner, statement_emails=True)
+    # The email choices, saved on My profile.
+    services.update_my_profile(user=owner, weekly_digest=False)
     assert _step(owner, "statements").done
     client.force_login(owner)
     # The board's page, opened from the checklist.

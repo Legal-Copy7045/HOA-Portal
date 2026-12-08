@@ -2850,7 +2850,10 @@ def test_the_paper_owner_follows_the_short_link_and_chooses_email_in_one_click(w
     assert response.status_code == 302
     assert response["Location"] == reverse("my_profile") + "?from=letter#notices"
     html = page(client, reverse("my_profile"), {"from": "letter"})
-    assert 'data-testid="prefer-email"' in html and "Yes, email me official notices" in html
+    assert (
+        'data-testid="prefer-email"' in html
+        and "Yes, email me notices, statements and letters" in html
+    )
     assert html.index('data-testid="prefer-email"') < html.index('id="notices"')
     assert (
         client.post(reverse("my_profile"), {"section": "notices", "choice": "email"}).status_code
@@ -2867,7 +2870,7 @@ def test_the_paper_owner_follows_the_short_link_and_chooses_email_in_one_click(w
 def test_an_owner_already_on_email_is_told_so_by_the_short_link(world, as_):
     as_("sole_owner").get("/email")
     html = page(as_("sole_owner"), reverse("my_profile"), {"from": "letter"})
-    assert "You already get official notices by email" in html
+    assert "You already get official notices, statements and letters by email" in html
 
 
 @pytest.mark.scenario("paper.prefer_email")
@@ -2879,7 +2882,7 @@ def test_a_non_owner_arriving_by_the_short_link_is_told_notices_go_to_owners(wor
     assert response["Location"] == reverse("my_profile") + "?from=letter#notices"
     html = page(as_(who), reverse("my_profile"), {"from": "letter"})
     assert "Official notices go to the owners on the deed" in html
-    assert "Yes, email me official notices" not in html
+    assert "Yes, email me notices, statements and letters" not in html
     with _sys():
         emails, _paper = owner_notice_recipients()
     assert world[who].email not in emails
