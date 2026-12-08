@@ -1985,6 +1985,13 @@ def _parse(spec: RuleSpec, raw: str | None):
     return raw
 
 
+# The one-word rules (the covenants' word for the charge): one or two plain
+# words. Every other free-text rule is plain text (B084: the board offices'
+# duties and the tax lists were refused by the word check).
+TERM_RULES = frozenset({"charge.term"})
+TEXT_MAX = 200  # GoverningRule.value's length
+
+
 def validate_value(key: str, raw: str) -> str:
     spec = REGISTRY[key]
     raw = (raw or "").strip()
@@ -2011,7 +2018,7 @@ def validate_value(key: str, raw: str) -> str:
         return _date_stored(spec, raw)
     if spec.kind == TEXT and spec.choices:
         return _choice_stored(spec, raw)
-    if spec.kind == TEXT:
+    if spec.kind == TEXT and key in TERM_RULES:
         from community.terms import VALID
 
         if not VALID.fullmatch(raw):
@@ -2019,6 +2026,14 @@ def validate_value(key: str, raw: str) -> str:
                 f"{spec.shown_label}: one or two plain words (letters only), e.g. Assessment, "
                 "or Levy / Levies."
             )
+    elif spec.kind == TEXT and (
+        # Words people read or a list the code splits (a board office's duties,
+        # account numbers, 1099 codes): plain text that fits the stored value.
+        len(raw) > TEXT_MAX or any(ord(c) < 32 or ord(c) == 127 for c in raw)
+    ):
+        raise ValueError(
+            f"{spec.shown_label}: plain text on one line, at most {TEXT_MAX} characters."
+        )
     return raw
 
 

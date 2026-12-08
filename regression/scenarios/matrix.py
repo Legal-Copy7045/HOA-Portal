@@ -59,6 +59,8 @@ _EMAIL_OWNERS = EMAIL_OWNERS
 _PAPER = PAPER_OWNERS
 _NOT_DEED = ("tenant", "authorized", "view_only", "household_no_login", "former_owner")
 _WITH_MFA = tuple(k for k in LOGINS if k != "unenrolled")
+# Everyone who can act or be refused at a page: every login and the anonymous visitor.
+_ACTORS = (*LOGINS, "anonymous")
 FUNCTIONS: tuple[Function, ...] = (
     # Sign-in and access
     F(
@@ -1133,6 +1135,127 @@ FUNCTIONS += (
         ("ops_0650.yaml",),
         ALL,
     ),
+    # B084 area "people and setup" (test_area_people_setup.py): who acts or is refused;
+    # every persona's decision is DECISIONS in that file (guarded).
+    F(
+        "home_picker.suggest",
+        "People",
+        "The home picker: members find every home by address with owner names only (no contact details, money or audit); nothing for a former owner or the sysadmin; ownerless homes; address-typed forms",
+        ("address_045.yaml",),
+        _ACTORS,
+    ),
+    F(
+        "fresh_check.sensitive",
+        "Sign-in",
+        "D168: fresh checks for roles, sign-in resets and someone else's contact details at the level's window; never for ordinary steps; no self-grants",
+        ("fresh_checks_059.yaml",),
+        _ACTORS,
+    ),
+    F(
+        "community.town_line",
+        "Community",
+        "The homes' town line: the board sets it; letters to the home carry it, never to a former owner",
+        ("home_town_line_0641.yaml",),
+        _ACTORS,
+    ),
+    F(
+        "person.merge",
+        "People",
+        "Merge duplicate people: at once or a second board member at every level; alone only in setup mode; never one's home or record; fresh check; undo",
+        ("person_merge_064.yaml",),
+        _ACTORS,
+    ),
+    F(
+        "recovery.shorten",
+        "Sign-in",
+        "D104: two board members shorten a recovery's wait with fresh checks; never one's household or own; never alone at any level or in setup mode; everyone told",
+        ("recovery_shorten_048.yaml",),
+        _ACTORS,
+    ),
+    F(
+        "register.conflicts",
+        "People",
+        "Register import conflicts: owned homes left alone, people matched by email, the importer's own home left, infected files refused, first-month proration on or off",
+        ("register_import.yaml",),
+        _ACTORS,
+    ),
+    F(
+        "rollout.invite",
+        "People",
+        "Roll-out: statuses, batches under the daily cap, the invitation email, printed letters with the welcome letter and code, reminders, the board's nudge",
+        ("rollout_055.yaml", "welcome_offices_preview_056.yaml"),
+        _ACTORS,
+    ),
+    F(
+        "settings.zone_logo_records",
+        "Community",
+        "Time zone (board), logo (board or sysadmin), keep every record forever",
+        ("settings_048.yaml",),
+        _ACTORS,
+    ),
+    F(
+        "settings.page",
+        "Community",
+        "Community settings: the board edits, the manager and auditor read, a loosening waits (Agree only at High)",
+        ("settings_060.yaml",),
+        _ACTORS,
+    ),
+    F(
+        "setup.wizard",
+        "Setup",
+        "The Setup guide: saves through the services with audit; step states; phone codes on or off; My items; no key fields; board only",
+        ("setup_wizard.yaml",),
+        _ACTORS,
+    ),
+    F(
+        "setup.progress",
+        "Setup",
+        "One progress line on Settings, My items and every step; section, place, needed tag, skip note; setup mode ends with the last step",
+        ("setup_parts_069.yaml",),
+        _BOARD,
+    ),
+    F(
+        "setup.order",
+        "Setup",
+        "The Setup guide's order: Back and Next, nothing saved without typing, Use the default, the printable Review",
+        ("wizard_order_064.yaml",),
+        _BOARD,
+    ),
+    F(
+        "preview.view_as_person",
+        "People",
+        "View as a person (test systems): every home, read-only, no board powers, own requests only; never oneself; board, and the manager from a home; not on production",
+        ("view_as_person_055.yaml", "welcome_offices_preview_056.yaml"),
+        _ACTORS,
+    ),
+    F(
+        "welcome.letter",
+        "People",
+        "D157: welcome letter versions and PDF preview (board); the after-sale email with its PDF when switched on",
+        ("welcome_offices_preview_056.yaml",),
+        _ACTORS,
+    ),
+    F(
+        "welcome.own_letter",
+        "People",
+        "D157: an owner reads the welcome letter for their own home; nobody else gets one",
+        ("welcome_offices_preview_056.yaml",),
+        _ACTORS,
+    ),
+    F(
+        "offices.duties",
+        "Governance",
+        "D158: the board records an office's duties in the Setup guide; offices add no power",
+        ("welcome_offices_preview_056.yaml",),
+        _ACTORS,
+    ),
+    F(
+        "offices.read",
+        "Governance",
+        "D158: everyone signed in reads the board offices and their duties on Who can do what",
+        ("welcome_offices_preview_056.yaml",),
+        _ACTORS,
+    ),
 )
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
@@ -1402,6 +1525,22 @@ def _B084_PAGES_REFUSED(*allowed: str) -> tuple[str, ...]:
 
 
 D = Decision
+# B084 people and setup.
+_SIGNED_OUT = ("anonymous", "unenrolled")
+_NO_LOGIN_ONLY = (
+    "No login of their own (sole_no_login, paper_no_login, household_no_login, vendor): they "
+    "appear only as the subject of others' steps (a letter's recipient, a merged record)"
+)
+_SETUP_IS_BOARDS = (
+    "The Setup guide is the board's: every other persona's refusal is walked in setup.wizard; "
+    "no login of their own for the rest"
+)
+
+
+def _all_but(*allowed: str) -> tuple[str, ...]:
+    return tuple(k for k in _ACTORS if k not in allowed)
+
+
 DECISIONS: dict[str, Decision] = {
     "auth.sign_in": D((), _NO_LOGIN),
     "auth.password_only_refused": D(tuple(k for k in LOGINS if k != "unenrolled"), _NO_LOGIN),
@@ -2076,6 +2215,68 @@ DECISIONS: dict[str, Decision] = {
         "The rule only changes homes with an email owner and a paper owner (the director's "
         "shared home); others keep their letter (paper_no_login walked)",
     ),
+    # B084 area "people and setup" (test_area_people_setup.py): every login and the
+    # anonymous visitor is walked; the people without a login of their own are n/a.
+    "home_picker.suggest": D(("former_owner", "sysadmin", *_SIGNED_OUT), _NO_LOGIN_ONLY),
+    "fresh_check.sensitive": D(
+        _all_but(*_BOARD),
+        _NO_LOGIN_ONLY,
+        ("mfa_reset.start",),
+        targets=(
+            ("grant", "mfa_reset.start", "arc_reviewer"),
+            ("revoke", "mfa_reset.start", "secretary"),
+        ),
+    ),
+    "community.town_line": D(_all_but(*_BOARD), _NO_LOGIN_ONLY, ("community.manage_rules",)),
+    "person.merge": D(_all_but(*_BOARD), _NO_LOGIN_ONLY, ("person.merge",)),
+    "recovery.shorten": D(
+        _all_but(*_BOARD),
+        _NO_LOGIN_ONLY,
+        ("account_recovery.shorten_propose", "account_recovery.shorten_approve"),
+        targets=(
+            ("grant", "account_recovery.shorten_approve", "arc_reviewer"),
+            ("revoke", "account_recovery.shorten_approve", "treasurer"),
+        ),
+    ),
+    "register.conflicts": D(_all_but(*_BOARD), _NO_LOGIN_ONLY, ("ownership.manage",)),
+    "rollout.invite": D(_all_but(*_BOARD), _NO_LOGIN_ONLY, ("invite.send",)),
+    "settings.zone_logo_records": D(
+        _all_but(*_BOARD, "sysadmin"), _NO_LOGIN_ONLY, ("community.manage_rules", "branding.manage")
+    ),
+    "settings.page": D(_all_but(*_BOARD, "manager", "auditor"), _NO_LOGIN_ONLY, ("lot.view_all",)),
+    "setup.wizard": D(_all_but(*_BOARD), _NO_LOGIN_ONLY, ("community.manage_rules",)),
+    "setup.progress": D((), _SETUP_IS_BOARDS),
+    "setup.order": D((), _SETUP_IS_BOARDS),
+    "preview.view_as_person": D(
+        _all_but(*_BOARD, "manager"),
+        _NO_LOGIN_ONLY,
+        ("portal.preview_as_owner", "person.manage"),
+        equivalent=(
+            (
+                "grant:person.manage:arc_reviewer",
+                "Both routes into a preview need portal.preview_as_owner first "
+                "(core.preview.start and start_person): person.manage alone starts none; the "
+                "person pages it opens are walked in person.merge and access.permission_rules",
+            ),
+        ),
+    ),
+    "welcome.letter": D(_all_but(*_BOARD), _NO_LOGIN_ONLY, ("letters.manage",)),
+    "welcome.own_letter": D(
+        (
+            "manager",
+            "auditor",
+            "former_owner",
+            "tenant",
+            "authorized",
+            "view_only",
+            "sysadmin",
+            *_SIGNED_OUT,
+        ),
+        _NO_LOGIN_ONLY,
+        ("help.checklist",),
+    ),
+    "offices.duties": D(_all_but(*_BOARD), _NO_LOGIN_ONLY, ("community.manage_rules",)),
+    "offices.read": D(_SIGNED_OUT, _NO_LOGIN_ONLY, ("rolemap.view_simple",)),
 }
 
 # Area ops/vendors (B084): generated from test_area_ops_vendors.py's own decisions (every
