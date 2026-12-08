@@ -697,9 +697,11 @@ def test_a_transfer_recorded_by_the_system_records_the_contribution(
         community.transfer_lot(lot, new_owners=[new_buyer], transfer_date=today(), actor=SYSTEM)
     assert _entries(_account(lot))[0].amount_cents == CONTRIBUTION
     # Fixed in 0.84.1 (found by this walk): recorded with no person, as its ledger lines.
+    from core.scoping import system_access
     from ledger.models_capital import CapitalContribution
 
-    assert CapitalContribution.objects.get(lot=lot).recorded_by is None
+    with system_access("persona: the recorded sale"):
+        assert CapitalContribution.objects.get(lot=lot).recorded_by is None
 
 
 EXEMPTION = {
