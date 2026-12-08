@@ -2424,3 +2424,285 @@ def test_nobody_closes_a_difference_about_their_own_home(world, as_, effects, st
         reverse("stripe_difference_decide", args=[closure.pk]), {"decision": "confirm"}
     )
     assert not differences.open_problems()
+
+
+# ==========================================================================================
+# Settings that change what owners are told (variants): checks accepted, online payments,
+# autopay, the credit card surcharge, showing HOA costs, the statement's delivery and a bank
+# connection. Each setting's states are declared once in VARIANTS; the scenarios below are
+# parametrized from it, and a guard checks every state of every setting is walked. Until the
+# matrix's own `variants` mechanism lands this is the area's local helper; the impossible
+# combinations are written down in NOT_APPLICABLE with the reason.
+# ==========================================================================================
+
+VARIANTS: dict[str, tuple[str, ...]] = {
+    "payments.accept_checks": ("yes", "no", "auto"),
+    "online_payments": ("on", "off"),
+    "autopay": ("on", "off"),
+    "payments.credit_card_surcharge_bp": ("300", "0"),
+    "payments.show_hoa_costs": ("on", "off"),
+    "statement_delivery": ("email", "paper"),
+    "bank_connection": ("feed", "statement_only", "none"),
+}
+NOT_APPLICABLE = {
+    ("autopay", "on", "online_payments", "off"): (
+        "autopay needs online payments (payments.autopay.autopay_enabled): with online "
+        "payments off the autopay switch changes nothing, so autopay is walked with online on"
+    ),
+    ("payments.credit_card_surcharge_bp", "*", "online_payments", "off"): (
+        "the surcharge applies to card payments, which exist only with online payments on"
+    ),
+    ("payments.show_hoa_costs", "*", "online_payments", "off"): (
+        "HOA costs show on the payment cards, which exist only with online payments on"
+    ),
+}
+_WALKED: set[tuple[str, str]] = set()
+
+
+def states(setting: str) -> tuple[str, ...]:
+    """The states of ``setting`` to parametrize over (recorded for the guard)."""
+    for state in VARIANTS[setting]:
+        _WALKED.add((setting, state))
+    return VARIANTS[setting]
+
+
+def test_every_state_of_every_setting_is_walked():
+    assert {(k, s) for k, v in VARIANTS.items() for s in v} == _WALKED
+
+
+REMIT = ("Oak Creek Farms HOA (persona)", "PO Box 100", "Fictional Town, PA 19000")
+
+
+@pytest.fixture
+def setting(world, request, settings):
+    """``setting(online=..., checks=..., autopay=..., surcharge=..., show_costs=...)``:
+    the board's settings, as Community settings saves them (scene setting: the
+    settings pages are walked in dues and processing costs). The check
+    mailing address is set, so "How to pay" can name it."""
+    from community import services as community
+    from community.models import CommunityProfile
+    from core import features
+    from core.policy import SYSTEM
+
+    settings.PORTAL_BASE_URL = "https://portal.example.com"
+    profile = CommunityProfile.get()
+    profile.remit_to = "\n".join(REMIT[1:])
+    profile.save()
+
+    def go(*, online="off", checks="auto", autopay="on", surcharge="0", show_costs="off"):
+        if online == "on":
+            request.getfixturevalue("stripe")
+        else:
+            features.set_feature("online_payments", False, actor=SYSTEM)
+        community.set_rule(key="payments.accept_checks", value=checks, actor=SYSTEM)
+        features.set_feature("autopay", autopay == "on", actor=SYSTEM)
+        community.set_rule(
+            key="payments.credit_card_surcharge_bp",
+            value=surcharge,
+            citation="Resolution (persona)",
+            actor=SYSTEM,
+        )
+        _show_costs(show_costs == "on")
+
+    return go
+
+
+def _checks_ok(checks: str, online: str) -> bool:
+    return checks == "yes" or (checks == "auto" and online == "off")
+
+
+@pytest.mark.scenario("payments.how_to_pay_variants", persona="arrears_owner")
+@pytest.mark.parametrize("online", states("online_payments"))
+@pytest.mark.parametrize("checks", states("payments.accept_checks"))
+def test_my_account_says_how_to_pay_by_the_check_and_online_settings(
+    world, as_, setting, checks, online
+):
+    setting(online=online, checks=checks)
+    html = as_("arrears_owner").get(reverse("my_account")).content.decode()
+    checks_ok, on = _checks_ok(checks, online), online == "on"
+    shown = {
+        "pay-by-check": checks_ok,
+        "payment-slips-link": checks_ok,
+        "pay-online-first": on,
+        "online-off-note": not on and checks_ok,
+        "how-to-pay-link": not on and checks_ok,
+        "ask-how-to-pay": not on and not checks_ok,
+    }
+    for testid, expected in shown.items():
+        assert (f'data-testid="{testid}"' in html) is expected, f"{testid}: {expected}"
+    assert ("PO Box 100" in html) is checks_ok
+    slips = as_("arrears_owner").get(
+        reverse("my_payment_slips", args=[world.lots["arrears_owner"].pk])
+    )
+    if checks_ok:
+        assert slips.status_code == 200 and slips["Content-Type"].startswith("application/pdf")
+    else:
+        refused(slips, 404, "arrears_owner")  # checks not accepted: no slips to mail
+
+
+def _send_statement(client, lot, channel):
+    return client.post(
+        reverse("lot_statement_send", args=[lot.pk]), {"channel": channel, "period": "current"}
+    )
+
+
+@pytest.mark.scenario("payments.how_to_pay_variants", persona="treasurer")
+@pytest.mark.parametrize("online", states("online_payments"))
+@pytest.mark.parametrize("checks", states("payments.accept_checks"))
+def test_the_statement_email_says_how_to_pay_by_the_check_and_online_settings(
+    world, signed, effects, setting, checks, online
+):
+    setting(online=online, checks=checks)
+    response = _send_statement(signed("treasurer"), world.lots["arrears_owner"], "email")
+    assert response.status_code == 302
+    [email] = effects.emailed("arrears_owner")
+    assert email.to == [world["arrears_owner"].email]
+    assert "Your account statement" in email.subject
+    assert f"Amount due now: {dollars(ARREARS)}" in email.body
+    assert "https://portal.example.com/my-account/" in email.body
+    assert ("Pay online" in email.body) is (online == "on")
+    assert ("Paying by check?" in email.body) is _checks_ok(checks, online)
+    [(name, data, mimetype)] = email.attachments
+    assert name == "statement.pdf" and mimetype == "application/pdf" and data[:4] == b"%PDF"
+
+
+@pytest.mark.scenario("payments.how_to_pay_variants", persona="arrears_owner")
+@pytest.mark.parametrize("autopay", states("autopay"))
+def test_autopay_is_offered_only_while_the_board_has_it_on(world, as_, setting, autopay):
+    setting(online="on", autopay=autopay)
+    client = as_("arrears_owner")
+    first = client.get(reverse("my_account")).content.decode()
+    first = first.split('data-testid="pay-online-first"', 1)[1][:600]
+    assert ("set up autopay" in first) is (autopay == "on")
+    page = client.get(reverse("autopay", args=[world.lots["arrears_owner"].pk]))
+    if autopay == "on":
+        assert page.status_code == 302 and "option=monthly" in page["Location"]
+    else:
+        refused(page, 404, "arrears_owner")
+
+
+@pytest.mark.scenario("payments.how_to_pay_variants", persona="arrears_owner")
+@pytest.mark.parametrize("surcharge", states("payments.credit_card_surcharge_bp"))
+def test_the_credit_card_surcharge_shows_only_while_the_board_has_set_one(
+    world, as_, setting, surcharge
+):
+    setting(online="on", surcharge=surcharge)
+    html = as_("arrears_owner").get(reverse("my_account")).content.decode()
+    options = html.split('data-testid="pay-options"', 1)[1].split("</p>", 1)[0]
+    assert ("surcharge = <strong>" in options) is (surcharge != "0")
+    assert f"<strong>{dollars(ARREARS)}</strong>" in options  # bank and debit: no fee
+
+
+@pytest.mark.scenario("payments.how_to_pay_variants", persona="arrears_owner")
+@pytest.mark.parametrize("show", states("payments.show_hoa_costs"))
+def test_hoa_costs_show_only_while_switched_on_and_one_card_is_cheapest_either_way(
+    world, as_, setting, show
+):
+    import html as html_lib
+
+    setting(online="on", show_costs=show)
+    response = as_("arrears_owner").get(
+        reverse("pay_online", args=[world.lots["arrears_owner"].pk]), follow=True
+    )
+    page = html_lib.unescape(response.content.decode())
+    cards = _pay_cards(page)
+    assert len(cards) == 3
+    assert all(("HOA costs:" in card) is (show == "on") for card in cards)
+    assert [c for c in cards if 'data-testid="cheapest"' in c].__len__() == 1
+
+
+@pytest.mark.scenario("payments.delivery_variants")
+@pytest.mark.parametrize(
+    ("delivery", "who"),
+    [
+        *zip(states("statement_delivery"), ("arrears_owner", "paper_no_login"), strict=True),
+        # Notices by post do not stop the statement email: statements follow their own
+        # choice (community.services.statement_by_post), so this owner is emailed.
+        ("email", "paper_owner"),
+    ],
+)
+def test_a_statement_sent_as_each_owner_chose_goes_by_email_or_by_post(
+    world, signed, effects, setting, delivery, who
+):
+    from ledger.models import StatementSend
+
+    setting(online="on", checks="auto")
+    lot = world.lots[who]
+    response = _send_statement(signed("treasurer"), lot, "chosen")
+    assert response.status_code == 302
+    with _sys():
+        record = StatementSend.objects.latest("id")
+    [event] = effects.audit("ledger.statement_sent")
+    assert event.actor_id == world.user("treasurer").pk
+    if delivery == "email":
+        assert (record.emailed, record.letters) == (1, 0)
+        [email] = effects.emailed(who)
+        assert "Your account statement" in email.subject and email.attachments
+        assert not effects.letters_for(who)
+        assert event.metadata["emailed"] == 1 and event.metadata["letters"] == 0
+    else:
+        assert (record.emailed, record.letters) == (0, 1)
+        assert not effects.emailed(who)  # a paper owner is never emailed the statement
+        assert record.mailing_id is not None and effects.letters_for(who)
+        assert event.metadata["letters"] == 1 and event.metadata["mailing_id"]
+
+
+@pytest.mark.scenario("finance.bank_connection_variants", persona="treasurer")
+@pytest.mark.parametrize("connection", states("bank_connection"))
+def test_the_bank_tiles_follow_the_associations_bank_connection(world, as_, banks, connection):
+    from ledger.bankfeeds.models import StatementImport
+    from ledger.models import BankBalance
+
+    if connection == "feed":
+        banks(feed_cents=100_000)
+    elif connection == "statement_only":
+        accounts = banks()
+        day = last_month_end()
+        imp = StatementImport.objects.create(
+            connection=accounts["rs"],
+            kind="ofx",
+            status="committed",
+            period_start=day.replace(day=1),
+            period_end=day,
+            closing_cents=500_000,
+            uploaded_by=world.user("treasurer"),
+        )
+        BankBalance.objects.create(
+            connection=accounts["rs"],
+            as_of=day,
+            balance_cents=500_000,
+            source="ofx",
+            statement_import=imp,
+        )
+    response = _overview(as_("treasurer"))
+    html = response.content.decode()
+    if connection == "none":
+        assert not (response.context["bank"] or {}).get("accounts")
+        assert 'data-testid="bank-tile"' not in html
+        return
+    rows = {r["name"]: r for r in response.context["bank"]["accounts"]}
+    assert html.count('data-testid="bank-tile"') == 2
+    op, rs = rows["Operating checking"], rows["Reserve savings"]
+    if connection == "feed":
+        assert op["bank"].cents == 100_000 and rs["bank"] is None
+        assert "Bank feed," in html
+    else:
+        assert op["bank"] is None and rs["bank"].cents == 500_000
+        assert "Statement to" in html
+
+
+# ==========================================================================================
+# The decision table: every persona decided for every function this file walks
+# ==========================================================================================
+
+
+def test_every_persona_is_decided_for_every_function_of_the_area():
+    from regression.scenarios import matrix
+
+    for key, table in D.DECISIONS.items():
+        assert set(table) == set(P.KEYS), key
+        for persona, outcome in table.items():
+            assert outcome in (D.ALLOWED, D.HIDDEN, "403", "404") or (
+                outcome.startswith("n/a: ") and len(outcome) > 12
+            ), (key, persona, outcome)
+        assert matrix.BY_KEY[key].who == D.who(key), key
