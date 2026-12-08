@@ -65,6 +65,12 @@ D_NOT_CLAIMANTS_403 = [
     "phone_only",
     "paper_owner",
     "buyer",
+    "joint_b",
+    "mixed_sole",
+    "mixed_joint",
+    "autopay_owner",
+    "credit_owner",
+    "arrears_owner",
     "former_owner",
     "tenant",
     "authorized",
@@ -298,7 +304,7 @@ def test_d_a_visitor_who_is_not_signed_in_is_sent_to_sign_in_and_nominates_nobod
 
 @pytest.mark.scenario("election.nominations")
 @pytest.mark.parametrize(
-    "who", ["sole_owner", "joint_b", "mixed_sole", "paper_owner", "phone_only"]
+    "who", ["sole_owner", "joint_b", "mixed_sole", "paper_owner", "phone_only", "credit_owner"]
 )
 def test_d_the_nominee_accepts_and_the_nominator_is_emailed(world, as_, effects, d_election, who):
     cand = _d_nominated(world, d_election, who, "two_lots")
@@ -353,7 +359,9 @@ def test_d_nobody_but_the_nominee_or_the_board_answers_or_reminds_403(
     assert response.status_code == 403
     cand.refresh_from_db()
     assert (cand.accepted, cand.withdrawn, cand.reminded_at) == (False, False, None)
-    assert effects.emails == [] and effects.audit() == []
+    assert effects.emails == []
+    # Nothing recorded about the election (a sysadmin's request is audited as such).
+    assert [e.action for e in effects.audit() if e.action.startswith("election.")] == []
 
 
 @pytest.mark.scenario("election.nominations")
@@ -642,6 +650,18 @@ def test_d_opening_a_formal_vote_prepares_one_letter_for_each_home_no_ballot_ema
     assert event.metadata == {"kind": "vote", "homes": 1}
 
 
+@pytest.mark.scenario("vote.paper_notices")
+@pytest.mark.parametrize("who", [*P.OWNERS, "household_no_login"])
+def test_d_only_a_home_without_an_owner_login_gets_a_voting_notice_letter(world, as_, d_vote, who):
+    """Per persona: the letter goes to a home no ballot email reaches (no
+    current owner with a login and an email); every other home, and anyone
+    not on a deed, gets none."""
+    as_("president").post(reverse("vote_action", args=[d_vote.pk, "open"]), _d_window())
+    [mailing] = _d_voting_batches()
+    people = {pid for g in mailing.groups for pid in g["people"]}
+    assert (world[who].person.pk in people) is (who == "paper_no_login")
+
+
 @pytest.mark.scenario("vote.paper_notices", persona="president")
 def test_d_the_printed_voting_notice_names_the_owner_the_home_and_the_vote(world, as_, d_vote):
     from core.tests.pdftext import pdf_text
@@ -820,23 +840,41 @@ def _d_reads(resolution):
         )
 
 
+# Each login and the login whose badge must stay (a co-owner, a household
+# member of the same account, a fellow board member or staff member).
+D_READ_PARTNER = {
+    "joint_a": "joint_b",
+    "joint_b": "joint_a",
+    "mixed_sole": "mixed_joint",
+    "mixed_joint": "mixed_sole",
+    "sole_owner": "tenant",
+    "tenant": "sole_owner",
+    "authorized": "view_only",
+    "view_only": "authorized",
+    "president": "treasurer",
+    "treasurer": "president",
+    "secretary": "director",
+    "director": "secretary",
+    "manager": "auditor",
+    "auditor": "manager",
+    "arc_reviewer": "sole_owner",
+    "committee_chair": "committee_member",
+    "committee_member": "committee_chair",
+    "other_committee": "committee_chair",
+    "two_lots": "sole_owner",
+    "phone_only": "buyer",
+    "buyer": "phone_only",
+    "paper_owner": "sole_owner",
+    "autopay_owner": "sole_owner",
+    "credit_owner": "sole_owner",
+    "arrears_owner": "sole_owner",
+}
+
+
 @pytest.mark.scenario("resolution.reads")
-@pytest.mark.parametrize(
-    ("who", "partner"),
-    [
-        ("joint_a", "joint_b"),
-        ("mixed_sole", "mixed_joint"),
-        ("sole_owner", "tenant"),
-        ("authorized", "view_only"),
-        ("president", "treasurer"),
-        ("manager", "auditor"),
-        ("committee_chair", "committee_member"),
-        ("phone_only", "buyer"),
-    ],
-)
-def test_d_a_login_clears_its_own_new_badge_and_never_anyone_elses(
-    world, as_, d_resolution, who, partner
-):
+@pytest.mark.parametrize("who", sorted(D_READ_PARTNER))
+def test_d_a_login_clears_its_own_new_badge_and_never_anyone_elses(world, as_, d_resolution, who):
+    partner = D_READ_PARTNER[who]
     url = reverse("resolution_read", args=[d_resolution.pk])
     page = as_(who).get(reverse("resolutions")).content.decode()
     assert f'action="{url}"' in page and 'data-testid="resolution-unread"' in page
@@ -997,6 +1035,34 @@ def test_d_owners_without_email_get_the_days_resolutions_on_paper_only_with_summ
     assert _d_run_summary()["paper"] == 0  # once per item
 
 
+@pytest.mark.scenario("resolution.daily_summary")
+@pytest.mark.parametrize(
+    ("who", "letter"),
+    [
+        ("sole_no_login", True),
+        ("paper_no_login", True),
+        ("household_no_login", False),
+        ("paper_owner", False),
+        ("sole_owner", False),
+    ],
+)
+def test_d_only_owners_the_summary_email_cannot_reach_are_in_the_paper_batch(
+    world, d_summary, who, letter
+):
+    """Per persona: owners without a login get the day's items on paper; the
+    paper owner with a login was emailed the summary (the summary is not an
+    official notice), so no letter; a household member is not an owner."""
+    from comms.models import Mailing
+    from governance.models import DailySummaryPaper
+
+    _d_run_summary()
+    with _d_sys():
+        paper = DailySummaryPaper.objects.get(object_id=d_summary[0].pk)
+        mailing = Mailing.objects.get(pk=paper.mailing_id)
+    people = {pid for g in mailing.groups for pid in g["people"]}
+    assert (world[who].person.pk in people) is letter
+
+
 @pytest.mark.scenario("resolution.daily_summary", persona="sole_owner")
 def test_d_a_weekly_digest_reader_gets_the_resolutions_in_the_digest_not_an_email(
     world, effects, d_summary
@@ -1144,12 +1210,23 @@ D_CONTACT_404 = [
     "sysadmin",
     "arc_reviewer",
     "committee_chair",
+    "committee_member",
+    "other_committee",
     "joint_a",
+    "joint_b",
+    "mixed_sole",
+    "mixed_joint",
     "two_lots",
     "phone_only",
+    "paper_owner",
+    "autopay_owner",
+    "credit_owner",
+    "arrears_owner",
+    "buyer",
     "former_owner",
     "tenant",
     "authorized",
+    "view_only",
 ]
 
 
@@ -1167,6 +1244,15 @@ def test_d_nobody_but_the_board_removes_someone_elses_email(
     assert response.status_code == status
     assert _d_methods(world, "sole_owner") == [D_EXTRA]
     assert effects.emails == [] and effects.audit("contact.staff_change_notice") == []
+
+
+@pytest.mark.scenario("contact.staff_change", persona="anonymous")
+def test_d_a_visitor_not_signed_in_is_sent_to_sign_in_and_removes_nothing(
+    world, as_, d_extra_email
+):
+    response = as_("anonymous").post(reverse("contact_method_remove", args=[d_extra_email.pk]))
+    assert _d_to_sign_in(response)
+    assert _d_methods(world, "sole_owner") == [D_EXTRA]
 
 
 @pytest.mark.scenario("contact.staff_change", persona="president")

@@ -920,7 +920,9 @@ def test_b_notice_drafted_in_the_workspace_goes_out_once_another_board_member_ap
     for key in P.PAPER_OWNERS:
         assert effects.emailed(key) == [], key
         assert effects.letters_for(key), f"{key} gets the notice by post"
-    assert effects.emailed("tenant") == [] and effects.emailed("manager") == []
+    # Notices go to owners: never household contacts (with or without a login) or staff.
+    for key in ("tenant", "authorized", "view_only", "household_no_login", "manager"):
+        assert effects.emailed(key) == [] and effects.letters_for(key) == [], key
     assert effects.audit("meeting.noticed")
 
 
@@ -1551,3 +1553,39 @@ def test_b_variant_renewals_switched_off_take_the_set_aside_address_away(
     )
     assert response.status_code == (302 if on else 404)
     assert _b_count(RenewalSetAside, kind="policy", object_id=policy.pk) == (1 if on else 0)
+
+
+# --- Nobody signed in: the workspace, Voting and the board actions ------------------------------
+
+
+@pytest.mark.scenario("board.meeting_workspace")
+@pytest.mark.parametrize("who", B_NOT_SIGNED_IN)
+def test_b_nobody_signed_in_reaches_the_meeting_workspace(world, as_, who):
+    m = _b_meeting(world, days=20)
+    assert _b_signed_out(as_(who).get(reverse("meeting_detail", args=[m.pk])))
+    assert _b_signed_out(as_(who).post(reverse("meeting_action", args=[m.pk, "notice"])))
+    m.refresh_from_db()
+    assert m.notice_sent_at is None
+
+
+@pytest.mark.scenario("governance.voting_page")
+@pytest.mark.parametrize("who", B_NOT_SIGNED_IN)
+def test_b_nobody_signed_in_reaches_voting_or_creates_a_vote(world, as_, who):
+    from governance.models import Vote
+
+    annual = _b_annual(world)
+    assert _b_signed_out(as_(who).get(reverse("voting")))
+    assert _b_signed_out(as_(who).post(reverse("votes"), _b_vote_form("X (persona)", annual)))
+    assert _b_count(Vote, title="X (persona)") == 0
+
+
+@pytest.mark.scenario("board.actions")
+@pytest.mark.parametrize("who", B_NOT_SIGNED_IN)
+def test_b_nobody_signed_in_sets_a_renewal_aside_or_sees_decisions(world, as_, b_renewals, who):
+    from documents.renewal_models import RenewalSetAside
+
+    policy, _contract = b_renewals
+    response = _b_set_aside(as_, who, "policy", policy.pk, policy.ends_on, "snooze", days="30")
+    assert _b_signed_out(response)
+    assert _b_signed_out(as_(who).get(reverse("decisions")))
+    assert _b_count(RenewalSetAside, kind="policy", object_id=policy.pk) == 0

@@ -635,6 +635,15 @@ def test_a_another_owners_request_and_its_edit_page_follow_the_scope(world, as_,
     assert req.title == "Rear deck (persona)" and req.locations == ["side", "rear"]
 
 
+@pytest.mark.scenario("arc.multiple_choices")
+@pytest.mark.parametrize("who", [*NO_LOGIN, "unenrolled"])
+def test_a_people_without_a_working_login_cannot_file_a_request(world, as_, a_types, who):
+    client = as_("anonymous" if who in NO_LOGIN else who)
+    check = _a_is_sign_in if who in NO_LOGIN else _a_is_enroll
+    assert check(_a_new_request(client, world.lots["paper_no_login"]))
+    assert _a_filed() == []
+
+
 @pytest.mark.scenario("arc.multiple_choices", persona="sole_owner")
 def test_a_variant_a_project_type_the_board_switched_off_is_not_offered_or_accepted(
     world, as_, a_types
@@ -933,6 +942,23 @@ def test_a_owners_and_other_staff_cannot_print_a_blank_application(
     posted = client.post(reverse("arc_paper_application"), {"lot": world.lots["two_lots_1"].label})
     assert posted.status_code == 403
     assert effects.audit("arc.paper_application_printed") == []
+
+
+@pytest.mark.scenario("arc.paper_inbox")
+@pytest.mark.parametrize("who", [*NO_LOGIN, "unenrolled"])
+def test_a_people_without_a_working_login_reach_no_paper_form_page(world, as_, a_paper, who):
+    from arc.models import ArcPaperReference
+    from core.scoping import system_access
+
+    scan = _a_received(a_paper)
+    client = as_("anonymous" if who in NO_LOGIN else who)
+    check = _a_is_sign_in if who in NO_LOGIN else _a_is_enroll
+    assert check(client.get(reverse("arc_signoff_form", args=[a_paper["req"].pk])))
+    assert check(_a_confirm(client, world, a_paper, scan))
+    assert check(client.post(reverse("arc_paper_application"), {"lot": "101"}))
+    assert _a_responses(a_paper["req"]) == []
+    with system_access("persona"):
+        assert not ArcPaperReference.objects.filter(kind="application").exists()
 
 
 @pytest.mark.scenario("arc.paper_inbox", persona="sole_owner")
@@ -1240,6 +1266,16 @@ def test_a_the_applicant_on_the_board_never_decides_their_own_appeal(
     assert response.status_code == 302 and "recused" in _a_messages(response)
     assert [v for v in _a_votes(req) if v.stage == "appeal"] == []
     assert effects.audit("policy.own_matter_refused")[-1].actor_id == world.user("director").pk
+
+
+@pytest.mark.scenario("arc.two_votes")
+@pytest.mark.parametrize("who", [*NO_LOGIN, "unenrolled"])
+def test_a_people_without_a_working_login_cast_no_vote(world, as_, a_review, who):
+    client = as_("anonymous" if who in NO_LOGIN else who)
+    check = _a_is_sign_in if who in NO_LOGIN else _a_is_enroll
+    assert check(_a_vote(client, a_review))
+    assert check(client.post(reverse("arc_action", args=[a_review.pk, "resubmit"])))
+    assert _a_votes(a_review) == []
 
 
 # --- Variants: the governing rules the decision reads --------------------------------------
