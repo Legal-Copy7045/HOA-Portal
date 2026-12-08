@@ -64,9 +64,11 @@ class CurrentRequestMiddleware:
 
     def __call__(self, request):
         token = _request.set(request)
+        asked = _asked.set(None)  # nothing carried over from the last request
         try:
             return self.get_response(request)
         finally:
+            _asked.reset(asked)
             _request.reset(token)
 
 
@@ -119,14 +121,35 @@ def removed_a_colleague(actor) -> bool:
 
 
 def _removed(actor) -> bool:
+    """The guard holds until 90 days after the later of when the seat's end
+    was recorded and the end date itself (review 0.84.0 M1: an end date set
+    months ahead must not let the rule start the day the seat lapses)."""
     from audit.models import AuditEvent
 
     person_id = policy.roles_for(actor).person_id
-    since = timezone.now() - datetime.timedelta(days=GUARD_DAYS)
-    rows = AuditEvent.objects.filter(
-        action="seat.ended", actor_id=actor.pk, occurred_at__gte=since
-    ).values_list("metadata", flat=True)
-    return any((m or {}).get("person_id") != person_id for m in rows)
+    now = timezone.now()
+    window = datetime.timedelta(days=GUARD_DAYS)
+    rows = AuditEvent.objects.filter(action="seat.ended", actor_id=actor.pk).values_list(
+        "occurred_at", "metadata"
+    )
+    for occurred_at, meta in rows:
+        meta = meta or {}
+        if meta.get("person_id") == person_id:
+            continue  # one's own resignation
+        until = occurred_at
+        try:
+            ended_on = datetime.date.fromisoformat(str(meta.get("ended_on") or ""))
+        except ValueError:
+            ended_on = None
+        if ended_on is not None:
+            end_at = timezone.make_aware(
+                datetime.datetime.combine(ended_on, datetime.time.min),
+                timezone.get_current_timezone(),
+            )
+            until = max(until, end_at)
+        if now < until + window:
+            return True
+    return False
 
 
 def applies(actor) -> bool:

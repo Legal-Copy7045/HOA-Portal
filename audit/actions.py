@@ -384,6 +384,7 @@ _SPECS = [
     _spec("role.sysadmin_declined", "Sysadmin nomination declined or withdrawn", "person_id"),
     _spec("mfa_reset.started", "Sign-in reset started", "user_id", "verification_method"),
     _spec("mfa_reset.approved", "Sign-in reset approved", "user_id"),
+    _spec("mfa_reset.subject_told", "The person was told their sign-in was reset", "user_id"),
     _spec("mfa_reset.cancelled", "Sign-in reset canceled", "user_id"),
     _spec("mfa_reset.code_redeemed", "Enrollment code used", "user_id"),
     _spec("mfa_reset.code_failed", "Wrong enrollment code entered", "user_id", "attempts"),
@@ -2712,6 +2713,11 @@ _SPECS = [
         "area",
         "target_type",
         "target_id",
+    ),
+    _spec(
+        "sole_board.self_grant_refused",
+        "Refused: the sole board member recording themselves on another household's home",
+        "what",
     ),
     _spec("sole_board.ended", "A second board member was seated: sole-board rule ended", "members"),
     _spec(
