@@ -44,6 +44,16 @@ from regression.scenarios import variants
 pytestmark = pytest.mark.django_db
 
 
+@pytest.fixture(autouse=True)
+def _rules_before_0870(monkeypatch):
+    """These scenarios walk the two-person path of "keys.service_change", "agenda.reply"; the owner's
+    starting values (D181 addendum) are walked in
+    core/tests/test_approval_rules_start.py."""
+    from core.tests.approval_before import before_0870
+
+    before_0870(monkeypatch, "keys.service_change", "agenda.reply")
+
+
 # ==============================================================================================
 # Part A: ARC (neighbor acknowledgements and D142 'signing as', several kinds and places, paper forms through the inbox, two matching votes)
 # ==============================================================================================

@@ -20,6 +20,18 @@ from community.tests.factories import LotFactory, make_member
 from core import delayed
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _rules_before_0870(monkeypatch):
+    """These scenarios walk the two-person path of "approval_rules.loosen"; the owner's
+    starting values (D181 addendum) are walked in
+    core/tests/test_approval_rules_start.py."""
+    from core.tests.approval_before import before_0870
+
+    before_0870(monkeypatch, "approval_rules.loosen")
+
+
 URL = "community_settings"
 LIMIT = "invoice.dual_approval_cents"
 JS = (Path(settings.BASE_DIR) / "static" / "js" / "app.js").read_text(encoding="utf-8")
