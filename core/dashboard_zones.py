@@ -1078,28 +1078,8 @@ def waiting_on_others(user, items, *, today: datetime.date | None = None) -> lis
                 }
             )
 
-    if policy.can(user, "request.manage"):
-        from operations.models import OwnerRequest, RequestState
-
-        found = (
-            OwnerRequest.objects.for_user(user)
-            .filter(state=RequestState.WAITING)
-            .aggregate(n=Count("pk"), at=Min("state_changed_at"))
-        )
-        n, oldest = found["n"], found["at"]
-        if n:
-            out.append(
-                {
-                    "role": ROLE_OWNER if n == 1 else "Homeowners",
-                    "text": (
-                        "has not yet replied to a question from the board"
-                        if n == 1
-                        else f"have not yet replied to {n} questions from the board"
-                    ),
-                    "detail": f"Asked {short_date(_day_of(oldest), today)}" if oldest else "",
-                    "url": reverse("inbox") + "?f=owners",  # D179
-                }
-            )
+    # "Homeowners have not yet replied to a question from the board" is gone
+    # (owner 2026-12-08): the board no longer puts a request on the owner.
 
     if policy.can(user, "vendor.onboarding_review") and features.enabled("vendor_onboarding"):
         from operations.onboarding_models import OnboardingRound, RoundStatus

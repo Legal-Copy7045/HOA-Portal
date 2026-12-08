@@ -254,9 +254,21 @@ def request_detail(request, pk):
     # WD-HOME-020: the requester reads what happens next in plain words, and
     # Withdraw is a quiet link at the bottom, not a red button by a note box.
     withdraw = None
+    staff_steps = []
     if not staff:
         withdraw = next((t for t in actions if t.action == "withdraw"), None)
         actions = [t for t in actions if t.action != "withdraw"]
+    else:
+        # Owner 2026-12-08: one place for messages (the thread). The board
+        # side keeps only "Mark as resolved" (and Close once resolved).
+        staff_steps = [t for t in actions if t.action in ("resolve", "close")]
+        actions = []
+    if own.get("blocked_steps"):
+        # On one's own matter the board steps shown disabled are the same
+        # ones (no "start": a reply does that).
+        own["blocked_steps"] = [
+            (t, why) for t, why in own["blocked_steps"] if t.action in ("resolve", "close")
+        ]
     return render(
         request,
         "operations/request_detail.html",
@@ -265,6 +277,7 @@ def request_detail(request, pk):
             "obj": req,
             "staff": staff,
             "actions": actions,
+            "staff_steps": staff_steps,
             "withdraw": withdraw,
             "requester_next": "" if staff else services.requester_next(req),
             "owner_status": "" if staff else services.owner_statuses([req])[req.pk],
@@ -372,9 +385,8 @@ def request_action(request, pk, action):
         services.OWNER_REQUEST.apply(
             req, action, actor=request.user, note=request.POST.get("note", ""), request=request
         )
-        if action in ("ask_owner", "resolve"):
-            event = "ask_owner" if action == "ask_owner" else "resolved"
-            threads.notify_owner_side("request", req, exclude=request.user, event=event)
+        if action == "resolve":
+            threads.notify_owner_side("request", req, exclude=request.user, event="resolved")
         elif action == "reopen":
             threads.notify_staff("request", req, exclude=request.user, event="reopened")
     except WorkflowError as exc:

@@ -235,7 +235,9 @@ def test_needs_reply_holds_questions_and_email_but_not_records(client, world):
     rows = _rows(page(client, world["board"]))
     assert f"request-{req.pk}" in rows
     assert f"email-{email.pk}" in rows
-    assert f"request-{waiting_on_owner.pk}" not in rows  # the owner's turn
+    # Owner 2026-12-08: an old "waiting" request reads as In progress and
+    # stays in Needs reply (nothing is the owner's turn any more).
+    assert f"request-{waiting_on_owner.pk}" in rows
     assert f"records-{records.pk}" not in rows  # never without its deadline
 
 

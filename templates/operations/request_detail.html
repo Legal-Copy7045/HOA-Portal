@@ -18,7 +18,10 @@
       {% thread_panel "request" obj %}
     </div>
     <aside class="item-side" aria-label="Details">
-      {% if not actions and not own_matter %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
+      {% if staff_steps %}<section class="card" data-testid="request-status-steps"><h3>Status</h3>
+        {% for t in staff_steps %}<form method="post" action="{% url 'request_action' obj.pk t.action %}" data-testid="wf-step-{{ t.action }}">{% csrf_token %}<button type="submit"{% if t.action != "resolve" %} class="secondary"{% endif %}>{{ t.label }}</button>{% if t.sends %}<p class="help">{{ t.sends }}</p>{% endif %}</form>{% endfor %}
+      </section>
+      {% elif not actions and not own_matter and not staff %}{% include "partials/workflow.html" with obj=obj no_history=True %}{% endif %}
       {% if withdraw %}<form method="post" action="{% url 'request_action' obj.pk 'withdraw' %}" class="item-withdraw" data-confirm="Withdraw this request? It is closed, and you can raise a new one any time." data-testid="withdraw-link">{% csrf_token %}<button type="submit" class="link small">Withdraw this request</button></form>{% endif %}
       {% if staff %}
         <section class="card" data-testid="request-assign"><h3>Assigned to</h3>

@@ -440,7 +440,9 @@ class RequestType(models.TextChoices):
 class RequestState(models.TextChoices):
     SUBMITTED = "submitted", "Submitted"
     IN_PROGRESS = "in_progress", "In progress"
-    WAITING = "waiting", "Waiting on you"
+    # Owner 2026-12-08: "Ask the owner for more" is gone; requests left in
+    # this state read as In progress (kept, never edited in place).
+    WAITING = "waiting", "In progress"
     RESOLVED = "resolved", "Resolved"
     CLOSED = "closed", "Closed"
     WITHDRAWN = "withdrawn", "Withdrawn"

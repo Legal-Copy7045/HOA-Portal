@@ -192,12 +192,14 @@ def test_owner_raises_a_request_from_the_page(client, w, django_capture_on_commi
 # --- Workflow -------------------------------------------------------------------------------
 
 
-def test_board_asks_owner_then_resolves_and_owner_can_reopen(w):
+def test_board_replies_then_resolves_and_owner_can_reopen(w):
+    """Owner 2026-12-08: the board asks in the thread; the reply moves it to
+    In progress; Mark as resolved needs no note; the owner reopens."""
     req = _submit(w)
-    services.OWNER_REQUEST.apply(req, "ask_owner", actor=w["board"], note="Photo please")
+    threads.post("request", req, body="Photo please", actor=w["board"])
     req.refresh_from_db()
-    assert req.state == "waiting" and req.first_response_at
-    services.OWNER_REQUEST.apply(req, "resolve", actor=w["board"], note="Fixed")
+    assert req.state == "in_progress" and req.first_response_at
+    services.OWNER_REQUEST.apply(req, "resolve", actor=w["board"])
     services.OWNER_REQUEST.apply(req, "reopen", actor=w["owner"], note="Still broken")
     req.refresh_from_db()
     assert req.state == "in_progress"
@@ -361,27 +363,22 @@ def test_my_items_lists_unassigned_and_my_requests_with_counts(client, w):
     assert client.get(reverse("board_home"))["Location"] == reverse("my_items")
 
 
-def test_owner_sees_requests_waiting_on_them(w):
+def test_nothing_is_put_on_the_owner_any_more(w):
+    """Owner 2026-12-08: no "The board asked you for more information" to-do;
+    the board's reply email tells them, and the request is In progress."""
     req = _submit(w)
-    services.OWNER_REQUEST.apply(req, "ask_owner", actor=w["board"], note="Photo please")
-    # The owner already chose how to get official notices (no D44 to-do).
+    threads.post("request", req, body="Photo please", actor=w["board"])
     from community.services import record_notice_choice
 
     record_notice_choice(user=w["owner"], consent=True)
-    # Sign-in to-dos (a backup method, D58) are the login's own, not the request's.
-    # ...and so is the getting-started checklist entry (D73).
     items = [
         i
         for i in my_items.items_for(w["owner"])
         if i.area != "Sign-in and security" and i.title != "Finish getting started"
     ]
-    assert [i.area for i in items] == ["My home"]
-    assert items[0].nav == "requests?mine=1"
-    from core.dashboard import build
-
-    assert any(
-        "Photo" in t.detail or "more information" in t.detail for t in build(w["owner"])["todos"]
-    )
+    assert items == []
+    req.refresh_from_db()
+    assert services.owner_statuses([req])[req.pk].endswith("being worked on")
 
 
 def test_invoice_approval_is_in_my_items_for_others_only(w):

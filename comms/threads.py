@@ -266,9 +266,11 @@ def _after_post(kind: str, obj, message, *, actor, staff: bool) -> None:
     page)."""
     internal = message.internal
     if kind == "request" and staff and not internal:
-        from operations.services import mark_request_responded
+        from operations.services import mark_request_responded, start_on_staff_reply
 
         mark_request_responded(obj)
+        # Owner 2026-12-08: a public staff reply moves it to In progress.
+        start_on_staff_reply(obj, actor)
     if kind == "committee_topic":
         _notify_committee(obj, exclude=actor)
     elif kind == "committee_mail":
@@ -559,15 +561,11 @@ OWNER_EVENTS = {
         "Open the reply below and answer it on the page. You can also reply to this email: "
         "your reply is added to the {label}.",
     ),
-    "ask_owner": (
-        "more information needed",
-        "{board} needs more information from you about {name}.",
-        "Answer on the request's page.",
-    ),
     "resolved": (
         "marked resolved",
         "{board} marked {name} resolved.",
-        "Nothing to do. If it is not resolved, reopen it on the request's page.",
+        "Nothing to do. Read the conversation on the request's page; if it is not "
+        "resolved, reopen it there.",
     ),
     "permit_returned": (
         "township permit returned",

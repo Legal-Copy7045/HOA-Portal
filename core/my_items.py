@@ -285,7 +285,6 @@ def items_for(user) -> list[Item]:
             OwnerRequest.objects.for_user(user)
             .filter(state__in=OPEN_REQUEST_STATES)
             .filter(mine)
-            .exclude(state="waiting")
             .select_related("lot")
             .order_by("respond_by", "created_at")
         )
@@ -1337,23 +1336,8 @@ def items_for(user) -> list[Item]:
                 )
             )
 
-    # Homeowner side: things waiting on them as an owner.
-    if g & policy.RESIDENTS:
-        from operations.models import OwnerRequest
-
-        for r in own_records(OwnerRequest.objects.for_user(user), user).filter(
-            state="waiting", requested_by=user
-        ):
-            out.append(
-                Item(
-                    "My home",
-                    f"#{r.pk} {r.subject}",
-                    "The board asked you for more information",
-                    reverse("request_detail", args=[r.pk]),
-                    "warning",
-                    nav="requests?mine=1",
-                )
-            )
+    # Homeowner side: "The board asked you for more information" is gone
+    # (owner 2026-12-08: the board asks in the thread; its reply email says so).
     if g & {policy.OWNER}:
         from compliance.models import Violation
 

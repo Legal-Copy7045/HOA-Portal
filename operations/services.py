@@ -1105,37 +1105,51 @@ def _mark_responded(obj, actor) -> None:
     mark_request_responded(obj)
 
 
+def start_on_staff_reply(req: OwnerRequest, actor, request=None) -> None:
+    """Owner 2026-12-08: the moment a board or staff member's public reply is
+    on the thread (typed on the page, or an emailed staff reply posted under
+    D181), a Submitted request (or one left "waiting") moves to In progress,
+    recorded in its history and the audit log as the "start" step by that
+    person. In progress stays; a Resolved or Closed request is not reopened
+    by a reply (only its owner reopens it). An internal note never gets here."""
+    current = OwnerRequest.objects.unscoped("reply moves to in progress").get(pk=req.pk)
+    if current.state not in (RequestState.SUBMITTED, RequestState.WAITING):
+        return
+    try:
+        OWNER_REQUEST.apply(current, "start", actor=actor, request=request)
+    except WorkflowError:
+        return  # e.g. their own matter: the step is another board member's
+    req.state = current.state
+
+
 OWNER_REQUEST = Workflow(
     "request",
     [
+        # Owner 2026-12-08: one place for messages. A board or staff public
+        # reply on the thread moves a Submitted request here by itself
+        # (``start_on_staff_reply``); a work order does too. Not a button.
         Transition(
             "start",
             {RequestState.SUBMITTED, RequestState.WAITING},
             RequestState.IN_PROGRESS,
             "request.manage",
-            "Working on it",
+            "In progress",
             after=_mark_responded,
             sends="The owner sees it is in progress; no email.",
         ),
-        Transition(
-            "ask_owner",
-            {RequestState.SUBMITTED, RequestState.IN_PROGRESS},
-            RequestState.WAITING,
-            "request.manage",
-            "Ask the owner for more",
-            note_required=True,
-            after=_mark_responded,
-            sends="Emails the owner to answer on the request's page; they see your note.",
-        ),
+        # "Ask the owner for more" is gone (owner 2026-12-08): the board asks
+        # in the thread. Requests left "waiting" read as In progress.
         Transition(
             "resolve",
             set(OPEN_STATES),
             RequestState.RESOLVED,
             "request.manage",
-            "Resolved",
-            note_required=True,
+            "Mark as resolved",
             after=_mark_responded,
-            sends="Emails the owner that it is resolved; they see your note and can reopen it.",
+            sends=(
+                "Emails the owner that it is resolved, with a link to the conversation; "
+                "they can reopen it. To say something, reply in the thread first."
+            ),
         ),
         Transition(
             "reopen",
@@ -1167,14 +1181,20 @@ OWNER_REQUEST = Workflow(
     stages=Stages(
         "operations.ownerrequest",
         [
-            stage("Submitted", RequestState.SUBMITTED, who="The board or manager: respond"),
             stage(
-                "Waiting on the owner",
-                RequestState.WAITING,
-                branch=True,
-                who=you_or("request.manage", "The owner: reply", "You: reply"),
+                "Submitted",
+                RequestState.SUBMITTED,
+                who=you_or(
+                    "request.manage", "The board or manager: reply", "You: reply in the thread"
+                ),
             ),
-            stage("In progress", RequestState.IN_PROGRESS, who="The board or manager: resolve it"),
+            # "waiting" (the old "Ask the owner for more") reads as In progress.
+            stage(
+                "In progress",
+                RequestState.IN_PROGRESS,
+                RequestState.WAITING,
+                who="The board or manager: reply or mark it resolved",
+            ),
             stage(
                 "Resolved",
                 RequestState.RESOLVED,
@@ -1259,14 +1279,12 @@ def owner_statuses(reqs) -> dict[int, str]:
     who = answerer()
     out = {}
     for r in reqs:
-        if r.state == RequestState.WAITING:
-            text = "Waiting for you"
-        elif not r.is_open:
+        if not r.is_open:
             text = r.get_state_display()
         elif r.first_response_at and r.pk not in replied:
             answered = short_date(r.first_response_at)
             text = f"Answered {answered}, waiting for you"
-            if r.state == RequestState.IN_PROGRESS:
+            if r.state in (RequestState.IN_PROGRESS, RequestState.WAITING):
                 text = f"Answered {answered}, being worked on"
         else:
             text = f"Waiting for {who}"
@@ -1280,8 +1298,6 @@ def requester_next(req: OwnerRequest) -> str:
     from core.dates import short_date
 
     who = answerer()
-    if req.state == RequestState.WAITING:
-        return f"{who.capitalize()} asked you for more. Reply below."
     if req.state == RequestState.RESOLVED:
         return "Marked resolved. If it isn't, reopen it below."
     if not req.is_open:
