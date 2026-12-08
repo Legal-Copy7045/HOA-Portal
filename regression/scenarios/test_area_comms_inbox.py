@@ -1,31 +1,39 @@
 """Area walk (B084): communications and the association inbox, as every persona.
 
-The association inbox (0.70.0 to 0.77.0): who reads which tab, replies read
-from a fake IMAP mailbox through the real reader and landing on their
-thread, held mail and "Confirm and add to the thread", one board voice in
-pages and emails, new items, filing, blocking and junk, saving an address,
-settings and the purge, the speed features (claim, snooze, reminders, rules,
-saved replies, the daily email), type-ahead and the phishing warning, and
-the first connection (D171). Threads with several people and Anonymous mode
-(0.73.0). Paper mail through a print-and-mail service on the worker, in part
-when one address cannot be read, through Click2Mail, letters with their
-enclosures, the "Prefer to get these by email?" box and /email. The
-previous owners' notice in Transfer to new owner. The pre-launch mail hold
-(D173) and one owner by email (D174) where these features send.
+The association inbox (0.70.0 to 0.77.0): who reads which tab; replies read
+from a fake IMAP mailbox by the real reader and landing on their thread;
+held mail and "Confirm and add to the thread"; one board voice in pages and
+emails; new items, filing, blocking and junk; saving an address; settings
+and the purge; the speed features (claim, snooze, reminders, rules, saved
+replies, the daily email); type-ahead and the phishing warning; the first
+connection (D171). Threads with several people and Anonymous mode (0.73.0).
+Paper mail through a print-and-mail service on the worker, in part when one
+address cannot be read, through Click2Mail; letters with their enclosures;
+the "Prefer to get these by email?" box and /email. The previous owners'
+notice in Transfer to new owner. The pre-launch mail hold (D173) and one
+owner by email (D174) where these features send.
 
-Everything runs through the persona community (personas.py): real sign-in,
-real pages, the services the pages call; outside services are fakes (IMAP,
-PostGrid, Click2Mail), so nothing reaches the network. Fictional data only.
+Everything goes through the persona community (personas.py): real sign-in,
+the pages through the test client; services are called directly only to set
+a scenario up or where no page exists (each such call says so). Outside
+services are fakes (IMAP, PostGrid, Click2Mail), so nothing reaches the
+network. Fictional data only.
+
+Every persona is decided for every function this file adds: walked (the
+function's ``who`` in matrix.py) or not applicable with a reason
+(``NOT_APPLICABLE`` below); ``test_every_persona_is_decided`` checks it.
 """
 
 from __future__ import annotations
 
 import datetime
+import io
 
 import pytest
 from django.urls import reverse
 from django.utils import timezone
 
+from regression.scenarios import matrix
 from regression.scenarios import personas as P
 
 pytestmark = pytest.mark.django_db
@@ -33,11 +41,156 @@ pytestmark = pytest.mark.django_db
 DOMAIN = "oakcreek-persona.example"
 REPLY = f"board@{DOMAIN}"
 AUTHSERV = "mx.persona-mail.example"
-OUTSIDE = "casey.fencer@builder.example"  # fictional contractor
-OK_AUTH = f"{AUTHSERV}; spf=pass smtp.mailfrom={{d}}; dkim=pass header.d={{d}}; dmarc=pass header.from={{d}}"
-WITH_MFA = [k for k in P.LOGINS if k != "unenrolled"]
-NOT_STAFF_OWNERS = ["sole_owner", "joint_a", "paper_owner", "phone_only", "buyer"]
-HOUSEHOLD = ["tenant", "authorized", "view_only", "former_owner"]
+OUTSIDE = "casey.fencer@builder.example"  # a fictional contractor
+STRANGER = "stranger@else.example"
+OK_AUTH = (
+    f"{AUTHSERV}; spf=pass smtp.mailfrom={{d}}; dkim=pass header.d={{d}}; "
+    "dmarc=pass header.from={d}"
+)
+TOWN = "Anytown, PA 19380"
+FORWARD = "5 New Place\nExampletown, PA 19001"
+POSTGRID_TEST_KEY = "test_sk_" + "P3rs0n4K3yAbCdEf"  # fictional
+POSTGRID_LIVE_KEY = "live_sk_" + "P3rs0n4L1v3AbCdE"  # fictional
+
+WITH_MFA = tuple(k for k in P.LOGINS if k != "unenrolled")
+STAFF_SIDE = (*P.BOARD, "manager")  # inbox.act and thread recipients
+INBOX_READERS = (*STAFF_SIDE, "auditor")
+
+
+def walked(function: str) -> tuple[str, ...]:
+    return matrix.BY_KEY[function].who
+
+
+def others(function: str, *allowed: str) -> list[str]:
+    """The walked personas of ``function`` that are not ``allowed``."""
+    return [k for k in walked(function) if k not in allowed]
+
+
+# --- Who is decided how ---------------------------------------------------------------------------
+
+NO_LOGIN = "no login: opens no page; anonymous access is walked in Sign-in (auth.anonymous_refused)"
+UNENROLLED = "no second factor yet: may only enroll (auth.unenrolled_only_enrolls)"
+VENDOR = "vendor: only the onboarding form, no login (auth.anonymous_refused)"
+NOT_A_RECIPIENT = "no login and not on this feature's mail: nothing to send them or refuse them"
+_NO_PAGE = {
+    "sole_no_login": NO_LOGIN,
+    "paper_no_login": NO_LOGIN,
+    "household_no_login": NO_LOGIN,
+    "unenrolled": UNENROLLED,
+    "vendor": VENDOR,
+}
+
+
+def _rest(function: str, reason: str) -> dict[str, str]:
+    """Every persona neither walked nor in _NO_PAGE gets ``reason``."""
+    done = set(walked(function))
+    return {k: reason for k in P.KEYS if k not in done and k not in _NO_PAGE}
+
+
+NOT_APPLICABLE: dict[str, dict[str, str]] = {
+    "inbox.access": {**_NO_PAGE},
+    "inbox.receive_reply": {
+        "unenrolled": UNENROLLED,
+        "vendor": VENDOR,
+        "anonymous": "not a person: an unknown sender's email is walked with a stranger's address",
+        "auditor": "no home and no thread of their own: never issued a reply code",
+        "sysadmin": "no home and no thread access: never issued a reply code",
+    },
+    "inbox.held_confirm": {
+        **_NO_PAGE,
+        **_rest(
+            "inbox.held_confirm",
+            "an owner or contact with no inbox role: refused exactly like sole_owner (walked)",
+        ),
+    },
+    "inbox.board_voice": {
+        **_NO_PAGE,
+        **_rest(
+            "inbox.board_voice",
+            "not on the request's thread and no board role: the email and page are walked "
+            "for the owner side (sole_owner, joint owners) and the board side",
+        ),
+    },
+    "emails.wording": {
+        **_NO_PAGE,
+        **_rest(
+            "emails.wording",
+            "gets none of these emails: board emails go to board members, owner emails to "
+            "the owner who acted (both walked)",
+        ),
+    },
+}
+for _fn in (
+    "inbox.new_item",
+    "inbox.file_block_junk",
+    "inbox.link_save_address",
+    "inbox.settings_purge",
+    "inbox.speed",
+    "inbox.type_ahead_phishing",
+    "inbox.first_connection",
+    "thread.several_people",
+    "paper.click2mail",
+    "transfer.seller_notice",
+):
+    NOT_APPLICABLE[_fn] = {**_NO_PAGE}
+NOT_APPLICABLE["paper.service_send"] = {
+    "household_no_login": "a household member, not on a deed: gets no letter (D44) and has no login",
+    "unenrolled": UNENROLLED,
+    "vendor": VENDOR,
+}
+NOT_APPLICABLE["paper.enclosures"] = {
+    **_NO_PAGE,
+    **_rest(
+        "paper.enclosures",
+        "a collection notice concerns the arrears owner's home only; every other owner is "
+        "refused its pages like sole_owner (walked)",
+    ),
+}
+NOT_APPLICABLE["paper.partial"] = {
+    **_NO_PAGE,
+    **_rest(
+        "paper.partial",
+        "refused Paper mail like every login without mail.print (walked in paper.service_send)",
+    ),
+}
+NOT_APPLICABLE["paper.prefer_email"] = {
+    "household_no_login": NOT_A_RECIPIENT,
+    "unenrolled": UNENROLLED,
+    "vendor": VENDOR,
+    **_rest(
+        "paper.prefer_email",
+        "an owner who chose email notices (like sole_owner) or a contact (like tenant): the "
+        "short link is walked for both",
+    ),
+}
+NOT_APPLICABLE["mail.hold_area"] = {
+    k: "the hold itself is walked for every role in mail.prelaunch_hold; here only where "
+    "this area sends (an owner's thread email, a board member's, a live mailing)"
+    for k in P.KEYS
+    if k not in matrix.BY_KEY["mail.hold_area"].who
+}
+NOT_APPLICABLE["mail.one_owner_area"] = {
+    k: "the rule only changes homes with an email owner and a paper owner: the shared home "
+    "of the director and the owner recorded as sole; others keep their letter (paper_no_login "
+    "walked)"
+    for k in P.KEYS
+    if k not in matrix.BY_KEY["mail.one_owner_area"].who
+}
+
+B084_FUNCTIONS = tuple(NOT_APPLICABLE)
+
+
+def test_every_persona_is_decided():
+    """Every persona is walked or not applicable with a reason, never both."""
+    for function in B084_FUNCTIONS:
+        done = set(walked(function))
+        skipped = set(NOT_APPLICABLE[function])
+        assert done & skipped == set(), (function, sorted(done & skipped))
+        assert done | skipped == set(P.KEYS), (function, sorted(set(P.KEYS) - done - skipped))
+        assert all(reason.strip() for reason in NOT_APPLICABLE[function].values())
+
+
+# --- Shared set-up ------------------------------------------------------------------------------
 
 
 def _sys(reason="persona comms inbox"):
@@ -46,14 +199,13 @@ def _sys(reason="persona comms inbox"):
     return system_access(reason)
 
 
-# --- Shared set-up ------------------------------------------------------------------------------
-
-
 @pytest.fixture
 def inbox_on(world, settings, monkeypatch):
-    """The association inbox switched on with its server settings (fictional
-    mailbox, the provider's authserv-id) and two topic addresses."""
+    """The association inbox on with its server settings (a fictional
+    mailbox and the provider's authserv-id), two topic addresses, and one
+    fake IMAP mailbox for the scenario (the reader remembers what it read)."""
     from comms.models import InboxTopicAddress, InboxTopicKind
+    from comms.tests.fake_imap import FakeMailbox
     from core import credential_checks, credentials, features
     from core.policy import SYSTEM
 
@@ -67,9 +219,6 @@ def inbox_on(world, settings, monkeypatch):
     settings.INBOX_AUTHSERV_ID = AUTHSERV
     credentials.forget()
     features.set_feature("inbox", True, actor=SYSTEM)
-    from comms.tests.fake_imap import FakeMailbox
-
-    _BOX["box"] = FakeMailbox()
     with _sys():
         arc = InboxTopicAddress.objects.create(
             local_part="arc", kind=InboxTopicKind.ARC, arc_reviewers_see=True
@@ -77,9 +226,13 @@ def inbox_on(world, settings, monkeypatch):
         finance = InboxTopicAddress.objects.create(
             local_part="finance", kind=InboxTopicKind.FINANCE
         )
-    return {"arc": arc, "finance": finance}
+    box = FakeMailbox()
+    _BOX["box"] = box
+    yield {"arc": arc, "finance": finance, "box": box}
+    _BOX.clear()
 
 
+_BOX: dict = {}
 _N = iter(range(1, 10**6))
 
 
@@ -93,7 +246,8 @@ def raw(
     name: str = "A Persona",
     headers: str = "",
 ) -> bytes:
-    """One fictional inbound email, as the provider hands it over."""
+    """One fictional inbound email as the provider hands it over, with a
+    fixed date (no wall clock)."""
     domain = sender.rpartition("@")[2]
     lines = []
     if auth == "ok":
@@ -119,12 +273,9 @@ def raw(
     return ("\r\n".join(lines) + "\r\n" + body).encode()
 
 
-_BOX: dict = {}
-
-
 def read_mailbox(*messages: bytes) -> dict:
-    """Deliver ``messages`` to the scenario's fake IMAP mailbox (one per test:
-    the reader remembers what it has read) and run the real reader."""
+    """Deliver ``messages`` to the scenario's fake mailbox and run the real
+    reader (the worker's two-minute task; no page)."""
     from comms import inbox_reader
 
     box = _BOX["box"]
@@ -143,8 +294,21 @@ def latest_email():
         return InboundEmail.objects.latest("pk")
 
 
+def email_count() -> int:
+    from comms.models import InboundEmail
+
+    with _sys():
+        return InboundEmail.objects.count()
+
+
+def other_mail(subject="Cheap pills (persona)", sender=STRANGER, **kw):
+    """An email from an unknown sender, read by the reader: Other email."""
+    read_mailbox(raw(sender=sender, subject=subject, **kw))
+    return latest_email()
+
+
 def request_for(world, who: str, subject: str = "Gate squeaks (persona)"):
-    """An owner's request through the service the request page calls."""
+    """Set-up: an owner's request through the service the request page calls."""
     from operations import services as ops
 
     return ops.submit_request(
@@ -157,9 +321,14 @@ def request_for(world, who: str, subject: str = "Gate squeaks (persona)"):
 
 
 def code_for(world, who: str, req) -> str:
+    """Set-up: the reply code the portal puts on this person's thread emails."""
     from comms import inbox
 
     return inbox.issue_reply_code(world[who].person, "request", req.pk)
+
+
+def reply_address(world, who: str, req) -> str:
+    return f"board+{code_for(world, who, req)}@{DOMAIN}"
 
 
 def messages_on(req):
@@ -169,8 +338,22 @@ def messages_on(req):
         return list(ThreadMessage.objects.filter(subject_kind="request", subject_id=req.pk))
 
 
-def page(client, url) -> str:
-    response = client.get(url)
+def inbox_actions(email=None):
+    from comms.models import InboxAction
+
+    with _sys():
+        rows = InboxAction.objects.all()
+        return list(rows.filter(email=email) if email is not None else rows)
+
+
+def state_of(email):
+    from comms import inbox
+
+    return inbox.current_state(email)
+
+
+def page(client, url, data=None) -> str:
+    response = client.get(url, data or {})
     assert response.status_code == 200, (url, response.status_code)
     return response.content.decode()
 
@@ -182,397 +365,594 @@ def all_text(message) -> str:
     return "\n".join(f"{k}: {v}" for k, v in msg.items()) + "\n" + message.body + html
 
 
-def other_mail(subject="Cheap pills", sender="stranger@else.example", **kw):
-    """An email from an unknown sender, read by the reader (Other email)."""
-    read_mailbox(raw(sender=sender, subject=subject, **kw))
-    return latest_email()
+def pdf_pages(data: bytes) -> list[str]:
+    from pypdf import PdfReader
+
+    return [" ".join((p.extract_text() or "").split()) for p in PdfReader(io.BytesIO(data)).pages]
+
+
+def to_sign_in(response) -> bool:
+    return response.status_code == 302 and response["Location"].startswith(reverse("account_login"))
+
+
+def link(url: str) -> str:
+    from django.conf import settings
+
+    return settings.PORTAL_BASE_URL + url
+
+
+def street(lot) -> str:
+    """A home's address as it is in the database now (never the shared
+    world object, which another scenario's set-up must not change)."""
+    from community.models import Lot
+
+    with _sys():
+        return Lot.objects.get(pk=lot.pk).street_address
 
 
 # --- inbox.access ------------------------------------------------------------------------------
 
-INBOX_READERS = ("president", "treasurer", "secretary", "director", "manager", "auditor")
 
+@pytest.fixture
+def three_mails(world, inbox_on):
+    """arc@ and finance@ from known owners (topic tabs hold known senders),
+    and Other email from a stranger."""
+    from comms.models import InboundEmail
 
-@pytest.mark.scenario("inbox.access")
-@pytest.mark.parametrize("who", WITH_MFA)
-def test_who_opens_the_inbox_and_which_tabs(world, as_, inbox_on, who):
-    """Board, manager and auditor read every tab; the ARC reviewer only arc@;
-    everybody else is refused every Inbox page and has no menu entry."""
-    # Topic tabs hold mail from known senders; an unknown sender is Other email.
     read_mailbox(
         raw(sender=world["joint_a"].email, to=f"arc@{DOMAIN}", subject="Deck plans (persona)"),
         raw(sender=world["two_lots"].email, to=f"finance@{DOMAIN}", subject="Payoff (persona)"),
-        raw(sender="spam@else.example", subject="Cheap pills (persona)"),
+        raw(sender=STRANGER, subject="Cheap pills (persona)"),
     )
-    from comms.models import InboundEmail
-
     with _sys():
-        arc_mail = InboundEmail.objects.get(subject="Deck plans (persona)")
-        fin_mail = InboundEmail.objects.get(subject="Payoff (persona)")
-        spam = InboundEmail.objects.get(subject="Cheap pills (persona)")
-    client = as_(who)
-    inbox = client.get(reverse("inbox"))
-    if who in INBOX_READERS:
-        assert inbox.status_code == 200, who
-        html = inbox.content.decode()
-        for label in ("arc@", "finance@", "Held replies", "Other email", "Filed"):
-            assert label in html, (who, label)
-        other = page(client, reverse("inbox") + "?tab=other")
-        assert "Cheap pills (persona)" in other
-        for email in (arc_mail, fin_mail, spam):
-            assert client.get(reverse("inbox_email", args=[email.pk])).status_code == 200
-        assert f'href="{reverse("inbox")}"' in page(client, reverse("home"))
-    elif who == "arc_reviewer":
-        assert inbox.status_code == 200
-        html = inbox.content.decode()
-        assert "Deck plans (persona)" in html
-        assert "finance@" not in html and "Other email" not in html and "Held replies" not in html
-        for tab in ("other", "held", "filed"):
-            assert client.get(reverse("inbox") + f"?tab={tab}").status_code == 404, tab
-        assert client.get(reverse("inbox_email", args=[arc_mail.pk])).status_code == 200
-        for email in (fin_mail, spam):
-            assert client.get(reverse("inbox_email", args=[email.pk])).status_code == 404
-    else:
-        assert inbox.status_code in (403, 404), who
-        for email in (arc_mail, fin_mail, spam):
-            assert client.get(reverse("inbox_email", args=[email.pk])).status_code in (403, 404)
-        assert f'href="{reverse("inbox")}"' not in client.get(reverse("home")).content.decode()
+        return {
+            "arc": InboundEmail.objects.get(subject="Deck plans (persona)"),
+            "finance": InboundEmail.objects.get(subject="Payoff (persona)"),
+            "other": InboundEmail.objects.get(subject="Cheap pills (persona)"),
+        }
 
 
 @pytest.mark.scenario("inbox.access")
-@pytest.mark.parametrize("who", ["president", "manager", "auditor", "arc_reviewer"])
-def test_with_the_feature_off_every_inbox_page_is_404(world, as_, inbox_on, who):
+@pytest.mark.parametrize("who", INBOX_READERS)
+def test_board_manager_and_auditor_read_every_inbox_tab_and_email(world, as_, three_mails, who):
+    client = as_(who)
+    html = page(client, reverse("inbox"))
+    for label in ("arc@", "finance@", "Held replies", "Other email", "Filed"):
+        assert label in html, label
+    assert "Deck plans (persona)" in html  # the first tab: arc@
+    assert "Cheap pills (persona)" in page(client, reverse("inbox"), {"tab": "other"})
+    for email in three_mails.values():
+        assert email.subject in page(client, reverse("inbox_email", args=[email.pk]))
+    assert f'href="{reverse("inbox")}"' in page(client, reverse("home"))
+    assert inbox_actions() == []  # reading records nothing
+
+
+@pytest.mark.scenario("inbox.access", persona="auditor")
+def test_the_auditor_reads_an_email_without_any_action_buttons(world, as_, three_mails):
+    html = page(as_("auditor"), reverse("inbox_email", args=[three_mails["other"].pk]))
+    assert 'data-testid="inbox-actions"' not in html
+    html = page(as_("president"), reverse("inbox_email", args=[three_mails["other"].pk]))
+    assert 'data-testid="inbox-actions"' in html
+
+
+@pytest.mark.scenario("inbox.access", persona="arc_reviewer")
+def test_the_arc_reviewer_reads_the_arc_tab_and_gets_404_elsewhere(world, as_, three_mails):
+    client = as_("arc_reviewer")
+    html = page(client, reverse("inbox"))
+    assert "Deck plans (persona)" in html
+    for hidden in ("finance@", "Other email", "Held replies", "Payoff", "Cheap pills"):
+        assert hidden not in html, hidden
+    for tab in ("t-finance", "other", "held", "filed"):
+        assert client.get(reverse("inbox"), {"tab": tab}).status_code == 404, tab
+    assert page(client, reverse("inbox_email", args=[three_mails["arc"].pk]))
+    for key in ("finance", "other"):
+        assert client.get(reverse("inbox_email", args=[three_mails[key].pk])).status_code == 404
+    url = reverse("person_communication", args=[world["sole_owner"].person.pk])
+    assert client.get(url).status_code == 403
+
+
+@pytest.mark.scenario("inbox.access")
+@pytest.mark.parametrize("who", others("inbox.access", *INBOX_READERS, "arc_reviewer", "anonymous"))
+def test_everyone_else_is_refused_every_inbox_page_with_403(world, as_, three_mails, who):
+    client = as_(who)
+    assert client.get(reverse("inbox")).status_code == 403
+    for email in three_mails.values():
+        response = client.get(reverse("inbox_email", args=[email.pk]))
+        assert response.status_code == 403
+        assert email.subject not in response.content.decode()
+    url = reverse("person_communication", args=[world["sole_owner"].person.pk])
+    assert client.get(url).status_code == 403
+    assert f'href="{reverse("inbox")}"' not in client.get(reverse("home")).content.decode()
+    assert inbox_actions() == []
+
+
+@pytest.mark.scenario("inbox.access", persona="anonymous")
+def test_nobody_signed_in_is_sent_to_sign_in_from_every_inbox_page(world, as_, three_mails):
+    client = as_("anonymous")
+    for url in (
+        reverse("inbox"),
+        reverse("inbox_email", args=[three_mails["other"].pk]),
+        reverse("person_communication", args=[world["sole_owner"].person.pk]),
+    ):
+        response = client.get(url)
+        assert to_sign_in(response), url
+        assert b"Cheap pills" not in response.content
+
+
+@pytest.mark.scenario("inbox.access")
+@pytest.mark.parametrize("who", ("president", "manager", "auditor", "arc_reviewer"))
+def test_with_the_inbox_switched_off_every_inbox_page_is_404(world, as_, three_mails, who):
     from core import features
     from core.policy import SYSTEM
 
-    email = other_mail()
     features.set_feature("inbox", False, actor=SYSTEM)
     client = as_(who)
     assert client.get(reverse("inbox")).status_code == 404
-    assert client.get(reverse("inbox_email", args=[email.pk])).status_code == 404
+    assert client.get(reverse("inbox_email", args=[three_mails["arc"].pk])).status_code == 404
 
 
 @pytest.mark.scenario("inbox.access")
-@pytest.mark.parametrize("who", ["president", "manager", "auditor", "sysadmin", "sole_owner"])
-def test_a_persons_communication_tab_is_for_board_manager_and_auditor(
-    world, as_, inbox_on, background_worker, who
-):
-    """Their emails in, portal emails out and thread messages, in one tab."""
-    req = request_for(world, "sole_owner")
+@pytest.mark.parametrize("who", INBOX_READERS)
+def test_a_persons_communication_tab_shows_their_mail_only(world, as_, inbox_on, who):
     read_mailbox(
-        raw(
-            sender=world["sole_owner"].email,
-            to=f"board+{code_for(world, 'sole_owner', req)}@{DOMAIN}",
-        )
+        raw(sender=world["sole_owner"].email, subject="About my fence (persona)"),
+        raw(sender=world["two_lots"].email, subject="Someone else (persona)"),
     )
     url = reverse("person_communication", args=[world["sole_owner"].person.pk])
-    response = as_(who).get(url)
-    if who in ("president", "manager", "auditor"):
-        assert response.status_code == 200, who
-        assert "still broken" in response.content.decode() or "Re: your request" in (
-            response.content.decode()
-        )
-    else:
-        assert response.status_code in (403, 404), who
+    html = page(as_(who), url)
+    assert "About my fence (persona)" in html and "Someone else (persona)" not in html
 
 
 # --- inbox.receive_reply -----------------------------------------------------------------------
 
-REPLIERS = ["sole_owner", "joint_a", "joint_b", "two_lots", "paper_owner", "phone_only", "buyer"]
+OWNER_REPLIERS = (
+    "arc_reviewer",
+    "committee_chair",
+    "committee_member",
+    "other_committee",
+    "sole_owner",
+    "joint_a",
+    "joint_b",
+    "mixed_sole",
+    "mixed_joint",
+    "two_lots",
+    "phone_only",
+    "paper_owner",
+    "autopay_owner",
+    "credit_owner",
+    "arrears_owner",
+    "buyer",
+)
 
 
 @pytest.mark.scenario("inbox.receive_reply")
-@pytest.mark.parametrize("who", REPLIERS)
-def test_an_owners_checked_emailed_reply_lands_on_their_request(world, as_, effects, inbox_on, who):
-    """Read by the reader from the mailbox: the reply code, the owner's known
-    address and the provider's check all agree, so it lands; the owner sees
-    "Sent by email", the board also "Email checked" and the address; the
-    board is told without the text; the audit has flags, no text or address."""
+@pytest.mark.parametrize("who", OWNER_REPLIERS)
+def test_an_owners_checked_emailed_reply_lands_on_their_own_request(
+    world, as_, effects, inbox_on, who
+):
+    """The reply code, the owner's known address and the provider's check
+    agree: the reader puts it on the thread in the owner's name; the owner
+    sees "Sent by email", the board also "Email checked" and the address; the
+    board is told without the text; the audit has flags, no address."""
+    from comms.models import InboxActionKind, InboxState
+
     req = request_for(world, who)
     effects.mark()
     result = read_mailbox(
-        raw(
-            sender=world[who].email,
-            to=f"board+{code_for(world, who, req)}@{DOMAIN}",
-            body=f"Still squeaking at {who} 4417.",
-        )
+        raw(sender=world[who].email, to=reply_address(world, who, req), body="Squeaks 4417.")
+    )
+    assert (result["read"], result["imported"], result["landed"]) == (1, 1, 1), result
+    email = latest_email()
+    assert state_of(email) == InboxState.ON_THREAD and email.auth == "checked"
+    (message,) = messages_on(req)
+    assert (message.author_id, message.internal, message.added_by_id) == (
+        world.user(who).pk,
+        False,
+        None,
+    )
+    assert message.inbound_email_id == email.pk and message.body == "Squeaks 4417."
+    (action,) = inbox_actions(email)
+    assert action.kind == InboxActionKind.ADD_TO_ITEM and action.thread_message_id == message.pk
+    owner_page = page(as_(who), reverse("request_detail", args=[req.pk]))
+    assert "Squeaks 4417." in owner_page and "Sent by email" in owner_page
+    assert "Email checked" not in owner_page
+    board_page = page(as_("secretary"), reverse("request_detail", args=[req.pk]))
+    assert "Email checked" in board_page and world[who].email in board_page
+    assert effects.emails, "the board side is told of the reply"
+    assert all("4417" not in all_text(m) for m in effects.emails)
+    (event,) = effects.audit("inbox.add_to_thread")
+    assert event.metadata["automatic"] is True
+    assert world[who].email not in str(event.metadata) and "4417" not in str(event.metadata)
+
+
+@pytest.mark.scenario("inbox.receive_reply")
+@pytest.mark.parametrize("who", P.BOARD)
+def test_a_board_member_replying_by_email_on_their_own_request_writes_as_the_owner(
+    world, as_, inbox_on, who
+):
+    """D65: on their own home's request a board member is on the owner side,
+    so their emailed reply is their own words, not an internal note."""
+    req = request_for(world, who)
+    read_mailbox(raw(sender=world[who].email, to=reply_address(world, who, req), body="Mine 3310"))
+    (message,) = messages_on(req)
+    assert message.author_id == world.user(who).pk and message.internal is False
+
+
+@pytest.mark.scenario("inbox.receive_reply")
+@pytest.mark.parametrize("who", ("president", "director", "manager"))
+def test_staff_answering_a_thread_email_by_email_post_an_internal_note_only(
+    world, as_, effects, inbox_on, who
+):
+    """docs/claude/inbox.md ("Staff who reply by email"): the board or manager
+    answering the thread email sent to them posts an internal note under
+    their name; the owner never sees it and is not emailed."""
+    req = request_for(world, "sole_owner")
+    effects.mark()
+    result = read_mailbox(
+        raw(sender=world[who].email, to=reply_address(world, who, req), body="Fixed today 5150")
     )
     assert result["landed"] == 1, result
     (message,) = messages_on(req)
-    assert message.author_id == world.user(who).pk and not message.internal
-    assert message.inbound_email_id and message.added_by_id is None
-    owner_page = page(as_(who), reverse("request_detail", args=[req.pk]))
-    assert f"Still squeaking at {who} 4417." in owner_page and "Sent by email" in owner_page
-    assert "Email checked" not in owner_page
-    board_page = page(as_("president"), reverse("request_detail", args=[req.pk]))
-    assert "Email checked" in board_page and world[who].email in board_page
-    for m in effects.emails:
-        assert "4417" not in all_text(m), m.subject
-    event = effects.audit("inbox.add_to_thread")[-1]
-    assert event.metadata["automatic"] is True and world[who].email not in str(event.metadata)
+    assert message.author_id == world.user(who).pk and message.internal is True
+    owner_page = page(as_("sole_owner"), reverse("request_detail", args=[req.pk]))
+    assert "Fixed today 5150" not in owner_page
+    assert world[who].person.display_name not in owner_page
+    assert "Fixed today 5150" in page(as_("treasurer"), reverse("request_detail", args=[req.pk]))
+    assert not [m for m in effects.emailed("sole_owner") if "replied" in m.subject]
+    assert all("5150" not in all_text(m) for m in effects.emails)
 
 
-@pytest.mark.scenario("inbox.receive_reply")
-@pytest.mark.parametrize("who", ["sole_owner", "joint_a"])
-def test_a_faked_sender_or_another_owners_code_never_lands(world, as_, inbox_on, who):
-    """Same From and a valid code but the provider could not confirm it: held
-    as not checked. Another owner using this owner's code: unknown sender."""
+@pytest.mark.scenario("inbox.receive_reply", persona="sole_owner")
+def test_an_owners_reply_the_provider_could_not_confirm_is_held_as_not_checked(
+    world, as_, inbox_on
+):
+    from comms.models import InboxHold, InboxState
+
+    req = request_for(world, "sole_owner")
+    read_mailbox(
+        raw(
+            sender=world["sole_owner"].email,
+            to=reply_address(world, "sole_owner", req),
+            auth="fail",
+        )
+    )
+    email = latest_email()
+    assert (email.hold, email.auth, state_of(email)) == (
+        InboxHold.NOT_CHECKED,
+        "not_checked",
+        InboxState.INBOX,
+    )
+    assert messages_on(req) == []
+    held = page(as_("president"), reverse("inbox"), {"tab": "held", "group": "0"})
+    assert reverse("inbox_email", args=[email.pk]) in held and "Not checked" in held
+
+
+@pytest.mark.scenario("inbox.receive_reply", persona="two_lots")
+def test_another_owner_writing_with_this_owners_reply_code_is_held_as_unknown_sender(
+    world, inbox_on
+):
     from comms.models import InboxHold
 
-    req = request_for(world, who)
-    code = code_for(world, who, req)
-    read_mailbox(raw(sender=world[who].email, to=f"board+{code}@{DOMAIN}", auth="fail"))
-    assert latest_email().hold == InboxHold.NOT_CHECKED
-    read_mailbox(raw(sender=world["two_lots"].email, to=f"board+{code}@{DOMAIN}"))
+    req = request_for(world, "sole_owner")
+    read_mailbox(raw(sender=world["two_lots"].email, to=reply_address(world, "sole_owner", req)))
     assert latest_email().hold == InboxHold.UNKNOWN_SENDER
-    read_mailbox(raw(sender=world[who].email, to=f"board+abcdefghjkmn@{DOMAIN}"))
+    assert messages_on(req) == []
+
+
+@pytest.mark.scenario("inbox.receive_reply", persona="sole_owner")
+def test_a_reply_code_nobody_was_issued_matches_nothing(world, inbox_on):
+    from comms.models import InboxHold
+
+    req = request_for(world, "sole_owner")
+    read_mailbox(raw(sender=world["sole_owner"].email, to=f"board+abcdefghjkmn@{DOMAIN}"))
     assert latest_email().hold == InboxHold.NO_MATCH
     assert messages_on(req) == []
-    held = page(as_("president"), reverse("inbox") + "?tab=held")
-    assert "Not checked" in held
+
+
+HELD_REPLIERS = {
+    # persona: whose request (an owner with a login) or which home (raised for it)
+    "tenant": "sole_owner",  # a tenant posts only on a request they raised
+    "view_only": "joint_a",
+    "former_owner": "buyer",  # the home they sold
+    "sole_no_login": "@demo_join",  # no login: never writes on a thread
+    "paper_no_login": "@paper_no_login",
+    "household_no_login": "@two_lots_1",
+}
 
 
 @pytest.mark.scenario("inbox.receive_reply")
-@pytest.mark.parametrize("who", ["tenant", "view_only", "authorized", "former_owner"])
-def test_household_contacts_and_former_owners_never_post_by_email(world, as_, inbox_on, who):
-    """Tenants, view-only contacts and former owners never post by email;
-    an authorized contact on a joint home may, as on the page."""
-    from comms import inbox
+@pytest.mark.parametrize("who", tuple(HELD_REPLIERS))
+def test_contacts_former_owners_and_people_without_a_login_never_post_by_email(
+    world, inbox_on, who
+):
+    """Their reply is kept in the Inbox, held as "cannot post"; nothing lands."""
+    from comms.models import InboxHold
 
-    owner = {"tenant": "sole_owner", "view_only": "joint_a", "authorized": "joint_a"}.get(
-        who, "buyer"
+    whose = HELD_REPLIERS[who]
+    if whose.startswith("@"):
+        req = _request_for_home(world, world.lots[whose[1:]])
+    else:
+        req = request_for(world, whose)
+    read_mailbox(
+        raw(sender=world[who].person.email, to=reply_address(world, who, req), body="From me")
     )
-    req = request_for(world, owner)
-    code = inbox.issue_reply_code(world[who].person, "request", req.pk)
-    read_mailbox(raw(sender=world[who].email, to=f"board+{code}@{DOMAIN}", body="From a contact"))
-    landed = [m for m in messages_on(req) if m.body == "From a contact"]
-    from comms import threads
-    from core import policy  # noqa: F401 - the policy decides, the page agrees
+    assert latest_email().hold == InboxHold.CANNOT_POST, who
+    assert messages_on(req) == []
+
+
+def _request_for_home(world, lot):
+    """Set-up: a request for a home whose owner has no login, raised by a
+    board member for that owner (the service the board's page calls)."""
+    from community.models import Ownership
+    from operations import services as ops
 
     with _sys():
-        may_post = threads.access("request", req, world.user(who)).post
-    assert bool(landed) == bool(may_post), (who, may_post)
-    if who in ("tenant", "view_only", "former_owner"):
-        assert not landed, who
-
-
-@pytest.mark.scenario("inbox.receive_reply")
-@pytest.mark.parametrize("who", ["president", "director"])
-def test_a_board_members_own_emailed_reply_is_under_their_name_for_the_board_only(
-    world, as_, effects, inbox_on, who
-):
-    """A board member answering by email from the board side lands as the
-    board for the owner; other board members see who wrote it."""
-    req = request_for(world, "sole_owner")
-    code = code_for(world, who, req)
-    effects.mark()
-    read_mailbox(raw(sender=world[who].email, to=f"board+{code}@{DOMAIN}", body="Fixed today 5150"))
-    (message,) = messages_on(req)
-    assert message.as_board is True and message.author_id == world.user(who).pk
-    name = world[who].person.display_name
-    owner_page = page(as_("sole_owner"), reverse("request_detail", args=[req.pk]))
-    assert "Fixed today 5150" in owner_page and name not in owner_page
-    other = "treasurer" if who == "president" else "president"
-    assert f"written by {name}" in page(as_(other), reverse("request_detail", args=[req.pk]))
-    owner_mail = effects.emailed("sole_owner")
-    assert owner_mail and "The board has replied" in owner_mail[-1].subject
-    assert all("Fixed today 5150" not in all_text(m) for m in owner_mail)
-
-
-@pytest.mark.scenario("inbox.receive_reply", persona="president")
-def test_the_reader_skips_junk_and_keeps_duplicates_once(world, as_, inbox_on):
-    from comms.models import InboundEmail
-
-    req = request_for(world, "sole_owner")
-    same = raw(
-        sender=world["sole_owner"].email, to=f"board+{code_for(world, 'sole_owner', req)}@{DOMAIN}"
+        owner = Ownership.objects.filter(lot=lot, end_date__isnull=True).first().person
+    return ops.submit_request_for_person(
+        person=owner,
+        lot=lot,
+        request_type="maintenance",
+        subject="Gate squeaks (persona)",
+        description="Raised for the owner.",
+        actor=world.user("secretary"),
     )
+
+
+@pytest.mark.scenario("inbox.receive_reply", persona="authorized")
+def test_an_authorized_contact_on_the_joint_home_posts_by_email_like_the_owners(world, inbox_on):
+    req = request_for(world, "joint_a")
+    read_mailbox(raw(sender=world["authorized"].email, to=reply_address(world, "authorized", req)))
+    (message,) = messages_on(req)
+    assert message.author_id == world.user("authorized").pk and not message.internal
+
+
+@pytest.mark.scenario("inbox.receive_reply", persona="sole_owner")
+def test_the_reader_imports_one_copy_and_skips_spam_and_mail_for_other_addresses(world, inbox_on):
+    req = request_for(world, "sole_owner")
+    same = raw(sender=world["sole_owner"].email, to=reply_address(world, "sole_owner", req))
     result = read_mailbox(
         same,
         same,
         raw(sender="spam@else.example", headers="X-Spam-Flag: YES"),
         raw(sender="someone@else.example", to=f"nobody@{DOMAIN}"),
     )
-    assert result["imported"] == 1 and result["landed"] == 1, result
-    with _sys():
-        assert InboundEmail.objects.count() == 1
-    assert len(messages_on(req)) == 1
+    assert (result["imported"], result["landed"]) == (1, 1), result
+    assert email_count() == 1 and len(messages_on(req)) == 1
+    assert len(inbox_on["box"].folders["Portal imported"]) == 1
 
 
 # --- inbox.held_confirm ------------------------------------------------------------------------
 
 
-def _held_reply(world, who, req, text="Unconfirmed words 7310"):
+@pytest.fixture
+def held(world, inbox_on):
+    """The sole owner's reply the provider could not confirm, held in the
+    Inbox, on their request."""
+    req = request_for(world, "sole_owner")
     read_mailbox(
         raw(
-            sender=world[who].email,
-            to=f"board+{code_for(world, who, req)}@{DOMAIN}",
+            sender=world["sole_owner"].email,
+            to=reply_address(world, "sole_owner", req),
             auth="fail",
-            body=text,
+            body="Unconfirmed words 7310",
         )
     )
-    return latest_email()
+    return {"req": req, "email": latest_email()}
+
+
+def _confirm(client, held):
+    return client.post(
+        reverse("thread_email_confirm", args=["request", held["req"].pk, held["email"].pk])
+    )
+
+
+@pytest.mark.scenario("inbox.held_confirm")
+@pytest.mark.parametrize("who", STAFF_SIDE)
+def test_board_and_manager_confirm_a_not_checked_reply_onto_the_thread(
+    world, as_, effects, held, who
+):
+    """Then "Sender not confirmed by the mail server · added by ..." on the
+    board side only; the owner sees their words as sent by email."""
+    from comms.models import InboxActionKind, InboxState
+
+    response = _confirm(as_(who), held)
+    assert response.status_code == 302
+    assert response["Location"].endswith(
+        reverse("request_detail", args=[held["req"].pk]) + "#thread"
+    )
+    assert state_of(held["email"]) == InboxState.ON_THREAD
+    (message,) = messages_on(held["req"])
+    assert (message.author_id, message.added_by_id, message.internal) == (
+        world.user("sole_owner").pk,
+        world.user(who).pk,
+        False,
+    )
+    assert inbox_actions(held["email"])[-1].kind == InboxActionKind.CONFIRM_ADD
+    mine = page(as_(who), reverse("request_detail", args=[held["req"].pk]))
+    assert "Sender not confirmed by the mail server · added by you" in mine
+    owner_page = page(as_("sole_owner"), reverse("request_detail", args=[held["req"].pk]))
+    assert "Unconfirmed words 7310" in owner_page and "Sent by email" in owner_page
+    assert "not confirmed" not in owner_page
+    assert world[who].person.display_name not in owner_page
+    (event,) = effects.audit("inbox.add_to_thread")
+    assert world["sole_owner"].email not in str(event.metadata)
 
 
 @pytest.mark.scenario("inbox.held_confirm")
 @pytest.mark.parametrize(
-    "who",
-    [
-        "president",
-        "treasurer",
-        "manager",
-        "auditor",
-        "arc_reviewer",
-        "sole_owner",
-        "joint_a",
-        "tenant",
-        "sysadmin",
-    ],
+    "who", ("auditor", "arc_reviewer", "sysadmin", "sole_owner", "joint_a", "tenant", "two_lots")
 )
-def test_who_confirms_a_not_checked_reply_onto_the_thread(world, as_, effects, inbox_on, who):
-    """Board and manager confirm it (then "Sender not confirmed by the mail
-    server · added by ..." on the board side only); the auditor reads but
-    is refused; owners, other owners and contacts get 404."""
-    from comms import inbox
+def test_everyone_else_gets_404_confirming_a_held_reply_and_it_stays_held(
+    world, as_, effects, held, who
+):
+    """The item is fetched through its scoping and the email through the
+    Inbox's: the auditor and the ARC reviewer (no inbox.act on a request),
+    the owner, other owners and contacts all get 404."""
     from comms.models import InboxState
 
-    req = request_for(world, "sole_owner")
-    email = _held_reply(world, "sole_owner", req)
+    assert _confirm(as_(who), held).status_code == 404
+    assert state_of(held["email"]) == InboxState.INBOX
+    assert messages_on(held["req"]) == [] and inbox_actions(held["email"]) == []
     assert "Unconfirmed words 7310" not in page(
-        as_("sole_owner"), reverse("request_detail", args=[req.pk])
+        as_("sole_owner"), reverse("request_detail", args=[held["req"].pk])
     )
-    url = reverse("thread_email_confirm", args=["request", req.pk, email.pk])
-    response = as_(who).post(url)
-    if who in ("president", "treasurer", "manager"):
-        assert response.status_code == 302, who
-        assert inbox.current_state(email) == InboxState.ON_THREAD
-        (message,) = messages_on(req)
-        assert message.added_by_id == world.user(who).pk
-        assert message.author_id == world.user("sole_owner").pk
-        mine = page(as_(who), reverse("request_detail", args=[req.pk]))
-        assert "Sender not confirmed by the mail server · added by you" in mine
-        owner_page = page(as_("sole_owner"), reverse("request_detail", args=[req.pk]))
-        assert "Unconfirmed words 7310" in owner_page and "not confirmed" not in owner_page
-    else:
-        assert response.status_code in (403, 404), (who, response.status_code)
-        assert inbox.current_state(email) == InboxState.INBOX
-        assert messages_on(req) == []
 
 
 @pytest.mark.scenario("inbox.held_confirm")
-@pytest.mark.parametrize("who", ["president", "treasurer", "director"])
-def test_a_board_member_never_confirms_mail_on_their_own_request(
-    world, as_, effects, inbox_on, who
-):
+@pytest.mark.parametrize("who", P.BOARD)
+def test_a_board_member_never_confirms_a_held_reply_on_their_own_request(world, as_, inbox_on, who):
     """D65: their own home's request is another board member's to handle."""
-    from comms import inbox
     from comms.models import InboxState
 
     req = request_for(world, who)
-    email = _held_reply(world, who, req)
-    as_(who).post(reverse("thread_email_confirm", args=["request", req.pk, email.pk]))
-    assert inbox.current_state(email) == InboxState.INBOX and messages_on(req) == []
-    other = "secretary"
-    assert (
-        as_(other)
-        .post(reverse("thread_email_confirm", args=["request", req.pk, email.pk]))
-        .status_code
-        == 302
-    )
-    assert inbox.current_state(email) == InboxState.ON_THREAD
+    read_mailbox(raw(sender=world[who].email, to=reply_address(world, who, req), auth="fail"))
+    email = latest_email()
+    held_ = {"req": req, "email": email}
+    response = _confirm(as_(who), held_)
+    assert response.status_code in (302, 404)
+    assert state_of(email) == InboxState.INBOX and messages_on(req) == []
+    other = "secretary" if who != "secretary" else "president"
+    assert _confirm(as_(other), held_).status_code == 302
+    assert state_of(email) == InboxState.ON_THREAD
 
 
-@pytest.mark.scenario("inbox.held_confirm", persona="president")
+@pytest.mark.scenario("inbox.held_confirm", persona="anonymous")
+def test_nobody_signed_in_cannot_confirm_a_held_reply(world, as_, held):
+    from comms.models import InboxState
+
+    assert to_sign_in(_confirm(as_("anonymous"), held))
+    assert state_of(held["email"]) == InboxState.INBOX
+
+
+@pytest.mark.scenario("inbox.held_confirm", persona="treasurer")
 def test_a_reply_after_the_item_closed_comes_back_to_the_boards_my_items(
     world, as_, effects, inbox_on
 ):
     from core.my_items import items_for
-    from operations.services import OWNER_REQUEST
+    from operations.models import RequestState
 
     req = request_for(world, "sole_owner")
-    for action in ("acknowledge", "start", "resolve"):
-        try:
-            OWNER_REQUEST.apply(req, action, actor=world.user("president"), note="Done")
-        except Exception:  # noqa: S112 - a workflow step this request does not need
-            continue
-    req.refresh_from_db()
+    _close_request(world, as_, req)
     read_mailbox(
         raw(
             sender=world["sole_owner"].email,
-            to=f"board+{code_for(world, 'sole_owner', req)}@{DOMAIN}",
-            body="It squeaks again 6620.",
+            to=reply_address(world, "sole_owner", req),
+            body="Again 6620",
         )
     )
     email = latest_email()
-    if not email.after_closed:
-        pytest.skip(f"the request did not close through its workflow (state {req.state})")
+    assert email.after_closed is True
+    req.refresh_from_db()
+    assert req.state in (RequestState.RESOLVED, RequestState.CLOSED)  # never reopened by itself
     titles = [i.title for i in items_for(world.user("treasurer"))]
-    assert any(t.startswith("Reply after the item closed") for t in titles)
-    assert not any(
-        i.title.startswith("Reply after the item closed")
-        for i in items_for(world.user("sole_owner"))
-    )
+    assert any(t.startswith("Reply after the item closed") for t in titles), titles
+    owner_items = [i.title for i in items_for(world.user("sole_owner"))]
+    assert not any(t.startswith("Reply after the item closed") for t in owner_items)
     assert "Reply after the item closed" in page(
         as_("sole_owner"), reverse("request_detail", args=[req.pk])
     )
+    as_("treasurer").post(
+        reverse("thread_post", args=["request", req.pk]), {"body": "Looking again."}
+    )
+    titles = [i.title for i in items_for(world.user("treasurer"))]
+    assert not any(t.startswith("Reply after the item closed") for t in titles)
 
 
-# --- inbox.board_voice (and emails_060 thread emails) ------------------------------------------
+def _close_request(world, as_, req):
+    """Close the request through its own action buttons, as the board would."""
+    from operations.models import RequestState
+
+    for action in ("acknowledge", "start", "resolve", "close"):
+        req.refresh_from_db()
+        if req.state in (RequestState.RESOLVED, RequestState.CLOSED):
+            return
+        as_("president").post(
+            reverse("request_action", args=[req.pk, action]), {"note": "Done (persona)"}
+        )
+    req.refresh_from_db()
+    assert req.state in (RequestState.RESOLVED, RequestState.CLOSED), req.state
+
+
+# --- inbox.board_voice ------------------------------------------------------------------------
 
 
 @pytest.mark.scenario("inbox.board_voice")
-@pytest.mark.parametrize("who", ["president", "treasurer", "secretary", "director", "manager"])
-def test_a_board_side_reply_reaches_the_owner_as_the_board_with_their_own_reply_address(
-    world, as_, effects, inbox_on, who
-):
-    """Posted on the request page: the owner's email says "The board has
-    replied to your request #N", names the request and its home, links the
-    reply and never carries its text or the writer; its reply address is the
-    owner's own board+<code>@; the page shows "The board" to the owner and
-    "Sent as the board · written by ..." to the board."""
+@pytest.mark.parametrize("who", STAFF_SIDE)
+def test_a_board_side_reply_reaches_the_owner_as_the_board(world, as_, effects, inbox_on, who):
+    """Posted on the request page: "The board has replied to your request #N"
+    to the owner only, naming the request and its home, a link to the reply,
+    never its text or the writer; the owner's own board+<code>@ reply
+    address; "The board" on the owner's page, the writer on the board side."""
+    from comms.models import ThreadMessage
+
     req = request_for(world, "sole_owner")
     effects.mark()
     response = as_(who).post(
         reverse("thread_post", args=["request", req.pk]), {"body": "We fix it Monday 8821."}
     )
-    assert response.status_code == 302, response.status_code
+    assert response.status_code == 302
+    (message,) = messages_on(req)
+    assert message.as_board is True and message.author_id == world.user(who).pk
     (msg,) = effects.emailed("sole_owner")
     assert msg.subject.endswith(f"The board has replied to your request #{req.pk}"), msg.subject
+    assert msg.to == [world["sole_owner"].email] and not msg.cc and not msg.bcc
     text = all_text(msg)
     assert "8821" not in text
     assert world[who].person.display_name not in text and world[who].email not in text
     assert "Gate squeaks (persona)" in msg.body
-    assert reverse("request_detail", args=[req.pk]) in msg.body
-    assert msg.reply_to == [f"board+{code_for(world, 'sole_owner', req)}@{DOMAIN}"]
+    assert link(reverse("request_detail", args=[req.pk]) + f"#msg-{message.pk}") in msg.body
+    assert msg.reply_to == [reply_address(world, "sole_owner", req)]
     owner_page = page(as_("sole_owner"), reverse("request_detail", args=[req.pk]))
     assert "The board" in owner_page and "We fix it Monday 8821." in owner_page
     assert world[who].person.display_name not in owner_page
     board_page = page(as_(who), reverse("request_detail", args=[req.pk]))
     assert "Sent as the board · written by you" in board_page
     assert "Your reply goes to the owner as <strong>The board</strong>" in board_page
+    for key in ("tenant", "two_lots", "joint_a"):
+        assert not effects.emailed(key), key
+    with _sys():
+        assert ThreadMessage.objects.filter(pk=message.pk, body__contains="8821").exists()
 
 
 @pytest.mark.scenario("inbox.board_voice")
-@pytest.mark.parametrize("who", ["sole_owner", "joint_a", "tenant", "auditor"])
-def test_internal_notes_never_reach_the_owner_side(world, as_, effects, inbox_on, who):
-    owner = "joint_a" if who == "joint_a" else "sole_owner"
-    req = request_for(world, owner)
+@pytest.mark.parametrize("who", ("joint_a", "joint_b"))
+def test_both_joint_owners_get_the_board_reply_email_with_their_own_reply_code(
+    world, as_, effects, inbox_on, who
+):
+    req = request_for(world, "joint_a")
+    effects.mark()
+    as_("president").post(reverse("thread_post", args=["request", req.pk]), {"body": "On it."})
+    (msg,) = effects.emailed(who)
+    assert f"has replied to your request #{req.pk}" in msg.subject
+    assert msg.reply_to == [reply_address(world, who, req)]
+
+
+@pytest.mark.scenario("inbox.board_voice")
+@pytest.mark.parametrize("who", ("sole_owner", "tenant", "auditor"))
+def test_an_internal_note_is_never_emailed_or_shown_on_the_owner_side(
+    world, as_, effects, inbox_on, who
+):
+    req = request_for(world, "sole_owner")
     effects.mark()
     as_("treasurer").post(
         reverse("thread_post", args=["request", req.pk]),
         {"body": "Internal only 9934", "internal": "on"},
     )
+    (message,) = messages_on(req)
+    assert message.internal is True
     assert all("9934" not in all_text(m) for m in effects.emails)
-    assert not [m for m in effects.emailed(owner) if "replied" in m.subject]
+    assert not [m for m in effects.emailed("sole_owner") if "replied" in m.subject]
     response = as_(who).get(reverse("request_detail", args=[req.pk]))
-    if who != "auditor":
-        assert response.status_code in (200, 404), who
-        assert "Internal only 9934" not in response.content.decode(), who
-    assert "Internal only 9934" in page(as_("secretary"), reverse("request_detail", args=[req.pk]))
+    if who == "tenant":
+        assert response.status_code == 404  # another person's request at their home
+    else:
+        assert response.status_code == 200
+        shown = "Internal only 9934" in response.content.decode()
+        assert shown is (who == "auditor"), who  # the auditor reads the board side
 
 
 @pytest.mark.scenario("inbox.board_voice", persona="sole_owner")
-def test_the_management_company_name_is_the_one_voice(world, as_, effects, inbox_on):
+def test_the_management_company_name_is_the_one_voice_when_set(world, as_, effects, inbox_on):
     from community.models import CommunityProfile
 
     company = "Brightside Persona Management (fictional)"
@@ -585,10 +965,11 @@ def test_the_management_company_name_is_the_one_voice(world, as_, effects, inbox
     (msg,) = effects.emailed("sole_owner")
     assert f"{company} has replied to your request #{req.pk}" in msg.subject
     assert company in page(as_("sole_owner"), reverse("request_detail", args=[req.pk]))
+    assert world["manager"].person.display_name not in all_text(msg)
 
 
 @pytest.mark.scenario("inbox.board_voice", persona="sole_owner")
-def test_without_the_inbox_thread_emails_carry_no_reply_address(world, as_, effects):
+def test_with_the_inbox_off_thread_emails_carry_no_reply_address(world, as_, effects):
     req = request_for(world, "sole_owner")
     effects.mark()
     as_("president").post(reverse("thread_post", args=["request", req.pk]), {"body": "Hello"})
@@ -596,39 +977,85 @@ def test_without_the_inbox_thread_emails_carry_no_reply_address(world, as_, effe
     assert msg.reply_to == []
 
 
-@pytest.mark.scenario("emails.wording")
-@pytest.mark.parametrize("who", ["president", "treasurer", "secretary", "director", "manager"])
-def test_a_new_request_email_names_the_item_home_status_what_to_do_and_link(world, effects, who):
-    """docs/emails.md: the board's "new request" email names the request, its
-    home and status, what to do and the direct link; owners are not sent it."""
-    from django.conf import settings
+# --- emails.wording ---------------------------------------------------------------------------
 
+
+@pytest.mark.scenario("emails.wording")
+@pytest.mark.parametrize("who", STAFF_SIDE)
+def test_the_new_request_email_to_the_board_names_item_home_status_what_to_do_and_link(
+    world, effects, who
+):
     effects.mark()
     req = request_for(world, "sole_owner", subject="Pond fountain stopped (persona)")
-    mine = [m for m in effects.emailed(who) if f"Request #{req.pk}" in m.subject]
-    assert mine, [m.subject for m in effects.emails]
-    msg = mine[0]
+    (msg,) = [m for m in effects.emailed(who) if f"Request #{req.pk}" in m.subject]
     assert msg.subject == f"[Board] Request #{req.pk}: new request"
     assert "Pond fountain stopped (persona)" in msg.body
-    assert world["sole_owner"].lot.street_address in msg.body
+    assert street(world["sole_owner"].lot) in msg.body
     assert "Status: Submitted." in msg.body and "What to do:" in msg.body
-    assert settings.PORTAL_BASE_URL + reverse("request_detail", args=[req.pk]) in msg.body
-    for owner in ("joint_a", "tenant", "two_lots"):
+    assert link(reverse("request_detail", args=[req.pk])) in msg.body
+    for owner in ("sole_owner", "joint_a", "tenant", "two_lots"):
         assert not [m for m in effects.emailed(owner) if f"Request #{req.pk}" in m.subject]
 
 
-# --- inbox.new_item ----------------------------------------------------------------------------
+@pytest.mark.scenario("emails.wording")
+@pytest.mark.parametrize("who", ("sole_owner", "joint_a", "two_lots"))
+def test_a_declined_topic_email_names_the_topic_reason_and_link(world, as_, effects, who):
+    from governance import agenda
+
+    # Set-up: the owner's topic request (the service the topics page calls).
+    req = agenda.request_topic(
+        lot=agenda.topic_lots(world.user(who))[0],
+        title="Speed bumps on Persona Lane",
+        actor=world.user(who),
+    )
+    effects.mark()
+    response = as_("president").post(
+        reverse("agenda_item", args=[req.agenda_item_id]),
+        {"action": "decline_topic", "reason": "The township owns the road."},
+    )
+    assert response.status_code == 302
+    req.refresh_from_db()
+    assert req.state == "declined"
+    (m,) = effects.emailed(who)
+    assert "declined your topic “Speed bumps on Persona Lane”" in m.subject
+    assert "The township owns the road." in m.body and "What to do:" in m.body
+    assert link(reverse("my_topic_requests")) in m.body
+    assert world["president"].person.display_name not in all_text(m)
 
 
-@pytest.mark.scenario("inbox.new_item")
-@pytest.mark.parametrize("who", ["president", "manager", "auditor", "arc_reviewer", "sole_owner"])
-def test_a_question_by_email_becomes_the_owners_request(world, as_, effects, inbox_on, who):
-    """finance@ from the owner's own checked address: the form is prefilled
-    (a billing question), nothing is saved until Save, and the request is
-    filed in the owner's name; the auditor, reviewers and owners cannot."""
-    from comms.models import InboxAction, InboxActionKind
-    from operations.models import OwnerRequest
+@pytest.mark.scenario("emails.wording")
+@pytest.mark.parametrize("who", P.BOARD)
+def test_a_private_agenda_items_consent_email_names_it_by_number_only(world, as_, effects, who):
+    from governance import agenda
 
+    # Set-up: the item (the service the agenda page's form calls).
+    item = agenda.add_item(
+        title="Quokka matter at a persona home",
+        private=True,
+        private_topic="collections",
+        needs_decision=True,
+        actor=world.user("secretary"),
+    )
+    effects.mark()
+    response = as_("secretary").post(
+        reverse("agenda_item", args=[item.pk]),
+        {"action": "send", "path": "consent", "motion_text": "Refer Quokka."},
+    )
+    assert response.status_code == 302
+    got = effects.emailed(who)
+    assert got, who
+    for m in got:
+        assert "Quokka" not in all_text(m)
+        assert f"private item #{item.pk}" in m.subject and "What to do:" in m.body
+    for key in ("manager", "sole_owner", "auditor"):
+        assert not effects.emailed(key), key
+
+
+# --- inbox.new_item ------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def finance_question(world, inbox_on):
     read_mailbox(
         raw(
             sender=world["sole_owner"].email,
@@ -637,13 +1064,11 @@ def test_a_question_by_email_becomes_the_owners_request(world, as_, effects, inb
             body="Why was I charged a late fee?",
         )
     )
-    email = latest_email()
-    client = as_(who)
-    url = reverse("inbox_new_item", args=[email.pk])
-    with _sys():
-        before = OwnerRequest.objects.count()
-    form = client.get(url)
-    post = {
+    return latest_email()
+
+
+def _new_request_form(world):
+    return {
         "kind": "request",
         "person": world["sole_owner"].person.pk,
         "lot": world["sole_owner"].lot.pk,
@@ -651,71 +1076,117 @@ def test_a_question_by_email_becomes_the_owners_request(world, as_, effects, inb
         "subject": "Late fee question (persona)",
         "description": "Why was I charged a late fee?",
     }
-    if who in ("president", "manager"):
-        assert form.status_code == 200
-        html = form.content.decode()
-        assert "Late fee question (persona)" in html and 'value="billing" selected' in html
-        with _sys():
-            assert OwnerRequest.objects.count() == before
-        assert client.post(url, post).status_code == 302
-        with _sys():
-            req = OwnerRequest.objects.latest("pk")
-            action = InboxAction.objects.get(kind=InboxActionKind.NEW_ITEM, email=email)
-        assert req.requested_by_id == world.user("sole_owner").pk
-        assert req.lot_id == world["sole_owner"].lot.pk
-        assert (action.subject_kind, action.subject_id) == ("request", req.pk)
-        event = effects.audit("inbox.new_item")[-1]
-        assert event.metadata["item_id"] == req.pk and "late" not in str(event.metadata).lower()
-        assert req.pk in [r.pk for r in _requests_seen(world, "sole_owner")]
-    else:
-        assert form.status_code in (403, 404), who
-        assert client.post(url, post).status_code in (403, 404), who
-        with _sys():
-            assert OwnerRequest.objects.count() == before
 
 
-def _requests_seen(world, who):
+def _request_count():
     from operations.models import OwnerRequest
 
-    return list(OwnerRequest.objects.for_user(world.user(who)))
+    with _sys():
+        return OwnerRequest.objects.count()
 
 
 @pytest.mark.scenario("inbox.new_item")
-@pytest.mark.parametrize("who", ["director", "president"])
-def test_no_new_item_for_ones_own_household_or_another_home(world, as_, inbox_on, who):
-    """The director's household (their home and the home they share with the
-    owner recorded as sole) is another board member's; nobody files an item
-    for a home the person does not belong to."""
+@pytest.mark.parametrize("who", STAFF_SIDE)
+def test_board_and_manager_make_the_owners_request_from_their_email(
+    world, as_, effects, finance_question, who
+):
+    """finance@ from the owner's checked address: the form is prefilled (a
+    billing question), nothing is saved until Save, then the request is the
+    owner's own, recorded on the email and audited without its words."""
+    from comms.models import InboxActionKind
     from operations.models import OwnerRequest
 
+    client = as_(who)
+    url = reverse("inbox_new_item", args=[finance_question.pk])
+    before = _request_count()
+    html = page(client, url)
+    assert "Late fee question (persona)" in html and 'value="billing" selected' in html
+    assert _request_count() == before and inbox_actions(finance_question) == []
+    assert client.post(url, _new_request_form(world)).status_code == 302
+    assert _request_count() == before + 1
+    with _sys():
+        req = OwnerRequest.objects.latest("pk")
+    assert (req.requested_by_id, req.lot_id, req.request_type, req.subject) == (
+        world.user("sole_owner").pk,
+        world["sole_owner"].lot.pk,
+        "billing",
+        "Late fee question (persona)",
+    )
+    (action,) = inbox_actions(finance_question)
+    assert (action.kind, action.subject_kind, action.subject_id, action.actor_id) == (
+        InboxActionKind.NEW_ITEM,
+        "request",
+        req.pk,
+        world.user(who).pk,
+    )
+    (event,) = effects.audit("inbox.new_item")
+    assert event.metadata["item_id"] == req.pk and "late" not in str(event.metadata).lower()
+    assert page(as_("sole_owner"), reverse("request_detail", args=[req.pk]))
+
+
+@pytest.mark.scenario("inbox.new_item")
+@pytest.mark.parametrize("who", others("inbox.new_item", *STAFF_SIDE, "arc_reviewer", "anonymous"))
+def test_everyone_else_is_refused_making_an_item_from_an_email_with_403(
+    world, as_, finance_question, who
+):
+    client = as_(who)
+    url = reverse("inbox_new_item", args=[finance_question.pk])
+    before = _request_count()
+    assert client.get(url).status_code == 403
+    assert client.post(url, _new_request_form(world)).status_code == 403
+    assert _request_count() == before and inbox_actions(finance_question) == []
+
+
+@pytest.mark.scenario("inbox.new_item", persona="arc_reviewer")
+def test_the_arc_reviewer_gets_404_for_an_email_outside_the_arc_tab(world, as_, finance_question):
+    url = reverse("inbox_new_item", args=[finance_question.pk])
+    before = _request_count()
+    assert as_("arc_reviewer").get(url).status_code == 404
+    assert as_("arc_reviewer").post(url, _new_request_form(world)).status_code == 404
+    assert _request_count() == before
+
+
+@pytest.mark.scenario("inbox.new_item", persona="anonymous")
+def test_nobody_signed_in_is_sent_to_sign_in_from_the_new_item_form(world, as_, finance_question):
+    before = _request_count()
+    response = as_("anonymous").post(
+        reverse("inbox_new_item", args=[finance_question.pk]), _new_request_form(world)
+    )
+    assert to_sign_in(response) and _request_count() == before
+
+
+@pytest.mark.scenario("inbox.new_item", persona="director")
+def test_the_director_makes_no_item_for_their_own_household_another_board_member_does(
+    world, as_, effects, inbox_on
+):
+    """D65: the home the director shares with the owner recorded as sole."""
     read_mailbox(raw(sender=world["sole_no_login"].email, subject="Our shared roof (persona)"))
     email = latest_email()
-    with _sys():
-        before = OwnerRequest.objects.count()
-    lot = world.lots["demo_join"] if who == "director" else world["sole_owner"].lot
-    as_(who).post(
-        reverse("inbox_new_item", args=[email.pk]),
-        {
-            "kind": "request",
-            "person": world["sole_no_login"].person.pk,
-            "lot": lot.pk,
-            "request_type": "general",
-            "subject": "Roof",
-            "description": "Shared roof",
-        },
-    )
-    with _sys():
-        assert OwnerRequest.objects.count() == before, who
+    form = {
+        "kind": "request",
+        "person": world["sole_no_login"].person.pk,
+        "lot": world.lots["demo_join"].pk,
+        "request_type": "general",
+        "subject": "Shared roof (persona)",
+        "description": "The roof leaks.",
+    }
+    before = _request_count()
+    as_("director").post(reverse("inbox_new_item", args=[email.pk]), form)
+    assert _request_count() == before and inbox_actions(email) == []
+    as_("treasurer").post(reverse("inbox_new_item", args=[email.pk]), form)
+    assert _request_count() == before + 1
 
 
-@pytest.mark.scenario("inbox.new_item")
-@pytest.mark.parametrize("who", ["arc_reviewer", "president", "manager"])
-def test_an_arc_request_from_email_has_no_clock_until_received_complete(world, as_, inbox_on, who):
-    """arc@ opens the ARC form; the request starts with no clock; a board
-    member or ARC reviewer marks it received complete, the manager cannot."""
-    from arc import services as arc
-    from arc.models import ArcRequest, ArcState
+@pytest.mark.scenario("inbox.new_item", persona="president")
+def test_no_item_for_a_home_the_sender_does_not_belong_to(world, as_, finance_question):
+    form = {**_new_request_form(world), "lot": world["two_lots"].lot.pk}
+    before = _request_count()
+    as_("president").post(reverse("inbox_new_item", args=[finance_question.pk]), form)
+    assert _request_count() == before and inbox_actions(finance_question) == []
 
+
+@pytest.fixture
+def arc_email(world, inbox_on):
     read_mailbox(
         raw(
             sender=world["sole_owner"].email,
@@ -725,8 +1196,14 @@ def test_an_arc_request_from_email_has_no_clock_until_received_complete(world, a
         )
     )
     email = latest_email()
+    return email
+
+
+def _arc_from_email(world, as_, email):
+    from arc.models import ArcRequest
+
     html = page(as_("manager"), reverse("inbox_new_item", args=[email.pk]))
-    assert 'name="title" value="New cedar fence (persona)"' in html
+    assert 'name="title" value="New cedar fence (persona)"' in html  # arc@ opens the ARC form
     response = as_("manager").post(
         reverse("inbox_new_item", args=[email.pk]),
         {
@@ -739,54 +1216,71 @@ def test_an_arc_request_from_email_has_no_clock_until_received_complete(world, a
     )
     assert response.status_code == 302
     with _sys():
-        req = ArcRequest.objects.get(title="New cedar fence (persona)")
-    assert req.state == ArcState.SUBMITTED and req.complete_at is None
-    if who == "manager":
-        with pytest.raises(Exception):  # noqa: B017 - refused, whatever the error type
-            arc.ARC.apply(req, "accept", actor=world.user(who))
-        req.refresh_from_db()
-        assert req.complete_at is None
-    else:
-        arc.ARC.apply(req, "accept", actor=world.user(who))
-        req.refresh_from_db()
-        assert req.state == ArcState.IN_REVIEW and req.complete_at is not None
+        return ArcRequest.objects.get(title="New cedar fence (persona)")
+
+
+@pytest.mark.scenario("inbox.new_item")
+@pytest.mark.parametrize("who", ("arc_reviewer", "president"))
+def test_an_arc_request_from_email_starts_its_clock_when_marked_received_complete(
+    world, as_, arc_email, who
+):
+    from arc.models import ArcState
+
+    req = _arc_from_email(world, as_, arc_email)
+    assert req.state == ArcState.SUBMITTED and req.complete_at is None and req.review_due_on is None
+    assert as_(who).post(reverse("arc_action", args=[req.pk, "accept"])).status_code == 302
+    req.refresh_from_db()
+    assert req.state == ArcState.IN_REVIEW and req.complete_at is not None
 
 
 @pytest.mark.scenario("inbox.new_item", persona="manager")
-def test_adding_an_email_to_an_item_goes_through_the_items_scoping(world, as_, inbox_on):
-    """Add to an item: the owner's own request; a request that does not
-    exist (or is out of scope) is 404; never one's own matter (D65)."""
-    from comms import inbox
+def test_the_manager_cannot_mark_an_arc_request_from_email_received_complete(world, as_, arc_email):
+    from arc.models import ArcState
+
+    req = _arc_from_email(world, as_, arc_email)
+    as_("manager").post(reverse("arc_action", args=[req.pk, "accept"]))
+    req.refresh_from_db()
+    assert req.state == ArcState.SUBMITTED and req.complete_at is None
+
+
+@pytest.mark.scenario("inbox.new_item", persona="manager")
+def test_add_to_an_item_puts_the_email_on_the_owners_request_through_its_scoping(
+    world, as_, effects, inbox_on
+):
     from comms.models import InboxState
 
     req = request_for(world, "sole_owner")
-    read_mailbox(raw(sender=world["sole_owner"].email, subject="More about the gate"))
+    read_mailbox(raw(sender=world["sole_owner"].email, subject="More about the gate (persona)"))
     email = latest_email()
-    assert (
-        as_("manager")
-        .post(reverse("inbox_add", args=[email.pk]), {"kind": "request", "subject_id": 999999})
-        .status_code
-        == 404
+    client = as_("manager")
+    missing = client.post(
+        reverse("inbox_add", args=[email.pk]), {"kind": "request", "subject_id": 999999}
     )
-    as_("manager").post(
-        reverse("inbox_add", args=[email.pk]), {"kind": "request", "subject_id": req.pk}
-    )
-    assert inbox.current_state(email) == InboxState.ON_THREAD
+    assert missing.status_code == 404 and state_of(email) == InboxState.INBOX
+    client.post(reverse("inbox_add", args=[email.pk]), {"kind": "request", "subject_id": req.pk})
+    assert state_of(email) == InboxState.ON_THREAD
     (message,) = messages_on(req)
-    assert message.author_id == world.user("sole_owner").pk
-    assert message.added_by_id == world.user("manager").pk
+    assert (message.author_id, message.added_by_id) == (
+        world.user("sole_owner").pk,
+        world.user("manager").pk,
+    )
 
 
 @pytest.mark.scenario("inbox.new_item", persona="treasurer")
-def test_a_board_member_never_adds_email_to_their_own_request(world, as_, effects, inbox_on):
+def test_the_treasurer_never_adds_an_email_to_their_own_request_and_it_is_audited(
+    world, as_, effects, inbox_on
+):
+    from comms.models import InboxState
+
     req = request_for(world, "treasurer")
-    read_mailbox(raw(sender="contractor@else.example", subject="Your gate"))
-    email = latest_email()
+    email = other_mail(subject="Your gate (persona)", sender="contractor@else.example")
+    effects.mark()
     as_("treasurer").post(
         reverse("inbox_add", args=[email.pk]), {"kind": "request", "subject_id": req.pk}
     )
-    assert messages_on(req) == []
-    assert effects.audit("policy.own_matter_refused")
+    assert messages_on(req) == [] and state_of(email) == InboxState.INBOX
+    (refusal,) = effects.audit("policy.own_matter_refused")
+    assert refusal.actor_id == world.user("treasurer").pk
 
 
 # --- inbox.file_block_junk ---------------------------------------------------------------------
@@ -799,384 +1293,685 @@ def _tag(key="other"):
         return InboxTag.objects.get(name_key=key)
 
 
+def _blocked():
+    from comms.models import InboxBlockedSender
+
+    with _sys():
+        return list(InboxBlockedSender.objects.all())
+
+
+@pytest.mark.scenario("inbox.file_block_junk")
+@pytest.mark.parametrize("who", STAFF_SIDE)
+def test_board_and_manager_file_an_email_and_it_stays_searchable(
+    world, as_, effects, inbox_on, who
+):
+    from comms.models import InboxActionKind, InboxState
+
+    email = other_mail(subject="Newsletter (persona)", sender="news@letters.example")
+    client = as_(who)
+    assert (
+        client.post(reverse("inbox_file", args=[email.pk]), {"tags": [_tag().pk]}).status_code
+        == 302
+    )
+    assert state_of(email) == InboxState.FILED
+    (action,) = inbox_actions(email)
+    assert (action.kind, action.actor_id) == (InboxActionKind.FILE, world.user(who).pk)
+    assert "Newsletter (persona)" not in page(client, reverse("inbox"), {"tab": "other"})
+    assert "Newsletter (persona)" in page(
+        client, reverse("inbox"), {"tab": "filed", "q": "newsletter"}
+    )
+    (event,) = effects.audit("inbox.filed")
+    assert "letters.example" not in str(event.metadata)
+
+
+@pytest.mark.scenario("inbox.file_block_junk")
+@pytest.mark.parametrize("who", STAFF_SIDE)
+def test_board_and_manager_block_a_junk_domain_and_delete_the_junk(
+    world, as_, effects, inbox_on, who
+):
+    from comms.models import InboxState
+
+    email = other_mail(subject="Cheap pills (persona)", sender="spam@pills.example")
+    client = as_(who)
+    client.post(reverse("inbox_block", args=[email.pk]), {"scope": "domain"})
+    assert [b.value for b in _blocked()] == ["pills.example"]
+    client.post(reverse("inbox_delete", args=[email.pk]))
+    assert state_of(email) == InboxState.JUNK_DELETED
+    assert effects.audit("inbox.blocked")
+    # The next email from that domain is skipped by the reader.
+    before = email_count()
+    result = read_mailbox(raw(sender="more@pills.example", subject="Again"))
+    assert result["imported"] == 0 and email_count() == before
+
+
 @pytest.mark.scenario("inbox.file_block_junk")
 @pytest.mark.parametrize(
-    "who",
-    [
-        "president",
-        "secretary",
-        "manager",
-        "auditor",
-        "arc_reviewer",
-        "sysadmin",
-        "sole_owner",
-        "tenant",
-    ],
+    "who", others("inbox.file_block_junk", *STAFF_SIDE, "arc_reviewer", "anonymous")
 )
-def test_who_files_blocks_and_deletes_junk(world, as_, effects, inbox_on, who):
-    from comms import inbox
-    from comms.models import InboxBlockedSender, InboxState
+def test_everyone_else_is_refused_filing_blocking_and_deleting_with_403(world, as_, inbox_on, who):
+    from comms.models import InboxState
 
-    filed = other_mail(subject="Newsletter (persona)", sender="news@letters.example")
-    junk = other_mail(subject="Cheap pills (persona)", sender="spam@pills.example")
+    email = other_mail()
     client = as_(who)
-    r_file = client.post(reverse("inbox_file", args=[filed.pk]), {"tags": [_tag().pk]})
-    r_block = client.post(reverse("inbox_block", args=[junk.pk]), {"scope": "domain"})
-    r_delete = client.post(reverse("inbox_delete", args=[junk.pk]))
-    if who in ("president", "secretary", "manager"):
-        assert inbox.current_state(filed) == InboxState.FILED
-        with _sys():
-            assert InboxBlockedSender.objects.filter(value__icontains="pills.example").exists()
-        assert inbox.current_state(junk) == InboxState.JUNK_DELETED
-        assert "Newsletter (persona)" in page(client, reverse("inbox") + "?tab=filed&q=newsletter")
-        assert effects.audit("inbox.filed") and effects.audit("inbox.blocked")
-    else:
-        for r in (r_file, r_block, r_delete):
-            assert r.status_code in (403, 404), (who, r.status_code)
-        assert inbox.current_state(filed) == InboxState.INBOX
-        assert inbox.current_state(junk) == InboxState.INBOX
-        with _sys():
-            assert not InboxBlockedSender.objects.exists()
+    assert (
+        client.post(reverse("inbox_file", args=[email.pk]), {"tags": [_tag().pk]}).status_code
+        == 403
+    )
+    assert (
+        client.post(reverse("inbox_block", args=[email.pk]), {"scope": "domain"}).status_code == 403
+    )
+    assert client.post(reverse("inbox_delete", args=[email.pk])).status_code == 403
+    assert state_of(email) == InboxState.INBOX and _blocked() == [] and inbox_actions(email) == []
+
+
+@pytest.mark.scenario("inbox.file_block_junk", persona="arc_reviewer")
+def test_the_arc_reviewer_gets_404_filing_other_email_and_403_blocking_or_deleting(
+    world, as_, inbox_on
+):
+    from comms.models import InboxState
+
+    email = other_mail()
+    client = as_("arc_reviewer")
+    assert (
+        client.post(reverse("inbox_file", args=[email.pk]), {"tags": [_tag().pk]}).status_code
+        == 404
+    )
+    assert (
+        client.post(reverse("inbox_block", args=[email.pk]), {"scope": "domain"}).status_code == 403
+    )
+    assert client.post(reverse("inbox_delete", args=[email.pk])).status_code == 403
+    assert state_of(email) == InboxState.INBOX and _blocked() == []
+
+
+@pytest.mark.scenario("inbox.file_block_junk", persona="anonymous")
+def test_nobody_signed_in_is_sent_to_sign_in_from_file_block_and_delete(world, as_, inbox_on):
+    from comms.models import InboxState
+
+    email = other_mail()
+    for name in ("inbox_file", "inbox_block", "inbox_delete"):
+        assert to_sign_in(as_("anonymous").post(reverse(name, args=[email.pk]))), name
+    assert state_of(email) == InboxState.INBOX
 
 
 @pytest.mark.scenario("inbox.file_block_junk")
-@pytest.mark.parametrize("who", ["sole_owner", "joint_a", "paper_owner"])
-def test_a_known_owner_is_never_blocked_nor_their_mail_deleted_once_on_an_item(
-    world, as_, inbox_on, who
-):
-    from comms import inbox
-    from comms.models import InboxBlockedSender, InboxState
-
+@pytest.mark.parametrize("who", ("sole_owner", "joint_a", "paper_owner"))
+def test_a_known_owners_address_and_domain_are_never_blocked(world, as_, inbox_on, who):
     read_mailbox(raw(sender=world[who].email, subject="Hello board (persona)"))
     email = latest_email()
     as_("president").post(reverse("inbox_block", args=[email.pk]), {"scope": "address"})
     as_("president").post(reverse("inbox_block", args=[email.pk]), {"scope": "domain"})
-    with _sys():
-        assert not InboxBlockedSender.objects.exists(), who
-    req = request_for(world, who)
+    assert _blocked() == []
+
+
+@pytest.mark.scenario("inbox.file_block_junk", persona="sole_owner")
+def test_mail_that_became_part_of_an_item_is_never_deleted_as_junk(world, as_, inbox_on):
+    from comms.models import InboxState
+
+    req = request_for(world, "sole_owner")
+    read_mailbox(raw(sender=world["sole_owner"].email, subject="About the gate (persona)"))
+    email = latest_email()
     as_("manager").post(
         reverse("inbox_add", args=[email.pk]), {"kind": "request", "subject_id": req.pk}
     )
     as_("president").post(reverse("inbox_delete", args=[email.pk]))
-    assert inbox.current_state(email) == InboxState.ON_THREAD
+    assert state_of(email) == InboxState.ON_THREAD and len(messages_on(req)) == 1
 
 
-# --- inbox.link_save_address -------------------------------------------------------------------
+# --- inbox.link_save_address ---------------------------------------------------------------------
+
+NEW_ADDRESS = "roof.letters@newmail.example"
+
+
+def _saved(world, key):
+    from community.models import ContactMethod
+
+    with _sys():
+        return ContactMethod.objects.filter(person=world[key].person, value=NEW_ADDRESS).exists()
 
 
 @pytest.mark.scenario("inbox.link_save_address")
-@pytest.mark.parametrize("who", ["president", "manager", "director", "auditor", "sole_owner"])
-def test_linking_an_email_and_saving_the_address(world, as_, effects, inbox_on, who):
-    """The board or manager links the email to a person and saves the new
-    address (their sign-in is the fresh check); never onto their own
-    household (the director shares a home with the owner recorded as sole);
-    the audit has a keyed hash only."""
-    from community.models import ContactMethod
+@pytest.mark.parametrize("who", ("president", "treasurer", "secretary", "manager"))
+def test_board_and_manager_link_an_email_and_save_the_new_address(
+    world, as_, effects, inbox_on, who
+):
+    """Their sign-in is the fresh check saving needs; the audit keeps a keyed
+    hash of the address, never the address."""
+    from comms.models import InboxActionKind
 
-    target = "sole_no_login"
-    address = "roof.letters@newmail.example"
-    read_mailbox(raw(sender=address, subject="New address (persona)"))
+    read_mailbox(raw(sender=NEW_ADDRESS, subject="New address (persona)"))
     email = latest_email()
     response = as_(who).post(
         reverse("inbox_link", args=[email.pk]),
-        {"person": world[target].person.pk, "save_address": "1"},
+        {"person": world["sole_no_login"].person.pk, "save_address": "1"},
     )
-    with _sys():
-        saved = ContactMethod.objects.filter(person=world[target].person, value=address).exists()
-    if who in ("president", "manager"):
-        assert saved, (who, response.status_code)
-        event = effects.audit("inbox.address_saved")[-1]
-        assert "newmail.example" not in str(event.metadata) and event.metadata["address_hash"]
-    else:
-        assert not saved, who
-        if who == "director":
-            assert effects.audit("policy.own_matter_refused") or response.status_code in (302, 403)
-        else:
-            assert response.status_code in (403, 404), who
+    assert response.status_code == 302
+    assert _saved(world, "sole_no_login")
+    kinds = {a.kind for a in inbox_actions(email)}
+    assert InboxActionKind.SAVE_ADDRESS in kinds
+    (event,) = effects.audit("inbox.address_saved")
+    assert "newmail.example" not in str(event.metadata) and event.metadata["address_hash"]
+
+
+@pytest.mark.scenario("inbox.link_save_address", persona="director")
+def test_the_director_never_saves_an_address_onto_their_own_household_and_it_is_audited(
+    world, as_, effects, inbox_on
+):
+    read_mailbox(raw(sender=NEW_ADDRESS, subject="New address (persona)"))
+    email = latest_email()
+    effects.mark()
+    as_("director").post(
+        reverse("inbox_link", args=[email.pk]),
+        {"person": world["sole_no_login"].person.pk, "save_address": "1"},
+    )
+    assert not _saved(world, "sole_no_login")
+    assert effects.audit("policy.own_matter_refused")
+    assert not effects.audit("inbox.address_saved")
+
+
+@pytest.mark.scenario("inbox.link_save_address")
+@pytest.mark.parametrize(
+    "who", others("inbox.link_save_address", *P.BOARD, "manager", "anonymous")
+)
+def test_everyone_else_is_refused_linking_or_saving_an_address(world, as_, inbox_on, who):
+    read_mailbox(raw(sender=NEW_ADDRESS, subject="New address (persona)"))
+    email = latest_email()
+    response = as_(who).post(
+        reverse("inbox_link", args=[email.pk]),
+        {"person": world["sole_no_login"].person.pk, "save_address": "1"},
+    )
+    assert response.status_code == (404 if who == "arc_reviewer" else 403)
+    assert not _saved(world, "sole_no_login") and inbox_actions(email) == []
+
+
+@pytest.mark.scenario("inbox.link_save_address", persona="anonymous")
+def test_nobody_signed_in_cannot_link_or_save_an_address(world, as_, inbox_on):
+    read_mailbox(raw(sender=NEW_ADDRESS, subject="New address (persona)"))
+    email = latest_email()
+    response = as_("anonymous").post(
+        reverse("inbox_link", args=[email.pk]),
+        {"person": world["sole_no_login"].person.pk, "save_address": "1"},
+    )
+    assert to_sign_in(response) and not _saved(world, "sole_no_login")
 
 
 # --- inbox.settings_purge ----------------------------------------------------------------------
 
+COMPANY = "Brightside Persona Management (fictional)"
+
+
+@pytest.mark.scenario("inbox.settings_purge")
+@pytest.mark.parametrize("who", P.BOARD)
+def test_a_board_member_saves_the_inbox_settings(world, as_, effects, inbox_on, who):
+    from community.models import CommunityProfile
+
+    response = as_(who).post(
+        reverse("inbox_settings_save"), {"company": COMPANY, "keep_months": "24"}
+    )
+    assert response.status_code == 302
+    profile = CommunityProfile.get()
+    assert (profile.management_company_name, profile.inbox_keep_originals_months) == (COMPANY, 24)
+    assert "Association inbox" in page(as_(who), reverse("community_settings"))
+
+
+@pytest.mark.scenario("inbox.settings_purge")
+@pytest.mark.parametrize("who", ("manager", "auditor"))
+def test_the_manager_and_auditor_read_the_inbox_settings_but_cannot_save_them(
+    world, as_, inbox_on, who
+):
+    from community.models import CommunityProfile
+
+    before = CommunityProfile.get().inbox_keep_originals_months
+    assert "Association inbox" in page(as_(who), reverse("community_settings"))
+    response = as_(who).post(
+        reverse("inbox_settings_save"), {"company": COMPANY, "keep_months": "24"}
+    )
+    assert response.status_code == 403
+    profile = CommunityProfile.get()
+    assert (
+        profile.inbox_keep_originals_months == before and profile.management_company_name != COMPANY
+    )
+
 
 @pytest.mark.scenario("inbox.settings_purge")
 @pytest.mark.parametrize(
-    "who", ["president", "treasurer", "manager", "auditor", "sysadmin", "sole_owner"]
+    "who", others("inbox.settings_purge", *P.BOARD, "manager", "auditor", "anonymous")
 )
-def test_the_board_keeps_the_inbox_settings_the_manager_and_auditor_read(
-    world, as_, effects, inbox_on, who
-):
+def test_everyone_else_is_refused_the_inbox_settings_and_purge_with_403(world, as_, inbox_on, who):
+    from community.models import CommunityProfile
+
     client = as_(who)
-    response = client.post(
-        reverse("inbox_settings_save"),
-        {"company": "Brightside Persona Management (fictional)", "keep_months": "24"},
-    )
-    if who in ("president", "treasurer"):
-        assert response.status_code == 302, response.status_code
-        from community.models import CommunityProfile
-
-        profile = CommunityProfile.get()
-        assert profile.management_company_name.startswith("Brightside")
-        assert profile.inbox_keep_originals_months == 24
-    else:
-        assert response.status_code in (403, 404), who
-    settings_page = client.get(reverse("community_settings"))
-    if who in ("president", "treasurer", "manager", "auditor"):
-        assert settings_page.status_code == 200, who
-        assert "Association inbox" in settings_page.content.decode()
+    assert client.get(reverse("community_settings")).status_code == 403
+    assert client.post(reverse("inbox_settings_save"), {"company": COMPANY}).status_code == 403
+    assert client.post(reverse("inbox_purge"), {"months": "24"}).status_code == 403
+    assert CommunityProfile.get().management_company_name != COMPANY and inbox_actions() == []
 
 
-@pytest.mark.scenario("inbox.settings_purge")
-@pytest.mark.parametrize("level", ["high", "medium"])
-def test_purging_stored_originals_needs_a_fresh_check_and_at_high_a_second_board_member(
-    world, as_, effects, inbox_on, level
-):
-    from comms.models import InboxAction, InboxActionKind
+@pytest.mark.scenario("inbox.settings_purge", persona="anonymous")
+def test_nobody_signed_in_is_sent_to_sign_in_from_settings_and_purge(world, as_, inbox_on):
+    assert to_sign_in(as_("anonymous").post(reverse("inbox_purge"), {"months": "24"}))
+    assert to_sign_in(as_("anonymous").post(reverse("inbox_settings_save"), {"keep_months": "6"}))
+    assert inbox_actions() == []
+
+
+def _purges(kind):
+    from comms.models import InboxAction
+
+    with _sys():
+        return list(InboxAction.objects.filter(kind=kind))
+
+
+@pytest.mark.scenario("inbox.settings_purge", persona="president")
+def test_at_medium_a_board_member_purges_stored_originals_alone(world, as_, effects, inbox_on):
+    from comms.models import InboxActionKind
     from core import security_level
 
-    security_level.set_initial(level)
+    security_level.set_initial(security_level.MEDIUM)
     assert as_("manager").post(reverse("inbox_purge"), {"months": "24"}).status_code == 403
+    assert _purges(InboxActionKind.PURGE_ORIGINALS) == []
     as_("president").post(reverse("inbox_purge"), {"months": "24"})
-    with _sys():
-        purges = InboxAction.objects.filter(kind=InboxActionKind.PURGE)
-        proposals = InboxAction.objects.filter(kind=InboxActionKind.PURGE_PROPOSE)
-        if level == "medium":
-            assert purges.count() == 1 and purges.get().actor_id == world.user("president").pk
-            assert effects.audit("inbox.purged")
-            return
-        assert not purges.exists()
-        proposal = proposals.get()
-    # The proposer never approves; the manager may not; another board member does.
+    (purge,) = _purges(InboxActionKind.PURGE_ORIGINALS)
+    assert (purge.actor_id, purge.months) == (world.user("president").pk, 24)
+    assert effects.audit("inbox.purged")
+
+
+@pytest.mark.scenario("inbox.settings_purge", persona="treasurer")
+def test_at_high_a_second_board_member_agrees_to_the_purge_never_the_proposer(
+    world, as_, effects, inbox_on
+):
+    from comms.models import InboxActionKind
+    from core import security_level
+
+    security_level.set_initial(security_level.HIGH)
+    as_("president").post(reverse("inbox_purge"), {"months": "24"})
+    assert _purges(InboxActionKind.PURGE_ORIGINALS) == []
+    (proposal,) = _purges(InboxActionKind.PURGE_PROPOSE)
     as_("president").post(reverse("inbox_purge_decide", args=[proposal.pk]))
+    assert _purges(InboxActionKind.PURGE_ORIGINALS) == []
     assert as_("manager").post(reverse("inbox_purge_decide", args=[proposal.pk])).status_code == 403
-    with _sys():
-        assert not InboxAction.objects.filter(kind=InboxActionKind.PURGE).exists()
     as_("treasurer").post(reverse("inbox_purge_decide", args=[proposal.pk]))
-    with _sys():
-        purge = InboxAction.objects.get(kind=InboxActionKind.PURGE)
+    (purge,) = _purges(InboxActionKind.PURGE_ORIGINALS)
     assert purge.answers_id == proposal.pk and purge.months == 24
 
 
 @pytest.mark.scenario("inbox.settings_purge", persona="president")
-def test_inbox_records_are_append_only(world, inbox_on):
+def test_inbound_email_records_are_append_only(world, inbox_on):
+    from comms.models import InboundEmail
     from core.append_only import AppendOnlyError
 
     email = other_mail()
     with pytest.raises((AppendOnlyError, PermissionError)), _sys():
         email.delete()
+    with pytest.raises((AppendOnlyError, PermissionError)), _sys():
+        email.subject = "Changed"
+        email.save()
     with _sys():
-        from comms.models import InboundEmail
-
-        assert InboundEmail.objects.filter(pk=email.pk).exists()
+        assert InboundEmail.objects.get(pk=email.pk).subject == "Cheap pills (persona)"
 
 
 # --- inbox.speed --------------------------------------------------------------------------------
 
 
-def _days(n):
+def _in_days(n: int) -> str:
+    """A date relative to the community's today, as the date field sends it."""
     return (timezone.localdate() + datetime.timedelta(days=n)).isoformat()
 
 
 @pytest.mark.scenario("inbox.speed")
-@pytest.mark.parametrize(
-    "who", ["president", "director", "manager", "auditor", "arc_reviewer", "sysadmin", "sole_owner"]
-)
-def test_who_claims_snoozes_and_sets_reminders(world, as_, effects, inbox_on, who):
-    from comms import inbox_speed, inbox_ui
-
-    email = other_mail(subject="Pool vendor invoice (persona)")
-    client = as_(who)
-    client.post(reverse("inbox_claim", args=[email.pk]))
-    client.post(reverse("inbox_snooze", args=[email.pk]), {"until": _days(3), "note": "Call back"})
-    claimed = inbox_speed.current_claim(email)
-    if who in ("president", "director", "manager"):
-        assert claimed is not None and claimed.actor == world.user(who)
-        assert effects.audit("inbox.claimed") and effects.audit("inbox.snoozed")
-        assert not inbox_ui._waiting(world.user("treasurer")).filter(pk=email.pk).exists()
-        snoozed = page(client, reverse("inbox") + "?tab=snoozed")
-        assert f'data-testid="snoozed-{email.pk}"' in snoozed
-    else:
-        assert claimed is None, who
-        assert not effects.audit("inbox.snoozed"), who
-
-
-@pytest.mark.scenario("inbox.speed")
-@pytest.mark.parametrize("who", ["manager", "treasurer"])
-def test_taking_over_needs_a_note_and_tells_the_earlier_holder_without_text(
+@pytest.mark.parametrize("who", STAFF_SIDE)
+def test_board_and_manager_claim_an_email_and_others_see_who_handles_it(
     world, as_, effects, inbox_on, who
 ):
     from comms import inbox_speed
+    from comms.models import InboxActionKind
+
+    email = other_mail(subject="Pool vendor invoice (persona)")
+    assert as_(who).post(reverse("inbox_claim", args=[email.pk])).status_code == 302
+    claim = inbox_speed.current_claim(email)
+    assert (claim.kind, claim.actor_id) == (InboxActionKind.CLAIM, world.user(who).pk)
+    (event,) = effects.audit("inbox.claimed")
+    assert event.actor_id == world.user(who).pk
+    assert "You're handling this" in page(as_(who), reverse("inbox"), {"tab": "other"})
+    viewer = "secretary" if who != "secretary" else "president"
+    assert "is handling this" in page(as_(viewer), reverse("inbox"), {"tab": "other"})
+
+
+@pytest.mark.scenario("inbox.speed")
+@pytest.mark.parametrize("who", STAFF_SIDE)
+def test_board_and_manager_snooze_an_email_off_the_waiting_tabs_until_its_date(
+    world, as_, effects, inbox_on, who
+):
+    from comms import inbox_ui
+    from comms.models import InboxActionKind
+
+    email = other_mail(subject="Pool vendor invoice (persona)")
+    as_(who).post(
+        reverse("inbox_snooze", args=[email.pk]), {"until": _in_days(3), "note": "Call back"}
+    )
+    (snooze,) = [a for a in inbox_actions(email) if a.kind == InboxActionKind.SNOOZE]
+    assert snooze.until == timezone.localdate() + datetime.timedelta(days=3)
+    assert snooze.actor_id == world.user(who).pk and effects.audit("inbox.snoozed")
+    assert not inbox_ui._waiting(world.user("treasurer")).filter(pk=email.pk).exists()
+    assert f'data-testid="snoozed-{email.pk}"' in page(
+        as_(who), reverse("inbox"), {"tab": "snoozed"}
+    )
+
+
+@pytest.mark.scenario("inbox.speed", persona="manager")
+def test_a_snoozed_email_comes_back_on_its_date_to_the_setters_my_items_only(
+    world, as_, inbox_on, monkeypatch
+):
+    from comms import inbox_speed
+    from core.my_items import items_for
+
+    email = other_mail()
+    as_("manager").post(reverse("inbox_snooze", args=[email.pk]), {"until": _in_days(3)})
+    assert not [i for i in items_for(world.user("manager")) if i.area == "Inbox"]
+    later = timezone.localdate() + datetime.timedelta(days=3)
+    monkeypatch.setattr(inbox_speed, "_today", lambda: later)  # the date passed, not the clock
+    mine = [i for i in items_for(world.user("manager")) if i.area == "Inbox"]
+    assert [i.title for i in mine] == ["A snoozed email is back"]
+    assert not [i for i in items_for(world.user("president")) if i.area == "Inbox"]
+
+
+@pytest.mark.scenario("inbox.speed")
+@pytest.mark.parametrize("who", ("manager", "treasurer"))
+def test_taking_over_a_claimed_email_needs_a_note_and_tells_the_holder_without_text(
+    world, as_, effects, inbox_on, who
+):
+    from comms import inbox_speed
+    from comms.models import InboxActionKind
 
     email = other_mail(subject="Private subject 3321 (persona)")
     as_("president").post(reverse("inbox_claim", args=[email.pk]))
     as_(who).post(reverse("inbox_claim", args=[email.pk]), {"note": ""})
-    assert inbox_speed.current_claim(email).actor == world.user("president")
+    assert inbox_speed.current_claim(email).actor_id == world.user("president").pk
     effects.mark()
     as_(who).post(reverse("inbox_claim", args=[email.pk]), {"note": "Board asked me to"})
-    assert inbox_speed.current_claim(email).actor == world.user(who)
-    told = effects.emailed("president")
-    assert told and all("3321" not in all_text(m) for m in told)
+    claim = inbox_speed.current_claim(email)
+    assert (claim.kind, claim.actor_id, claim.note) == (
+        InboxActionKind.TAKE_OVER,
+        world.user(who).pk,
+        "Board asked me to",
+    )
+    (told,) = effects.emailed("president")
+    assert "3321" not in all_text(told) and STRANGER not in all_text(told)
+    assert effects.audit("inbox.taken_over")
+
+
+@pytest.mark.scenario("inbox.speed", persona="president")
+def test_only_the_holder_stops_handling_an_email(world, as_, inbox_on):
+    from comms import inbox_speed
+
+    email = other_mail()
+    as_("manager").post(reverse("inbox_claim", args=[email.pk]))
     as_("president").post(reverse("inbox_release", args=[email.pk]))
-    assert inbox_speed.current_claim(email).actor == world.user(who)  # only the holder stops
-    as_(who).post(reverse("inbox_release", args=[email.pk]))
+    assert inbox_speed.current_claim(email).actor_id == world.user("manager").pk
+    as_("manager").post(reverse("inbox_release", args=[email.pk]))
     assert inbox_speed.current_claim(email) is None
 
 
 @pytest.mark.scenario("inbox.speed")
-@pytest.mark.parametrize("who", ["director", "president"])
-def test_own_household_email_is_never_claimed_snoozed_or_followed_up(
-    world, as_, effects, inbox_on, who
+@pytest.mark.parametrize("who", others("inbox.speed", *STAFF_SIDE, "arc_reviewer", "anonymous"))
+def test_everyone_else_is_refused_claim_snooze_and_reminders_with_403(world, as_, inbox_on, who):
+    from comms import inbox_speed
+
+    email = other_mail()
+    client = as_(who)
+    assert client.post(reverse("inbox_claim", args=[email.pk])).status_code == 403
+    assert (
+        client.post(reverse("inbox_snooze", args=[email.pk]), {"until": _in_days(3)}).status_code
+        == 403
+    )
+    assert (
+        client.post(reverse("inbox_follow_up", args=[email.pk]), {"until": _in_days(3)}).status_code
+        == 403
+    )
+    assert inbox_speed.current_claim(email) is None and inbox_actions(email) == []
+
+
+@pytest.mark.scenario("inbox.speed", persona="arc_reviewer")
+def test_the_arc_reviewer_sets_reminders_on_arc_mail_but_never_claims_or_snoozes(
+    world, as_, inbox_on
 ):
-    """Mail from the director's co-owner (their shared home) is refused and
-    audited for the director; the president may handle it."""
+    from comms import inbox_speed
+    from comms.models import InboxActionKind
+
+    read_mailbox(
+        raw(sender=world["joint_a"].email, to=f"arc@{DOMAIN}", subject="Deck plans (persona)")
+    )
+    email = latest_email()
+    client = as_("arc_reviewer")
+    assert client.post(reverse("inbox_claim", args=[email.pk])).status_code == 403
+    assert (
+        client.post(reverse("inbox_snooze", args=[email.pk]), {"until": _in_days(2)}).status_code
+        == 403
+    )
+    client.post(
+        reverse("inbox_follow_up", args=[email.pk]), {"until": _in_days(2), "note": "Chase"}
+    )
+    assert [a.kind for a in inbox_actions(email)] == [InboxActionKind.FOLLOW_UP]
+    assert inbox_speed.current_claim(email) is None
+
+
+@pytest.mark.scenario("inbox.speed", persona="director")
+def test_the_director_never_claims_snoozes_or_follows_up_their_households_email(
+    world, as_, effects, inbox_on
+):
+    """D65: mail from the co-owner of the director's shared home; each step
+    refused and audited by its action name; the president may handle it."""
     from comms import inbox_speed
 
     read_mailbox(raw(sender=world["sole_no_login"].email, subject="About our roof (persona)"))
     email = latest_email()
-    client = as_(who)
+    client = as_("director")
     client.post(reverse("inbox_claim", args=[email.pk]))
-    client.post(reverse("inbox_snooze", args=[email.pk]), {"until": _days(3)})
-    client.post(reverse("inbox_follow_up", args=[email.pk]), {"until": _days(3)})
-    if who == "director":
-        assert inbox_speed.current_claim(email) is None
-        actions = {e.metadata.get("action") for e in effects.audit("policy.own_matter_refused")}
-        assert {"claim", "snooze", "follow_up"} <= actions
-    else:
-        assert inbox_speed.current_claim(email).actor == world.user(who)
+    client.post(reverse("inbox_snooze", args=[email.pk]), {"until": _in_days(3)})
+    client.post(reverse("inbox_follow_up", args=[email.pk]), {"until": _in_days(3)})
+    assert inbox_speed.current_claim(email) is None and inbox_actions(email) == []
+    refusals = effects.audit("policy.own_matter_refused")
+    assert {e.metadata.get("action") for e in refusals} >= {"claim", "snooze", "follow_up"}
+    assert all(e.actor_id == world.user("director").pk for e in refusals)
+    as_("president").post(reverse("inbox_claim", args=[email.pk]))
+    assert inbox_speed.current_claim(email).actor_id == world.user("president").pk
 
 
 @pytest.mark.scenario("inbox.speed")
-@pytest.mark.parametrize("who", ["president", "treasurer", "manager", "auditor", "sole_owner"])
-def test_only_the_board_keeps_filing_rules_and_saved_replies(world, as_, effects, inbox_on, who):
-    from comms.models import InboxFilingRule, InboxSavedReply
+@pytest.mark.parametrize("who", P.BOARD)
+def test_a_board_member_keeps_a_filing_rule_that_only_suggests(world, as_, effects, inbox_on, who):
+    from comms.models import InboxFilingRule, InboxState
 
     client = as_(who)
     client.post(
         reverse("inbox_rule_create"),
-        {"name": "Pool vendor", "match": "domain", "value": "@Pool.Example", "tag": _tag().pk},
-    )
-    client.post(
-        reverse("inbox_reply_save"),
-        {"title": "Gate fixed", "body": "Hello {name}, the gate at {home} is fixed. {board}"},
+        {
+            "name": "Pool vendor",
+            "match": "domain",
+            "value": "@Pool.Example",
+            "tag": _tag().pk,
+            "precheck": "1",
+        },
     )
     with _sys():
-        rules, replies = InboxFilingRule.objects.count(), InboxSavedReply.objects.count()
-    if who in ("president", "treasurer"):
-        assert (rules, replies) == (1, 1), who
-        assert effects.audit("inbox.rule_created") and effects.audit("inbox.saved_reply_created")
-        email = other_mail(sender="billing@mail.pool.example", subject="Invoice (persona)")
-        html = page(client, reverse("inbox_email", args=[email.pk]))
-        assert "Pool vendor" in html and "A rule only suggests" in html
-        from comms import inbox
-        from comms.models import InboxState
-
-        assert inbox.current_state(email) == InboxState.INBOX  # a rule never files
-    else:
-        assert (rules, replies) == (0, 0), who
+        rule = InboxFilingRule.objects.get()
+    assert (rule.value, rule.precheck, rule.created_by_id) == (
+        "pool.example",
+        True,
+        world.user(who).pk,
+    )
+    assert effects.audit("inbox.rule_created")
+    email = other_mail(sender="billing@mail.pool.example", subject="Invoice (persona)")
+    html = page(client, reverse("inbox_email", args=[email.pk]))
+    assert "Pool vendor" in html and "A rule only suggests" in html
+    assert state_of(email) == InboxState.INBOX and inbox_actions(email) == []
 
 
 @pytest.mark.scenario("inbox.speed")
-@pytest.mark.parametrize("who", ["manager", "sole_owner", "tenant"])
-def test_saved_replies_fill_the_message_box_for_staff_and_never_show_to_owners(
-    world, as_, inbox_on, who
+@pytest.mark.parametrize("who", P.BOARD)
+def test_a_board_member_keeps_a_saved_reply_the_manager_uses_on_a_thread(
+    world, as_, effects, inbox_on, who
 ):
     from comms.models import InboxSavedReply
 
-    as_("president").post(
+    as_(who).post(
         reverse("inbox_reply_save"),
         {"title": "Gate fixed", "body": "Hello {name}, the gate at {home} is fixed."},
     )
     with _sys():
         reply = InboxSavedReply.objects.get()
+    assert effects.audit("inbox.saved_reply_created")
     req = request_for(world, "sole_owner")
-    url = reverse("request_detail", args=[req.pk]) + f"?saved_reply={reply.pk}&for=request-{req.pk}"
-    response = as_(who).get(url)
-    html = response.content.decode()
-    if who == "manager":
-        assert 'data-testid="saved-replies"' in html
-        assert world["sole_owner"].lot.street_address in html and "is fixed." in html
-    else:
-        assert 'data-testid="saved-replies"' not in html and "is fixed." not in html
+    url = reverse("request_detail", args=[req.pk])
+    html = page(as_("manager"), url, {"saved_reply": reply.pk, "for": f"request-{req.pk}"})
+    assert 'data-testid="saved-replies"' in html
+    name = world["sole_owner"].person.display_name
+    assert f"Hello {name}, the gate at" in html and "is fixed." in html
     assert messages_on(req) == []  # nothing is sent by itself
+    owner_html = page(as_("sole_owner"), url, {"saved_reply": reply.pk})
+    assert 'data-testid="saved-replies"' not in owner_html and "is fixed." not in owner_html
 
 
 @pytest.mark.scenario("inbox.speed")
-@pytest.mark.parametrize("who", [*P.BOARD, "manager", "auditor", "sole_owner"])
-def test_the_daily_inbox_email_goes_to_board_members_with_numbers_only(
+@pytest.mark.parametrize(
+    "who", ("manager", "auditor", "arc_reviewer", "sole_owner", "tenant", "sysadmin")
+)
+def test_only_the_board_keeps_rules_saved_replies_and_the_daily_email_choice(
+    world, as_, inbox_on, who
+):
+    from comms.models import InboxDigestChoice, InboxFilingRule, InboxSavedReply
+
+    client = as_(who)
+    rule = client.post(
+        reverse("inbox_rule_create"),
+        {"name": "R", "match": "domain", "value": "x.example", "tag": _tag().pk},
+    )
+    reply = client.post(reverse("inbox_reply_save"), {"title": "T", "body": "B"})
+    digest = client.post(reverse("inbox_digest_choice"), {"daily": "0"})
+    assert (rule.status_code, reply.status_code, digest.status_code) == (403, 403, 403)
+    with _sys():
+        assert not InboxFilingRule.objects.exists() and not InboxSavedReply.objects.exists()
+        assert not InboxDigestChoice.objects.exists()
+
+
+@pytest.mark.scenario("inbox.speed", persona="anonymous")
+def test_nobody_signed_in_is_sent_to_sign_in_from_the_speed_actions(world, as_, inbox_on):
+    email = other_mail()
+    for url in (
+        reverse("inbox_claim", args=[email.pk]),
+        reverse("inbox_rule_create"),
+        reverse("inbox_reply_save"),
+    ):
+        assert to_sign_in(as_("anonymous").post(url)), url
+    assert inbox_actions() == []
+
+
+@pytest.mark.scenario("inbox.speed")
+@pytest.mark.parametrize("who", (*P.BOARD, "manager", "auditor", "sole_owner"))
+def test_the_daily_inbox_email_reaches_board_members_with_numbers_only(
     world, as_, effects, inbox_on, who
 ):
+    """The daily email (the worker's morning task; no page sends it): board
+    members who did not turn it off, counts and numbers, never a subject,
+    sender or text; the treasurer turned theirs off on the Inbox page."""
     from comms import inbox_speed
 
-    other_mail(subject="Private subject 7781 (persona)", sender="secret.sender@else.example")
-    if who == "treasurer":
-        as_(who).post(reverse("inbox_digest_choice"), {"daily": "0"})
+    email = other_mail(
+        subject="Private subject 7781 (persona)", sender="secret.sender@else.example"
+    )
+    as_("treasurer").post(reverse("inbox_digest_choice"), {"daily": "0"})
     effects.mark()
-    inbox_speed.send_daily()
+    sent = inbox_speed.send_daily()
+    assert sent == len(effects.emails) == len(P.BOARD) - 1
     got = effects.emailed(who)
     if who in P.BOARD and who != "treasurer":
-        assert len(got) == 1, who
-        body = got[0].body
-        assert "Waiting: 1" in body and "Email #" in body
-        assert "7781" not in all_text(got[0]) and "secret.sender" not in all_text(got[0])
+        (msg,) = got
+        assert "Waiting: 1" in msg.body and f"Email #{email.pk}" in msg.body
+        assert link(reverse("inbox")) in msg.body
+        assert "7781" not in all_text(msg) and "secret.sender" not in all_text(msg)
     else:
-        assert not got, who
-    if who == "manager":
-        assert as_(who).post(reverse("inbox_digest_choice"), {"daily": "0"}).status_code == 403
+        assert got == [], who
+    assert effects.audit("inbox.digest_sent")
 
 
 # --- inbox.type_ahead_phishing -----------------------------------------------------------------
 
 
 @pytest.mark.scenario("inbox.type_ahead_phishing")
-@pytest.mark.parametrize(
-    "who", ["president", "manager", "auditor", "arc_reviewer", "sole_owner", "two_lots"]
-)
-def test_file_under_type_ahead_finds_items_within_scope(world, as_, inbox_on, who):
+@pytest.mark.parametrize("who", STAFF_SIDE)
+def test_board_and_manager_find_items_as_they_type_within_their_scope(world, as_, inbox_on, who):
     req = request_for(world, "sole_owner", subject="Bravo gate (persona)")
+    email = other_mail(subject="About a gate")
+    client = as_(who)
+    bulk = page(client, reverse("inbox_find_items"), {"q": "Bravo"})
+    assert "Bravo gate (persona)" in bulk
+    one = page(
+        client, reverse("inbox_find_items"), {"q": "Bravo", "for": "email", "email": email.pk}
+    )
+    assert reverse("inbox_add", args=[email.pk]) in one and f"request:{req.pk}" in one
+    assert inbox_actions(email) == []  # finding adds nothing
+
+
+@pytest.mark.scenario("inbox.type_ahead_phishing")
+@pytest.mark.parametrize(
+    "who", others("inbox.type_ahead_phishing", *STAFF_SIDE, "arc_reviewer", "anonymous")
+)
+def test_everyone_else_is_refused_the_type_ahead_with_403(world, as_, inbox_on, who):
+    request_for(world, "sole_owner", subject="Bravo gate (persona)")
     email = other_mail(subject="About a gate")
     client = as_(who)
     bulk = client.get(reverse("inbox_find_items"), {"q": "Bravo"})
     one = client.get(reverse("inbox_find_items"), {"q": "Bravo", "for": "email", "email": email.pk})
-    if who in ("president", "manager"):
-        assert bulk.status_code == 200 and "Bravo gate (persona)" in bulk.content.decode()
-        html = one.content.decode()
-        assert one.status_code == 200 and reverse("inbox_add", args=[email.pk]) in html
-        assert f"{req.pk}" in html
-    else:
-        assert bulk.status_code in (403, 404), who
-        assert "Bravo gate" not in bulk.content.decode()
-        if who != "auditor":
-            assert one.status_code in (403, 404), who
-        assert reverse("inbox_add", args=[email.pk]) not in one.content.decode()
+    assert (bulk.status_code, one.status_code) == (403, 403)
+    assert b"Bravo gate" not in bulk.content + one.content
 
 
-@pytest.mark.scenario("inbox.type_ahead_phishing")
-@pytest.mark.parametrize("who", ["president", "manager", "auditor", "sole_owner", "tenant"])
-def test_a_look_alike_sender_shows_possible_phishing_to_the_board_side_only(
-    world, as_, inbox_on, who
-):
-    """A board member's name from an outside address asking to change bank
-    details: a warning with plain reasons, never filed, blocked or deleted."""
-    from comms import inbox
-    from comms.models import InboxState
+@pytest.mark.scenario("inbox.type_ahead_phishing", persona="arc_reviewer")
+def test_the_arc_reviewer_is_refused_the_type_ahead_outside_the_arc_tab(world, as_, inbox_on):
+    email = other_mail()
+    client = as_("arc_reviewer")
+    assert client.get(reverse("inbox_find_items"), {"q": "gate"}).status_code == 403
+    one = client.get(reverse("inbox_find_items"), {"q": "gate", "for": "email", "email": email.pk})
+    assert one.status_code == 404
 
-    name = world["treasurer"].person.display_name
+
+@pytest.mark.scenario("inbox.type_ahead_phishing", persona="anonymous")
+def test_nobody_signed_in_is_sent_to_sign_in_from_the_type_ahead(world, as_, inbox_on):
+    response = as_("anonymous").get(reverse("inbox_find_items"), {"q": "gate"})
+    assert to_sign_in(response) and b"gate" not in response.content.lower()
+
+
+@pytest.fixture
+def phishing(world, inbox_on):
+    """The treasurer's name from a look-alike domain asking to change bank
+    details urgently."""
     read_mailbox(
         raw(
             sender="treasurer.office@0akcreek-persona.example",
-            name=name,
+            name=world["treasurer"].person.display_name,
             subject="Urgent: new bank details",
             body="Please change the bank account for our dues today, urgently.",
         )
     )
-    email = latest_email()
-    response = as_(who).get(reverse("inbox_email", args=[email.pk]))
-    if who in ("president", "manager", "auditor"):
-        html = response.content.decode()
-        assert response.status_code == 200 and "Possible phishing" in html, who
-        assert "Possible phishing" in page(as_(who), reverse("inbox") + "?tab=other")
-    else:
-        assert response.status_code in (403, 404), who
-    assert inbox.current_state(email) == InboxState.INBOX
+    return latest_email()
+
+
+@pytest.mark.scenario("inbox.type_ahead_phishing")
+@pytest.mark.parametrize("who", INBOX_READERS)
+def test_a_look_alike_sender_shows_possible_phishing_with_reasons_and_is_never_moved(
+    world, as_, phishing, who
+):
+    from comms.models import InboxState
+
+    html = page(as_(who), reverse("inbox_email", args=[phishing.pk]))
+    assert "Possible phishing" in html
+    assert "Possible phishing" in page(as_(who), reverse("inbox"), {"tab": "other"})
+    assert state_of(phishing) == InboxState.INBOX and inbox_actions(phishing) == []
+
+
+@pytest.mark.scenario("inbox.type_ahead_phishing")
+@pytest.mark.parametrize("who", ("sole_owner", "tenant", "two_lots"))
+def test_owners_and_contacts_never_see_the_email_or_its_warning(world, as_, phishing, who):
+    response = as_(who).get(reverse("inbox_email", args=[phishing.pk]))
+    assert response.status_code == 403 and b"Possible phishing" not in response.content
 
 
 # --- inbox.first_connection (D171) -------------------------------------------------------------
@@ -1196,7 +1991,7 @@ def no_inbox_yet(world, settings, monkeypatch):
     """Nothing on the server or in Keys and connections yet; the IMAP server
     is a fake that accepts the fictional password."""
     from comms.tests.fake_imap import FakeMailbox
-    from core import credential_checks, credentials
+    from core import credential_checks, credentials, security_level
 
     for name in credentials.BY_KEY["inbox"].names:
         setattr(settings, name, "")
@@ -1205,6 +2000,8 @@ def no_inbox_yet(world, settings, monkeypatch):
     box = FakeMailbox(password=FIRST["INBOX_IMAP_PASSWORD"])
     monkeypatch.setattr(credential_checks, "resolve", lambda host: ["93.184.215.14"])
     monkeypatch.setattr(credential_checks, "pinned_imap", lambda addresses: box.factory())
+    security_level.set_initial(security_level.HIGH)
+    assert credentials.inbox_step() == credentials.INBOX_FIRST
     return box
 
 
@@ -1215,45 +2012,65 @@ def _save_inbox(client, **extra):
     )
 
 
-@pytest.mark.scenario("inbox.first_connection")
-@pytest.mark.parametrize("who", ["sysadmin", "president", "manager", "auditor", "sole_owner"])
-def test_the_first_inbox_connection_is_one_sysadmins_live_at_once_board_told(
-    world, as_, effects, no_inbox_yet, who
-):
-    from core import credentials, security_level
+def _inbox_changes():
     from core.models import CredentialChange
 
-    security_level.set_initial(security_level.HIGH)
-    assert credentials.inbox_step() == credentials.INBOX_FIRST
-    effects.mark()
-    response = _save_inbox(as_(who))
-    if who != "sysadmin":
-        assert response.status_code in (403, 404), who
-        with _sys():
-            assert not CredentialChange.objects.exists()
-        return
-    assert response.status_code == 302, response.content.decode()[:2000]
     with _sys():
-        change = CredentialChange.objects.get(service="inbox")
-    assert change.approvals_needed == 0 and change.wait_hours == 0
+        return list(CredentialChange.objects.filter(service="inbox").order_by("pk"))
+
+
+@pytest.mark.scenario("inbox.first_connection", persona="sysadmin")
+def test_the_sysadmins_first_inbox_connection_is_live_at_once_and_the_board_is_told(
+    world, as_, effects, no_inbox_yet
+):
+    from core import credentials
+
+    effects.mark()
+    response = _save_inbox(as_("sysadmin"))
+    assert response.status_code == 302, response.content.decode()[-3000:]
+    (change,) = _inbox_changes()
+    assert (change.approvals_needed, change.wait_hours, change.test_ok) == (0, 0, True)
     assert credentials.change_state(change).state == credentials.ACTIVE
     assert credentials.get("INBOX_IMAP_USER") == REPLY
     first = [m for m in effects.emails if "first connection" in m.subject]
     to = {r for m in first for r in (*m.to, *m.bcc)}
-    for board in P.BOARD:
-        assert world[board].email in to, board
-    assert world["sole_owner"].email not in to
+    assert {world[k].email for k in P.BOARD} <= to
+    assert world["sole_owner"].email not in to and world["manager"].email not in to
     assert all(FIRST["INBOX_IMAP_PASSWORD"] not in all_text(m) for m in effects.emails)
     event = effects.audit("system.credential_saved")[-1]
-    assert event.metadata["inbox_step"] == "first"
+    assert event.metadata["inbox_step"] == "first" and event.actor_id == world.user("sysadmin").pk
     assert FIRST["INBOX_IMAP_PASSWORD"] not in str(event.metadata)
-    # Every later change keeps the email-key rule: at High a second board member.
-    later = _save_inbox(as_("sysadmin"), INBOX_IMAP_FOLDER="Portal")
-    assert later.status_code == 302
-    with _sys():
-        change = CredentialChange.objects.filter(service="inbox").latest("pk")
-    assert change.approvals_needed == 1
-    assert credentials.get("INBOX_IMAP_FOLDER") == "INBOX"
+
+
+@pytest.mark.scenario("inbox.first_connection", persona="sysadmin")
+def test_after_the_first_connection_a_change_waits_for_a_second_board_member_at_high(
+    world, as_, no_inbox_yet
+):
+    from core import credentials
+
+    assert _save_inbox(as_("sysadmin")).status_code == 302
+    assert _save_inbox(as_("sysadmin"), INBOX_IMAP_FOLDER="Portal").status_code == 302
+    _first, later = _inbox_changes()
+    assert later.approvals_needed == 1
+    assert credentials.change_state(later).state != credentials.ACTIVE
+    assert credentials.get("INBOX_IMAP_FOLDER") == "INBOX"  # the first one still in use
+
+
+@pytest.mark.scenario("inbox.first_connection")
+@pytest.mark.parametrize("who", others("inbox.first_connection", "sysadmin", "anonymous"))
+def test_nobody_but_a_sysadmin_makes_the_first_connection(world, as_, effects, no_inbox_yet, who):
+    from core import credentials
+
+    assert _save_inbox(as_(who)).status_code == 403
+    assert _inbox_changes() == [] and credentials.inbox_step() == credentials.INBOX_FIRST
+    assert not effects.audit("system.credential_saved")
+    assert no_inbox_yet.logins == 0  # not even the test ran
+
+
+@pytest.mark.scenario("inbox.first_connection", persona="anonymous")
+def test_nobody_signed_in_is_sent_to_sign_in_from_keys_and_connections(world, as_, no_inbox_yet):
+    assert to_sign_in(_save_inbox(as_("anonymous")))
+    assert _inbox_changes() == []
 
 
 # --- thread.several_people (0.73.0) -------------------------------------------------------------
@@ -1275,178 +2092,247 @@ def _outside_code(req, address=OUTSIDE):
         return ThreadOutsideCode.objects.get(address=address, subject_id=req.pk)
 
 
+def _participant(world, key, req) -> bool:
+    from comms import thread_people
+
+    return thread_people.is_participant("request", req.pk, world.user(key))
+
+
+@pytest.fixture
+def fence(world, inbox_on):
+    return request_for(world, "sole_owner", subject="Shared fence (persona)")
+
+
 @pytest.mark.scenario("thread.several_people")
-@pytest.mark.parametrize(
-    "who", ["president", "secretary", "manager", "auditor", "sole_owner", "two_lots", "tenant"]
-)
-def test_who_replies_to_several_people_and_what_each_gets(world, as_, effects, inbox_on, who):
-    """Board and manager add a neighbor (a portal member: the notice, never
-    the text) and an outside contractor (the text by plain email, one email,
-    their own reply code, never anyone else's address or the writer's name);
-    the owner gets the usual "The board has replied"; nobody else may."""
-    req = request_for(world, "sole_owner", subject="Shared fence (persona)")
+@pytest.mark.parametrize("who", STAFF_SIDE)
+def test_board_and_manager_reply_to_a_neighbor_and_an_outside_contractor(
+    world, as_, effects, fence, who
+):
+    """The neighbor (a portal member) gets the notice and never the text;
+    the contractor gets the text by plain email, alone, with their own reply
+    code and nobody else's address or the writer's name; the owner gets the
+    usual "has replied"; the audit counts, never addresses."""
+    from comms.models import ThreadDelivery
+
     effects.mark()
     response = _reply_many(
         as_(who),
-        req,
+        fence,
         body="The fence crew comes Tuesday 4471.",
         people=[world["two_lots"].person],
         outside=OUTSIDE,
         name="Fence crew",
     )
-    if who not in ("president", "secretary", "manager"):
-        assert response.status_code in (403, 404), (who, response.status_code)
-        assert messages_on(req) == [] and not effects.emails
-        return
-    assert response.status_code == 302, response.status_code
+    assert response.status_code == 302
+    (message,) = messages_on(fence)
+    assert _participant(world, "two_lots", fence)
     (neighbor,) = effects.emailed("two_lots")
     assert "4471" not in all_text(neighbor)
-    assert reverse("thread_conversation", args=["request", req.pk]) in neighbor.body
+    assert reverse("thread_conversation", args=["request", fence.pk]) in neighbor.body
     (outside,) = effects.emailed(OUTSIDE)
-    text = all_text(outside)
     assert "The fence crew comes Tuesday 4471." in outside.body
     assert outside.to == [OUTSIDE] and not outside.cc and not outside.bcc
+    text = all_text(outside)
     for address in (world["sole_owner"].email, world["two_lots"].email, world[who].email):
         assert address not in text
     assert world[who].person.display_name not in text
-    assert outside.reply_to == [f"board+{_outside_code(req).code}@{DOMAIN}"]
+    assert outside.reply_to == [f"board+{_outside_code(fence).code}@{DOMAIN}"]
     (owner,) = effects.emailed("sole_owner")
     assert "has replied to your request" in owner.subject and "4471" not in all_text(owner)
-    event = effects.audit("thread.recipients_added")[-1]
+    with _sys():
+        hows = sorted(ThreadDelivery.objects.filter(message=message).values_list("how", flat=True))
+    assert hows == ["email_text", "portal_notice"]
+    (event,) = effects.audit("thread.recipients_added")
     assert OUTSIDE not in str(event.metadata) and event.metadata["outside"] == 1
 
 
 @pytest.mark.scenario("thread.several_people")
-@pytest.mark.parametrize("who", ["two_lots", "joint_a", "sole_owner"])
-def test_an_added_neighbor_reads_and_answers_on_the_conversation_page_only(
-    world, as_, effects, inbox_on, who
+@pytest.mark.parametrize("who", ("auditor", "sole_owner"))
+def test_the_auditor_and_the_owner_read_the_thread_but_get_403_adding_people(
+    world, as_, effects, fence, who
 ):
-    """The added neighbor reads the public messages and answers there, while
-    the item stays out of their scope; another owner gets 404; the item's
-    own owner goes to the item page."""
-    req = request_for(world, "sole_owner", subject="Shared fence (persona)")
+    effects.mark()
+    response = _reply_many(
+        as_(who), fence, body="x", people=[world["two_lots"].person], outside=OUTSIDE
+    )
+    assert response.status_code == 403
+    assert messages_on(fence) == [] and not _participant(world, "two_lots", fence)
+    assert not effects.emails and not effects.audit("thread.recipients_added")
+
+
+@pytest.mark.scenario("thread.several_people")
+@pytest.mark.parametrize(
+    "who", others("thread.several_people", *STAFF_SIDE, "auditor", "sole_owner", "anonymous")
+)
+def test_people_off_the_thread_get_404_adding_people(world, as_, effects, fence, who):
+    effects.mark()
+    response = _reply_many(as_(who), fence, body="x", people=[world["two_lots"].person])
+    assert response.status_code == 404
+    assert messages_on(fence) == [] and not effects.emails
+
+
+@pytest.mark.scenario("thread.several_people", persona="two_lots")
+def test_an_added_neighbor_reads_and_answers_on_the_conversation_page_only(
+    world, as_, effects, fence
+):
     _reply_many(
         as_("president"),
-        req,
+        fence,
         body="Can you check the shared fence?",
         people=[world["two_lots"].person],
         tick=False,
     )
     as_("treasurer").post(
-        reverse("thread_post", args=["request", req.pk]),
+        reverse("thread_post", args=["request", fence.pk]),
         {"body": "Internal 5512", "internal": "on"},
     )
-    url = reverse("thread_conversation", args=["request", req.pk])
-    response = as_(who).get(url)
-    if who == "two_lots":
-        html = response.content.decode()
-        assert response.status_code == 200
-        assert "Can you check the shared fence?" in html and "Internal 5512" not in html
-        assert as_(who).get(reverse("request_detail", args=[req.pk])).status_code == 404
-        assert as_(who).post(url, {"body": "It leans on my side."}).status_code == 302
-        mine = [m for m in messages_on(req) if m.author_id == world.user(who).pk]
-        assert mine and not mine[0].internal and not mine[0].as_board
-    elif who == "sole_owner":
-        assert response.status_code == 302
-        assert response["Location"].startswith(reverse("request_detail", args=[req.pk]))
-    else:
-        assert response.status_code == 404, who
+    client = as_("two_lots")
+    url = reverse("thread_conversation", args=["request", fence.pk])
+    html = page(client, url)
+    assert "Can you check the shared fence?" in html and "Internal 5512" not in html
+    assert client.get(reverse("request_detail", args=[fence.pk])).status_code == 404
+    assert client.post(url, {"body": "It leans on my side."}).status_code == 302
+    (mine,) = [m for m in messages_on(fence) if m.author_id == world.user("two_lots").pk]
+    assert (mine.body, mine.internal, mine.as_board) == ("It leans on my side.", False, False)
+
+
+@pytest.mark.scenario("thread.several_people", persona="joint_a")
+def test_another_owner_not_added_gets_404_on_the_conversation_page(world, as_, fence):
+    _reply_many(
+        as_("president"),
+        fence,
+        body="Neighbor added",
+        people=[world["two_lots"].person],
+        tick=False,
+    )
+    url = reverse("thread_conversation", args=["request", fence.pk])
+    assert as_("joint_a").get(url).status_code == 404
+    assert as_("joint_a").post(url, {"body": "Me too"}).status_code == 404
+    assert not [m for m in messages_on(fence) if m.author_id == world.user("joint_a").pk]
+
+
+@pytest.mark.scenario("thread.several_people", persona="sole_owner")
+def test_the_items_own_owner_is_sent_from_the_conversation_page_to_the_item(world, as_, fence):
+    response = as_("sole_owner").get(reverse("thread_conversation", args=["request", fence.pk]))
+    assert response.status_code == 302
+    assert response["Location"].startswith(reverse("request_detail", args=[fence.pk]))
 
 
 @pytest.mark.scenario("thread.several_people")
-@pytest.mark.parametrize("who", ["president", "treasurer"])
-def test_never_on_ones_own_matter(world, as_, effects, inbox_on, who):
-    """D65: the president's own home's request; the treasurer may."""
-    req = request_for(world, "president")
+@pytest.mark.parametrize("who", P.BOARD)
+def test_a_board_member_never_adds_people_on_their_own_request(world, as_, effects, inbox_on, who):
+    """D65: their own home's request; another board member may."""
+    req = request_for(world, who)
     _reply_many(
         as_(who), req, body="Adding a neighbor", people=[world["two_lots"].person], tick=False
     )
-    from comms import thread_people
-
-    added = thread_people.is_participant("request", req.pk, world.user("two_lots"))
-    assert added is (who == "treasurer"), who
+    assert not _participant(world, "two_lots", req) and messages_on(req) == []
+    other = "secretary" if who != "secretary" else "treasurer"
+    _reply_many(
+        as_(other), req, body="Adding a neighbor", people=[world["two_lots"].person], tick=False
+    )
+    assert _participant(world, "two_lots", req)
 
 
 @pytest.mark.scenario("thread.several_people", persona="president")
-def test_an_outside_reply_lands_from_outside_and_a_revoked_code_lands_nowhere(
-    world, as_, effects, inbox_on
-):
-    from comms.models import InboxHold
-
-    req = request_for(world, "sole_owner", subject="Shared fence (persona)")
-    _reply_many(as_("president"), req, body="Crew Tuesday?", outside=OUTSIDE, name="Fence crew")
-    code = _outside_code(req)
+def test_an_outside_reply_lands_marked_from_outside_with_the_board_given_name(world, as_, fence):
+    _reply_many(as_("president"), fence, body="Crew Tuesday?", outside=OUTSIDE, name="Fence crew")
+    code = _outside_code(fence)
     read_mailbox(raw(sender=OUTSIDE, to=f"board+{code.code}@{DOMAIN}", body="Tuesday at 9 works."))
     email = latest_email()
     assert email.thread_message_id and email.outside_code_id == code.pk
-    owner_page = page(as_("sole_owner"), reverse("request_detail", args=[req.pk]))
-    assert "Fence crew" in owner_page and "From outside" in owner_page
-    assert OUTSIDE not in owner_page
-    assert OUTSIDE in page(as_("president"), reverse("request_detail", args=[req.pk]))
-    # Another address with this code: held. Revoked: lands nowhere, no more mail.
+    owner_page = page(as_("sole_owner"), reverse("request_detail", args=[fence.pk]))
+    assert "Fence crew" in owner_page and "From outside" in owner_page and OUTSIDE not in owner_page
+    assert OUTSIDE in page(as_("president"), reverse("request_detail", args=[fence.pk]))
+
+
+@pytest.mark.scenario("thread.several_people", persona="president")
+def test_an_outside_code_from_another_address_is_held_and_a_revoked_one_lands_nowhere(
+    world, as_, effects, fence
+):
+    from comms.models import InboxHold
+
+    _reply_many(as_("president"), fence, body="Crew Tuesday?", outside=OUTSIDE, name="Fence crew")
+    code = _outside_code(fence)
     read_mailbox(raw(sender="someone@survey.example", to=f"board+{code.code}@{DOMAIN}"))
     assert latest_email().hold == InboxHold.UNKNOWN_SENDER
-    as_("president").post(reverse("thread_outside_revoke", args=["request", req.pk, code.pk]))
+    as_("president").post(reverse("thread_outside_revoke", args=["request", fence.pk, code.pk]))
+    assert effects.audit("thread.outside_revoked")
     read_mailbox(raw(sender=OUTSIDE, to=f"board+{code.code}@{DOMAIN}", body="Still there?"))
     assert latest_email().hold == InboxHold.NO_MATCH
     effects.mark()
-    as_("sole_owner").post(reverse("thread_post", args=["request", req.pk]), {"body": "After"})
+    as_("sole_owner").post(reverse("thread_post", args=["request", fence.pk]), {"body": "After"})
     assert not effects.emailed(OUTSIDE)
+    assert len(messages_on(fence)) == 2  # the board's message and the owner's; no outside one
 
 
-@pytest.mark.scenario("thread.several_people")
-@pytest.mark.parametrize("who", ["president", "manager", "sole_owner"])
-def test_anonymous_mode_hides_other_homeowners_and_only_the_board_decides(
-    world, as_, effects, inbox_on, who
+@pytest.mark.scenario("thread.several_people", persona="president")
+def test_a_board_member_turns_anonymous_mode_on_and_homeowners_see_another_homeowner(
+    world, as_, effects, fence
 ):
     from comms import thread_anonymity
 
-    req = request_for(world, "sole_owner", subject="Shared fence (persona)")
     _reply_many(
         as_("president"),
-        req,
+        fence,
         body="Neighbor added",
         people=[world["two_lots"].person],
         outside=OUTSIDE,
         name="Fence crew",
     )
     as_("two_lots").post(
-        reverse("thread_conversation", args=["request", req.pk]), {"body": "My side 2020"}
+        reverse("thread_conversation", args=["request", fence.pk]), {"body": "My side"}
     )
     neighbor = world["two_lots"].person.display_name
     owner = world["sole_owner"].person.display_name
-    assert neighbor in page(as_("sole_owner"), reverse("request_detail", args=[req.pk]))
-    as_(who).post(reverse("thread_anonymous", args=["request", req.pk]), {"action": "on"})
-    on = thread_anonymity.is_on("request", req.pk)
-    assert on is (who == "president"), who
-    if not on:
-        return
-    owner_page = page(as_("sole_owner"), reverse("request_detail", args=[req.pk]))
+    assert neighbor in page(as_("sole_owner"), reverse("request_detail", args=[fence.pk]))
+    as_("president").post(reverse("thread_anonymous", args=["request", fence.pk]), {"action": "on"})
+    assert thread_anonymity.is_on("request", fence.pk)
+    (event,) = effects.audit("thread.anonymous_on")
+    assert set(event.metadata) == {"kind", "object_id", "row_id"}
+    owner_page = page(as_("sole_owner"), reverse("request_detail", args=[fence.pk]))
     assert neighbor not in owner_page and "Another Homeowner" in owner_page
-    conversation = page(as_("two_lots"), reverse("thread_conversation", args=["request", req.pk]))
+    conversation = page(as_("two_lots"), reverse("thread_conversation", args=["request", fence.pk]))
     assert owner not in conversation
-    board_page = page(as_("treasurer"), reverse("request_detail", args=[req.pk]))
-    assert neighbor in board_page
-    assert set(effects.audit("thread.anonymous_on")[-1].metadata) <= {"kind", "object_id", "row_id"}
+    assert neighbor in page(as_("treasurer"), reverse("request_detail", args=[fence.pk]))
     effects.mark()
-    as_("sole_owner").post(reverse("thread_post", args=["request", req.pk]), {"body": "Again 3003"})
+    as_("sole_owner").post(
+        reverse("thread_post", args=["request", fence.pk]), {"body": "Again 3003"}
+    )
     (m,) = effects.emailed(OUTSIDE)
     assert owner not in all_text(m) and neighbor not in all_text(m)
     assert m.body.startswith("Another Homeowner wrote:")
 
 
-# --- Paper mail through a print-and-mail service -----------------------------------------------
+@pytest.mark.scenario("thread.several_people")
+@pytest.mark.parametrize("who", ("manager", "auditor", "sole_owner"))
+def test_only_the_board_switches_anonymous_mode_others_get_403(world, as_, effects, fence, who):
+    from comms import thread_anonymity
 
-POSTGRID_TEST_KEY = "test_sk_" + "P3rs0n4K3yAbCdEf"  # fictional
-POSTGRID_LIVE_KEY = "live_sk_" + "P3rs0n4L1v3AbCdE"  # fictional
-TOWN = "Anytown, PA 19380"
-SENDERS = ("president", "manager")
+    response = as_(who).post(
+        reverse("thread_anonymous", args=["request", fence.pk]), {"action": "on"}
+    )
+    assert response.status_code == 403
+    assert not thread_anonymity.is_on("request", fence.pk)
+    assert not effects.audit("thread.anonymous_on")
+
+
+@pytest.mark.scenario("thread.several_people", persona="anonymous")
+def test_nobody_signed_in_is_sent_to_sign_in_from_the_thread_people_pages(world, as_, fence):
+    client = as_("anonymous")
+    assert to_sign_in(_reply_many(client, fence, body="x", outside=OUTSIDE))
+    assert to_sign_in(client.get(reverse("thread_conversation", args=["request", fence.pk])))
+    assert messages_on(fence) == []
+
+
+# --- Paper mail through a print-and-mail service -----------------------------------------------
 
 
 @pytest.fixture
 def service(world, settings, monkeypatch):
-    """The print-and-mail service on (PostGrid in test mode, a fake that
-    reaches no network), readable addresses on every persona home, the
+    """The print-and-mail service on (PostGrid in test mode; a fake that
+    reaches no network), a town line on every persona home (in the
+    database only: the shared world objects are never changed), the
     letterhead, and a postage expense line."""
     from comms import postgrid
     from comms.tests.test_print_mail import FakePostGrid
@@ -1461,18 +2347,13 @@ def service(world, settings, monkeypatch):
     features.set_feature("print_mail_service", True, actor=SYSTEM)
     profile = CommunityProfile.get()
     profile.legal_name = "Oak Creek Farms Persona HOA (fictional)"
-    profile.letterhead = (
-        "Oak Creek Farms Persona HOA (fictional)\n9 Office Park\nAnytown, PA 19380\n"
-        "board@oakcreek-persona.example"
-    )
+    profile.letterhead = "Oak Creek Farms Persona HOA (fictional)\n9 Office Park\nAnytown, PA 19380"
     profile.save()
     with _sys():
         for lot in Lot.objects.all():
             Lot.objects.filter(pk=lot.pk).update(
                 street_address=f"{lot.number} Persona Lane\n{TOWN}"
             )
-        for lot in world.lots.values():
-            lot.refresh_from_db()
     postage = ops.save_category(
         code="5350", name="Postage and printing (persona)", actor=world.user("treasurer")
     )
@@ -1480,6 +2361,8 @@ def service(world, settings, monkeypatch):
 
 
 def _letter_to_everyone(world, subject="Pool opening (persona)"):
+    """Set-up: a plain letter to every paper home (the service Paper mail →
+    New mailing calls), written by the secretary."""
     from comms import papermail
 
     return papermail.create_mailing(
@@ -1499,102 +2382,136 @@ def _sends(mailing):
         return list(ServiceSend.objects.filter(mailing=mailing))
 
 
-def _paper_homes():
-    from community import services as community
+def _press(client, mailing, service, **extra):
+    return client.post(
+        reverse("paper_mail_send", args=[mailing.pk]), {"category": service["postage"].pk, **extra}
+    )
 
+
+def _run_worker(mailing):
+    """The background worker's send (the request only queues it; no page)."""
+    from comms.tests.worker import run_sends
+
+    return run_sends(mailing)
+
+
+def _sent_pdfs(fake) -> list[bytes]:
+    out = []
+    for call in fake.letters():
+        body = call["data"]
+        start = body.index(b"%PDF")
+        out.append(body[start : body.index(b"%%EOF", start) + 5])
+    return out
+
+
+def _paper_people(mailing) -> set[int]:
+    return {pid for g in mailing.groups for pid in g.get("people", [])}
+
+
+SENDERS = (*P.BOARD, "manager")
+
+
+@pytest.mark.scenario("paper.service_send")
+@pytest.mark.parametrize("who", SENDERS)
+def test_board_and_manager_send_a_mailing_through_the_service_on_the_worker(
+    world, as_, effects, service, who
+):
+    """Send queues the letters (nothing goes in the request), the page
+    follows them, the worker sends each letter once and the audit has counts
+    and ids only."""
+    from comms.models import ProviderMailing
+
+    mailing = _letter_to_everyone(world)
+    client = as_(who)
+    response = _press(client, mailing, service)
+    assert response.status_code == 302 and response["Location"].endswith("#service")
+    assert service["fake"].letters() == []
+    (send,) = _sends(mailing)
+    assert (send.provider, send.letters_total) == ("postgrid", mailing.letters_count)
+    html = page(client, reverse("paper_mail_detail", args=[mailing.pk]))
+    assert 'data-state="queued"' in html and "Waiting for the background worker" in html
+    (queued,) = effects.audit("mailing.service_queued")
+    assert queued.actor_id == world.user(who).pk
+    assert _run_worker(mailing)["state"] == "finished"
+    assert len(service["fake"].letters()) == mailing.letters_count
+    html = page(client, reverse("paper_mail_detail", args=[mailing.pk]))
+    assert 'data-state="finished"' in html and f"accepted {mailing.letters_count} piece(s)" in html
     with _sys():
-        return len(community.paper_mail_groups(everyone=True))
+        assert ProviderMailing.objects.filter(mailing=mailing, live=False).count() == 1
+    (sent,) = effects.audit("mailing.service_sent")
+    assert sent.metadata["provider"] == "postgrid" and "Persona Lane" not in str(sent.metadata)
+
+
+@pytest.mark.scenario("paper.service_send", persona="treasurer")
+def test_a_second_press_or_another_board_member_never_sends_twice(world, as_, service):
+    mailing = _letter_to_everyone(world)
+    _press(as_("president"), mailing, service)
+    _press(as_("president"), mailing, service)
+    _press(as_("treasurer"), mailing, service)
+    assert len(_sends(mailing)) == 1
+    _run_worker(mailing)
+    _run_worker(mailing)
+    assert len(service["fake"].letters()) == mailing.letters_count
 
 
 @pytest.mark.scenario("paper.service_send")
 @pytest.mark.parametrize(
     "who",
-    [
-        "president",
-        "secretary",
-        "manager",
-        "auditor",
-        "sysadmin",
-        "sole_owner",
-        "paper_owner",
-        "tenant",
-    ],
+    others("paper.service_send", *SENDERS, "anonymous", "paper_no_login", "sole_no_login"),
 )
-def test_who_sends_a_mailing_through_the_service_on_the_worker(world, as_, effects, service, who):
-    """Send queues the letters for the worker (nothing goes in the request);
-    the page follows them, the worker sends each once, the audit has counts
-    and ids; the auditor, the sysadmin, owners and contacts are refused and
-    never see the mailing or its status."""
-    from comms.tests.worker import run_sends
-
+def test_everyone_else_gets_403_sending_or_following_a_mailing(world, as_, effects, service, who):
     mailing = _letter_to_everyone(world)
     client = as_(who)
-    response = client.post(
-        reverse("paper_mail_send", args=[mailing.pk]), {"category": service["postage"].pk}
-    )
-    status = client.get(reverse("paper_mail_send_status", args=[mailing.pk]))
-    if who not in ("president", "secretary", "manager"):
-        assert response.status_code in (403, 404), (who, response.status_code)
-        assert status.status_code in (403, 404), who
-        assert not _sends(mailing) and service["fake"].letters() == []
-        if who not in ("auditor",):
-            detail = client.get(reverse("paper_mail_detail", args=[mailing.pk]))
-            assert detail.status_code in (403, 404), who
-        return
-    assert response.status_code == 302 and response["Location"].endswith("#service")
-    assert service["fake"].letters() == []  # queued, not sent in the request
-    (send,) = _sends(mailing)
-    assert send.provider == "postgrid" and send.letters_total == _paper_homes()
-    html = page(client, reverse("paper_mail_detail", args=[mailing.pk]))
-    assert 'data-state="queued"' in html and "Waiting for the background worker" in html
-    assert effects.audit("mailing.service_queued")
-    # A second press (or another board member) follows the same send.
-    as_("treasurer").post(
-        reverse("paper_mail_send", args=[mailing.pk]), {"category": service["postage"].pk}
-    )
-    assert len(_sends(mailing)) == 1
-    assert run_sends(mailing)["state"] == "finished"
-    assert len(service["fake"].letters()) == send.letters_total
-    run_sends(mailing)
-    assert len(service["fake"].letters()) == send.letters_total  # never twice
-    html = page(client, reverse("paper_mail_detail", args=[mailing.pk]))
-    assert 'data-state="finished"' in html and f"accepted {send.letters_total} piece(s)" in html
-    sent = effects.audit("mailing.service_sent")[-1]
-    assert sent.metadata["provider"] == "postgrid" and "Persona Lane" not in str(sent.metadata)
+    assert _press(client, mailing, service).status_code == 403
+    assert client.get(reverse("paper_mail_send_status", args=[mailing.pk])).status_code == 403
+    assert client.get(reverse("paper_mail_detail", args=[mailing.pk])).status_code == 403
+    assert client.get(reverse("paper_mail_letters", args=[mailing.pk])).status_code == 403
+    assert _sends(mailing) == [] and service["fake"].letters() == []
+    assert not effects.audit("mailing.service_queued")
+
+
+@pytest.mark.scenario("paper.service_send", persona="anonymous")
+def test_nobody_signed_in_is_sent_to_sign_in_from_paper_mail(world, as_, service):
+    mailing = _letter_to_everyone(world)
+    assert to_sign_in(_press(as_("anonymous"), mailing, service))
+    assert to_sign_in(as_("anonymous").get(reverse("paper_mail_letters", args=[mailing.pk])))
+    assert _sends(mailing) == []
 
 
 @pytest.mark.scenario("paper.service_send")
-@pytest.mark.parametrize("who", ["paper_owner", "paper_no_login", "sole_no_login", "sole_owner"])
-def test_each_paper_home_gets_one_letter_through_the_service_and_email_homes_none(
+@pytest.mark.parametrize("who", ("paper_owner", "paper_no_login", "sole_no_login", "sole_owner"))
+def test_the_service_gets_one_letter_per_paper_home_and_none_for_email_homes(
     world, as_, service, who
 ):
-    """The letters that go are the paper homes' (D44): the paper owner, the
-    owners without a login; an owner on email notices gets no letter."""
-    from comms import papermail
-    from comms.tests.worker import run_sends
-
+    """D44: the paper owner and owners without a login get the letter, named
+    on it with their home's address; an owner on email notices gets none."""
     mailing = _letter_to_everyone(world)
-    people = {pid for letter in papermail.letters(mailing) for pid in letter.get("people", [])}
-    groups = {pid for g in mailing.groups for pid in g.get("people", [])}
-    on_paper = world[who].person.pk in (people | groups)
+    _press(as_("president"), mailing, service)
+    _run_worker(mailing)
+    on_paper = world[who].person.pk in _paper_people(mailing)
     assert on_paper is (who != "sole_owner"), who
-    as_("president").post(
-        reverse("paper_mail_send", args=[mailing.pk]), {"category": service["postage"].pk}
-    )
-    run_sends(mailing)
-    sent = b"".join(c["data"] or b"" for c in service["fake"].letters())
-    assert sent, "the service got the letters"
+    lot = world.lots["demo_join"] if who == "sole_no_login" else world[who].lot
+    first_line = street(lot).splitlines()[0]
+    texts = [" ".join(pdf_pages(pdf)) for pdf in _sent_pdfs(service["fake"])]
+    mine = [t for t in texts if first_line in t]
+    assert len(mine) == (1 if on_paper else 0), (who, len(mine))
+    if on_paper:
+        assert "The pool opens Saturday." in mine[0]
+        assert world[who].person.display_name.split(" [")[0] in mine[0]
 
 
-@pytest.mark.scenario("paper.service_send", persona="treasurer")
-def test_a_collection_notice_on_ones_own_home_is_refused(world, as_, effects, service):
-    """D65: the treasurer's own home's delinquency notice is another board
-    member's to send."""
+@pytest.mark.scenario("paper.service_send")
+@pytest.mark.parametrize("who", ("treasurer", "president"))
+def test_a_delinquency_notice_on_ones_own_home_is_refused_to_send(
+    world, as_, effects, service, who
+):
+    """D65: the treasurer's home's notice is the president's to send."""
     from comms.services import paper_copy_of_case_letter
     from ledger import services as ledger
     from ledger.models import CollectionLetter, LetterKind
 
     lot = world["treasurer"].lot
+    # Set-up: a collection case and its first letter (the Collections page's services).
     case = ledger.open_case(lot=lot, notes="Persona own home", actor=world.user("president"))
     with _sys():
         letter = CollectionLetter.objects.create(
@@ -1604,20 +2521,19 @@ def test_a_collection_notice_on_ones_own_home_is_refused(world, as_, effects, se
             generated_by=world.user("president"),
         )
     mailing = paper_copy_of_case_letter(letter, actor=world.user("president"))
-    as_("treasurer").post(
-        reverse("paper_mail_send", args=[mailing.pk]), {"category": service["postage"].pk}
-    )
-    assert not _sends(mailing) and service["fake"].letters() == []
-    as_("president").post(
-        reverse("paper_mail_send", args=[mailing.pk]), {"category": service["postage"].pk}
-    )
-    assert len(_sends(mailing)) == 1
+    _press(as_(who), mailing, service)
+    sent = len(_sends(mailing)) == 1
+    assert sent is (who == "president"), who
+    if who == "treasurer":
+        assert service["fake"].letters() == []
 
 
-# --- paper.enclosures (letters with what they say is enclosed; paying online first) -------------
+# --- paper.enclosures -----------------------------------------------------------------------------
 
 
 def _arrears_notice(world):
+    """Set-up: the arrears owner's first delinquency notice and its paper
+    copy, as Collections → Letters makes them."""
     from comms.services import paper_copy_of_case_letter
     from ledger.models import CollectionCase, CollectionLetter, LetterKind
 
@@ -1632,133 +2548,185 @@ def _arrears_notice(world):
     return paper_copy_of_case_letter(letter, actor=world.user("treasurer"))
 
 
-@pytest.mark.scenario("paper.enclosures")
-@pytest.mark.parametrize("checks", ["yes", "no"])
-def test_a_delinquency_notice_prints_with_its_statement_and_leads_with_paying_online(
-    world, as_, service, settings, checks
-):
-    """The arrears owner's notice: the letter, then the home's account
-    statement, on the downloaded letters and on what the service prints;
-    paying online first, a check only as a last line while checks are
-    accepted; no "Prefer email" box on a collection notice."""
-    from comms import papermail
-    from comms.tests.worker import run_sends
-    from community import services as community
-    from core import pdf
+@pytest.fixture
+def online(world, settings):
     from core.models import FeatureSetting
-    from core.policy import SYSTEM
-    from core.tests.pdftext import pdf_text
 
     settings.PAYMENTS_PROVIDER = "stripe"
     settings.STRIPE_SECRET_KEY = "rk_test_" + "K" * 24
     settings.DEPLOYMENT_STAGE = "poc"
     FeatureSetting.objects.update_or_create(key="online_payments", defaults={"enabled": True})
+
+
+def _accept_checks(value):
+    from community import services as community
+    from core.policy import SYSTEM
+
     community.set_rule(
         key="payments.accept_checks",
-        value=checks,
+        value=value,
         citation="Board resolution (persona)",
         actor=SYSTEM,
     )
+
+
+@pytest.mark.scenario("paper.enclosures")
+@pytest.mark.parametrize("who", ("treasurer", "president"))
+def test_a_delinquency_notice_prints_with_its_statement_and_leads_with_paying_online(
+    world, as_, service, online, who
+):
+    """The letters PDF from the mailing's page: the notice, then the home's
+    account statement; paying online first, "Paying by check?" last while
+    checks are accepted; no Prefer-email box on a collection notice."""
+    from core import pdf
+
+    _accept_checks("yes")
     mailing = _arrears_notice(world)
-    data, pages = papermail.letters_pdf(mailing, duplex=False)
-    text = pdf_text(data)
-    assert pages >= 2 and "statement" in text.lower()
-    assert world["arrears_owner"].lot.street_address.splitlines()[0] in text
-    assert "quickest way to pay" in text
-    if checks == "yes":
-        assert text.index("quickest way to pay") < text.index("Paying by check?")
-    else:
-        assert "Paying by check" not in text
+    response = as_(who).get(reverse("paper_mail_letters", args=[mailing.pk]))
+    assert response.status_code == 200 and response["Content-Type"].startswith("application/pdf")
+    pages = pdf_pages(response.content)
+    text = " ".join(pages)
+    assert len(pages) >= 2 and "Statement" in " ".join(pages[1:])
+    assert street(world["arrears_owner"].lot).splitlines()[0] in pages[0]
+    assert text.index("quickest way to pay") < text.index("Paying by check?")
     assert pdf.PE_TITLE not in text
-    detail = page(as_("treasurer"), reverse("paper_mail_detail", args=[mailing.pk]))
-    assert 'data-testid="paper-enclosure"' in detail or "statement" in detail.lower()
-    as_("treasurer").post(
-        reverse("paper_mail_send", args=[mailing.pk]), {"category": service["postage"].pk}
+    assert 'data-testid="paper-enclosure"' in page(
+        as_(who), reverse("paper_mail_detail", args=[mailing.pk])
     )
-    run_sends(mailing)
-    (call,) = service["fake"].letters()
-    body = call["data"]
-    sent = body[body.index(b"%PDF") : body.index(b"%%EOF", body.index(b"%PDF")) + 5]
-    assert "quickest way to pay" in pdf_text(sent)
-    for key in ("arrears_owner", "sole_owner"):
-        response = as_(key).get(reverse("paper_mail_detail", args=[mailing.pk]))
-        assert response.status_code in (403, 404), key
+
+
+@pytest.mark.scenario("paper.enclosures", persona="treasurer")
+def test_with_checks_not_accepted_the_notice_never_mentions_a_check(world, as_, service, online):
+    _accept_checks("no")
+    mailing = _arrears_notice(world)
+    text = " ".join(
+        pdf_pages(as_("treasurer").get(reverse("paper_mail_letters", args=[mailing.pk])).content)
+    )
+    assert "quickest way to pay" in text and "Paying by check" not in text
 
 
 @pytest.mark.scenario("paper.enclosures", persona="president")
-def test_a_text_only_service_refuses_a_letter_that_travels_with_pages(world, as_, service):
-    """DocuPost prints from text only: a notice with its statement is refused
-    in plain words before anything is sent or charged."""
-    from comms import print_mail
+def test_the_service_prints_the_notice_with_its_statement_costed_by_its_pages(
+    world, as_, service, online
+):
+    from comms.models import ProviderPiece
+
+    _accept_checks("no")
+    mailing = _arrears_notice(world)
+    _press(as_("president"), mailing, service)
+    _run_worker(mailing)
+    (sent,) = _sent_pdfs(service["fake"])
+    pages = pdf_pages(sent)
+    assert len(pages) >= 2 and "quickest way to pay" in " ".join(pages)
+    with _sys():
+        (piece,) = ProviderPiece.objects.filter(provider_mailing__mailing=mailing)
+    assert piece.pages == len(pages)
+
+
+@pytest.mark.scenario("paper.enclosures")
+@pytest.mark.parametrize("who", ("arrears_owner", "sole_owner"))
+def test_owners_get_403_on_a_notices_mailing_and_its_letters(world, as_, service, who):
+    mailing = _arrears_notice(world)
+    for url in (
+        reverse("paper_mail_detail", args=[mailing.pk]),
+        reverse("paper_mail_letters", args=[mailing.pk]),
+    ):
+        response = as_(who).get(url)
+        assert response.status_code == 403 and b"%PDF" not in response.content
+
+
+@pytest.mark.scenario("paper.enclosures", persona="president")
+def test_a_text_only_service_refuses_a_notice_that_travels_with_its_statement(
+    world, as_, effects, service
+):
+    """DocuPost prints from text only: the Send is refused in plain words,
+    nothing is queued, sent or charged."""
     from community import services as community
 
     community.set_rule(key="print_mail.provider", value="docupost", actor=world.user("president"))
     mailing = _arrears_notice(world)
-    with pytest.raises(print_mail.PrintMailError):
-        print_mail.check_send(mailing, actor=world.user("president"), category=service["postage"])
-    assert service["fake"].letters() == []
+    response = _press(as_("president"), mailing, service)
+    assert response.status_code == 302
+    assert _sends(mailing) == [] and service["fake"].letters() == []
+    assert not effects.audit("mailing.service_queued")
 
 
-# --- paper.partial (one unreadable address) ----------------------------------------------------
+# --- paper.partial ------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def unreadable(world, service):
+    """The paper owner's home has no town line: the service cannot read it."""
+    from community.models import Lot
+
+    lot = world["paper_owner"].lot
+    with _sys():
+        Lot.objects.filter(pk=lot.pk).update(street_address=f"{lot.number} Makebelieve Creek Drive")
+    return lot
+
+
+def _statement_batch(world):
+    """Set-up: the opening statements on paper (the opening run's service)."""
+    from comms import paper_statements
+    from community import services as community
+
+    with _sys():
+        groups = community.paper_mail_groups(everyone=True)
+    return paper_statements.prepare_opening(
+        groups, opening_on=timezone.localdate(), actor=world.user("president")
+    )
 
 
 @pytest.mark.scenario("paper.partial")
-@pytest.mark.parametrize("who", ["president", "manager", "paper_owner", "auditor"])
+@pytest.mark.parametrize("who", ("president", "manager"))
 def test_a_statement_batch_goes_in_part_and_lists_the_letter_it_could_not_read(
-    world, as_, effects, service, who
+    world, as_, effects, service, unreadable, who
 ):
-    """The paper owner's address has no town line: the other statements go,
-    theirs is listed with the address tried and printed from the mailing's
-    page; owners and the auditor cannot print or send."""
-    from comms import paper_statements, print_mail
-    from community import services as community
-    from community.models import Lot
+    from comms import print_mail
 
-    lot = world["paper_owner"].lot
-    with _sys():
-        Lot.objects.filter(pk=lot.pk).update(street_address=f"{lot.number} Makebelieve Creek Drive")
-        mailing = paper_statements.prepare_opening(
-            community.paper_mail_groups(everyone=True),
-            opening_on=timezone.localdate(),
-            actor=world.user("president"),
-        )
+    mailing = _statement_batch(world)
     plan = print_mail.plan(mailing)
-    assert plan.skipped and plan.partial_ok
-    client = as_(who)
-    response = client.post(
-        reverse("paper_mail_send", args=[mailing.pk]), {"category": service["postage"].pk}
+    assert len(plan.skipped) == 1 and plan.partial_ok
+    _press(as_(who), mailing, service)
+    _run_worker(mailing)
+    assert len(service["fake"].letters()) == plan.letters - 1
+    html = page(as_(who), reverse("paper_mail_detail", args=[mailing.pk]))
+    assert "Makebelieve Creek Drive" in html
+    skipped = as_(who).get(reverse("paper_mail_letters", args=[mailing.pk]), {"skipped": "1"})
+    assert skipped.status_code == 200 and "Makebelieve Creek Drive" in " ".join(
+        pdf_pages(skipped.content)
     )
-    if who in ("president", "manager"):
-        from comms.tests.worker import run_sends
+    (event,) = effects.audit("mailing.service_sent")
+    assert event.metadata["skipped"] and "Makebelieve" not in str(event.metadata)
 
-        run_sends(mailing)
-        assert len(service["fake"].letters()) == len(plan.letters) - len(plan.skipped)
-        html = page(client, reverse("paper_mail_detail", args=[mailing.pk]))
-        assert "Makebelieve Creek Drive" in html
-        event = effects.audit("mailing.service_sent")[-1]
-        assert event.metadata["skipped"] and "Makebelieve" not in str(event.metadata)
-    else:
-        assert response.status_code in (403, 404), who
-        assert service["fake"].letters() == []
+
+@pytest.mark.scenario("paper.partial")
+@pytest.mark.parametrize("who", ("paper_owner", "auditor"))
+def test_owners_and_the_auditor_get_403_printing_the_letters_not_sent(
+    world, as_, service, unreadable, who
+):
+    mailing = _statement_batch(world)
+    _press(as_("president"), mailing, service)
+    _run_worker(mailing)
+    response = as_(who).get(reverse("paper_mail_letters", args=[mailing.pk]), {"skipped": "1"})
+    assert response.status_code == 403 and b"%PDF" not in response.content
 
 
 @pytest.mark.scenario("paper.partial", persona="secretary")
-def test_a_notice_every_owner_must_get_is_never_sent_in_part(world, service):
+def test_a_notice_every_owner_must_get_is_never_sent_in_part(
+    world, as_, effects, service, unreadable
+):
     from comms import print_mail
-    from community.models import Lot
 
-    lot = world["paper_owner"].lot
-    with _sys():
-        Lot.objects.filter(pk=lot.pk).update(street_address=f"{lot.number} Makebelieve Creek Drive")
     mailing = _letter_to_everyone(world, subject="A letter to every owner (persona)")
     plan = print_mail.plan(mailing)
     assert plan.skipped and not plan.partial_ok
-    with pytest.raises(print_mail.PrintMailError, match="all of them together"):
-        print_mail.send(mailing, actor=world.user("secretary"), category=service["postage"])
-    assert service["fake"].letters() == []
+    _press(as_("secretary"), mailing, service)
+    assert _sends(mailing) == [] and service["fake"].letters() == []
+    assert not effects.audit("mailing.service_queued")
 
 
-# --- paper.click2mail --------------------------------------------------------------------------
+# --- paper.click2mail ----------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -1777,158 +2745,208 @@ def click2mail_on(world, service, settings, monkeypatch):
 
 
 @pytest.mark.scenario("paper.click2mail")
-@pytest.mark.parametrize(
-    "who", ["president", "treasurer", "manager", "auditor", "sysadmin", "sole_owner", "tenant"]
-)
-def test_the_print_and_mail_choice_is_the_boards(world, as_, effects, service, who):
-    """One comparison page: the board chooses (audited); the manager and the
-    auditor read it; owners and contacts get 404."""
+@pytest.mark.parametrize("who", P.BOARD)
+def test_a_board_member_chooses_click2mail_on_the_comparison_page(
+    world, as_, effects, service, who
+):
     from comms import print_mail
 
-    client = as_(who)
     url = reverse("print_mail_choice")
-    response = client.get(url)
-    chose = client.post(url, {"provider": "click2mail"})
-    if who in ("president", "treasurer"):
-        html = response.content.decode()
-        assert 'data-testid="print-mail-choice-click2mail"' in html
-        assert chose.status_code == 302 and print_mail.provider() == "click2mail"
-        assert effects.audit("mailing.service_chosen")[-1].metadata == {"provider": "click2mail"}
-    elif who in ("manager", "auditor"):
-        assert response.status_code == 200, who
-        assert print_mail.provider() != "click2mail"
-    else:
-        assert response.status_code in (403, 404) and chose.status_code in (403, 404), who
-        assert print_mail.provider() != "click2mail"
+    html = page(as_(who), url)
+    assert 'data-testid="print-mail-choice-click2mail"' in html
+    assert as_(who).post(url, {"provider": "click2mail"}).status_code == 302
+    assert print_mail.provider() == "click2mail"
+    (event,) = effects.audit("mailing.service_chosen")
+    assert event.metadata == {"provider": "click2mail"} and event.actor_id == world.user(who).pk
 
 
 @pytest.mark.scenario("paper.click2mail")
-@pytest.mark.parametrize("who", ["president", "manager"])
-def test_click2mail_staging_sends_and_closes_without_an_invoice(
-    world, as_, effects, service, click2mail_on, who
+@pytest.mark.parametrize("who", ("manager", "auditor"))
+def test_the_manager_and_auditor_read_the_comparison_but_get_403_choosing(
+    world, as_, effects, service, who
+):
+    from comms import print_mail
+
+    assert page(as_(who), reverse("print_mail_choice"))
+    assert (
+        as_(who).post(reverse("print_mail_choice"), {"provider": "click2mail"}).status_code == 403
+    )
+    assert print_mail.provider() != "click2mail" and not effects.audit("mailing.service_chosen")
+
+
+@pytest.mark.scenario("paper.click2mail")
+@pytest.mark.parametrize(
+    "who", others("paper.click2mail", *P.BOARD, "manager", "auditor", "anonymous")
+)
+def test_everyone_else_gets_404_on_the_comparison_page(world, as_, effects, service, who):
+    from comms import print_mail
+
+    assert as_(who).get(reverse("print_mail_choice")).status_code == 404
+    assert (
+        as_(who).post(reverse("print_mail_choice"), {"provider": "click2mail"}).status_code == 404
+    )
+    assert print_mail.provider() != "click2mail" and not effects.audit("mailing.service_chosen")
+
+
+@pytest.mark.scenario("paper.click2mail")
+@pytest.mark.parametrize("who", ("president", "manager"))
+def test_click2mail_staging_sends_and_closes_the_mailing_without_an_invoice(
+    world, as_, service, click2mail_on, who
 ):
     from comms.models import MailingEvent
-    from comms.tests.worker import run_sends
     from operations.models import Invoice
 
     mailing = _arrears_notice(world)
     html = page(as_(who), reverse("paper_mail_detail", args=[mailing.pk]))
     assert "Print and mail service (Click2Mail)" in html and "Send through Click2Mail" in html
-    as_(who).post(
-        reverse("paper_mail_send", args=[mailing.pk]), {"category": service["postage"].pk}
-    )
-    run_sends(mailing)
-    assert click2mail_on.submitted()
-    assert all(c["host"] == "stage-rest.click2mail.com" for c in click2mail_on.calls)
+    _press(as_(who), mailing, service)
+    _run_worker(mailing)
+    assert len(click2mail_on.submitted()) == 1
+    assert {c["host"] for c in click2mail_on.calls} == {"stage-rest.click2mail.com"}
     with _sys():
         assert MailingEvent.objects.get(mailing=mailing).kind == "discarded"
         assert not Invoice.objects.filter(vendor__name="Click2Mail").exists()
-    html = page(as_(who), reverse("paper_mail_detail", args=[mailing.pk]))
-    assert "staging site accepted 1 piece(s)" in html
+    assert "staging site accepted 1 piece(s)" in page(
+        as_(who), reverse("paper_mail_detail", args=[mailing.pk])
+    )
 
 
-@pytest.mark.scenario("paper.click2mail")
-@pytest.mark.parametrize("who", ["sysadmin", "president", "manager", "auditor", "sole_owner"])
-def test_only_a_sysadmin_enters_the_click2mail_login(
-    world, as_, effects, service, click2mail_on, who
+C2M_FORM = {
+    "check": "keys-confirmed",
+    "action": "test",
+    "CLICK2MAIL_ENVIRONMENT": "staging",
+    "CLICK2MAIL_USERNAME": "persona-test@example.test",
+    "CLICK2MAIL_PASSWORD": "TESTONLY-" + "persona-c2m",
+    "confirm": "on",
+}
+
+
+@pytest.mark.scenario("paper.click2mail", persona="sysadmin")
+def test_the_sysadmin_tests_the_click2mail_login_with_a_credit_read_that_mails_nothing(
+    world, as_, service, click2mail_on
 ):
     from core.models import CredentialChange
 
-    url = reverse("keys_service", args=["click2mail"])
-    response = as_(who).post(
-        url,
-        {
-            "check": "keys-confirmed",
-            "action": "test",
-            "CLICK2MAIL_ENVIRONMENT": "staging",
-            "CLICK2MAIL_USERNAME": "persona-test@example.test",
-            "CLICK2MAIL_PASSWORD": "TESTONLY-" + "persona-c2m",
-            "confirm": "on",
-        },
-    )
-    if who == "sysadmin":
-        assert response.status_code == 200 and "Test passed" in response.content.decode()
-        assert click2mail_on.calls[-1]["path"] == "account/credit"  # mails nothing
-    else:
-        assert response.status_code in (403, 404), who
-        assert click2mail_on.calls == []
+    response = as_("sysadmin").post(reverse("keys_service", args=["click2mail"]), C2M_FORM)
+    assert response.status_code == 200 and "Test passed" in response.content.decode()
+    assert [c["path"] for c in click2mail_on.calls] == ["account/credit"]
     with _sys():
         assert not CredentialChange.objects.exists()  # a test saves nothing
 
 
-# --- paper.prefer_email (the box on mailed letters and /email) ---------------------------------
+@pytest.mark.scenario("paper.click2mail")
+@pytest.mark.parametrize("who", ("president", "manager", "auditor", "sole_owner"))
+def test_nobody_but_a_sysadmin_enters_or_tests_the_click2mail_login(
+    world, as_, service, click2mail_on, who
+):
+    from core.models import CredentialChange
+
+    assert as_(who).post(reverse("keys_service", args=["click2mail"]), C2M_FORM).status_code == 403
+    assert click2mail_on.calls == []
+    with _sys():
+        assert not CredentialChange.objects.exists()
+
+
+@pytest.mark.scenario("paper.click2mail", persona="anonymous")
+def test_nobody_signed_in_is_sent_to_sign_in_from_the_print_and_mail_choice(world, as_, service):
+    assert to_sign_in(as_("anonymous").get(reverse("print_mail_choice")))
+
+
+# --- paper.prefer_email -------------------------------------------------------------------------
 
 
 @pytest.mark.scenario("paper.prefer_email")
-@pytest.mark.parametrize("who", ["paper_owner", "paper_no_login", "sole_no_login"])
-def test_a_mailed_letter_to_a_paper_home_carries_the_prefer_email_box(world, service, who):
-    """The box (title, the portal's host without the scheme, the QR code) on
-    the first page of that home's letter; a collection notice has none."""
+@pytest.mark.parametrize("who", ("paper_owner", "paper_no_login", "sole_no_login"))
+def test_a_letter_to_a_paper_home_carries_the_prefer_email_box_on_its_first_page(
+    world, as_, service, who
+):
+    """From the mailing's letters PDF: the box's title and the portal's own
+    host + /email, on the first page of that home's letter."""
     from django.conf import settings
 
-    from comms import papermail
     from core import pdf
-    from core.tests.pdftext import pdf_text
 
     mailing = _letter_to_everyone(world)
-    letter = next(
-        letter for letter in papermail.letters(mailing) if world[who].person.pk in letter["people"]
-    )
-    data, _n = papermail.one_letter_pdf(mailing, letter)
-    text = pdf_text(data)
+    response = as_("secretary").get(reverse("paper_mail_letters", args=[mailing.pk]))
+    assert response.status_code == 200
+    lot = world.lots["demo_join"] if who == "sole_no_login" else world[who].lot
+    first_line = street(lot).splitlines()[0]
+    pages = pdf_pages(response.content)
+    (first,) = [p for p in pages if first_line in p and "Dear" in p]
     host = settings.PORTAL_BASE_URL.split("://", 1)[-1].removeprefix("www.").rstrip("/")
-    assert pdf.PE_TITLE in text and f"{host}/email" in text, who
-    notice, _n = papermail.letters_pdf(_arrears_notice(world), duplex=False)
-    assert pdf.PE_TITLE not in pdf_text(notice)
+    assert pdf.PE_TITLE in first and f"{host}/email" in first
 
 
-@pytest.mark.scenario("paper.prefer_email")
-@pytest.mark.parametrize("who", ["paper_owner", "sole_owner", "tenant", "manager", "anonymous"])
-def test_the_email_short_link_opens_the_notices_choice(world, as_, effects, who):
-    """Signed in: My profile's notices choice with email first, one click
-    records consent (D44); signed out: sign-in, then back, nothing shown;
-    a non-owner is told notices go to the owners on the deed."""
+@pytest.mark.scenario("paper.prefer_email", persona="arrears_owner")
+def test_a_collection_notice_to_the_arrears_owner_has_no_prefer_email_box(world, as_, service):
+    from core import pdf
+
+    mailing = _arrears_notice(world)
+    response = as_("treasurer").get(reverse("paper_mail_letters", args=[mailing.pk]))
+    assert pdf.PE_TITLE not in " ".join(pdf_pages(response.content))
+
+
+@pytest.mark.scenario("paper.prefer_email", persona="paper_owner")
+def test_the_paper_owner_follows_the_short_link_and_chooses_email_in_one_click(world, as_, effects):
     from community.models import ContactProfile
+    from community.services import owner_notice_recipients
 
-    client = as_(who)
+    client = as_("paper_owner")
     response = client.get("/email")
     assert response.status_code == 302
-    if who == "anonymous":
-        assert response["Location"].startswith(reverse("account_login"))
-        assert "next=/email" in response["Location"].replace("%2F", "/")
-        assert not response.content
-        return
     assert response["Location"] == reverse("my_profile") + "?from=letter#notices"
-    html = page(client, reverse("my_profile") + "?from=letter")
-    if who in ("tenant", "manager"):
-        assert "Official notices go to the owners on the deed" in html, who
-        return
-    if who == "sole_owner":
-        assert "You already get official notices by email" in html
-        return
+    html = page(client, reverse("my_profile"), {"from": "letter"})
     assert 'data-testid="prefer-email"' in html and "Yes, email me official notices" in html
+    assert html.index('data-testid="prefer-email"') < html.index('id="notices"')
     assert (
         client.post(reverse("my_profile"), {"section": "notices", "choice": "email"}).status_code
         == 302
     )
     with _sys():
-        profile = ContactProfile.objects.get(person=world[who].person)
-    assert profile.electronic_notice_consent and profile.consent_changed_at
+        profile = ContactProfile.objects.get(person=world["paper_owner"].person)
+        emails, paper = owner_notice_recipients()
+    assert profile.electronic_notice_consent is True and profile.consent_changed_at is not None
+    assert world["paper_owner"].email in emails and world["paper_owner"].person not in paper
+
+
+@pytest.mark.scenario("paper.prefer_email", persona="sole_owner")
+def test_an_owner_already_on_email_is_told_so_by_the_short_link(world, as_):
+    as_("sole_owner").get("/email")
+    html = page(as_("sole_owner"), reverse("my_profile"), {"from": "letter"})
+    assert "You already get official notices by email" in html
+
+
+@pytest.mark.scenario("paper.prefer_email")
+@pytest.mark.parametrize("who", ("tenant", "manager"))
+def test_a_non_owner_arriving_by_the_short_link_is_told_notices_go_to_owners(world, as_, who):
     from community.services import owner_notice_recipients
 
+    response = as_(who).get("/email")
+    assert response["Location"] == reverse("my_profile") + "?from=letter#notices"
+    html = page(as_(who), reverse("my_profile"), {"from": "letter"})
+    assert "Official notices go to the owners on the deed" in html
+    assert "Yes, email me official notices" not in html
     with _sys():
         emails, _paper = owner_notice_recipients()
-    assert world[who].email in emails
+    assert world[who].email not in emails
 
 
-# --- transfer.seller_notice (Transfer to new owner tells the previous owners) -------------------
+@pytest.mark.scenario("paper.prefer_email", persona="anonymous")
+def test_signed_out_the_short_link_goes_to_sign_in_and_back_showing_nothing(world, as_):
+    response = as_("anonymous").get("/email")
+    assert to_sign_in(response) and not response.content
+    assert "next=/email" in response["Location"].replace("%2F", "/")
+    html = page(as_("anonymous"), reverse("account_login"), {"next": "/email"})
+    assert 'data-testid="prefer-email-signin"' in html
 
-FORWARD = "5 New Place\nExampletown, PA 19001"
+
+# --- transfer.seller_notice ---------------------------------------------------------------------
 
 
-def _transfer(client, world, lot, *, choices=None, forward="", expect_done=True):
-    """Transfer to new owner through its pages, as a board member (their
-    sign-in is the fresh check a kept forwarding address asks for)."""
+def _transfer(client, lot, *, forward="", choices=None):
+    """Transfer to new owner through its three pages and Confirm with the
+    review's own ticks (``choices`` changes them), as a board member whose
+    sign-in is the fresh check keeping a forwarding address asks for."""
     from unittest import mock
 
     today = timezone.localdate().isoformat()
@@ -1936,8 +2954,7 @@ def _transfer(client, world, lot, *, choices=None, forward="", expect_done=True)
         reverse("lot_transfer_sale", args=[lot.pk]),
         {"transfer_date": today, "kind": "sale", "contribution_method": "charge"},
     )
-    if r.status_code != 302 or r["Location"] != reverse("lot_transfer_owners", args=[lot.pk]):
-        return None, r
+    assert r.status_code == 302 and r["Location"] == reverse("lot_transfer_owners", args=[lot.pk])
     client.post(
         reverse("lot_transfer_owners", args=[lot.pk]),
         {
@@ -1963,172 +2980,169 @@ def _transfer(client, world, lot, *, choices=None, forward="", expect_done=True)
         mock.patch("community.tasks.notify_board.defer"),
         mock.patch("community.tasks.send_queued_transfer_invitations.configure"),
     ):
-        r = client.post(reverse("lot_transfer_review", args=[lot.pk]), post)
-    if expect_done:
-        assert r.status_code == 302 and r["Location"] == reverse(
-            "lot_transfer_done", args=[lot.pk]
-        ), (
-            r.status_code,
-            r.content.decode()[:1500],
-        )
-    return review.content.decode(), r
+        response = client.post(reverse("lot_transfer_review", args=[lot.pk]), post)
+    return review.content.decode(), response
 
 
 def _notices_to(effects, key):
     return [m for m in effects.emailed(key) if "transfer is recorded" in m.subject]
 
 
+def _sold(world, key, lot) -> bool:
+    from community.models import Ownership
+
+    with _sys():
+        return Ownership.objects.filter(
+            person=world[key].person, lot=lot, end_date__isnull=False
+        ).exists()
+
+
 @pytest.mark.scenario("transfer.seller_notice")
-@pytest.mark.parametrize("seller", ["sole_owner", "paper_owner", "two_lots"])
-def test_the_previous_owners_are_told_by_email_or_post_with_the_settlement_statement(
+@pytest.mark.parametrize("seller", ("sole_owner", "two_lots"))
+def test_a_seller_on_email_notices_is_emailed_with_the_settlement_statement_attached(
     world, as_, effects, seller
 ):
-    """Email (their address and notice consent) with the settlement statement
-    attached; Post (ticked without consent) to a typed forwarding address,
-    the statement as the letter's following pages in one envelope, the
-    address in the window on the first page only; audit ids only."""
-    from comms import papermail
-    from core.tests.pdftext import pdf_text
-
     lot = world[seller].lot
     effects.mark()
-    review, _r = _transfer(as_("president"), world, lot, forward=FORWARD)
+    review, response = _transfer(as_("president"), lot)
+    assert response["Location"] == reverse("lot_transfer_done", args=[lot.pk])
     assert f"Don't tell {world[seller].person.display_name}" in review
-    notices = _notices_to(effects, seller)
+    assert _sold(world, seller, lot)
+    (notice,) = _notices_to(effects, seller)
+    assert notice.to == [world[seller].email]
+    name, data, mimetype = notice.attachments[0]
+    assert (name, mimetype) == ("settlement-statement.pdf", "application/pdf")
+    assert "Settlement statement" in " ".join(pdf_pages(data))
+    assert street(lot).splitlines()[0] in notice.body
+    assert not effects.letters_for(seller)
     told = effects.audit("transfer_flow.sellers_told")[-1].metadata
-    pid = str(world[seller].person.pk)
-    if seller == "paper_owner":
-        (mailing,) = effects.letters_for(seller)
-        assert mailing.groups[0]["address"] == FORWARD
-        assert mailing.shared_values["enclosure"]["kind"] == "transfer_settlement"
-        data, _n = papermail.letters_pdf(mailing, duplex=False)
-        text = pdf_text(data)
-        assert "Settlement statement" in text and "5 New Place" in text
-        assert told["paper"] == pid
-        # The forwarding address is kept for later post about the old account.
-        from community.models import Person
+    assert told["email"] == str(world[seller].person.pk) and "paper" not in told
+    assert street(lot) not in str(told) and world[seller].email not in str(told)
+    for key in ("tenant", "joint_a", "buyer"):
+        assert not _notices_to(effects, key), key
 
-        with _sys():
-            person = Person.objects.get(pk=world[seller].person.pk)
-        assert "5 New Place" in (getattr(person, "mailing_address", "") or str(person.__dict__))
-    else:
-        (notice,) = notices
-        assert notice.attachments and notice.attachments[0][0] == "settlement-statement.pdf"
-        assert lot.street_address in notice.body
-        assert told["email"] == pid and "paper" not in told
-        assert not effects.letters_for(seller)
-    assert lot.street_address not in str(told) and world[seller].email not in str(told)
-    for key in ("buyer", "tenant", "joint_a"):
-        assert not _notices_to(effects, key)
+
+@pytest.mark.scenario("transfer.seller_notice", persona="paper_owner")
+def test_a_seller_on_paper_gets_a_letter_with_the_statement_at_the_forwarding_address(
+    world, as_, effects
+):
+    """Post is ticked without notice consent: one mailing to the typed
+    forwarding address, the settlement statement as the letter's following
+    pages, the address in the window on the first page only; the address is
+    kept as their mailing address for later post."""
+    from comms import papermail
+    from community import services as community
+
+    lot = world["paper_owner"].lot
+    _review, response = _transfer(as_("president"), lot, forward=FORWARD)
+    assert response["Location"] == reverse("lot_transfer_done", args=[lot.pk])
+    (mailing,) = effects.letters_for("paper_owner")
+    assert mailing.groups == [
+        {"lot": lot.pk, "people": [world["paper_owner"].person.pk], "address": FORWARD}
+    ]
+    assert mailing.shared_values["enclosure"]["kind"] == "transfer_settlement"
+    letters = as_("president").get(reverse("paper_mail_letters", args=[mailing.pk]))
+    pages = pdf_pages(letters.content)
+    assert "5 New Place" in pages[0] and "Settlement statement" in " ".join(pages[1:])
+    assert all("5 New Place" not in p for p in pages[1:])
+    assert papermail.letters(mailing)[0]["address"] == FORWARD
+    with _sys():
+        address, source = community.postal_address(world["paper_owner"].person)
+    assert "5 New Place" in address and source == "structured"
+    told = effects.audit("transfer_flow.sellers_told")[-1].metadata
+    assert told["paper"] == str(world["paper_owner"].person.pk)
+
+
+@pytest.mark.scenario("transfer.seller_notice", persona="paper_owner")
+def test_post_with_a_forwarding_address_that_is_not_a_us_address_is_refused_and_nothing_recorded(
+    world, as_, effects
+):
+    lot = world["paper_owner"].lot
+    _review, response = _transfer(
+        as_("president"), lot, forward="10 Rue Imaginaire\nSomewhere far away"
+    )
+    assert response["Location"] == reverse("lot_transfer_review", args=[lot.pk])
+    assert not _sold(world, "paper_owner", lot)
+    assert not effects.letters_for("paper_owner") and not effects.audit(
+        "transfer_flow.sellers_told"
+    )
+
+
+@pytest.mark.scenario("transfer.seller_notice", persona="paper_owner")
+def test_post_to_the_sold_home_itself_is_refused(world, as_, effects, service):
+    lot = world["paper_owner"].lot
+    _review, response = _transfer(as_("president"), lot, forward=street(lot))
+    assert response["Location"] == reverse("lot_transfer_review", args=[lot.pk])
+    assert not _sold(world, "paper_owner", lot) and not effects.letters_for("paper_owner")
+
+
+@pytest.mark.scenario("transfer.seller_notice", persona="president")
+def test_a_board_member_is_sent_back_from_transferring_their_own_home(world, as_):
+    lot = world["president"].lot
+    response = as_("president").get(reverse("lot_transfer_sale", args=[lot.pk]))
+    assert response.status_code == 302 and response["Location"] == reverse(
+        "lot_detail", args=[lot.pk]
+    )
+    assert not _sold(world, "president", lot)
 
 
 @pytest.mark.scenario("transfer.seller_notice")
-@pytest.mark.parametrize("who", ["president", "manager", "auditor", "sole_owner", "tenant"])
-def test_only_the_board_transfers_a_home_and_never_their_own(world, as_, who):
-    """The president's own home sends them back to the home's page; the
-    manager, the auditor, owners and contacts are refused."""
-    lot = world["president"].lot if who == "president" else world["sole_owner"].lot
-    response = as_(who).get(reverse("lot_transfer_sale", args=[lot.pk]))
-    if who == "president":
-        assert response.status_code == 302
-        assert response["Location"] == reverse("lot_detail", args=[lot.pk])
-    else:
-        assert response.status_code in (403, 404), who
-
-
-@pytest.mark.scenario("transfer.seller_notice", persona="paper_owner")
-def test_post_needs_a_us_forwarding_address_that_is_not_the_sold_home(world, as_, effects):
-    from comms.models import Mailing
-
-    lot = world["paper_owner"].lot
-    with _sys():
-        before = Mailing.objects.count()
-    _review, r = _transfer(
-        as_("president"), world, lot, forward=lot.street_address, expect_done=False
+@pytest.mark.parametrize("who", others("transfer.seller_notice", *P.BOARD, "anonymous"))
+def test_everyone_but_the_board_gets_403_on_transfer_to_new_owner(world, as_, who):
+    lot = world["sole_owner"].lot
+    for name in ("lot_transfer_sale", "lot_transfer_owners", "lot_transfer_review"):
+        assert as_(who).get(reverse(name, args=[lot.pk])).status_code == 403, name
+    assert (
+        as_(who).post(reverse("lot_transfer_sale", args=[lot.pk]), {"kind": "sale"}).status_code
+        == 403
     )
-    assert r.status_code in (200, 302)
-    if r.status_code == 302:
-        assert r["Location"] != reverse("lot_transfer_done", args=[lot.pk])
-    with _sys():
-        assert Mailing.objects.count() == before
-    assert not effects.audit("transfer_flow.sellers_told")
+    assert not _sold(world, "sole_owner", lot)
+
+
+@pytest.mark.scenario("transfer.seller_notice")
+@pytest.mark.parametrize("who", P.BOARD)
+def test_every_board_member_opens_transfer_to_new_owner_for_another_owners_home(world, as_, who):
+    lot = world["sole_owner"].lot
+    html = page(as_(who), reverse("lot_transfer_sale", args=[lot.pk]))
+    assert 'name="transfer_date"' in html
+    assert not _sold(world, "sole_owner", lot)  # nothing is recorded before Confirm
+
+
+@pytest.mark.scenario("transfer.seller_notice", persona="anonymous")
+def test_nobody_signed_in_is_sent_to_sign_in_from_transfer_to_new_owner(world, as_):
+    assert to_sign_in(
+        as_("anonymous").get(reverse("lot_transfer_sale", args=[world["sole_owner"].lot.pk]))
+    )
 
 
 @pytest.mark.scenario("transfer.seller_notice", persona="paper_owner")
-def test_with_the_service_live_the_posted_letter_goes_first_class(
+def test_with_the_service_live_the_sellers_letter_goes_first_class_and_is_recorded(
     world, as_, effects, service, settings
 ):
-    """With PostGrid live, Confirm sends the letter and statement through it,
-    recorded like any service send; the finish page says so."""
     from comms.models import ProviderMailing, ProviderPiece
 
     settings.POSTGRID_API_KEY = POSTGRID_LIVE_KEY
     service["fake"].live = True
     lot = world["paper_owner"].lot
-    _transfer(as_("president"), world, lot, forward=FORWARD)
+    _transfer(as_("president"), lot, forward=FORWARD)
     (mailing,) = effects.letters_for("paper_owner")
     with _sys():
         sent = ProviderMailing.objects.get(mailing=mailing)
         (piece,) = ProviderPiece.objects.filter(provider_mailing=sent)
-    assert sent.live and piece.mailing_class == "first_class"
+    assert sent.live and sent.invoice is not None and sent.invoice.state == "draft"
+    assert piece.mailing_class == "first_class"
     done = page(as_("president"), reverse("lot_transfer_done", args=[lot.pk]))
     assert "sent through PostGrid as a First-Class letter" in done
 
 
-# --- emails.wording (more of docs/emails.md) ---------------------------------------------------
-
-
-@pytest.mark.scenario("emails.wording")
-@pytest.mark.parametrize("who", ["sole_owner", "joint_a", "two_lots"])
-def test_a_declined_topic_email_names_the_topic_reason_and_link(world, effects, who):
-    from django.conf import settings
-
-    from governance import agenda
-
-    req = agenda.request_topic(
-        lot=agenda.topic_lots(world.user(who))[0],
-        title="Speed bumps on Persona Lane",
-        actor=world.user(who),
-    )
-    effects.mark()
-    agenda.decline_topic(req, reason="The township owns the road.", actor=world.user("president"))
-    (m,) = effects.emailed(who)
-    assert "declined your topic “Speed bumps on Persona Lane”" in m.subject
-    assert "The township owns the road." in m.body and "What to do:" in m.body
-    assert settings.PORTAL_BASE_URL + reverse("my_topic_requests") in m.body
-    assert world["president"].person.display_name not in all_text(m)
-
-
-@pytest.mark.scenario("emails.wording")
-@pytest.mark.parametrize("who", [*P.BOARD, "manager", "sole_owner"])
-def test_a_private_agenda_item_is_named_by_number_only_in_board_email(world, effects, who):
-    from governance import agenda
-
-    item = agenda.add_item(
-        title="Quokka matter at a persona home",
-        private=True,
-        private_topic="collections",
-        needs_decision=True,
-        actor=world.user("president"),
-    )
-    effects.mark()
-    agenda.send(item, path="consent", motion_text="Refer Quokka.", actor=world.user("president"))
-    got = effects.emailed(who)
-    if who in P.BOARD:
-        assert got, who
-        for m in got:
-            assert "Quokka" not in all_text(m) and f"private item #{item.pk}" in m.subject
-            assert "What to do:" in m.body
-    else:
-        assert not got, who
-
-
-# --- D173: the pre-launch mail hold where this area sends ---------------------------------------
+# --- mail.hold_area (D173 where this area sends) ------------------------------------------------
 
 
 @pytest.fixture
 def production(world, as_, settings):
-    for key in (*P.BOARD, "manager", "sole_owner", "sysadmin"):
+    """The production stage of the live portal, where the hold applies; the
+    personas sign in first."""
+    for key in (*P.BOARD, "manager", "sole_owner"):
         as_(key)
     settings.DEPLOYMENT_STAGE = "production"
     settings.ENVIRONMENT = "production"
@@ -2143,52 +3157,62 @@ def production(world, as_, settings):
     return settings
 
 
-@pytest.mark.scenario("mail.hold_area")
-@pytest.mark.parametrize("owner", ["sole_owner", "president"])
-def test_while_held_a_board_reply_reaches_a_board_owner_only(
-    world, as_, effects, production, owner
-):
-    """The board's reply email to an owner is held (never sent later); to a
-    board member's own request it goes."""
+def _held_count():
     from comms.models import HeldMessage
 
-    req = request_for(world, owner)
-    replier = "treasurer"
+    return HeldMessage.objects.count()
+
+
+@pytest.mark.scenario("mail.hold_area", persona="sole_owner")
+def test_while_held_the_boards_reply_email_to_an_owner_is_held_not_sent(
+    world, as_, effects, production
+):
+    req = request_for(world, "sole_owner")
     effects.mark()
-    before = HeldMessage.objects.count()
-    as_(replier).post(reverse("thread_post", args=["request", req.pk]), {"body": "On it."})
-    got = [m for m in effects.emailed(owner) if "has replied" in m.subject]
-    if owner == "president":
-        assert got and HeldMessage.objects.count() == before
-    else:
-        assert not got and HeldMessage.objects.count() > before
+    before = _held_count()
+    as_("treasurer").post(reverse("thread_post", args=["request", req.pk]), {"body": "On it."})
+    assert not effects.emailed("sole_owner")
+    assert _held_count() == before + 1
+    assert len(messages_on(req)) == 1  # the reply itself is on the thread
 
 
 @pytest.mark.scenario("mail.hold_area", persona="president")
-def test_while_held_a_live_service_send_is_refused_and_test_mode_still_works(
+def test_while_held_the_boards_reply_email_to_a_board_members_own_request_goes(
+    world, as_, effects, production
+):
+    req = request_for(world, "president")
+    effects.mark()
+    before = _held_count()
+    as_("treasurer").post(reverse("thread_post", args=["request", req.pk]), {"body": "On it."})
+    (msg,) = effects.emailed("president")
+    assert "has replied to your request" in msg.subject and _held_count() == before
+
+
+@pytest.mark.scenario("mail.hold_area", persona="president")
+def test_while_held_a_live_service_send_is_refused_and_nothing_queued(
     world, as_, effects, service, production
 ):
-    from comms import print_mail
-
-    mailing = _letter_to_everyone(world)
     production.POSTGRID_API_KEY = POSTGRID_LIVE_KEY
     service["fake"].live = True
-    with pytest.raises(print_mail.PrintMailError):
-        print_mail.check_send(mailing, actor=world.user("president"), category=service["postage"])
-    production.POSTGRID_API_KEY = POSTGRID_TEST_KEY
-    service["fake"].live = False
-    print_mail.check_send(mailing, actor=world.user("president"), category=service["postage"])
+    mailing = _letter_to_everyone(world)
+    _press(as_("president"), mailing, service)
+    assert _sends(mailing) == [] and service["fake"].letters() == []
 
 
-# --- D174: one owner by email is enough, for paper statements ----------------------------------
+@pytest.mark.scenario("mail.hold_area", persona="president")
+def test_while_held_the_services_test_mode_still_sends(world, as_, service, production):
+    mailing = _letter_to_everyone(world)
+    _press(as_("president"), mailing, service)
+    _run_worker(mailing)
+    assert len(service["fake"].letters()) == mailing.letters_count
 
 
-@pytest.mark.scenario("mail.one_owner_area")
-@pytest.mark.parametrize("rule", ["off", "on"])
-def test_one_owner_by_email_leaves_the_co_owners_paper_statement_out(world, rule):
-    """The home the director (email) shares with the owner recorded as sole
-    (paper): with the rule on, no paper statement for the co-owner."""
-    from comms import paper_statements
+# --- mail.one_owner_area (D174 for paper statements) ---------------------------------------------
+
+
+def _statement_rules(world, one_owner: bool):
+    """The board's rules on the Setup guide's Statements and notices step
+    (the rule service the governing-rules page calls)."""
     from community import services
     from core.policy import SYSTEM
 
@@ -2197,21 +3221,47 @@ def test_one_owner_by_email_leaves_the_co_owners_paper_statement_out(world, rule
         ("statements.paper_every_home", "true"),
     ):
         services.set_rule(key=key, value=value, citation="Board resolution (persona)", actor=SYSTEM)
-    if rule == "on":
+    if one_owner:
         services.set_rule(
             key="notices.one_owner_by_email_is_enough",
             value="true",
             citation="Decl. 15.2 (persona)",
             actor=SYSTEM,
         )
+
+
+def _statement_lots():
+    from comms import paper_statements
+
     period = paper_statements.current()
     with _sys():
-        lots = {g["lot"].pk for g in paper_statements.recipients(period)}
-        covered = paper_statements.covered(period)
+        return {g["lot"].pk for g in paper_statements.recipients(period)}, paper_statements.covered(
+            period
+        )
+
+
+@pytest.mark.scenario("mail.one_owner_area", persona="sole_no_login")
+def test_with_the_rule_off_the_co_owner_of_an_emailed_home_still_gets_a_paper_statement(world):
+    _statement_rules(world, one_owner=False)
+    lots, covered = _statement_lots()
+    assert world.lots["demo_join"].pk in lots and covered == []
+    assert world["paper_no_login"].lot.pk in lots
+
+
+@pytest.mark.scenario("mail.one_owner_area", persona="sole_no_login")
+def test_with_one_owner_by_email_on_the_co_owners_paper_statement_is_left_out(world):
+    _statement_rules(world, one_owner=True)
+    lots, covered = _statement_lots()
     home = world.lots["demo_join"].pk
-    paper_home = world["paper_owner"].lot.pk
-    assert paper_home in lots  # a home with no email owner always gets its letter
-    if rule == "on":
-        assert home not in lots and home in [lot for lot, _people in covered]
-    else:
-        assert home in lots and not covered
+    assert home not in lots
+    assert (home, [world["sole_no_login"].person.pk]) in [
+        (lot, list(people)) for lot, people in covered
+    ]
+    assert world["paper_no_login"].lot.pk in lots  # no owner of that home gets email
+
+
+@pytest.mark.scenario("mail.one_owner_area", persona="paper_no_login")
+def test_a_home_with_no_email_owner_keeps_its_paper_statement_under_the_rule(world):
+    _statement_rules(world, one_owner=True)
+    lots, _covered = _statement_lots()
+    assert world["paper_no_login"].lot.pk in lots
