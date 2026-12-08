@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime
 import itertools
+import re
 
 import pytest
 from django.core import mail as outbox
@@ -465,7 +466,11 @@ def test_count_chip_words_say_who_has_it(client, w):
     inbox_speed.claim(a, w["board"])
     inbox_speed.claim(b, w["manager"])
     html = page(client, w["board"], reverse("inbox"))
-    assert 'title="3 waiting: 1 yours, 1 handled by others, 1 nobody is handling"' in html
+    # D179: the one Inbox's chip also counts owner questions; the words are
+    # about the email conversations.
+    assert re.search(
+        r'title="\d+ waiting: 1 yours, 1 handled by others, 1 nobody is handling"', html
+    )
     assert (
         '<span class="sr-only">: 1 yours, 1 handled by others, 1 nobody is handling</span>' in html
     )

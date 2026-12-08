@@ -8,9 +8,10 @@
   {% if pending %}<section class="card" id="pending" data-testid="inbox-pending"><h2>Addresses proposed earlier, waiting for a board member</h2>
     <ul class="list">{% for p in pending %}<li><div class="grow"><div class="title">Save an emailed address for {{ p.person.display_name }}</div><div class="small muted">Proposed by {{ p.by }} {{ p.at|short_date }} · <a href="{% url 'inbox_email' p.email_id %}">Open the email</a></div></div></li>{% endfor %}</ul>
   </section>{% endif %}
+  <div data-swap-region id="results" class="swap-anchor">
   {% include "comms/inbox/_one_nav.html" %}
   {% if current_filter %}<p class="small muted" data-testid="inbox-filter-help">{{ current_filter.help }}.{% if f == "records" %} Records requests keep their own handling: acknowledge, provide the records or explain a refusal on each request's page, by its deadline.{% elif f == "unmatched" %} Match or link a person on the email's page first; until then nothing from these senders is treated as an owner's.{% endif %}</p>{% endif %}
-  {% if f == "owners" %}<nav class="subnav" aria-label="Open or closed questions" data-testid="inbox-owners-state"><a href="{% url 'inbox' %}?f=owners"{% if not closed %} aria-current="page"{% endif %}>Open</a><a href="{% url 'inbox' %}?f=owners&amp;closed=1"{% if closed %} aria-current="page"{% endif %}>Closed questions</a></nav>{% endif %}
+  {% if f == "owners" %}<nav class="subnav" aria-label="Open or closed questions" data-swap data-testid="inbox-owners-state"><a href="{% url 'inbox' %}?f=owners#results"{% if not closed %} aria-current="page"{% endif %}>Open</a><a href="{% url 'inbox' %}?f=owners&amp;closed=1#results"{% if closed %} aria-current="page"{% endif %}>Closed questions</a></nav>{% endif %}
   <form method="get" action="{% url 'inbox' %}" class="inline-form" role="search"><input type="hidden" name="f" value="{{ f }}">{% if closed %}<input type="hidden" name="closed" value="1">{% endif %}<label class="sr-only" for="inbox-q">Search</label><input type="search" id="inbox-q" name="q" value="{{ q }}" maxlength="100" placeholder="Subject, text, home, sender or number"><button type="submit" class="secondary small">Search</button></form>
   <section class="card" data-testid="inbox-list">
     {% if rows %}<ul class="list">{% for r in rows %}<li data-testid="row-{{ r.kind }}-{{ r.pk }}">
@@ -24,5 +25,7 @@
     {% if page.has_other_pages %}<nav class="subnav" aria-label="Pages">{% if page.has_previous %}<a href="{% url 'inbox' %}?f={{ f }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}{% if closed %}&amp;closed=1{% endif %}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}{% if page.has_next %}<a href="{% url 'inbox' %}?f={{ f }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}{% if closed %}&amp;closed=1{% endif %}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}</nav>{% endif %}
     {% else %}<p class="muted">Nothing here.</p>{% endif %}
   </section>
+  </div>
   {% if f == "records" %}<p class="small"><a href="{% url 'records_requests' %}">All records requests, closed ones too</a></p>{% endif %}
+  {% if digest %}<form method="post" action="{% url 'inbox_digest_choice' %}" class="inline-form" data-testid="inbox-digest">{% csrf_token %}<p class="small">Daily Inbox email (counts and the oldest waiting emails, no message text): <strong>{% if digest.on %}on{% else %}off{% endif %}</strong> for your login.</p><input type="hidden" name="daily" value="{% if digest.on %}0{% else %}1{% endif %}"><button type="submit" class="secondary small">{% if digest.on %}Turn it off{% else %}Turn it on{% endif %}</button></form>{% endif %}
 {% endblock %}

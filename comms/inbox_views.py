@@ -120,6 +120,7 @@ def _list_context(request, params, *, selected=(), find="", results=None) -> dic
         )
     return {
         "tabs": tabs,
+        "folders": tabs,  # D179: the email folders under the Inbox's filters
         "tab": key,
         "current": next((t for t in tabs if t.key == key), None),
         "items": items,
@@ -190,6 +191,9 @@ def inbox(request):
         "may_export": inbox_one.portal_on(user),
         "email_on": email_on,
         "pending": inbox_ui.pending_addresses(user) if email_on else [],
+        "digest": {"on": inbox_speed.digest_on(user)}
+        if email_on and policy.can(user, "inbox.digest")
+        else None,
     }
     return render(request, "comms/inbox_one.html", context)
 

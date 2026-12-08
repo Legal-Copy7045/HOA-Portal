@@ -483,7 +483,7 @@ SECTION_HUBS = {
             (
                 "Inbox",
                 "inbox",
-                "inbox",
+                "mail",
                 INBOX_PERMISSION,
                 "Owners' questions from the portal and email to the association, in one list.",
                 True,
@@ -818,7 +818,7 @@ SECTIONS = [
             # D179 (owner 2026-12-08): one Inbox for owners' questions (the old
             # "Owner questions and problems") and the association's email; ARC
             # reviewers see the ARC email only.
-            ("Inbox", "inbox", "inbox", INBOX_PERMISSION),
+            ("Inbox", "inbox", "mail", INBOX_PERMISSION),
             ("ARC review queue", "arc_list", "pencil", "arc.view_all"),
             ("Violations", "violations", "flag", "violation.view_all"),
             ("Tasks and deadlines", "tasks", "list", "task.manage"),
