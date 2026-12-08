@@ -53,6 +53,18 @@ class Command(BreakGlassCommand):
                 register_import=record, result=result, scanner=scanner
             )
             counts[result] += 1
+        # Home neighbors files still kept from an import (D176).
+        from arc.models import NeighborImport, NeighborImportScan
+
+        for record in [
+            r for r in NeighborImport.objects.filter(file_removed_at__isnull=True) if r.has_file
+        ]:
+            with record.file.open("rb") as fh:
+                result, scanner = scan(fh)
+            NeighborImportScan.objects.create(
+                neighbor_import=record, result=result, scanner=scanner
+            )
+            counts[result] += 1
         self.audit(actor, opts, target_id=f"{len(versions)}+{len(attachments)}+{len(registers)}")
         self.stdout.write(", ".join(f"{k}: {v}" for k, v in counts.items()))
         if counts[ScanResult.INFECTED]:

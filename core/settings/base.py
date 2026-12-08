@@ -179,6 +179,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # The request being served, for the sole board member's own-matter checks (D177).
+    "core.sole_board.CurrentRequestMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     # A submit-only address opened after a sign-in or a fresh check (owner 2026-12-02).
     "core.middleware.PostOnlyReturnMiddleware",
@@ -222,6 +224,7 @@ TEMPLATES = [
                 "core.context_processors.login_background",
                 "core.context_processors.demo_mode",
                 "core.context_processors.setup_mode",
+                "core.context_processors.sole_board",
                 "core.context_processors.mail_hold",
             ],
         },

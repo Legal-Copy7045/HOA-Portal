@@ -4,7 +4,7 @@
 {% block content %}
   <h1>Create your account</h1>
   <p>You're setting up the login for <strong>{{ email }}</strong>.</p>
-  <ol class="steps setup-steps" aria-label="Setting up your sign-in"><li class="current" aria-current="step">Choose a password</li><li>Add a passkey or app</li><li>Save recovery codes</li></ol>
+  <ol class="steps setup-steps" aria-label="Setting up your sign-in"><li class="current" aria-current="step">Choose a password</li><li>Add a second check</li><li>Save recovery codes</li></ol>
   <p class="muted small">Your password needs at least {{ form.min_length }} characters. That's the only rule: no symbols or numbers needed.</p>
   <form method="post" novalidate>{% csrf_token %}
     {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{% for e in form.non_field_errors %}{{ e }} {% endfor %}</span></div>{% endif %}

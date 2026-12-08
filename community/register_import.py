@@ -226,10 +226,12 @@ def _check_header(header: list[str]) -> list[str]:
     return [h[:40] for h in dict.fromkeys(header) if h and h not in ALL_COLUMNS][:10]
 
 
-def read_csv(data: bytes) -> Sheet:
-    """UTF-8 (with or without a byte-order mark), comma separated."""
+def read_csv(data: bytes, *, header_check=None, what: str = "a register") -> Sheet:
+    """UTF-8 (with or without a byte-order mark), comma separated.
+    ``header_check`` and ``what``: another upload with its own columns (the
+    home neighbors import, D176) reads the same way."""
     if len(data) > MAX_BYTES:
-        raise RegisterError("File too large for a register.")
+        raise RegisterError(f"File too large for {what}.")
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
@@ -241,7 +243,7 @@ def read_csv(data: bytes) -> Sheet:
     reader = csv.reader(io.StringIO(text, newline=""))
     try:
         header = _header(next(reader, []))
-        unknown = _check_header(header)
+        unknown = (header_check or _check_header)(header)
         rows = []
         for raw in reader:
             if not any((v or "").strip() for v in raw):
@@ -260,7 +262,7 @@ def read_csv(data: bytes) -> Sheet:
     return Sheet(header, rows, unknown)
 
 
-def _check_archive(data: bytes) -> None:
+def _check_archive(data: bytes, what: str = "a register") -> None:
     """Refuse a workbook that would unpack too large, before opening it.
     Python's zip reader never returns more than a member's declared size, so
     the declared sizes checked here bound what openpyxl can read."""
@@ -270,14 +272,14 @@ def _check_archive(data: bytes) -> None:
     except zipfile.BadZipFile as exc:
         raise RegisterError("The file is not an Excel workbook (.xlsx).") from exc
     if len(infos) > XLSX_MAX_MEMBERS:
-        raise RegisterError("The workbook has too many parts to be a register.")
+        raise RegisterError(f"The workbook has too many parts to be {what}.")
     total = 0
     for info in infos:
         total += info.file_size
         if total > XLSX_MAX_UNPACKED or (
             info.compress_size and info.file_size / info.compress_size > XLSX_MAX_RATIO
         ):
-            raise RegisterError("The workbook is too large when unpacked to be a register.")
+            raise RegisterError(f"The workbook is too large when unpacked to be {what}.")
         name = info.filename.lower()
         if "vbaproject" in name or name.endswith(".bin"):
             raise RegisterError("Workbooks with macros are not accepted.")
@@ -299,12 +301,12 @@ def _cell(value, column: str) -> str:
     return _unquote(str(value).strip())[:MAX_CELL]
 
 
-def read_xlsx(data: bytes) -> Sheet:
+def read_xlsx(data: bytes, *, header_check=None, what: str = "a register") -> Sheet:
     """The first sheet; row 1 is the header. Read-only, cached values only
     (no formulas are evaluated), links and macros never loaded."""
     if len(data) > MAX_BYTES:
-        raise RegisterError("File too large for a register.")
-    _check_archive(data)
+        raise RegisterError(f"File too large for {what}.")
+    _check_archive(data, what)
     import openpyxl
 
     try:
@@ -324,7 +326,7 @@ def read_xlsx(data: bytes) -> Sheet:
             raise RegisterError("The workbook could not be read.") from exc
         while header and header[-1] == "":
             header.pop()
-        unknown = _check_header(header)
+        unknown = (header_check or _check_header)(header)
         rows: list[dict] = []
         number = 1
         try:
@@ -347,11 +349,11 @@ def read_xlsx(data: bytes) -> Sheet:
     return Sheet(header, rows, unknown)
 
 
-def read(data: bytes, kind: str) -> Sheet:
+def read(data: bytes, kind: str, *, header_check=None, what: str = "a register") -> Sheet:
     if kind == "xlsx":
-        return read_xlsx(data)
+        return read_xlsx(data, header_check=header_check, what=what)
     if kind == "csv":
-        return read_csv(data)
+        return read_csv(data, header_check=header_check, what=what)
     raise RegisterError("Only CSV and Excel (.xlsx) files are accepted.")
 
 
@@ -602,6 +604,15 @@ def _person_of(actor) -> int | None:
         return Person.objects.filter(user=actor).values_list("pk", flat=True).first()
 
 
+def _importer_email(actor) -> str:
+    """The importer's email on their Person record ("" when none)."""
+    if actor is None or not getattr(actor, "is_authenticated", False):
+        return ""
+    with system_access("register import: importer email"):
+        email = Person.objects.filter(user=actor).values_list("email", flat=True).first()
+    return (email or "").lower()
+
+
 def check(sheet: Sheet, *, actor=None) -> Check:
     """Read-only: what an import of ``sheet`` would do now. ``actor`` is the
     board member importing in the portal; lots listing them are left for
@@ -622,6 +633,9 @@ def check(sheet: Sheet, *, actor=None) -> Check:
     from core import conflicts
 
     me = _person_of(actor)
+    from core import sole_board
+
+    sole_alone = sole_board.may_act_alone(actor)
     emails = {o["email"].lower() for lot in lots.values() for o in lot["owners"] if o["email"]}
     with system_access("register import: check"):
         existing = {lot.number: lot for lot in Lot.objects.filter(number__in=list(lots))}
@@ -677,8 +691,12 @@ def check(sheet: Sheet, *, actor=None) -> Check:
         if not lot["owners"] and not (current is not None and number in owned):
             result.empty_homes.append(number)
             continue
-        lists_me = me is not None and any(
-            known.get(o["email"].lower()) == me for o in lot["owners"] if o["email"]
+        # The sole board member with a fresh check (D177) imports their own
+        # home like any other.
+        lists_me = (
+            me is not None
+            and any(known.get(o["email"].lower()) == me for o in lot["owners"] if o["email"])
+            and not sole_alone
         )
         # One's own home (the file lists you, or the portal already records
         # it as yours, D65): its stage is left for another board member,
@@ -852,6 +870,9 @@ def _compare(result: Check, lots, existing, recorded, *, actor, me, known) -> No
         for o in lot["owners"]:
             if o["email"]:
                 given[o["email"].lower()].add(key(o["name"]))
+    from core import sole_board
+
+    sole_alone = sole_board.may_act_alone(actor)
     own_cache: dict[int, bool] = {}
     household_cache: dict[int, bool] = {}
 
@@ -865,8 +886,14 @@ def _compare(result: Check, lots, existing, recorded, *, actor, me, known) -> No
 
     def own(number: int) -> bool:
         if number not in own_cache:
-            lists_me = me is not None and any(
-                known.get(o["email"].lower()) == me for o in lots[number]["owners"] if o["email"]
+            lists_me = (
+                me is not None
+                and any(
+                    known.get(o["email"].lower()) == me
+                    for o in lots[number]["owners"]
+                    if o["email"]
+                )
+                and not sole_alone
             )
             own_cache[number] = lists_me or conflicts.own_matter(actor, existing.get(number))
         return own_cache[number]
@@ -1154,6 +1181,11 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
                     request=request,
                 )
                 created_lots += 1
+            # The importer first (the sole board member's own home, D177): a
+            # self-recorded ownership is allowed only while the home has no
+            # owner yet (review 0.84.0 M3), so their co-owners come after.
+            mine = _importer_email(actor)
+            owners = sorted(owners, key=lambda o: (o["email"] or "").lower() != mine)
             for owner in owners:
                 person = None
                 if owner["email"]:

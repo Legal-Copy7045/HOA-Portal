@@ -200,7 +200,7 @@ def meeting_notice_values(meeting: Meeting) -> dict:
     }
     subject = "Notice of {meeting_kind}: {meeting_title}"
     body = (
-        "The {association} gives notice of a {meeting_kind}.\n\n"
+        "The {association} gives notice of the {meeting_kind}.\n\n"
         "{meeting_title}\nWhen: {meeting_when}\nWhere: {meeting_where}\n\n"
         "The agenda and details are on the owners' portal (sign-in required): "
         "{agenda_link}\n\n"

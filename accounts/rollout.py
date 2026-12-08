@@ -35,7 +35,6 @@ from dataclasses import dataclass, field
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Min
-from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 
@@ -442,25 +441,24 @@ def send_reminders(*, actor, request=None) -> BatchResult:
     return send_capped(reminders_due(overview()), actor=actor, request=request, reminder=True)
 
 
-def preview(*, reminder: bool = False) -> dict:
-    """The email as owners will get it, with the personal link shown as a
-    placeholder (the link is made only when the email is sent)."""
+def preview(*, reminder: bool = False, version: str = "owner") -> dict:
+    """The email as people will get it, with made-up details and the personal
+    link shown as a placeholder (the link is made only when the email is
+    sent). ``version``: "owner", "household" or "no_home" (B084)."""
+    from accounts import invite_email
+
     ttl = datetime.timedelta(hours=settings.INVITE_TTL_HOURS)
-    context = {
-        "site_name": settings.SITE_NAME,
-        "link": settings.PORTAL_BASE_URL + "/invite/[a personal link, made when it is sent]/",
-        "expires_at": timezone.now() + ttl,
-    }
-    if not reminder:
-        # The welcome letter waits on the Welcome page (D157 amended, 0.56.0).
-        context["welcome_waiting"] = True
-    if reminder:
-        subject = f"A reminder: your invitation to the {settings.SITE_NAME} portal"
-        body = render_to_string("accounts/email/invitation_reminder.txt", context)
-    else:
-        subject = f"Your invitation to the {settings.SITE_NAME} portal"
-        body = render_to_string("accounts/email/invitation.txt", context)
-    return {"subject": subject, "body": body}
+    link = settings.PORTAL_BASE_URL + "/invite/[a personal link, made when it is sent]/"
+    if version not in (invite_email.OWNER, invite_email.HOUSEHOLD, invite_email.NO_HOME):
+        version = invite_email.OWNER
+    parts = invite_email.compose(
+        person=None,
+        link=link,
+        expires_at=timezone.now() + ttl,
+        sample=version,
+        reminder=reminder,
+    )
+    return {"subject": parts["subject"], "body": parts["text"]}
 
 
 def _ids(values) -> set[int]:
@@ -832,6 +830,8 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
                     f"**The code works once and expires on {_long(inv.expires_at)}.**",
                     "Keep this letter private: the code is for you only. It is not a "
                     "password, and nobody from the association will ask you for it.",
+                    "Not sure this letter is real? Type the portal's address yourself "
+                    "rather than scanning, or ask the board.",
                 ),
             ),
         ),

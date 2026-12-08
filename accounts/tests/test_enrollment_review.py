@@ -42,8 +42,13 @@ REVIEWED_SETUP_PAGES = {
     "healthz",
     "enroll_with_code",
 }
+# Reviewed 2026-12-08 (0.84.0): the logo, app icons and sign-in background are
+# public pictures with no personal data, already served without sign-in (D87,
+# D126); blocking them mid-setup broke the logo and queued stray messages.
+BRANDING_PAGES = {"branding_logo", "branding_icon", "login_background_image"}
+REVIEWED_SETUP_PAGES |= BRANDING_PAGES
 # Reachable once the window has closed (the login is signed out first).
-REVIEWED_EXPIRED_PAGES = {"account_logout", "healthz", "account_setup_expired"}
+REVIEWED_EXPIRED_PAGES = {"account_logout", "healthz", "account_setup_expired"} | BRANDING_PAGES
 
 
 def _invite(person, board):

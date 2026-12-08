@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Check the home neighbors · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}<a href="{% url 'arc_neighbors' %}">Home neighbors</a> / <a href="{% url 'arc_neighbor_import' %}">Import</a> / Check</nav>
+  <div class="page-head"><div><h1>Check the home neighbors</h1>
+    <p class="subtitle">{{ record.get_kind_display }} uploaded {{ record.uploaded_at|short_date }}. Nothing has been written yet.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'arc_neighbor_import' %}">Upload another file</a></div></div>
+  <ol class="steps" aria-label="Importing home neighbors"><li class="done">Upload<span class="sr-only"> (done)</span></li><li class="current" aria-current="step">Check</li><li>Import</li></ol>
+
+  {% if not record.has_file %}
+    <div class="alert warning" role="status">{% icon "alert" %}<span>The file has been deleted, so it can no longer be imported. Upload it again.</span></div>
+  {% elif not scan_ok %}
+    <section class="card">
+      <h2>{% icon "shield" %} Checking the file for malware…</h2>
+      {% if scan == "error" %}<p>The malware scanner could not check the file just now. Nothing can be imported until it has been checked. Try again in a few minutes; if it keeps failing, ask a sysadmin to look at System status.</p>
+      {% else %}<p>The file has not been confirmed clean by the malware scanner yet, so it cannot be imported. Check again, or ask a sysadmin whether the scanner is running.</p>{% endif %}
+      <form method="post" action="{% url 'arc_neighbor_import_rescan' record.pk %}">{% csrf_token %}<button type="submit">Check again</button></form>
+    </section>
+  {% elif read_error %}
+    <div class="alert danger" role="alert">{% icon "alert" %}<span>{{ read_error }} Fix the file and upload it again.</span></div>
+  {% else %}
+    {% if scan == "unscanned" %}<p class="small muted">{% icon "info" %} No malware scanner is set up on this server, so the file was not scanned.</p>
+    {% else %}<p class="small"><span class="status tone-success">No malware found</span></p>{% endif %}
+    {% if result.unknown_columns %}<div class="alert info" role="status">{% icon "info" %}<span>These columns are not part of the home neighbors file and were ignored: {{ result.unknown_columns|join:", " }}.</span></div>{% endif %}
+
+    {% if result.problems %}
+      <section class="card" data-testid="neighbor-problems">
+        <h2>{% icon "alert" %} {{ result.problems|length }} problem{{ result.problems|length|pluralize }} to fix</h2>
+        <p>Nothing will be imported until every row is right. Fix these in your spreadsheet and upload it again.</p>
+        <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Row</th><th>Column</th><th>Problem</th></tr></thead>
+          <tbody>{% for p in result.problems %}<tr><td class="cell-title nowrap">{{ p.row }}</td><td data-label="Column">{% if p.column %}<code>{{ p.column }}</code>{% endif %}</td><td data-label="Problem">{{ p.message|capfirst }}</td></tr>{% endfor %}</tbody></table></div>
+      </section>
+    {% else %}
+      <section class="card">
+        <h2>What the import would do</h2>
+        <dl class="kv" data-testid="neighbor-headline">
+          <dt>Rows read</dt><dd>{{ counts.rows }}</dd>
+          <dt>Homes to set</dt><dd data-testid="homes-set">{{ counts.homes_set }}</dd>
+          <dt>Neighbors to add</dt><dd data-testid="neighbors-added">{{ counts.neighbors_added }}</dd>
+          <dt>Unchanged</dt><dd data-testid="unchanged">{{ counts.unchanged }}</dd>
+          {% if counts.conflicts %}<dt>Conflicts</dt><dd data-testid="conflicts-count"><a href="#conflicts">{{ counts.conflicts }} conflict{{ counts.conflicts|pluralize }} to look at</a> on {{ counts.conflict_homes }} home{{ counts.conflict_homes|pluralize }}</dd>{% endif %}
+        </dl>
+        <p class="small muted">Homes not in the file keep their neighbors.</p>
+        {% if result.open_requests %}<div class="alert info" role="status" data-testid="open-requests">{% icon "info" %}<span><strong>{{ result.open_requests|length }} of these home{{ result.open_requests|length|pluralize }} {{ result.open_requests|length|pluralize:"has,have" }} an open architectural request</strong> (Lot {{ result.open_requests|join:", Lot " }}). Those requests keep the neighbors they were sent to: they stay on the request's list and are still asked. The new neighbors apply to requests started after the import.</span></div>{% endif %}
+        {% if result.conflicts %}<div class="alert warning" role="status">{% icon "alert" %}<span><strong>{{ result.conflicts|length }} conflict{{ result.conflicts|length|pluralize }} to look at.</strong> The portal's record is kept unless you choose the file's below: we recommend keeping the portal's, as it is the up-to-date record.</span></div>{% endif %}
+        {% if nothing_to_do %}
+          <p data-testid="nothing-to-change"><span class="status tone-neutral">Nothing to change</span> Every home in the file already has these neighbors in the portal.</p>
+        {% else %}
+          <form method="post" id="neighbor-import-form" action="{% url 'arc_neighbor_import_run' record.pk %}" data-confirm="Set the neighbors of {{ counts.homes_set }} home{{ counts.homes_set|pluralize }}{% if result.conflicts %}, with your choices on the conflicts{% endif %}? Requests already started keep their neighbors.">{% csrf_token %}
+            <input type="hidden" name="expect" value="{{ fingerprint }}">
+            <div class="form-actions"><button type="submit">Import: set {{ counts.homes_set }} home{{ counts.homes_set|pluralize }}{% if result.conflicts %} (with your choices on the conflicts){% endif %}</button></div>
+          </form>
+        {% endif %}
+      </section>
+      {% if result.conflicts %}<section class="card" id="conflicts" data-testid="neighbor-conflicts"><h2>{% icon "alert" %} {{ result.conflicts|length }} conflict{{ result.conflicts|length|pluralize }} to look at</h2>
+        <p class="small muted">The file and the portal differ here. Keeping the portal's changes nothing. Using the file's goes through the same steps as saving on Home neighbors. Choose the same for every side of one home if the file moves a neighbor from one side to another.</p>
+        <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Home</th><th>Side</th><th>In the portal</th><th>In the file</th><th>Choice</th></tr></thead>
+          <tbody>{% for c in result.conflicts %}<tr data-conflict="{{ c.key }}">
+            <td class="cell-title">{{ c.home }}</td>
+            <td data-label="Side">{{ c.label }}</td>
+            <td data-label="In the portal">{{ c.portal|default:"None on record" }}</td>
+            <td data-label="In the file">{{ c.file|default:"None" }}</td>
+            <td data-label="Choice"><fieldset class="choice-group"><legend class="sr-only">Lot {{ c.lot }}: {{ c.label }}</legend>
+                <label><input type="radio" form="neighbor-import-form" name="choice-{{ c.key }}" value="keep" checked> Keep the portal's (recommended: it is the up-to-date record)</label>
+                <label><input type="radio" form="neighbor-import-form" name="choice-{{ c.key }}" value="file"> Use the file's</label></fieldset></td></tr>{% endfor %}</tbody></table></div>
+      </section>{% endif %}
+      {% if rows %}<div class="table-card"><div class="table-wrap"><table class="stack-sm" data-testid="neighbor-preview">
+        <thead><tr><th>Home</th><th>Neighbors to add</th></tr></thead>
+        <tbody>{% for r in rows %}<tr>
+          <td class="cell-title">{{ r.home }}{% if r.open %}<div class="small"><span class="status tone-info">Open request keeps its neighbors</span></div>{% endif %}</td>
+          <td data-label="Neighbors to add">{% for side, value in r.sides %}<div><span class="small muted">{{ side }}:</span> {{ value }}</div>{% endfor %}</td></tr>{% endfor %}</tbody>
+      </table></div></div>{% endif %}
+    {% endif %}
+  {% endif %}
+
+  {% if record.has_file %}<section class="card"><h2>The uploaded file</h2>
+    <p class="small">Kept privately for the board; deleted automatically {{ keep_days }} days after upload. Delete it once you are done.</p>
+    <div class="actions">{% if scan_ok %}<a class="btn secondary small" href="{% url 'arc_neighbor_import_file' record.pk %}">{% icon "download" %} Download</a>{% endif %}
+      <form method="post" action="{% url 'arc_neighbor_import_remove' record.pk %}" data-confirm="Delete this file? The record of the upload is kept.">{% csrf_token %}<button type="submit" class="secondary small">Delete file</button></form></div>
+  </section>{% endif %}
+{% endblock %}

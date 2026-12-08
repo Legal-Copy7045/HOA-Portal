@@ -1540,6 +1540,13 @@ class WelcomeLetterVersion(AppendOnlyModel):
     history. Plain text with {placeholders} (community.welcome_letter), never
     interpreted otherwise."""
 
+    class Kind(models.TextChoices):
+        # B084 (owner 2026-12-08): owners of record get the owner letter;
+        # household members and tenants at a home get their own wording.
+        OWNER = "owner", "Welcome letter"
+        HOUSEHOLD = "household", "Welcome letter for household members"
+
+    kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.OWNER)
     subject = models.CharField(max_length=200, blank=True)
     body = models.TextField()
     saved_by = models.ForeignKey(

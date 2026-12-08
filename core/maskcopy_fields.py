@@ -369,7 +369,7 @@ FIELDS: dict[str, dict[str, str]] = {
     "community.HelpText": {"topic": K, "body": K},
     # The board's welcome letter wording (D157): free text that may carry a board
     # member's name or a contact (EXP-005, 0.56.0 review): the default wording.
-    "community.WelcomeLetterVersion": {"subject": DEFAULT, "body": DEFAULT},
+    "community.WelcomeLetterVersion": {"kind": K, "subject": DEFAULT, "body": DEFAULT},
     "community.HelpMark": {"kind": K, "key": K},
     "accounts.ReminderDismissal": {"key": K},
     # --- comms ---------------------------------------------------------------------------
@@ -795,6 +795,15 @@ FIELDS: dict[str, dict[str, str]] = {
         "permit_citation": K,
     },
     "arc.LotNeighbor": {"side": K},
+    "arc.NeighborImport": {
+        "file": FILE,
+        "kind": K,
+        "original_filename": FILENAME,
+        "sha256": FILE_SHA,
+        "scan_result": K,
+        "counts": K,
+    },
+    "arc.NeighborImportScan": {"result": K, "scanner": K},
     "arc.SignoffRequest": {
         "name": NAME,
         "address": STREET,
@@ -1090,7 +1099,14 @@ FIELDS: dict[str, dict[str, str]] = {
     "core.ProviderCheck": {"code": K, "provider": K, "words": K},
     "core.SecurityLevelChange": {"level": K, "previous": K},
     "core.SetupModeEvent": {"kind": K, "reason": TEXT},
-    "core.SoloApproval": {"action": K, "target_id": K, "target_type": K},
+    "core.SoloApproval": {
+        "action": K,
+        "area": K,
+        "basis": K,
+        "lot_number": K,
+        "target_id": K,
+        "target_type": K,
+    },
     "documents.DisposalCertificate": {
         "by_category": K,
         "manifest": JSON_TEXT,

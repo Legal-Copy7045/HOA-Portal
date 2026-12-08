@@ -317,6 +317,7 @@ REGISTRY: dict[str, str] = {
         "Transfer to new owner: keep a seller's forwarding address (asked at Confirm)"
     ),
     "core.setup_mode:reenter": "Enter initial setup mode again (test server only)",
+    "core.sole_board:may_act_alone": "Complete a board step alone as the sole board member (D177)",
     "core.setup_mode:may_act_alone": "Complete a two-person step alone in initial setup mode "
     "(the check stands in for the second person)",
     "core.features:needs_fresh_check": "Switch phone sign-in codes on or off",
@@ -389,4 +390,5 @@ DISPLAY_ONLY: dict[str, str] = {
     "core.security_views:setup_mode_page": "Setup mode page (the link)",
     "core.board_matrix_views:board_permissions_page": "Board permissions page (the link)",
     "core.setup_mode:banner": "The setup-mode banner",
+    "core.sole_board:banner": "The sole board member banner",
 }

@@ -120,3 +120,11 @@ def mail_hold(request):
     except Exception:  # a banner never breaks a page
         return {}
     return {"mail_hold_banner": data} if data else {}
+
+
+def sole_board(request):
+    """The sole board member banner (D177)."""
+    from core import sole_board as rule
+
+    data = rule.banner(request)
+    return {"sole_board_banner": data} if data else {}

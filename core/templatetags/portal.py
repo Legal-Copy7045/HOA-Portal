@@ -6,6 +6,15 @@ from core import conflicts, policy
 register = template.Library()
 
 
+@register.simple_tag
+def alone_words(obj=None) -> str:
+    """ "approved alone in setup mode" or "approved alone (sole board
+    member)" (D177), by the record behind ``obj``."""
+    from core import setup_mode
+
+    return setup_mode.alone_words(obj)
+
+
 @register.filter
 def can(user, action: str) -> bool:
     """{% if user|can:"lot.view_all" %} - the same policy the views enforce."""

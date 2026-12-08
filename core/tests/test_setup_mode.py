@@ -165,6 +165,7 @@ def test_alone_needs_a_board_member_with_a_fresh_check(on, b1):
 
 
 def test_not_alone_once_setup_mode_is_off(b1):
+    make_member(board=True)  # not the sole board member either (D177)
     assert not setup_mode.may_act_alone(b1, fresh(b1))
 
 
@@ -245,6 +246,8 @@ def test_an_invoice_alone(on, b1):
 def test_two_people_again_after_setup_mode(b1):
     from operations import services as ops
     from operations.models import ExpenseCategory, Vendor
+
+    make_member(board=True)  # not the sole board member either (D177)
 
     inv = ops.create_invoice(
         vendor=Vendor.objects.create(name="Pond Pros (demo)"),

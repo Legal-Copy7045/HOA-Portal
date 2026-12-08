@@ -1,5 +1,6 @@
 from django.urls import path, re_path
 
+from arc import neighbor_views as nv
 from arc import paper_views as pv
 from arc import signoff_views as sv
 from arc import views
@@ -52,6 +53,42 @@ urlpatterns = [
     ),
     path("arc/paper-application/", pv.arc_paper_application, name="arc_paper_application"),
     path("board/arc-neighbors/", sv.neighbors_page, name="arc_neighbors"),
+    path("board/arc-neighbors/import/", nv.neighbor_import, name="arc_neighbor_import"),
+    re_path(
+        r"^board/arc-neighbors/current\.(?P<fmt>csv|xlsx)$",
+        nv.neighbor_export,
+        name="arc_neighbor_export",
+    ),
+    re_path(
+        r"^board/arc-neighbors/template\.(?P<fmt>csv|xlsx)$",
+        nv.neighbor_template,
+        name="arc_neighbor_template",
+    ),
+    path(
+        "board/arc-neighbors/import/<int:pk>/",
+        nv.neighbor_import_detail,
+        name="arc_neighbor_import_detail",
+    ),
+    path(
+        "board/arc-neighbors/import/<int:pk>/import/",
+        nv.neighbor_import_run,
+        name="arc_neighbor_import_run",
+    ),
+    path(
+        "board/arc-neighbors/import/<int:pk>/rescan/",
+        nv.neighbor_import_rescan,
+        name="arc_neighbor_import_rescan",
+    ),
+    path(
+        "board/arc-neighbors/import/<int:pk>/remove/",
+        nv.neighbor_import_remove,
+        name="arc_neighbor_import_remove",
+    ),
+    path(
+        "board/arc-neighbors/import/<int:pk>/file/",
+        nv.neighbor_import_file,
+        name="arc_neighbor_import_file",
+    ),
     path("signoffs/", sv.signoffs_mine, name="signoffs_mine"),
     path("signoffs/<int:pk>/", sv.signoff_detail, name="signoff_detail"),
     path("signoffs/<int:pk>/files/<int:file_id>/", sv.signoff_file, name="signoff_file"),

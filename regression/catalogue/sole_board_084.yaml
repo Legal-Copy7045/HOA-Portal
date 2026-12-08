@@ -1,0 +1,8 @@
+# B084 (owner 2026-12-08, D177): a board of one completes every board step alone.
+- feature: "While exactly one person holds an active board seat, they complete own-matter steps, second approvals, always-two floors and board-member-confirms rules alone, each after a fresh passkey or app check, recorded as an append-only SoloApproval (area and lot only) and audited; non-board roles gain nothing; the manager still never advances their own home; removing a colleague withholds the rule for 90 days; a seat for oneself is still refused; a second board member brings every rule back and acknowledges the done-alone list (D177)"
+  since: "0.84.0"
+  docs: docs/claude/authorization.md
+  match: ["^unit:core/tests/test_sole_board\\.py::", "^unit:community/tests/test_setup_wizard_guard\\.py::test_the_sole_board_member_rule"]
+- feature: "The sole board member's own-home steps and the next board member's acknowledgement work on the POC (a person checks)"
+  since: "0.84.0"
+  match: ["^manual:sole board member completes own-home steps alone$", "^manual:next board member acknowledges the done-alone list$"]

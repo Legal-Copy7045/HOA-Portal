@@ -236,6 +236,7 @@ _SPECS = [
     _spec("invite.letters_mailed", "Printed invitation letters recorded as mailed", "count"),
     # The formal welcome letter (owner 2026-12-01, D157).
     _spec("welcome.letter_saved", "Welcome letter wording saved"),
+    _spec("welcome.household_letter_saved", "Household welcome letter wording saved"),
     _spec(
         "welcome.letter_sent", "Welcome letter emailed to a new owner", "person_id", "lot_id", "how"
     ),
@@ -383,6 +384,7 @@ _SPECS = [
     _spec("role.sysadmin_declined", "Sysadmin nomination declined or withdrawn", "person_id"),
     _spec("mfa_reset.started", "Sign-in reset started", "user_id", "verification_method"),
     _spec("mfa_reset.approved", "Sign-in reset approved", "user_id"),
+    _spec("mfa_reset.subject_told", "The person was told their sign-in was reset", "user_id"),
     _spec("mfa_reset.cancelled", "Sign-in reset canceled", "user_id"),
     _spec("mfa_reset.code_redeemed", "Enrollment code used", "user_id"),
     _spec("mfa_reset.code_failed", "Wrong enrollment code entered", "user_id", "attempts"),
@@ -755,6 +757,25 @@ _SPECS = [
     _spec("seat.proposed", "Board seat proposed", "person_id", "seat_type"),
     _spec("seat.proposal_decided", "Board seat proposal decided", "person_id", "decision"),
     _spec("arc.neighbors_set", "Home neighbors set", "lot_id", "count"),
+    # D176: Import home neighbors. Counts and scan results only.
+    _spec(
+        "arc.neighbors_imported",
+        "Home neighbors imported from a file (counts only)",
+        "rows",
+        "homes_set",
+        "neighbors_added",
+        "unchanged",
+        "conflicts",
+        "changed",
+    ),
+    _spec(
+        "arc.neighbors_exported", "Current home neighbors downloaded (count only)", "rows", "kind"
+    ),
+    _spec("arc.neighbors_file_uploaded", "Home neighbors file uploaded", "kind", "scan", "size"),
+    _spec("arc.neighbors_upload_blocked", "Home neighbors file refused", "reason"),
+    _spec("arc.neighbors_file_rescanned", "Home neighbors file checked again", "scan"),
+    _spec("arc.neighbors_file_downloaded", "Home neighbors file downloaded", "kind"),
+    _spec("arc.neighbors_file_removed", "Home neighbors file removed", "reason"),
     _spec("arc.signoffs_prepared", "Neighbor sign-offs prepared", "count"),
     _spec("arc.signoff_added", "Sign-off added", "kind"),
     _spec("arc.signoff_withdrawn", "Sign-off withdrawn", "reason"),
@@ -2684,6 +2705,27 @@ _SPECS = [
         "target_id",
     ),
     _spec("setup_mode.refused", "Refused in initial setup mode", "what"),
+    # The sole board member (D177): ids, area and action only.
+    _spec(
+        "sole_board.approved_alone",
+        "A board step completed alone by the sole board member",
+        "action",
+        "area",
+        "target_type",
+        "target_id",
+    ),
+    _spec(
+        "sole_board.self_grant_refused",
+        "Refused: the sole board member recording themselves on another household's home",
+        "what",
+    ),
+    _spec("sole_board.ended", "A second board member was seated: sole-board rule ended", "members"),
+    _spec(
+        "sole_board.acknowledged",
+        "A board member acknowledged the steps done alone by the sole board member",
+        "records",
+        "through_id",
+    ),
     # Electronic signatures (D121): ids, counts and codes only, never the
     # document's text, a name or the typed name.
     _spec(
