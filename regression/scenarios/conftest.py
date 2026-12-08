@@ -319,6 +319,7 @@ def _scenario_of(item) -> dict | None:
         "test": item.nodeid,
         "found_bug": item.get_closest_marker("found_bug") is not None,
         "pending": item.get_closest_marker("pending_feature") is not None,
+        "variant": str(params["variant"]) if "variant" in params else "",
     }
 
 
@@ -353,6 +354,25 @@ def pytest_sessionfinish(session):
         )
     except OSError as exc:
         print(f"persona suite: coverage results not written ({type(exc).__name__})")
+
+
+@pytest.fixture
+def variant(request, world, settings):
+    """One declared state of the function's settings (``@variants.cases``),
+    set through the real services as the president (audited) and read back;
+    the savepoint rollback resets the rows, the caches are cleared after."""
+    from regression.scenarios import variants
+
+    v = request.param
+    info = _scenario_of(request.node) or {}
+    persona = info.get("persona")
+    effects = request.getfixturevalue("effects") if "effects" in request.fixturenames else None
+    variants.apply(v, world, settings, persona=None if persona == "*" else persona)
+    if effects is not None:
+        effects.flush()
+        effects.mark()  # the scenario's effects start after the setting changed
+    yield v
+    variants.reset()
 
 
 @pytest.fixture
@@ -421,6 +441,7 @@ def _persona_outputs(request, monkeypatch):
         "persona": persona,
         "function": info["function"],
         "area": function.area if function else "",
+        "variant": info.get("variant", ""),
     }
     try:
         outputs.save(

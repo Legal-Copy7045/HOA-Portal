@@ -110,6 +110,47 @@ def test_nobody_off_the_board_levies(world, as_, effects, who):
    `effects.nothing_changed()`, a database read, or the record's state.
 3. A test that cannot meet the bar carries `@pytest.mark.quality_exempt("why")`.
 
+## Settings variants
+
+Owner, 2026-12-08: "Make sure these scenarios, such as checks on/off, are covered in the persona
+tests." A function whose behavior changes with a setting, rule or feature declares it:
+
+- `matrix.VARIANTS[function]`: groups of `Axis(setting, values=(), why="")`; the axes of a group
+  are crossed (accept checks yes/no/auto x online payments on/off is six states), groups are
+  walked separately. Empty `values` means every value the setting has.
+- Setting names: `rule:<key>` (a `community/rules.py` rule, set with `community.services.set_rule`),
+  `feature:<key>` (`core.features.set_feature`; `feature:online_payments` on also configures a
+  fake restricted test Stripe key in the server's settings so online payments are really usable),
+  `delivery` (the persona's own notice choice, `record_notice_choice`), `mail_hold`
+  (not_production / held / open, D173), `security_level` (high/medium/low, D111), `setup_mode`
+  (off/on, D112).
+- `matrix.MODULES[function]`: the product modules on its path. `NOT_VARIANTS[function]`: a
+  setting read there that is not a variant of this function, with the reason.
+
+Walk them with `variants.cases`, under the scenario marker:
+
+```python
+@pytest.mark.scenario("statements.send", persona="arrears_owner")
+@variants.cases("statements.send", group=0)  # or where={"feature:online_payments": ("on",)}
+def test_the_statement_says_how_to_pay(world, effects, variant):
+    ...
+    assert ("Paying by check?" in body) is expected_checks(variant)
+```
+
+The `variant` fixture sets each state through the real service as the president (audited), reads
+it back through the portal's own readers (a state that did not take fails the set-up), then marks
+`effects` so the scenario sees only its own changes; the savepoint rollback and a cache clear
+reset it. The variant is recorded in the coverage results, in the report's "Settings variants"
+table and in each scenario's `meta.json` under `PERSONA_OUTPUTS`.
+
+`test_variants_guard.py` fails when a declared state has no scenario, when a `cases` call sits on a
+scenario of another function, and (best effort) when a module in `MODULES` reads a setting
+(`rule("...")`, `rule(CONSTANT)`, `features.enabled("...")`, or readers such as
+`checks_accepted()`, `online_payments_enabled()`, `autopay_on()`, `one_owner_rule()`,
+`setup_mode.on()`, `communication_approvals_needed()`) that is neither declared nor excused.
+Assert facts (is the check line there, who got a letter, how many approvals), not tone: a wording
+pass is coming.
+
 ## Repeatability
 
 Every scenario passes alone, in any order and on any number of workers: nothing depends on the

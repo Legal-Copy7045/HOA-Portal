@@ -768,6 +768,99 @@ FUNCTIONS: tuple[Function, ...] = (
 BY_KEY = {f.key: f for f in FUNCTIONS}
 
 
+# --- Settings variants (owner, 2026-12-08: "checks on/off ... covered") ---------------------
+#
+# The settings, rules and features that change what a function does. ``VARIANTS[function]``
+# is a tuple of groups; the axes of a group are crossed (accept checks yes/no/auto x online
+# payments on/off is six states), groups are walked separately. ``Axis.values`` empty means
+# every value the setting has (variants.values_of). Setting names: ``rule:<key>``,
+# ``feature:<key>``, ``delivery``, ``mail_hold``, ``security_level``, ``setup_mode``
+# (variants.py). A scenario walks them with ``@variants.cases(function)``;
+# test_variants_guard.py fails when a declared state has no scenario, and flags settings read
+# in ``MODULES[function]`` (the product code on the function's path) that are neither declared
+# nor listed in ``NOT_VARIANTS[function]`` with the reason.
+
+
+@dataclass(frozen=True)
+class Axis:
+    setting: str
+    values: tuple[str, ...] = ()
+    why: str = ""
+
+
+A = Axis
+_CHECKS = A("rule:payments.accept_checks", why="how to pay by check: yes, no, automatic")
+_ONLINE = A("feature:online_payments", why="online payments usable (feature and provider)")
+_ONLINE_ON = A("feature:online_payments", ("on",))
+_AUTOPAY = A("feature:autopay", why="the autopay line and button")
+_DELIVERY = A("delivery", why="the owner's own choice: notices by email or on paper")
+_ONE_OWNER = A("rule:notices.one_owner_by_email_is_enough", why="D174 one-owner rule")
+_SETUP = A("setup_mode", why="D112: one board member completes two-person steps alone")
+_LEVEL = A("security_level", why="D111: approvals needed follow the level")
+_HOLD = A("mail_hold", why="D173: the pre-launch hold on the production stage")
+
+VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
+    # Finance and statements
+    "statements.send": ((_CHECKS, _ONLINE), (_ONLINE_ON, _AUTOPAY), (_DELIVERY,)),
+    "statements.monthly_paper": (
+        (A("rule:statements.paper_frequency", ("off", "monthly")),),
+        (A("rule:statements.paper_every_home"),),
+        (_CHECKS, _ONLINE),
+        (_ONLINE_ON, _AUTOPAY),
+        (_ONE_OWNER,),
+    ),
+    "collections.letter": (
+        (_CHECKS, _ONLINE),
+        (_ONLINE_ON, _AUTOPAY),
+        (A("rule:collections.notice_days", ("10", "30"), why="days to pay in the notice"),),
+    ),
+    "autopay.state": ((_ONLINE, _AUTOPAY),),
+    # Notices
+    "notice.special_assessment": ((_DELIVERY,), (_ONE_OWNER,)),
+    "notice.one_owner_rule": ((_ONE_OWNER,),),
+    "comms.approval": ((_LEVEL,), (_SETUP,)),
+    "mail.prelaunch_hold": ((_HOLD,), (_SETUP,)),
+}
+
+# The product modules on each declared function's path (the undeclared-setting check).
+MODULES: dict[str, tuple[str, ...]] = {
+    "statements.send": ("ledger/statement_send.py", "ledger/letters.py"),
+    "statements.monthly_paper": ("comms/paper_statements.py",),
+    "collections.letter": ("ledger/letters.py",),
+    "autopay.state": ("payments/autopay.py",),
+    "notice.special_assessment": ("comms/owner_comms.py",),
+    "notice.one_owner_rule": ("comms/owner_comms.py",),
+    "comms.approval": ("comms/owner_comms.py",),
+    "mail.prelaunch_hold": ("comms/mailhold.py",),
+}
+
+_DUE_DAY = "a date printed on the statement, not a branch in what it does"
+_APPROVAL = "how the notice is approved: walked under comms.approval"
+_ONE_OWNER_ELSEWHERE = "who gets a letter: walked under notice.one_owner_rule"
+NOT_VARIANTS: dict[str, dict[str, str]] = {
+    "statements.send": {
+        "rule:dues.due_day": _DUE_DAY,
+        "rule:collections.notice_days": "collection notices only: walked under collections.letter",
+    },
+    "collections.letter": {"rule:dues.due_day": _DUE_DAY},
+    "autopay.state": {
+        "rule:dues.due_day": "the day autopay charges, a date, not a branch of the state",
+        "rule:payments.autopay_review_cents": "the review threshold of the autopay run (worker)",
+        "setup_mode": "the review of a large autopay run, not the owner's autopay state",
+    },
+    "notice.special_assessment": {"setup_mode": _APPROVAL, "security_level": _APPROVAL},
+    "notice.one_owner_rule": {"setup_mode": _APPROVAL, "security_level": _APPROVAL},
+    "comms.approval": {"rule:notices.one_owner_by_email_is_enough": _ONE_OWNER_ELSEWHERE},
+}
+
+
+def variants_of(key: str) -> list[dict[str, str]]:
+    """Every declared state of ``key``'s settings (needs Django for rules)."""
+    from regression.scenarios import variants
+
+    return variants.combinations(key)
+
+
 # --- Every persona decided for every function (coordinator, 2026-12-08) ---------------------
 #
 # For each function: ``refused`` lists the personas it is walked for whose outcome is a refusal
@@ -1319,6 +1412,7 @@ def coverage(rows: list[dict]) -> dict:
             "personas": row,
         }
     out["totals"] = totals
+    out["variants"] = variant_coverage(rows)
     out["uncovered_functions"] = [
         k
         for k, v in out["functions"].items()
@@ -1334,6 +1428,29 @@ def coverage(rows: list[dict]) -> dict:
         for r in rows
         if r["status"] == "fail"
     ]
+    return out
+
+
+def variant_coverage(rows: list[dict]) -> dict:
+    """function -> {settings, states: {state: worst status}, missing}. The
+    declared states need Django (a rule's choices); without it only the
+    states the run walked are listed."""
+    out: dict = {}
+    for key, groups in VARIANTS.items():
+        walked: dict[str, list[str]] = {}
+        for r in rows:
+            if r["function"] == key and r.get("variant"):
+                walked.setdefault(r["variant"], []).append(r["status"])
+        try:
+            from regression.scenarios import variants
+
+            declared = [variants.ident(s) for s in variants.combinations(key)]
+        except Exception:  # no Django: list what was walked
+            declared = sorted(walked)
+        out[key] = {
+            "settings": [[a.setting for a in group] for group in groups],
+            "states": {d: _worst(walked[d]) if d in walked else "not covered" for d in declared},
+        }
     return out
 
 
@@ -1358,6 +1475,14 @@ def markdown(cov: dict) -> str:
     for fkey, f in cov["functions"].items():
         cells = [SYMBOL[f["personas"][k]["status"]] if k in f["personas"] else "" for k in keys]
         lines.append(f"| `{fkey}` {f['title']} | " + " | ".join(cells) + " |")
+    if cov.get("variants"):
+        lines += ["", "## Settings variants", ""]
+        lines.append("| Function | Settings (crossed within a group) | States walked |")
+        lines.append("|---|---|---|")
+        for fkey, v in cov["variants"].items():
+            groups = "; ".join(" x ".join(f"`{n}`" for n in g) for g in v["settings"])
+            states = ", ".join(f"{d} {SYMBOL[st]}" for d, st in v["states"].items())
+            lines.append(f"| `{fkey}` | {groups} | {states} |")
     if cov["failing"]:
         lines += ["", "## Failing", ""]
         for r in cov["failing"]:
