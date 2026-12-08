@@ -107,6 +107,16 @@ The exceptions are named:
   - the whole file under `-n 3`: green;
   - the whole file in **reversed order, single process**: 812 passed, 1 xfailed;
   - single scenarios run alone: green.
+  - the **whole persona suite** with `SCENARIO_SHUFFLE=8424 -n 3`: 2,058 passed and 1 xfailed
+    (mine). There were 7 failures in other areas' files, none in mine:
+    - Five in `test_people_governance_more.py` pass when run alone, so they are order-dependent
+      under the shuffle: the records request 404s and the booking.
+    - Two in `test_owner_comms_083.py`
+      (`test_unmailed_letters_remind_on_day_3_then_every_3_days_at_most_3[president|manager]`,
+      `assert [0, 1] == [0, 0]`) fail alone and on the untouched base bb3d2a0 too. They are
+      pre-existing, likely tied to today's date (2026-12-08).
+
+    All seven are for those files' owners.
 
 ## Bugs
 
