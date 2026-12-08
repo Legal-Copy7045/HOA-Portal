@@ -206,7 +206,8 @@ _RESET = {
         VolunteerSlot
         VolunteerSignup Mailing MailingEvent MailPiece MailPieceScan MailPieceOutcome
         UspsPollState EmailBounce EmailBounceClear BounceFollowUp BouncePollState OutgoingEmail
-        EmailDelivery EmailProviderState ProviderMailing ProviderPiece ProviderPieceEvent
+        EmailDelivery EmailProviderState EmailUsageNotice ProviderMailing ProviderPiece
+        ProviderPieceEvent
         ProviderSettlement CaseLetterCopy PrintMailState PostGridTrueUp ServiceSend ServiceSendStep
         InboxReplyCode InboundEmail InboundEmailPerson InboundAttachment InboundAttachmentScan
         InboxAction InboxActionTag InboxPollState BringItem BringWant ThreadParticipant

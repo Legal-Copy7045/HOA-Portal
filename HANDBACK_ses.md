@@ -23,8 +23,12 @@ Migration: `comms/migrations/0050_ses_usage.py` (EmailProviderState: `ses_produc
 - Persona suite: functions `email.ses_key`, `email.ses_delivery`, `email.usage_limits` (matrix + `regression/scenarios/test_email_ses_087.py`); catalogue `email_ses_087.yaml`, `email_usage_087.yaml`.
 - Docs: comms.md (SES, SES DNS + IAM, usage counter), deployment.md (outbound 443 adds `email.<region>.amazonaws.com` and `sqs.<region>.amazonaws.com`; set-ses.sh), security.md, development.md, sysadmin-setup.md 5.2 (full SES set-up, IAM policy, production access, email limits; health table), feature-index.md, runbook.md, infra/poc/README.md.
 
-## Tests
-See the handback message for the exact commands and results.
+## Tests (own database names, set inline)
+- `python3 regression/run.py gate comms/tests/test_ses.py comms/tests/test_email_usage.py core/tests/test_keys_ses.py regression/scenarios/test_email_ses_087.py`: lint, migrations and tests passed (2127 passed). Secrets failed on AWS's published SigV4 example secret in the signer test (commit 83d28e4); fixed by an exact-value entry in `.gitleaks.toml` (the file's rule: published values only). The gate scans with main's `.gitleaks.toml`, so it still reports it until this branch's config reaches main; gitleaks with the branch's config finds no leaks.
+- `python3 regression/run.py --stage ci`: 14 passed, 0 failed (after `# nosec B105` on three false positives).
+- Every test mentioning SMTP2Go, EMAIL_PROVIDER, email_api or EmailProviderState, all comms tests, keys/credential/provider tests (76 files): 2037 passed, 1 skipped; the 3 failures found (keep_config classification of `EmailUsageNotice`, two provider-check tests patching the renamed helper) are fixed and re-run green.
+- New files and the persona file: test_ses.py, test_email_usage.py, test_keys_ses.py, test_email_ses_087.py all pass.
+- Pre-existing, not this branch: `regression/scenarios/test_catalogue_guard.py::test_every_catalogue_file_has_a_persona_scenario_or_a_reviewed_reason` fails on integ-0860 for six 0.86.0 catalogue files (color_schemes_086, compact_pdfs_086, friendly_wording_086, one_inbox_086, phone_codes_086, ui_wording_086). This branch's two catalogue files are mapped.
 
 ## Proposed manual checks (MAN-750..755; add to regression/manual.yaml)
 - MAN-750 ses with a real account: on the test system a sysadmin enters the association's real SES values (Test passes: sandbox or production and the quota shown, nothing sent), chooses SES, sends a test email from System status; it arrives with the branded HTML and the logo, System status shows "Amazon SES (HTTP API)", a last send and within 10 minutes a last read of delivery reports; the board got the key-change email. This also confirms the AWS request/answer shapes this build could not read from AWS's docs.
