@@ -2627,7 +2627,7 @@ def decline_topic(req, *, reason: str, actor, request=None):
             req,
             subject=f"The board declined your topic {_quoted(req.title)}",
             happened=(
-                f"The board will not put your topic {_quoted(req.title)} on a meeting "
+                f"The board decided not to put your topic {_quoted(req.title)} on a meeting "
                 f"agenda.\n\nThe board's reason: {reason}"
             ),
             todo="Nothing to do.",

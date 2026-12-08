@@ -3026,7 +3026,7 @@ def budget_notice_values(budget: Budget, stage: str) -> dict:
         subject = "Proposed budget for {budget}"
         body = (
             "The board has proposed the {budget}: income {budget_income}, expenses "
-            "{budget_expense}.\n\nThe details are on the owners' portal (sign-in required): "
+            "{budget_expense}.\n\nYou can read the details online (sign in first): "
             "{budget_link}\n\nIf you have questions, please contact {contact}."
         )
     else:
@@ -3034,7 +3034,7 @@ def budget_notice_values(budget: Budget, stage: str) -> dict:
         body = (
             "The board adopted the {budget} on {adopted_on}.\n\n"
             + (f"Monthly {term['term']}: {{monthly_amount}}\n\n" if dues else "")
-            + "The details are on the owners' portal (sign-in required): {budget_link}\n\n"
+            + "You can read the details online (sign in first): {budget_link}\n\n"
             "If you have questions, please contact {contact}."
         )
     return {"values": values, "subject": subject, "body": body}

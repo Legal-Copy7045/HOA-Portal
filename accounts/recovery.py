@@ -285,9 +285,9 @@ def send_link(user_id: int) -> str:
                 emails,
                 "Your account recovery is still waiting",
                 f"Someone asked again to recover the sign-in for this address.\n\n"
-                f"The recovery that is already waiting can be finished from "
-                f"{when(current.effective_ready_at)}. Ask for a new link on the sign-in help page "
-                f"then.\n\nIf this wasn't you, cancel it: sign in as usual with your "
+                f"A recovery is already waiting. You can finish it from "
+                f"{when(current.effective_ready_at)}; ask for a new link on the sign-in help "
+                f"page then.\n\nIf this wasn't you, cancel it now: sign in as usual with your "
                 f"passkey or authenticator app (that cancels it), or open\n"
                 f"{_status_url()}\nor call the board.\n\n-- \n{settings.SITE_NAME}",
             )
@@ -297,8 +297,8 @@ def send_link(user_id: int) -> str:
             token = _new_link(user, RecoveryLinkPurpose.FINISH, current)
             purpose, subject = "finish", "Finish recovering your sign-in"
             text = (
-                "The waiting period for your account recovery is over. To remove your old "
-                "passkeys and authenticator app and set up new ones, open this link within "
+                "The waiting period for your account recovery is over. To replace your old "
+                "passkeys and authenticator app with new ones, open this link within "
                 f"an hour, on the phone or computer you will use:\n\n{_link_url(token)}\n\n"
                 "The link works once."
             )
@@ -312,9 +312,10 @@ def send_link(user_id: int) -> str:
                 "Someone (we hope you) asked to recover the sign-in for this address because "
                 "the phone or passkey and the recovery codes are lost.\n\n"
                 f"To start, open this link within an hour:\n\n{_link_url(token)}\n\n"
-                f"For your security a recovery waits {wait_hours()} hours, and you, the board "
-                "and every address we have for you are told. If you still have your passkey, "
-                "authenticator app or a recovery code, you don't need this: sign in as usual."
+                f"For your security, a recovery waits {wait_hours()} hours before it can be "
+                "finished. You, the board and every address we have for you are told. If you "
+                "still have your passkey, authenticator app or a recovery code, you don't need "
+                "this: sign in as usual."
             )
         _mail(
             [user.email],
@@ -447,12 +448,12 @@ def _notify_started(user: User, recovery: AccountRecovery) -> tuple[int, bool, i
     _mail(
         emails,
         "Someone asked to recover your sign-in",
-        "Someone asked to recover the sign-in to your account because the phone or passkey "
-        f"and the recovery codes were lost.\n\nIf it was you: from {ready} you can finish "
-        "it. Ask for a new link on the sign-in help page then.\n\n"
-        "If this wasn't you, cancel: sign in as usual with your passkey or authenticator app "
-        f"(that cancels it at once), or open\n{_status_url()}\nor call the board. Nothing "
-        f"changes before {ready}.\n\n-- \n{settings.SITE_NAME}",
+        "Someone asked to recover the sign-in to your account, saying the phone or passkey "
+        f"and the recovery codes were lost.\n\nIf it was you: you can finish it from {ready}. "
+        "Ask for a new link on the sign-in help page then.\n\n"
+        "If this wasn't you, cancel it now: sign in as usual with your passkey or "
+        f"authenticator app (that cancels it at once), or open\n{_status_url()}\nor call "
+        f"the board. Nothing changes before {ready}.\n\n-- \n{settings.SITE_NAME}",
     )
     sent_sms = False
     if number:
@@ -595,10 +596,10 @@ def complete(link: RecoveryLink, *, request) -> User:
         _mail(
             emails,
             "Your sign-in was recovered",
-            "Your account's old passkeys, authenticator app and recovery codes were removed "
-            "and a new one is being set up. For your security, voting, proxies, contact "
-            f"details and automatic payments are locked until {until}.\n\nIf this wasn't "
-            f"you, call the board at once.\n\n-- \n{settings.SITE_NAME}",
+            "Your old passkeys, authenticator app and recovery codes were removed, and you "
+            "are setting up new ones. For your security, voting, proxies, contact "
+            f"details and automatic payments are on hold until {until}.\n\nIf this wasn't "
+            f"you, call the board right away.\n\n-- \n{settings.SITE_NAME}",
         )
         from community.services import board_emails, person_and_homes
 

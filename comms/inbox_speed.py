@@ -438,8 +438,9 @@ def _tell_taken_over(email: InboundEmail, actor, user_ids: set[int]) -> None:
         emails,
         subject="Someone took over an Inbox email you were handling",
         body=(
-            f"{delayed.name(actor)} took over Inbox email #{email.pk} from you, with a note "
-            f"you can read on the email's page in the portal: {link}"
+            f"{delayed.name(actor)} has taken over Inbox email #{email.pk} from you and left "
+            "a note. "
+            f"You can read it on the email's page (sign in first):\n{link}"
         ),
         board=True,
         area="Inbox",
@@ -1211,7 +1212,7 @@ def digest_body(user, today=None) -> str | None:
             lines.append(f"- Email #{r['pk']}: {a.text}{handled}\n  {link}")
     lines.append(f"\nOpen the Inbox: {_absolute(reverse('inbox'))}")
     lines.append(
-        "You get this once a day as a board member. Turn it off for your own login on the "
+        "You get this once a day because you are on the board. You can turn it off on the "
         "Inbox page (Daily Inbox email)."
     )
     return "\n".join(lines) + f"\n\n-- \n{settings.SITE_NAME}"

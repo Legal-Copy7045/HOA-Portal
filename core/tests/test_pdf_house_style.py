@@ -358,7 +358,7 @@ def test_the_getting_started_page_names_checks_only_while_they_are_accepted(
     person, _lot = _paper_owner(house)
     data, _n = rollout.print_letters([person.pk], actor=house)
     text = pdf_text(data)
-    assert ("Paying by check? Make it payable to" in text) is by_check
+    assert ("Make it payable to" in text) is by_check
     assert ("PO Box 1, Exampletown" in text) is by_check
     assert ("contact the board to arrange payment" in text) is not by_check
 

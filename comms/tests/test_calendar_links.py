@@ -75,7 +75,7 @@ def test_join_link_is_the_first_line_of_the_description(place, join, expected):
         assert q(cl.outlook_com_url(it))["body"].startswith(f"Join online: {JOIN}")
     else:
         assert "Join online" not in desc
-    assert desc.endswith("Portal page (sign-in required): https://portal.example/meetings/7/")
+    assert desc.endswith("Event page (sign in first): https://portal.example/meetings/7/")
 
 
 def test_times_are_utc_everywhere():

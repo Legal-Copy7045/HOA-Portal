@@ -220,9 +220,10 @@ def _paper_email_step(request, invitation):
                 subject = "Someone tried to use this address to sign up"
                 message = (
                     "Someone signing up from a printed invitation letter entered this "
-                    "email address. It already belongs to a portal login, so no code was "
-                    "sent and it cannot be used for a new one. If it was you, sign in "
-                    "with your existing login instead; otherwise you can ignore this email."
+                    "email address. It already belongs to an account, so we did not send a "
+                    "code and it can't be used for a new one. If it was you, sign in "
+                    "with your existing account instead. If it wasn't you, you can ignore "
+                    "this email."
                 )
             else:
                 subject = "Your email check code"

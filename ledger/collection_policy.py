@@ -405,10 +405,10 @@ def reminder_email(lot: Lot, owed: int, today) -> tuple[str, str]:
     )
     body = (
         f"Our records show {amount} past due on the account for {home} as of {day}.\n\n"
-        "What to do: please pay the past-due amount. If you have already paid, thank you: "
-        "there is nothing to do and you can disregard this note.\n\n"
+        "Please pay the past-due amount when you can. If you have already paid, thank you; "
+        "there is nothing more to do.\n\n"
         + ("\n".join(pay) + "\n\n" if pay else "")
-        + f"Your account (sign-in required):\n{account}"
+        + f"See your account:\n{account}"
         f"\n\n-- \n{settings.SITE_NAME}"
     )
     return subject, body

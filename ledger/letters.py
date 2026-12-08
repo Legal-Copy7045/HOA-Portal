@@ -245,7 +245,7 @@ def _no_check_how_to_pay(profile) -> str:
 
     if online_payments_enabled():
         return (
-            f"**Pay online:** sign in to the owner portal at {pdf.portal_address()} and open "
+            f"**Pay online:** go to {pdf.portal_address()}, sign in and open "
             f"My account. Pay {ONLINE_METHODS}."
         )
     contact = (profile.letter_contact or "").strip()
@@ -500,7 +500,7 @@ def statement_paragraphs(
     # 4. How to pay (owner 2026-12-04, "push people towards online
     # payments"): online first (the QR code), then autopay; a check only as a
     # short last line, and only while checks are accepted.
-    from payments.services import AUTOPAY_LINE, autopay_on, online_payments_enabled
+    from payments.services import AUTOPAY_LINE, autopay_on, check_lead, online_payments_enabled
 
     remit = [line.strip() for line in (profile.remit_to or "").splitlines() if line.strip()] or [
         profile.legal_name
@@ -508,6 +508,9 @@ def statement_paragraphs(
     paras.append(("subheading", "How to pay"))
     qr = _pay_online(lot)
     online = qr is not None or online_payments_enabled()
+    # The tear-off slip's head follows online payments (friendly wording 0.86.0);
+    # kept here because `online` is reused for the activity table below.
+    slip_head = "Paying by check?" if online else "Pay by check:"
     if qr is not None:
         paras.append(("qr", qr))
     elif online:
@@ -519,7 +522,7 @@ def statement_paragraphs(
         paras.append(
             (
                 "note",
-                f"Paying by check? Make it payable to **{pdf.plain(profile.legal_name)}**, "
+                f"{check_lead(online)}Make it payable to **{pdf.plain(profile.legal_name)}**, "
                 f"write account **{pdf.plain(account_number)}** on it and mail it with the slip "
                 f"below to {pdf.plain(', '.join(remit))}. Allow 10 to 15 business days.",
             )
@@ -537,7 +540,7 @@ def statement_paragraphs(
         paras.append(
             (
                 "note",
-                "Questions about this statement? Sign in to the owner portal at "
+                "Questions about this statement? Sign in at "
                 f"{pdf.portal_address()} and use Ask the board.",
             )
         )
@@ -609,7 +612,7 @@ def statement_paragraphs(
     slip = [
         ("bottom", ""),
         ("cut", ""),
-        ("rowhead", _g(_SLIP, "Paying by check?", "Account number:", account_number)),
+        ("rowhead", _g(_SLIP, slip_head, "Account number:", account_number)),
         ("row", _g(_SLIP, names, due_label, format_cents(amount))),
         ("row", _g(_SLIP, street, "Amount enclosed:", "$__________")),
         *_rows("row", [(pdf.FLEX, "<")], f"Send this slip with your check to: {', '.join(remit)}"),
@@ -883,6 +886,8 @@ def period_statement_paragraphs(
     if not statement.entries:
         paras.append(("row", _g(_WHOLE, "", "No activity in this period.")))
     paras += [("gap", ""), ("normal", f"**Balance: {format_cents(statement.balance)}**")]
+    from payments.services import check_lead, online_payments_enabled
+
     ask = balance_questions(profile)
     if portal:
         # The copy downloaded from the portal: no phone number (owner
@@ -890,7 +895,7 @@ def period_statement_paragraphs(
         paras.append(
             (
                 "normal",
-                "Questions about this balance? Sign in to the owner portal at "
+                "Questions about this balance? Sign in at "
                 f"{pdf.portal_address()} and use Ask the board.",
             )
         )
@@ -900,7 +905,8 @@ def period_statement_paragraphs(
         paras.append(
             (
                 "normal",
-                f"Paying by check? Make it payable to {pdf.plain(ask['payable_to'])} and mail "
+                check_lead(online_payments_enabled())
+                + f"Make it payable to {pdf.plain(ask['payable_to'])} and mail "
                 "it to " + pdf.plain(", ".join(line.strip() for line in ask["remit_lines"])) + ".",
             )
         )
@@ -996,7 +1002,7 @@ def payment_plan_pdf(plan) -> bytes:
     letter += [
         (
             "para",
-            "You can also record your agreement on My account in the owner portal at "
+            "You can also record your agreement on My account at "
             f"{pdf.portal_address()}. If you "
             "have questions, please contact us.",
         ),

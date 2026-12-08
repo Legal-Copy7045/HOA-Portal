@@ -1,0 +1,65 @@
+# Proposed check IDs for the friendly-wording pass (0.85.0). IDs are the owner's to assign; these are placeholders.
+- {id: FW-RSVP-001, check: "RSVP-changed email names the household member by first name, plain subject, link", test: comms/tests/test_events_077.py}
+- {id: FW-BAN-001, check: "No email, text, push or email template carries a banned internal term", test: comms/tests/test_friendly_wording.py}
+- id: FW-COMMS-001
+  check: No internal term ("sign-in required", persona, account contact...) in comms senders, SMS, push or email templates
+  test: comms/tests/test_friendly_wording.py
+- id: FW-COMMS-002
+  check: Changed-RSVP email names the household member by first name and the new answer
+  test: comms/tests/test_events_077.py
+- id: FW-COMMS-003
+  check: Event reminder and cancellation emails say what happened, the date and one link
+  test: comms/tests/test_events_077.py
+- id: FW-COMMS-004
+  check: Thread emails and digests keep the item, what to do and the link in plain words
+  test: comms/tests/test_emails_060.py
+- id: FW-COMMS-005
+  check: Text-message sign-in code warns not to share it
+  test: comms/tests/test_comms.py
+- {id: FW-GOV-001, check: "Voting-open, reminder and extension emails use plain wording, keep window, single-use link and deadline", test: governance/tests/test_voting_notices.py}
+- {id: FW-GOV-002, check: "Election nominee, nominator and nomination-close emails keep the accept-before-voting rule in plain wording", test: governance/tests}
+- {id: FW-GOV-003, check: "Default meeting notice keeps title, kind, when, where, join link and contact; no 'sign-in required'", test: governance/tests}
+- {id: FW-GOV-004, check: "ARC neighbor sign-off request, reminder, moved-on and applicant emails keep deadlines and 'no response' wording", test: arc/tests/test_signoff_deadlines.py}
+- {id: FW-GOV-005, check: "E-sign request, completed, declined and canceled emails are plain and carry the signing reference and link", test: documents/tests}
+- {id: FW-GOV-006, check: "Co-owner 'home has voted' email never shows the choice", test: governance/tests/test_voting_notices.py}
+- {id: FW-FIN-001, check: "Courtesy reminder, collection notice copy, statement, opening statement emails carry no 'sign in first' or 'sign-in required' boilerplate", test: ledger/tests/test_pay_online_first.py}
+- {id: FW-FIN-002, check: "Check line reads 'Paying by check?' beside online payment and 'To pay, mail a check.' when online is off, in emails", test: ledger/tests/test_check_lead_wording.py::test_email_lines_with_online_off_say_to_mail_a_check}
+- {id: FW-FIN-003, check: "Statement letter and tear-off slip use 'To pay, mail a check.' / 'Pay by check:' when online is off", test: ledger/tests/test_check_lead_wording.py::test_statement_letter_and_slip_follow_online}
+- {id: FW-FIN-004, check: "Paper covering letter follows online on/off", test: ledger/tests/test_check_lead_wording.py::test_slips_and_paper_covering_letter_follow_online}
+- {id: FW-FIN-005, check: "Receipt says 'You do not need to do anything.'", test: payments/tests/test_owner_payment_words.py}
+- id: FW-ACC-001
+  check: Password-changed email says who/how, a sign-in link, and "call the board right away"
+  test: accounts/tests (password reset)
+- id: FW-ACC-002
+  check: Recovery emails (waiting, start, finish, started, completed, canceled) keep every "if this wasn't you" cancel route
+  test: accounts/tests/test_recovery.py
+- id: FW-ACC-003
+  check: Suspension, lift and removal emails to the person say "account", the date, and who to contact
+  test: accounts/tests (suspension)
+- id: FW-ACC-004
+  check: Role-work notice keeps the passkey/authenticator instruction
+  test: core/tests (elevation)
+- id: FW-ACC-005
+  check: Host, incident and record-check mail name no file path or command
+  test: core/tests (incidents, record chain, host alert)
+- id: FW-COM-001
+  check: Reservation emails use friendly subjects and say "sign in to see it", no "sign-in required" or "What to do:"
+  test: community/tests (reservations)
+- id: FW-COM-002
+  check: Vendor review decision emails say what happened and that nothing is needed; no "What to do:" boilerplate
+  test: community/tests (vendor reviews)
+- id: FW-COM-003
+  check: Contact-details-changed email and text keep the "if you did not ask for this" warning
+  test: community/tests/test_owner_name_change.py
+- id: FW-COM-004
+  check: Previous owners' transfer notice (LEGAL) keeps date, balance, autopay and statement facts in the new wording
+  test: community/tests/test_transfer_flow.py
+- id: FW-COM-005
+  check: Board security notices carry no "portal" jargon and keep the "if you did not expect this" line
+  test: community/tests (board notices)
+- id: FW-COM-006
+  check: Violation notice letter (LEGAL) keeps hearing right, citation and cure date
+  test: compliance/tests
+- id: FW-COM-007
+  check: Vendor link email and work order email keep their warnings and contact line
+  test: operations/tests

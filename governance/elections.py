@@ -420,9 +420,9 @@ def _email_nominee(candidate: Candidate, *, reminder: bool = False) -> bool:
         body=(
             f"Hello {person.display_name},\n\n{lead}\n\n{_nomination_facts(election)}\n\n"
             f"{note}"
-            "You are on the ballot only if you accept before the board opens voting. Open the "
-            "election page to accept (you can add a short statement for owners) or to "
-            "decline (sign-in required):\n\n"
+            "You will be on the ballot only if you accept before the board opens voting. To "
+            "accept (you can add a short statement for owners) or to decline, sign in "
+            "and open the election page:\n\n"
             f"{_election_link(election)}\n\n-- \n{settings.SITE_NAME}"
         ),
     )
@@ -471,7 +471,7 @@ def _tell_nominator(candidate: Candidate, outcome: str, *, actor) -> None:
         {email},
         subject=single_line(f"[{short_name()}] {subject}")[:200],
         body=(
-            f"{text}\n\nThe election page (sign-in required):\n\n"
+            f"{text}\n\nSee the election page (sign in first):\n\n"
             f"{_election_link(election)}\n\n-- \n{settings.SITE_NAME}"
         ),
     )
@@ -502,7 +502,8 @@ def _email_new_close(election: Election, *, old) -> int:
             body=(
                 f"Nominations for {election.title} now close "
                 f"{_when(election.nominations_close_at)}{before}.\n\n"
-                "Your nomination stays as it is. The election page (sign-in required):\n\n"
+                "Your nomination stays as it is. You can see the election page here (sign in "
+                "first):\n\n"
                 f"{_election_link(election)}\n\n-- \n{settings.SITE_NAME}"
             ),
         )

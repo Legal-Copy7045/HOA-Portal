@@ -1,5 +1,5 @@
 {% autoescape off %}A signer declined to sign "{{ envelope.title }}" (signing {{ envelope.ref }}).
 
-Their reason, the signers and the next steps (replace the signer, send a changed version, or cancel) are on the signing's page:
+What to do: open the signing page to see their reason and the signers, then replace the signer, send a changed version, or cancel the request (sign in first):
 {{ link }}
 {% endautoescape %}

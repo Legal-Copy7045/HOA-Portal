@@ -441,15 +441,16 @@ def submit_if_acknowledged(req: ArcRequest) -> bool:
             # 0.48.0: the deadline passed without some answers.
             subject = f"[{short_name()}] Your request has gone to the committee"
             text = (
-                f"The deadline for your neighbors' acknowledgments has passed; {silent} "
-                f"neighbor{'' if silent == 1 else 's'} did not answer and "
-                f"{'is' if silent == 1 else 'are'} recorded as 'no response' (neither for "
-                "nor against). Your architectural request has gone to the committee for review."
+                "Your architectural request has gone to the committee for review. The deadline "
+                f"for your neighbors' acknowledgments has passed, and {silent} "
+                f"neighbor{'' if silent == 1 else 's'} did not answer. "
+                f"{'That neighbor is' if silent == 1 else 'Those neighbors are'} recorded as "
+                "'no response' (neither for nor against)."
             )
         else:
             subject = f"[{short_name()}] Your neighbors' acknowledgments are in"
             text = (
-                "Every neighbor has now acknowledged your architectural request, and it "
+                "Good news: every neighbor has acknowledged your architectural request, and it "
                 "has gone to the committee for review."
             )
         send_update(
@@ -523,8 +524,8 @@ def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
             f"Your neighbor at {where} is applying to the architectural committee for "
             "an exterior project. Before the committee reviews it, each neighbor is asked "
             "to acknowledge it, and may comment or object.\n\n"
-            f"Sign in to the portal to review the details and plans, and acknowledge:\n{link}\n\n"
-            "Your acknowledgment and any comments go to the committee, which makes the "
+            f"Please sign in to look over the details and plans and let us know:\n{link}\n\n"
+            "Your answer and any comments go to the committee, which makes the "
             f"decision. If you did not expect this, you can ignore it.\n\n-- \n{settings.SITE_NAME}"
         )
         send_update({email}, subject=subject, body=body, link=link)
@@ -1231,8 +1232,8 @@ def _remind(signoff, number: int, by) -> str:
                 subject=f"[{short_name()}] Reminder: please review your neighbor's project",
                 body=(
                     f"Your neighbor at {where} asked for your acknowledgment of an exterior "
-                    f"project. Please respond by {when}: sign in to review the plans and "
-                    f"answer.\n{link}\n\nIf you do not answer by then, the committee reviews "
+                    f"project. Please answer by {when}: sign in to look over the plans and "
+                    f"reply.\n{link}\n\nIf you do not answer by then, the committee reviews "
                     "it without your answer.\n\n-- \n" + settings.SITE_NAME
                 ),
                 link=link,
@@ -1281,9 +1282,9 @@ def _tell_neighbors_moved_on(req: ArcRequest, lapsed: list) -> None:
                 subject=f"[{short_name()}] Your neighbor's project went to the committee",
                 body=(
                     f"The project at {where} has gone to the architectural committee without "
-                    "your answer: you are recorded as 'no response' (neither for nor against). "
-                    "You can still answer: the committee sees a late answer before it "
-                    f"decides.\n{link}\n\n-- \n" + settings.SITE_NAME
+                    "your answer, so you are recorded as 'no response' (neither for nor "
+                    "against). You can still answer. The committee sees a late answer before "
+                    f"it decides.\n{link}\n\n-- \n" + settings.SITE_NAME
                 ),
                 link=link,
             )

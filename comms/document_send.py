@@ -237,10 +237,10 @@ def _email(doc: Document, targets: list[dict]) -> tuple[int, int]:
     subject = f"[{short_name()}] {doc.title}"
     body = "\n".join(
         [
-            f"The association sent you this document: {doc.title}.",
+            f"{settings.SITE_NAME} is sending you this document: {doc.title}.",
             "",
-            "It is attached (PDF). You can also see your home's records on the owner portal "
-            "(sign in first):",
+            "It is attached to this email as a PDF. You can also find it with your home's "
+            "records online (sign in first):",
             settings.PORTAL_BASE_URL + doc.page_url,
             "",
             f"-- \n{settings.SITE_NAME}",

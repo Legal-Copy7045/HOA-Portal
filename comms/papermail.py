@@ -68,7 +68,7 @@ MEETING_PLACEHOLDERS = {
     "meeting_when": "Day, date and time",
     "meeting_where": "The place and the join link, as in the notice email",
     "join_link": "The join link alone (blank for meetings in person only)",
-    "agenda_link": "The meeting's page on the portal (sign-in required)",
+    "agenda_link": "The meeting's page online (people sign in to see it)",
 }
 BUDGET_PLACEHOLDERS = {
     "budget": "The budget's name, e.g. FY2027 budget",
@@ -76,7 +76,7 @@ BUDGET_PLACEHOLDERS = {
     "budget_expense": "Total expenses",
     "monthly_amount": "The monthly charge and its citation",
     "adopted_on": "The date the board adopted it",
-    "budget_link": "Budget and money on the portal",
+    "budget_link": "Budget and money, online",
 }
 TEMPLATE_PLACEHOLDERS = {
     "amount": "The amount past due on this home's current account",

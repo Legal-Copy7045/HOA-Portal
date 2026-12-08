@@ -49,7 +49,12 @@ BODY = (
 def body() -> str:
     """The covering letter (owner 2026-12-04): paying online first, then a
     check only while checks are accepted (the slip is on the statement)."""
-    from payments.services import autopay_on, checks_accepted, online_payments_enabled
+    from payments.services import (
+        autopay_on,
+        check_lead,
+        checks_accepted,
+        online_payments_enabled,
+    )
 
     words = [BODY]
     if online_payments_enabled():
@@ -59,7 +64,7 @@ def body() -> str:
             + (" You can also set up autopay there." if autopay_on() else "")
         )
     if checks_accepted():
-        words.append("Paying by check? Send the slip at the foot of the statement with it.")
+        words.append(check_lead() + "Send the slip at the foot of the statement with it.")
     return "\n\n".join(words)
 
 

@@ -163,14 +163,14 @@ def _body(account, *, year, month, term, owed, line, may_pay, pay_url) -> str:
             lines += ["", *pay]
     lines += [
         "",
-        "See your account (sign in first):",
+        "See your account online:",
         base + reverse("my_account"),
     ]
     lines += [
         "",
         "Your statement is attached (PDF).",
         "",
-        f'You get this email because "Email me a statement when the monthly {v["term"]} is '
+        f'You are getting this email because "Email me a statement when the monthly {v["term"]} is '
         'charged" is checked on My profile. To stop these emails, uncheck it there:',
         base + reverse("my_profile"),
         "",

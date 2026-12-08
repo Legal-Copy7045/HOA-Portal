@@ -977,9 +977,9 @@ def _staff_change_notice(
             emails,
             subject=f"[{short_name()}] Your contact details were changed",
             body=(
-                f"On {when}, {words} by {by} for the association.\n\n"
+                f"On {when}, {words}. The change was made by {by} for the association.\n\n"
                 "If you asked for this, there is nothing to do.\n\n"
-                "If you didn't, contact the board right away.\n\n"
+                "If you did not ask for this, please contact the board right away.\n\n"
                 f"-- \n{settings.SITE_NAME}"
             ),
         )
@@ -993,7 +993,7 @@ def _staff_change_notice(
     if numbers and sms.available() and sms.can_send():
         body = (
             f"{settings.SITE_NAME}: {words} by the association. "
-            "If you didn't ask, contact the board."
+            "If you did not ask for this, contact the board right away."
         )
 
         def go():

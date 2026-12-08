@@ -321,7 +321,7 @@ def _email(review: AutopayReview, *, declined_reason: str = "") -> None:
         ]
     lines += [
         "",
-        "Please pay from My account (sign in first):",
+        "Please pay from My account instead:",
         settings.PORTAL_BASE_URL + reverse("my_account"),
         "",
         f"-- \n{settings.SITE_NAME}",
