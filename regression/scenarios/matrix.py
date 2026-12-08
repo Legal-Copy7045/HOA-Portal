@@ -1044,6 +1044,13 @@ VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
     "special_assessment.my_account": ((_ONLINE, _AUTOPAY),),
     "comms.approval": ((_LEVEL,), (_SETUP,)),
     "mail.prelaunch_hold": ((_HOLD,), (_SETUP,)),
+    # B084 area: what owners are told about paying (test_area_bank_payments.py)
+    "payments.how_to_pay_variants": (
+        (_CHECKS, _ONLINE),
+        (_ONLINE_ON, _AUTOPAY),
+        (_ONLINE_ON, A("rule:payments.credit_card_surcharge_bp", ("0", "300"), why="card fee")),
+        (_ONLINE_ON, A("rule:payments.show_processing_costs", why="HOA costs on the cards")),
+    ),
 }
 
 # The product modules on each declared function's path (the undeclared-setting check).
@@ -1060,6 +1067,7 @@ MODULES: dict[str, tuple[str, ...]] = {
     "special_assessment.my_account": ("payments/autopay.py",),
     "comms.approval": ("comms/owner_comms.py",),
     "mail.prelaunch_hold": ("comms/mailhold.py",),
+    "payments.how_to_pay_variants": ("payments/services.py", "payments/costs.py"),
 }
 
 _DUE_DAY = "a date printed on the statement, not a branch in what it does"
@@ -1671,6 +1679,12 @@ DECISIONS: dict[str, Decision] = {
         _NOT_WALKED,
         ("system.view_status",),
     ),
+    # B084 area, bank and payments: every persona decided per function in
+    # decisions_bank_payments.py (403, 404, hidden or allowed, n/a with its reason).
+    **{
+        key: D(_bp.refused(key), _bp.na(key), _bp.PERMISSIONS[key], _bp.EQUIVALENT.get(key, ()))
+        for key in _bp.DECISIONS
+    },
 }
 
 

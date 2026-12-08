@@ -47,6 +47,7 @@ from django.utils import timezone
 
 from regression.scenarios import decisions_bank_payments as D
 from regression.scenarios import personas as P
+from regression.scenarios import variants
 
 pytestmark = pytest.mark.django_db
 
@@ -485,8 +486,12 @@ def test_each_account_viewer_sees_the_installment_on_their_own_homes_only(
 
 @pytest.mark.scenario("dues.upcoming_installments")
 @pytest.mark.parametrize("who", personas("dues.upcoming_installments", "403"))
-def test_people_without_an_account_of_their_own_have_no_my_account(world, signed, pond_levy, who):
-    refused(signed(who).get(reverse("my_account")), 403, who)
+def test_people_without_an_account_of_their_own_have_no_my_account(
+    world, effects, signed, pond_levy, who
+):
+    client = signed(who)
+    with nothing_happens(effects):
+        refused(client.get(reverse("my_account")), 403, who)
 
 
 # ==========================================================================================
@@ -863,9 +868,11 @@ def test_the_auditor_reads_the_contribution_but_is_offered_no_refund(world, as_,
 
 @pytest.mark.scenario("capital_contribution.seller_credit")
 @pytest.mark.parametrize("who", personas("capital_contribution.seller_credit", "404"))
-def test_nobody_else_opens_the_sold_homes_page(world, signed, sold_with_credit, who):
+def test_nobody_else_opens_the_sold_homes_page(world, effects, signed, sold_with_credit, who):
     lot, _old = sold_with_credit
-    refused(signed(who).get(reverse("lot_detail", args=[lot.pk])), 404, who)
+    client = signed(who)
+    with nothing_happens(effects):
+        refused(client.get(reverse("lot_detail", args=[lot.pk])), 404, who)
 
 
 # ==========================================================================================
@@ -960,8 +967,10 @@ def test_finance_readers_see_the_cards_their_permissions_open(world, as_, who):
 
 @pytest.mark.scenario("finance.overview")
 @pytest.mark.parametrize("who", personas("finance.overview", "403"))
-def test_nobody_else_opens_the_finance_overview(world, signed, who):
-    refused(signed(who).get(reverse("finance_overview")), 403, who)
+def test_nobody_else_opens_the_finance_overview(world, effects, signed, who):
+    client = signed(who)
+    with nothing_happens(effects):
+        refused(client.get(reverse("finance_overview")), 403, who)
 
 
 @pytest.mark.scenario("finance.bank_tiles")
@@ -986,10 +995,12 @@ def test_bank_tiles_show_the_banks_figure_last_four_only_and_links_by_role(world
 
 @pytest.mark.scenario("finance.bank_tiles")
 @pytest.mark.parametrize("who", personas("finance.bank_tiles", "403"))
-def test_nobody_else_sees_the_bank_tiles(world, signed, banks, who):
+def test_nobody_else_sees_the_bank_tiles(world, effects, signed, banks, who):
     banks(feed_cents=100_000)
-    response = signed(who).get(reverse("finance_overview"))
-    refused(response, 403, who)
+    client = signed(who)
+    with nothing_happens(effects):
+        response = client.get(reverse("finance_overview"))
+        refused(response, 403, who)
     assert b"0101" not in response.content
 
 
@@ -1051,8 +1062,10 @@ def test_reconcile_before_the_books_says_so_and_records_nothing(world, signed, e
 
 @pytest.mark.scenario("finance.one_money")
 @pytest.mark.parametrize("who", personas("finance.one_money", "403"))
-def test_nobody_else_opens_reconcile(world, signed, who):
-    refused(signed(who).get(reverse("reconcile")), 403, who)
+def test_nobody_else_opens_reconcile(world, effects, signed, who):
+    client = signed(who)
+    with nothing_happens(effects):
+        refused(client.get(reverse("reconcile")), 403, who)
 
 
 @pytest.mark.scenario("finance.one_money_owners")
@@ -1069,13 +1082,17 @@ def test_budget_and_money_reads_the_same_typed_reserve_with_totals_only(world, a
 
 @pytest.mark.scenario("finance.one_money_owners")
 @pytest.mark.parametrize("who", personas("finance.one_money_owners", "403"))
-def test_budget_and_money_is_not_for_people_without_an_account(world, signed, who):
+def test_budget_and_money_is_not_for_people_without_an_account(world, effects, signed, who):
     _typed_reserve(world)
-    refused(signed(who).get(reverse("owner_budget")), 403, who)
+    client = signed(who)
+    with nothing_happens(effects):
+        refused(client.get(reverse("owner_budget")), 403, who)
 
 
 @pytest.mark.scenario("finance.one_money_owners", persona="sole_owner")
-def test_the_resale_certificate_the_owner_asks_for_states_the_same_labelled_reserve(world, as_):
+def test_the_resale_certificate_the_owner_asks_for_states_the_same_labelled_reserve(
+    world, effects, as_
+):
     """The owner asks for a resale certificate on Resale; the manager opens the
     draft certificate (PDF); it reads the typed reserve, labelled, and every
     68 Pa.C.S. 5407(a) item; another owner never reaches it."""
@@ -1098,7 +1115,9 @@ def test_the_resale_certificate_the_owner_asks_for_states_the_same_labelled_rese
     for n in range(1, 14):
         assert f"{n}. " in text, n
     assert world.lots["arrears_owner"].street_address not in text
-    refused(as_("joint_a").get(reverse("resale_pdf", args=[req.pk])), 404, "joint_a")
+    other = as_("joint_a")
+    with nothing_happens(effects):
+        refused(other.get(reverse("resale_pdf", args=[req.pk])), 404, "joint_a")
 
 
 # ==========================================================================================
@@ -1130,8 +1149,10 @@ def test_my_account_never_calls_an_owner_charge_an_invoice_nor_shows_anothers_ar
 
 @pytest.mark.scenario("finance.quickfix_owner_words")
 @pytest.mark.parametrize("who", personas("finance.quickfix_owner_words", "403"))
-def test_people_without_an_account_get_no_charges_page(world, signed, who):
-    refused(signed(who).get(reverse("my_account")), 403, who)
+def test_people_without_an_account_get_no_charges_page(world, effects, signed, who):
+    client = signed(who)
+    with nothing_happens(effects):
+        refused(client.get(reverse("my_account")), 403, who)
 
 
 @pytest.mark.scenario("finance.quickfix_home_account")
@@ -1152,9 +1173,12 @@ def test_the_home_account_shows_the_balance_after_each_entry_and_one_payment_con
 
 @pytest.mark.scenario("finance.quickfix_home_account")
 @pytest.mark.parametrize("who", personas("finance.quickfix_home_account", "403"))
-def test_nobody_else_opens_a_home_account(world, signed, who):
-    response = signed(who).get(reverse("lot_ledger", args=[world.lots["arrears_owner"].pk]))
-    refused(response, 403, who)
+def test_nobody_else_opens_a_home_account(world, effects, signed, who):
+    client = signed(who)
+    with nothing_happens(effects):
+        response = client.get(reverse("lot_ledger", args=[world.lots["arrears_owner"].pk]))
+        refused(response, 403, who)
+    assert world.lots["arrears_owner"].street_address not in response.content.decode()
 
 
 @pytest.fixture
@@ -1246,8 +1270,10 @@ def test_the_managers_overview_has_no_tax_card(world, as_):
 
 @pytest.mark.scenario("finance.quickfix_tax_card")
 @pytest.mark.parametrize("who", personas("finance.quickfix_tax_card", "403"))
-def test_nobody_else_sees_the_tax_card(world, signed, who):
-    refused(signed(who).get(reverse("finance_overview")), 403, who)
+def test_nobody_else_sees_the_tax_card(world, effects, signed, who):
+    client = signed(who)
+    with nothing_happens(effects):
+        refused(client.get(reverse("finance_overview")), 403, who)
 
 
 # ==========================================================================================
@@ -1932,9 +1958,11 @@ def test_owners_of_other_homes_never_see_the_payment(world, as_, processing_paym
 @pytest.mark.scenario("payments.bank_processing")
 @pytest.mark.parametrize("who", personas("payments.bank_processing", "403"))
 def test_people_without_an_account_of_their_own_see_no_payments(
-    world, signed, processing_payment, who
+    world, effects, signed, processing_payment, who
 ):
-    refused(signed(who).get(reverse("my_account")), 403, who)
+    client = signed(who)
+    with nothing_happens(effects):
+        refused(client.get(reverse("my_account")), 403, who)
 
 
 @pytest.mark.scenario("payments.bank_processing", persona="joint_a")
@@ -2007,8 +2035,10 @@ def test_automatic_payments_read_monthly_or_off_in_words_for_ones_own_home(world
 
 @pytest.mark.scenario("payments.pay_panel")
 @pytest.mark.parametrize("who", personas("payments.pay_panel", "403"))
-def test_people_without_an_account_have_no_payment_panel(world, signed, stripe, who):
-    refused(signed(who).get(reverse("my_account")), 403, who)
+def test_people_without_an_account_have_no_payment_panel(world, effects, signed, stripe, who):
+    client = signed(who)
+    with nothing_happens(effects):
+        refused(client.get(reverse("my_account")), 403, who)
 
 
 def _balance_card(client) -> str:
@@ -2109,15 +2139,21 @@ def test_payers_see_hoa_costs_under_each_pay_button_and_one_cheapest_badge(
 @pytest.mark.scenario("payments.cost_cards")
 @pytest.mark.parametrize("who", personas("payments.cost_cards", "404"))
 def test_owners_of_other_homes_get_404_for_this_homes_payment_cards(
-    world, signed, stripe, joint_charges, who
+    world, effects, signed, stripe, joint_charges, who
 ):
-    refused(signed(who).get(reverse("pay_online", args=[world.lots["joint"].pk])), 404, who)
+    client = signed(who)
+    with nothing_happens(effects):
+        refused(client.get(reverse("pay_online", args=[world.lots["joint"].pk])), 404, who)
 
 
 @pytest.mark.scenario("payments.cost_cards")
 @pytest.mark.parametrize("who", personas("payments.cost_cards", "403"))
-def test_people_who_cannot_pay_get_no_payment_cards(world, signed, stripe, joint_charges, who):
-    refused(signed(who).get(reverse("pay_online", args=[world.lots["joint"].pk])), 403, who)
+def test_people_who_cannot_pay_get_no_payment_cards(
+    world, effects, signed, stripe, joint_charges, who
+):
+    client = signed(who)
+    with nothing_happens(effects):
+        refused(client.get(reverse("pay_online", args=[world.lots["joint"].pk])), 403, who)
 
 
 # --- Pay from a saved bank (saved_bank_076) -------------------------------------------------
@@ -2427,99 +2463,61 @@ def test_nobody_closes_a_difference_about_their_own_home(world, as_, effects, st
 
 
 # ==========================================================================================
-# Settings that change what owners are told (variants): checks accepted, online payments,
-# autopay, the credit card surcharge, showing HOA costs, the statement's delivery and a bank
-# connection. Each setting's states are declared once in VARIANTS; the scenarios below are
-# parametrized from it, and a guard checks every state of every setting is walked. Until the
-# matrix's own `variants` mechanism lands this is the area's local helper; the impossible
-# combinations are written down in NOT_APPLICABLE with the reason.
+# Settings that change what owners are told (variants). Checks accepted x online payments,
+# autopay, the credit card surcharge and showing HOA costs are declared in
+# matrix.VARIANTS["payments.how_to_pay_variants"] and walked with variants.cases (each state set
+# through the real services as the president, read back, reset after). Two settings are not
+# expressible there (they are not a rule, a feature or the notice choice): the owner's
+# statement delivery and the association's bank connection; their states are declared here in
+# LOCAL_VARIANTS and a guard checks each is walked.
 # ==========================================================================================
 
-VARIANTS: dict[str, tuple[str, ...]] = {
-    "payments.accept_checks": ("yes", "no", "auto"),
-    "online_payments": ("on", "off"),
-    "autopay": ("on", "off"),
-    "payments.credit_card_surcharge_bp": ("300", "0"),
-    "payments.show_hoa_costs": ("on", "off"),
+LOCAL_VARIANTS: dict[str, tuple[str, ...]] = {
     "statement_delivery": ("email", "paper"),
     "bank_connection": ("feed", "statement_only", "none"),
-}
-NOT_APPLICABLE = {
-    ("autopay", "on", "online_payments", "off"): (
-        "autopay needs online payments (payments.autopay.autopay_enabled): with online "
-        "payments off the autopay switch changes nothing, so autopay is walked with online on"
-    ),
-    ("payments.credit_card_surcharge_bp", "*", "online_payments", "off"): (
-        "the surcharge applies to card payments, which exist only with online payments on"
-    ),
-    ("payments.show_hoa_costs", "*", "online_payments", "off"): (
-        "HOA costs show on the payment cards, which exist only with online payments on"
-    ),
 }
 _WALKED: set[tuple[str, str]] = set()
 
 
 def states(setting: str) -> tuple[str, ...]:
-    """The states of ``setting`` to parametrize over (recorded for the guard)."""
-    for state in VARIANTS[setting]:
+    """The states of a local ``setting`` to parametrize over (recorded for the guard)."""
+    for state in LOCAL_VARIANTS[setting]:
         _WALKED.add((setting, state))
-    return VARIANTS[setting]
+    return LOCAL_VARIANTS[setting]
 
 
-def test_every_state_of_every_setting_is_walked():
-    assert {(k, s) for k, v in VARIANTS.items() for s in v} == _WALKED
+@pytest.mark.quality_exempt("a guard over this file's own parametrization, not a scenario")
+def test_every_state_of_every_local_setting_is_walked():
+    assert {(k, s) for k, v in LOCAL_VARIANTS.items() for s in v} == _WALKED
 
 
-REMIT = ("Oak Creek Farms HOA (persona)", "PO Box 100", "Fictional Town, PA 19000")
+REMIT = ("PO Box 100", "Fictional Town, PA 19000")
 
 
 @pytest.fixture
-def setting(world, request, settings):
-    """``setting(online=..., checks=..., autopay=..., surcharge=..., show_costs=...)``:
-    the board's settings, as Community settings saves them (scene setting: the
-    settings pages are walked in dues and processing costs). The check
-    mailing address is set, so "How to pay" can name it."""
-    from community import services as community
+def remit(world, settings):
+    """Where owners mail checks (Community setup), so How to pay can name it, and
+    the site address the emails link to."""
     from community.models import CommunityProfile
-    from core import features
-    from core.policy import SYSTEM
 
     settings.PORTAL_BASE_URL = "https://portal.example.com"
     profile = CommunityProfile.get()
-    profile.remit_to = "\n".join(REMIT[1:])
+    profile.remit_to = "\n".join(REMIT)
     profile.save()
 
-    def go(*, online="off", checks="auto", autopay="on", surcharge="0", show_costs="off"):
-        if online == "on":
-            request.getfixturevalue("stripe")
-        else:
-            features.set_feature("online_payments", False, actor=SYSTEM)
-        community.set_rule(key="payments.accept_checks", value=checks, actor=SYSTEM)
-        features.set_feature("autopay", autopay == "on", actor=SYSTEM)
-        community.set_rule(
-            key="payments.credit_card_surcharge_bp",
-            value=surcharge,
-            citation="Resolution (persona)",
-            actor=SYSTEM,
-        )
-        _show_costs(show_costs == "on")
 
-    return go
-
-
-def _checks_ok(checks: str, online: str) -> bool:
-    return checks == "yes" or (checks == "auto" and online == "off")
+def _checks_ok(variant) -> bool:
+    checks = variant["rule:payments.accept_checks"]
+    return checks == "yes" or (checks == "auto" and not variant.on("feature:online_payments"))
 
 
 @pytest.mark.scenario("payments.how_to_pay_variants", persona="arrears_owner")
-@pytest.mark.parametrize("online", states("online_payments"))
-@pytest.mark.parametrize("checks", states("payments.accept_checks"))
+@variants.cases("payments.how_to_pay_variants", group=0)
 def test_my_account_says_how_to_pay_by_the_check_and_online_settings(
-    world, as_, setting, checks, online
+    world, effects, as_, remit, variant
 ):
-    setting(online=online, checks=checks)
     html = as_("arrears_owner").get(reverse("my_account")).content.decode()
-    checks_ok, on = _checks_ok(checks, online), online == "on"
+    checks_ok, on = _checks_ok(variant), variant.on("feature:online_payments")
     shown = {
         "pay-by-check": checks_ok,
         "payment-slips-link": checks_ok,
@@ -2531,13 +2529,14 @@ def test_my_account_says_how_to_pay_by_the_check_and_online_settings(
     for testid, expected in shown.items():
         assert (f'data-testid="{testid}"' in html) is expected, f"{testid}: {expected}"
     assert ("PO Box 100" in html) is checks_ok
-    slips = as_("arrears_owner").get(
-        reverse("my_payment_slips", args=[world.lots["arrears_owner"].pk])
-    )
+    slips_url = reverse("my_payment_slips", args=[world.lots["arrears_owner"].pk])
     if checks_ok:
+        slips = as_("arrears_owner").get(slips_url)
         assert slips.status_code == 200 and slips["Content-Type"].startswith("application/pdf")
     else:
-        refused(slips, 404, "arrears_owner")  # checks not accepted: no slips to mail
+        with nothing_happens(effects):
+            # Checks not accepted: no slips to mail.
+            refused(as_("arrears_owner").get(slips_url), 404, "arrears_owner")
 
 
 def _send_statement(client, lot, channel):
@@ -2547,12 +2546,10 @@ def _send_statement(client, lot, channel):
 
 
 @pytest.mark.scenario("payments.how_to_pay_variants", persona="treasurer")
-@pytest.mark.parametrize("online", states("online_payments"))
-@pytest.mark.parametrize("checks", states("payments.accept_checks"))
+@variants.cases("payments.how_to_pay_variants", group=0)
 def test_the_statement_email_says_how_to_pay_by_the_check_and_online_settings(
-    world, signed, effects, setting, checks, online
+    world, signed, effects, remit, variant
 ):
-    setting(online=online, checks=checks)
     response = _send_statement(signed("treasurer"), world.lots["arrears_owner"], "email")
     assert response.status_code == 302
     [email] = effects.emailed("arrears_owner")
@@ -2560,55 +2557,57 @@ def test_the_statement_email_says_how_to_pay_by_the_check_and_online_settings(
     assert "Your account statement" in email.subject
     assert f"Amount due now: {dollars(ARREARS)}" in email.body
     assert "https://portal.example.com/my-account/" in email.body
-    assert ("Pay online" in email.body) is (online == "on")
-    assert ("Paying by check?" in email.body) is _checks_ok(checks, online)
+    assert ("Pay online" in email.body) is variant.on("feature:online_payments")
+    assert ("Paying by check?" in email.body) is _checks_ok(variant)
     [(name, data, mimetype)] = email.attachments
     assert name == "statement.pdf" and mimetype == "application/pdf" and data[:4] == b"%PDF"
 
 
 @pytest.mark.scenario("payments.how_to_pay_variants", persona="arrears_owner")
-@pytest.mark.parametrize("autopay", states("autopay"))
-def test_autopay_is_offered_only_while_the_board_has_it_on(world, as_, setting, autopay):
-    setting(online="on", autopay=autopay)
+@variants.cases("payments.how_to_pay_variants", group=1)
+def test_autopay_is_offered_only_while_the_board_has_it_on(world, effects, as_, remit, variant):
+    on = variant.on("feature:autopay")
     client = as_("arrears_owner")
     first = client.get(reverse("my_account")).content.decode()
     first = first.split('data-testid="pay-online-first"', 1)[1][:600]
-    assert ("set up autopay" in first) is (autopay == "on")
-    page = client.get(reverse("autopay", args=[world.lots["arrears_owner"].pk]))
-    if autopay == "on":
+    assert ("set up autopay" in first) is on
+    url = reverse("autopay", args=[world.lots["arrears_owner"].pk])
+    if on:
+        page = client.get(url)
         assert page.status_code == 302 and "option=monthly" in page["Location"]
     else:
-        refused(page, 404, "arrears_owner")
+        with nothing_happens(effects):
+            refused(client.get(url), 404, "arrears_owner")
 
 
 @pytest.mark.scenario("payments.how_to_pay_variants", persona="arrears_owner")
-@pytest.mark.parametrize("surcharge", states("payments.credit_card_surcharge_bp"))
+@variants.cases("payments.how_to_pay_variants", group=2)
 def test_the_credit_card_surcharge_shows_only_while_the_board_has_set_one(
-    world, as_, setting, surcharge
+    world, as_, remit, variant
 ):
-    setting(online="on", surcharge=surcharge)
+    surcharge = variant["rule:payments.credit_card_surcharge_bp"] != "0"
     html = as_("arrears_owner").get(reverse("my_account")).content.decode()
     options = html.split('data-testid="pay-options"', 1)[1].split("</p>", 1)[0]
-    assert ("surcharge = <strong>" in options) is (surcharge != "0")
+    assert ("surcharge = <strong>" in options) is surcharge
     assert f"<strong>{dollars(ARREARS)}</strong>" in options  # bank and debit: no fee
 
 
 @pytest.mark.scenario("payments.how_to_pay_variants", persona="arrears_owner")
-@pytest.mark.parametrize("show", states("payments.show_hoa_costs"))
+@variants.cases("payments.how_to_pay_variants", group=3)
 def test_hoa_costs_show_only_while_switched_on_and_one_card_is_cheapest_either_way(
-    world, as_, setting, show
+    world, as_, remit, variant
 ):
     import html as html_lib
 
-    setting(online="on", show_costs=show)
+    show = variant.on("rule:payments.show_processing_costs")
     response = as_("arrears_owner").get(
         reverse("pay_online", args=[world.lots["arrears_owner"].pk]), follow=True
     )
     page = html_lib.unescape(response.content.decode())
     cards = _pay_cards(page)
     assert len(cards) == 3
-    assert all(("HOA costs:" in card) is (show == "on") for card in cards)
-    assert [c for c in cards if 'data-testid="cheapest"' in c].__len__() == 1
+    assert all(("HOA costs:" in card) is show for card in cards)
+    assert len([c for c in cards if 'data-testid="cheapest"' in c]) == 1
 
 
 @pytest.mark.scenario("payments.delivery_variants")
@@ -2622,11 +2621,10 @@ def test_hoa_costs_show_only_while_switched_on_and_one_card_is_cheapest_either_w
     ],
 )
 def test_a_statement_sent_as_each_owner_chose_goes_by_email_or_by_post(
-    world, signed, effects, setting, delivery, who
+    world, signed, effects, remit, stripe, delivery, who
 ):
     from ledger.models import StatementSend
 
-    setting(online="on", checks="auto")
     lot = world.lots[who]
     response = _send_statement(signed("treasurer"), lot, "chosen")
     assert response.status_code == 302

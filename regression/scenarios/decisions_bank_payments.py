@@ -237,3 +237,7 @@ def na(function: str) -> str:
         if outcome.startswith("n/a: "):
             reasons.setdefault(outcome[5:], []).append(key)
     return "; ".join(f"{', '.join(keys)}: {why}" for why, keys in reasons.items())
+
+
+# Mutants reviewed as unkillable by design, as {function: ((mutant label, reason),)}.
+EQUIVALENT: dict[str, tuple[tuple[str, str], ...]] = {}
