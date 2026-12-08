@@ -16,6 +16,14 @@
   result is written per worker to ``regression/out/scenarios/`` and
   ``python3 -m regression.scenarios.matrix`` turns them into the role x
   function coverage report.
+* Environment switches (each off unless set; sub-folder conftests cannot add
+  command-line options, so these are variables):
+  ``SCENARIO_FUNCTION=<key>[,<key>]`` runs only those functions' scenarios;
+  ``SCENARIO_SHUFFLE=<seed>`` shuffles the modules and the tests within each
+  module (seeded, the same on every xdist worker) to show no scenario
+  depends on another's order; ``PERSONA_MUTANT=<json>`` puts one mutant in
+  for the whole run (``mutants.py``, used by ``mutate.py`` only);
+  ``PERSONA_OUTPUTS=<dir>`` saves emails and PDFs (``outputs.py``).
 """
 
 from __future__ import annotations
@@ -48,6 +56,55 @@ def pytest_configure(config):
         "pending_feature(version): a scenario written against a documented feature whose "
         "branch is not merged yet; reconciled when it merges",
     )
+
+
+HERE = Path(__file__).resolve().parent
+
+
+def _in_suite(item) -> bool:
+    return HERE in Path(str(item.fspath)).resolve().parents
+
+
+def pytest_collection_modifyitems(config, items):
+    """SCENARIO_FUNCTION selects; SCENARIO_SHUFFLE reorders (seeded)."""
+    import random
+
+    wanted = {f for f in os.environ.get("SCENARIO_FUNCTION", "").split(",") if f}
+    if wanted:
+        keep, drop = [], []
+        for item in items:
+            info = _scenario_of(item) if _in_suite(item) else None
+            (keep if info and info["function"] in wanted else drop).append(item)
+        if drop:
+            config.hook.pytest_deselected(items=drop)
+        items[:] = keep
+    seed = os.environ.get("SCENARIO_SHUFFLE", "").strip()
+    if seed:
+        rng = random.Random(seed)  # noqa: S311 - test order, not security
+        suite = [i for i in items if _in_suite(i)]
+        others = [i for i in items if not _in_suite(i)]
+        modules: dict[str, list] = {}
+        for item in suite:
+            modules.setdefault(str(item.fspath), []).append(item)
+        order = sorted(modules)
+        rng.shuffle(order)
+        shuffled = []
+        for name in order:
+            group = modules[name]
+            rng.shuffle(group)
+            shuffled.extend(group)
+        items[:] = others + shuffled
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _persona_mutant(django_db_setup):
+    """PERSONA_MUTANT: one deliberate fault for this whole run (mutate.py)."""
+    from regression.scenarios import mutants
+
+    spec = mutants.current()
+    if spec is not None:
+        print(f"persona mutant: {mutants.apply(spec)}")
+    yield
 
 
 @pytest.fixture(scope="module")
@@ -172,6 +229,32 @@ class Effects:
         return [
             m for m in self.mailings if any(pid in (g.get("people") or []) for g in m.groups or [])
         ]
+
+    # Nothing changed ---------------------------------------------------------------------
+    # Audit actions a refusal or a sign-in may leave behind: refusals are
+    # audited by design (ids only), so they are not "a change".
+    QUIET_AUDIT = ("auth.", "policy.", "board.permission_narrowed_refused")
+
+    def changes(self) -> dict:
+        """What a step changed since the mark: emails, paper mailings,
+        background runs, and audit events other than refusals and sign-ins."""
+        audit = [
+            e.action
+            for e in self.audit()
+            if not e.action.startswith(self.QUIET_AUDIT) and not e.action.endswith("_refused")
+        ]
+        return {
+            "emails": len(self.emails),
+            "mailings": len(self.mailings),
+            "runs": len(self.runs()),
+            "audit": audit,
+        }
+
+    def nothing_changed(self) -> bool:
+        """A refused step left nothing behind: no email, no letter, no
+        background run, no audited change (refusals themselves may be audited)."""
+        c = self.changes()
+        return not (c["emails"] or c["mailings"] or c["runs"] or c["audit"])
 
     # Audit ---------------------------------------------------------------------------------
     def audit(self, action: str | None = None):
