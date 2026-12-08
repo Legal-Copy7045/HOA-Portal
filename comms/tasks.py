@@ -18,8 +18,8 @@ def email_announcement(announcement_id: int) -> int:
     link = settings.PORTAL_BASE_URL + reverse("announcement_detail", args=[announcement.pk])
     prefix = "URGENT: " if announcement.urgent else ""
     body = (
-        f"A new announcement was posted on the {settings.SITE_NAME} portal:\n\n"
-        f"  {announcement.title}\n\nRead it here (sign-in required):\n{link}\n\n-- \n"
+        f"{settings.SITE_NAME} has a new announcement:\n\n"
+        f"  {announcement.title}\n\nRead it here (sign in first):\n{link}\n\n-- \n"
         f"{settings.SITE_NAME}"
     )
     sent = 0

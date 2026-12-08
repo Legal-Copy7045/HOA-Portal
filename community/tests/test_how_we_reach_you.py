@@ -46,7 +46,7 @@ def test_card_has_four_sections_with_notices_first(client, owner):
     page = client.get(reverse("my_profile")).content.decode()
     assert "<h2>How we reach you</h2>" in page
     order = [
-        page.index("<h3>Official notices</h3>"),
+        page.index("<h3>Notices, statements and letters</h3>"),
         page.index("<h3>Email</h3>"),
         page.index("<h3>Phone</h3>"),
         page.index("<h3>Mailing address</h3>"),

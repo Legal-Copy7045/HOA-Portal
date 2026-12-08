@@ -92,10 +92,10 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Board and committees, Owner directory (FAQ: a Help tile) | HM → Community → About the community; Help → Frequently asked questions | FAQ / core / Owner directory | community (directory: owners, board, manager) | [owners](owners.md#community-pages) |
 | Common area bookings | HM → Community → Common area bookings | Common area reservations | owners, contacts, tenants book; board, manager manage | [owners](owners.md#community-pages) |
 | Vendor reviews | HM → Community → Vendor reviews; BM → Board tools → Review moderation | Vendor reviews | residents write; board moderates; manager reads queue | [owners](owners.md#vendor-reviews-d140) |
-| Requests: questions and problems | BM → Association → Owner questions and problems → Questions and problems | core | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
+| Inbox: owner questions and email (D179) | BM → Association → Inbox | core (email: Association inbox) | board, manager; auditor reads email; ARC reviewer ARC email | [board](board.md#owner-requests-violations-and-tasks) |
 | Architectural review | BM → Association → Architectural review | core | ARC reviewers decide; board appeals | [arc](arc.md) |
 | Violations | BM → Association → Violations | Violations | board decides; manager records | [board](board.md#owner-requests-violations-and-tasks) |
-| Requests: records requests | BM → Association → Owner questions and problems → Records requests | Records requests | board, manager | [board](board.md#records-requests) |
+| Requests: records requests | BM → Association → Inbox → Records requests (or Association → Records requests) | Records requests | board, manager | [board](board.md#records-requests) |
 | Tasks and deadlines, Recurring deadlines | BM → Association → Tasks and deadlines | core / Compliance calendar | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
 | People (homes, roles, role filter), seats, offices, roles | BM → Association → People | core | board | [board](board.md#people-seats-and-roles) |
 | Access review | People → Access review | core | board | [security](security.md#access-review) |
@@ -137,6 +137,8 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Annual Board Letter | Finance overview → Year end and tax → Annual Board Letter | core | board | [board](board.md#presidents-letter-d128) |
 | Resale certificates | Finance overview → Resale certificates | Resale certificates | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
 | System status | BM → Server → System status | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#9-system-status-and-the-health-checks) |
+| Site color scheme (what this site shows until people pick their own) | System status → Site color scheme | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#9-system-status-and-the-health-checks) |
+| Appearance (mode, color scheme and the leaf in it, your own) | My profile → Appearance | core | everyone signed in | [owners](owners.md#my-profile-and-notices) |
 | Keys and connections (email, Stripe, SimpleFIN, Gemini key and AI model, off-site backups and read-only key, seal certificate, and the rest) | System status → Keys and connections | core | sysadmins; board approves where the rule says | [sysadmin-setup](sysadmin-setup.md#5-keys-and-connections-service-by-service) |
 | Allow live payments | System status → Keys and connections → Allow live payments | core | one sysadmin (production, never in setup mode) | [sysadmin-setup](sysadmin-setup.md#514-allow-live-payments) |
 | Updates and release notes | System status → Check now → Install now / Install tonight | core | sysadmins | [sysadmin-setup](sysadmin-setup.md#88-updates-and-release-notes-d25-d38-d141) |

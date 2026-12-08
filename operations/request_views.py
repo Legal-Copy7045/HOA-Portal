@@ -86,14 +86,21 @@ def requests_list(request):
     # BUG-002).
     if mine and (staff or policy.can(user, "lot.view_all")):
         qs = own_records(qs, user)
+    from core.lists import csv_response, filter_list, wants_csv
+
+    if staff and not mine and request.method == "GET" and not wants_csv(request):
+        # D179 (owner 2026-12-08): the board's list of owner questions is the
+        # one Inbox; old links land on its Owners (or Mine) filter. The CSV
+        # download stays here (the Inbox links it).
+        from comms.inbox_one import from_requests_query
+
+        return redirect(from_requests_query(request.GET))
     if staff and not mine and request.GET.get("assigned") == "1":
         person = Person.objects.for_user(user).filter(user=user).first()
         qs = qs.filter(assignee=person)
     kind = request.GET.get("type")
     if kind in RequestType.values:
         qs = qs.filter(request_type=kind)
-    from core.lists import csv_response, filter_list, wants_csv
-
     qs, tools = filter_list(request, qs, date_field="created_at")
     tools["has_states"] = False  # the Open/Closed/All tabs above do this
     if wants_csv(request) and staff and not mine:
@@ -263,8 +270,20 @@ def request_detail(request, pk):
             "photos": _files(req),
             "can_add_photos": services.can_add_request_photos(request.user, req),
             "owner_view": not staff or req.requested_by_id == request.user.pk,
+            # D179: where the conversation came from (portal form, email).
+            "sources": _sources(req) if staff else [],
         },
     )
+
+
+def _sources(req) -> list[str]:
+    from comms import inbox_one
+
+    made, joined = inbox_one._requests_with_email([req.pk])[req.pk]
+    out = [inbox_one.SOURCE_EMAIL if made else inbox_one.SOURCE_PORTAL]
+    if joined and inbox_one.SOURCE_EMAIL not in out:
+        out.append(inbox_one.SOURCE_EMAIL)
+    return out
 
 
 def _files(req):

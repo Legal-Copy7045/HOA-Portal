@@ -345,7 +345,7 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
     from community.models import CommunityProfile
 
     def row(label, value=""):
-        return pdf.plain(label)[:52].ljust(52) + value.rjust(16)
+        return pdf.label_values(pdf.plain(label), value)  # the shared grid (D180)
 
     out = [
         *pdf.letterhead(CommunityProfile.get().legal_name),

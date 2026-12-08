@@ -152,7 +152,7 @@ def test_phone_tab_bar_per_role(rf, w):
         return [t["name"] for t in _nav(rf, user)["tabbar"]]
 
     assert tabs(w["board"]) == ["home", "my_items", "finance_overview"]  # D145
-    assert tabs(w["manager"]) == ["home", "my_items", "requests"]
+    assert tabs(w["manager"]) == ["home", "my_items", "inbox"]  # D179
     assert tabs(w["auditor"]) == ["home", "reports", "accounting"]
     assert tabs(w["owner"])[:2] == ["home", "my_account"]
 

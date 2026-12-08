@@ -52,7 +52,7 @@ class Command(BaseCommand):
         recipients = sysadmin_emails()
         body = (
             f"{KINDS[kind]} on the portal server:\n\n{text}\n\n"
-            "If you did not expect this, see docs/runbook.md (Host security).\n\n"
+            "If you did not expect this, see the Host security section of the runbook.\n\n"
             f"-- \n{settings.SITE_NAME}"
         )
         sent = 0

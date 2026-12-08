@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
 
 from django import forms
 from django.conf import settings
@@ -34,7 +35,20 @@ ICONS = [
 # Static files the service worker keeps for fast, offline-tolerant loading.
 # Pages and downloads are never cached: they can hold personal data.
 PRECACHE = ["css/site.css", "js/app.js", "js/alerts.js", "img/icons.svg", "img/favicon.svg"]
-THEME_COLOR = "#1f5a43"
+
+
+def _theme_color() -> str:
+    """The site's default scheme's accent (a test or development site's tab tint)."""
+    from core import env_appearance, palettes
+
+    return env_appearance.tint() or palettes.BY_KEY[env_appearance.site_default()].swatch
+
+
+def _site_icon(name: str) -> str:
+    """A static icon path in the site's default scheme (D182)."""
+    from core import env_appearance, scheme_icons
+
+    return scheme_icons.static_path(env_appearance.site_default(), name)
 
 
 def _short_name(name: str) -> str:
@@ -65,8 +79,17 @@ def _manifest_icons() -> list[dict]:
             }
             for size in (192, 512)
         ]
+    # D182: the installed app's icon follows the site's default scheme.
+    from core import env_appearance, scheme_icons
+
+    scheme = env_appearance.site_default()
     return [
-        {"src": static(path), "sizes": sizes, "type": "image/png", "purpose": purpose}
+        {
+            "src": static(scheme_icons.static_path(scheme, Path(path).name)),
+            "sizes": sizes,
+            "type": "image/png",
+            "purpose": purpose,
+        }
         for path, sizes, purpose in ICONS
     ]
 
@@ -81,7 +104,7 @@ def manifest(request):
         "scope": "/",
         "display": "standalone",
         "background_color": "#ffffff",
-        "theme_color": THEME_COLOR,
+        "theme_color": _theme_color(),
         "icons": _manifest_icons(),
     }
     response = HttpResponse(json.dumps(data), content_type="application/manifest+json")
@@ -100,7 +123,7 @@ def service_worker(request):
         "precache": precache,
         "staticPrefix": static_prefix,
         "siteName": settings.SITE_NAME,
-        "icon": static("img/icon-192.png"),
+        "icon": static(_site_icon("icon-192.png")),
     }
     response = render(
         request,

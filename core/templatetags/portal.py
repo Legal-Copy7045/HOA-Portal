@@ -80,8 +80,25 @@ def _logo_size(logo, size: int) -> tuple[int, int]:
     return max(1, round(size * min(ratio, 6))), size
 
 
-@register.simple_tag
-def site_logo_img(size: int = 34, extra_class: str = ""):
+def _scheme_logo(context, logo):
+    """The default leaf in the viewer's color scheme (D182); an uploaded logo
+    is shown as it is."""
+    import dataclasses
+
+    from django.templatetags.static import static
+
+    from core import palettes, scheme_icons
+
+    scheme = context.get("ui_scheme")
+    if not logo.is_default or scheme not in palettes.BY_KEY:
+        return logo
+    return dataclasses.replace(
+        logo, url=static(scheme_icons.static_path(scheme, "logo.svg")), content_type="image/svg+xml"
+    )
+
+
+@register.simple_tag(takes_context=True)
+def site_logo_img(context, size: int = 34, extra_class: str = ""):
     """{% site_logo_img 34 %} -> the logo picture alone, ``size`` px high
     (the uploaded logo, else the default leaf mark; D126). The picture's text
     alternative is empty: the association's name is printed beside it."""
@@ -89,7 +106,7 @@ def site_logo_img(size: int = 34, extra_class: str = ""):
 
     from community import branding
 
-    logo = branding.logo("mark")
+    logo = _scheme_logo(context, branding.logo("mark"))
     width, height = _logo_size(logo, int(size))
     return format_html(
         '<img class="site-logo-img {}" src="{}" width="{}" height="{}" alt="">',
@@ -100,8 +117,8 @@ def site_logo_img(size: int = 34, extra_class: str = ""):
     )
 
 
-@register.simple_tag
-def site_logo(kind: str = "lockup", size: int = 34):
+@register.simple_tag(takes_context=True)
+def site_logo(context, kind: str = "lockup", size: int = 34):
     """{% site_logo %} -> the logo with the association's name as text beside
     it ("lockup", the default), or {% site_logo "mark" 32 %} for the picture
     alone. The name comes from settings, never from the picture, unless the
@@ -110,7 +127,7 @@ def site_logo(kind: str = "lockup", size: int = 34):
 
     from community import branding
 
-    logo = branding.logo(kind if kind in ("mark", "lockup") else "lockup")
+    logo = _scheme_logo(context, branding.logo(kind if kind in ("mark", "lockup") else "lockup"))
     width, height = _logo_size(logo, int(size))
     return render_to_string(
         "partials/site_logo.html", {"logo": logo, "width": width, "height": height}

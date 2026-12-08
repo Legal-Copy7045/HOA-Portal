@@ -1,0 +1,226 @@
+# Release 0.86.0 integration
+
+Integration branch `claude/integ-0860`, from `main` at 0.85.0 (`7a295137`). Six builder
+branches merged one at a time, each followed by `python3 regression/run.py gate`. The first four
+were cut from 0.83.0 (`3b2126a`), so each merge also brought them up to 0.85.0; the fifth,
+`claude/b085-color-schemes`, was added by the coordinator once its builder had merged 0.85.0 into it.
+`VERSION` stays 0.85.0; the coordinator bumps it at freeze. The CHANGELOG section is a draft
+headed "Unreleased: 0.86.0" (a test requires the first numbered section to equal `VERSION`).
+
+The builders' handback files (`HANDBACK_*`) were removed once reconciled. They stay readable
+in each branch's history. A short summary of each follows.
+
+## 1. One Inbox (D179), `claude/b085-one-inbox` (Opus)
+
+- **What it does.** One board-side Inbox (`/board/inbox/`, url name `inbox`) replaces the entries and tiles "Owner questions and problems" and "Inbox".
+  - Filters: Needs reply, Mine, Owners (with Closed questions), Vendors and other, Unmatched senders, Records requests (with each deadline). Search covers questions and email.
+  - The email folders sit below the filters, unchanged.
+  - Every row is labeled "Portal form" or "Email".
+  - "Turn into an owner question" is a one-step action, offered only for an email whose single sender the portal matched.
+- **Old addresses.** The board's `/requests/` redirects to the Inbox. Counts are per conversation.
+- **Merge notes.**
+  - No migrations.
+  - The expected `core/navigation.py` conflict with 0.84.0's menu order merged cleanly.
+  - Conflicts were only in docs:
+    - `ui-navigation.md`: 0.84.0's menu text was kept, and the Inbox sentence replaced the "Owner questions and problems" one.
+    - `glossary.md`: 0.84.0's "Votes and surveys (board side)" rows were kept, with the branch's My requests, Records requests and Inbox rows.
+    - `decisions.md`: D176 to D178, then D179.
+- **Open, from the handback.**
+  - Scanned letters and texts as sources.
+  - A reply box on an email that is not yet a question.
+  - `walkthrough_words_068.yaml` still describes the old name (history).
+
+## 2. Compact PDFs (D180), `claude/b085-compact-pdfs` (Opus)
+
+- **What it does.**
+  - Compact house style in `core/pdf.py`:
+    - content from 0.45 in at the top;
+    - 3/4 in sides;
+    - body 10.5 pt, never below 9.5 pt body or 7.5 pt small print.
+  - Window and plain layouts chosen by purpose.
+  - A print-and-mail service's letter goes plain behind the service's own address sheet.
+  - Printing on both sides is the default.
+  - Tables are on one 98-character grid.
+  - Payment slips print six to a sheet.
+- **Measured.** A three-line mailed statement went from 2 pages to 1; a service piece from 4 sheets to 2.
+- **Merge notes.**
+  - The migration was renumbered `comms/0045_compact_pdfs` → `0047_compact_pdfs`, depending on `0046_held_outcome_expired`.
+  - Conflicts were in `docs/claude/comms.md` (0.85.0's mail-hold lines kept, plus the branch's house-style and Compact PDFs lines) and in `decisions.md` (D180 after D179).
+  - The catalogue file is renamed `compact_pdfs_085.yaml` → `compact_pdfs_086.yaml`, `since: "0.86.0"`.
+- **Proposals left for the owner.**
+  - A service statement could be its own covering letter, saving one more page per home.
+  - Report PDFs shrink wide tables to 6 pt, below the small-print floor. This was already the case before this release.
+  - Persona scenario outputs were not regenerated on the branch.
+
+## 3. Phone codes for anyone without an elevated role (D164 and D163 addenda), `claude/b085-phone-codes-eligibility` (Opus)
+
+- **Who can use codes by phone.** Every login that does not hold an elevated role (`core.policy.ELEVATED`, an office, or the staff flags), now or within the last 30 days. That includes a login with no home yet. The elevation guard is unchanged.
+- **The board's "why not" note.** It appears on a person's page and on Invitations.
+- **Under the mail hold.** The option reads "available after go-live", and enrolling sends nothing.
+- **The test phone on Server tasks → Testers.**
+  - Only a sysadmin can set it.
+  - It is shown only as "ends 1234".
+  - It is kept per server and never read on the live portal.
+- **Merge notes.**
+  - The migration was renumbered `comms/0045_test_phone` → `0048_test_phone`, depending on `0047_compact_pdfs`.
+  - Conflicts:
+    - `templates/community/setup/step.html`: the branch's Environment line, with the test phone, plus 0.85.0's Production site line.
+    - `templates/mfa/index.html`: 0.84.0's shorter setup wording, plus the branch's "available after go-live" line.
+- **Left open.**
+  - `CLAUDE.md`'s Security rule still reads "homeowner-side logins may opt in" (still true, now narrower than the rule). Suggested wording: "logins without an elevated role may opt in". CLAUDE.md is left to the coordinator.
+  - `is_staff` given later to a phone-code login is not held back from the Django admin. This is only relevant if `ADMIN_ENABLED`, and it was already so before this release.
+
+## 4. Friendly wording, `claude/b085-friendly-wording` (Sonnet)
+
+- **What it does.**
+  - Every outgoing email, text and push message is reworded to be warmer and plainer.
+  - A new guard, `comms/tests/test_friendly_wording.py`, bans internal terms in message text.
+  - A new `payments.services.check_lead` makes check lines say "To pay, mail a check." when checks are the only way to pay.
+- **Merged in full, the 20 rows marked LEGAL included.**
+  - The first integration pass held those rows back, waiting for the owner's approval.
+  - Owner, 2026-12-08 10:45 ET, relayed by the coordinator: "Approve all wording changes".
+  - The hold was reverted, so the branch's wording, and its guard without any waiver, are as built.
+  - The rows' list is kept below for the record.
+- **Merge notes.**
+  - `community/tasks.py`: 0.85.0's mail-hold notices were kept, with "in the portal" dropped as the branch did elsewhere.
+  - `ledger/payment_slips.py` and `ledger/letters.py`: the compact grid was kept, with the branch's online-dependent slip head.
+- **Fixed while integrating.**
+  - The branch's statement slip head read `online` after the function had reused that name for the activity table. A truthy value there meant the slip always said "Paying by check?".
+  - The head is now computed where `online` still means "online payments are on" (`slip_head`).
+
+The 20 legal or official notices reworded (tone and order only; every fact, deadline, amount, citation and right kept), approved by the owner:
+
+| # | Where | Message |
+|---|---|---|
+| 1 | `governance/ballot_links.py` `issue` | Voting is open (ballot link) |
+| 2 | `governance/window.py` `_remind` | Vote reminder |
+| 3 | `governance/window.py` `_notify_extension` | Voting extended |
+| 4 | `governance/elections.py` `_email_nominee` | Nomination and reminder |
+| 5 | `governance/elections.py` `_email_new_close` | Nominations close time changed |
+| 6 | `governance/services.py` `meeting_notice_values` | Meeting notice default wording |
+| 7 | `governance/services.py` `tell_co_owners` | Home has voted |
+| 8 | `governance/presidents_letter.py` `send_emails` and its email template | Annual Board Letter |
+| 9 | `arc/notify.py` `send_changes_requested_email` | ARC changes requested |
+| 10 | `ledger/notice_email.py` `body` | Collection notice email copy |
+| 11 | `ledger/statement_email.py` `_body` | Monthly statement email |
+| 12 | `ledger/statement_send.py` `_email_body`, `_letter_words` | One home's statement |
+| 13 | `ledger/opening_statements.py` | Opening statement |
+| 14 | `ledger/services.py` `budget_notice_values` | Budget notice |
+| 15 | `ledger/special_assessments.py` `notice_wording` | Special assessment notice |
+| 16 | `ledger/letters.py` (Pay online, Questions, payment plan lines) | Statement letters and notices |
+| 17 | `ledger/chargebacks.py` `notice_text` | Charge notice |
+| 18 | `community/transfer_flow.py` `notice_paragraphs` (and `_removed_paragraphs`) | Transfer notice to previous owners |
+| 19 | `community/transfer_flow.py` `_send_notice` | Transfer notice subject |
+| 20 | `compliance/services.py` `notice_letter` | Violation notice letter |
+
+The handback's placeholder check IDs (`FW-*`) were not issued. Its tests got `UNIT-` numbers like every other branch, and the catalogue is `friendly_wording_086.yaml`.
+
+## 5. Color schemes (D182), `claude/b085-color-schemes` (Sonnet)
+
+- **What it does.**
+  - Seven schemes: Oak Green (unchanged), Creek Blue, Slate, Teal, Walnut, Rose and High contrast, each in light and dark and checked for AA contrast (`core/palettes.py`, generated `static/css/schemes.css`).
+  - A personal choice on My profile, Appearance: mode System, Light or Dark, and a scheme or "Site default".
+  - A default scheme per site: production Oak Green, the development site and the test box Creek Blue.
+    - A sysadmin of that site changes it on System status, Site color scheme; it is audited by setting name.
+    - It is stored per server (`core.EnvironmentAppearance`, fingerprinted), so a copy to the test box or a restore never carries production's choice over.
+  - The development site's and test box's tab tint is kept; the colored bar and its settings page are removed.
+  - The leaf logo and icons are drawn in each scheme. PDFs, emails and letters keep the Oak Green letterhead.
+- **Merge notes.**
+  - The builder had already merged 0.85.0; it merged here without conflicts.
+  - Migrations: `accounts/0017_user_color_scheme_user_theme_mode` and `core/0040_environmentappearance` (after `0039_make_production`). The delivery-choice branch takes accounts 0018.
+  - D182 had landed before D178 in `decisions.md`; it is moved after D180.
+  - One test file (`community/tests/test_setup_wizard_guard.py`) needed `ruff format` after the textual merge.
+- **Checks.** Run after merging, as the coordinator asked: its own tests, `core`, `accounts`, the community profile and setup tests, and the URL matrix (results in the handback to the coordinator).
+- **Open.** The handback's screenshots were rendered from the stylesheets with a sample card, not from a live site; MAN-697 covers a look on real pages.
+
+## 6. One delivery choice (D183), `claude/b086-delivery-choice` (Opus)
+
+- **What it does.**
+  - Each person makes one choice, email or mail, for notices, statements and letters (`community.services.delivery_choice`, stored as the notices consent with `CONSENT_VERSION` 2026-12-08). Statements follow it.
+  - `ContactProfile.statement_emails` and `statement_paper` are removed by `community/0046_one_delivery_choice`. Its data rule keeps paper wherever the old choices disagreed, and moves nobody from mail to email.
+  - Household members and view-only contacts get the choice too; for them it decides only the statement email.
+  - The board's person page shows the choice, read-only.
+  - The register gains a `delivery` column; an upload never changes anyone's choice.
+  - "Same as my home's address" now offers every current home (`ContactProfile.mail_lot`).
+- **Merge notes.**
+  - The branch's D179 clashed with the one Inbox and is renumbered D183. The renumbering was done only on the lines the branch added (diff `7a295137..14dd2b79`): code comments, tests, persona scenarios, catalogue, docs and manuals.
+  - Conflicts:
+    - `docs/claude/comms.md`: the branch's held-messages line, plus 0.85.0's and the compact PDFs' house-style lines.
+    - `decisions.md`: D183 after D182.
+  - Migration `community/0046` follows `0045` unchanged.
+  - The existing manual check "monthly statement email" is reworded for the one choice.
+- **IDs.**
+  - Renamed, keeping their IDs: UNIT-2506, UNIT-2512, UNIT-8299, SCN-1170, SCN-1171, SCN-3175.
+  - New: UNIT-19037..19062, for `test_delivery_choice.py` (26).
+  - Manual checks: MAN-670 and MAN-671, from its block.
+- **Open owner questions.**
+  1. With paper statements off (the default), someone who chose mail gets no monthly statement by email or post; My account always has it.
+  2. A contact who agreed to email and later owns a home has already consented to notices by email (counsel's D44 wording review applies).
+  - The coordinator says a small follow-up may come on the branch.
+
+## Regression IDs
+
+### Unit IDs
+
+Next free on `main` was UNIT-18824. The branches' placeholders, UNIT-18776 onward, had already been used on `main`.
+
+| Branch | New IDs | Tests |
+|---|---|---|
+| One Inbox | UNIT-18824..18874 (51) | `test_one_inbox.py` (48); the URL matrix's two `inbox_to_question` cases; the phone layout's Inbox filter case |
+| Compact PDFs | UNIT-18875..18903 (29) | `test_pdf_compact.py`, `test_print_mail_compact.py`, `test_statement_compact.py` |
+| Phone codes | UNIT-18904..18954 (51) | `test_phone_eligibility.py` (30), `test_testphone.py` (21) |
+| Friendly wording | UNIT-18955..18965 (10; the number issued for the hold's waiver test, since removed, is left unused) | `test_friendly_wording.py` (3), `test_check_lead_wording.py` (7) |
+
+| Color schemes | UNIT-18966..19036 (71) | `test_appearance.py` (33), `test_palettes.py` (22), `test_scheme_icons.py` (13), the URL matrix's two `site_scheme` cases, the setup wizard guard's color scheme case |
+
+| Delivery choice | UNIT-19037..19062 (26) | `test_delivery_choice.py` |
+
+Two renamed tests keep their IDs. Only the key changed:
+
+- UNIT-14499: `test_board_requests_page_is_owner_questions_and_problems` → `test_board_requests_page_is_the_one_inbox`.
+- UNIT-7505: `..._about_14_mm_high` → `..._about_11_mm_high`.
+
+### Manual checks
+
+The branches' MAN-638..642 numbers collided with `main`'s, so they were renumbered:
+
+| Branch | Branch's number | New ID | Check |
+|---|---|---|---|
+| One Inbox | MAN-639 | MAN-690 | one inbox on desktop and phone |
+| One Inbox | MAN-640 | MAN-691 | owner email turned into a question reaches the owner |
+| Compact PDFs | (none) | MAN-692 | compact letter in a double-window envelope |
+| Phone codes | MAN-639 | MAN-693 | phone codes offered to an invited person with no home |
+| Phone codes | MAN-640 | MAN-694 | board sees why phone codes are not offered |
+| Phone codes | MAN-641 | MAN-695 | phone codes read available after go-live under the mail hold |
+| Phone codes | MAN-642 | MAN-696 | test phone on Testers survives a refresh of the test box |
+| Delivery choice | MAN-670, MAN-671 (its own block) | MAN-670, MAN-671 | one delivery choice; same as my home for two homes |
+| Color schemes | (none) | MAN-697 | color schemes on a phone and a desktop |
+| Color schemes | (none) | MAN-698 | tell production and test apart |
+| Color schemes | (none) | MAN-699 | site default survives a copy and a restore |
+
+The manual IDs file's "highest issued" is now MAN-699, the end of the 690s block; the next integration starts at MAN-720. MAN-651..689 stay reserved for other builders.
+
+### Decisions and catalogue
+
+- **Decisions.** No two branches used the same D number: D179 is the Inbox, D180 the compact PDFs, D182 the color schemes, D183 the one delivery choice (renumbered from its D179), and the phone branch added addenda to D163 and D164 (D181, the Approval rules page, is referenced but belongs to another branch).
+- **New catalogue files.** `one_inbox_086.yaml`, `phone_codes_086.yaml`, `friendly_wording_086.yaml`, `color_schemes_086.yaml`, the branch's own `delivery_choice_086.yaml`, plus the renamed `compact_pdfs_086.yaml`.
+- **Updated catalogue file.** `phone_signin_057.yaml`'s first feature now says "logins without an elevated role".
+
+## Test results
+
+See the handback to the coordinator for the run on the final head. Per merge, every gate run used its own database name, set inline.
+
+URL-matrix cases for 0.84.0 and 0.85.0 pages (neighbor import, mail-hold release status, make production, sole board, the auditor's executive-session cases) and `test_the_production_switch_is_on_the_server_step` had no unit IDs on `main`; they were left for the ID tool to issue on the next run, since they are not this release's.
+
+## Full-history secrets scan
+
+The coordinator asked for the full-history gitleaks scan (manual and weekly runs) to pass. On `main` it failed with 5 findings, all fictional redaction-test values:
+
+- `core/tests/test_error_reports.py:29`, from commit `c0a114c1`.
+- `core/tests/test_update_log_task.py:48, 49, 99`, from commit `023ce529`.
+
+The four distinct values are now exact entries in `.gitleaks.toml`'s single `[allowlist]` table, with a comment naming the files; no regex characters, as `core/tests/test_image_pins.py` requires. Verified locally with gitleaks 8.24.3 (the CI pin):
+
+- `gitleaks git --log-opts=--all` over 1,264 commits: no leaks.
+- The range from `origin/main` to this branch: no leaks.
+- `.gitleaks.toml` itself, scanned with `main`'s configuration: no leaks.

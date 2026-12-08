@@ -977,9 +977,9 @@ def _staff_change_notice(
             emails,
             subject=f"[{short_name()}] Your contact details were changed",
             body=(
-                f"On {when}, {words} by {by} for the association.\n\n"
+                f"On {when}, {words}. The change was made by {by} for the association.\n\n"
                 "If you asked for this, there is nothing to do.\n\n"
-                "If you didn't, contact the board right away.\n\n"
+                "If you did not ask for this, please contact the board right away.\n\n"
                 f"-- \n{settings.SITE_NAME}"
             ),
         )
@@ -993,7 +993,7 @@ def _staff_change_notice(
     if numbers and sms.available() and sms.can_send():
         body = (
             f"{settings.SITE_NAME}: {words} by the association. "
-            "If you didn't ask, contact the board."
+            "If you did not ask for this, contact the board right away."
         )
 
         def go():
@@ -1141,7 +1141,8 @@ def _own_profile(user, reason: str):
 def record_notice_choice(
     *, user, consent: bool, via: str = "profile", request: HttpRequest | None = None
 ):
-    """The person's own answer: official notices by email (True) or by post.
+    """The person's own answer, their one delivery choice (0.86.0): official
+    notices, statements and letters by email (True) or by post.
 
     Either answer is recorded with the time and the wording version shown
     (community.notices), so the association can show what was agreed; the
@@ -1181,14 +1182,18 @@ def set_mailing_address(
     city: str = "",
     state: str = "PA",
     zip_code: str = "",
+    home=None,
     request: HttpRequest | None = None,
 ):
     """The one postal address for this person's paper notices and letters:
-    their home's address, or a structured address they enter."""
+    their home's address, or a structured address they enter. ``home``: which
+    of their current homes (``current_homes``) post goes to (0.86.0); None
+    means each letter goes to the home it is about."""
     import re
 
     _refuse_read_only(user)
     _refuse_if_locked(user, "mailing address")
+    home_id = getattr(home, "pk", home)
     street, unit, city = (" ".join((v or "").split()) for v in (street, unit, city))
     state = (state or "").strip().upper()
     zip_code = (zip_code or "").strip()
@@ -1207,8 +1212,15 @@ def set_mailing_address(
         if len(zip_code) == 9:
             zip_code = f"{zip_code[:5]}-{zip_code[5:]}"
     with transaction.atomic():
-        _person, profile = _own_profile(user, "set mailing address")
+        person, profile = _own_profile(user, "set mailing address")
+        if (
+            to_home
+            and home_id is not None
+            and home_id not in {lot.pk for lot in current_homes(person)}
+        ):
+            raise CommunityError("Choose one of your own homes.")
         profile.mail_to_home = bool(to_home)
+        profile.mail_lot_id = home_id if to_home else None
         if not to_home:
             profile.mail_street, profile.mail_unit = street[:200], unit[:60]
             profile.mail_city, profile.mail_state, profile.mail_zip = city[:80], state, zip_code
@@ -1221,6 +1233,26 @@ def set_mailing_address(
             metadata={"mailing": "home" if to_home else "other", "via": "profile"},
         )
     return profile
+
+
+def current_homes(person) -> list[Lot]:
+    """The homes "Same as my home's address" may name (0.86.0, owner
+    2026-12-08): every home the person is a current owner of on the deed,
+    then every home where they are a current household member on its
+    account; never a home they sold or left. Sorted by lot number. Internal:
+    the person's own page or a service acting for them calls it."""
+    if person is None:
+        return []
+    with system_access("current homes"):
+        lot_ids = set(
+            Ownership.objects.active().filter(person=person).values_list("lot_id", flat=True)
+        )
+        lot_ids |= set(
+            AccountContact.objects.active()
+            .filter(person=person, kind=ContactKind.AUTHORIZED, account__closed_on__isnull=True)
+            .values_list("account__lot_id", flat=True)
+        )
+        return list(Lot.objects.filter(pk__in=lot_ids).order_by("number"))
 
 
 def parse_postal_lines(text: str) -> dict | None:
@@ -1314,6 +1346,7 @@ def record_mailing_address(
         ).first() or ContactProfile(person=person)
         before = (
             profile.mail_to_home,
+            profile.mail_lot_id,
             profile.mail_street,
             profile.mail_unit,
             profile.mail_city,
@@ -1321,11 +1354,13 @@ def record_mailing_address(
             profile.mail_zip,
         )
         profile.mail_to_home = bool(to_home)
+        profile.mail_lot_id = None  # the board's "home's address": each home's own
         if not to_home:
             profile.mail_street, profile.mail_unit = street[:200], unit[:60]
             profile.mail_city, profile.mail_state, profile.mail_zip = city[:80], state, zip_code
         after = (
             profile.mail_to_home,
+            profile.mail_lot_id,
             profile.mail_street,
             profile.mail_unit,
             profile.mail_city,
@@ -1483,6 +1518,14 @@ def postal_address(person: Person, lot: Lot | None = None) -> tuple[str, str]:
         if lot is None:
             own = Ownership.objects.active().filter(person=person).select_related("lot").first()
             lot = own.lot if own else None
+        if profile is not None and profile.mail_to_home and profile.mail_lot_id:
+            # The home they picked (0.86.0), while it is still one of theirs.
+            chosen = next((h for h in current_homes(person) if h.pk == profile.mail_lot_id), None)
+            if chosen is not None:
+                return home_mailing_address(chosen), "home"
+        if lot is None and profile is not None and profile.mail_to_home:
+            # A household member's home (0.86.0): they own none.
+            lot = next(iter(current_homes(person)), None)
     home = home_mailing_address(lot) if lot else ""
     if profile and profile.mail_to_home is False and profile.mail_street:
         return structured_address(profile), "structured"
@@ -2602,9 +2645,7 @@ def update_my_profile(
     directory_show_email: bool = False,
     directory_show_phone: bool = False,
     weekly_digest: bool | None = None,
-    statement_emails: bool | None = None,
     board_email_mode: str | None = None,
-    statement_paper: bool | None = None,
     request: HttpRequest | None = None,
 ):
     """Anyone with a linked Person edits only their own profile: the
@@ -2612,7 +2653,8 @@ def update_my_profile(
 
     Since D44 My profile sets phones with ``add_contact_method``, the postal
     address with ``set_mailing_address`` and the notices choice with
-    ``record_notice_choice``; ``phone``, ``mailing_address`` and
+    ``record_notice_choice`` (the one delivery choice for notices,
+    statements and letters, 0.86.0); ``phone``, ``mailing_address`` and
     ``electronic_notice_consent`` remain for older callers."""
     _refuse_read_only(user)
     if phone is not None or mailing_address is not None or electronic_notice_consent is not None:
@@ -2624,30 +2666,18 @@ def update_my_profile(
         raise CommunityError("Choose immediately, a daily digest or a weekly digest.")
     if board_email_mode is not None and not has_board_work(user):
         raise CommunityError("Board email choices are for board members and staff.")
-    if (
-        weekly_digest is not None
-        or statement_emails is not None
-        or board_email_mode is not None
-        or statement_paper is not None
-    ):
-        # Statement emails and the weekly digest decide what reaches the
-        # owner's inbox: locked after an account recovery too (D87).
+    if weekly_digest is not None or board_email_mode is not None:
+        # The weekly digest decides what reaches the owner's inbox: locked
+        # after an account recovery too (D87; the delivery choice is locked
+        # in record_notice_choice).
         with system_access("email choices before the lock check"):
             current = (
                 ContactProfile.objects.filter(person__user=user)
-                .values("weekly_digest", "statement_emails", "board_email_mode", "statement_paper")
+                .values("weekly_digest", "board_email_mode")
                 .first()
-            ) or {
-                "weekly_digest": False,
-                "statement_emails": True,
-                "board_email_mode": "now",
-                "statement_paper": False,
-            }
-        if (
-            (weekly_digest is not None and weekly_digest != current["weekly_digest"])
-            or (statement_emails is not None and statement_emails != current["statement_emails"])
-            or (board_email_mode is not None and board_email_mode != current["board_email_mode"])
-            or (statement_paper is not None and statement_paper != current["statement_paper"])
+            ) or {"weekly_digest": False, "board_email_mode": "now"}
+        if (weekly_digest is not None and weekly_digest != current["weekly_digest"]) or (
+            board_email_mode is not None and board_email_mode != current["board_email_mode"]
         ):
             _refuse_if_locked(user, "email choices")
 
@@ -2673,12 +2703,8 @@ def update_my_profile(
         profile.directory_show_phone = in_directory and directory_show_phone
         if weekly_digest is not None:
             profile.weekly_digest = weekly_digest
-        if statement_emails is not None:
-            profile.statement_emails = statement_emails
         if board_email_mode is not None:
             profile.board_email_mode = board_email_mode
-        if statement_paper is not None:
-            profile.statement_paper = statement_paper
         profile.save()
         _audit(
             "profile.updated",
@@ -3697,30 +3723,42 @@ def mailing_enclosure(spec: dict):
     return None
 
 
+EMAIL, POST = "email", "post"
+
+
+def delivery_choice(profile) -> str:
+    """The person's one delivery choice (0.86.0, owner 2026-12-08: "One
+    setting for communications, if they select email, they get email for
+    everything"): ``"email"`` when they agreed to electronic delivery,
+    ``"post"`` when they answered and chose mail, ``""`` when they never
+    answered. It covers official notices, statements and every other owner
+    communication alike; the statement_emails and statement_paper choices
+    were folded into it (community migration 0046). Kept on
+    ``ContactProfile.electronic_notice_consent`` with ``consent_changed_at``,
+    so the email-consent rules of D44 are unchanged: nothing legally
+    required goes by email without that consent."""
+    if profile is None:
+        return ""
+    if profile.electronic_notice_consent:
+        return EMAIL
+    return POST if profile.consent_changed_at else ""
+
+
 def statement_by_post(person, profile) -> bool:
-    """Whether an owner on the deed gets the periodic statement on paper
-    (0.55). The statement email is unchanged: it goes to owners with an
-    active login who did not untick it (ledger.statement_email). Paper goes
-    to an owner who gets no statement email and either has no portal login
-    (never signs in) or chose post for official notices (D44); an owner who
-    gets the email gets paper too only when they ticked "Also mail me a
-    paper statement" on My profile. Never both unless asked."""
-    if profile is not None and profile.statement_paper:
-        return True
-    if statement_by_email(person, profile):
-        return False
-    user = person.user if person.user_id else None
-    has_login = bool(user is not None and user.is_active and user.email)
-    consent = bool(profile is not None and profile.electronic_notice_consent)
-    return not has_login or not consent
+    """Whether an owner on the deed gets the periodic statement on paper:
+    exactly when they get no statement email (``statement_by_email``). One
+    channel per person, never both (0.86.0)."""
+    return not statement_by_email(person, profile)
 
 
 def statement_by_email(person, profile) -> bool:
-    """Whether an owner gets the periodic statement email (an active login
-    with an address, and the email not unticked; ledger.statement_email)."""
+    """Whether someone gets the periodic statement email: an active login
+    with an address, unless their delivery choice is mail. Until a person
+    answers, the statement email still reaches a login (D42's default);
+    official notices wait for the consent (D44)."""
     user = person.user if person.user_id else None
     has_login = bool(user is not None and user.is_active and user.email)
-    return has_login and (profile is None or profile.statement_emails)
+    return has_login and delivery_choice(profile) != POST
 
 
 def statement_emailed_lots(lot_ids) -> set[int]:
@@ -3749,7 +3787,8 @@ def statement_emailed_lots(lot_ids) -> set[int]:
 def paper_statement_groups(lot_ids=None) -> list[dict]:
     """Who gets a paper statement now: one letter per home and postal
     address, like paper_mail_groups, for the owners on the deed that
-    ``statement_by_post`` picks (tenants, contacts and former owners never).
+    ``statement_by_post`` picks (their delivery choice; tenants, contacts and
+    former owners never).
     ``lot_ids`` limits it to those homes. Internal: the caller checks
     ``mail.print``. Returns dicts with lot, people (ids), names, address."""
     from community.models import ContactProfile

@@ -203,7 +203,7 @@ def test_courtesy_reminder_names_home_amount_and_link():
     lot = LotFactory(street_address="8 Robin Lane")
     subject, body = reminder_email(lot, 25_000, datetime.date(2026, 12, 2))
     assert subject.endswith("A friendly reminder: $250.00 past due for 8 Robin Lane")
-    assert "as of December 2, 2026" in body and "What to do:" in body
+    assert "as of December 2, 2026" in body and "$250.00" in body
     assert reverse("my_account") in body
 
 
@@ -224,8 +224,8 @@ def test_reservation_email_names_area_time_and_note(django_capture_on_commit_cal
     with django_capture_on_commit_callbacks(execute=True):
         reservations._email(res, "declined")
     (m,) = mail.outbox
-    assert "Booking request declined: Clubhouse" in m.subject
-    assert "2 Teal Court" in m.body and "holiday party" in m.body and "What to do:" in m.body
+    assert "booking request was declined: Clubhouse" in m.subject
+    assert "2 Teal Court" in m.body and "holiday party" in m.body
     assert _link("reservation_detail", 9) in m.body
 
 
@@ -268,7 +268,7 @@ def test_vendor_onboarding_names_the_vendor(board, django_capture_on_commit_call
         _tell_board_submitted(rnd, None)
     assert mail.outbox
     for m in mail.outbox:
-        assert "Acme Paving submitted its form" in m.subject
+        assert "Acme Paving sent in its vendor form" in m.subject
         assert "What to do:" in m.body and _link("vendor_onboarding_review", 3) in m.body
 
 

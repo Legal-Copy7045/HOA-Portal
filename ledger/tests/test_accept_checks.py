@@ -227,7 +227,7 @@ def test_collection_notice_carries_check_text_only_when_accepted(w, online):
 
 def test_statement_pdf_by_default_offline_still_has_checks(w):
     data = pdf_text(letters.statement_pdf(w["lot"]))
-    assert "Paying by check?" in data and "Send this slip" in data
+    assert "To pay, mail a check." in data and "Send this slip" in data
 
 
 def _period_pdf(w) -> str:

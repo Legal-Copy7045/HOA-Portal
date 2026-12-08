@@ -6,6 +6,25 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## Unreleased: 0.86.0 (draft; the coordinator sets the number and date at freeze)
+
+Owners' questions and the association's email now share one Inbox, letters use far less paper, everyone can pick a color scheme and dark mode, one choice of email or mail covers everything the association sends, more people can sign in with a code by phone, and outgoing messages read more warmly.
+
+- New: one Inbox for the board and the manager. Owners' questions from the portal and email to the association are in one list, each marked "Portal form" or "Email", with the filters Needs reply, Mine, Owners, Vendors and other, Unmatched senders and Records requests (each with its legal deadline). The email folders sit below the filters as before. It replaces the separate "Owner questions and problems" and "Inbox" entries; old links and bookmarks still work.
+- New: "Turn into an owner question" on an email from an owner the portal recognizes, in one step. The board's reply then reaches the owner on the portal and their usual way.
+- Changed: one choice for notices, statements and letters. Each person picks email or mail once on My profile, and everything the association sends follows it. The separate statement email and "Also mail me a paper statement" boxes are gone; existing choices were moved over, keeping paper wherever someone had chosen paper.
+- New: household members and contacts make the same choice; it decides whether they get the statement email. The board's person page and the register download show each person's choice; an upload never changes it.
+- Fixed: My profile's "Same as my home's address" now offers each of your homes when you own more than one, and post goes to the one you pick.
+- Changed: letters and statements are compact: smaller margins and type (never below readable sizes), so most statements fit on fewer pages. Tables line up on one grid, long descriptions wrap instead of being cut off, and payment slips print six to a sheet.
+- Changed: a letter that goes through a print-and-mail service is laid out plainly behind the service's own address sheet, and emailed or downloaded copies leave no gap for an envelope window.
+- Changed: "Print on both sides" is now on by default for paper mail. Settings someone already saved keep their choice, and it can be switched off for one mailing.
+- Changed: anyone without a board, office, manager, committee, auditor or sysadmin role can now choose sign-in codes by phone, including someone invited before their home is recorded. Board and staff still cannot.
+- New: color schemes. Everyone can choose Light, Dark or their device's setting, and one of seven color schemes (Oak Green, Creek Blue, Slate, Teal, Walnut, Rose, High contrast) on My profile, Appearance; the leaf logo and tab icon follow. Each site has a default scheme: the live portal Oak Green, the development site and the test box Creek Blue, so they are easy to tell apart. Printed letters and emails keep the usual green letterhead.
+- Changed: the colored bar at the top of the development site and the test box is gone; their browser tab is still tinted, and the test box keeps its red banner.
+- New: when codes by phone are not offered to someone, the board sees why on the person's page and on Invitations (switched off, not connected, a board or staff role in the last 30 days, or the pre-launch mail hold). Before go-live, the option reads "available after go-live" and sends nothing.
+- New: the test phone for texts and sign-in codes on a test system can be set on Server tasks, Testers (sysadmin only; shown only as its last four digits). It is never used on the live portal.
+- Changed: emails, texts and push messages are reworded to be warmer and plainer, without the portal's internal terms. When checks are the only way to pay, letters and emails now say "To pay, mail a check." Legal and official notices (votes, elections, meetings, budgets, statements, collection, transfer and violation notices) are reworded in tone only, approved by the owner; every fact, deadline, amount and right is unchanged.
+
 ## 0.85.0 — 2026-12-08
 
 The portal can be switched to production from the browser, with held mail reviewed before it goes out; every role is now tested against every feature; and owners' own matters and executive sessions are guarded more tightly.

@@ -1,10 +1,9 @@
 """Paper statements (0.55, finance review M3): the periodic statement by post.
 
-Owners on the deed who get no statement email and either never sign in (no
-portal login) or chose post for official notices (D44) get their statement
-on paper, and so does an owner who asked for paper as well as the email
-(My profile, "Also mail me a paper statement"); who exactly is decided in
-``community.services.statement_by_post``. Never both unless asked.
+Owners on the deed who get no statement email get their statement on paper:
+those whose one delivery choice is mail (0.86.0, owner 2026-12-08), and those
+with no portal login; who exactly is decided in
+``community.services.statement_by_post``. Never both.
 
 How often is the rule ``statements.paper_frequency`` (off, monthly or
 quarterly); a batch holds only homes with a balance owed unless
@@ -49,7 +48,12 @@ BODY = (
 def body() -> str:
     """The covering letter (owner 2026-12-04): paying online first, then a
     check only while checks are accepted (the slip is on the statement)."""
-    from payments.services import autopay_on, checks_accepted, online_payments_enabled
+    from payments.services import (
+        autopay_on,
+        check_lead,
+        checks_accepted,
+        online_payments_enabled,
+    )
 
     words = [BODY]
     if online_payments_enabled():
@@ -59,7 +63,7 @@ def body() -> str:
             + (" You can also set up autopay there." if autopay_on() else "")
         )
     if checks_accepted():
-        words.append("Paying by check? Send the slip at the foot of the statement with it.")
+        words.append(check_lead() + "Send the slip at the foot of the statement with it.")
     return "\n\n".join(words)
 
 
@@ -173,10 +177,9 @@ def covered(period: dict) -> list[tuple[int, list[int]]]:
 
 def _one_owner(groups: list[dict]) -> tuple[list[dict], list[tuple[int, list[int]]]]:
     """With the rule on, a home where an owner gets the statement email gets
-    no paper statement for its other owners, wherever they live; an owner
-    who asked for paper as well as the email keeps their own."""
+    no paper statement for its other owners, wherever they live (one
+    delivery choice per person since 0.86.0: nobody gets both)."""
     from comms.owner_comms import one_owner_rule
-    from community.models import ContactProfile
     from community.services import statement_emailed_lots
 
     on, _citation = one_owner_rule()
@@ -185,24 +188,12 @@ def _one_owner(groups: list[dict]) -> tuple[list[dict], list[tuple[int, list[int
     emailed = statement_emailed_lots({g["lot"].pk for g in groups})
     if not emailed:
         return groups, []
-    with system_access("paper statement recipients"):
-        both = set(
-            ContactProfile.objects.filter(statement_paper=True).values_list("person_id", flat=True)
-        )
     kept, left_out = [], []
     for g in groups:
-        if g["lot"].pk not in emailed:
+        if g["lot"].pk in emailed:
+            left_out.append((g["lot"].pk, list(g["people"])))
+        else:
             kept.append(g)
-            continue
-        own = [p for p in g["people"] if p in both]
-        out = [p for p in g["people"] if p not in both]
-        if out:
-            left_out.append((g["lot"].pk, out))
-        if own:
-            from community.services import _names
-
-            names = [n for p, n in zip(g["people"], g["names"], strict=False) if p in both]
-            kept.append({**g, "people": own, "names": names, "owner_names": _names(names)})
     return kept, left_out
 
 
@@ -341,7 +332,9 @@ def _opening_on(mailing: Mailing) -> datetime.date | None:
 
 # --- The printable batch --------------------------------------------------------------
 
-_COVER = "{:>3}  {:<26}{:<30}{:>14}"
+# The cover list on the shared table grid (D180).
+_COVER = [(3, ">"), (26, "<"), (pdf.FLEX, "<"), (pdf.MONEY_W, ">")]
+_COVER_LINE = [(3, ">"), (pdf.FLEX, "<")]
 BLANK = "This page is left blank so the next statement starts on a front side."
 
 
@@ -390,23 +383,29 @@ def batch_pdf(
             "with the association; do not mail it.",
         ),
         ("gap", ""),
-        ("rowhead", _COVER.format("#", "Home", "Owners", "Amount due")),
+        ("rowhead", pdf.grid(["#", "Home", "Owners", "Amount due"], _COVER)),
     ]
     for n, (letter, _paras, amount) in enumerate(statements, start=1):
         cover.append(
             (
                 "row",
-                _COVER.format(
-                    n,
-                    _one_line(letter["lot"].street_address)[:25],
-                    letter["owner_names"][:29],
-                    format_cents(max(amount, 0)),
+                pdf.grid(
+                    [
+                        n,
+                        _one_line(letter["lot"].street_address),
+                        letter["owner_names"],
+                        format_cents(max(amount, 0)),
+                    ],
+                    _COVER,
                 ),
             )
         )
-        cover.append(("row", f"{'':<5}Mail to: {_one_line(letter['address'])[:80]}"))
+        cover += [
+            ("row", line)
+            for line in pdf.grid_rows(["", f"Mail to: {_one_line(letter['address'])}"], _COVER_LINE)
+        ]
     if not statements:
-        cover.append(("row", f"{'':<5}No statements in this batch."))
+        cover.append(("row", pdf.grid(["", "No statements in this batch."], _COVER_LINE)))
     out = list(cover)
 
     def pad(part: list) -> None:

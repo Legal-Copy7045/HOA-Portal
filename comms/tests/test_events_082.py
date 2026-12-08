@@ -484,7 +484,7 @@ def test_a_decline_takes_it_off_and_emails_the_committee(
     message = declined[0]
     told = sorted(to for m in declined for to in m.to)
     assert told == ["chair@example.com", "mem@example.com"]
-    assert "10 Maple Row declined bringing 5 x Folding chairs" in message.body
+    assert "10 Maple Row can't bring 5 x Folding chairs" in message.body
     audit = AuditEvent.objects.get(action="event.bring_assignment_declined")
     assert audit.metadata["line_id"] == line.pk and audit.metadata["by_person_named"] is True
     # Answered once: a second answer is refused (the line is gone).

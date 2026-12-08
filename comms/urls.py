@@ -154,6 +154,12 @@ urlpatterns = [
     path("board/inbox/<int:pk>/", inbox_views.inbox_email, name="inbox_email"),
     path("board/inbox/<int:pk>/add/", inbox_views.inbox_add, name="inbox_add"),
     path("board/inbox/<int:pk>/new/", inbox_views.inbox_new_item, name="inbox_new_item"),
+    # D179: an owner's email becomes an owner question in one step.
+    path(
+        "board/inbox/<int:pk>/to-question/",
+        inbox_views.inbox_to_question,
+        name="inbox_to_question",
+    ),
     path("board/inbox/<int:pk>/link/", inbox_views.inbox_link, name="inbox_link"),
     path("board/inbox/<int:pk>/file/", inbox_views.inbox_file, name="inbox_file"),
     path("board/inbox/<int:pk>/block/", inbox_views.inbox_block, name="inbox_block"),

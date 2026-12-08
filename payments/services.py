@@ -187,19 +187,35 @@ AUTOPAY_LINE = "Set up autopay on My account and your charges are paid automatic
 
 
 def pay_online_line(portal: str) -> str:
-    """The first way to pay: online, through the owner portal."""
+    """The first way to pay: online."""
     return (
-        f"Pay online: sign in at {portal} and open My account. You can pay "
+        f"Pay online: go to {portal}, sign in and open My account. You can pay "
         f"{ONLINE_METHODS}. {fee_summary()}"
     )
 
 
-def check_line(*, payable_to: str, remit: str, account_number: str = "", slip: bool = False) -> str:
+def check_lead(online: bool | None = None) -> str:
+    """How a check line starts: "Paying by check? " as an aside beside online
+    payment; "To pay, mail a check. " when online payments are off and a check
+    is the only way (owner 2026-12-08, as My account does)."""
+    if online is None:
+        online = online_payments_enabled()
+    return "Paying by check? " if online else "To pay, mail a check. "
+
+
+def check_line(
+    *,
+    payable_to: str,
+    remit: str,
+    account_number: str = "",
+    slip: bool = False,
+    online: bool | None = None,
+) -> str:
     """The short last line for a check (only while checks are accepted)."""
     number = f" Write account {account_number} on it." if account_number else ""
     with_slip = " with the slip below" if slip else ""
     return (
-        f"Paying by check? Make it payable to {payable_to} and mail it{with_slip} to "
+        f"{check_lead(online)}Make it payable to {payable_to} and mail it{with_slip} to "
         f"{remit}.{number}"
     )
 
@@ -250,14 +266,14 @@ def email_pay_lines(
     lines: list[str] = []
     if online:
         lines += [
-            "Pay online, the quickest way (sign in first):",
+            "The quickest way to pay is online:",
             pay_link,
             f"You can pay {ONLINE_METHODS}.",
         ]
         if autopay_on(request):
             lines.append(AUTOPAY_LINE)
     if checks_accepted(request):
-        lines.append(f"Paying by check? {check_where}")
+        lines.append(f"{check_lead(online)}{check_where}")
     return lines
 
 

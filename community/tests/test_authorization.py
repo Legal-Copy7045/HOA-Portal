@@ -406,6 +406,8 @@ MEMBER_READS = {
                 "branding.manage",
                 # Microsoft Clarity (owner 2026-12-05)
                 "clarity.manage",
+                # D182: this site's default color scheme (a sysadmin of that site).
+                "site_scheme.manage",
                 # Server tasks (D35)
                 "system.run_task",
                 "system.view_tasks",

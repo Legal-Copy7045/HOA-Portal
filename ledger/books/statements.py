@@ -658,8 +658,11 @@ def _numeric(value: str) -> bool:
     return v.replace(".", "", 1).isdigit()
 
 
-def _row(label: str, *values: str, width: int = 44) -> str:
-    return pdf.plain(label)[:width].ljust(width) + "".join(v.rjust(14) for v in values)
+def _row(label: str, *values: str) -> str:
+    """A label and its amounts on the shared table grid (D180): the full text
+    width, amounts right-aligned to the same edge, a long label ending with
+    an ellipsis."""
+    return pdf.label_values(pdf.plain(label), *values)
 
 
 def pdf_paragraphs(

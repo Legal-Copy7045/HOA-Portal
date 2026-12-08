@@ -1,0 +1,5 @@
+# Color schemes (D182, owner 2026-12-08). `match` runs over "<stage>:<check>".
+- feature: "Color schemes (D182): seven schemes with light/dark and a leaf icon set each; per-login choice on My profile, Appearance; a default scheme per site (production Oak Green, test and development Creek Blue), set by that site's sysadmin and audited by setting name, that copies and restores never carry over; tinted tab on test and development; PDFs, emails and letters keep the Oak Green letterhead"
+  since: "0.86.0"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_palettes", "^unit:core/tests/test_appearance", "^unit:core/tests/test_scheme_icons", "^unit:core/tests/test_url_matrix.py::test_.*\\[site_scheme\\]", "^unit:community/tests/test_setup_wizard_guard.py::test_the_color_schemes_and_the_site_default_are_in_the_wizard", "^manual:(color schemes on a phone and a desktop|tell production and test apart|site default survives a copy and a restore)$"]

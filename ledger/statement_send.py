@@ -498,7 +498,7 @@ def _letter_words(p: Plan) -> tuple[str, str]:
         )
     body += (
         "If you have already paid, thank you. You can also see your account at any time on "
-        "the owner portal."
+        "our website."
     )
     return subject, body
 
@@ -530,12 +530,12 @@ def _email_body(p: Plan) -> str:
             lines += ["", *pay]
     lines += [
         "",
-        "See your account (sign in first):",
+        "See your account online:",
         base + reverse("my_account"),
         "",
         "Your statement is attached (PDF).",
         "",
-        "The association sent you this statement. To choose how you get statements and "
+        "The association sent you this statement. To change how you get statements and "
         "notices, see My profile:",
         base + reverse("my_profile"),
         "",

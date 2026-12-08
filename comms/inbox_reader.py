@@ -667,8 +667,8 @@ def _tell_board(words: str) -> bool:
     link = settings.PORTAL_BASE_URL + reverse("system_status")
     body = (
         f"The association inbox needs attention: {words}.\n\n"
-        "No mail is lost: it waits in the mailbox until the inbox is read again.\n\n"
-        f"System status: {link}\n"
+        "Nothing is lost. New mail waits in the mailbox until the inbox is working again.\n\n"
+        f"What to do: ask a sysadmin to check System status:\n{link}\n"
     )
     try:
         send_mail(f"[{short_name()}] Association inbox not working", body, None, recipients)

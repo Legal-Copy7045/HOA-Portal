@@ -889,15 +889,15 @@ def send_link_email(link_id: int) -> bool:
     expires = timezone.localtime(link.expires_at).strftime("%B %-d, %Y")
     update = link.round.mode == RoundMode.UPDATE
     body = (
-        f"{name} asks you to {'update your documents on' if update else 'fill in'} its vendor "
-        f"information form.\n\n"
+        f"Hello,\n\n{name} asks you to {'update your documents on' if update else 'fill in'} its "
+        f"vendor information form.\n\n"
         f"Open the form here:\n{link_url(token)}\n\n"
         f"The link works until {expires} or until you submit the form, whichever comes "
-        f"first. You don't need an account. Please have your documents ready as PDF files "
+        f"first. You do not need an account. Please have your documents ready as PDF files "
         f"(for example your Form W-9 and your certificate of insurance).\n\n"
         f"Never send a tax ID number or bank details by email: upload your W-9 on the form. "
         f"The association pays vendors by check only.\n\n"
-        f"If you weren't expecting this, you can ignore it."
+        f"If you were not expecting this, you can ignore this email."
     )
     send_mail(f"Vendor information form: {name}", body, None, [link.round.vendor.email])
     return True
@@ -1333,12 +1333,12 @@ def _tell_board_submitted(rnd, submission) -> None:
     name = single_line(rnd.vendor.name)
     send_now(
         board_emails(),
-        subject=f"Vendor onboarding: {name} submitted its form for review"[:200],
+        subject=f"{name} sent in its vendor form for your review"[:200],
         body=(
-            f"{name} submitted its vendor onboarding form. It is not active yet: two board "
-            "members must approve it first.\n\n"
-            "What to do: review the form and approve it, return it to the vendor for changes "
-            f"or decline it:\n{url}\n"
+            f"{name} has sent in its vendor form. It is not active yet: two board "
+            "members need to approve it first.\n\n"
+            "What to do: review the form, then approve it, send it back to the vendor for "
+            f"changes, or decline it:\n{url}\n"
         ),
         board=True,
         area="Vendors",

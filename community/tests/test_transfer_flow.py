@@ -230,7 +230,7 @@ def test_happy_path_two_buyers_one_with_email_one_without(
     # The seller chose email notices: told by email, with the date and autopay.
     notice = [m for m in mail.outbox if m.to == [w["seller"].email]]
     assert len(notice) == 1
-    assert "access to this home in the owner portal at " in notice[0].body
+    assert "access to this home, through the owner portal at " in notice[0].body
     assert "Automatic payments for this home have been stopped" in notice[0].body
     assert "My history" in notice[0].body
     assert "Thank you for being part of" in notice[0].body
@@ -979,7 +979,7 @@ def test_the_sellers_notice_is_an_official_notice_and_its_bounce_shows_as_one(
     )
     mail.outbox = []
     _walk(client, w, owners=[BUYER_EMAIL], capture=django_capture_on_commit_callbacks)
-    notices = [m for m in mail.outbox if "your home's transfer is recorded" in m.subject]
+    notices = [m for m in mail.outbox if "transfer of your home is recorded" in m.subject]
     assert sorted(m.to[0] for m in notices) == sorted([w["seller"].email, "sam.extra@example.org"])
     for message in notices:
         assert len(message.to) == 1  # one recipient each: a bounce names its person
@@ -1060,7 +1060,7 @@ def _notices(w):
     return [
         m
         for m in mail.outbox
-        if m.to == [w["seller"].email] and "transfer is recorded" in m.subject
+        if m.to == [w["seller"].email] and "transfer of your home is recorded" in m.subject
     ]
 
 

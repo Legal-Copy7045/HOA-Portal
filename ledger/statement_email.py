@@ -63,7 +63,7 @@ class Recipient:
 
 
 def recipients(account: Account, on: datetime.date | None = None) -> list[Recipient]:
-    """People who may see this account's balance and did not opt out."""
+    """People who may see this account's balance and did not choose mail."""
     on = on or timezone.localdate()
     with system_access("statement email recipients"):
         people: dict[int, bool] = {}
@@ -80,9 +80,13 @@ def recipients(account: Account, on: datetime.date | None = None) -> list[Recipi
                 .values_list("person_id", "kind")
             ):
                 people[person_id] = people.get(person_id, False) or kind == ContactKind.AUTHORIZED
+        # Their one delivery choice (0.86.0): someone who chose mail gets no
+        # statement email (an owner gets it on paper instead).
         opted_out = set(
             ContactProfile.objects.filter(
-                person_id__in=list(people), statement_emails=False
+                person_id__in=list(people),
+                electronic_notice_consent=False,
+                consent_changed_at__isnull=False,
             ).values_list("person_id", flat=True)
         )
         from community.models import Person
@@ -163,14 +167,14 @@ def _body(account, *, year, month, term, owed, line, may_pay, pay_url) -> str:
             lines += ["", *pay]
     lines += [
         "",
-        "See your account (sign in first):",
+        "See your account online:",
         base + reverse("my_account"),
     ]
     lines += [
         "",
         "Your statement is attached (PDF).",
         "",
-        f'You get this email because "Email me a statement when the monthly {v["term"]} is '
+        f'You are getting this email because "Email me a statement when the monthly {v["term"]} is '
         'charged" is checked on My profile. To stop these emails, uncheck it there:',
         base + reverse("my_profile"),
         "",

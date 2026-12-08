@@ -236,16 +236,20 @@ def steps(user, request=None) -> list[Step]:
     if autopay:
         out.append(autopay)
     if g & policy.ACCOUNT_VIEWERS:
-        on = profile is None or profile.statement_emails
+        from community.services import POST, delivery_choice
+
+        # The statement follows the one delivery choice (0.86.0).
+        on = delivery_choice(profile) != POST
         out.append(
             Step(
                 "statements",
                 "Choose how the portal emails you",
                 term_text(
-                    "Updates one by one as they happen, or one weekly summary; and the "
-                    "monthly statement email when the month's {term} is posted (it is "
+                    "Updates one by one as they happen, or one weekly summary. The "
+                    "monthly statement when the month's {term} is posted follows how "
+                    "you get notices, statements and letters (now "
                 )
-                + ("on)." if on else "off)."),
+                + ("by email)." if on else "by mail)."),
                 reverse("my_profile") + "#choices",
                 (K.CONFIRMED, "statements") in marks
                 or not on

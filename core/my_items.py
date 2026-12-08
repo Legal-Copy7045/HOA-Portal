@@ -139,7 +139,8 @@ AREA_NAV = {
     "People": "people",
     "Invitations": "rollout",
     "Voting": "voting",
-    "Owner requests": "requests",
+    # D179: owner questions count on the one Inbox entry.
+    "Owner requests": "inbox",
     "Architectural review": "arc_list",
     "Violations": "violations",
     "Collections": "collections",
@@ -2348,8 +2349,11 @@ def nav_counts(user, request=None) -> dict[str, int]:
     unread = len(unread_resolution_ids(user, request))
     if unread:
         counts["resolutions"] = counts.get("resolutions", 0) + unread
-    # The association inbox (0.73.0): emails waiting to be sorted, on the Inbox
-    # menu entry and its hub tile only (never in My items or its total).
+    # The association inbox (0.73.0): email conversations waiting to be sorted,
+    # on the Inbox menu entry and its hub tile only (never in My items or its
+    # total). D179: the entry also counts owner questions (My items, area
+    # "Owner requests"); an email on a question's thread is no longer waiting,
+    # so nothing counts twice.
     waiting = inbox_waiting(user, request)
     if waiting:
         counts["inbox"] = counts.get("inbox", 0) + waiting
@@ -2357,9 +2361,10 @@ def nav_counts(user, request=None) -> dict[str, int]:
 
 
 def inbox_waiting(user, request=None) -> int:
-    """Emails in the Inbox state this person can see (one count query, kept on
-    the request). 0 without the feature, without ``inbox.act`` (the auditor
-    reads but does not sort) or in Homeowner Mode."""
+    """Email conversations in the Inbox state this person can see (each
+    conversation once, D179; kept on the request). 0 without the feature,
+    without ``inbox.act`` (the auditor reads but does not sort) or in
+    Homeowner Mode."""
     from core import features
 
     cached = getattr(request, "_inbox_waiting", None) if request is not None else None
@@ -2373,14 +2378,13 @@ def inbox_waiting(user, request=None) -> int:
     from comms import inbox_speed, inbox_ui
 
     waiting = inbox_ui._waiting(user)
-    if inbox_speed.may_see_claims(user):
-        # 0.74.0: who has them, for the chip's words (the same one query).
-        claims = inbox_speed.claim_counts(waiting, user)
-        n = claims["mine"] + claims["others"] + claims["nobody"]
-        if request is not None:
-            request._inbox_claims = claims
-    else:
-        n = waiting.count()
+    # D179 (owner 2026-12-08): each conversation once, never each email.
+    see = inbox_speed.may_see_claims(user)
+    claims = inbox_speed.conversation_counts(waiting, user, with_claims=see)
+    n = claims["total"]
+    if see and request is not None:
+        # 0.74.0: who has them, for the chip's words.
+        request._inbox_claims = claims
     if request is not None:
         request._inbox_waiting = n
     return n

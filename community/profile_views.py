@@ -16,7 +16,7 @@ from community.models import (
     Person,
     PhoneType,
 )
-from core import phones, policy
+from core import appearance, palettes, phones, policy
 
 
 def _described(field_name: str) -> dict:
@@ -61,49 +61,18 @@ class ProfileForm(djforms.Form):
         "security alerts and urgent items always come at once. Emails about your own home "
         "and official notices are never held.",
     )
-    # D42: on by default (owner ruling); the label names the board's word.
-    statement_emails = djforms.BooleanField(
-        required=False,
-        label="Email me a statement when the monthly {term} is charged",
-        widget=djforms.CheckboxInput(attrs=_described("statement_emails")),
-        help_text="The amount due, a link to your account and your statement (PDF). "
-        "Uncheck to stop these emails.",
-    )
-    # Paper statements (0.55): owners only (the field is removed for others).
-    statement_paper = djforms.BooleanField(
-        required=False,
-        label="Also mail me a paper statement",
-        widget=djforms.CheckboxInput(attrs=_described("statement_paper")),
-        help_text="Owners who never sign in, or who chose mail for official notices and get "
-        "no statement email, get their statement by mail anyway. Check this to get the paper "
-        "statement as well as the email.",
-    )
+    # The statement email follows the one delivery choice since 0.86.0
+    # ("Notices, statements and letters", section ``notices``).
 
-    def __init__(
-        self,
-        *args,
-        board_member: bool = False,
-        owner: bool = False,
-        account: bool = True,
-        **kwargs,
-    ):
-        from community.terms import term_text
-
+    def __init__(self, *args, board_member: bool = False, owner: bool = False, **kwargs):
         super().__init__(*args, **kwargs)
         if not board_member:
             del self.fields["board_email_mode"]
         if not owner:
-            del self.fields["statement_paper"]
             # The owner directory lists current owners only (b068, WD-HOME-023):
             # nobody else is offered a choice that does nothing for them.
             for name in ("in_directory", "directory_show_email", "directory_show_phone"):
                 del self.fields[name]
-        if not account:
-            # A tenant has no account, so no statement (b068, WD-HOME-023).
-            del self.fields["statement_emails"]
-        else:
-            field = self.fields["statement_emails"]
-            field.label = term_text(field.label)
 
 
 class NoticeChoiceForm(djforms.Form):
@@ -137,16 +106,38 @@ class PhoneAddForm(djforms.Form):
 STATE_CHOICES = [(s, s) for s in services.US_STATES]
 
 
+OTHER = ("other", "A different address (for example if you don't live there)")
+
+
 class MailingForm(djforms.Form):
+    """Where post goes: one "Same as my home's address" option per current
+    home of the person (0.86.0, owner 2026-12-08; ``home-<lot id>``, plus
+    plain ``home`` for one home), or a different address."""
+
     where = djforms.ChoiceField(
         label="Send post to",
-        choices=[
-            ("home", "Same as my home's address"),
-            ("other", "A different address (for example if you don't live there)"),
-        ],
+        choices=[("home", "Same as my home's address"), OTHER],
         widget=djforms.RadioSelect,
         initial="home",
     )
+
+    def __init__(self, *args, homes=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.homes = {str(lot.pk): lot for lot in homes}
+        if len(homes) > 1:
+            self.fields["where"].choices = [
+                (f"home-{lot.pk}", f"Same as my home's address: {_one_line(lot)}") for lot in homes
+            ] + [OTHER]
+
+    def home(self):
+        """The lot picked (several homes), or None (one home: each letter to
+        the home it is about; or a different address)."""
+        where = self.cleaned_data.get("where", "")
+        return self.homes.get(where[5:]) if where.startswith("home-") else None
+
+    def to_home(self) -> bool:
+        return self.cleaned_data.get("where", "").startswith("home")
+
     street = djforms.CharField(
         label="Street address",
         max_length=200,
@@ -219,12 +210,17 @@ def my_profile(request):
     profile = (
         ContactProfile.objects.for_user(user).filter(person=person).first() if person else None
     )
-    initial = {"statement_emails": True}  # the default until a profile is saved (D42)
+    initial = {}
     if profile:
         initial = {f: getattr(profile, f) for f in ProfileForm.base_fields}
         initial.setdefault("board_email_mode", profile.board_email_mode)
         initial["weekly_digest"] = "weekly" if profile.weekly_digest else "now"
-    mailing_initial = {"where": "home", "state": "PA"}
+    homes = services.current_homes(person) if person else []
+    home_choice = "home"
+    if len(homes) > 1:
+        picked = profile.mail_lot_id if profile and profile.mail_to_home else None
+        home_choice = f"home-{picked if picked in {h.pk for h in homes} else homes[0].pk}"
+    mailing_initial = {"where": home_choice, "state": "PA"}
     if profile and profile.mail_to_home is False:
         mailing_initial = {
             "where": "other",
@@ -242,20 +238,21 @@ def my_profile(request):
         "notices": NoticeChoiceForm(posted if section == "notices" else None),
         "email_add": EmailAddForm(posted if section == "email_add" else None),
         "phone_add": PhoneAddForm(posted if section == "phone_add" else None),
-        "mailing": MailingForm(posted if section == "mailing" else None, initial=mailing_initial),
+        "mailing": MailingForm(
+            posted if section == "mailing" else None, initial=mailing_initial, homes=homes
+        ),
         "prefs": ProfileForm(
             posted if section == "prefs" else None,
             initial=initial,
             board_member=services.has_board_work(user),
             owner=_is_owner(person),
-            account=_has_account(user),
         ),
     }
     if section:
         form = forms[section]
         if form.is_valid():
             try:
-                ok, anchor = _save(request, section, form.cleaned_data, person)
+                ok, anchor = _save(request, section, form, person)
             except services.FreshCheckNeeded as exc:
                 # EXP-003: a phone-code login confirms it's them first.
                 from accounts.services import fresh_check_url
@@ -274,15 +271,18 @@ def my_profile(request):
     return render(request, "community/my_profile.html", _context(request, person, profile, forms))
 
 
-def _save(request, section: str, data: dict, person) -> tuple[str, str]:
+def _save(request, section: str, form, person) -> tuple[str, str]:
     user = request.user
+    data = form.cleaned_data
     if section == "notices":
-        if not _is_owner(person):
+        # The one delivery choice (0.86.0): owners, and the household members
+        # and contacts who get the account's statement; never a tenant.
+        if not (_is_owner(person) or _has_account(user)):
             raise services.CommunityError("Official notices go to the owners on the deed.")
         services.record_notice_choice(
             user=user, consent=data["choice"] == "email", via="profile", request=request
         )
-        return "Your choice for official notices is saved.", "#notices"
+        return "Your choice for notices, statements and letters is saved.", "#notices"
     if section == "email_add":
         if person is None:
             raise services.CommunityError("Your login is not linked to a person yet.")
@@ -312,7 +312,8 @@ def _save(request, section: str, data: dict, person) -> tuple[str, str]:
     if section == "mailing":
         services.set_mailing_address(
             user=user,
-            to_home=data["where"] == "home",
+            to_home=form.to_home(),
+            home=form.home(),
             street=data["street"],
             unit=data["unit"],
             city=data["city"],
@@ -337,6 +338,8 @@ def _context(request, person, profile, forms) -> dict:
         "person": person,
         "profile": profile,
         "is_owner": owner,
+        "has_account": _has_account(user),
+        "has_login_email": bool(user.is_active and user.email),
         "emails": [m for m in methods if m.kind == ContactMethodKind.EMAIL],
         "phones": [m for m in methods if m.kind == ContactMethodKind.PHONE],
         "old_methods": [m for m in methods if m.kind == ContactMethodKind.ADDRESS],
@@ -360,6 +363,12 @@ def _context(request, person, profile, forms) -> dict:
         or policy.can(user, "finance.view"),
         # Arrived by the short link on a mailed letter (owner 2026-12-02).
         "from_letter": request.GET.get("from") == FROM_LETTER,
+        # Appearance (D182): this login's own choice, drawn by the server.
+        "appearance_modes": palettes.MODES,
+        "appearance_palettes": palettes.PALETTES,
+        "appearance_mode": user.theme_mode if user.theme_mode in palettes.MODE_KEYS else "system",
+        "appearance_scheme": user.color_scheme if user.color_scheme in palettes.BY_KEY else "",
+        "appearance_default": appearance.site_default(),
     }
 
 
@@ -370,21 +379,21 @@ def _bouncing(person) -> list[dict]:
     return bounces.bouncing(person) if person and bounces.feature_on() else []
 
 
-def _home_address(person) -> str:
-    """The person's own home's address beside "Same as my home's address":
-    the address a letter to the home prints (street, then the community's
-    town, state and ZIP line when it is set, 0.65.0), on one line."""
-    if person is None:
-        return ""
-    from core.scoping import system_access
-
-    with system_access("my profile: home address"):
-        own = Ownership.objects.active().filter(person=person).select_related("lot").first()
-    if own is None:
-        return ""
+def _one_line(lot) -> str:
+    """A home's address as a letter to it prints it, on one line."""
     return ", ".join(
-        line.strip() for line in services.home_mailing_address(own.lot).splitlines() if line.strip()
+        line.strip() for line in services.home_mailing_address(lot).splitlines() if line.strip()
     )
+
+
+def _home_address(person) -> str:
+    """The person's own home's address beside "Same as my home's address"
+    when they have one home (several homes: one option each, with its
+    address, 0.86.0): the address a letter to the home prints (street, then
+    the community's town, state and ZIP line when it is set, 0.65.0), on one
+    line."""
+    homes = services.current_homes(person) if person is not None else []
+    return _one_line(homes[0]) if len(homes) == 1 else ""
 
 
 # --- The short link printed on mailed letters (owner 2026-12-02) ------------------------
@@ -450,7 +459,9 @@ def notice_choice(request):
             form.add_error(None, str(exc))
         else:
             if form.cleaned_data["choice"] == "email":
-                messages.success(request, "Official notices will come to you by email.")
+                messages.success(
+                    request, "Notices, statements and letters will come to you by email."
+                )
                 from community.help import after_setup_url
 
                 return redirect(after_setup_url(user, request))

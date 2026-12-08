@@ -263,9 +263,10 @@ def subject_for(items) -> str:
 def body_for(items) -> str:
     lines = "\n".join(f"- {i.line}\n  {i.link}" for i in items)
     return (
-        f"News from the board on the {settings.SITE_NAME} portal. Each link opens it on the "
-        f"portal (sign-in required):\n\n{lines}\n\n"
-        "Every resolution and policy in force is on the portal under Resolutions and policies.\n\n"
+        f"Here is the latest news from the board of {settings.SITE_NAME}. Each link opens the "
+        f"item online (sign in first):\n\n{lines}\n\n"
+        "You can always find every resolution and policy in force under Resolutions and "
+        "policies on our website.\n\n"
         f"-- \n{settings.SITE_NAME}"
     )
 

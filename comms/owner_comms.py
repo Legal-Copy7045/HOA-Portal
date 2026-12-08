@@ -200,7 +200,7 @@ def email_text(comm: OwnerCommunication) -> tuple[str, str]:
         except Exception:  # the source record is unreadable: the text alone
             link = ""
     if link:
-        body += f"\n\nRead it on the portal: {link}"
+        body += f"\n\nRead it online (sign in first): {link}"
     return f"[{short_name()}] {comm.subject}", f"{body}\n\n-- \n{settings.SITE_NAME}"
 
 
@@ -1052,19 +1052,19 @@ def _remind(st: Status, number: int) -> int:
     if number == DEADLINE_WARNING:
         subject = f"[{short_name()}] Mail the paper notice now: {title(comm)}"
         lead = (
-            f"The paper letters of {title(comm)} are not marked mailed, and mailing them later "
-            "would miss the owner notice rule."
+            f"The paper letters for {title(comm)} are not marked mailed yet. Please mail them "
+            "today: owners must get the same notice on paper as by email, on time."
         )
     else:
         subject = f"[{short_name()}] Reminder: paper letters not mailed yet"
         lead = (
             f"The board approved {title(comm)} on {short_date(st.released_on)}. The emails "
-            "went out, but its paper letters are not marked mailed yet."
+            "have gone out, but the paper letters are not marked mailed yet."
         )
     body = (
         f"{lead}{_deadline_note(st)}\n\n"
-        "Print and mail them, or send them through the print-and-mail service, from Paper mail, "
-        "then mark them mailed. If they should not go, mark them not sent.\n\n"
+        "Open Paper mail to print and mail them, or send them through the print-and-mail "
+        "service, then mark them mailed. If they should not go out, mark them not sent.\n\n"
         f"{link}"
     )
     if number >= 1:

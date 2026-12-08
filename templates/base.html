@@ -1,5 +1,5 @@
 {% load static portal %}<!doctype html>
-<html lang="en">
+<html lang="en"{% if ui_theme %} data-theme="{{ ui_theme }}"{% endif %} data-scheme="{{ ui_scheme|default:'oak' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,9 +7,12 @@
   <title>{% if test_environment_banner %}TEST · {% endif %}{% if nav.mode == "board" %}{{ nav.mode_label }} · {% endif %}{% block title %}{{ SHORT_NAME }}{% endblock %}</title>
   <link rel="icon" href="{{ brand.favicon_url }}" type="{{ brand.favicon_type }}">
   <link rel="stylesheet" href="{% static 'css/site.css' %}">
+  <link rel="stylesheet" href="{% static 'css/schemes.css' %}">
+  {# D182: the browser's toolbar colour: the tint of a test or development site, else the scheme's accent. #}
+  <meta name="theme-color" content="{{ theme_color_light|default:'#1f5a43' }}" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="{{ theme_color_dark|default:'#12392b' }}" media="(prefers-color-scheme: dark)">
   {% if user.is_authenticated %}<link rel="manifest" href="{% url 'pwa_manifest' %}" crossorigin="use-credentials">
-  <link rel="apple-touch-icon" href="{{ brand.touch_icon_url }}">
-  <meta name="theme-color" content="#1f5a43">{% endif %}
+  <link rel="apple-touch-icon" href="{{ brand.touch_icon_url }}">{% endif %}
   {% block extra_head %}{% endblock %}
 </head>
 {% clarity_project as clarity_id %}<body{% if clarity_id %} data-clarity-mask="True"{% endif %}{% if user.is_authenticated %} data-sw="{% url 'pwa_service_worker' %}"{% endif %}{% if nav.mode %} data-ui-mode="{{ nav.mode }}"{% endif %}>
@@ -85,7 +88,7 @@
 {% if user.is_authenticated and nav %}
       </main>
     </div>
-    <nav class="tabbar" aria-label="Quick links">{% for t in nav.tabbar %}<a href="{{ t.url }}"{% if t.current or request.resolver_match.url_name == t.name %} aria-current="true"{% endif %}>{% icon t.icon %}<span{% clarity_unmask %}>{{ t.label }}</span>{% if t.count %}<span class="badge-count">{% if t.name == "inbox" %}{% inbox_claims_words as cw %}{{ t.count|cap99 }}<span class="sr-only"> email{{ t.count|pluralize }} waiting</span>{% if cw %}<span class="sr-only">{{ cw }}</span>{% endif %}{% else %}{{ t.count }}<span class="sr-only"> waiting on you</span>{% endif %}</span>{% endif %}</a>{% endfor %}<button type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false">{% icon "menu" %}<span{% clarity_unmask %}>Menu</span></button></nav>
+    <nav class="tabbar" aria-label="Quick links">{% for t in nav.tabbar %}<a href="{{ t.url }}"{% if t.current or request.resolver_match.url_name == t.name %} aria-current="true"{% endif %}>{% icon t.icon %}<span{% clarity_unmask %}>{{ t.label }}</span>{% if t.count %}<span class="badge-count">{% if t.name == "inbox" %}{% inbox_claims_words as cw %}{{ t.count|cap99 }}<span class="sr-only"> waiting</span>{% if cw %}<span class="sr-only">{{ cw }}</span>{% endif %}{% else %}{{ t.count }}<span class="sr-only"> waiting on you</span>{% endif %}</span>{% endif %}</a>{% endfor %}<button type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false">{% icon "menu" %}<span{% clarity_unmask %}>Menu</span></button></nav>
   </div>
 {% else %}
     </div>

@@ -109,7 +109,7 @@ def check_and_alert(now=None) -> bool:
     body = term_text(
         f"The monthly {{term}} for {m['month']:%B %Y} should have been posted automatically "
         f"on the 1st, but it isn't on every home yet. Reason: {m['reason_text'].lower()}.\n\n"
-        f"Post it now on Finance, Owner accounts (sign in first):\n{link}\n\n"
+        f"Please post it now on Finance, Owner accounts:\n{link}\n\n"
         "Homes already charged for the month are skipped, so posting is safe to repeat. "
         "This email is sent once a month; the item stays in My items until the month is posted.",
         term,

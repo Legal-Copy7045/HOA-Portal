@@ -106,7 +106,7 @@ def test_receipts_show_a_receipt_number_not_the_stripe_code(
 
     assert format_cents(payment.total_cents) in receipt.subject
     assert payment.lot.label in receipt.subject and number in receipt.subject
-    assert "What to do: nothing." in receipt.body
+    assert "You do not need to do anything." in receipt.body
     assert reverse("my_account") in receipt.body
     text = pdf_text(receipts.receipt_pdf(payment))
     assert f"Receipt number: {number}" in text and "pi_" not in text

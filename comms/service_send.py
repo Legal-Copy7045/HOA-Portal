@@ -100,13 +100,16 @@ def queue(
     actor,
     category=None,
     receipt: bool = True,
-    double_sided: bool = False,
+    double_sided: bool | None = None,
     quoted_cents: int | None = None,
     request=None,
 ) -> tuple[ServiceSend, bool]:
     """(the send, whether this press made it). Refuses at once what
     ``print_mail.send`` would refuse before contacting the service; a mailing
-    already being sent returns that send (``False``): never a second one."""
+    already being sent returns that send (``False``): never a second one.
+    ``double_sided``: default the Paper mail setting (D180)."""
+    if double_sided is None:
+        double_sided = print_mail.double_sided_default()
     the_plan = print_mail.check_send(
         mailing,
         actor=actor,

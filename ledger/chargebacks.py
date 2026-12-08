@@ -309,7 +309,7 @@ def notice_text(cb: ChargeBack, entry) -> tuple[str, str]:
     lines = [
         "Hello,",
         "",
-        f"The board has charged a cost to the account for {cb.lot.label}:",
+        f"The board has added a charge to the account for {cb.lot.label}:",
         "",
         f"  {cb.description}",
         f"  Amount: {format_cents(cb.amount_cents)}",
@@ -364,7 +364,7 @@ def _tell_board_unsent(cb, *, actor=None, request=None) -> None:
     def go():
         mail_board(
             board_emails(),
-            subject="A charge-back notice could not be emailed",
+            subject="A charge notice could not be emailed to the owners",
             body=body,
             urgent=True,
             area="Finance",

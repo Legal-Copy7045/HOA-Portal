@@ -172,7 +172,7 @@ MAINTENANCE = ["Work orders", "Vendors", "Contracts"]
 # D145: People, Paper mail, Signatures and Records requests are on the
 # Association overview.
 ASSOCIATION = [
-    "Owner questions and problems",
+    "Inbox",  # D179: owner questions and email in one
     "ARC review queue",
     "Violations",
     "Tasks and deadlines",

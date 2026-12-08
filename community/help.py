@@ -104,7 +104,7 @@ TOPICS: list[Topic] = [
         "association's records.",
         ("request.view_own", "request.manage", "records_request.submit"),
         ("My requests", "requests?mine=1"),
-        ("Owner questions and problems", "requests"),
+        ("Inbox", "inbox"),
     ),
     # Owner, 2026-12-04 (0.72.0): community events and the social committee.
     Topic(
@@ -185,7 +185,7 @@ def section_link(user, topic: Topic, request=None) -> tuple[str, str] | None:
     for label, name in choices:
         if not features.url_name_enabled(name.partition("?")[0], request):
             continue
-        perm = menu_perms.get(name)
+        perm = navigation.entry_permission(request, name, menu_perms.get(name))
         if perm not in (None, navigation.HUB, navigation.SECTION_HUB) and not navigation.allowed(
             groups, perm
         ):
@@ -308,8 +308,8 @@ def _paying(request=None) -> list[Section]:
         late.paras.append(
             "The association follows the same collection policy for every home"
             f"{first_cite}: " + "; ".join(steps) + ". A payment plan kept up to date pauses it. "
-            "Notices are mailed; if you chose official notices by email on My profile, you also "
-            "get a copy by email the same day."
+            "Notices are mailed; if you chose email for notices, statements and letters on My "
+            "profile, you also get a copy by email the same day."
         )
     returned_fee, returned_cite = _rule("collections.returned_check_fee_cents")
     if returned_fee:
@@ -383,10 +383,10 @@ def _paying(request=None) -> list[Section]:
     statements = Section("Statements")
     statements.paras.append(
         term_text(
-            "When the month's {term} is posted, owners and the contacts who can see the "
-            "account get a statement email with the amount due and the statement as a PDF. "
-            "Uncheck it on My profile if you would rather not. My account always has your "
-            "statement and every charge and payment."
+            "When the month's {term} is posted, your statement comes the way you chose on My "
+            "profile for notices, statements and letters: by email, with the amount due and "
+            "the statement as a PDF, or on paper by mail. One choice covers everything. My "
+            "account always has your statement and every charge and payment."
         )
     )
     out.append(statements)
@@ -399,7 +399,8 @@ def _paying(request=None) -> list[Section]:
         "own; nothing after the sale is charged to yours."
     )
     selling.items += [
-        "You are told by email if you chose email for official notices, otherwise by mail.",
+        "You are told by email if you chose email for notices, statements and letters, "
+        "otherwise by mail.",
         "With a portal login you can still sign in afterwards: My history shows your "
         "statements and requests from your time as an owner, read only, and your final "
         "statement to download.",

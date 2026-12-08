@@ -121,7 +121,8 @@ sign-in factors from production.
 1. Install the portal on the second server as in A2–A4, with its own Cloudflare
    hostname behind Cloudflare Access, and in its `.env` add
    `ENVIRONMENT=test`, `TEST_EMAIL_INBOX=<your own test inbox>` and, if texts are
-   used, `TEST_SMS_NUMBER=<a test phone>`. Restart it. Every page now shows the red
+   used, `TEST_SMS_NUMBER=<a test phone>` (or set the test phone later in the
+   browser on Server tasks → Testers, which takes its place). Restart it. Every page now shows the red
    TEST banner; all email goes to the test inbox and nothing is ever charged.
 2. Give it read and write access to the backup bucket's `test-copies/` folder
    (`BACKUP_S3_*` in its `.env`; an access key limited to that folder is best).

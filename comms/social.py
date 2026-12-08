@@ -339,8 +339,9 @@ def _tell_going_cancelled(event: Event) -> None:
     link = settings.PORTAL_BASE_URL + reverse("event_detail", args=[event.pk])
     subject = f"[{short_name()}] Canceled: {single_line(event.title)}"[:200]
     body = (
-        f"The {event.hosted_by.name} committee canceled an event you said you were going to:\n\n"
-        f"  {single_line(event.title)}\n\nSee it here (sign-in required):\n{link}\n\n-- \n"
+        f"The {event.hosted_by.name} committee has canceled {single_line(event.title)}, "
+        "an event you said you were going to. We're sorry for the change.\n\n"
+        f"See the details (sign in first):\n{link}\n\n-- \n"
         f"{settings.SITE_NAME}"
     )
     _send_from_committee(event.hosted_by, [(e, None) for e in emails], subject, body)
@@ -858,10 +859,10 @@ def _tell_asked(line: BringItem, event: Event) -> None:
         emails,
         subject=f"[{short_name()}] Asked to bring something: {title}"[:200],
         body=(
-            f"The {committee} committee asked your household to bring {what} to {title} "
+            f"The {committee} committee would love your household to bring {what} to {title} "
             f"on {_when(event)}.\n\n"
-            "Accept it, change it or decline it on the event's page, under What to bring "
-            f"(sign-in required):\n{link}\n\n-- \n{settings.SITE_NAME}"
+            'You can say yes, change it or say no under "What to bring" on the event\'s '
+            f"page (sign in first):\n{link}\n\n-- \n{settings.SITE_NAME}"
         ),
         link=link,
     )
@@ -956,9 +957,9 @@ def _tell_declined(line: BringItem, event: Event, actor) -> None:
         emails,
         subject=f"[{short_name()}] Declined on the bring list: {title}"[:200],
         body=(
-            f"{home} declined bringing {what} to {title} on {_when(event)}, which your "
-            f"committee asked of it. It is off the list; ask someone else on the event's "
-            f"page (sign-in required):\n{link}\n\n-- \n{settings.SITE_NAME}"
+            f"{home} can't bring {what} to {title} on {_when(event)}, which your committee "
+            "had asked of them. It is off the list, so you may want to ask someone else. "
+            f"Open the event's page (sign in first):\n{link}\n\n-- \n{settings.SITE_NAME}"
         ),
         link=link,
     )
@@ -1349,8 +1350,8 @@ def email_announcement(announcement: Announcement) -> int:
     )
     body = (
         f"The {committee.name} committee posted an announcement on the "
-        f"{settings.SITE_NAME} portal:\n\n  {single_line(announcement.title)}\n\n"
-        f"Read it here (sign-in required):\n{link}\n\n"
+        f"{settings.SITE_NAME} website:\n\n  {single_line(announcement.title)}\n\n"
+        f"Read it here (sign in first):\n{link}\n\n"
         f"{replies}-- \n"
         f"{settings.SITE_NAME}"
     )
@@ -1538,7 +1539,7 @@ def after_conversation_post(conversation, message, *, actor) -> None:
     subject = f"[{short_name()}] The {committee.name} committee answered you"[:200]
     body = (
         f"The {committee.name} committee answered your message.\n\n"
-        f"Open it (sign-in required):\n{link}#msg-{message.pk}\n\n-- \n{settings.SITE_NAME}"
+        f"Read the answer (sign in first):\n{link}#msg-{message.pk}\n\n-- \n{settings.SITE_NAME}"
     )
     transaction.on_commit(
         lambda: _send_from_committee(committee, [(user.email, conversation.person)], subject, body)

@@ -499,7 +499,7 @@ def test_the_email_step_does_not_tell_whether_an_address_has_a_login(client, boa
     taken = board.email
     page_taken = client.post(reverse("invite_accept"), {"step": "email", "email": taken})
     notice = mail.outbox[-1]
-    assert notice.to == [taken] and "already belongs to a portal login" in notice.body
+    assert notice.to == [taken] and "already belongs to an account" in notice.body
     assert not re.search(r"\b\d{6}\b", notice.body)
     page_free = client.post(
         reverse("invite_accept"), {"step": "email", "email": "free.owner@example.com"}

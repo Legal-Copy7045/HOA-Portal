@@ -990,9 +990,9 @@ def import_file(*, actor, raw: bytes, passphrase: str, request=None) -> ImportRe
                 coding_rules=result.coding_rules,
             )
             _tell_board(
-                "A configuration was imported into the portal",
+                "A configuration was imported",
                 f"{_name(actor)} started the community's setup from a configuration exported "
-                f"from another portal (version {header['app_version']}) on "
+                f"from another site (version {header['app_version']}) on "
                 f"{timezone.localtime():%B %-d, %Y at %-I:%M %p}: the community's details, "
                 f"{result.rules} rule{'s' if result.rules != 1 else ''}, the features, the "
                 "security level and the wording of letters and help pages"

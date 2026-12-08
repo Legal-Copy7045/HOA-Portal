@@ -77,7 +77,7 @@ class CalendarItem:
             lines.append(f"Join online: {self.join_url}")
         if self.details:
             lines.append(self.details.strip())
-        lines.append(f"Portal page (sign-in required): {self.page_url}")
+        lines.append(f"Event page (sign in first): {self.page_url}")
         return "\n\n".join(lines)
 
 

@@ -862,7 +862,7 @@ def send_emails(published_id: int) -> dict:
         link = settings.PORTAL_BASE_URL + reverse("document_detail", args=[published.document_id])
         text = (
             f"{published.title}\n\n{letter_draft.plain_text(published.body)}\n\n"
-            f"{published.signature}\n\nThe letter is also in Documents (sign-in required):\n"
+            f"{published.signature}\n\nYou can read it again in Documents (sign in first):\n"
             f"{link}\n\n-- \n{settings.SITE_NAME}"
         )
         html = email_html(published, link)

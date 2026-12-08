@@ -418,9 +418,10 @@ def save_address(email: InboundEmail, person, actor, *, request=None) -> InboxAc
             sorted(before),
             subject="An email address was added to your account",
             body=(
-                f"The address {masked} was added to your account by {by}, from an email "
-                "sent to the association. Emails from it now go on your requests as you.\n\n"
-                "If it isn't yours, tell the board."
+                f"{by} added the email address {masked} to your account, after an email from it "
+                "reached the association. Emails from that address now count as coming "
+                "from you on your requests.\n\n"
+                "If this address isn't yours, please tell the board right away."
             ),
         )
         delayed.tell_board(

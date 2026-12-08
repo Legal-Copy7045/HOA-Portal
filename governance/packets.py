@@ -295,8 +295,9 @@ def _day(d) -> str:
     return f"{d:%B} {d.day}, {d.year}"
 
 
-def _row(label: str, *values: str, width: int = 34) -> str:
-    return label[:width].ljust(width) + "".join(v.rjust(14) for v in values)
+def _row(label: str, *values: str) -> str:
+    """A label and its amounts on the shared table grid (D180)."""
+    return pdf.label_values(label, *values)
 
 
 def _size(n: int) -> str:

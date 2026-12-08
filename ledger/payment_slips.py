@@ -23,8 +23,12 @@ from community.terms import charge_term, term_text
 from core import pdf
 from core.money import format_cents
 
-SLIPS_PER_PAGE = 3
-_SLIP = "{:<50}{:<18}{:>16}"
+# Six slips to a sheet (D180; three before): a year's twelve on two sheets,
+# each slip still a full-width strip between cut lines.
+SLIPS_PER_PAGE = 6
+# The tear-off slip's two aligned columns (D180 grid): name and street, then
+# the label and its value; a long name ends with an ellipsis.
+_SLIP = [(pdf.FLEX, "<"), (17, "<"), (16, ">")]
 
 audit_actions.register(
     audit_actions.ActionSpec(
@@ -83,7 +87,7 @@ def _paragraphs(lot: Lot, year: int) -> list[tuple[str, str]]:
         profile.legal_name
     ]
     street = lot.street_address or lot.label
-    from payments.services import autopay_on, online_payments_enabled
+    from payments.services import autopay_on, check_lead, online_payments_enabled
 
     out: list[tuple[str, str]] = [
         *pdf.letterhead(profile.legal_name),
@@ -104,12 +108,13 @@ def _paragraphs(lot: Lot, year: int) -> list[tuple[str, str]]:
     out.append(
         (
             "note",
-            f"Paying by check? Make it payable to {pdf.plain(profile.legal_name)}, write your "
+            f"{check_lead()}Make it payable to {pdf.plain(profile.legal_name)}, write your "
             "account number on it and send one slip with each check by its due date. If the "
             "board changes the amount during the year, pay the new amount (you will be told) "
             "and print a new set from My account.",
         )
     )
+    slip_head = "Paying by check?" if online_payments_enabled() else "Pay by check:"
     for n, s in enumerate(slips(lot, year)):
         if n and n % SLIPS_PER_PAGE == 0:
             out.append(("pagebreak", ""))
@@ -118,19 +123,25 @@ def _paragraphs(lot: Lot, year: int) -> list[tuple[str, str]]:
             ("cut", ""),
             (
                 "rowhead",
-                _SLIP.format(
-                    f"Paying by check? {s.month:%B %Y}", "Account number:", account_number[:16]
+                pdf.grid(
+                    [f"{slip_head} {s.month:%B %Y}", "Account number:", account_number], _SLIP
                 ),
             ),
             (
                 "row",
-                _SLIP.format(
-                    pdf.plain(names)[:48], f"Due {s.due_on:%b %-d}:", format_cents(s.amount_cents)
+                pdf.grid(
+                    [pdf.plain(names), f"Due {s.due_on:%b %-d}:", format_cents(s.amount_cents)],
+                    _SLIP,
                 ),
             ),
-            ("row", _SLIP.format(pdf.plain(street)[:48], "Amount enclosed:", "$__________")),
+            ("row", pdf.grid([pdf.plain(street), "Amount enclosed:", "$__________"], _SLIP)),
             ("note", pdf.plain(detail)),
-            ("row", pdf.plain(f"Mail to: {', '.join(remit)}")[:84]),
+            *[
+                ("row", line)
+                for line in pdf.grid_rows(
+                    [pdf.plain(f"Mail to: {', '.join(remit)}")], [(None, "<")]
+                )
+            ],
             ("gap", ""),
         ]
     return out

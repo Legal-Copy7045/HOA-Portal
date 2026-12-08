@@ -1,2 +1,2 @@
-{% autoescape off %}The board canceled the request to sign "{{ envelope.title }}" (signing {{ envelope.ref }}). There is nothing for you to sign.
+{% autoescape off %}The board canceled the request to sign "{{ envelope.title }}" (signing {{ envelope.ref }}). You do not need to do anything.
 {% endautoescape %}

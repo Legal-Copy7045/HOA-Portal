@@ -470,6 +470,12 @@ def _merge_pairs(user, matches) -> list[tuple]:
     return [(p, keeper) for p in matches if p.pk != keeper.pk and not p.user_id]
 
 
+def _phone_note(person) -> list[str]:
+    from accounts import phone_signin
+
+    return phone_signin.board_note(person)
+
+
 @login_required
 def person_detail(request, pk):
     policy.require(request.user, "person.manage")
@@ -509,6 +515,9 @@ def person_detail(request, pk):
             and policy.can(user, "portal.preview_as_owner")
             and not preview_refusal(person, user),
             "has_mfa": has_mfa,
+            # Why codes by phone would not be offered (owner 2026-12-08), for
+            # someone not yet signed up with a passkey or app; never a number.
+            "phone_note": [] if has_mfa else _phone_note(person),
             "setup_again": setup_again,
             "summary": _person_summary(user, person),
             "ownerships": Ownership.objects.for_user(user)

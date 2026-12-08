@@ -29,6 +29,12 @@ _ACTIONS = (
         "An item made from an Inbox email",
         ("email_id", "kind", "item_id", "files", "staff_filed"),
     ),
+    # D179 (owner 2026-12-08): "Turn into an owner question" in one step.
+    (
+        "inbox.to_question",
+        "An Inbox email turned into an owner question in one step",
+        ("email_id", "item_id"),
+    ),
     (
         "inbox.settings_changed",
         "Inbox settings changed (keeping period, management company name)",
