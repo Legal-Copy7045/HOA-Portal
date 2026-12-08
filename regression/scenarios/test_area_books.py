@@ -1725,7 +1725,10 @@ def test_a_board_member_posts_this_months_interest_once_and_never_on_their_own_h
         rows = list(LedgerEntry.objects.filter(kind=EntryKind.INTEREST))
     charged = {r.lot_id for r in rows}
     assert world.lots["arrears_owner"].pk in charged
-    assert world.lots[who].pk not in charged, "own home charged by its owner"
+    # Every home the poster is on the deed of is left alone (the director
+    # owns two: their own and the one they joined as a joint owner today).
+    own = {lot.pk for lot in world[who].lots}
+    assert not own & charged, "own home charged by its owner"
     for r in rows:
         # 12% a year is 1% a month of the past-due principal the row names,
         # in whole cents (half up).
@@ -1737,7 +1740,7 @@ def test_a_board_member_posts_this_months_interest_once_and_never_on_their_own_h
         assert r.amount_cents == (principal + 50) // 100, (r.description, r.amount_cents)
     posted = effects.audit("ledger.interest_posted")
     assert [e.actor_id for e in posted] == [world.user(who).pk]
-    assert posted[0].metadata["skipped_own"] == 1
+    assert posted[0].metadata["skipped_own"] == len(own)
     as_(who).post(reverse("interest"), {"do": "post"})
     assert _count(LedgerEntry, kind=EntryKind.INTEREST) == len(rows), "posted twice"
 
