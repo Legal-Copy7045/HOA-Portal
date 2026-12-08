@@ -183,3 +183,16 @@ The manual IDs file's "highest issued" is now MAN-699, the end of the 690s block
 See the handback to the coordinator for the run on the final head. Per merge, every gate run used its own database name, set inline.
 
 URL-matrix cases for 0.84.0 and 0.85.0 pages (neighbor import, mail-hold release status, make production, sole board, the auditor's executive-session cases) and `test_the_production_switch_is_on_the_server_step` had no unit IDs on `main`; they were left for the ID tool to issue on the next run, since they are not this release's.
+
+## Full-history secrets scan
+
+The coordinator asked for the full-history gitleaks scan (manual and weekly runs) to pass. On `main` it failed with 5 findings, all fictional redaction-test values:
+
+- `core/tests/test_error_reports.py:29`, from commit `c0a114c1`.
+- `core/tests/test_update_log_task.py:48, 49, 99`, from commit `023ce529`.
+
+The four distinct values are now exact entries in `.gitleaks.toml`'s single `[allowlist]` table, with a comment naming the files; no regex characters, as `core/tests/test_image_pins.py` requires. Verified locally with gitleaks 8.24.3 (the CI pin):
+
+- `gitleaks git --log-opts=--all` over 1,264 commits: no leaks.
+- The range from `origin/main` to this branch: no leaks.
+- `.gitleaks.toml` itself, scanned with `main`'s configuration: no leaks.
