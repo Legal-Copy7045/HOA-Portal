@@ -1141,7 +1141,11 @@ def test_the_arrears_owner_sees_charge_numbers_and_what_the_amount_due_is_made_o
 def test_my_account_never_calls_an_owner_charge_an_invoice_nor_shows_anothers_arrears(
     world, as_, who
 ):
-    html = as_(who).get(reverse("my_account")).content.decode()
+    response = as_(who).get(reverse("my_account"))
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert all(lot.street_address in html for lot in world[who].lots)  # one's own homes
+    assert 'data-testid="statement-recent"' in html
     assert not re.search(r"Invoice \d{4}-\d{2}", html)
     if who != "arrears_owner":
         assert BREAKDOWN not in html and 'data-testid="due-made-of"' not in html
@@ -1660,13 +1664,22 @@ def test_the_board_links_a_simplefin_account_and_the_manager_syncs_it_once(
 @pytest.mark.scenario("bank_feed.simplefin")
 @pytest.mark.parametrize("who", personas("bank_feed.simplefin", "403"))
 def test_nobody_else_links_or_syncs_a_bank_account(world, signed, effects, bridge, who):
+    from ledger.bankfeeds import feed
     from ledger.bankfeeds.models import BankFeedFetch, SimpleFINAccount
 
+    # Scene: the president has linked the operating account (walked above).
+    feed.refresh_accounts(actor=world.user("president"))
+    sf = SimpleFINAccount.objects.get(external_id="ACT-operating")
+    conn = feed.map_account(sf, actor=world.user("president"))
+    asked = len(bridge.calls)
     client = signed(who)
     with nothing_happens(effects, SimpleFINAccount, BankFeedFetch, *_bank_models()):
         refused(client.get(reverse("bank_connect")), 403, who)
         refused(client.post(reverse("bank_connect"), {"action": "refresh"}), 403, who)
-    assert bridge.calls == []
+        with mock.patch("ledger.tasks.bank_feed_run.defer") as defer:
+            refused(client.post(reverse("bank_sync", args=[conn.pk])), 403, who)
+        assert not defer.called  # no sync queued
+    assert len(bridge.calls) == asked  # the bridge was never asked
 
 
 # --- Several bank connections (bank_connections_055, D148) ----------------------------------

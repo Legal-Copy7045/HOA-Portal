@@ -1682,7 +1682,13 @@ DECISIONS: dict[str, Decision] = {
     # B084 area, bank and payments: every persona decided per function in
     # decisions_bank_payments.py (403, 404, hidden or allowed, n/a with its reason).
     **{
-        key: D(_bp.refused(key), _bp.na(key), _bp.PERMISSIONS[key], _bp.EQUIVALENT.get(key, ()))
+        key: D(
+            _bp.refused(key),
+            _bp.na(key),
+            _bp.PERMISSIONS[key],
+            _bp.EQUIVALENT.get(key, ()),
+            _bp.TARGETS.get(key, ()),
+        )
         for key in _bp.DECISIONS
     },
 }

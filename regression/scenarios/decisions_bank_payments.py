@@ -199,7 +199,7 @@ PERMISSIONS: dict[str, tuple[str, ...]] = {
     "capital_contribution.seller_credit": ("disbursement.propose",),
     "finance.overview": ("finance.view",),
     "finance.bank_tiles": ("finance.view",),
-    "finance.one_money": ("finance.view", "accounting.manage"),
+    "finance.one_money": ("books.view", "accounting.manage"),
     "finance.one_money_owners": ("budget.view_owner",),
     "finance.quickfix_owner_words": ("ledger.view_own",),
     "finance.quickfix_home_account": ("finance.view",),
@@ -240,4 +240,62 @@ def na(function: str) -> str:
 
 
 # Mutants reviewed as unkillable by design, as {function: ((mutant label, reason),)}.
-EQUIVALENT: dict[str, tuple[tuple[str, str], ...]] = {}
+_CARDS_BY_GROUP = (
+    "the Finance overview picks its cards by the reader's role groups "
+    "(PERMISSIONS[card.permission] & groups, ledger/finance_overview.py), not through "
+    "policy._check, so a one-person mutant of tax.view never reaches the card; the group "
+    "rule is checked by the manager's scenario (no tax card) and the board's (the card)"
+)
+EQUIVALENT: dict[str, tuple[tuple[str, str], ...]] = {
+    "finance.quickfix_tax_card": (
+        ("grant:tax.view:arc_reviewer", _CARDS_BY_GROUP),
+        ("revoke:tax.view:president", _CARDS_BY_GROUP),
+    ),
+}
+
+# Mutants to make instead of the default persona, as (kind, action, persona): a page with an
+# earlier gate (bank_feed.view, books.view, capital_contribution.view, budget.draft, finance.view)
+# refuses the default choice (arc_reviewer) before the permission under test is read, so the
+# grant goes to a refused persona who passes that gate (the auditor or the manager), and the
+# revoke to the persona who takes the step in the scenarios.
+TARGETS: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "dues.schedule_budget": (
+        ("grant", "budget.adopt", "manager"),
+        ("revoke", "budget.adopt", "president"),
+    ),
+    "capital_contribution.exemption": (
+        ("grant", "capital_contribution.decide", "manager"),
+        ("revoke", "capital_contribution.decide", "president"),
+    ),
+    "capital_contribution.seller_credit": (
+        ("grant", "disbursement.propose", "auditor"),
+        ("revoke", "disbursement.propose", "president"),
+    ),
+    "finance.one_money": (
+        ("grant", "accounting.manage", "auditor"),
+        ("revoke", "accounting.manage", "president"),
+    ),
+    "finance.quickfix_deposits": (
+        ("grant", "accounting.manage", "auditor"),
+        ("revoke", "accounting.manage", "president"),
+    ),
+    # lot_ledger lets in finance.view OR ledger.manage: the auditor holds only finance.view.
+    "finance.quickfix_home_account": (
+        ("grant", "finance.view", "arc_reviewer"),
+        ("revoke", "finance.view", "auditor"),
+    ),
+    "bank_feed.reversal": (
+        ("grant", "bank_feed.reverse_import", "auditor"),
+        ("revoke", "bank_feed.reverse_import", "president"),
+        ("grant", "bank_feed.request_reversal", "auditor"),
+        ("revoke", "bank_feed.request_reversal", "manager"),
+    ),
+    "bank_feed.simplefin": (
+        ("grant", "bank_feed.sync", "auditor"),
+        ("revoke", "bank_feed.sync", "president"),
+    ),
+    "bank_feed.auto_match_checks": (
+        ("grant", "books.code", "auditor"),
+        ("revoke", "books.code", "president"),
+    ),
+}
