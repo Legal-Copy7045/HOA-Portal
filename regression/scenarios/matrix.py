@@ -818,6 +818,10 @@ VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
     # Notices
     "notice.special_assessment": ((_DELIVERY,), (_ONE_OWNER,)),
     "notice.one_owner_rule": ((_ONE_OWNER,),),
+    "notice.meeting": ((_DELIVERY,), (_ONE_OWNER,)),
+    "budget.notice": ((_DELIVERY,), (_ONE_OWNER,)),
+    "announcement.mailed": ((_DELIVERY,), (_ONE_OWNER,)),
+    "special_assessment.my_account": ((_ONLINE, _AUTOPAY),),
     "comms.approval": ((_LEVEL,), (_SETUP,)),
     "mail.prelaunch_hold": ((_HOLD,), (_SETUP,)),
 }
@@ -830,6 +834,10 @@ MODULES: dict[str, tuple[str, ...]] = {
     "autopay.state": ("payments/autopay.py",),
     "notice.special_assessment": ("comms/owner_comms.py",),
     "notice.one_owner_rule": ("comms/owner_comms.py",),
+    "notice.meeting": ("comms/owner_comms.py",),
+    "budget.notice": ("comms/owner_comms.py",),
+    "announcement.mailed": ("comms/owner_comms.py",),
+    "special_assessment.my_account": ("payments/autopay.py",),
     "comms.approval": ("comms/owner_comms.py",),
     "mail.prelaunch_hold": ("comms/mailhold.py",),
 }
@@ -849,6 +857,14 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
         "setup_mode": "the review of a large autopay run, not the owner's autopay state",
     },
     "notice.special_assessment": {"setup_mode": _APPROVAL, "security_level": _APPROVAL},
+    "notice.meeting": {"setup_mode": _APPROVAL, "security_level": _APPROVAL},
+    "budget.notice": {"setup_mode": _APPROVAL, "security_level": _APPROVAL},
+    "announcement.mailed": {"setup_mode": _APPROVAL, "security_level": _APPROVAL},
+    "special_assessment.my_account": {
+        "rule:dues.due_day": "the day autopay charges, a date, not a branch of what is shown",
+        "rule:payments.autopay_review_cents": "the review threshold of the autopay run (worker)",
+        "setup_mode": "the review of a large autopay run, not what My account shows",
+    },
     "notice.one_owner_rule": {"setup_mode": _APPROVAL, "security_level": _APPROVAL},
     "comms.approval": {"rule:notices.one_owner_by_email_is_enough": _ONE_OWNER_ELSEWHERE},
 }
@@ -1162,7 +1178,15 @@ DECISIONS: dict[str, Decision] = {
             "sysadmin",
         ),
         _NOT_WALKED,
-        ("document.view_board",),
+        # The board side sees every document through lot.view_all (ScopedQuerySet.for_user),
+        # owners their own through Document.scope_for_owner behind document.view_owner.
+        ("lot.view_all", "document.view_owner"),
+        equivalent=(
+            (
+                "grant:document.view_owner:sysadmin",
+                "a login with no homes or committees reaches no document through scope_for_owner (asserted)",
+            ),
+        ),
     ),
     "reservation.request": D(
         ("view_only", "authorized", "former_owner", "sysadmin"),
@@ -1185,6 +1209,12 @@ DECISIONS: dict[str, Decision] = {
         ("manager", "auditor", "sole_owner", "committee_chair", "tenant"),
         _NOT_WALKED,
         ("login.suspend",),
+        equivalent=(
+            (
+                "grant:login.suspend:sole_owner",
+                "Picking an owner's login to suspend needs a board seat (suspension_views._subject -> _is_board); anyone else reaches only board and staff logins, so the owner stays active either way (asserted)",
+            ),
+        ),
     ),
     "sysadmin.nomination": D(
         ("manager", "sole_owner", "sysadmin", "auditor"),
@@ -1195,6 +1225,12 @@ DECISIONS: dict[str, Decision] = {
             ("grant", "role.sysadmin.nominate", "sole_owner"),
             ("revoke", "role.sysadmin.approve", "secretary"),
             ("grant", "role.sysadmin.approve", "manager"),
+        ),
+        equivalent=(
+            (
+                "grant:role.sysadmin.nominate:sole_owner",
+                "The nominee's person record is read through Person.for_user; an owner reaches only their own household's records, so the nomination page is 404 either way (asserted)",
+            ),
         ),
     ),
     "transfer.sale": D(
@@ -1221,6 +1257,12 @@ DECISIONS: dict[str, Decision] = {
             ("revoke", "disbursement.issue", "secretary"),
             ("grant", "disbursement.issue", "manager"),
         ),
+        equivalent=(
+            (
+                "grant:disbursement.issue:manager",
+                "The manager already holds disbursement.issue; the D66 payee rule refuses them (DisbursementError, asserted)",
+            ),
+        ),
     ),
     "payment_plan": D(
         ("auditor", "sysadmin", "sole_owner", "tenant"),
@@ -1231,6 +1273,12 @@ DECISIONS: dict[str, Decision] = {
             ("grant", "payment_plan.prepare", "sole_owner"),
             ("revoke", "payment_plan.approve", "director"),
             ("grant", "payment_plan.approve", "auditor"),
+        ),
+        equivalent=(
+            (
+                "grant:payment_plan.approve:auditor",
+                "Approving moves the collection case's payment_plan step, which needs collections.manage (ledger/services.py); the auditor lacks it and the approval is rolled back: still proposed, nothing changed (asserted)",
+            ),
         ),
     ),
     "statements.send": D(
@@ -1246,13 +1294,21 @@ DECISIONS: dict[str, Decision] = {
             ("grant", "collections.manage", "sole_owner"),
             ("revoke", "collections.manage", "director"),
         ),
+        equivalent=(
+            (
+                "grant:collections.manage:sole_owner",
+                "The collection_letter view finds only cases the user may see (ledger/views.py); another owner's case is 404 before the permission (no letter, no email, nothing changed: asserted)",
+            ),
+        ),
     ),
     "budget.notice": D(
         ("tenant", "former_owner", "manager", "auditor", "sysadmin"),
         _RECIPIENT_NA + "; household contacts: notice.recipients",
-        ("budget.manage", "owner_comms.approve"),
+        # Drafting checks budget.draft (ledger/services.py _check_budget_notice), not
+        # budget.manage (mutation run 2026-12-08).
+        ("budget.draft", "owner_comms.approve"),
         targets=(
-            ("revoke", "budget.manage", "treasurer"),
+            ("revoke", "budget.draft", "treasurer"),
             ("revoke", "owner_comms.approve", "secretary"),
             ("grant", "owner_comms.approve", "manager"),
         ),
