@@ -604,6 +604,15 @@ def _person_of(actor) -> int | None:
         return Person.objects.filter(user=actor).values_list("pk", flat=True).first()
 
 
+def _importer_email(actor) -> str:
+    """The importer's email on their Person record ("" when none)."""
+    if actor is None or not getattr(actor, "is_authenticated", False):
+        return ""
+    with system_access("register import: importer email"):
+        email = Person.objects.filter(user=actor).values_list("email", flat=True).first()
+    return (email or "").lower()
+
+
 def check(sheet: Sheet, *, actor=None) -> Check:
     """Read-only: what an import of ``sheet`` would do now. ``actor`` is the
     board member importing in the portal; lots listing them are left for
@@ -1172,6 +1181,11 @@ def write(result: Check, *, actor, request=None, choices: dict | None = None) ->
                     request=request,
                 )
                 created_lots += 1
+            # The importer first (the sole board member's own home, D177): a
+            # self-recorded ownership is allowed only while the home has no
+            # owner yet (review 0.84.0 M3), so their co-owners come after.
+            mine = _importer_email(actor)
+            owners = sorted(owners, key=lambda o: (o["email"] or "").lower() != mine)
             for owner in owners:
                 person = None
                 if owner["email"]:

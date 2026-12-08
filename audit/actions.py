@@ -2713,6 +2713,11 @@ _SPECS = [
         "target_type",
         "target_id",
     ),
+    _spec(
+        "sole_board.self_grant_refused",
+        "Refused: the sole board member recording themselves on another household's home",
+        "what",
+    ),
     _spec("sole_board.ended", "A second board member was seated: sole-board rule ended", "members"),
     _spec(
         "sole_board.acknowledged",

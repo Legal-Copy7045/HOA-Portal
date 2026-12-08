@@ -320,3 +320,91 @@ def test_cross_owner_access_unchanged(client, sole):
     assert a.pk in ids and b.pk not in ids
     assert not sole_board.may_act_alone(owner, fresh(owner))
     assert SYSTEM is not None
+
+
+# --- Release review 0.84.0 ----------------------------------------------------------------
+
+
+def test_a_future_end_date_never_starts_the_rule_early():
+    """M1: ending a colleague's seat 100 days ahead: while the seat runs the
+    board has two members; after it lapses the guard holds until 90 days
+    after the end date, not after the day it was recorded."""
+    import time_machine
+
+    b1 = make_member(board=True)
+    b2 = make_member(board=True)
+    with system_access("t"):
+        seat = BoardSeat.objects.active().get(person__user=b2)
+    ends = timezone.localdate() + datetime.timedelta(days=100)
+    community.end_board_seat(seat, reason="removed", ended_on=ends, actor=b1)
+    assert not sole_board.holds()  # the colleague's seat is still active
+    assert not sole_board.may_act_alone(b1, fresh(b1))
+    with time_machine.travel(ends + datetime.timedelta(days=1), tick=False):
+        assert sole_board.holds()
+        assert not sole_board.applies(b1)  # 1 day after the end, not 101 after the record
+    with time_machine.travel(ends + datetime.timedelta(days=89), tick=False):
+        assert not sole_board.applies(b1)
+    with time_machine.travel(ends + datetime.timedelta(days=sole_board.GUARD_DAYS + 1), tick=False):
+        assert sole_board.applies(b1)
+
+
+def test_a_sole_member_cannot_add_themselves_to_another_households_home(sole):
+    """M3, cross-owner: never an ownership on a home with owners, never an
+    account contact on a home they do not own; refused and audited, nothing
+    recorded."""
+    from community.models import Account, AccountContact
+
+    theirs = LotFactory()
+    make_member(lots=[theirs])
+    with pytest.raises(CommunityError, match="already has owners"):
+        community.record_ownership(
+            person=_person(sole), lot=theirs, start_date=days_ago(5), actor=sole,
+            request=fresh(sole),
+        )  # fmt: skip
+    with system_access("t"):
+        account = Account.objects.get(lot=theirs, closed_on__isnull=True)
+    with pytest.raises(CommunityError, match="only on a home you own"):
+        community.add_account_contact(
+            account, person=_person(sole), kind="view_only", actor=sole, request=fresh(sole)
+        )
+    with system_access("t"):
+        assert not Ownership.objects.active().filter(lot=theirs, person=_person(sole)).exists()
+        assert not AccountContact.objects.filter(person=_person(sole)).exists()
+    assert AuditEvent.objects.filter(action="sole_board.self_grant_refused").count() == 2
+    assert not _sole_rows().exists()
+    # An empty home is still theirs to record, recorded on the done-alone list.
+    empty = LotFactory()
+    community.record_ownership(
+        person=_person(sole), lot=empty, start_date=days_ago(5), actor=sole, request=fresh(sole)
+    )
+    row = _sole_rows().get(action="self_grant.ownership")
+    assert row.lot_number == str(empty.number)
+
+
+def test_the_import_records_the_sole_member_and_their_co_owner(client, monkeypatch):
+    """M3 with the owner's case: the importer is recorded first while the home
+    has no owner, then the co-owner listed with them."""
+    monkeypatch.setattr(ri, "scan", lambda f: (ScanResult.CLEAN, "test"))
+    importer = make_member(board=True)
+    mine = _person(importer)
+    _mfa(client, importer)
+    text = (
+        f"{HEADER}\n"
+        "9,118 Fictional Lane,Robin Coowner,robin.coowner@example.com,2018-01-05,joint\n"
+        f"9,118 Fictional Lane,Me Myself,{mine.email},2018-01-05,joint\n"
+    )
+    upload = SimpleUploadedFile("register.csv", text.encode(), content_type="text/csv")
+    client.post(reverse("register_import"), {"file": upload})
+    from community.models import RegisterImport
+
+    with system_access("t"):
+        record = RegisterImport.objects.latest("id")
+    page = client.get(reverse("register_import_detail", args=[record.pk]))
+    client.post(
+        reverse("register_import_run", args=[record.pk]), {"expect": page.context["fingerprint"]}
+    )
+    with system_access("t"):
+        people = set(
+            Ownership.objects.active().filter(lot__number=9).values_list("person_id", flat=True)
+        )
+    assert mine.pk in people and len(people) == 2
