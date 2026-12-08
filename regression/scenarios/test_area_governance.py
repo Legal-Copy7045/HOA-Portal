@@ -1983,7 +1983,9 @@ def test_b_owner_reads_the_published_meeting_without_the_private_item(world, as_
 
 
 @pytest.mark.scenario("board.agenda", persona="auditor")
-def test_b_auditor_gets_404_on_an_open_meetings_executive_session_minutes(world, as_, b_published):
+def test_b_auditor_gets_404_on_an_open_meetings_executive_session_minutes(
+    world, as_, effects, b_published
+):
     """Review 0.85.0 M1: publishing a regular board meeting with a private item
     files "Executive session minutes" in the board folder; the auditor never
     reads it (library, search, download), the secretary still does."""
@@ -1993,11 +1995,13 @@ def test_b_auditor_gets_404_on_an_open_meetings_executive_session_minutes(world,
     with system_access("persona: publication"):
         doc_id = MeetingPublication.objects.get(meeting=b_published).private_document_id
     c = as_("auditor")
+    effects.mark()
     for name in ("document_detail", "document_download"):
         assert c.get(reverse(name, args=[doc_id])).status_code == 404, name
     for url in (reverse("documents") + "?q=Executive", reverse("search") + "?q=Executive"):
         page = c.get(url).content.decode()
         assert "Zebra" not in page and "Executive session minutes:" not in page, url
+    assert effects.nothing_changed()
     assert as_("secretary").get(reverse("document_detail", args=[doc_id])).status_code == 200
 
 

@@ -29,7 +29,8 @@ regexes = [
   # The truncated, invalid PEM header the bank-feed tests and the privacy guard quote.
   # Written with \x20 for the space so this file never itself holds the header the privacy guard looks for.
   '''-----BEGIN PRIVATE\x20KEY-----\\nAA\\n''',
-  # A governing rule's name, not a value: generic-api-key reads `"key": "<rule name>"` as a
-  # key (0.85.0, the persona scenario test_found_bugs_ops_vendors.py and its handback note).
-  '''tax\.1099_misc_categories''',
+  # A governing rule's name, not a value: generic-api-key reads `"key": "tax.1099_misc_categories"`
+  # as a key (0.85.0, the persona scenario test_found_bugs_ops_vendors.py). Kept to the
+  # part after the dot so the entry holds no regex characters.
+  '''1099_misc_categories''',
 ]

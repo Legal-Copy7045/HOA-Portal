@@ -137,19 +137,14 @@ def executive_session_document_ids() -> list[int]:
         return sorted({*minutes, *packets, *private_minutes, *private_only, *full_packets})
 
 
-def auditor_packet_document_ids() -> list[int]:
+def auditor_packet_document_ids():
     """The board packets' copies without the executive session (for people
     without meeting.view_executive): left out for the board and the manager,
-    who read the full packet."""
-    from core.scoping import system_access
+    who read the full packet. A subquery (no scoped model), so the library's
+    own query carries it and a page reads no extra row (query budget)."""
     from governance.models import MeetingPacket
 
-    with system_access("auditor packet copies"):
-        return list(
-            MeetingPacket.objects.filter(variant="auditor")
-            .values_list("document_id", flat=True)
-            .distinct()
-        )
+    return MeetingPacket.objects.filter(variant="auditor").values("document_id")
 
 
 class Document(ScopedModel):
