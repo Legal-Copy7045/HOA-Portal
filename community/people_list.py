@@ -33,7 +33,7 @@ from community.models import (
 
 # Home labels on the People list (the owner's own homes carry none).
 CONTACT_HOME_LABELS = {
-    ContactKind.AUTHORIZED: "Contact (authorized)",
+    ContactKind.AUTHORIZED: "Household member",
     ContactKind.VIEW_ONLY: "Contact (view only)",
     ContactKind.TENANT: "Tenant",
 }
@@ -47,7 +47,7 @@ FILTERS = (
     ("board", "Board"),
     ("committees", "Committees"),
     ("staff", "Managers and staff"),
-    ("contacts", "Contacts and tenants"),
+    ("contacts", "Household members, contacts and tenants"),
     ("former", "Former owners"),
 )
 FILTER_KEYS = frozenset(k for k, _ in FILTERS if k)

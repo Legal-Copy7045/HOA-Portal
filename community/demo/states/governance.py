@@ -36,7 +36,7 @@ def seed(c) -> None:
 
     # --- Meetings ------------------------------------------------------------------------
     annual = Meeting.objects.get(title="Annual owners' meeting (demo)")
-    gov.send_notice(annual, actor=manager)
+    gov.send_notice(annual, actor=manager, approver=[sec, treas])  # drafted by the manager
     gov.create_meeting(
         title="Executive session: collections (demo)",
         kind="executive",

@@ -83,7 +83,7 @@ def test_own_matter_covers_owner_contact_requester_and_former_era(w):
     assert not conflicts.own_matter(w["board2"], req)
     assert not conflicts.own_matter(w["bm"], _request(w, "owner_b", "other"))
     assert not conflicts.own_matter(SYSTEM, req)
-    # An authorized contact of the home (not on the deed).
+    # An household member of the home (not on the deed).
     contact = make_member(board=True)
     with system_access("t"):
         account = Account.objects.active().get(lot=w["lot"])

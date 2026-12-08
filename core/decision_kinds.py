@@ -25,7 +25,7 @@ or link and never recorded by ``record_all``:
 * ``resolution_consent``: an older written consent on Resolutions;
 * ``agenda_reply``: an owner's topic closed with a reply, which a second
   board member must agree on its agenda item;
-* ``presidents_letter``: a President's letter another board member sent for
+* ``presidents_letter``: an Annual Board Letter another board member sent for
   approval (D128), approved or sent back on its page after reading it.
 """
 
@@ -130,5 +130,5 @@ batch_decisions.register(
 )
 batch_decisions.register("agenda_reply", None, label="Replies to owners' topics", batch=False)
 batch_decisions.register(
-    "presidents_letter", None, label="President's letters to approve", batch=False
+    "presidents_letter", None, label="Annual Board Letters to approve", batch=False
 )

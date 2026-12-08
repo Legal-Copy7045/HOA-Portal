@@ -24,12 +24,27 @@ def safe_cell(value):
     numbers such as -12.50 or $1,000 are left alone.
     """
     text = "" if value is None else str(value)
+    return "'" + text if _needs_quote(text) else text
+
+
+def _needs_quote(text: str) -> bool:
     stripped = text.lstrip(" \t\r\n" + chr(0xA0))
-    if not stripped or (stripped[0] not in FORMULA_START and text[:1] not in FORMULA_START):
-        return text
-    if stripped.lstrip("-").replace(".", "").replace("$", "").replace(",", "").isdigit():
-        return text
-    return "'" + text
+    if stripped and (stripped[0] in FORMULA_START or text[:1] in FORMULA_START):
+        return not stripped.lstrip("-").replace(".", "").replace("$", "").replace(",", "").isdigit()
+    # Text that already starts with our quote before something we would
+    # quote gets one more, so ``unquote`` gives it back exactly (review R-8).
+    return text[:1] == "'" and _needs_quote(text[1:])
+
+
+def unquote(value: str) -> str:
+    """The exact reverse of :func:`safe_cell` (release review R-8), for a
+    file the portal exported and the board reads back: the leading quote
+    is removed only when ``safe_cell`` would have added it, so
+    ``unquote(safe_cell(x)) == x`` for every text (leading spaces, tabs and
+    a quote of one's own included)."""
+    if value[:1] == "'" and _needs_quote(value[1:]):
+        return value[1:]
+    return value
 
 
 def paginate(request, queryset, per_page: int = PAGE_SIZE):

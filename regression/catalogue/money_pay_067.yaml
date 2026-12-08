@@ -3,7 +3,7 @@
 - feature: "Dashboard pay step tells the truth: with online payment not available it says Pay by check with the mailing address and the payment slip, never 'takes about 3 minutes'; checks not accepted asks the board; online payment keeps Pay now (WD-HOME-001, WP-HOME-001)"
   since: "0.67"
   match: ["^unit:core/tests/test_dashboard_pay_067.py::test_(offline_pay_step|offline_with_checks|online_payment_keeps)", "^manual:dashboard pay by check when online payment is off"]
-- feature: "View-only contacts read 'Balance on this home (for your information)' with no Pay button and no You owe step; authorized contacts are still asked to pay; another home's balance never reaches the card (WD-HOME-012, WP-HOME-011)"
+- feature: "View-only contacts read 'Balance on this home (for your information)' with no Pay button and no You owe step; household members are still asked to pay; another home's balance never reaches the card (WD-HOME-012, WP-HOME-011)"
   since: "0.67"
   match: ["^unit:core/tests/test_dashboard_pay_067.py::test_(view_only_contact|authorized_contact|another_homes_balance|payer_lot_ids)"]
 - feature: "The amount owed has one route on the homeowner dashboard: no See my balance button and no second See my account beside the pay step (WP-HOME-004)"

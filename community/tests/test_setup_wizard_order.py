@@ -34,42 +34,47 @@ pytestmark = pytest.mark.django_db
 # The order a person setting up a new association goes through. Changing it
 # is a decision: change this list with it (docs/claude/ui-navigation.md).
 ORDER = [
-    # Before opening (0.69.0): what the portal needs to send letters, take
-    # payments and sign people in.
+    # Your community
     "community",
-    "server",
-    "people",
-    "security",
-    "charge",
-    "payments",
-    # Optional, later.
+    "homes",
     "documents",
     "branding",
     "features",
+    # People and sign-in
+    "people",
+    "security",
     "signin",
-    "late_fees",
-    "collections",
+    "privacy",
+    # Email and notices
+    "server",
     "notices",
+    "inbox",
+    # Money: charges and payments
+    "charge",
+    "payments",
+    "late_fees",
     "money_extra",
+    "collections",
+    "projects_claims",
+    # Money: books and planning
+    "books",
+    "history",
     "reimbursements",
     "surplus",
     "finance_options",
-    "projects_claims",
-    "books",
-    "history",
     "anomalies",
     "vendors",
-    "arc",
-    "violations",
-    "common_areas",
-    "requests",
+    # Running the community
     "governance",
     "governance_records",
+    "committees",
+    "arc",
+    "violations",
+    "requests",
+    "common_areas",
     "vendor_reviews",
     "records",
-    "privacy",
-    "committees",
-    "inbox",
+    # Server extras (for the sysadmin)
     "site_use",
     "monitoring",
     "review",
@@ -129,12 +134,12 @@ def test_the_step_order_is_deliberate():
     assert setup.KEYS == ORDER
 
 
-def test_features_come_before_every_step_that_sets_one_up():
+def test_features_come_before_every_step_that_sets_one_up_in_its_section():
+    # Features closes "Your community"; the steps that switch a feature on
+    # follow in later sections.
     first = setup.KEYS.index("features")
-    # Right after documents and branding, the first optional steps (0.69.0).
-    assert first == setup.KEYS.index("branding") + 1
     for step in setup.STEPS:
-        if step.part == setup.LATER and (step.requires or step.kind == setup.RULES):
+        if step.requires and step.section != "community":
             assert setup.KEYS.index(step.key) > first, step.key
 
 
@@ -146,11 +151,11 @@ def test_back_and_next_follow_the_order(client, board, every_feature_on):
         assert prev == (keys[i - 1] if i else None)
         assert nxt == (keys[i + 1] if i + 1 < len(keys) else None)
     page = client.get(_url("late_fees")).content.decode()
-    assert f'href="{_url("signin")}">Back' in page
+    assert f'href="{_url("payments")}">Back' in page
     place, total, _part = setup.position("late_fees")
     assert f"Step {place} of {total}" in page
     response = client.post(_url("late_fees"), {"action": "skip"})
-    assert response["Location"] == _url("collections")
+    assert response["Location"] == _url("money_extra")
 
 
 def test_a_partly_completed_wizard_keeps_its_progress(client, board):
@@ -171,8 +176,8 @@ def test_a_partly_completed_wizard_keeps_its_progress(client, board):
     from community.setup_views import setup_front
 
     front = setup_front()
-    assert front["resume_url"] == _url("server")  # the first step to do: before opening comes first
-    assert front["left"] == len(setup.active_work_steps()) - 4
+    assert front["resume_url"] == _url("documents")  # Homes and owners is done by the data
+    assert front["left"] == len(setup.active_work_steps()) - 4 - int(setup.homes_check()["ok"])
     page = _page(client, "late_fees")
     assert "Done" in page
 
@@ -248,6 +253,7 @@ def test_the_monthly_charge_step_is_the_charge_only():
         "dues.monthly_cents",
         "dues.due_day",
         "dues.auto_post",
+        "dues.prorate_first_month",  # D175 addendum (owner 2026-12-07)
     ]
 
 
@@ -296,7 +302,7 @@ def test_a_switched_off_features_step_is_left_out(client, board):
     nav = page.split('data-testid="setup-step-list"', 1)[1].split("</nav>", 1)[0]
     assert _url("violations") not in nav
     # Next from Architectural review skips it.
-    assert setup.neighbours("arc")[1] == "common_areas"
+    assert setup.neighbours("arc")[1] == "requests"
     # Opened directly, it says so and shows no settings.
     page = _page(client, "violations")
     assert 'data-testid="setup-step-off"' in page and not _rule_ids(page)

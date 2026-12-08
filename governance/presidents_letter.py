@@ -1,4 +1,4 @@
-"""The President's letter (D128): services.
+"""The Annual Board Letter (D128): services.
 
 Steps, each a board action through ``core.policy``:
 
@@ -66,41 +66,41 @@ EDITABLE = (LetterState.FACTS, LetterState.DRAFTING, LetterState.BOARD_REVIEW, L
 for _name, _text, _fields in (
     (
         "letter.started",
-        "President's letter started",
+        "Annual Board Letter started",
         ("letter_id", "fiscal_year", "items", "left_out"),
     ),
     (
         "letter.facts_refreshed",
-        "President's letter facts sheet computed again",
+        "Annual Board Letter facts sheet computed again",
         ("letter_id", "items"),
     ),
     (
         "letter.facts_edited",
-        "President's letter facts sheet edited",
+        "Annual Board Letter facts sheet edited",
         ("letter_id", "changed", "removed"),
     ),
-    ("letter.facts_approved", "President's letter facts sheet approved", ("letter_id", "items")),
+    ("letter.facts_approved", "Annual Board Letter facts sheet approved", ("letter_id", "items")),
     (
         "letter.drafted",
-        "President's letter drafted",
+        "Annual Board Letter drafted",
         ("letter_id", "source", "unverified", "fallback"),
     ),
-    ("letter.text_saved", "President's letter text saved", ("letter_id", "unverified", "state")),
-    ("letter.signer_chosen", "President's letter signer chosen", ("letter_id", "person_id")),
-    ("letter.sent_for_approval", "President's letter sent for board approval", ("letter_id",)),
+    ("letter.text_saved", "Annual Board Letter text saved", ("letter_id", "unverified", "state")),
+    ("letter.signer_chosen", "Annual Board Letter signer chosen", ("letter_id", "person_id")),
+    ("letter.sent_for_approval", "Annual Board Letter sent for board approval", ("letter_id",)),
     (
         "letter.decided",
-        "President's letter approved or returned",
+        "Annual Board Letter approved or returned",
         ("letter_id", "approval_id", "decision"),
     ),
     (
         "letter.published",
-        "President's letter signed and published",
+        "Annual Board Letter signed and published",
         ("letter_id", "published_id", "document_id", "paper_letters"),
     ),
     (
         "letter.emailed",
-        "President's letter emailed to owners",
+        "Annual Board Letter emailed to owners",
         ("published_id", "emailed", "paper"),
     ),
 ):
@@ -129,7 +129,7 @@ def body_sha(letter: PresidentsLetter) -> str:
 
 
 def default_title(fiscal_year: int) -> str:
-    return f"President's letter: {fiscal_year} in review"
+    return f"Annual Board Letter: {fiscal_year} in review"
 
 
 def _refuse_locked(letter: PresidentsLetter) -> None:
@@ -563,7 +563,7 @@ def agenda_item(letter: PresidentsLetter) -> dict:
     return {
         "source": "presidents_letter",
         "object_id": letter.pk,
-        "title": f"Approve the President's letter for {letter.fiscal_year}",
+        "title": f"Approve the Annual Board Letter for {letter.fiscal_year}",
         "url": reverse("presidents_letter", args=[letter.pk]),
         "sha256": body_sha(letter),
     }
@@ -899,12 +899,12 @@ def year_closed(fiscal_year: int) -> bool:
         return periods.is_closed_period(periods.year_key(fiscal_year), PeriodKind.YEAR)
 
 
-# Governance calendar (INTEGRATOR): the yearly topic "President's letter",
+# Governance calendar (INTEGRATOR): the yearly topic "Annual Board Letter",
 # due after the year-end close. Register it with the calendar's topics when
 # that branch is merged; until then My items asks the board (my_items).
 CALENDAR_TOPIC = {
     "key": "presidents_letter",
-    "title": "President's letter",
+    "title": "Annual Board Letter",
     "when": "after the year-end close",
     "url_name": "presidents_letters",
 }
@@ -926,8 +926,8 @@ def my_items(user) -> list:
         if letter is None:
             out.append(
                 Item(
-                    "President's letter",
-                    f"Write the President's letter for {year}",
+                    "Annual Board Letter",
+                    f"Write the Annual Board Letter for {year}",
                     "The year is closed: the facts sheet is ready to check",
                     url,
                     nav="presidents_letters",
@@ -943,8 +943,8 @@ def my_items(user) -> list:
         ):
             out.append(
                 Item(
-                    "President's letter",
-                    f"Approve the President's letter for {letter.fiscal_year}",
+                    "Annual Board Letter",
+                    f"Approve the Annual Board Letter for {letter.fiscal_year}",
                     "Sent for board approval",
                     page,
                     "warning",
@@ -959,8 +959,8 @@ def my_items(user) -> list:
             if person is not None and person.user_id == user.pk:
                 out.append(
                     Item(
-                        "President's letter",
-                        f"Sign the President's letter for {letter.fiscal_year}",
+                        "Annual Board Letter",
+                        f"Sign the Annual Board Letter for {letter.fiscal_year}",
                         "Approved by the board: your sign-off publishes it",
                         page,
                         "warning",

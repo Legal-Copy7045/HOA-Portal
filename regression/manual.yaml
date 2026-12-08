@@ -1121,8 +1121,8 @@
   steps: "Sign in as each demo persona; open the dashboard and one board page; press the switch both ways; check there is no stacked second block and nothing is cut off on the phone."
   last: "not done yet"
 - key: setup parts and progress on a phone
-  check: "As a board member on a phone and a desktop: Settings > Community setup says Before opening (6 steps) and Optional, later with the same count as the My items card and the wizard; a step's page shows its part, 'Step N of M', a one-line 'If you skip it' note, and Save and next stays at the bottom while scrolling; the server step shows the email status with the other checks folded; no step is taller than a few screens (0.69.0)."
-  steps: "Sign in as a board member; open Settings; start setup; step through Before opening; skip an optional step and check its note and that the count does not change; open Features, Books and Meetings and voting on a phone."
+  check: "As a board member on a phone and a desktop: Settings > Setup guide shows its sections with 'Needed before opening' tags and the same count as the My items card (0.83.0: seven sections, no 'Optional, later'); a step's page shows its section, 'Step N of M', a one-line 'If you skip it' note, and Save and next stays at the bottom while scrolling; the server step shows the email status with the other checks folded; no step is taller than a few screens (0.69.0)."
+  steps: "Sign in as a board member; open Settings; start setup; step through the needed steps; skip a step that is not needed and check its note and that the needed count does not change; open Features, Books and Meetings and voting on a phone."
   last: "not done yet"
 - key: menus invitations and help read well on a phone (0.69.0)
   check: "On a phone (390 px) and a laptop, each role's menu is short and plain: an owner sees Home change requests and Violation notices under My home; the board sees Invitations, People and Records requests under Association with no '... overview' rows; the manager's and auditor's Community group is folded; Invitations reads top to bottom (Add a person, invite many, invite one, who has signed up) without sideways scrolling; Help ends with a large Ask the board button and is a short page."
@@ -1565,4 +1565,52 @@
 - key: stronger sign-in note for a phone-code homeowner
   check: "With Encourage stronger sign-in on, a homeowner who signs in with phone codes only sees Make your sign-in safer on the dashboard and in My items, on desktop and phone; Not now hides the note for 30 days; adding a passkey or authenticator app clears both at once; board members never see it (MAN-626)."
   steps: "Board login: Features > Encourage stronger sign-in on; then a phone-code homeowner's login on a phone and a desktop."
+  last: "not done yet"
+- key: pre-launch mail hold on a production box
+  check: "On a production-stage box before go-live: a board member sees the banner 'Pre-launch mail hold is on: only the board and sysadmins receive messages. N messages held.', an owner does not; an invitation to a board member arrives; a message to an owner does not arrive, raises the count and its delivery shows 'Held (pre-launch)'; a live paper mailing is refused; a non-board sysadmin cannot open mail; a board member opens mail through the confirm page, the board is emailed, the banner goes, the next owner message arrives and the held one never does (MAN-627, 0.83.0)."
+  steps: "Production-stage box with a real mail relay and fictional data: board member, owner and sysadmin logins; Settings > Pre-launch mail hold."
+  last: "not done yet"
+- key: save-money email box on printed letters
+  check: "A printed Paper mail notice and a printed paper statement each carry the 'switch to email and save the HOA money' box on page 1, obvious and readable in full; the address still shows in the window envelope; the statement's remittance slip still tears off at the foot (MAN-628, 0.83.0)."
+  steps: "POC with fictional data: Paper mail > print one notice letter and one paper statement on real paper; fold into a window envelope."
+  last: "not done yet"
+- key: letter QR code opens the email choice
+  check: "Scanning the QR code in a letter's email box with two phones opens the portal's email page: signed out, the sign-in page explains the invitation code; signed in, My profile's email-notice choice opens (MAN-629, 0.83.0)."
+  steps: "A printed letter from the POC; two phones (iOS and Android)."
+  last: "not done yet"
+- key: one approval for an owner communication with paper reminders
+  check: "A meeting notice written by one board member cannot be approved by its writer; another board member approves it; email homes get the email and paper homes' letters are queued with the same facts; if the letters are not marked mailed, the board gets reminders on day 3, then every 3 days (at most 3) and it stays in My items; a mailed announcement's email carries the full text and a link, and the portal offers Download as PDF (MAN-630, 0.83.0)."
+  steps: "POC with fictional data: two board member logins; Publish and decide > a meeting notice; an announcement with Also mail this to paper homes; Paper mail."
+  last: "not done yet"
+- key: fill in missing emails by uploading the register again
+  check: "Re-uploading a register for homes that already have owners, with emails added for two owners and one home's owner name changed, shows '2 emails to add' and one conflict telling the board to record a sale as a transfer; importing adds the two emails and changes nothing on the sold home (MAN-631, 0.83.0)."
+  steps: "POC, fictional register: Homes and owners > Import homes and owners; upload, edit the copy, upload again."
+  last: "not done yet"
+- key: download the current register, edit it and upload it again
+  check: "Download the current register (.xlsx) opens in Excel with the Register and Instructions sheets, one row per owner, phones and ZIP codes intact; re-uploading it unedited says 'Nothing to change'; after editing an address and a phone, the check page shows both values with 'Keep the portal's' chosen by default; choosing 'Use the file's' applies them after the passkey or app check; a changed owner name is never applied (MAN-632, 0.83.0)."
+  steps: "POC, fictional data, board member: Import homes and owners > Download the current register; Excel or LibreOffice."
+  last: "not done yet"
+- key: upload an address-only register with joint owners
+  check: "A register with two address-only homes (one with a blank address), a couple sharing one email with 'Lane' on one row and 'Ln' on the other, and one repeated row imports with notes: '2 homes without owners yet', the shared email given to the first owner, the repeat skipped; the blank-address home shows as 'Lot N (no address yet)'; neither ownerless home gets the monthly charge or counts for a vote's quorum (MAN-633, 0.83.0)."
+  steps: "POC, fictional register, board member: Import homes and owners; then Finance and a draft vote."
+  last: "not done yet"
+- key: first owner's prorated first month on the statement
+  check: "When an ownerless home gets its first owner with a deed date after charges began, the next monthly charge for that period reads 'Prorated: N of M days' with the right amount on the owner's statement (desktop and phone); a sale between owners is charged a whole month (MAN-634, 0.83.0)."
+  steps: "POC with fictional data and monthly charges running: record an owner on an ownerless home; record a sale on another; open both statements."
+  last: "not done yet"
+- key: setup guide sections on desktop and phone
+  check: "A board member reads Settings > Setup guide on desktop and a 390 px phone: seven plain sections in order, Your community first, no 'Optional, later' anywhere, 'Needed before opening' tags on seven steps only, the progress line 'Needed before opening: N of 7 done · All steps: M of 36 done', Homes and owners second with homes without owners shown as information only (MAN-635, 0.83.0)."
+  steps: "POC or production before opening, board member login: Settings > Setup guide; open a few steps."
+  last: "not done yet"
+- key: household member wording
+  check: "Adding a person to a home's account offers Household member, View-only contact and Tenant with the help line about someone who lives at the home but isn't on the deed; People shows the 'Household member' chip and the filter 'Household members, contacts and tenants'; the Annual Board Letter appears under that name in the menu and pages (MAN-636, 0.83.0)."
+  steps: "POC, board member login, desktop and phone: a home's account; Association > People; Publish and decide."
+  last: "not done yet"
+- key: scanner loads signature updates without a restart
+  check: "On the VM, after the virus scanner downloads new signatures, the scanner reports the new daily signature number within about 10 minutes without a restart, and its log shows the databases reloaded (MAN-637, 0.83.0)."
+  steps: "VM: recreate the scanner container from Server tasks (Restart the server) or the guided steps in docs/claude/operations.md; watch the scanner's log; check its version line after 10 minutes."
+  last: "not done yet"
+- key: installer shows progress on a fresh VM
+  check: "Watching a first install on a fresh VM, lines appear before and during the database set-up and the signature download, a 'Still working' line every 30 seconds names what it is waiting for in words, and each phase ends with a 'Finished' line, so it never looks stuck (MAN-638, 0.83.0)."
+  steps: "A fresh VM following docs/manual/sysadmin-setup.md section 2."
   last: "not done yet"

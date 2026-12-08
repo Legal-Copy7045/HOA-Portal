@@ -5,6 +5,7 @@ from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 
+from comms.tests.notice_helpers import send_meeting_notice
 from community import services as community
 from community.models import OwnershipType, Person, Role
 from community.tests.factories import LotFactory, make_member
@@ -38,9 +39,9 @@ def test_notice_emails_consenting_owners_and_lists_the_rest(board):
         title="Annual meeting", kind="annual", location="Clubhouse", starts_at=soon(), actor=board
     )
     mail.outbox = []
-    result = services.send_notice(meeting, actor=board)
+    result = send_meeting_notice(meeting, actor=board)
     assert [m.to[0] for m in mail.outbox] == ["yes@example.com"]
-    assert result["emailed"] == 1 and len(result["paper"]) == 1
+    assert result["emailed"] == 1 and result["paper"] == 1
 
 
 def test_notice_shortfall_against_the_rule(board):
@@ -60,7 +61,7 @@ def test_executive_sessions_are_hidden_from_owners_and_never_noticed(board):
     owner = make_member(lots=[LotFactory()])
     assert not Meeting.objects.for_user(owner).filter(pk=meeting.pk).exists()
     with pytest.raises(services.GovernanceError):
-        services.send_notice(meeting, actor=board)
+        send_meeting_notice(meeting, actor=board)
 
 
 # --- Resolutions -------------------------------------------------------------------

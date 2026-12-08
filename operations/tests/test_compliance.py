@@ -7,6 +7,7 @@ from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 
+from comms.tests.notice_helpers import send_budget_notice
 from community import services as community
 from community.models import ContactProfile, Person, Role
 from community.tests.factories import LotFactory, make_member
@@ -187,14 +188,14 @@ def _consenting_owner():
 def test_proposed_then_adopted_notices(client, board, budget):
     consenting = _consenting_owner()
     paper = make_member(lots=[LotFactory()])
-    result = ledger.send_budget_notice(budget, stage="proposed", actor=board)
-    assert result["emailed"] == 1 and len(result["paper"]) == 1
+    result = send_budget_notice(budget, stage="proposed", actor=board)
+    assert result["emailed"] == 1 and result["paper"] == 1
     assert mail.outbox[-1].to == [consenting.email]
     client.force_login(paper)
     page = client.get(reverse("owner_budget")).content
     assert b"Landscaping" in page and b"Proposed" in page
     with pytest.raises(ledger.LedgerError):
-        ledger.send_budget_notice(budget, stage="adopted", actor=board)
+        send_budget_notice(budget, stage="adopted", actor=board)
     community.set_rule(
         key="dues.monthly_cents", value="4500", citation="FY2027 budget", actor=SYSTEM
     )
@@ -203,7 +204,7 @@ def test_proposed_then_adopted_notices(client, board, budget):
     budget_versions.ensure_balanced(budget, actor=board)  # 0.48.0: balanced to zero
     ledger.adopt_budget(budget, actor=board)
     budget.refresh_from_db()
-    ledger.send_budget_notice(budget, stage="adopted", actor=board)
+    send_budget_notice(budget, stage="adopted", actor=board)
     # D149: the notice names the amount the adopted budget schedules.
     from core.money import format_cents
     from ledger import dues
@@ -214,9 +215,17 @@ def test_proposed_then_adopted_notices(client, board, budget):
     )
 
 
-def test_only_the_board_sends_budget_notices(budget):
+def test_the_manager_drafts_budget_notices_but_only_the_board_approves(budget):
+    """0.83.0 (owner 2026-12-07): the manager drafts; a board member other
+    than the drafter approves; owners do neither."""
+    from comms import owner_comms
+
+    manager = make_member(roles=[Role.MANAGER])
+    comm = ledger.draft_budget_notice(budget, stage="proposed", actor=manager)
     with pytest.raises(PermissionDenied):
-        ledger.send_budget_notice(budget, stage="proposed", actor=make_member(roles=[Role.MANAGER]))
+        owner_comms.approve(comm, actor=manager)
+    with pytest.raises(PermissionDenied):
+        ledger.draft_budget_notice(budget, stage="proposed", actor=make_member(lots=[LotFactory()]))
 
 
 def test_owners_see_no_draft_budget_before_it_is_sent(client, budget):

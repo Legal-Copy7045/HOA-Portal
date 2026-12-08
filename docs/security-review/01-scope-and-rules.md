@@ -74,7 +74,7 @@ On the test server only, one login per role, all fictional (the demo community,
 | Owner | `owner` (104 Fictional Meadow Lane) | Cross-owner checks against `owner_b` |
 | Second owner | `owner_b` (122 Fictional Meadow Lane) | |
 | Joint owner | `joint_a` | |
-| Authorized contact | `authorized` | Not on the deed |
+| Household member | `authorized` | Not on the deed |
 | View-only contact | `view_only` | |
 | Tenant | `tenant` | |
 | Former owner | `former_owner` | Read-only, own era only |

@@ -380,6 +380,8 @@ MEMBER_READS = {
                 "petty_cash.view",
                 # 0.70.0: the association inbox, read only.
                 "inbox.view",
+                # D173: the pre-launch mail hold's page (read only).
+                "mail_hold.view",
             },
         ),
         (
@@ -389,7 +391,9 @@ MEMBER_READS = {
             # 0.70.0: the ARC topic's tab of the Inbox only (scoped querysets).
             | {"inbox.view", "inbox.act", "inbox.follow_up", "inbox.saved_reply_use"}
             # 0.71.0: confirming what an emailed paper form shows.
-            | {"arc.paper_confirm"},
+            | {"arc.paper_confirm"}
+            # D173: the pre-launch mail hold's page (read only).
+            | {"mail_hold.view"},
         ),
         (
             "sysadmin",
@@ -416,6 +420,10 @@ MEMBER_READS = {
                 "setup_mode.reenter",
                 # Testers (D163): the test-system Testers list.
                 "testers.manage",
+                # D173: see the pre-launch mail hold and switch it back on
+                # (never open mail: board only).
+                "mail_hold.view",
+                "mail_hold.close",
                 # Who can do what (D113)
                 "rolemap.view",
                 "rolemap.view_simple",

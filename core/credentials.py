@@ -421,7 +421,7 @@ SERVICES: tuple[Service, ...] = (
     Service(
         "ai_model",
         "AI model (Gemini)",
-        "Which Gemini model reads documents and drafts the President's letter. Not a secret: "
+        "Which Gemini model reads documents and drafts the Annual Board Letter. Not a secret: "
         "a change keeps the saved key and is tested with it before it is saved.",
         (
             Field(

@@ -802,6 +802,11 @@ def test_off_the_live_portal_codes_go_to_the_test_phone_only(settings):
 def test_the_client_posts_to_verify_with_a_timeout_and_no_redirects(monkeypatch, settings):
     settings.DEPLOYMENT_STAGE = "production"
     settings.ENVIRONMENT = "production"
+    # The live portal after a board member opened mail (D173's hold would
+    # hold a code for a login that is not on the board).
+    from comms.models import MailHold
+
+    MailHold.objects.filter(pk=1).update(on=False)
     seen = {}
 
     class Response:

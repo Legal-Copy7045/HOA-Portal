@@ -1,4 +1,4 @@
-"""The President's letter (D128): the facts sheet from the books (exact
+"""The Annual Board Letter (D128): the facts sheet from the books (exact
 cents), no personal data in it, the number check, drafting with a fake
 Gemini (no network) and without a key, the board's approval and the signer's
 fresh-MFA sign-off, the append-only published letter, the paper-mail PDF,
@@ -617,14 +617,16 @@ def test_my_items_ask_the_board_to_write_approve_and_sign(w):
     from core.my_items import items_for
 
     titles = [i.title for i in items_for(w["pres"])]
-    assert f"Write the President's letter for {FY}" in titles
+    assert f"Write the Annual Board Letter for {FY}" in titles
     assert not [i for i in items_for(w["owner_a"]) if "President" in i.title]
     _president(w["pres"])
     letter = _ready(w)
     service.draft(letter, tone="warm", length_words=600, notes="", use_ai=False, actor=w["pres"])
     service.send_for_approval(letter, actor=w["pres"])
-    assert f"Approve the President's letter for {FY}" in [i.title for i in items_for(w["other"])]
-    assert f"Approve the President's letter for {FY}" not in [i.title for i in items_for(w["pres"])]
+    assert f"Approve the Annual Board Letter for {FY}" in [i.title for i in items_for(w["other"])]
+    assert f"Approve the Annual Board Letter for {FY}" not in [
+        i.title for i in items_for(w["pres"])
+    ]
     # Decisions waiting for you (D134): one item, decided on its page, never in a batch.
     from core import batch_decisions, decisions
 
@@ -641,7 +643,7 @@ def test_my_items_ask_the_board_to_write_approve_and_sign(w):
             sensitive_fresh=True,
         )
     service.decide(letter, decision="approve", actor=w["other"])
-    assert f"Sign the President's letter for {FY}" in [i.title for i in items_for(w["pres"])]
+    assert f"Sign the Annual Board Letter for {FY}" in [i.title for i in items_for(w["pres"])]
 
 
 def test_audit_metadata_has_ids_and_counts_only(client, w):
@@ -701,3 +703,27 @@ def test_facts_sheet_buttons_are_one_action_row_and_fields_share_an_edge(client,
         r'<div class="field facts-field">\s*<label for="v-[^"]+">.*?<input id="v-', page, re.S
     )
     assert "Leave out" in page
+
+
+def test_the_letter_is_called_the_annual_board_letter_everywhere_people_read():
+    """Owner 2026-12-07: "Change it to 'Annual Board Letter'". No page, email,
+    help text, manual or display string still says "President's letter" (the
+    URL names and the model keep their names)."""
+    import pathlib
+    import re
+
+    root = pathlib.Path(__file__).resolve().parents[2]
+    old = re.compile(r"president(?:'|\u2019)?s letter", re.IGNORECASE)
+    places = [root / "templates", root / "docs" / "manual", root / "docs" / "emails.md"]
+    places += [root / app for app in ("core", "governance", "comms", "community", "ledger")]
+    found = []
+    for place in places:
+        files = [place] if place.is_file() else place.rglob("*")
+        for path in files:
+            if path.suffix not in (".py", ".html", ".txt", ".md") or "migrations" in path.parts:
+                continue
+            if path.name == "test_presidents_letter.py":
+                continue
+            text = path.read_text(encoding="utf-8")
+            found += [f"{path.relative_to(root)}" for _ in old.finditer(text)]
+    assert not found, sorted(set(found))

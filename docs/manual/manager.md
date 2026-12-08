@@ -17,6 +17,7 @@ The manager's menu has no homeowner side unless the manager also owns a home; wo
 | Paper mail | Association → Paper mail | Prepare, print, mark as mailed | Paper mail settings |
 | Board agenda | Board tools → Board agenda | Add and prepare items | Send for approval, decide, publish |
 | Announcements, calendar, documents | Board tools → Manage announcements, Manage calendar, Manage documents | Publish news, manage events and meetings, manage documents, build meeting packets | Minutes approval |
+| Owner notices (0.83.0) | A meeting's notice step, the budget page, a special assessment, Announcements ("Also mail this to paper homes"); Paper mail → Owner notices | Draft the notice; print and mail its paper letters once approved, mark them mailed | Approve it (a board member other than the drafter): only then do the emails and letters go out |
 | Work orders, vendors, contracts | Maintenance | Create and manage; record quotes (estimates); invite vendors to onboarding and review their submissions | Approve vendors, contracts and estimates |
 | Renewals, capital projects, insurance claims | Maintenance | Record | Decide |
 | Invoices | Finance → Invoices | Enter, submit, record payment | Approve |

@@ -78,6 +78,13 @@ class PersonForm(forms.Form):
     email = forms.EmailField(label="Email (for the invitation)", required=False)
 
 
+class PersonEmailForm(forms.Form):
+    """The person page's "Email on record" (D54 addendum, owner 2026-12-07):
+    the board, for someone who has not signed up."""
+
+    email = forms.EmailField(max_length=254, label="Email on record")
+
+
 class OwnershipForm(forms.Form):
     person = PersonChoiceField(queryset=Person.objects.none())
     ownership_type = forms.ChoiceField(choices=OwnershipType.choices)

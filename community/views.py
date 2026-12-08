@@ -213,6 +213,7 @@ def lot_detail(request, pk):
             "history": [o for o in ownerships if not o.is_active()] if can_manage else [],
             "can_manage": can_manage,
             "can_change": can_manage and not own["own_matter"],
+            "uncharged": _uncharged(request.user, lot),
             **_sale_money(request.user, lot),
         },
     )
@@ -239,6 +240,20 @@ def ownership_type_mismatch(current) -> str:
             "only current owner. Check the deed."
         )
     return ""
+
+
+def _uncharged(user, lot) -> dict | None:
+    """D175 (owner 2026-12-07): an owner assigned to a home that had none,
+    with a deed date before the charges began: earlier months were not
+    charged (never back-charged automatically); the board adds any owed."""
+    if not policy.can(user, "ledger.manage"):
+        return None
+    from ledger.services import uncharged_since_owner
+
+    note = uncharged_since_owner(lot)
+    if note is not None:
+        note["can_charge"] = policy.can(user, "chargeback.propose")
+    return note
 
 
 def _sale_money(user, lot) -> dict:
@@ -513,6 +528,7 @@ def person_detail(request, pk):
             "contact": _person_contact(user, person),
             "bouncing": _bouncing(person),
             "mailing_form": _board_mailing_form(person),
+            "email_card": _email_card(user, person),
             "tester": _tester_card(user, person),
             # D-MERGE: records merged into this one, and the merge action.
             "also_recorded": Person.objects.for_user(user)
@@ -537,6 +553,71 @@ def _tester_card(user, person) -> dict | None:
         "on_list": testmail.tester_for(person) is not None,
         "has_email": bool(testmail.person_address(person)),
     }
+
+
+def _email_card(user, person) -> dict:
+    """The "Email on record" box (D54 addendum, owner 2026-12-07): a form for
+    someone with no login; read-only once they have signed up (their email
+    is theirs to change), and for one's own household (D65)."""
+    from core import conflicts
+
+    if person.user_id:
+        return {"locked": services.SIGNED_UP_EMAIL}
+    if conflicts.own_matter(user, person) or conflicts.shares_a_home(user, person):
+        return {
+            "locked": "This person shares a home with you: another board member records "
+            "their email."
+        }
+    from accounts.models import Invitation, InvitationChannel
+
+    open_links = (
+        Invitation.objects.for_user(user)
+        .filter(person=person, channel=InvitationChannel.EMAIL)
+        .pending()
+        .exists()
+    )
+    return {
+        "form": forms.PersonEmailForm(initial={"email": person.email}),
+        "open_links": open_links,
+    }
+
+
+@login_required
+@require_POST
+def person_email(request, pk):
+    """The board sets or changes the email on record of someone who has not
+    signed up (D54 addendum, owner 2026-12-07). Board only (``person.manage``),
+    with a fresh passkey or app check (the 0.59.0 contact-change rule);
+    the service refuses one's own record and household, a login, and an
+    email someone else in the portal has."""
+    policy.require(request.user, "person.manage")
+    person = _scoped(Person, request, pk)
+    back = reverse("person_detail", args=[person.pk]) + "#email"
+    form = forms.PersonEmailForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Enter a valid email address.")
+        return redirect(back)
+    try:
+        done = services.set_email_by_board(
+            person, form.cleaned_data["email"], actor=request.user, request=request
+        )
+    except services.StaffFreshCheckNeeded as exc:
+        messages.info(request, str(exc))
+        return redirect(fresh_mfa.prompt_url(request, back))
+    except CommunityError as exc:
+        messages.error(request, str(exc))
+        return redirect(back)
+    if not done["changed"]:
+        messages.info(request, "No change: that email is already on record.")
+    elif done["invitations_cancelled"]:
+        messages.success(
+            request,
+            "Email saved. The invitation sent to the earlier address no longer works: send "
+            "a new one.",
+        )
+    else:
+        messages.success(request, "Email saved. You can now send them an invitation.")
+    return redirect(back)
 
 
 def _board_mailing_form(person, data=None):

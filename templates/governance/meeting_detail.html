@@ -46,6 +46,7 @@
   {% if quorum %}<section class="card"><h2>Quorum</h2>
     <p><strong>{{ quorum.represented }}</strong> of {{ quorum.eligible }} homes represented ({{ quorum.in_person }} in person, {{ quorum.by_proxy }} by proxy). Needed: {{ quorum.needed }} ({{ quorum.percent }}%).
       {% if quorum.met %}<span class="badge tone-success">Quorum met</span>{% else %}<span class="badge tone-warning">No quorum yet</span>{% endif %}</p>
+    {% if quorum.not_counted %}<p class="small muted" data-testid="not-counted">{{ quorum.not_counted }} home{{ quorum.not_counted|pluralize:" without owners is,s without owners are" }} not counted.</p>{% endif %}
     <p class="small muted">Counts owners the board recorded as present at the meeting, and proxies whose holder is present. Attendance is recorded by the board, not on this page.</p></section>{% endif %}
   {% if proxy_lots and m.status == "scheduled" %}<section class="card" id="proxy"><h2>Give a proxy</h2>
     <p>Can't attend? A proxy lets someone you trust vote for your home at this meeting.</p>

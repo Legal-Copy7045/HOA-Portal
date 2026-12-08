@@ -4,7 +4,7 @@
   since: "0.64.2"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:core/tests/test_dashboard_plain\\.py::test_owner_home_", "^unit:core/tests/test_dashboard_plain\\.py::test_owner_never_sees_another_homes_steps", "^unit:core/tests/test_dashboard_hub\\.py::test_homeowner_", "^unit:core/tests/test_ux_060\\.py::test_never_all_caught_up", "^manual:owner to-do list above the task buttons on a phone"]
-- feature: "Homeowner home has no More fold: the balance card carries the next payment, Pay ahead and open requests (linked to My requests); the president's letter sits above Coming up"
+- feature: "Homeowner home has no More fold: the balance card carries the next payment, Pay ahead and open requests (linked to My requests); the Annual Board Letter sits above Coming up"
   since: "0.64.2"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:core/tests/test_dashboard_hub\\.py::test_your_home_shows", "^unit:core/tests/test_dashboard_plain\\.py::test_owner_home_has_no_more", "^unit:governance/tests/test_presidents_letter\\.py::"]

@@ -374,7 +374,7 @@ TOPIC_OPEN_STATES = (TopicRequestState.SUBMITTED, TopicRequestState.CONSIDERING)
 
 
 class TopicRequest(ScopedModel):
-    """An owner's (or authorized contact's) request for a board meeting
+    """An owner's (or household member's) request for a board meeting
     topic. It lands on the board agenda as a proposed item."""
 
     scope_lot_path = "lot"

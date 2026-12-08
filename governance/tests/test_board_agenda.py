@@ -204,10 +204,13 @@ def test_budget_by_written_consent_when_the_rule_allows_it(
     assert item.state == "recorded" and budget.status == "adopted"
     assert item.resolution is not None and item.resolution.votes_for == 3
     assert "Unanimous written consent" in item.resolution.citation
-    # Owners were sent the existing adopted-budget notice, on the worker
-    # (paper for those who have not agreed to email notices).
-    assert "owners' notice is being sent" in item.outcome_note
-    assert AuditEvent.objects.filter(action="budget.notice_sent").exists()
+    # 0.83.0: the adopted-budget notice is drafted for the board's approval
+    # (email and paper go out together once another board member approves).
+    assert "owners' notice is drafted for another board member to approve" in item.outcome_note
+    from ledger import services as ledger_services
+
+    assert ledger_services.budget_notice_status(budget, "adopted")["state"] == "waiting"
+    assert not AuditEvent.objects.filter(action="budget.notice_sent").exists()
     votes = BoardVote.objects.filter(decision=decision)
     assert votes.count() == 3 and all(v.fresh_check and v.how == "signed" for v in votes)
 

@@ -1,0 +1,2 @@
+{% load portal %}{# The pre-launch mail hold (D173): on every board, staff and sysadmin page while it is on (comms.mailhold.banner); owners never see it. #}
+<div class="alert warning mail-hold-banner" role="status" data-testid="mail-hold-banner">{% icon "mail" %}<span><strong>{{ mail_hold_banner.text }}</strong> <a href="{% url 'mail_hold' %}">Pre-launch mail hold</a></span></div>

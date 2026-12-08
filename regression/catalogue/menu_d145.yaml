@@ -7,6 +7,6 @@
 - feature: "Every page that was in a role's 0.53.0 menu is reachable from that role's sidebar or an overview it can open"
   since: "0.54"
   match: ["^unit:core/tests/test_menu_d145\\.py::test_every_page_once_in_a_menu_is_still_reachable"]
-- feature: "Phone bar by role: owners and authorized contacts Dashboard, Pay (the Make a payment panel), Voting; view-only contacts My account; the board in Board Mode Dashboard, My items, Finance; ARC reviewers Dashboard, My items, ARC; others unchanged; 44px or larger tap targets"
+- feature: "Phone bar by role: owners and household members Dashboard, Pay (the Make a payment panel), Voting; view-only contacts My account; the board in Board Mode Dashboard, My items, Finance; ARC reviewers Dashboard, My items, ARC; others unchanged; 44px or larger tap targets"
   since: "0.54"
   match: ["^unit:core/tests/test_menu_d145\\.py::test_phone_bar_per_role", "^unit:core/tests/test_menu_d145\\.py::test_pay_opens", "^unit:core/tests/test_menu_d145\\.py::test_tabs_are_44px"]

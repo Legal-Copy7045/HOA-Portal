@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Owner notices · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'paper_mail' %}">Paper mail</a> / Owner notices</div>
+  <div class="page-head"><div><h1>Owner notices</h1><p class="subtitle">Each notice is written once and approved once by the board; owners who chose email get it by email, everyone else by letter, with the same words.</p></div></div>
+  <section class="card">
+    {% if rows %}<table class="stack-sm" data-testid="owner-notices"><thead><tr><th>Notice</th><th>Drafted</th><th>State</th><th>Paper letters</th></tr></thead><tbody>
+      {% for r in rows %}<tr><td class="cell-title" data-label="Notice"><a href="{% url 'owner_communication' r.comm.pk %}">{{ r.title|capfirst }}</a></td><td data-label="Drafted">{{ r.comm.drafted_at|short_date }}</td><td data-label="State">{% if r.status.state == "waiting" %}<span class="badge tone-warning">{{ r.status.words|capfirst }}</span>{% else %}{{ r.status.words|capfirst }}{% endif %}</td><td data-label="Paper letters">{% if r.status.release %}{{ r.status.paper_words|capfirst }}{% else %}—{% endif %}</td></tr>{% endfor %}
+    </tbody></table>{% else %}<p class="muted">No owner notices yet. Draft one from its own page: a meeting, a budget, a special assessment, or an announcement to be mailed too.</p>{% endif %}
+  </section>
+{% endblock %}

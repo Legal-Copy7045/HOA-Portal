@@ -451,7 +451,7 @@ OPEN_REQUEST_STATES = (RequestState.SUBMITTED, RequestState.IN_PROGRESS, Request
 
 class OwnerRequest(ScopedModel):
     """A question or report from someone on an account (owner, authorized
-    contact or tenant). Owners and authorized contacts see their lot's
+    contact or tenant). Owners and household members see their lot's
     requests from their own time; tenants see only their own."""
 
     lot = models.ForeignKey("community.Lot", on_delete=models.PROTECT, related_name="+")

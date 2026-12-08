@@ -188,7 +188,7 @@ collides with the page stage (`hoa_reg_pages`, 8011). About 2-3 minutes on four
 cores (`WALK_CONCURRENCY`, default 3 roles at a time; `WALK_MAX_PAGES` per role,
 default 160).
 
-Roles (`page_setup.py walk-sessions`): owner, authorized contact, view-only
+Roles (`page_setup.py walk-sessions`): owner, household member, view-only
 contact, tenant, former owner, board member (seat, no office), officer,
 manager, ARC reviewer, auditor, sysadmin. For each role and width it records
 the menu (sections, items, badges, hub tiles), then opens every menu and hub

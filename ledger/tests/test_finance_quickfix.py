@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from community import services as community
 from community.models import Role
-from community.tests.factories import LotFactory, make_member
+from community.tests.factories import LONG_AGO, LotFactory, make_member
 from core.policy import SYSTEM
 from ledger import accounting as acc
 from ledger import services
@@ -115,7 +115,7 @@ def money():
     board = make_member(board=True)
     community.set_rule(key="dues.monthly_cents", value="4500", citation="t", actor=board)
     lot = LotFactory()
-    owner = make_member(lots=[lot])
+    owner = make_member(since=LONG_AGO, lots=[lot])
     manager = make_member(roles=[Role.MANAGER])
     return {"board": board, "lot": lot, "owner": owner, "manager": manager}
 
