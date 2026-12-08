@@ -244,6 +244,78 @@ def test_no_enforcement_site_bypasses_the_registry():
     assert not found, "\n".join(found)
 
 
+# Owner, 2026-12-08: "any new feature should add to this Approval Rules page."
+# A service comparing the one who started something with the actor is how a
+# second person is required: such a module must read its approval rule. The
+# exceptions below are not elevations (pages only show buttons; the others
+# are access to one's own records or "only the requester may cancel").
+STARTER = re.compile(
+    r"(proposed_by|requested_by|entered_by|recorded_by|started_by|nominated_by|prepared_by|"
+    r"submitted_by|drafted_by|sent_for_approval_by|created_by|custodian)_id\s*(==|!=)\s*"
+    r"(actor|getattr\(actor|_user\(actor\)|user\b)"
+)
+NOT_ELEVATIONS = {
+    "community/reservations.py": "who may see their own booking request",
+    "comms/threads.py": "a tenant reads their own request's thread",
+    "core/recovery_kit.py": "only the sysadmin who asked downloads the kit",
+    "core/background.py": "a person sees their own background run",
+    "core/decisions.py": "Decisions waiting lists items (the services decide)",
+    "core/my_items.py": "My items lists items (the services decide)",
+}
+
+
+def _is_page(rel: str) -> bool:
+    name = rel.rsplit("/", 1)[-1]
+    return name == "views.py" or name.endswith("_views.py") or "/views_" in rel
+
+
+def test_a_new_elevation_must_read_its_approval_rule():
+    """Fails naming the file when a service adds a "someone other than the
+    one who started it" check without reading ``core.approval_rules``."""
+    offenders = []
+    for rel, text in _code_files():
+        if rel == "core/approval_rules.py" or _is_page(rel) or rel in NOT_ELEVATIONS:
+            continue
+        if STARTER.search(text) and "approval_rules" not in text:
+            offenders.append(rel)
+    assert not offenders, (
+        "These modules require a second person without an approval rule (add a row to "
+        f"core/approval_rules.py and read it; docs/claude/security.md): {offenders}"
+    )
+
+
+def test_every_approval_amount_is_a_row():
+    """A new governing rule that sets an amount needing more approvals must
+    be a row's ``threshold_rule`` (and so on the page)."""
+    from community.rules import REGISTRY as RULES
+
+    pattern = re.compile(r"(approval|approvals|signatures|review)_cents$")
+    amounts = {k for k in RULES if pattern.search(k)}
+    rows = {e.threshold_rule for e in ar.REGISTRY.values() if e.threshold_rule}
+    assert amounts <= rows, f"approval amounts without a row: {sorted(amounts - rows)}"
+
+
+def test_every_row_has_a_persona_walk_variant():
+    import yaml
+
+    data = yaml.safe_load((ROOT / "regression" / "approval_rules_variants.yaml").read_text())
+    variants = data["variants"]
+    assert set(variants) == set(ar.REGISTRY)
+    for key, v in variants.items():
+        assert v["persona"] in ("board member", "sysadmin") and v["variant"].strip(), key
+        assert ar.REGISTRY[key].name in v["variant"], key
+
+
+def test_every_row_is_on_the_page_with_its_risk(client, b1):
+    import html
+
+    client.force_login(b1)
+    page = html.unescape(client.get(reverse("approval_rules")).content.decode())
+    for e in ar.REGISTRY.values():
+        assert f'data-key="{e.key}"' in page, e.key
+        assert e.name in page and e.guards in page, e.key
+
+
 def test_every_notice_kind_names_its_rule():
     for kind, handler in delayed._handlers().items():
         assert handler.rule_key in ar.REGISTRY, kind

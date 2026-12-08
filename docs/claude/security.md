@@ -64,3 +64,12 @@ Moved from CLAUDE.md when it was cut to its essentials (D90): the same rules and
 
 
 - The test box (D132, `docs/claude/deployment.md` "The test box"): no real personal data leaves production; the masker (`core/maskcopy.py`) runs on a temporary copy on production itself, refuses the live database and any value it would leave behind, and the copy travels encrypted to the test box's own key and signed by production's. On the test box (`ENVIRONMENT=test`) every email goes to the test inbox, live payment keys and bank feeds are refused, and the only login that can sign in after a refresh is the test operator sysadmin, whose one-time link goes to that inbox.
+
+## Adding an elevated action (D181; owner 2026-12-08: "any new feature should add to this Approval Rules page")
+
+Anything that needs a second person, a notice or a wait is a row of `core/approval_rules.py`, never its own constant or check:
+1. **Registry entry**: `_entry(key, area, plain name, risk sentence, ...)`. The risk sentence is one sentence ending in a full stop, saying what it guards against. Give the defaults per level (`approvers`, `over` and `threshold=` for a money amount, `wait`, the fallbacks `setup` / `sole`, `escalate`, `fresh`) and the allowed approvers (offer `two` only where the records hold two approvals).
+2. **The site reads the row**: `approval_rules.alone` / `fallback` (pass `started_at` when the row offers escalation), `approvals_needed`, `needs_second`, `starter_may_approve`, `wait_hours`, `require_fresh`, `propose(key, kind, ...)` for a notice (the `core.delayed` Handler names `rule_key`), and `record_alone`. Never `setup_mode.may_act_alone`, `delayed.propose`, a hard-coded "different board member" comparison without the row, or a new `*_cents` approval amount outside a row. Own matters (D65) stay `core/conflicts.py`'s, never a setting.
+3. **The page** lists every row automatically (Settings → Approval rules, Server → Approval rules), with its risk sentence.
+4. **Tests**: add the row to `OLD` and `INVENTORY` in `core/tests/test_approval_rules.py` (its defaults equal the behaviour it replaces), and a test of the site at a non-default value. The guard tests fail, naming the file, when a service compares the starter with the actor without reading its row, when an approval amount has no row, or when a row has no variant.
+5. **Persona variant**: one entry in `regression/approval_rules_variants.yaml` (persona and what to set and see).

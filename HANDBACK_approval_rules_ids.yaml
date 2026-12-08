@@ -48,6 +48,10 @@ unit:
   UNIT-18843: "community/tests/test_setup_wizard_guard.py::test_approval_rules_are_on_the_security_step"
   UNIT-18844: "core/tests/test_rule_guard.py::test_an_approval_amount_loosens_as_an_approval_rule"
   UNIT-18845: "core/tests/test_approval_rules.py::test_a_row_offering_escalation_has_a_site_that_knows_when_it_started"
+  UNIT-18846: "core/tests/test_approval_rules.py::test_a_new_elevation_must_read_its_approval_rule"
+  UNIT-18847: "core/tests/test_approval_rules.py::test_every_approval_amount_is_a_row"
+  UNIT-18848: "core/tests/test_approval_rules.py::test_every_row_has_a_persona_walk_variant"
+  UNIT-18849: "core/tests/test_approval_rules.py::test_every_row_is_on_the_page_with_its_risk"
 manual:
   MAN-645: "approval rules page on desktop and phone (board and sysadmin)"
   MAN-646: "loosening an approval rule with a second board member and its notice"

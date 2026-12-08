@@ -37,7 +37,7 @@ Branch `claude/b086-approval-rules` from origin/main (0.83.0). No VERSION, CHANG
 The defaults test (`test_defaults_equal_the_old_behaviour`) lists exactly these as its exceptions.
 
 ## Tests
-- New: `core/tests/test_approval_rules.py` (57 tests) covers:
+- New: `core/tests/test_approval_rules.py` (61 tests) covers:
   - inventory coverage and row completeness; every row read by a site; the bypass guard (grep); every notice kind names its row; escalation rows pass `started_at`;
   - defaults equal an independent "before" table at all three levels; thresholds; the old helpers' answers; former floors the same at every level;
   - each setting enforced across areas (accounts, people, keys, money, books, comms and vendors, security): one, one-not-the-starter, two, notice and cancel, amount, setup fallback on and off, escalation, fresh on and off and window;
@@ -52,12 +52,21 @@ The defaults test (`test_defaults_equal_the_old_behaviour`) lists exactly these 
 - `docs/manual/board.md` (new "Approval rules" section), `docs/manual/sysadmin-setup.md` (level table, the approval rules paragraph replacing "always two"), `docs/manual/security.md`, `docs/manual/finance.md`.
 - No page names a script or command (D117).
 
-## Proposed CLAUDE.md wording (Authorization bullet; 1 byte shorter, so it stays at 8182 bytes)
+## Proposed CLAUDE.md wording (Authorization bullet; 11 bytes shorter, 8172 bytes)
 Replace
 "two-person rules follow the security level (`core/security_level.py`, D111; its always-two floors are code) and, in initial setup mode, one board member with a fresh second factor completes them (`core/setup_mode.py`, D112; never own matters)."
 with
-"two-person rules are rows of `core/approval_rules.py` (D181: approvers, waits, fallbacks such as setup mode D112, fresh check; D111 levels are presets; stricter at once, looser per its own row), read by every site; only own matters are fixed."
-(If b084's sole-board wording lands first, fold "or as sole board member (D177)" into "fallbacks such as setup mode D112".)
+"two-person rules, notices and waits are rows of `core/approval_rules.py` (D181; D111 levels are presets; setup mode D112 a fallback), read by each site and shown on Approval rules; any new one adds a row; only own matters are fixed."
+(If b084's sole-board wording lands first, write "setup mode D112 and sole board member D177 are fallbacks".)
+
+## Enforceable for every new feature (coordinator, owner 2026-12-08: "any new feature should add to this Approval Rules page")
+- `test_a_new_elevation_must_read_its_approval_rule` fails, naming the file, when a service compares the one who started something with the actor (`proposed_by_id == actor.pk` and similar) without reading `core.approval_rules`. Pages and six named non-elevations are exempt, each with its reason.
+- `test_no_enforcement_site_bypasses_the_registry` catches `setup_mode.may_act_alone`, `delayed.propose`, the removed level helpers and constants, and `2 if threshold`.
+- `test_every_approval_amount_is_a_row`: every governing rule named `*_approval(s)_cents`, `*_signatures_cents` or `*_review_cents` must be a row's amount.
+- `test_every_row_is_on_the_page_with_its_risk` and `test_every_row_has_a_persona_walk_variant` (`regression/approval_rules_variants.yaml`, one variant per row).
+- Not caught by the guard: "fresh check plus approval" pairs written without a starter comparison. Review still needs to look for those.
+- New section "Adding an elevated action" in `docs/claude/security.md`.
+- CLAUDE.md: it is 8183 bytes, and a separate "Rules for every change" line (about 190 bytes) would pass the 8 KB limit. The Authorization wording below carries the rule instead ("any new one adds a row") and is 11 bytes shorter than today's. If you prefer a separate line, this is it, and something else must be trimmed: "- **Elevations**: anything needing a second person, notice or wait is a row of `core/approval_rules.py` read by its site, shown on Approval rules (`docs/claude/security.md`, D181)."
 
 ## Rebase notes (0.84.0, D177)
 - `approval_rules._sole_alone` already imports `core.sole_board` when it exists.
@@ -67,7 +76,8 @@ with
   - b084's own-matter changes (`conflicts.own_matter` false for the sole member) are untouched here.
 - Check `approval_rules._setup_alone` against b084's `setup_mode._board`, the `SoloApproval.basis` labels, and that `setup_mode.alone_words` is used where pages show "approved alone".
 - Migration numbers: both use 0038.
-- At 0.85.0: re-run the bypass guard (`test_no_enforcement_site_bypasses_the_registry`) to catch any new two-person site.
+- 0.84.1 (D178, "Make this the production site", and opening mail with the held-mail review): when it lands, add rows for it (a sysadmin with a fresh check plus a board notice → a row with `fresh` and a `wait` notice), and fold its checks into `approval_rules`. The guard tests will name its files if it compares a starter with the actor.
+- At 0.85.0: re-run the guard tests to catch any new two-person site.
 
 ## Persona suite
 `regression/scenarios` is not on main, so no scenario entries were added. Suggested variants for the persona walk, one per setting:
