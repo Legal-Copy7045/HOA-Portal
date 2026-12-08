@@ -147,8 +147,12 @@ def _owner_side_may_post(kind: str, obj, user) -> bool:
     if kind == "request":
         if not policy.can(user, "request.submit"):
             return False
-        # Owners and household members of that lot; never a view-only
-        # contact of it, even one who owns another home (streamlining).
+        # D180: its raiser; others only when the raiser shared it with the
+        # household (scoping already hides a private one from them). Owners
+        # and household members of that lot; never a view-only contact of
+        # it, even one who owns another home (streamlining).
+        if obj.requested_by_id != user.pk and not obj.shared_with_household:
+            return False
         if obj.lot_id in roles.owned_lot_ids | roles.authorized_lot_ids:
             return True
         return obj.requested_by_id == user.pk and obj.lot_id in roles.tenant_lot_ids
@@ -759,7 +763,7 @@ def _owner_side_emails(kind: str, obj) -> set[str]:
 
     with system_access("thread owner emails"):
         if kind == "request":
-            return {obj.requested_by.email}
+            return _request_followers(obj)
         if kind == "arc":
             person = Person.objects.filter(pk=obj.applicant_id).select_related("user").first()
             return {person.user.email} if person and person.user_id else set()
@@ -770,6 +774,45 @@ def _owner_side_emails(kind: str, obj) -> set[str]:
                 .values_list("person__user__email", flat=True)
             )
     return set()
+
+
+def _request_followers(obj) -> set[str]:
+    """Who gets an owner request's emails (D180): its raiser; and, only when
+    the raiser shared it with the household, the home's current owners and
+    household members with a login who can see it through the same scoping
+    as the page (so never one whose time at the home began after it)."""
+    from accounts.models import User
+    from community.models import AccountContact, Ownership
+    from operations.models import OwnerRequest
+
+    out = {obj.requested_by.email} if obj.requested_by.is_active else set()
+    if not obj.shared_with_household:
+        return out
+    user_ids = set(
+        Ownership.objects.active()
+        .filter(lot_id=obj.lot_id, person__user__isnull=False)
+        .values_list("person__user_id", flat=True)
+    )
+    user_ids |= set(_household_user_ids(AccountContact, obj.lot_id))
+    user_ids.discard(obj.requested_by_id)
+    for user in User.objects.filter(pk__in=user_ids, is_active=True):
+        # Scoping again (``_who_can_open`` checks it once more for every
+        # address); view-only contacts read a shared request but get no email.
+        if OwnerRequest.objects.for_user(user).filter(pk=obj.pk).exists() and _owner_side_may_post(
+            "request", obj, user
+        ):
+            out.add(user.email)
+    return out
+
+
+def _household_user_ids(AccountContact, lot_id) -> list[int]:
+    """Logins of the lot's current account contacts (household members and
+    view-only contacts; ``_owner_side_may_post`` then leaves out view-only)."""
+    return list(
+        AccountContact.objects.active()
+        .filter(account__lot_id=lot_id, person__user__isnull=False)
+        .values_list("person__user_id", flat=True)
+    )
 
 
 def _staff_emails(kind: str, obj) -> set[str]:

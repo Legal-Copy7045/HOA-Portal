@@ -914,7 +914,15 @@ def request_lots(actor):
 
 
 def submit_request(
-    *, lot, request_type: str, subject: str, description: str, common_area=None, actor, request=None
+    *,
+    lot,
+    request_type: str,
+    subject: str,
+    description: str,
+    common_area=None,
+    share_with_household: bool = False,
+    actor,
+    request=None,
 ) -> OwnerRequest:
     require(actor, "request.submit")
     if not _may_raise_for(actor, lot.pk):
@@ -943,13 +951,18 @@ def submit_request(
             common_area=common_area,
             respond_by=add_business_days(today, days) if days else None,
             sla_citation=citation or "",
+            shared_with_household=bool(share_with_household),
         )
         record_event(
             "request.submitted",
             actor=actor,
             request=request,
             target=req,
-            metadata={"type": request_type, "lot_id": lot.pk},
+            metadata={
+                "type": request_type,
+                "lot_id": lot.pk,
+                "shared": bool(share_with_household),
+            },
         )
     from comms.threads import notify_staff
 

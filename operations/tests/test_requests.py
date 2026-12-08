@@ -50,12 +50,13 @@ def w():
     }
 
 
-def _submit(w, user=None, kind="maintenance", subject="Broken fence"):
+def _submit(w, user=None, kind="maintenance", subject="Broken fence", shared=False):
     return services.submit_request(
         lot=w["lot"],
         request_type=kind,
         subject=subject,
         description="Details here",
+        share_with_household=shared,
         actor=user or w["owner"],
     )
 
@@ -129,10 +130,13 @@ def test_tenant_raises_and_sees_only_their_own(w):
     assert owners.pk in set(OwnerRequest.objects.for_user(w["owner"]).values_list("pk", flat=True))
 
 
-def test_authorized_contact_sees_the_lots_requests(w):
-    req = _submit(w)
+def test_authorized_contact_sees_the_lots_shared_requests_only(w):
+    # D180: private to its raiser unless shared with the household.
+    private = _submit(w, subject="Private")
+    req = _submit(w, shared=True)
     contact = _contact(w["lot"], "authorized")
     assert OwnerRequest.objects.for_user(contact).filter(pk=req.pk).exists()
+    assert not OwnerRequest.objects.for_user(contact).filter(pk=private.pk).exists()
     assert policy.can(contact, "request.submit")
 
 
@@ -463,7 +467,7 @@ def test_authorized_contact_and_tenant_still_raise_for_the_lot(w):
 
 
 def test_view_only_contact_sees_the_accounts_requests_read_only(client, w):
-    req = _submit(w, subject="Fence report")
+    req = _submit(w, subject="Fence report", shared=True)
     other = services.submit_request(
         lot=w["other"],
         request_type="general",
@@ -499,7 +503,7 @@ def test_view_only_contact_sees_the_accounts_requests_read_only(client, w):
 
 def test_owner_who_is_view_only_elsewhere_cannot_post_or_withdraw_there(w):
     viewer = w["other_owner"]  # owns "other"; view-only contact on "lot"
-    req = _submit(w)
+    req = _submit(w, shared=True)
     _add_contact(viewer, w["lot"], "view_only")
     assert OwnerRequest.objects.for_user(viewer).filter(pk=req.pk).exists()
     assert not threads.access("request", req, viewer).post

@@ -46,6 +46,15 @@ class RequestForm(forms.Form):
     common_area = forms.ModelChoiceField(
         queryset=CommonArea.objects.none(), required=False, label="Common area (if any)"
     )
+    # D180 (owner 2026-12-08): private unless ticked; off by default.
+    share_with_household = forms.BooleanField(
+        required=False,
+        label="Share with my household",
+        help_text=(
+            "Off: only you and the board see this request. On: your home's other "
+            "owners and household members can see it, reply and get its emails too."
+        ),
+    )
 
     def __init__(self, *args, lots, **kwargs):
         super().__init__(*args, **kwargs)
@@ -148,6 +157,7 @@ def requests_list(request):
                         subject=form.cleaned_data["subject"],
                         description=form.cleaned_data["description"],
                         common_area=form.cleaned_data["common_area"],
+                        share_with_household=form.cleaned_data["share_with_household"],
                         actor=user,
                         request=request,
                     )
