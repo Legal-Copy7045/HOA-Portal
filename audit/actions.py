@@ -2684,6 +2684,22 @@ _SPECS = [
         "target_id",
     ),
     _spec("setup_mode.refused", "Refused in initial setup mode", "what"),
+    # The sole board member (D177): ids, area and action only.
+    _spec(
+        "sole_board.approved_alone",
+        "A board step completed alone by the sole board member",
+        "action",
+        "area",
+        "target_type",
+        "target_id",
+    ),
+    _spec("sole_board.ended", "A second board member was seated: sole-board rule ended", "members"),
+    _spec(
+        "sole_board.acknowledged",
+        "A board member acknowledged the steps done alone by the sole board member",
+        "records",
+        "through_id",
+    ),
     # Electronic signatures (D121): ids, counts and codes only, never the
     # document's text, a name or the typed name.
     _spec(

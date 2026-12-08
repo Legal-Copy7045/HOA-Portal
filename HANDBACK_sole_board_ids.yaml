@@ -1,0 +1,32 @@
+# Proposed by b084 (sole board member, D177). Numbers are suggestions after the
+# highest on main at branch time (UNIT-18775, MAN-638); renumber on merge if taken.
+unit:
+  UNIT-18776: "core/tests/test_sole_board.py::test_holds_with_one_board_member_only"
+  UNIT-18777: "core/tests/test_sole_board.py::test_non_board_roles_gain_nothing"
+  UNIT-18778: "core/tests/test_sole_board.py::test_a_manager_still_cannot_advance_their_own_home"
+  UNIT-18779: "core/tests/test_sole_board.py::test_removing_a_colleague_withholds_the_rule_for_90_days"
+  UNIT-18780: "core/tests/test_sole_board.py::test_a_colleague_resigning_does_not_withhold_it"
+  UNIT-18781: "core/tests/test_sole_board.py::test_own_matter_completed_alone_with_a_fresh_check_and_recorded"
+  UNIT-18782: "core/tests/test_sole_board.py::test_two_board_members_bring_back_every_refusal"
+  UNIT-18783: "core/tests/test_sole_board.py::test_records_own_ownership_alone"
+  UNIT-18784: "core/tests/test_sole_board.py::test_a_board_seat_for_oneself_is_still_refused"
+  UNIT-18785: "core/tests/test_sole_board.py::test_records_own_office_alone"
+  UNIT-18786: "core/tests/test_sole_board.py::test_register_import_fills_the_sole_members_own_home"
+  UNIT-18787: "core/tests/test_sole_board.py::test_a_two_person_step_alone_then_the_handover"
+  UNIT-18788: "core/tests/test_sole_board.py::test_the_page_is_board_only"
+  UNIT-18789: "core/tests/test_sole_board.py::test_the_banner_shows_for_the_sole_member_only"
+  UNIT-18790: "core/tests/test_sole_board.py::test_records_are_append_only"
+  UNIT-18791: "core/tests/test_sole_board.py::test_cross_owner_access_unchanged"
+  UNIT-18792: "community/tests/test_setup_wizard_guard.py::test_the_sole_board_member_rule_is_on_the_security_step"
+manual:
+  MAN-639: "sole board member completes own-home steps alone"
+  MAN-640: "next board member acknowledges the done-alone list"
+manual_checks:
+  - key: sole board member completes own-home steps alone
+    check: "On the POC with one board member: the banner 'You are the only board member...' shows on every page; importing the register with their own home, after confirming with a passkey or app, fills in their own home's owners; their own home's page offers the staff buttons after the check; without it the refusal says to confirm it's you; each step appears on Settings > Sole board member with date, area, action and lot number (MAN-639, 0.84.0)."
+    steps: "POC, the only board member's login, desktop and phone: Homes and owners > Import; the own home's page; Settings > Sole board member."
+    last: "not done yet"
+  - key: next board member acknowledges the done-alone list
+    check: "After a second board member is seated, the banner is gone for the first; the new member's My items shows 'Done alone by the sole board member'; the page lists every step done alone with no names; 'I have read the list' removes the item and two-person rules apply again (MAN-640, 0.84.0)."
+    steps: "POC: seat a second board member (proposal approved alone by the first); sign in as the new member on desktop and phone."
+    last: "not done yet"

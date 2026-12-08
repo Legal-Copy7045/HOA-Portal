@@ -290,6 +290,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "security.change_level": "Raise or propose lowering the security level",
             "delayed.cancel": "Cancel or agree to an action waiting out its notice period",
             "setup_mode.end": "End initial setup mode early",
+            "sole_board.view": "See the steps a sole board member completed alone",
+            "sole_board.acknowledge": "Acknowledge the steps a sole board member completed alone",
             "setup_mode.reenter": "Enter initial setup mode again (test site only)",
             "testers.manage": "Keep the Testers list (test site only)",
             "testers.add_person": "Add someone from People as a tester (test site only)",

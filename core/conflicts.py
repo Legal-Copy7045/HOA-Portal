@@ -60,6 +60,15 @@ NOTE = "This is your own home's matter: another board member handles it."
 def note_for(obj=None, actor=None) -> str:
     """The sentence shown instead of staff buttons on one's own matter (a
     model may word it itself with ``conflict_message(actor)``)."""
+    words = _note_for(obj, actor)
+    from core import sole_board
+
+    if actor is not None and sole_board.applies(actor):
+        words = f"{words} {sole_board.fresh_needed_words()}"
+    return words
+
+
+def _note_for(obj=None, actor=None) -> str:
     custom = getattr(obj, "conflict_message", None)
     if custom is not None and actor is not None:
         return custom(actor)
@@ -264,14 +273,29 @@ def shares_a_home(actor, person) -> bool:
     if not getattr(actor, "is_authenticated", False):
         return False
     lots, accounts = person_ties(person)
-    if party_to_lots(actor, lots):
-        return True
-    return bool(accounts & deed_account_ids(actor))
+    shared = party_to_lots(actor, lots) or bool(accounts & deed_account_ids(actor))
+    if not shared:
+        return False
+    from core import sole_board
+
+    return not sole_board.own_matter_override(actor, person, action="household")
 
 
 def own_matter(actor, obj, *, hooks: bool = True) -> bool:
-    """Whether ``obj`` (a matter, a Lot or a Person) is ``actor``'s own.
-    ``hooks=False`` leaves out the model's own rule (for that rule itself)."""
+    """Whether ``obj`` (a matter, a Lot or a Person) is ``actor``'s own, as a
+    bar to advancing it. ``hooks=False`` leaves out the model's own rule (for
+    that rule itself). The sole board member with a fresh second factor
+    (D177, ``core.sole_board``) is never barred: it reads False for them,
+    recorded on a form sent."""
+    if not is_own(actor, obj, hooks=hooks):
+        return False
+    from core import sole_board
+
+    return not sole_board.own_matter_override(actor, obj)
+
+
+def is_own(actor, obj, *, hooks: bool = True) -> bool:
+    """Whether ``obj`` is ``actor``'s own matter, whoever may act on it."""
     if actor is policy.SYSTEM or actor is None or obj is None:
         return False
     if not getattr(actor, "is_authenticated", False):
@@ -315,10 +339,18 @@ def refuse(
     ``error`` (an exception class taking the message; default
     ``OwnMatterError``). Call it before any transaction the step opens, so
     the audit record stays when the refusal rolls the step back."""
-    if not own_matter(actor, obj):
-        return
+    from core import sole_board
+
+    with sole_board.serving(request if sole_board.current_request() is None else None):
+        if not is_own(actor, obj) or sole_board.own_matter_override(
+            actor, obj, area=area, action=f"{area}.{action}" if action else ""
+        ):
+            return
     audit_refusal(actor, obj, area=area, action=action, request=request)
-    raise (error or OwnMatterError)(message or note_for(obj, actor))
+    words = message or note_for(obj, actor)
+    if message and sole_board.applies(actor):
+        words = f"{words} {sole_board.fresh_needed_words()}"
+    raise (error or OwnMatterError)(words)
 
 
 def refuse_any(

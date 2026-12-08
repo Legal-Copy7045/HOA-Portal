@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Done alone by the sole board member · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Sole board member</nav>
+  <div class="page-head"><div><h1>Done alone by the sole board member</h1>
+    <p class="subtitle">While only one person holds a board seat, that board member can complete every board step alone with a fresh passkey or app check. Each step is recorded here and shown to the next board member.</p></div></div>
+  {% if applies %}<div class="alert warning" role="status" data-testid="sole-board-on">{% icon "alert" %}<span>{{ banner }}</span></div>{% elif holds %}<p class="muted">The board has one member today.</p>{% else %}<p class="muted">The board has more than one member: two-person rules apply.</p>{% endif %}
+  {% if pending %}<section class="card" data-testid="sole-board-pending"><h2>To acknowledge</h2>
+    <p class="small">{{ pending|length }} step{{ pending|length|pluralize }} completed alone before you joined the board (or since you last acknowledged). Look through the list below, then acknowledge it.</p>
+    <form method="post">{% csrf_token %}<button type="submit">I have read the list</button></form></section>{% endif %}
+  <section class="card" data-testid="sole-board-list"><h2>Steps completed alone</h2>
+    {% if rows %}<div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Area</th><th>Action</th><th>Lot</th></tr></thead><tbody>
+    {% for r in rows %}<tr><td class="nowrap">{{ r.at|date:"M j, Y g:i A" }}</td><td data-label="Area">{{ r.area|default:"—" }}</td><td data-label="Action">{{ r.action }}</td><td data-label="Lot">{{ r.lot_number|default:"—" }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% else %}<p class="muted">Nothing has been completed alone by a sole board member.</p>{% endif %}
+  </section>
+{% endblock %}
