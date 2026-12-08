@@ -298,11 +298,17 @@ STEPS: list[Step] = [
         "weekly summary and text alerts. Also the print-and-mail service (PostGrid, "
         "DocuPost or Click2Mail, compared on the Print and mail service page) that can mail "
         "paper letters for you, what each piece costs, and PostGrid's monthly bill against "
-        "the estimates.",
+        "the estimates. Paper mail settings: printing on both sides (on by default).",
         groups=("Notices", "Print and mail service"),
         features=("sms", "push", "print_mail_service"),
         links=(
             ("Paper mail (paper statements)", "paper_mail", "mail.print"),
+            # D180: printing on both sides.
+            (
+                "Paper mail settings (printing on both sides)",
+                "paper_mail_settings",
+                "mail.print",
+            ),
             ("Compare the print-and-mail services", "print_mail_choice", "mail.print"),
             ("Enter PostGrid's monthly bill", "postgrid_bill", "invoice.enter"),
             # D173: nothing reaches owners until a board member opens mail.

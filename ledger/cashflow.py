@@ -546,16 +546,18 @@ def pdf(forecast: Forecast, *, title: str) -> bytes:
     paragraphs = [*pdf_.letterhead(CommunityProfile.get().legal_name), ("title", title)]
     paragraphs += [("small", note) for note in forecast.notes]
     paragraphs.append(("gap", ""))
-    paragraphs.append(
-        ("rowhead", f"{'Month':<8}{'Op. close':>14}{'Reserve close':>16}{'Plan path':>14}  Flag")
-    )
+    # The shared table grid (D180): the amounts right-aligned, the flag last.
+    cols = [(8, "<"), (14, ">"), (14, ">"), (14, ">"), (pdf_.FLEX, "<")]
+    head = ["Month", "Op. close", "Reserve close", "Plan path", "Flag"]
+    paragraphs.append(("rowhead", pdf_.grid(head, cols)))
     for r in forecast.rows:
         flag = ("OP LOW " if r.operating_low else "") + ("RES LOW" if r.reserve_low else "")
-        paragraphs.append(
-            (
-                "row",
-                f"{r.start:%Y-%m}  {_dollars(r.operating_close):>14}"
-                f"{_dollars(r.reserve_close):>16}{_dollars(r.reserve_target):>14}  {flag}",
-            )
-        )
+        cells = [
+            f"{r.start:%Y-%m}",
+            _dollars(r.operating_close),
+            _dollars(r.reserve_close),
+            _dollars(r.reserve_target),
+            flag,
+        ]
+        paragraphs.append(("row", pdf_.grid(cells, cols)))
     return pdf_.render(paragraphs, title=title)

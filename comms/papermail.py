@@ -723,8 +723,9 @@ def _pieces(mailing: Mailing, letters: list[dict]) -> dict[int, str]:
 W, H = pdf.PAGE_W, pdf.PAGE_H
 IN = pdf.INCH
 ADDRESS_SIZE, ADDRESS_LEAD = 10.5, 12.5
-BODY_SIZE, BODY_LEAD = 11, 15
-MARGIN = IN
+# Compact house style (D180): the body at the house size, 3/4 inch sides.
+BODY_SIZE, BODY_LEAD = pdf.SIZE, pdf.LEADING
+MARGIN = pdf.HOUSE_MARGIN
 WINDOW_W = 3.9 * IN  # the text width inside a 4.5 inch window, with room
 
 
@@ -782,39 +783,82 @@ def _f(value) -> float:
 
 
 def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | None) -> list:
+    """One placed letter's pages, laid out for the copy being made (D180):
+    the recipient at Paper mail's window with the date beside it and the
+    letter right below the window; or, plain (a print-and-mail service's
+    copy, behind its own address sheet), the recipient under the letterhead
+    and the letter straight after."""
     values = letter_values(letter, mailing, profile)
     subject = fill(mailing.subject, values)
     body = fill(mailing.body, values)
     first: list = []
+    kind = pdf.current_layout()
+    right = W - MARGIN
     # House style (0.58.0): the shared letterhead (logo beside the name), the
     # contact lines and page numbers in the footer.
     (_style, block), *_rest = pdf.letterhead()
-    if conf.window == WindowStyle.DOUBLE:
-        # The letterhead in the upper window, the return address below it.
-        x, top = _f(conf.return_left_in) * IN, H - _f(conf.return_top_in) * IN
-        small = pdf.Letterhead(block.name, block.logo, 26, 11, block.footer)
-        first.append(pdf.PlacedLetterhead(x, top - small.height, small, 3.4 * IN))
-        y = top - small.height - 9.5
-        for line in _return_lines(profile)[1:4]:
-            first.append(pdf.Text(x, y, pdf.fit_text(line, 8.5, 3.4 * IN), size=8.5))
-            y -= 10
-    else:
+    side_x = None
+    if kind == pdf.PLAIN:
+        # A service's copy with its own address sheet in front (owner
+        # 2026-12-08): no window gap; the recipient under the letterhead,
+        # the date beside it, the letter straight after.
         first.append(
-            pdf.PlacedLetterhead(MARGIN, H - 0.6 * IN - block.height, block, W - 2 * MARGIN)
+            pdf.PlacedLetterhead(MARGIN, H - pdf.TOP_EDGE - block.height, block, W - 2 * MARGIN)
         )
-    first += _address_block(
-        _f(conf.address_left_in) * IN,
-        H - _f(conf.address_top_in) * IN,
-        _address_lines(letter, WINDOW_W, ADDRESS_SIZE, 6),
-        bars,
-    )
-    # Fold marks for a letter folded in thirds.
-    for third in (H * 2 / 3, H / 3):
-        first.append(pdf.Line(0.15 * IN, third, 0.4 * IN, third))
+        side_top = H - pdf.TOP_EDGE - block.height - 8
+        first += _address_block(
+            MARGIN,
+            side_top,
+            _address_lines(letter, pdf.PLAIN_ADDRESS_W, ADDRESS_SIZE, 6),
+            None,
+        )
+        side_x = pdf.PLAIN_SIDE_LEFT
+        body_top = _lowest(first) - BODY_LEAD - 2
+    else:
+        if conf.window == WindowStyle.DOUBLE:
+            # The letterhead in the upper window, the return address below it.
+            x, top = _f(conf.return_left_in) * IN, H - _f(conf.return_top_in) * IN
+            small = pdf.Letterhead(block.name, block.logo, 26, 11, block.footer)
+            first.append(pdf.PlacedLetterhead(x, top - small.height, small, 3.4 * IN))
+            y = top - small.height - 9.5
+            for line in _return_lines(profile)[1:4]:
+                first.append(pdf.Text(x, y, pdf.fit_text(line, 8.5, 3.4 * IN), size=8.5))
+                y -= 10
+        else:
+            first.append(
+                pdf.PlacedLetterhead(MARGIN, H - pdf.TOP_EDGE - block.height, block, W - 2 * MARGIN)
+            )
+        left, window_top = _f(conf.address_left_in) * IN, _f(conf.address_top_in) * IN
+        first += _address_block(
+            left,
+            H - window_top,
+            _address_lines(letter, WINDOW_W, ADDRESS_SIZE, 6),
+            bars,
+        )
+        if right - (left + pdf.WINDOW_W) >= pdf.SIDE_MIN_W:
+            side_x = left + pdf.WINDOW_W
+        side_top = H - window_top
+        body_top = min(H - window_top - pdf.WINDOW_H - 6, _lowest(first) - 0.2 * IN)
+    # Fold marks for a letter folded in thirds here (a service folds its own).
+    if kind == pdf.WINDOW:
+        for third in (H * 2 / 3, H / 3):
+            first.append(pdf.Line(0.15 * IN, third, 0.4 * IN, third))
 
-    lines: list[tuple[str, bool]] = [(_long(mailing.letter_date), False), ("", False)]
+    head: list[tuple[str, bool]] = [(_long(mailing.letter_date), False)]
     if certified(mailing):
-        lines += [("CERTIFIED AND REGULAR MAIL", True), ("", False)]
+        head += [("CERTIFIED AND REGULAR MAIL", True)]
+    lines: list[tuple[str, bool]] = []
+    if side_x is not None:
+        # Beside the window (D180): the date and the mailing line.
+        y = side_top - BODY_SIZE
+        for text, bold in head:
+            for part in pdf.wrap_text(text, BODY_SIZE, right - side_x, bold):
+                first.append(pdf.Text(side_x, y, part, size=BODY_SIZE, bold=bold))
+                y -= BODY_LEAD
+        body_top = min(body_top, y - 2)
+    else:
+        for text, bold in head:
+            lines += [(text, bold), ("", False)]
     lines += [
         (line, True) for line in pdf.wrap_text(f"RE: {subject}", BODY_SIZE, W - 2 * MARGIN, True)
     ]
@@ -830,8 +874,8 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
     lines += [("Sincerely,", False), ("", False)] + [(s, False) for s in signature]
 
     pages = [first]
-    y = min(H - 3.5 * IN, _lowest(first) - 0.35 * IN)
-    floor = pdf.footer_baseline(MARGIN) + 30
+    y = body_top
+    floor = pdf.BOTTOM_FLOOR
     # The email invitation box (owner 2026-12-07): on the first page, above
     # the letter, for a mailing whose kind could have gone by email (core.pdf's
     # one rule); the letter's own text follows unchanged, onto a further
@@ -843,7 +887,7 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
     for text, bold in lines:
         if y < floor:
             pages.append([_continued(letter, mailing)])
-            y = H - MARGIN - BODY_SIZE
+            y = H - pdf.TOP_EDGE - 8.5 - BODY_LEAD - 4
         if text:
             pages[-1].append(pdf.Text(MARGIN, y, text, size=BODY_SIZE, bold=bold))
         y -= BODY_LEAD if text else BODY_LEAD / 2
@@ -856,7 +900,7 @@ def _continued(letter: dict, mailing: Mailing):
     """The small line at the top of a letter's next page."""
     return pdf.Text(
         MARGIN,
-        H - MARGIN + 18,
+        H - pdf.TOP_EDGE - 8.5,
         f"{letter['owner_names']} - {_long(mailing.letter_date)}",
         size=8.5,
     )
@@ -1090,7 +1134,13 @@ def carries_enclosure(mailing: Mailing) -> bool:
 def letter_enclosure(mailing: Mailing, letter: dict):
     """What prints after this letter in the same envelope, as a
     ``core.pdf.render_parts`` part, or None: every path that prints or sends
-    a letter (download, print-and-mail service) takes it from here."""
+    a letter (download, print-and-mail service) takes it from here. Laid
+    out plain (D180): only the letter's first page sits in the window."""
+    with pdf.plain_layout():
+        return _letter_enclosure(mailing, letter)
+
+
+def _letter_enclosure(mailing: Mailing, letter: dict):
     if mailing.kind == MailingKind.STATEMENT:
         from comms import paper_statements
 

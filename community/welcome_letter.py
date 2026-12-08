@@ -472,13 +472,15 @@ def _owner_pdf(person, lot) -> bytes:
 
     address, _source = postal_address(person, lot)
     lines = [x for x in (address or lot.street_address).splitlines() if x.strip()]
-    paras = letter_pdf_paragraphs(
-        names=person.display_name,
-        address_lines=lines,
-        salutation=person.display_name,
-        person=person,
-        lot=lot,
-    )
+    # Emailed as an attachment, never mailed: plain (D180).
+    with pdf.default_layout(pdf.PLAIN):
+        paras = letter_pdf_paragraphs(
+            names=person.display_name,
+            address_lines=lines,
+            salutation=person.display_name,
+            person=person,
+            lot=lot,
+        )
     # Emailed as an attachment, never mailed: no prefer-email box (core.pdf).
     box = pdf.prefer_email_box("welcome_after_sale")
     return pdf.render([*paras, *pdf.letter_closing(), *box], title="Welcome letter")

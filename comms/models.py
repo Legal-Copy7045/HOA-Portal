@@ -675,7 +675,9 @@ class PaperMailSettings(models.Model):
     envelope_shift_y_in = models.DecimalField(max_digits=4, decimal_places=2, default="0.00")
     label_shift_x_in = models.DecimalField(max_digits=4, decimal_places=2, default="0.00")
     label_shift_y_in = models.DecimalField(max_digits=4, decimal_places=2, default="0.00")
-    duplex = models.BooleanField(default=False)
+    # Print on both sides (D180: on by default, it saves paper): a letter
+    # printed here starts on a front side; a service prints both sides.
+    duplex = models.BooleanField(default=True)
     # Intelligent Mail barcode (USPS-B-3200): off until a Mailer ID is entered.
     imb_enabled = models.BooleanField(default=False)
     mailer_id = models.CharField(max_length=9, blank=True)

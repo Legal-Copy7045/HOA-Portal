@@ -89,7 +89,7 @@ def _text(paras) -> str:
         if isinstance(t, pdf.Letterhead):  # the shared letterhead (0.52.0): its name
             t = t.name
         if isinstance(t, pdf.AddressBlock):  # the window address (house style, 0.58.0)
-            t = "\n".join(t.lines)
+            t = "\n".join((*t.lines, *t.side))  # and the lines beside it (D180)
         out += list(t.caption) if isinstance(t, pdf.QrBlock) else [t]
     return "\n".join(out).replace("**", "")
 
@@ -304,7 +304,8 @@ def test_past_due_says_since_when_and_partly_paid_charges_say_so(st):
     assert "Amount due: $105.00" in text and f"Past due since {_long(old)}." in text
     rows = [line for line in text.splitlines() if "$60.00" in line or "Pool key" in line]
     gate = next(line for line in rows if "Gate repair share" in line)
-    assert "$100.00" in gate and gate.endswith("partly paid")
+    # "partly paid" stays with the charge's description on the table grid (D180).
+    assert "$100.00" in gate and "Gate repair share partly paid" in gate
     pool = next(line for line in rows if "Pool key" in line)
     assert "$45.00" in pool and "partly paid" not in pool
     # The activity shows the payment as a payment, with its check number.

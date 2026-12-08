@@ -1,0 +1,48 @@
+# Proposed regression IDs and manual checks for claude/b085-compact-pdfs (D180).
+# The coordinator assigns the real numbers at integration; nothing in regression/ids or
+# regression/manual.yaml was edited on this branch.
+
+unit:
+  # core/tests/test_pdf_compact.py
+  - "core/tests/test_pdf_compact.py::test_no_style_goes_below_the_readable_sizes"
+  - "core/tests/test_pdf_compact.py::test_every_edge_stays_inside_what_printers_and_services_print"
+  - "core/tests/test_pdf_compact.py::test_the_compact_style_fits_more_on_a_page_than_before"
+  - "core/tests/test_pdf_compact.py::test_window_layout_keeps_the_address_at_the_window_and_starts_right_below"
+  - "core/tests/test_pdf_compact.py::test_a_window_at_the_far_right_puts_the_date_below_it"
+  - "core/tests/test_pdf_compact.py::test_a_layout_is_window_or_plain"
+  - "core/tests/test_pdf_compact.py::test_plain_layout_has_no_window_gap"
+  - "core/tests/test_pdf_compact.py::test_default_layout_does_not_override_a_chosen_one"
+  - "core/tests/test_pdf_compact.py::test_user_text_beside_the_window_is_escaped"
+  # comms/tests/test_print_mail_compact.py
+  - "comms/tests/test_print_mail_compact.py::test_new_settings_print_on_both_sides"
+  - "comms/tests/test_print_mail_compact.py::test_postgrid_gets_its_address_sheet_both_sides_and_a_plain_letter"
+  - "comms/tests/test_print_mail_compact.py::test_one_side_when_the_board_switches_both_sides_off"
+  - "comms/tests/test_print_mail_compact.py::test_a_person_can_still_choose_one_side_for_one_mailing"
+  - "comms/tests/test_print_mail_compact.py::test_the_estimate_counts_the_address_sheet"
+  - "comms/tests/test_print_mail_compact.py::test_sheets_per_piece"
+  - "comms/tests/test_print_mail_compact.py::test_click2mail_gets_its_address_page_and_both_sides"
+  - "comms/tests/test_print_mail_compact.py::test_paper_mail_settings_save_both_sides"
+  - "comms/tests/test_print_mail_compact.py::test_the_settings_page_and_the_send_form_show_the_defaults"
+  - "comms/tests/test_print_mail_compact.py::test_the_setup_wizard_links_the_settings"
+  # ledger/tests/test_statement_compact.py
+  - "ledger/tests/test_statement_compact.py::test_a_statement_fits_the_expected_pages[3-1-1]"
+  - "ledger/tests/test_statement_compact.py::test_a_statement_fits_the_expected_pages[12-2-1]"
+  - "ledger/tests/test_statement_compact.py::test_a_statement_fits_the_expected_pages[30-3-2]"
+  - "ledger/tests/test_statement_compact.py::test_every_required_element_is_still_in_the_text"
+  - "ledger/tests/test_statement_compact.py::test_the_mailed_copy_keeps_the_window_and_the_emailed_copy_is_plain"
+  - "ledger/tests/test_statement_compact.py::test_a_notice_keeps_every_element_and_its_statement_is_plain"
+  - "ledger/tests/test_statement_compact.py::test_cross_owner_access_to_statement_pdfs_is_unchanged"
+  - "ledger/tests/test_statement_compact.py::test_both_statement_tables_share_one_grid_with_short_and_long_descriptions"
+  - "ledger/tests/test_statement_compact.py::test_the_slip_keeps_labels_and_values_in_two_aligned_columns"
+  - "ledger/tests/test_statement_compact.py::test_a_long_cell_ends_with_an_ellipsis_never_in_the_next_column"
+
+renamed:
+  # The existing ID for the old name should follow the test (14 mm -> 11 mm letterhead).
+  - from: "core/tests/test_pdf_letterhead.py::test_the_logo_is_left_of_the_name_on_one_line_about_14_mm_high"
+    to: "core/tests/test_pdf_letterhead.py::test_the_logo_is_left_of_the_name_on_one_line_about_11_mm_high"
+
+manual:
+  - key: compact letter in a double-window envelope
+    check: "A compact letter printed here (single and double window settings) shows the whole recipient block in a #10 window envelope, the date and references beside the window stay hidden behind the envelope, and the letter's first line sits just below the window fold."
+    steps: "Paper mail settings: Test letter (PDF) at actual size, then a real statement and a Paper mail letter with Print on both sides on; fold in thirds into a #10 single-window and a #10 double-window envelope; check the address, the return address (double window) and that nothing else shows through either window; check the back sides start each letter on a front side."
+    last: "not done yet"

@@ -676,26 +676,21 @@ def _summary_pdf(export, s, files, skipped) -> bytes:
         ("small", s["basis"]),
         ("normal", ""),
         ("subheading", "At the end of the period"),
-        ("row", pdf.plain(f"{'Total assets':40} {format_cents(bs['total_assets']):>14}")),
-        ("row", pdf.plain(f"{'Total liabilities':40} {format_cents(bs['total_liabilities']):>14}")),
-        ("row", pdf.plain(f"{'Fund balances':40} {format_cents(bs['total_fund_balance']):>14}")),
+        # The shared table grid (D180).
+        ("row", pdf.label_values("Total assets", format_cents(bs["total_assets"]))),
+        ("row", pdf.label_values("Total liabilities", format_cents(bs["total_liabilities"]))),
+        ("row", pdf.label_values("Fund balances", format_cents(bs["total_fund_balance"]))),
         (
             "row",
-            pdf.plain(
-                f"{'Income in the period':40} {format_cents(s['income']['income_total']):>14}"
-            ),
+            pdf.label_values("Income in the period", format_cents(s["income"]["income_total"])),
         ),
         (
             "row",
-            pdf.plain(
-                f"{'Expenses in the period':40} {format_cents(s['income']['expense_total']):>14}"
-            ),
+            pdf.label_values("Expenses in the period", format_cents(s["income"]["expense_total"])),
         ),
         (
             "row",
-            pdf.plain(
-                f"{'Owed by homes (aging total)':40} {format_cents(s['aging']['total']):>14}"
-            ),
+            pdf.label_values("Owed by homes (aging total)", format_cents(s["aging"]["total"])),
         ),
         ("normal", ""),
         ("subheading", "What is in the export"),

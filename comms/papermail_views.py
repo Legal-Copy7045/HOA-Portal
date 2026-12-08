@@ -82,7 +82,10 @@ class SettingsForm(forms.Form):
     label_shift_x_in = forms.DecimalField(label="Labels: move right by (inches)", decimal_places=2)
     label_shift_y_in = forms.DecimalField(label="Labels: move down by (inches)", decimal_places=2)
     duplex = forms.BooleanField(
-        label="Printing on both sides: start every letter on a front side", required=False
+        label="Print on both sides (saves paper)",
+        required=False,
+        help_text="A print-and-mail service prints both sides of the sheet; letters printed "
+        "here each start on a front side.",
     )
     imb_enabled = forms.BooleanField(label="Print the tracking barcode", required=False)
     mailer_id = forms.CharField(label="USPS Mailer ID", max_length=9, required=False)
@@ -574,7 +577,9 @@ def _service_context(request, mailing, closing) -> dict | None:
         # The return receipt as the sender chose it when preparing (0.71.0).
         asked = "1" if papermail.receipt_wanted(mailing) else "0"
         receipt = request.GET.get("receipt", asked) == "1"
-        double_sided = request.GET.get("double_sided") == "1"
+        # Both sides unless the board switched it off (D180).
+        both = "1" if print_mail.double_sided_default() else "0"
+        double_sided = request.GET.get("double_sided", both) == "1"
         the_plan = print_mail.plan(mailing, receipt=receipt)
         out.update(
             {
