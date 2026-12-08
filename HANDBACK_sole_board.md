@@ -40,4 +40,4 @@ The rule is one function: `core.sole_board.may_act_alone(actor, request=None)` (
   - expected behaviour changes: tests with a single board member and a fresh check that expected own-matter or two-person refusals now seat a second board member (security_level, setup_mode, backup_schedule, register_emails, register_export, settings_page_060);
   - registries: `core/keep_config.py` and `core/maskcopy_fields.py` classify the new model and fields; the phone-table rule (`stack-sm`, `data-label`); no D-number on a page (`_security_step.html`);
   - query budget: owners pay nothing (cheapest checks first, the fresh check before any query); board pages +2 when the reader is the sole board member (banner), board home +5 measured, three of them untraced (follow-up).
-- The whole five-app suite has not been re-run end to end after these fixes; only the affected files were.
+- Re-run end to end after the fixes: `pytest core community ledger governance arc` -n 4: 11588 passed, 6 skipped, 0 failed.
