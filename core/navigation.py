@@ -906,14 +906,14 @@ SECTIONS = [
             # and system.run_task are sysadmins' own; the board keeps Incidents
             # under the Sysadmin activity log (SUBPAGES) and never sees Keys.
             ("Keys and connections", "keys_connections", "key", "system.manage_keys"),
-            # D181: the same page as the board's Settings > Approval rules;
-            # system.run_task is a sysadmin's own, so the board's menu keeps
-            # its Settings entry only.
-            ("Approval rules", "server_approval_rules", "lock", "system.run_task"),
             ("Incidents", "incidents", "alert", "system.run_task"),
             # Error reports (0.82.0, owner 2026-12-07): the last week of
             # problems and an export for support.
             ("Error reports", "error_reports", "terminal", "system.view_status"),
+            # D181: the same page as the board's Settings > Approval rules;
+            # system.run_task is a sysadmin's own, so the board's menu keeps
+            # its Settings entry only.
+            ("Approval rules", "server_approval_rules", "lock", "system.run_task"),
         ],
     ),
     (

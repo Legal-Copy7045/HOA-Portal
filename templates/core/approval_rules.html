@@ -6,7 +6,7 @@
   <div class="page-head"><div><h1>Approval rules</h1>
     <p class="subtitle">Every action that needs more than one person or a waiting period, and how many people it needs here. Each rule starts at the {{ level_label }} security level's preset; a value the board records replaces it and is marked "differs from {{ level_label }}". <a href="{% url 'security_level' %}">Security level</a></p></div></div>
 
-  <div class="alert info" data-testid="approval-rules-fixed">{% icon "lock" %}<span><strong>Always:</strong> {{ own_matter }} This rule cannot be changed here.</span></div>
+  <div class="alert info" data-testid="approval-rules-fixed">{% icon "lock" %}<span><strong>Always:</strong> {{ fixed_rule }} This rule cannot be changed here.</span></div>
 
   <div class="alert info" data-testid="approval-rules-how">{% icon "info" %}<span>Making a rule stricter takes effect at once (any board member or sysadmin). Making one looser is proposed: {{ loosen_words }} The board is emailed about every change.{% if can_change and not fresh %} <a href="{{ fresh_url }}">Confirm it's you</a> before proposing a looser rule (the check lasts {{ window_minutes }} minutes).{% endif %}</span></div>
 

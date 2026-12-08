@@ -432,7 +432,9 @@ def test_in_setup_mode_opening_mail_needs_a_fresh_check(production, people):
     with pytest.raises(mailhold.MailHoldError) as e:
         mailhold.switch_off(actor=people["board"], request=None)
     assert "confirm it's you" in str(e.value)
-    with mock.patch.object(setup_mode, "may_act_alone", return_value=True):
+    from core import approval_rules
+
+    with mock.patch.object(approval_rules, "_setup_alone", return_value=True):
         mailhold.switch_off(actor=people["board"], request=None)
     event = AuditEvent.objects.get(action="comms.mail_hold_changed")
     assert event.metadata["setup_mode"] is True

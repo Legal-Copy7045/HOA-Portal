@@ -340,7 +340,7 @@ def test_the_page_is_for_staff(client, who, status):
     response = client.get(reverse("security_level"))
     assert response.status_code == status
     if status == 200:
-        assert b"Always two people" in response.content
+        assert b"Approval rules" in response.content
 
 
 def test_the_manager_cannot_post_a_change(client):

@@ -544,7 +544,7 @@ def test_the_own_matter_rule_cannot_be_edited(b1):
         ar.clean("own_matter", ar.APPROVERS, ONE)
     with pytest.raises(ar.ApprovalRuleError):
         ar.change(changes=[("own_matter", ar.APPROVERS, ONE)], actor=b1)
-    assert "own matter" in ar.OWN_MATTER and "D177" in ar.OWN_MATTER
+    assert "their own matter" in ar.OWN_MATTER and "only member" in ar.OWN_MATTER
 
 
 def _invoice(cents, number, manager):

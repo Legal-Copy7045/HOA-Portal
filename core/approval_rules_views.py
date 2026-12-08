@@ -133,7 +133,7 @@ def approval_rules_page(request, server: bool = False):
             "history": ar.history(),
             "names": {e.key: e.name for e in ar.REGISTRY.values()},
             "words": ar.SETTING_WORDS,
-            "own_matter": ar.OWN_MATTER,
+            "fixed_rule": ar.OWN_MATTER,
             "level": level,
             "level_label": security_level.label(level),
             "levels": [(k, security_level.LABELS[k]) for k in security_level.LEVELS],
@@ -182,3 +182,10 @@ def loosen_words() -> str:
         ", ".join(parts)
         + ". A sysadmin who is not on the board may propose one; a board member must agree."
     )
+
+
+@login_required
+def server_approval_rules_page(request):
+    """The same page under Server (a sysadmin's menu), its own view so the
+    menu marks Server, not Settings, as where it is."""
+    return approval_rules_page(request, server=True)

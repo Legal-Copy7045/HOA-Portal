@@ -108,7 +108,7 @@ LOOSEN_KIND = "approval_rules.loosen"
 # The fixed rule, shown on the page, never a setting.
 OWN_MATTER = (
     "Nobody approves their own matter, payment or reset: their own home, account, claim, "
-    "payout or sign-in (D65). The only exception is a sole board member (D177)."
+    "payout or sign-in. The only exception is a board's only member."
 )
 
 
@@ -758,8 +758,8 @@ _ENTRIES: tuple[Entry, ...] = (
         fresh=True,
         escalate=False,
         decision="D-MULTI-REPLY",
-        note="The fresh check (switching it off, and agreeing at High) is new with D181: "
-        "before, the agreement asked for none.",
+        note="The fresh check (switching it off, and agreeing at High) is new with approval "
+        "rules: before, the agreement asked for none.",
     ),
     _entry(
         "inbox.address",
@@ -980,6 +980,8 @@ def needs_second(key: str, amount_cents: int | None = None) -> bool:
 
 
 def wait_hours(key: str) -> int:
+    if WAIT not in REGISTRY[key].settings:
+        return 0
     found = value(key, WAIT)
     return int(found or 0)
 
@@ -1166,7 +1168,8 @@ def propose(key: str, kind: str, *, actor, request=None, **kwargs):
     move keeps its own clock)."""
     from core import delayed
 
-    kwargs.setdefault("delay_hours", wait_hours(key))
+    if "delay_hours" not in kwargs:
+        kwargs["delay_hours"] = wait_hours(key)
     if "approvals_needed" not in kwargs:
         kwargs["approvals_needed"] = 1 if needs_second(key) else 0
     return delayed.propose(kind, actor=actor, request=request, rule_key=key, **kwargs)

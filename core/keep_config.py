@@ -308,6 +308,7 @@ CONFIG_DELAYED_KINDS = frozenset(
         "board.permissions",
         "backup.retention_lower",
         "rules.loosen",
+        "approval_rules.loosen",
     }
 )
 DATA_DELAYED_KINDS = frozenset(

@@ -167,7 +167,8 @@ def test_sysadmin_tree(client, w):
     # 0.82.0: Error reports, then Site settings stays a sysadmin entry, last
     # under Server (Branding when it is the one page).
     assert tree["Server"][4] == "Error reports"
-    assert tree["Server"][5] in ("Site settings", "Branding")
+    assert tree["Server"][5] == "Approval rules"  # D181
+    assert tree["Server"][6] in ("Site settings", "Branding")
 
 
 def test_sysadmin_on_the_board_keeps_server_tasks_and_incidents(client, w):

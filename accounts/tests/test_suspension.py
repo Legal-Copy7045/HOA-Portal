@@ -342,7 +342,7 @@ def test_the_board_lifts_a_homeowner_suspension_and_the_login_works_again(
 def test_at_high_the_suspender_does_not_lift_a_staff_login(rf, w):
     security_level.set_initial("high")
     event = _suspend(rf, w["a"], w["auditor"])
-    with pytest.raises(suspension.SuspensionError, match="High security level"):
+    with pytest.raises(suspension.SuspensionError, match="didn't suspend or confirm"):
         suspension.lift(event, actor=w["a"], request=_req(rf, w["a"]))
     suspension.lift(event, actor=w["b"], request=_req(rf, w["b"]))
     assert _reload(w["auditor"]).is_active
@@ -352,7 +352,7 @@ def test_at_high_the_confirmer_does_not_lift_either(rf, w):
     security_level.set_initial("high")
     event = _suspend(rf, w["a"], w["auditor"])
     suspension.confirm(event, actor=w["b"], request=_req(rf, w["b"]))
-    with pytest.raises(suspension.SuspensionError, match="High security level"):
+    with pytest.raises(suspension.SuspensionError, match="didn't suspend or confirm"):
         suspension.lift(event, actor=w["b"], request=_req(rf, w["b"]))
     suspension.lift(event, actor=w["c"], request=_req(rf, w["c"]))
 

@@ -297,7 +297,7 @@ def test_a_model_change_follows_the_same_board_rule_as_the_key(level, admin):
     if level == security_level.HIGH:
         assert model_terms[:2] == (1, 0)
     else:
-        assert model_terms[:2] == (0, security_level.CREDENTIAL_DELAY_HOURS)
+        assert model_terms[:2] == (0, 24)
 
 
 # --- core/ai.py ----------------------------------------------------------------------------

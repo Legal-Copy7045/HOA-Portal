@@ -17,7 +17,7 @@ from community import services as community
 from community.models import Role
 from community.rules import REGISTRY, rule, rules_needing_attention
 from community.tests.factories import LotFactory, make_member
-from core import delayed, rule_guard
+from core import delayed
 
 pytestmark = pytest.mark.django_db
 URL = "community_settings"
@@ -114,20 +114,24 @@ def test_preset_tag_and_differs_filter(client, b1):
 
 
 def test_waiting_loosening_shows_on_its_row_with_agree_and_cancel(client, b1, b2):
+    from core import approval_rules
+
     action = community.set_rule(key=LIMIT, value="400000", citation="R1 (demo)", actor=b1)
-    assert action.kind == rule_guard.KIND
+    # D181: an approval amount loosens as an approval rule (a second board
+    # member, then the notice), shown on its row all the same.
+    assert action.kind == approval_rules.LOOSEN_KIND
     mine = _row(_page(client, b1), LIMIT)
     assert 'data-testid="rule-waiting"' in mine
     assert "Change waiting: <strong>$4,000.00</strong>" in mine
     cancel = reverse("delayed_action", args=[action.pk, "cancel"])
     agree = reverse("delayed_action", args=[action.pk, "agree"])
     assert cancel in mine
-    assert agree not in mine  # at Medium nothing needs agreeing; never the proposer's own
+    assert agree not in mine  # never the proposer's own
     html = _page(client, b2)
     assert "1 change waiting" in html.split('data-testid="attention-summary"')[1].split("</nav>")[0]
     assert _page(client, b2, "?show=waiting").count('<li class="rule') == 1
     client.post(cancel)
-    assert not delayed.open_actions(rule_guard.KIND)
+    assert not delayed.open_actions(approval_rules.LOOSEN_KIND)
     assert 'data-testid="rule-waiting"' not in _page(client, b2)
 
 

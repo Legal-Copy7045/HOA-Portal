@@ -288,6 +288,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "account_recovery.shorten_approve": "Approve shortening an account recovery's wait",
             "security.view": "See the security level",
             "security.change_level": "Raise or propose lowering the security level",
+            "approval_rules.view": "See the approval rules",
+            "approval_rules.change": "Make an approval rule stricter, or propose a looser one",
             "delayed.cancel": "Cancel or agree to an action waiting out its notice period",
             "setup_mode.end": "End initial setup mode early",
             "setup_mode.reenter": "Enter initial setup mode again (test site only)",
@@ -620,8 +622,9 @@ def disposal_words() -> str:
     )
     if wait == "none":
         return "one board member disposes of {what} (Approval rules)"
+    notice = wait + ("' notice" if wait.endswith("s") else "'s notice")
     return (
-        "one board member disposes of {what}, taking effect after " + wait + " of notice to the "
+        "one board member disposes of {what}, taking effect after " + notice + " to the "
         "board (any board member may cancel; Approval rules)"
     )
 

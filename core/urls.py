@@ -7,7 +7,7 @@ from audit.views import sysadmin_activity
 from community.profile_views import directory, my_profile, prefer_email
 from core import activity_views, demo_mode, hub_views, preview, resume_views
 from core import browser_ops_views as ops_views
-from core.approval_rules_views import approval_rules_page
+from core.approval_rules_views import approval_rules_page, server_approval_rules_page
 from core.background_views import background_status
 from core.board_matrix_views import board_permissions_page
 from core.decisions_views import decisions_page
@@ -120,12 +120,7 @@ urlpatterns = [
     path("settings/board-permissions/", board_permissions_page, name="board_permissions"),
     # Approval rules (D181): the board's from Settings, a sysadmin's from Server.
     path("settings/approval-rules/", approval_rules_page, name="approval_rules"),
-    path(
-        "ops/approval-rules/",
-        approval_rules_page,
-        {"server": True},
-        name="server_approval_rules",
-    ),
+    path("ops/approval-rules/", server_approval_rules_page, name="server_approval_rules"),
     path("ops/setup-mode/reenter/", setup_mode_reenter, name="setup_mode_reenter"),
     # D107: automated provider tests, their history (sysadmins).
     path("ops/status/providers/", provider_checks_history, name="provider_checks"),
