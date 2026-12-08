@@ -432,7 +432,9 @@ def test_a_transfer_to_a_contact_resets_their_choice_and_they_are_asked_at_sign_
     contact = _contact("view_only", lot)
     services.record_notice_choice(user=contact, consent=False)
     services.transfer_lot(lot=lot, new_owners=[_person(contact)], transfer_date=TODAY, actor=SYSTEM)
-    assert services.delivery_choice(_profile(contact)) == ""
+    # A mail choice stays mail meanwhile (release review B7); they are asked again.
+    assert services.delivery_choice(_profile(contact)) == "post"
+    assert _profile(contact).delivery_reset_at is not None
     # Asked once at the next sign-in, then never forced again.
     client.force_login(contact)
     response = client.get(reverse("home"))

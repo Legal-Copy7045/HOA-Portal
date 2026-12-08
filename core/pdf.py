@@ -78,10 +78,11 @@ _CAPTION_SIZE, _CAPTION_LEADING = 9.5, 11.5
 # (the description) takes what is left. Text longer than its column wraps
 # (``grid_rows``) or ends with an ellipsis (``grid``), never into the next
 # column. A money cell is never shortened (0.86.0 release review, B4): its
-# column fits "-$1,234,567.89", and a right-aligned cell longer than its
-# column is printed whole, pushing into the gap before it, never cut.
+# column fits "$1,234,567.89", and a right-aligned cell longer than its
+# column ("-$1,234,567.89") is printed whole, taking space from the gap before
+# it (one space always stays), never cut.
 FLEX = None
-MONEY_W, COL_GAP = 14, 2
+MONEY_W, COL_GAP = 13, 2
 ELLIPSIS = "\u2026"
 _ROW_SIZE = 8.5  # Courier: every fixed-width style is this size
 
@@ -120,14 +121,20 @@ def _grid_widths(cols, chars: int) -> list[int]:
 
 
 def _grid_line(cells, cols, widths) -> str:
-    parts = []
-    for (_w, align), width, cell in zip(cols, widths, cells, strict=True):
+    line = ""
+    for i, ((_w, align), width, cell) in enumerate(zip(cols, widths, cells, strict=True)):
+        gap = " " * COL_GAP if i else ""
         if align == ">":
-            # Amounts and other right-aligned figures: never cut (B4).
-            parts.append(" ".join(str(cell or "").split()).rjust(width))
+            # Amounts and other right-aligned figures: never cut (B4); a
+            # longer one takes from the gap before it, keeping one space.
+            text = " ".join(str(cell or "").split())
+            over = len(text) - width
+            if over > 0 and i:
+                gap = " " * max(1, COL_GAP - over)
+            line += gap + text.rjust(width)
             continue
-        parts.append(fit_cell(cell, width).ljust(width))
-    return (" " * COL_GAP).join(parts).rstrip()
+        line += gap + fit_cell(cell, width).ljust(width)
+    return line.rstrip()
 
 
 def grid(cells, cols, *, chars: int = ROW_CHARS) -> str:
