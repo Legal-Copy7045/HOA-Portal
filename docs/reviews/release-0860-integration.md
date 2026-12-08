@@ -367,3 +367,41 @@ The four distinct values are now exact entries in `.gitleaks.toml`'s single `[al
 - `gitleaks git --log-opts=--all` over 1,264 commits: no leaks.
 - The range from `origin/main` to this branch: no leaks.
 - `.gitleaks.toml` itself, scanned with `main`'s configuration: no leaks.
+
+## Release security review (on `64da9207`) and its fixes
+
+A read-only code review run by the coordinator found no highs. Every item was fixed on this branch with tests; one line per item:
+
+- **B1 (medium): statement email footer.**
+  - The footer now names the one "Notices, statements and letters" choice and links My profile.
+  - A mail chooser emailed while paper statements are off reads "You chose mail. Until the association mails statements, we email yours; it is always in My account."
+  - The docstrings and the `statements.paper_frequency` help no longer name the removed boxes.
+  - Guard test: no product code or template names the removed boxes.
+- **B2 (medium): test template.**
+  - Every worker's copy re-applies `apply_runtime_grants()`.
+  - A reused or restored template must carry every append-only trigger, or it is built afresh.
+  - The fingerprint covers every models file, `core/db_roles.py`, `core/apps.py` and their imports, relative ones included (format 3).
+- **B3 (medium): held staff replies.**
+  - A held staff reply is hidden from others only while its staff member can still post on that thread (`inbox_match._staff_writer`), and for at most 3 days.
+  - After that it is in the board's Held replies, marked "Waited for <name>". It is sorted as the sorting board member's own internal note, never posted as the staff member's reply.
+  - The confirm page's refusal now says where the reply went.
+- **B4 (low):** money columns are 14 characters wide ("-$1,234,567.89"), and a right-aligned cell is never cut.
+- **B5 (low):** the Inbox's closed questions keep the newest 500, ordered in the database.
+- **B6 (low):** the requests CSV, My items and the Inbox list name who asked through `operations.services.asker_names`, one query each. The name is blank while the thread is in Anonymous mode.
+- **B7 (low):**
+  - A person whose last choice was mail keeps mail when they become an owner, and is still asked again (`delivery_reset_at`).
+  - An email or blank choice resets as built.
+- **B8 (low):** the scenario savepoint guard also fails on `django_db(transaction=True)`, `transactional_db`, `live_server`, serialized rollback and transaction or live-server test cases.
+- **B9 (nit):** the appearance preview's reset falls back to the site's default scheme. The page carries `data-site-scheme`.
+- **C1 (low):** the ARC reviewers' Inbox scope applies the board side's filters (a waiting staff reply; email that became an internal note the reader may not read), through one shared helper.
+- **C2 (low):** saving a test system's test phone needs a fresh passkey or authenticator check (fresh-check registry), and the board is told (`test_phone_changed`).
+- **C3/E2 (docs):**
+  - The test phone is kept per environment label (production, test, development), not per server fingerprint; this is now said in `decisions.md`, `deployment.md` and the sysadmin manual.
+  - `security.md`'s list of pages open without signing in now names the sign-in pages' pictures (`branding_logo`, `branding_icon`, `/scheme-icon.svg`).
+- **E1 (low): template dump store.**
+  - Only runs on `main` started by the schedule, by hand or by a push write the store (`HOA_TEST_TEMPLATE_STORE_WRITE`, decided in `.github/scripts/test_database.sh` from `GITHUB_REF` and `GITHUB_EVENT_NAME`). Pull-request runs may read it but never write it.
+  - A restored template is still checked: fully migrated, every append-only trigger present, the grants applied again.
+  - No workflow file changed.
+- **E3 (low):** the owner-side "Are you trying to change ownership?" prompt uses the word rule only (`name_changes.shares_no_name`). Another person's matching name sets only the board's flag, so the prompt reveals no one.
+- **CLAUDE.md:** now says "logins without an elevated role (now or in the last 30 days) may opt in to Twilio Verify phone codes, never board or staff". Four small trims keep it under 8 KB (8,189 bytes).
+- **IDs:** UNIT-20391..20409 and SCN-6084 for the new tests.
