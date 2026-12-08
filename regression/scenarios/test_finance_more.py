@@ -101,31 +101,59 @@ def test_the_manager_enters_and_board_members_approve_up_to_the_rule(
     assert inv.state == "approved"
 
 
+def _invoice_state(inv) -> str:
+    from operations.models import Invoice
+
+    with _sys():
+        return Invoice.objects.get(pk=inv.pk).state
+
+
+def _invoices(iw) -> int:
+    from operations.models import Invoice
+
+    with _sys():
+        return Invoice.objects.filter(vendor=iw["vendor"]).count()
+
+
 @pytest.mark.scenario("invoice.approve")
 @pytest.mark.parametrize("who", P.BOARD)
-def test_the_board_member_who_entered_an_invoice_never_approves_it(world, invoice_world, who):
+def test_the_board_member_who_entered_an_invoice_never_approves_it(
+    world, invoice_world, effects, who
+):
     from operations import services
 
     inv = _invoice(world, invoice_world, 10_000, by=who, number=f"P-{who}")
+    state = _invoice_state(inv)
+    effects.mark()
     with pytest.raises(services.OperationsError, match="entered this invoice"):
         services.approve(inv, note="Mine", actor=world.user(who))
+    assert _invoice_state(inv) == state, f"{who} moved their own invoice"
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("invoice.approve")
 @pytest.mark.parametrize("who", NOT_BOARD)
-def test_nobody_off_the_board_approves_an_invoice(world, invoice_world, who):
+def test_nobody_off_the_board_approves_an_invoice(world, invoice_world, effects, who):
     from operations import services
 
     inv = _invoice(world, invoice_world, 10_000)
-    with pytest.raises((PermissionDenied, services.OperationsError)):
+    state = _invoice_state(inv)
+    effects.mark()
+    with pytest.raises(PermissionDenied):
         services.approve(inv, note="x", actor=world.user(who))
+    assert _invoice_state(inv) == state == "pending_approval", f"{who} moved the invoice"
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("invoice.approve")
 @pytest.mark.parametrize("who", ["sole_owner", "tenant", "auditor", "sysadmin", "committee_chair"])
-def test_only_the_board_and_manager_enter_invoices(world, invoice_world, who):
+def test_only_the_board_and_manager_enter_invoices(world, invoice_world, effects, who):
+    before = _invoices(invoice_world)
+    effects.mark()
     with pytest.raises(PermissionDenied):
         _invoice(world, invoice_world, 10_000, by=who)
+    assert _invoices(invoice_world) == before, f"{who} entered an invoice"
+    assert effects.nothing_changed(), effects.changes()
 
 
 # --- Payment to a board member's account (D66) -------------------------------------------
@@ -184,11 +212,23 @@ def test_the_payee_never_proposes_approves_or_writes_their_own_refund(world, boa
     assert effects.audit("policy.own_matter_refused")
 
 
-@pytest.mark.scenario("disbursement.board_member_payee", persona="manager")
-def test_the_manager_never_writes_the_check_to_a_board_members_account(world, board_refund):
+def _batch_status(batch) -> str:
     from ledger import disbursements
 
+    with _sys():
+        return disbursements.batch_state(batch).status
+
+
+@pytest.mark.scenario("disbursement.board_member_payee", persona="manager")
+def test_the_manager_never_writes_the_check_to_a_board_members_account(
+    world, board_refund, effects
+):
+    from ledger import disbursements
+    from ledger.models import DisbursementCheck
+
     disbursements.approve(board_refund, note="ok", actor=world.user("director"))
+    status = _batch_status(board_refund)
+    effects.mark()
     with pytest.raises(disbursements.DisbursementError):
         disbursements.issue_checks(
             board_refund,
@@ -196,6 +236,24 @@ def test_the_manager_never_writes_the_check_to_a_board_members_account(world, bo
             issued_on=timezone.localdate(),
             actor=world.user("manager"),
         )
+    assert _batch_status(board_refund) == status
+    with _sys():
+        assert not DisbursementCheck.objects.filter(number="5001").exists()
+    assert effects.nothing_changed(), effects.changes()
+
+
+@pytest.mark.scenario("disbursement.board_member_payee", persona="manager")
+def test_the_manager_never_approves_the_refund_to_a_board_members_account(
+    world, board_refund, effects
+):
+    """The manager never decides (disbursement.approve is the board's)."""
+    from ledger import disbursements
+
+    effects.mark()
+    with pytest.raises(PermissionDenied):
+        disbursements.approve(board_refund, note="ok", actor=world.user("manager"))
+    assert _batch_status(board_refund) == "awaiting"
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("disbursement.board_member_payee", persona="director")
@@ -207,6 +265,7 @@ def test_another_board_member_approves_and_writes_it_and_the_credit_is_taken_up(
     from ledger import services as ledger
 
     disbursements.approve(board_refund, note="ok", actor=world.user("director"))
+    assert _batch_status(board_refund) != "awaiting", "the director's approval did not count"
     checks = disbursements.issue_checks(
         board_refund,
         first_number="5002",
@@ -273,13 +332,38 @@ def test_the_owner_agrees_to_their_plan_and_nobody_else_can(world, effects):
     assert effects.audit("payment_plan.acknowledged")
 
 
+def _plans(world) -> int:
+    from ledger.models_finance_gaps import PaymentPlan
+
+    with _sys():
+        return PaymentPlan.objects.filter(case=_case(world)).count()
+
+
 @pytest.mark.scenario("payment_plan")
 @pytest.mark.parametrize("who", ["auditor", "sysadmin", "sole_owner", "arrears_owner", "tenant"])
-def test_nobody_else_prepares_a_plan(world, who):
+def test_nobody_else_prepares_a_plan(world, effects, who):
     from ledger import payment_plans
 
+    before = _plans(world)
+    effects.mark()
     with pytest.raises((PermissionDenied, payment_plans.PaymentPlanError)):
         _plan(world, who)
+    assert _plans(world) == before, f"{who} prepared a plan"
+    assert effects.nothing_changed(), effects.changes()
+
+
+@pytest.mark.scenario("payment_plan")
+@pytest.mark.parametrize("who", ["auditor", "sysadmin", "sole_owner", "manager", "tenant"])
+def test_nobody_off_the_board_approves_a_prepared_plan(world, effects, who):
+    """The manager prepares, only a board member approves (D76)."""
+    from ledger import payment_plans
+
+    plan = _plan(world, "manager")
+    effects.mark()
+    with pytest.raises((PermissionDenied, payment_plans.PaymentPlanError)):
+        payment_plans.approve(plan, note="x", actor=world.user(who))
+    assert payment_plans.status(plan) == "proposed", f"{who} approved the plan"
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("payment_plan", persona="president")
@@ -382,9 +466,12 @@ def test_tenants_view_only_contacts_and_former_owners_get_no_statement_letter(
 
 @pytest.mark.scenario("statements.send")
 @pytest.mark.parametrize("who", ["auditor", "sysadmin", "sole_owner", "tenant"])
-def test_only_the_board_and_manager_send_statements(world, who):
+def test_only_the_board_and_manager_send_statements(world, effects, who):
     with pytest.raises(PermissionDenied):
         _send(world, "two_lots_1", who=who)
+    assert not effects.emailed("two_lots") and not effects.letters_for("two_lots")
+    assert not effects.audit("ledger.statement_sent")
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("statements.send", persona="treasurer")
@@ -394,6 +481,7 @@ def test_a_board_member_never_sends_their_own_homes_statement(world, effects):
     with pytest.raises(statement_send.StatementSendError):
         _send(world, "treasurer", who="treasurer")
     assert effects.audit("policy.own_matter_refused")
+    assert not effects.emailed("treasurer") and not effects.audit("ledger.statement_sent")
 
 
 # --- Collection letters and the paper copy ---------------------------------------------------
@@ -424,10 +512,14 @@ def test_owners_auditor_and_sysadmin_generate_no_collection_letter(world, as_, e
     from ledger.models import CollectionLetter
 
     case = _case(world)
-    status = as_(who).post(reverse("collection_letter", args=[case.pk])).status_code
+    client = as_(who)
+    effects.mark()
+    status = client.post(reverse("collection_letter", args=[case.pk])).status_code
     assert status in (302, 403, 404), f"{who}: {status}"
     with _sys():
         assert not CollectionLetter.objects.filter(case=case).exists()
+    assert not effects.emailed("arrears_owner")
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("collections.letter", persona="president")
@@ -446,6 +538,10 @@ def test_a_board_member_never_generates_a_letter_about_their_own_home(world, eff
     with pytest.raises(accounting.AccountingError):
         accounting.generate_case_letter(case, actor=world.user("president"))
     assert effects.audit("policy.own_matter_refused")
+    from ledger.models import CollectionLetter
+
+    with _sys():
+        assert not CollectionLetter.objects.filter(case=case).exists()
 
 
 # --- Budget notice and its paper step -----------------------------------------------------
@@ -501,13 +597,37 @@ def test_the_proposed_budget_notice_reaches_every_owner_by_email_or_paper(
         assert not got and not letters, who
 
 
+def _communications() -> int:
+    from comms.models import OwnerCommunication
+
+    with _sys():
+        return OwnerCommunication.objects.count()
+
+
 @pytest.mark.scenario("budget.notice")
 @pytest.mark.parametrize("who", ["auditor", "sysadmin", "sole_owner"])
-def test_only_the_board_and_manager_draft_the_budget_notice(world, budget, who):
+def test_only_the_board_and_manager_draft_the_budget_notice(world, budget, effects, who):
     from ledger import services as ledger
 
+    before = _communications()
+    effects.mark()
     with pytest.raises((PermissionDenied, ledger.LedgerError)):
         ledger.draft_budget_notice(budget, stage="proposed", actor=world.user(who))
+    assert _communications() == before, f"{who} drafted a budget notice"
+    assert effects.nothing_changed(), effects.changes()
+
+
+@pytest.mark.scenario("budget.notice", persona="treasurer")
+def test_a_board_member_drafts_the_budget_notice_and_it_waits_for_approval(world, budget, effects):
+    from comms import owner_comms
+    from ledger import services as ledger
+
+    before = _communications()
+    comm = ledger.draft_budget_notice(budget, stage="proposed", actor=world.user("treasurer"))
+    assert _communications() == before + 1
+    assert owner_comms.status(comm).state == owner_comms.WAITING
+    assert comm.drafted_by_id == world.user("treasurer").pk
+    assert not effects.mailings, "nothing goes out before the approval"
 
 
 @pytest.mark.scenario("budget.notice")
@@ -574,11 +694,14 @@ def test_lowering_takes_two_fresh_board_members_then_seven_days(world, as_, effe
 
 @pytest.mark.scenario("security_level.change")
 @pytest.mark.parametrize("who", ["manager", "auditor", "sysadmin", "sole_owner", "committee_chair"])
-def test_nobody_off_the_board_changes_the_level(world, as_, who):
+def test_nobody_off_the_board_changes_the_level(world, as_, effects, who):
     from core import security_level
 
+    start = security_level.current()
     for level in (security_level.HIGH, security_level.LOW):
+        request = _fresh_request(as_, world, who)
+        effects.mark()
         with pytest.raises(PermissionDenied):
-            security_level.change(
-                level=level, actor=world.user(who), request=_fresh_request(as_, world, who)
-            )
+            security_level.change(level=level, actor=world.user(who), request=request)
+        assert security_level.current() == start, f"{who} changed the level"
+        assert effects.nothing_changed(), effects.changes()

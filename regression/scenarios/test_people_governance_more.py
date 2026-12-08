@@ -6,12 +6,17 @@ refusals and side effects (emails, Paper mail, My items, audit)."""
 import datetime
 
 import pytest
+from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 from django.utils import timezone
 
+from compliance.services import ComplianceError
+from core.workflow import WorkflowError
 from regression.scenarios import personas as P
 
 pytestmark = pytest.mark.django_db
+
+DECIDE_ERRORS = (PermissionDenied, WorkflowError, ComplianceError)
 
 OUTSIDERS = ["joint_a", "tenant", "view_only", "former_owner", "committee_chair", "sysadmin"]
 
@@ -49,32 +54,65 @@ def test_the_board_and_manager_report_and_notice_a_violation(world, as_, effects
     assert v.state == "noticed"
     assert effects.audit("violation.send_notice")
     # The owner now sees it (the Reported stage is the board's alone).
-    assert as_("sole_owner").get(reverse("violation_detail", args=[v.pk])).status_code == 200
+    page = as_("sole_owner").get(reverse("violation_detail", args=[v.pk]))
+    assert page.status_code == 200
+    assert "Boat in the driveway (persona)" in page.content.decode()
 
 
 @pytest.mark.scenario("violation.report")
 @pytest.mark.parametrize("who", ["sole_owner", "tenant", "arc_reviewer", "auditor", "sysadmin"])
-def test_people_who_do_not_manage_violations_cannot_report_one(world, who):
-    with pytest.raises(Exception):  # noqa: B017 - PermissionDenied
+def test_people_who_do_not_manage_violations_cannot_report_one(world, effects, who):
+    with pytest.raises((PermissionDenied, ComplianceError)):
         _violation(world, lot_name="two_lots_1", who=who)
+    assert _violations(world, "two_lots_1") == 0
+    assert effects.nothing_changed(), effects.changes()
+
+
+def _violations(world, lot_name) -> int:
+    from compliance.models import Violation
+    from core.scoping import system_access
+
+    with system_access("persona violations"):
+        return Violation.objects.filter(lot=world.lots[lot_name]).count()
 
 
 @pytest.mark.scenario("violation.report")
 @pytest.mark.parametrize("who", OUTSIDERS)
-def test_another_homes_violation_is_404(world, as_, who):
+def test_another_homes_violation_is_404(world, as_, effects, who):
     v = _notice(world, _violation(world))
-    status = as_(who).get(reverse("violation_detail", args=[v.pk])).status_code
-    assert status in (403, 404), f"{who}: {status}"
+    effects.mark()
+    response = as_(who).get(reverse("violation_detail", args=[v.pk]))
+    assert response.status_code in (403, 404), f"{who}: {response.status_code}"
+    assert "Boat in the driveway (persona)" not in response.content.decode()
+    assert effects.nothing_changed(), effects.changes()
 
 
-@pytest.mark.scenario("violation.report", persona="manager")
-def test_the_manager_never_decides_a_violation(world):
+@pytest.mark.scenario("violation.report")
+@pytest.mark.parametrize("who", ["manager", "arc_reviewer", "sole_owner", "auditor"])
+def test_nobody_off_the_board_decides_a_violation(world, effects, who):
+    """The manager never decides; nor anyone else off the board."""
     from compliance import services as compliance
 
-    v = _notice(world, _violation(world))
+    v = _notice(world, _violation(world, lot_name="two_lots_1"))
+    effects.mark()
     for action, note in (("mark_cured", ""), ("dismiss", "Persona")):
-        with pytest.raises(Exception):  # noqa: B017
-            compliance.VIOLATION.apply(v, action, actor=world.user("manager"), note=note)
+        with pytest.raises(DECIDE_ERRORS):
+            compliance.VIOLATION.apply(v, action, actor=world.user(who), note=note)
+    v.refresh_from_db()
+    assert v.state == "noticed", f"{who} changed the violation to {v.state}"
+    assert effects.nothing_changed(), effects.changes()
+
+
+@pytest.mark.scenario("violation.report")
+@pytest.mark.parametrize("who", ["president", "secretary"])
+def test_a_board_member_dismisses_a_violation(world, effects, who):
+    from compliance import services as compliance
+
+    v = _notice(world, _violation(world, lot_name="two_lots_1"))
+    effects.mark()
+    v = compliance.VIOLATION.apply(v, "dismiss", actor=world.user(who), note="Persona")
+    assert v.state == "dismissed"
+    assert effects.audit()[-1].actor_id == world.user(who).pk
 
 
 @pytest.mark.scenario("violation.report", persona="treasurer")
@@ -82,9 +120,11 @@ def test_a_board_member_never_decides_a_violation_on_their_own_home(world, effec
     from compliance import services as compliance
 
     v = _notice(world, _violation(world, lot_name="treasurer", who="secretary"))
-    with pytest.raises(Exception):  # noqa: B017 - WorkflowError
+    with pytest.raises(DECIDE_ERRORS):
         compliance.VIOLATION.apply(v, "dismiss", actor=world.user("treasurer"), note="Mine")
     assert effects.audit("policy.own_matter_refused")
+    v.refresh_from_db()
+    assert v.state == "noticed"
     # Another board member may.
     v = compliance.VIOLATION.apply(v, "dismiss", actor=world.user("president"), note="Persona")
     assert v.state == "dismissed"
@@ -148,19 +188,30 @@ def test_owners_file_a_records_request_and_the_board_sees_it_in_my_items(world, 
 @pytest.mark.parametrize(
     "who", ["tenant", "authorized", "view_only", "former_owner", "sysadmin", "manager"]
 )
-def test_non_owners_cannot_file_a_records_request(world, who):
-    with pytest.raises(Exception):  # noqa: B017 - PermissionDenied
+def test_non_owners_cannot_file_a_records_request(world, effects, who):
+    from governance.models import RecordsRequest
+    from governance.services import GovernanceError
+
+    with pytest.raises((PermissionDenied, GovernanceError)):
         _records(world, who)
+    from core.scoping import system_access
+
+    with system_access("persona records requests"):
+        assert not RecordsRequest.objects.filter(description="The 2025 audit (persona)").exists()
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("records_request.submit")
 @pytest.mark.parametrize(
     "who", ["joint_a", "tenant", "view_only", "former_owner", "sysadmin", "committee_member"]
 )
-def test_another_owners_records_request_is_404(world, as_, who):
+def test_another_owners_records_request_is_404(world, as_, effects, who):
     r = _records(world, "sole_owner")
-    status = as_(who).get(reverse("records_request_detail", args=[r.pk])).status_code
-    assert status in (403, 404), f"{who}: {status}"
+    effects.mark()
+    response = as_(who).get(reverse("records_request_detail", args=[r.pk]))
+    assert response.status_code in (403, 404), f"{who}: {response.status_code}"
+    assert "The 2025 audit (persona)" not in response.content.decode()
+    assert effects.nothing_changed(), effects.changes()
 
 
 # --- 3. Document visibility -------------------------------------------------------------------
@@ -193,16 +244,21 @@ LOT_DOC_REFUSED = [
 
 @pytest.mark.scenario("document.visibility")
 @pytest.mark.parametrize("who", LOT_DOC_READERS + LOT_DOC_REFUSED)
-def test_a_homes_document_opens_for_that_home_and_the_board_side_only(world, as_, who):
+def test_a_homes_document_opens_for_that_home_and_the_board_side_only(world, as_, effects, who):
     doc = _document(world, visibility="lot", lot_name="joint", title="Drainage survey (persona)")
+    effects.mark()
     client = as_(who)
     detail = client.get(reverse("document_detail", args=[doc.pk]))
     download = client.get(reverse("document_download", args=[doc.pk]))
     if who in LOT_DOC_READERS:
         assert detail.status_code == 200, f"{who}: {detail.status_code}"
+        assert "Drainage survey (persona)" in detail.content.decode()
         assert download.status_code == 200, f"{who}: download {download.status_code}"
+        assert b"".join(download.streaming_content if download.streaming else [download.content])
     else:
         assert _refused(detail) and _refused(download), f"{who}: {detail.status_code}"
+        assert "Drainage survey (persona)" not in detail.content.decode()
+        assert effects.nothing_changed(), effects.changes()
 
 
 BOARD_DOC_READERS = [*P.BOARD, "manager", "auditor"]
@@ -220,16 +276,20 @@ BOARD_DOC_REFUSED = [
 
 @pytest.mark.scenario("document.visibility")
 @pytest.mark.parametrize("who", BOARD_DOC_READERS + BOARD_DOC_REFUSED)
-def test_a_board_document_stays_on_the_board_side(world, as_, who):
+def test_a_board_document_stays_on_the_board_side(world, as_, effects, who):
     doc = _document(world, visibility="board", title="Counsel letter (persona)")
+    effects.mark()
     client = as_(who)
-    status = client.get(reverse("document_detail", args=[doc.pk])).status_code
-    download = client.get(reverse("document_download", args=[doc.pk])).status_code
+    detail = client.get(reverse("document_detail", args=[doc.pk]))
+    download = client.get(reverse("document_download", args=[doc.pk]))
+    listing = client.get(reverse("documents")).content.decode()
     if who in BOARD_DOC_READERS:
-        assert status == 200 and download == 200, f"{who}: {status}/{download}"
+        assert detail.status_code == 200 and download.status_code == 200, who
+        assert "Counsel letter (persona)" in detail.content.decode()
     else:
-        assert status in (403, 404) and download in (403, 404), f"{who}: {status}/{download}"
-        assert "Counsel letter" not in client.get(reverse("documents")).content.decode()
+        assert _refused(detail) and _refused(download), f"{who}: {detail.status_code}"
+        assert "Counsel letter" not in listing
+        assert effects.nothing_changed(), effects.changes()
 
 
 # --- 4. Common-area bookings ------------------------------------------------------------------
@@ -309,20 +369,39 @@ def test_owners_and_tenants_request_a_booking_and_a_board_member_confirms(
         ("sole_owner", "joint"),
     ],
 )
-def test_people_who_may_not_book_for_that_home_are_refused(world, area, who, lot_name):
-    with pytest.raises(Exception):  # noqa: B017 - PermissionDenied or ReservationError
+def test_people_who_may_not_book_for_that_home_are_refused(world, area, effects, who, lot_name):
+    from community.reservations import ReservationError
+
+    effects.mark()
+    with pytest.raises((PermissionDenied, ReservationError)):
         _book(world, area, who, lot_name)
+    assert _bookings(area) == 0
+    assert effects.nothing_changed(), effects.changes()
+
+
+def _bookings(area) -> int:
+    from community.models import Reservation
+    from core.scoping import system_access
+
+    with system_access("persona bookings"):
+        return Reservation.objects.filter(area=area).count()
 
 
 @pytest.mark.scenario("reservation.request")
 @pytest.mark.parametrize("who", ["president", "sole_owner", "tenant"])
-def test_nobody_confirms_a_booking_for_their_own_home_or_without_the_boards_power(world, area, who):
+def test_nobody_confirms_a_booking_for_their_own_home_or_without_the_boards_power(
+    world, area, effects, who
+):
     from community import reservations
 
     owner, lot = ("president", "president") if who == "president" else ("two_lots", "two_lots_1")
     res = _book(world, area, owner, lot)
-    with pytest.raises(Exception):  # noqa: B017 - own matter, or not staff
+    effects.mark()
+    with pytest.raises((PermissionDenied, reservations.ReservationError)):
         reservations.approve(res, actor=world.user(who))
+    res.refresh_from_db()
+    assert res.state == "pending", f"{who} confirmed it"
+    assert effects.nothing_changed(), effects.changes()
 
 
 # --- 5. Login suspension (D-SUSPEND) ----------------------------------------------------------
@@ -353,10 +432,14 @@ def test_a_board_member_suspends_an_owners_login_and_it_is_signed_out(world, as_
 
 @pytest.mark.scenario("login.suspension")
 @pytest.mark.parametrize("who", ["manager", "auditor", "sole_owner", "committee_chair", "tenant"])
-def test_nobody_off_the_board_suspends_an_owners_login(world, as_, who):
-    response = _suspend(as_(who), world, "two_lots")
+def test_nobody_off_the_board_suspends_an_owners_login(world, as_, effects, who):
+    client = as_(who)
+    effects.mark()
+    response = _suspend(client, world, "two_lots")
     assert response.status_code in (302, 403, 404)
     assert not _state(world, "two_lots").suspended, f"{who} suspended an owner"
+    assert world.user("two_lots").is_active
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("login.suspension", persona="sysadmin")
@@ -447,10 +530,29 @@ def test_a_nomination_needs_a_different_board_member_to_approve(world, as_, effe
 
 @pytest.mark.scenario("sysadmin.nomination")
 @pytest.mark.parametrize("who", ["manager", "sole_owner", "sysadmin", "auditor"])
-def test_only_the_board_nominates(world, as_, who):
-    response = _nominate(as_(who), world, "committee_chair")
+def test_only_the_board_nominates(world, as_, effects, who):
+    client = as_(who)
+    effects.mark()
+    response = _nominate(client, world, "committee_chair")
     assert _refused(response) or response.status_code == 302
     assert _nomination(world, "committee_chair") is None, f"{who} nominated a sysadmin"
+    assert effects.nothing_changed(), effects.changes()
+
+
+@pytest.mark.scenario("sysadmin.nomination")
+@pytest.mark.parametrize("who", ["manager", "sole_owner", "auditor", "sysadmin"])
+def test_nobody_off_the_board_approves_a_nomination(world, as_, effects, who):
+    _nominate(as_("president"), world, "committee_chair")
+    nomination = _nomination(world, "committee_chair")
+    assert nomination is not None
+    client = as_(who)
+    effects.mark()
+    response = client.post(reverse("nomination_decide", args=[nomination.pk, "approve"]))
+    assert _refused(response) or response.status_code == 302
+    assert not _is_sysadmin(world, "committee_chair"), f"{who}'s approval granted sysadmin"
+    nomination.refresh_from_db()
+    assert nomination.outcome in ("", None), f"{who} decided the nomination"
+    assert effects.nothing_changed(), effects.changes()
 
 
 @pytest.mark.scenario("sysadmin.nomination", persona="director")
@@ -541,10 +643,15 @@ def test_the_buyer_sees_the_home_and_not_the_sellers_time(world, as_, who):
 
 @pytest.mark.scenario("transfer.sale")
 @pytest.mark.parametrize("who", ["manager", "sole_owner", "sysadmin", "president"])
-def test_only_another_board_member_transfers_a_home(world, as_, who):
+def test_only_another_board_member_transfers_a_home(world, as_, effects, who):
     """ownership.manage is the board's; never one's own home."""
+    from community import transfer_flow
+
     lot = world.lots["president"] if who == "president" else world.lots["two_lots_1"]
-    r = as_(who).post(
+    client = as_(who)
+    before = [o.person_id for o in _owners(lot)]
+    effects.mark()
+    r = client.post(
         reverse("lot_transfer_sale", args=[lot.pk]),
         {
             "transfer_date": timezone.localdate().isoformat(),
@@ -555,3 +662,14 @@ def test_only_another_board_member_transfers_a_home(world, as_, who):
     assert r.status_code in (403, 404) or (
         r.status_code == 302 and "owners" not in r["Location"]
     ), f"{who}: {r.status_code} {r.get('Location', '')}"
+    assert transfer_flow.SESSION_PREFIX + str(lot.pk) not in client.session
+    assert [o.person_id for o in _owners(lot)] == before
+    assert effects.nothing_changed(), effects.changes()
+
+
+def _owners(lot):
+    from community.models import Ownership
+    from core.scoping import system_access
+
+    with system_access("persona owners"):
+        return list(Ownership.objects.active().filter(lot=lot).order_by("pk"))
