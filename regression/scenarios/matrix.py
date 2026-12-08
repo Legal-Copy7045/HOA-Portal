@@ -1107,6 +1107,10 @@ DECISIONS: dict[str, Decision] = {
                 "grant:arc.submit:authorized",
                 "create_request also requires an owner of the home; a household member is refused either way (asserted)",
             ),
+            (
+                "grant:arc.decide:manager",
+                'Deciding also needs a member of the ARC committee who is not recused (arc/services.py _vote: "Only a committee member who is not recused can decide"); the manager is none, so the state stays (asserted)',
+            ),
         ),
     ),
     "owner_request.submit": D(
@@ -1185,6 +1189,10 @@ DECISIONS: dict[str, Decision] = {
             (
                 "grant:document.view_owner:sysadmin",
                 "a login with no homes or committees reaches no document through scope_for_owner (asserted)",
+            ),
+            (
+                "grant:document.view_owner:former_owner",
+                "Document.scope_for_owner reaches only the documents of homes owned now; the sold home's document stays 404 (asserted)",
             ),
         ),
     ),
@@ -1356,17 +1364,51 @@ DECISIONS: dict[str, Decision] = {
     "register.import": D(
         ("manager", "auditor", "sysadmin", "sole_owner", "authorized", "tenant"),
         _NOT_WALKED,
-        ("person.manage",),
+        # community/register_import.py checks ownership.manage at every step; person.manage
+        # as well where people are written (mutation run 2026-12-08).
+        ("ownership.manage", "person.manage"),
+        targets=(
+            ("grant", "ownership.manage", "sole_owner"),
+            ("revoke", "ownership.manage", "president"),
+            ("grant", "person.manage", "sole_owner"),
+            ("revoke", "person.manage", "president"),
+        ),
+        equivalent=(
+            (
+                "grant:person.manage:sole_owner",
+                "Every register step requires ownership.manage, which the owner lacks: refused either way (asserted)",
+            ),
+        ),
     ),
     "register.reupload": D(
         ("manager", "auditor", "sysadmin", "sole_owner", "authorized", "tenant"),
         _NOT_WALKED,
-        ("person.manage",),
+        # community/register_import.py checks ownership.manage at every step; person.manage
+        # as well where people are written (mutation run 2026-12-08).
+        ("ownership.manage", "person.manage"),
+        targets=(
+            ("grant", "ownership.manage", "sole_owner"),
+            ("revoke", "ownership.manage", "president"),
+            ("grant", "person.manage", "sole_owner"),
+            ("revoke", "person.manage", "president"),
+        ),
+        equivalent=(
+            (
+                "grant:person.manage:sole_owner",
+                "Every register step requires ownership.manage, which the owner lacks: refused either way (asserted)",
+            ),
+        ),
     ),
     "person.email_on_record": D(
         ("manager", "auditor", "sysadmin", "sole_owner", "authorized", "tenant"),
         _NOT_WALKED,
         ("person.manage",),
+        equivalent=(
+            (
+                "grant:person.manage:sole_owner",
+                "The page reads the person through the scoped queryset (community/views.py _scoped): another household's record is 404 before the email changes (asserted)",
+            ),
+        ),
     ),
     "homes.ownerless": D(
         (), "The rule concerns homes and their owners' charges, walked for those homes"

@@ -333,6 +333,25 @@ def test_nobody_off_the_board_decides_an_account_change(world, effects, who):
     assert effects.nothing_changed(), effects.changes()
 
 
+@pytest.mark.scenario("account_change.request")
+@pytest.mark.parametrize("who", ["manager", "sole_owner", "auditor"])
+def test_nobody_off_the_board_declines_an_account_change(world, effects, who):
+    """Declining needs only account.approve_change (no inner service), so it
+    is walked on its own."""
+    from django.core.exceptions import PermissionDenied
+
+    from community import services
+    from community.services import CommunityError
+
+    change = _ask(world, "two_lots", "two_lots_2")
+    effects.mark()
+    with pytest.raises((PermissionDenied, CommunityError)):
+        services.decide_account_change(change, approve=False, actor=world.user(who))
+    change.refresh_from_db()
+    assert change.state == "pending" and change.decided_by_id is None
+    assert effects.nothing_changed(), effects.changes()
+
+
 @pytest.mark.scenario("account_change.request", persona="president")
 def test_a_board_member_never_approves_a_change_to_their_own_account(world, effects):
     from django.core.exceptions import PermissionDenied

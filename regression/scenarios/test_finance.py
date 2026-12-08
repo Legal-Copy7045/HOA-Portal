@@ -107,6 +107,29 @@ def test_nobody_off_the_board_approves_a_reversal(world, effects, who):
     assert effects.nothing_changed(), effects.changes()
 
 
+@pytest.mark.scenario("ledger.charge_reversal")
+@pytest.mark.parametrize("who", ["auditor", "sole_owner", "arc_reviewer", "sysadmin"])
+def test_nobody_off_the_board_refuses_a_reversal(world, effects, who):
+    """Refusing needs only the approve permission (charge_reversals.refuse),
+    so it is walked on its own; the proposal stays waiting."""
+    from django.core.exceptions import PermissionDenied
+
+    from ledger import charge_reversals
+
+    entry = _charge(world, "two_lots_1")
+    req = charge_reversals.propose(entry, reason="Persona", actor=world.user("manager"))
+    effects.mark()
+    with pytest.raises((PermissionDenied, charge_reversals.ReversalError)):
+        charge_reversals.refuse(req, note="Not agreed (persona)", actor=world.user(who))
+    from core.scoping import system_access
+    from ledger.models_reversals import ChargeReversalDecision
+
+    with system_access("persona reversal"):
+        decided = ChargeReversalDecision.objects.filter(request_id=req.pk).exists()
+    assert not decided, f"{who} decided the proposal"
+    assert effects.nothing_changed(), effects.changes()
+
+
 def _reversed(entry) -> bool:
     from core.scoping import system_access
     from ledger.models import LedgerEntry

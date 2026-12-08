@@ -24,6 +24,7 @@ import datetime
 from unittest import mock
 
 import pytest
+from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 from django.utils import timezone
 
@@ -557,6 +558,9 @@ def test_a_board_member_or_the_sysadmin_switches_the_hold_back_on(
         assert MailHold.get().on is True, f"{who} did not switch the hold back on"
     else:
         assert response.status_code == 403
+        # The service itself, not only the page (which also needs mail_hold.view).
+        with pytest.raises(PermissionDenied):
+            mailhold.switch_on(actor=world.user(who))
         assert MailHold.get().on is False, f"{who} switched the hold on"
         assert effects.nothing_changed(), effects.changes()
 
