@@ -1042,6 +1042,15 @@ VARIANTS: dict[str, tuple[tuple[Axis, ...], ...]] = {
     "special_assessment.my_account": ((_ONLINE, _AUTOPAY),),
     "comms.approval": ((_LEVEL,), (_SETUP,)),
     "mail.prelaunch_hold": ((_HOLD,), (_SETUP,)),
+    # B084 area walk: communications and the association inbox
+    "inbox.access": ((A("feature:inbox", why="the Inbox and every page of it"),),),
+    "inbox.board_voice": ((A("feature:inbox", why="a reply address on thread emails"),),),
+    "paper.service_send": (
+        (A("feature:print_mail_service", why="Send through the service, or print it yourself"),),
+    ),
+    "paper.prefer_email": ((_DELIVERY,),),
+    "mail.hold_area": ((_HOLD,),),
+    "mail.one_owner_area": ((_ONE_OWNER,),),
 }
 
 # The product modules on each declared function's path (the undeclared-setting check).
@@ -1058,6 +1067,12 @@ MODULES: dict[str, tuple[str, ...]] = {
     "special_assessment.my_account": ("payments/autopay.py",),
     "comms.approval": ("comms/owner_comms.py",),
     "mail.prelaunch_hold": ("comms/mailhold.py",),
+    "inbox.access": ("comms/inbox_ui.py",),
+    "inbox.board_voice": ("comms/threads.py",),
+    "paper.service_send": ("comms/service_send.py", "comms/print_mail.py"),
+    "paper.prefer_email": ("core/pdf.py",),
+    "mail.hold_area": ("comms/mailhold.py",),
+    "mail.one_owner_area": ("comms/paper_statements.py",),
 }
 
 _DUE_DAY = "a date printed on the statement, not a branch in what it does"
@@ -1085,6 +1100,27 @@ NOT_VARIANTS: dict[str, dict[str, str]] = {
     },
     "notice.one_owner_rule": {"setup_mode": _APPROVAL, "security_level": _APPROVAL},
     "comms.approval": {"rule:notices.one_owner_by_email_is_enough": _ONE_OWNER_ELSEWHERE},
+    # B084 area walk
+    "mail.hold_area": {"setup_mode": "who may open the hold: walked under mail.prelaunch_hold"},
+    "mail.one_owner_area": {
+        "rule:statements.paper_frequency": "set on (monthly) by every scenario: the batch exists",
+        "rule:statements.paper_every_home": "set on by every scenario: no home left out for "
+        "owing nothing, so only the one-owner rule decides",
+        "rule:payments.accept_checks": "what the statement says about paying: statements.monthly_paper",
+        "feature:online_payments": "what the statement says about paying: statements.monthly_paper",
+        "feature:autopay": "what the statement says about paying: statements.monthly_paper",
+    },
+    "paper.prefer_email": {
+        "feature:paper_invitations": "invitation letters, not the box (people.invitations)",
+        "rule:print_mail.letter_cents": "the price on the test page's estimate, not the box",
+    },
+    "paper.service_send": {
+        "rule:print_mail.provider": "which service: PostGrid here, Click2Mail in paper.click2mail, "
+        "DocuPost in paper.enclosures",
+        "rule:print_mail.letter_cents": "a price in the cost estimate, not a branch of what is sent or to whom",
+        "rule:print_mail.extra_page_cents": "a price in the cost estimate, not a branch of what is sent or to whom",
+        "rule:print_mail.docupost_low_balance_cents": "a DocuPost balance warning, not PostGrid's send",
+    },
 }
 
 
@@ -1147,6 +1183,19 @@ _NON_OWNERS = (
     "auditor",
     "sysadmin",
 )
+
+
+_B084_STAFF_SIDE = (*_BOARD, "manager")
+_B084_INBOX_READERS = (*_B084_STAFF_SIDE, "auditor")
+_B084_NO_PAGE = (
+    "No login of their own (sole_no_login, paper_no_login, household_no_login, vendor) or no "
+    "second factor yet (unenrolled): they open no page; anonymous access is walked"
+)
+
+
+def _B084_PAGES_REFUSED(*allowed: str) -> tuple[str, ...]:
+    """Every login with a second factor, and nobody signed in, except ``allowed``."""
+    return tuple(k for k in (*_WITH_MFA, "anonymous") if k not in allowed)
 
 
 D = Decision
@@ -1668,6 +1717,128 @@ DECISIONS: dict[str, Decision] = {
         ("president", "manager", "auditor", "sole_owner", "phone_only"),
         _NOT_WALKED,
         ("system.view_status",),
+    ),
+    # B084 area walk: communications and the association inbox (test_area_comms_inbox.py)
+    "inbox.access": D(
+        _B084_PAGES_REFUSED(*_B084_INBOX_READERS, "arc_reviewer"),
+        _B084_NO_PAGE,
+        ("inbox.view",),
+    ),
+    "inbox.receive_reply": D(
+        (
+            "tenant",
+            "view_only",
+            "former_owner",
+            "sole_no_login",
+            "paper_no_login",
+            "household_no_login",
+        ),
+        "Never issued a reply code: no home or thread of their own (auditor, sysadmin), not a "
+        "person (vendor, anonymous; an unknown sender is walked with a stranger's address), or "
+        "no second factor yet (unenrolled)",
+    ),
+    "inbox.held_confirm": D(
+        (
+            "auditor",
+            "arc_reviewer",
+            "sysadmin",
+            "sole_owner",
+            "joint_a",
+            "tenant",
+            "two_lots",
+            "anonymous",
+        ),
+        "An owner, contact or committee member with no inbox role: refused exactly like "
+        "sole_owner, joint_a and two_lots (walked); " + _B084_NO_PAGE,
+        ("inbox.act",),
+    ),
+    "inbox.board_voice": D(
+        ("joint_b", "tenant", "auditor"),
+        "Not on the request's thread and no board role: the email and page are walked for the "
+        "owner side and the board side; " + _B084_NO_PAGE,
+        ("request.manage",),
+    ),
+    "emails.wording": D(
+        (),
+        "Gets none of these emails: board emails go to board members, owner emails to the owner "
+        "who acted (both walked)",
+    ),
+    "inbox.new_item": D(_B084_PAGES_REFUSED(*_B084_STAFF_SIDE), _B084_NO_PAGE, ("inbox.act",)),
+    "inbox.file_block_junk": D(
+        _B084_PAGES_REFUSED(*_B084_STAFF_SIDE), _B084_NO_PAGE, ("inbox.act", "inbox.junk")
+    ),
+    "inbox.link_save_address": D(
+        _B084_PAGES_REFUSED(*_B084_STAFF_SIDE), _B084_NO_PAGE, ("inbox.save_address_propose",)
+    ),
+    "inbox.settings_purge": D(
+        _B084_PAGES_REFUSED(*_BOARD), _B084_NO_PAGE, ("inbox.configure", "inbox.purge")
+    ),
+    "inbox.speed": D(
+        _B084_PAGES_REFUSED(*_B084_STAFF_SIDE, "arc_reviewer"),
+        _B084_NO_PAGE,
+        ("inbox.claim", "inbox.snooze", "inbox.configure"),
+    ),
+    "inbox.type_ahead_phishing": D(
+        _B084_PAGES_REFUSED(*_B084_STAFF_SIDE, "auditor"), _B084_NO_PAGE, ("inbox.file_many",)
+    ),
+    "inbox.first_connection": D(
+        _B084_PAGES_REFUSED("sysadmin"), _B084_NO_PAGE, ("system.manage_keys",)
+    ),
+    "thread.several_people": D(
+        _B084_PAGES_REFUSED(*_B084_STAFF_SIDE, "two_lots"),
+        _B084_NO_PAGE,
+        ("thread.recipients", "thread.anonymous"),
+    ),
+    "paper.service_send": D(
+        _B084_PAGES_REFUSED(*_B084_STAFF_SIDE),
+        "A household member not on a deed gets no letter (D44) and has no login "
+        "(household_no_login); no login at all (vendor) or no second factor (unenrolled)",
+        ("mail.print",),
+    ),
+    "paper.enclosures": D(
+        ("arrears_owner", "sole_owner"),
+        "A collection notice concerns the arrears owner's home only; every other owner is "
+        "refused its pages like sole_owner (walked)",
+        ("mail.print",),
+    ),
+    "paper.partial": D(
+        ("paper_owner", "auditor"),
+        "Refused Paper mail like every login without mail.print (walked in paper.service_send)",
+        ("mail.print",),
+    ),
+    "paper.statement_period": D(
+        ("sole_owner", "tenant", "auditor", "two_lots", "sysadmin", "anonymous"),
+        "Refused like the walked persona of the same kind (another home's owner 404, the home's "
+        "owner or contact 403, staff without statements.send); " + _B084_NO_PAGE,
+        ("statements.send",),
+    ),
+    "paper.click2mail": D(
+        tuple(k for k in _B084_PAGES_REFUSED(*_BOARD) if k != "sysadmin"),
+        _B084_NO_PAGE,
+        ("community.manage_rules", "system.manage_keys"),
+    ),
+    "paper.prefer_email": D(
+        ("arrears_owner", "tenant", "manager", "anonymous"),
+        "An owner who chose email notices (like sole_owner) or a contact (like tenant): the "
+        "short link is walked for both; household_no_login gets no letter; unenrolled and "
+        "vendor have no home",
+    ),
+    "transfer.seller_notice": D(_B084_PAGES_REFUSED(*_BOARD), _B084_NO_PAGE, ("ownership.manage",)),
+    "transfer.former_owner_account": D(
+        ("buyer", "sole_owner", "auditor"),
+        "No part in a former owner's dormant account: refused Collections like sole_owner "
+        "(walked); board members act like the president (walked)",
+        ("collections.manage",),
+    ),
+    "mail.hold_area": D(
+        ("sole_owner",),
+        "The hold itself is walked for every role in mail.prelaunch_hold; here only where this "
+        "area sends (an owner's thread email, a board member's, a live mailing)",
+    ),
+    "mail.one_owner_area": D(
+        ("sole_no_login",),
+        "The rule only changes homes with an email owner and a paper owner (the director's "
+        "shared home); others keep their letter (paper_no_login walked)",
     ),
 }
 
