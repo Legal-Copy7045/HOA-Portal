@@ -76,6 +76,10 @@ paper.enclosures rather than as a crossed axis.
   `test_people_governance_more.py::test_owners_and_tenants_request_a_booking_and_a_board_member_confirms`
   `[sole_owner-sole_owner]` fails only in that shuffled order (`PermissionDenied:
   reservation.request`) and passes alone: an order dependence for that file's owner.
+- Repeatability: the file passes with `SCENARIO_SHUFFLE` seeds 8401 (in the whole suite), 11 and
+  2026, and unshuffled. Seed 11 first caught a test flaw of mine: a 4-digit text marker ("4417")
+  checked as absent from every email sometimes occurred inside a random reply code or message ID.
+  Every marker is now a long word that cannot appear by chance.
 - Coverage from a clean run of this file: 433 function x persona cells, all pass, none walked
   left uncovered. `ruff check . && ruff format --check .` clean; the quality, catalogue and
   variants guards pass.

@@ -420,7 +420,11 @@ def test_an_owners_checked_emailed_reply_lands_on_their_own_request(
     req = request_for(world, who)
     effects.mark()
     result = read_mailbox(
-        raw(sender=world[who].email, to=reply_address(world, who, req), body="Squeaks 4417.")
+        raw(
+            sender=world[who].email,
+            to=reply_address(world, who, req),
+            body="Squeaks Squeakmarkerword.",
+        )
     )
     assert (result["read"], result["imported"], result["landed"]) == (1, 1, 1), result
     email = latest_email()
@@ -431,19 +435,21 @@ def test_an_owners_checked_emailed_reply_lands_on_their_own_request(
         False,
         None,
     )
-    assert message.inbound_email_id == email.pk and message.body == "Squeaks 4417."
+    assert message.inbound_email_id == email.pk and message.body == "Squeaks Squeakmarkerword."
     (action,) = inbox_actions(email)
     assert action.kind == InboxActionKind.ADD_TO_ITEM and action.thread_message_id == message.pk
     owner_page = page(as_(who), reverse("request_detail", args=[req.pk]))
-    assert "Squeaks 4417." in owner_page and "Sent by email" in owner_page
+    assert "Squeaks Squeakmarkerword." in owner_page and "Sent by email" in owner_page
     assert "Email checked" not in owner_page
     board_page = page(as_("secretary"), reverse("request_detail", args=[req.pk]))
     assert "Email checked" in board_page and world[who].email in board_page
     assert effects.emails, "the board side is told of the reply"
-    assert all("4417" not in all_text(m) for m in effects.emails)
+    assert all("Squeakmarkerword" not in all_text(m) for m in effects.emails)
     (event,) = effects.audit("inbox.add_to_thread")
     assert event.metadata["automatic"] is True
-    assert world[who].email not in str(event.metadata) and "4417" not in str(event.metadata)
+    assert world[who].email not in str(event.metadata) and "Squeakmarkerword" not in str(
+        event.metadata
+    )
 
 
 @pytest.mark.scenario("inbox.receive_reply")
@@ -454,7 +460,9 @@ def test_a_board_member_replying_by_email_on_their_own_request_writes_as_the_own
     """D65: on their own home's request a board member is on the owner side,
     so their emailed reply is their own words, not an internal note."""
     req = request_for(world, who)
-    read_mailbox(raw(sender=world[who].email, to=reply_address(world, who, req), body="Mine 3310"))
+    read_mailbox(
+        raw(sender=world[who].email, to=reply_address(world, who, req), body="Mine Minemarkerword")
+    )
     (message,) = messages_on(req)
     assert message.author_id == world.user(who).pk and message.internal is False
 
@@ -470,17 +478,23 @@ def test_staff_answering_a_thread_email_by_email_post_an_internal_note_only(
     req = request_for(world, "sole_owner")
     effects.mark()
     result = read_mailbox(
-        raw(sender=world[who].email, to=reply_address(world, who, req), body="Fixed today 5150")
+        raw(
+            sender=world[who].email,
+            to=reply_address(world, who, req),
+            body="Fixed today Fixedtodaymarker",
+        )
     )
     assert result["landed"] == 1, result
     (message,) = messages_on(req)
     assert message.author_id == world.user(who).pk and message.internal is True
     owner_page = page(as_("sole_owner"), reverse("request_detail", args=[req.pk]))
-    assert "Fixed today 5150" not in owner_page
+    assert "Fixed today Fixedtodaymarker" not in owner_page
     assert world[who].person.display_name not in owner_page
-    assert "Fixed today 5150" in page(as_("treasurer"), reverse("request_detail", args=[req.pk]))
+    assert "Fixed today Fixedtodaymarker" in page(
+        as_("treasurer"), reverse("request_detail", args=[req.pk])
+    )
     assert not [m for m in effects.emailed("sole_owner") if "replied" in m.subject]
-    assert all("5150" not in all_text(m) for m in effects.emails)
+    assert all("Fixedtodaymarker" not in all_text(m) for m in effects.emails)
 
 
 @pytest.mark.scenario("inbox.receive_reply", persona="sole_owner")
@@ -609,7 +623,7 @@ def held(world, inbox_on):
             sender=world["sole_owner"].email,
             to=reply_address(world, "sole_owner", req),
             auth="fail",
-            body="Unconfirmed words 7310",
+            body="Unconfirmed words Unconfirmedmarker",
         )
     )
     return {"req": req, "email": latest_email()}
@@ -646,7 +660,7 @@ def test_board_and_manager_confirm_a_not_checked_reply_onto_the_thread(
     mine = page(as_(who), reverse("request_detail", args=[held["req"].pk]))
     assert "Sender not confirmed by the mail server · added by you" in mine
     owner_page = page(as_("sole_owner"), reverse("request_detail", args=[held["req"].pk]))
-    assert "Unconfirmed words 7310" in owner_page and "Sent by email" in owner_page
+    assert "Unconfirmed words Unconfirmedmarker" in owner_page and "Sent by email" in owner_page
     assert "not confirmed" not in owner_page
     assert world[who].person.display_name not in owner_page
     (event,) = effects.audit("inbox.add_to_thread")
@@ -668,7 +682,7 @@ def test_everyone_else_gets_404_confirming_a_held_reply_and_it_stays_held(
     assert _confirm(as_(who), held).status_code == 404
     assert state_of(held["email"]) == InboxState.INBOX
     assert messages_on(held["req"]) == [] and inbox_actions(held["email"]) == []
-    assert "Unconfirmed words 7310" not in page(
+    assert "Unconfirmed words Unconfirmedmarker" not in page(
         as_("sole_owner"), reverse("request_detail", args=[held["req"].pk])
     )
 
@@ -712,7 +726,7 @@ def test_a_reply_after_the_item_closed_comes_back_to_the_boards_my_items(
         raw(
             sender=world["sole_owner"].email,
             to=reply_address(world, "sole_owner", req),
-            body="Again 6620",
+            body="Again Againmarkerword",
         )
     )
     email = latest_email()
@@ -763,7 +777,8 @@ def test_a_board_side_reply_reaches_the_owner_as_the_board(world, as_, effects, 
     req = request_for(world, "sole_owner")
     effects.mark()
     response = as_(who).post(
-        reverse("thread_post", args=["request", req.pk]), {"body": "We fix it Monday 8821."}
+        reverse("thread_post", args=["request", req.pk]),
+        {"body": "We fix it Monday Mondayfixmarker."},
     )
     assert response.status_code == 302
     (message,) = messages_on(req)
@@ -772,13 +787,13 @@ def test_a_board_side_reply_reaches_the_owner_as_the_board(world, as_, effects, 
     assert msg.subject.endswith(f"The board has replied to your request #{req.pk}"), msg.subject
     assert msg.to == [world["sole_owner"].email] and not msg.cc and not msg.bcc
     text = all_text(msg)
-    assert "8821" not in text
+    assert "Mondayfixmarker" not in text
     assert world[who].person.display_name not in text and world[who].email not in text
     assert "Gate squeaks (persona)" in msg.body
     assert link(reverse("request_detail", args=[req.pk]) + f"#msg-{message.pk}") in msg.body
     assert msg.reply_to == [reply_address(world, "sole_owner", req)]
     owner_page = page(as_("sole_owner"), reverse("request_detail", args=[req.pk]))
-    assert "The board" in owner_page and "We fix it Monday 8821." in owner_page
+    assert "The board" in owner_page and "We fix it Monday Mondayfixmarker." in owner_page
     assert world[who].person.display_name not in owner_page
     board_page = page(as_(who), reverse("request_detail", args=[req.pk]))
     assert "Sent as the board · written by you" in board_page
@@ -786,7 +801,9 @@ def test_a_board_side_reply_reaches_the_owner_as_the_board(world, as_, effects, 
     for key in ("tenant", "two_lots", "joint_a"):
         assert not effects.emailed(key), key
     with _sys():
-        assert ThreadMessage.objects.filter(pk=message.pk, body__contains="8821").exists()
+        assert ThreadMessage.objects.filter(
+            pk=message.pk, body__contains="Mondayfixmarker"
+        ).exists()
 
 
 @pytest.mark.scenario("inbox.board_voice")
@@ -798,7 +815,9 @@ def test_the_board_reply_email_goes_to_the_requester_and_the_co_owner_reads_it_o
     raised it; the other joint owner reads the reply on the request page."""
     req = request_for(world, "joint_a")
     effects.mark()
-    as_("president").post(reverse("thread_post", args=["request", req.pk]), {"body": "On it 1212."})
+    as_("president").post(
+        reverse("thread_post", args=["request", req.pk]), {"body": "On it Onitmarkerword."}
+    )
     got = effects.emailed(who)
     if who == "joint_a":
         (msg,) = got
@@ -806,7 +825,7 @@ def test_the_board_reply_email_goes_to_the_requester_and_the_co_owner_reads_it_o
         assert msg.reply_to == [reply_address(world, who, req)]
     else:
         assert got == []
-        assert "On it 1212." in page(as_(who), reverse("request_detail", args=[req.pk]))
+        assert "On it Onitmarkerword." in page(as_(who), reverse("request_detail", args=[req.pk]))
 
 
 @pytest.mark.scenario("inbox.board_voice")
@@ -818,11 +837,11 @@ def test_an_internal_note_is_never_emailed_or_shown_on_the_owner_side(
     effects.mark()
     as_("treasurer").post(
         reverse("thread_post", args=["request", req.pk]),
-        {"body": "Internal only 9934", "internal": "on"},
+        {"body": "Internal only Internalonlymarker", "internal": "on"},
     )
     (message,) = messages_on(req)
     assert message.internal is True
-    assert all("9934" not in all_text(m) for m in effects.emails)
+    assert all("Internalonlymarker" not in all_text(m) for m in effects.emails)
     assert not [m for m in effects.emailed("sole_owner") if "replied" in m.subject]
     response = as_(who).get(reverse("request_detail", args=[req.pk]))
     if who == "tenant":
@@ -831,7 +850,7 @@ def test_an_internal_note_is_never_emailed_or_shown_on_the_owner_side(
         assert response.status_code == 200
         # Internal notes on a request need request.manage (board, manager):
         # never the owner, and not the read-only auditor either.
-        assert "Internal only 9934" not in response.content.decode(), who
+        assert "Internal only Internalonlymarker" not in response.content.decode(), who
 
 
 @pytest.mark.scenario("inbox.board_voice", persona="sole_owner")
@@ -1594,7 +1613,7 @@ def test_taking_over_a_claimed_email_needs_a_note_and_tells_the_holder_without_t
     from comms import inbox_speed
     from comms.models import InboxActionKind
 
-    email = other_mail(subject="Private subject 3321 (persona)")
+    email = other_mail(subject="Private subject Takeovermarker (persona)")
     as_("president").post(reverse("inbox_claim", args=[email.pk]))
     as_(who).post(reverse("inbox_claim", args=[email.pk]), {"note": ""})
     assert inbox_speed.current_claim(email).actor_id == world.user("president").pk
@@ -1607,7 +1626,7 @@ def test_taking_over_a_claimed_email_needs_a_note_and_tells_the_holder_without_t
         "Board asked me to",
     )
     (told,) = effects.emailed("president")
-    assert "3321" not in all_text(told) and STRANGER not in all_text(told)
+    assert "Takeovermarker" not in all_text(told) and STRANGER not in all_text(told)
     assert effects.audit("inbox.taken_over")
 
 
@@ -1788,7 +1807,8 @@ def test_the_daily_inbox_email_reaches_board_members_with_numbers_only(
     from comms import inbox_speed
 
     email = other_mail(
-        subject="Private subject 7781 (persona)", sender="secret.sender@else.example"
+        subject="Private subject Privatesubjectmarker (persona)",
+        sender="secret.sender@else.example",
     )
     as_("treasurer").post(reverse("inbox_digest_choice"), {"daily": "0"})
     effects.mark()
@@ -1799,7 +1819,7 @@ def test_the_daily_inbox_email_reaches_board_members_with_numbers_only(
         (msg,) = got
         assert "Waiting: 1" in msg.body and f"Email #{email.pk}" in msg.body
         assert link(reverse("inbox")) in msg.body
-        assert "7781" not in all_text(msg) and "secret.sender" not in all_text(msg)
+        assert "Privatesubjectmarker" not in all_text(msg) and "secret.sender" not in all_text(msg)
     else:
         assert got == [], who
     assert effects.audit("inbox.digest_sent")
@@ -2041,7 +2061,7 @@ def test_board_and_manager_reply_to_a_neighbor_and_an_outside_contractor(
     response = _reply_many(
         as_(who),
         fence,
-        body="The fence crew comes Tuesday 4471.",
+        body="The fence crew comes Tuesday Tuesdaycrewmarker.",
         people=[world["two_lots"].person],
         outside=OUTSIDE,
         name="Fence crew",
@@ -2050,10 +2070,10 @@ def test_board_and_manager_reply_to_a_neighbor_and_an_outside_contractor(
     (message,) = messages_on(fence)
     assert _participant(world, "two_lots", fence)
     (neighbor,) = effects.emailed("two_lots")
-    assert "4471" not in all_text(neighbor)
+    assert "Tuesdaycrewmarker" not in all_text(neighbor)
     assert reverse("thread_conversation", args=["request", fence.pk]) in neighbor.body
     (outside,) = effects.emailed(OUTSIDE)
-    assert "The fence crew comes Tuesday 4471." in outside.body
+    assert "The fence crew comes Tuesday Tuesdaycrewmarker." in outside.body
     assert outside.to == [OUTSIDE] and not outside.cc and not outside.bcc
     text = all_text(outside)
     for address in (world["sole_owner"].email, world["two_lots"].email, world[who].email):
@@ -2061,7 +2081,9 @@ def test_board_and_manager_reply_to_a_neighbor_and_an_outside_contractor(
     assert world[who].person.display_name not in text
     assert outside.reply_to == [f"board+{_outside_code(fence).code}@{DOMAIN}"]
     (owner,) = effects.emailed("sole_owner")
-    assert "has replied to your request" in owner.subject and "4471" not in all_text(owner)
+    assert "has replied to your request" in owner.subject and "Tuesdaycrewmarker" not in all_text(
+        owner
+    )
     with _sys():
         hows = sorted(ThreadDelivery.objects.filter(message=message).values_list("how", flat=True))
     assert hows == ["email_text", "portal_notice"]
@@ -2107,12 +2129,12 @@ def test_an_added_neighbor_reads_and_answers_on_the_conversation_page_only(
     )
     as_("treasurer").post(
         reverse("thread_post", args=["request", fence.pk]),
-        {"body": "Internal 5512", "internal": "on"},
+        {"body": "Internal Boardinternalmarker", "internal": "on"},
     )
     client = as_("two_lots")
     url = reverse("thread_conversation", args=["request", fence.pk])
     html = page(client, url)
-    assert "Can you check the shared fence?" in html and "Internal 5512" not in html
+    assert "Can you check the shared fence?" in html and "Internal Boardinternalmarker" not in html
     assert client.get(reverse("request_detail", args=[fence.pk])).status_code == 404
     assert client.post(url, {"body": "It leans on my side."}).status_code == 302
     (mine,) = [m for m in messages_on(fence) if m.author_id == world.user("two_lots").pk]
@@ -2220,7 +2242,7 @@ def test_a_board_member_turns_anonymous_mode_on_and_homeowners_see_another_homeo
     assert neighbor in page(as_("treasurer"), reverse("request_detail", args=[fence.pk]))
     effects.mark()
     as_("sole_owner").post(
-        reverse("thread_post", args=["request", fence.pk]), {"body": "Again 3003"}
+        reverse("thread_post", args=["request", fence.pk]), {"body": "Again Againoutsidemarker"}
     )
     (m,) = effects.emailed(OUTSIDE)
     assert owner not in all_text(m) and neighbor not in all_text(m)
